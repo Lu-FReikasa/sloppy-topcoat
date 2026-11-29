@@ -178,6 +178,48 @@ describe("the single engine", () => {
     expect(within(frame).getByRole("navigation", { name: "Anwendungen" })).toBeTruthy();
   });
 
+  it("in an overlay window of one screen keeps no room for a taskbar it no longer has, and finds it again", async () => {
+    window.history.replaceState(null, "", "/?overlay=1&screens=0,0,1,1#/w");
+    // a layout for jsdom: the screen, its taskbar at the bottom
+    const SCREEN_W = 1000;
+    const SCREEN_H = 800;
+    const BAR_H = 40;
+    const rect = (x: number, y: number, w: number, h: number) =>
+      ({ x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, toJSON: () => ({}) }) as DOMRect;
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("dt-taskbar")) return rect(0, SCREEN_H - BAR_H, SCREEN_W, BAR_H);
+      if (this.classList.contains("dt-screen")) return rect(0, 0, SCREEN_W, SCREEN_H);
+      return real.call(this);
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (this: HTMLElement) {
+      return this.parentElement;
+    });
+    const { version: _v, engine: _e, ...windows } = { ...single("bottom"), key: "win", name: "Fenster", layout: { kind: "tile" as const } };
+    const boot = desk(["archive"], single("left"), "win");
+    show({ ...boot, themes: [windows, single("left")] });
+    await screen.findByRole("region", { name: "Archive" });
+    const stage = () => document.querySelector<HTMLElement>(".dt-stage")!;
+    // the windows end where the taskbar begins
+    await waitFor(() => expect(stage().style.bottom).toBe(`${BAR_H}px`));
+
+    const pick = async (name: string) => {
+      fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+      fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Optik" } });
+      // an option reads "<name> Optik"
+      const look = (await screen.findAllByRole("option")).find((o) => o.textContent?.trim() === `${name} Optik`);
+      fireEvent.click(look!);
+    };
+    // the single engine: its program fills the stage beside the sidebar, no room is kept below it
+    await pick("One");
+    await waitFor(() => expect(document.querySelector(".dt-single")).not.toBeNull());
+    expect(stage().style.bottom).toBe("");
+    // back to windows: the taskbar is measured again
+    await pick("Fenster");
+    await waitFor(() => expect(document.querySelector(".dt-single")).toBeNull());
+    await waitFor(() => expect(stage().style.bottom).toBe(`${BAR_H}px`));
+  });
+
   it("shows only its program in a solo window, without a navigation", async () => {
     window.history.replaceState(null, "", "/?solo=settings#/w/settings");
     const h = show(desk(["archive"]));

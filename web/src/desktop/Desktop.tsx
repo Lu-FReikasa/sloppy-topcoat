@@ -247,25 +247,6 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const screenArea = useRef<HTMLDivElement>(null);
   const [barRoom, setBarRoom] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
   const ownScreenOnly = overlay && screens.length === 1;
-  useLayoutEffect(() => {
-    const area = screenArea.current;
-    if (!ownScreenOnly || !area) return;
-    const measure = () => {
-      const bar = area.querySelector<HTMLElement>(".dt-taskbar");
-      const shown = bar && bar.offsetParent !== null ? bar.getBoundingClientRect() : null;
-      const next = barInset(shown, area.getBoundingClientRect());
-      setBarRoom((was) =>
-        was.top === next.top && was.right === next.right && was.bottom === next.bottom && was.left === next.left ? was : next,
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(measure);
-    watch.observe(area);
-    const bar = area.querySelector<HTMLElement>(".dt-taskbar");
-    if (bar) watch.observe(bar);
-    return () => watch.disconnect();
-  }, [ownScreenOnly, ui.boot]);
   // the overlay's windows float: each has its own box (moved and sized by the person)
   const [boxes, setBoxes] = useState<Record<string, Box>>(() =>
     overlay ? Object.fromEntries(Object.entries(loadBoxes()).map(([k, b]) => [k, onScreens(b, screens)])) : {},
@@ -658,6 +639,26 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const nesting = !single && themeNow.layout.kind === "nest";
   // its title bar has the program's name and settings, no window buttons (there is no window)
   const chrome = single ? singleChrome(themeNow.chrome) : themeNow.chrome;
+  // measured again when the engine changes: the single engine draws no taskbar in `.dt-screen`
+  useLayoutEffect(() => {
+    const area = screenArea.current;
+    if (!ownScreenOnly || !area) return;
+    const measure = () => {
+      const bar = area.querySelector<HTMLElement>(".dt-taskbar");
+      const shown = bar && bar.offsetParent !== null ? bar.getBoundingClientRect() : null;
+      const next = barInset(shown, area.getBoundingClientRect());
+      setBarRoom((was) =>
+        was.top === next.top && was.right === next.right && was.bottom === next.bottom && was.left === next.left ? was : next,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(area);
+    const bar = area.querySelector<HTMLElement>(".dt-taskbar");
+    if (bar) watch.observe(bar);
+    return () => watch.disconnect();
+  }, [ownScreenOnly, single, ui.boot]);
   const [nest, setNest] = useState<NestState>(() => loadNests(() => true)[0] ?? { tree: null, zoom: [] });
   // a solo window shows one program and keeps no nest: it shares this storage with the overlay in
   // the desktop client, and its one-program tree would replace the overlay's
@@ -1180,7 +1181,8 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   <main
     className="dt-stage"
     ref={stage}
-    style={ownScreenOnly ? barRoom : undefined}
+    // the single engine's navigation has its own place in `.dt-single`: no room kept for a taskbar
+    style={ownScreenOnly && !single ? barRoom : undefined}
   >
     {drawn.map((key, i) => {
       const program = programs.find((p) => p.key === key);
