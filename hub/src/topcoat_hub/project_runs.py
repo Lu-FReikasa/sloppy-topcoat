@@ -1334,9 +1334,7 @@ class RunService:
             )
         return f"{body}\n\n_Fix {fix.id}: wartet auf „Übernehmen und testen“._", []
 
-    async def _asker(
-        self, user_id: uuid.UUID, node: ProjectNode, model: str | None = None
-    ) -> Any:
+    async def _asker(self, user_id: uuid.UUID, node: ProjectNode, model: str | None = None) -> Any:
         """``ask(program, inputs) -> (answer, model)``: one run of a block program on the models
         the task names (and ``model``, the one the run was asked for, in every other role, #240),
         waiting for a free place of the person's programs; a failed run answers with why, so a
