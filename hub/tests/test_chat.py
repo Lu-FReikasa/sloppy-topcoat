@@ -316,15 +316,15 @@ def test_a_503_comes_after_the_placeholder_is_gone(
     look at the conversation right after it never shows the empty placeholder (#107)."""
     import asyncio
 
-    from topcoat_hub.api import chat as chat_api
+    from topcoat_hub.chat_engine import answer
 
-    settle = chat_api._settle
+    settle = answer._settle
 
     async def slow_settle(*args: Any) -> Any:
         await asyncio.sleep(0.3)
         return await settle(*args)
 
-    monkeypatch.setattr(chat_api, "_settle", slow_settle)
+    monkeypatch.setattr(answer, "_settle", slow_settle)
     node = online_node(client, connect, "node-a", loaded=["small"])
     use_model(client)
     node.state = "busy_gaming"
