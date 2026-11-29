@@ -597,6 +597,10 @@ action, approval cards stay click or key (D15, D83); the socket has no message t
 
 Hub and GUI only. Migration `0025_message_kinds` adds `messages.kind` (`say` | `progress` | `report`,
 default `say`: every message that exists is a `say`) and `messages.report` (JSONB).
+Later kinds: `handoff` (0034), `reaction` (0036) and `handover_dossier` (`wf02_dossier_message_kind`):
+the first message of a conversation a hand-over opened. The GUI shows it like the person's message
+and the model reads it as one, but the sending side's model wrote it, so a check in that chat does
+not take its URLs as the person's (finding 03).
 
 A request that needs a finding (a server check runs: forced, detected or decided by the model) is
 answered in four steps, each a message of its own:

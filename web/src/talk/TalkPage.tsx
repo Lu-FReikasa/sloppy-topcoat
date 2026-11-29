@@ -63,7 +63,8 @@ export function visibleMessages(messages: ChatMessage[]): ChatMessage[] {
     if (m.kind === "handoff") return true;
     if (m.kind === "reaction") return m.content.trim() !== "";
     return (
-      (m.kind === undefined || m.kind === "say") &&
+      // a hand-over's dossier opens its chat as the request: shown like the person's message
+      (m.kind === undefined || m.kind === "say" || m.kind === "handover_dossier") &&
       (m.content.trim() !== "" || m.error)
     );
   });

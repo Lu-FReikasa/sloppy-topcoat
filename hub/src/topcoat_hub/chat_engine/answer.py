@@ -1271,7 +1271,7 @@ async def _research_start_events(
             user,
             blocks_builtin.PROGRAMS[research_chat.PROGRAM],
             {"question": turn.last_user_text},
-            person_text=chat_tools.person_text(turn.task_history or turn.history),
+            person_text=turn.person_text,
         )
     except BlockError as exc:
         text = research_chat.failed_line(exc.message, language)
@@ -2026,7 +2026,7 @@ async def _start_handoff(
             None,
             scope=turn.scope,
             conversation_id=turn.conversation_id,
-            person_text=chat_tools.person_text(turn.task_history or turn.history),
+            person_text=turn.person_text,
         )
         return task, why
     except AgentError:
@@ -2416,7 +2416,7 @@ async def _checked_answer(
         limits=limits,
         scope=run_scope,
         application=run_app,
-        person_text=chat_tools.person_text(for_task),
+        person_text=turn.person_text,
     )
     # E3-07 D3: a request that needs a finding is a confirmation bubble, a progress line that
     # lives while the tools run, the report card the hub builds from the check, and a closing

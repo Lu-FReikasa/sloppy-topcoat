@@ -368,7 +368,7 @@ export interface ChatMessage {
   feedback?: "helped" | "unfit" | null;
   /** E3-07 D3: a chat bubble (default), the line that shows which tool runs, or the report card
    *  the hub built from a server check (`report` holds its structure). */
-  kind?: "say" | "progress" | "report" | "handoff" | "reaction";
+  kind?: "say" | "progress" | "report" | "handoff" | "reaction" | "handover_dossier";
   report?: ReportCard | null;
   /** E7-01: what the hub did to produce this answer, in order (thoughts, calls, checks …). */
   activity?: ActivityItem[];
