@@ -37,6 +37,12 @@ MESSAGE_TYPES = (
     "proxy_end",
     "proxy_status",
     "proxy_cancel",
+    # live dialogue with a full-duplex speech model (D127, #250)
+    "dialogue_open",
+    "dialogue_audio",
+    "dialogue_hang_up",
+    "dialogue_frame",
+    "dialogue_end",
 )
 
 

@@ -20,6 +20,7 @@ import (
 	"topcoat/node/internal/hubtls"
 	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/version"
+	"topcoat/node/internal/voice"
 )
 
 // maxMessageBytes bounds incoming messages (configs are small).
@@ -47,6 +48,9 @@ type session struct {
 	// streams cancels running gateway streams by stream id (E1-05).
 	streamsMu sync.Mutex
 	streams   map[string]context.CancelFunc
+	// dialogues are the live conversations of this session by stream id (#250); each is also in
+	// streams, so a closed session ends it.
+	dialogues map[string]voice.Dialogue
 }
 
 // streamIDs lists the gateway requests in flight on this session.
@@ -293,6 +297,15 @@ func (a *Agent) runSession(ctx context.Context) (established bool, err error) {
 			a.startProxy(ctx, s, in)
 		case protocol.TypeProxyCancel:
 			s.cancelStream(in)
+		case protocol.TypeDialogueOpen:
+			if !s.ready.Load() || s.readOnly.Load() {
+				continue
+			}
+			a.startDialogue(ctx, s, in)
+		case protocol.TypeDialogueAudio:
+			a.dialogueAudio(s, in)
+		case protocol.TypeDialogueHangUp:
+			a.dialogueHangUp(s, in)
 		case protocol.TypeError:
 			a.handleHubError(ctx, s, in)
 		default:

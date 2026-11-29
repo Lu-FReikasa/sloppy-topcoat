@@ -44,6 +44,21 @@
     },
     {
       "$ref": "proxy_cancel.schema.json"
+    },
+    {
+      "$ref": "dialogue_open.schema.json"
+    },
+    {
+      "$ref": "dialogue_audio.schema.json"
+    },
+    {
+      "$ref": "dialogue_hang_up.schema.json"
+    },
+    {
+      "$ref": "dialogue_frame.schema.json"
+    },
+    {
+      "$ref": "dialogue_end.schema.json"
     }
   ]
 }

@@ -18,6 +18,9 @@ linters:
       locale: US
       ignore-rules:
         - sensibel # German: the name of the folders the knowledge base must never read
+        - dialogue # speech.cpp's worker protocol and D127 name it so (dialogue_* messages, #250)
+        - dialogues
+        - cancelled # the worker's terminal line {"type":"cancelled"}
     revive:
       rules:
         - name: exported

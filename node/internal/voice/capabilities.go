@@ -190,3 +190,35 @@ func SilentWAV(n int) []byte {
 const maxSilent = 16000 * 600
 
 func le32(b []byte, v uint32) { binary.LittleEndian.PutUint32(b, v) }
+
+// --- voice.dialogue ----------------------------------------------------------------------
+
+// RegisterDialogue adds voice.dialogue (#250). The hub assigns it like every capability; the
+// conversation itself runs as a stream of session messages (dialogue_open ...), not as an invoke.
+func RegisterDialogue(reg *capability.Registry, d Dialoguer) error {
+	return reg.Register(dialogueCap{d})
+}
+
+type dialogueCap struct{ d Dialoguer }
+
+func (dialogueCap) Name() string { return "voice.dialogue" }
+
+// Dialoguer is the engine the session's dialogue messages use.
+func (c dialogueCap) Dialoguer() Dialoguer { return c.d }
+
+func (c dialogueCap) Info() capability.Info {
+	return capability.Info{
+		Description: "A live conversation with a full-duplex speech model (speech.cpp worker), run as a stream " +
+			"of dialogue_* messages, not called as a tool. Models: " + strings.Join(c.d.Models(), ", ") +
+			"; voices: " + strings.Join(c.d.Voices(), ", "),
+		ReadOnly: true, // hears the audio it is given; nothing on the machine changes, nothing is kept
+	}
+}
+
+func (dialogueCap) InputSchema() json.RawMessage {
+	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`)
+}
+
+func (dialogueCap) Invoke(context.Context, json.RawMessage) (json.RawMessage, error) {
+	return nil, fmt.Errorf("voice.dialogue runs as a stream (dialogue_open), not as a call")
+}

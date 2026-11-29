@@ -19,6 +19,9 @@ import (
 const (
 	KindSTT = "stt" // whisper.cpp ggml-*.bin, stored in voice-models/stt
 	KindTTS = "tts" // a Piper voice (.onnx + .onnx.json), stored in voice-models/tts
+	// KindDialogue is a full-duplex dialogue model for speech.cpp (Haru-4B GGUF, #250), stored in
+	// voice-models/dialogue
+	KindDialogue = "dialogue"
 )
 
 // PiperVoicesRepo is the Hugging Face repo of the Piper voices.
@@ -76,13 +79,15 @@ func (d *Downloader) Name(req *DownloadRequest) (string, error) {
 	switch req.Kind {
 	case KindSTT:
 		ext = ".bin"
+	case KindDialogue:
+		ext = ".gguf"
 	case KindTTS:
 		ext = ".onnx"
 		if req.Revision == "" && strings.EqualFold(req.Repo, PiperVoicesRepo) { // Hugging Face repo names ignore case
 			req.Revision = PiperVoicesRevision
 		}
 	default:
-		return "", fmt.Errorf("target_kind %q is not a voice kind (stt or tts)", req.Kind)
+		return "", fmt.Errorf("target_kind %q is not a voice kind (stt, tts or dialogue)", req.Kind)
 	}
 	src := hf.Source{Repo: req.Repo, File: req.File, Revision: req.Revision}
 	if err := src.ValidateFile(ext); err != nil {
@@ -103,8 +108,11 @@ func (d *Downloader) Name(req *DownloadRequest) (string, error) {
 
 func (d *Downloader) dest(req DownloadRequest, name string) string {
 	ext := ".bin"
-	if req.Kind == KindTTS {
+	switch req.Kind {
+	case KindTTS:
 		ext = ".onnx"
+	case KindDialogue:
+		ext = ".gguf"
 	}
 	return filepath.Join(d.dir(req.Kind), name+ext)
 }

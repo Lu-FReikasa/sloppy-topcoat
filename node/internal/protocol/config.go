@@ -528,7 +528,23 @@ type VoiceConfig struct {
 	Enabled bool `json:"enabled"`
 	// Backend of whisper.cpp: auto (default: CUDA on Windows with an NVIDIA GPU, else the CPU) or cpu.
 	Backend string `json:"backend,omitempty"`
+	// Dialogue offers voice.dialogue (#250): live conversations with a full-duplex speech model
+	// through speech.cpp's worker; nil = off. Needs Enabled as well.
+	Dialogue *DialogueConfig `json:"dialogue,omitempty"`
 }
+
+// DialogueConfig is config.tools.voice.dialogue (#250).
+type DialogueConfig struct {
+	Enabled bool `json:"enabled"`
+	// Device of speech.cpp: auto (default: the first GPU, else the CPU), gpu, cpu, or a device name
+	// that `speech devices` lists (Vulkan0, ...).
+	Device string `json:"device,omitempty"`
+}
+
+// DialogueOn reports whether voice.dialogue is switched on.
+func (c *VoiceConfig) DialogueOn() bool { return c.On() && c.Dialogue != nil && c.Dialogue.Enabled }
+
+var dialogueDeviceRe = regexp.MustCompile(`^(auto|gpu|cpu|[A-Za-z][A-Za-z0-9]{0,31})$`)
 
 // On reports whether the voice capabilities are switched on.
 func (c *VoiceConfig) On() bool { return c != nil && c.Enabled }
@@ -903,6 +919,9 @@ func (c *NodeConfig) Validate() error {
 		case "", BackendAuto, BackendCPU:
 		default:
 			return fmt.Errorf("config: tools.voice.backend must be auto or cpu")
+		}
+		if d := c.Tools.Voice.Dialogue; d != nil && d.Device != "" && !dialogueDeviceRe.MatchString(d.Device) {
+			return fmt.Errorf("config: tools.voice.dialogue.device must be auto, gpu, cpu or a device name")
 		}
 	}
 	if c.Images != nil {

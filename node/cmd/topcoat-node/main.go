@@ -711,6 +711,9 @@ func addVoice(reg *capability.Registry, c *protocol.VoiceConfig, dataDir string,
 		logger.Warn("voice capabilities are off", "err", err)
 		return
 	}
+	if c.DialogueOn() {
+		addDialogue(reg, c.Dialogue, dataDir, len(vendors) > 0, logger)
+	}
 	// switching voice on installs the builds; the read-only capabilities never download
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -720,6 +723,32 @@ func addVoice(reg *capability.Registry, c *protocol.VoiceConfig, dataDir string,
 		}
 	}()
 	logger.Info("voice capabilities on", "whisper_backend", o.WhisperBackend)
+}
+
+// addDialogue registers voice.dialogue (#250): the pinned speech.cpp build, installed below
+// <data dir>/runtime-voice when dialogue is switched on; one worker process per conversation.
+func addDialogue(reg *capability.Registry, c *protocol.DialogueConfig, dataDir string, hasGPU bool, logger *slog.Logger) {
+	device := c.Device
+	if device == "" {
+		device = "auto"
+	}
+	sp := &voice.Speech{DataDir: dataDir, Installer: voice.NewSpeechInstaller(dataDir),
+		Backend: voice.SpeechBackend(runtime.GOOS, device, hasGPU), Device: device}
+	for _, d := range []string{voice.KindDialogue, "dialogue-voices"} {
+		_ = os.MkdirAll(filepath.Join(dataDir, "voice-models", d), 0o750)
+	}
+	if err := voice.RegisterDialogue(reg, sp); err != nil {
+		logger.Warn("voice.dialogue is off", "err", err)
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		if err := sp.InstallSpeech(ctx); err != nil {
+			logger.Warn("speech.cpp build not installed", "err", err)
+		}
+	}()
+	logger.Info("voice.dialogue on", "backend", sp.Backend, "device", device)
 }
 
 // addWorkshop registers the repo.* capabilities of a dev node (E6-01 S1, D52). A workshop that

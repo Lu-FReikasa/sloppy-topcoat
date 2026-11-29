@@ -75,6 +75,7 @@
     {"name": "service.restart", "group": "services", "roles": [], "note": "state-changing; offered only where tools.restart_units is set"},
     {"name": "voice.transcribe", "group": "voice", "roles": [], "note": "offered only where tools.voice is enabled (D127)"},
     {"name": "voice.speak", "group": "voice", "roles": [], "note": "offered only where tools.voice is enabled (D127)"},
+    {"name": "voice.dialogue", "group": "voice", "roles": [], "note": "offered only where tools.voice.dialogue is enabled (#250); runs as a stream of dialogue_* messages, not as a call"},
     {"name": "hub.update", "group": "hub", "roles": [], "note": "offered only where the node runs with --hub-update-script; run by hub.manage on an admin click"},
     {"name": "windows.defender", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},
     {"name": "windows.devices", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},

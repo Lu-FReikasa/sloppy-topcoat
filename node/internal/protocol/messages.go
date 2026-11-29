@@ -29,6 +29,12 @@ const (
 	TypeProxyEnd     = "proxy_end"
 	TypeProxyStatus  = "proxy_status"
 	TypeProxyCancel  = "proxy_cancel"
+	// Live dialogue with a full-duplex speech model (D127, #250).
+	TypeDialogueOpen   = "dialogue_open"
+	TypeDialogueAudio  = "dialogue_audio"
+	TypeDialogueHangUp = "dialogue_hang_up"
+	TypeDialogueFrame  = "dialogue_frame"
+	TypeDialogueEnd    = "dialogue_end"
 )
 
 // Node states reported in heartbeats.
@@ -387,6 +393,46 @@ type ProxyStatus struct {
 // ProxyCancel stops a proxied stream (hub -> node).
 type ProxyCancel struct {
 	StreamID string `json:"stream_id"`
+}
+
+// DialogueOpen starts a live conversation with a dialogue model (hub -> node, #250). Options are
+// the model's steering options (voice, language, name, gender, persona, situation, relationship,
+// other_name, backchannel, speak_first, max_seconds); the node checks them.
+type DialogueOpen struct {
+	StreamID   string          `json:"stream_id"`
+	Model      string          `json:"model,omitempty"`
+	SampleRate int             `json:"sample_rate"`
+	Options    json.RawMessage `json:"options,omitempty"`
+}
+
+// DialogueAudio is a piece of the person's audio, 16-bit little-endian mono PCM at the
+// conversation's sample_rate, in order (hub -> node).
+type DialogueAudio struct {
+	StreamID string `json:"stream_id"`
+	Seq      int    `json:"seq"`
+	PCM      []byte `json:"pcm"`
+}
+
+// DialogueHangUp ends a conversation once the model heard the audio sent (hub -> node).
+type DialogueHangUp struct {
+	StreamID string `json:"stream_id"`
+}
+
+// DialogueFrame is one frame of the model (node -> hub): PCM at SampleRate (sent with seq 0) and
+// the text it began to say in it.
+type DialogueFrame struct {
+	StreamID   string `json:"stream_id"`
+	Seq        int    `json:"seq"`
+	PCM        []byte `json:"pcm"`
+	Text       string `json:"text,omitempty"`
+	SampleRate int    `json:"sample_rate,omitempty"`
+}
+
+// DialogueEnd says that a conversation ended (node -> hub): hung up (no error) or why not.
+type DialogueEnd struct {
+	StreamID string `json:"stream_id"`
+	Frames   int    `json:"frames"`
+	Error    *Error `json:"error,omitempty"`
 }
 
 // Action is sent by the hub.
