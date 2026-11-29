@@ -909,6 +909,7 @@ async def voice_turn(
     """A spoken utterance of the live voice answered by the agent of the chat (D127, #253): it is
     the person's message, answered with the tools and rules of a typed one and stored the same way.
     Yields ``("delta", text)``, ``("discard", "")``, ``("report", message)`` for a report card,
+    ``("handover", "")`` for a prepared hand-over that waits for a click,
     ``("error", why)`` and at last ``("done", the stored answer)``."""
     request: Any = SimpleNamespace(app=app)
     try:
@@ -936,6 +937,8 @@ async def voice_turn(
             kind, text = _delta_of(event)
             if kind:
                 yield kind, text
+        elif event.startswith("event: handover\n"):
+            yield "handover", ""  # a prepared hand-over waits for the person's click to be sent
         elif event.startswith("event: report\n") or event.startswith("event: error\n"):
             try:
                 data = json.loads(event.split("data: ", 1)[1].split("\n", 1)[0])

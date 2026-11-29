@@ -147,3 +147,35 @@ def test_frames_of_the_speech_model_are_dropped_while_it_yields() -> None:
 
     asyncio.run(go())
     assert heard == ["Gern."] and d.said == ["Gern."] and d.dropped == 1
+
+
+def test_the_speech_model_takes_over_again_when_the_answer_breaks_off() -> None:
+    """An answer that raises (a database error, a socket that went away while a sentence was
+    sent) must not leave the speech model muted for the rest of the dialogue."""
+
+    async def broken(_: str) -> AsyncIterator[tuple[str, Any]]:
+        yield "delta", "Eins. "
+        raise RuntimeError("lost")
+
+    sp = Speaker()
+    h = Handoff(broken, sp.speak, sp.play, "de")
+    with pytest.raises(RuntimeError):
+        asyncio.run(h.run("Was steht im Projekt?"))
+    assert not h.muted()
+
+    async def gone(audio: bytes, text: str, seq: int) -> None:
+        raise ConnectionError("socket closed")
+
+    h = Handoff(stream(("delta", "Eins. Zwei."), ("done", {})), sp.speak, gone, "de")
+    with pytest.raises(ConnectionError):
+        asyncio.run(h.run("Was steht im Projekt?"))
+    assert not h.muted()
+
+
+def test_a_prepared_hand_over_is_named_as_a_card_too() -> None:
+    sp = Speaker()
+    answer = stream(
+        ("delta", "Ich habe eine Übergabe vorbereitet."), ("handover", ""), ("done", {})
+    )
+    out = asyncio.run(Handoff(answer, sp.speak, sp.play, "de").run("schick das an die Buchhaltung"))
+    assert "Klick" in sp.played[-1][0] and out["card"] is True

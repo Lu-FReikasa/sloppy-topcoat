@@ -103,8 +103,8 @@ def card_of(message: dict[str, Any]) -> str | None:
     return ""
 
 
-# ("delta", text), ("discard", ""), ("report", a report message), ("done", the stored answer),
-# ("error", why)
+# ("delta", text), ("discard", ""), ("report", a report message), ("handover", ""), ("done", the
+# stored answer), ("error", why)
 Answer = Callable[[str], AsyncIterator[tuple[str, Any]]]
 Speak = Callable[[str], Awaitable[bytes]]  # one piece -> its WAV in the persona's voice
 Play = Callable[[bytes, str, int], Awaitable[None]]  # WAV, text, seq -> to the client
@@ -164,36 +164,42 @@ class Handoff:
 
         waiting = asyncio.create_task(filler())
         try:
-            async for kind, value in self.answer(utterance):
-                if kind == "delta":
-                    text += str(value)
-                    parts = pieces(text)
-                    for part in parts[done : max(len(parts) - 1, done)]:  # the last may go on
-                        waiting.cancel()
-                        await self._say(part, started)
-                    done = max(done, len(parts) - 1)
-                elif kind == "discard":
-                    text, done = "", 0
-                elif kind == "report":
-                    found = card_of(value) if isinstance(value, dict) else None
-                    if found is not None and not what:
-                        what = found
-                elif kind == "done":
-                    final = value if isinstance(value, dict) else {}
-                elif kind == "error":
-                    error = str(value)
+            try:
+                async for kind, value in self.answer(utterance):
+                    if kind == "delta":
+                        text += str(value)
+                        parts = pieces(text)
+                        for part in parts[done : max(len(parts) - 1, done)]:  # the last may go on
+                            waiting.cancel()
+                            await self._say(part, started)
+                        done = max(done, len(parts) - 1)
+                    elif kind == "discard":
+                        text, done = "", 0
+                    elif kind == "report":
+                        found = card_of(value) if isinstance(value, dict) else None
+                        if found is not None and not what:
+                            what = found
+                    elif kind == "handover" and what is None:
+                        what = ""  # a prepared hand-over: it is sent only by a click
+                    elif kind == "done":
+                        final = value if isinstance(value, dict) else {}
+                    elif kind == "error":
+                        error = str(value)
+            finally:
+                waiting.cancel()
+            source = str((final or {}).get("content") or text)
+            for part in pieces(source)[done:]:
+                await self._say(part, started)
+            if error is not None and not self.spoken:
+                await self._say(FAILED[self._lang()], started, counts=False)
+            if what is not None:
+                line = CARD[self._lang()].format(what=what or CARD_DEFAULT[self._lang()])
+                await self._say(line, started, counts=False)
         finally:
             waiting.cancel()
-        source = str((final or {}).get("content") or text)
-        for part in pieces(source)[done:]:
-            await self._say(part, started)
-        if error is not None and not self.spoken:
-            await self._say(FAILED[self._lang()], started, counts=False)
-        if what is not None:
-            line = CARD[self._lang()].format(what=what or CARD_DEFAULT[self._lang()])
-            await self._say(line, started, counts=False)
-        # Haru takes over once all of it was heard (at once when nothing was spoken)
-        self.mute_until = max(self.played_until, time.monotonic())
+            # Haru takes over once all of it was heard (at once when nothing was spoken), also
+            # when the answer broke off: it must never stay muted for the rest of the dialogue
+            self.mute_until = max(self.played_until, time.monotonic())
         out: dict[str, Any] = {"first_word_ms": self.first_word_ms, "filler": filler_said}
         if error is not None:
             out["error"] = error
