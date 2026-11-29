@@ -56,6 +56,10 @@ SILENCE_LEVEL = 500  # RMS of 16-bit samples below which a chunk counts as quiet
 PAUSE_MS = 800
 MAX_UTTERANCE_MS = 30_000
 MIN_SPEECH_MS = 300
+# what voice.transcribe takes (MAX_PCM_BYTES of voice.py), and how many utterances may wait to be
+# read: a client can send audio faster than real time, and each waiting one holds its samples
+MAX_UTTERANCE_BYTES = 2_500_000 - 44
+MAX_WAITING_UTTERANCES = 4
 GENDERS = ("female", "male")
 LANGUAGE_NAMES = {"de": ("Deutsch", "German"), "en": ("English", "English")}
 _SPACES = re.compile(r"\s+")
@@ -88,7 +92,7 @@ class Segmenter:
         self.speech_ms = 0.0
         self.quiet_ms = 0.0
 
-    def _ms(self, pcm: bytes) -> float:
+    def _ms(self, pcm: bytes | bytearray) -> float:
         return len(pcm) / 2 / self.rate * 1000
 
     def feed(self, pcm: bytes) -> bytes | None:
@@ -97,13 +101,18 @@ class Segmenter:
         loud = rms(pcm) >= SILENCE_LEVEL
         if not loud and self.speech_ms == 0:
             return None  # quiet before anyone speaks: nothing to keep
+        out = None
+        if self.buf and len(self.buf) + len(pcm) > MAX_UTTERANCE_BYTES:
+            out = self.flush()  # one that runs on is cut before it grows past what can be read
         self.buf.extend(pcm)
         if loud:
             self.speech_ms += ms
             self.quiet_ms = 0.0
         else:
             self.quiet_ms += ms
-        if self.quiet_ms >= PAUSE_MS or self._ms(bytes(self.buf)) >= MAX_UTTERANCE_MS:
+        if out is not None:
+            return out
+        if self.quiet_ms >= PAUSE_MS or self._ms(self.buf) >= MAX_UTTERANCE_MS:
             return self.flush()
         return None
 
@@ -233,9 +242,11 @@ class LiveDialogue:
             self.seq += 1
             await self.session.send(envelope("dialogue_audio", body))
         if self.segmenter is not None:
-            done = self.segmenter.feed(pcm)
-            if done is not None:
-                self._utterance(done)
+            # in pieces, so one large frame is cut like many small ones (and stays under the cap)
+            for at in range(0, len(pcm), MAX_CHUNK_BYTES // 4):
+                done = self.segmenter.feed(pcm[at : at + MAX_CHUNK_BYTES // 4])
+                if done is not None:
+                    self._utterance(done)
 
     async def hang_up(self) -> None:
         """End once the model heard the audio sent (its last frames still come)."""
@@ -259,20 +270,25 @@ class LiveDialogue:
         await self.on_frame(int(body.get("seq", self.frames - 1)), pcm, text, self.model_rate)
 
     async def _pump(self) -> None:
+        over = False  # the node ended the dialogue or went away
         try:
             while True:
                 msg = await self.queue.get()
                 if msg is STREAM_LOST:
+                    over = True
                     self.error = DialogueError("node_offline", "the node went away")
                     return
                 if msg["type"] == "dialogue_frame":
                     await self._frame(msg["body"])
                 elif msg["type"] == "dialogue_end":
+                    over = True
                     err = msg["body"].get("error")
                     if err and err.get("code") != "canceled":
                         self.error = DialogueError(err.get("code", "error"), err.get("message", ""))
                     return
         finally:
+            if not over:  # the client went away while a frame was passed on: stop the model too
+                await self.cancel()
             self.session.close_stream(self.stream_id)
             await self._finish()
 
@@ -297,6 +313,10 @@ class LiveDialogue:
     def _utterance(self, pcm: bytes) -> None:
         """The person finished a sentence: what the model said before it is its turn, then the
         person's words follow (read in the background, in order)."""
+        if len(self._tasks) >= MAX_WAITING_UTTERANCES:
+            # the model's words before it stay in ``said`` and go with the next turn
+            log.info("live dialogue: too many utterances wait to be read, one is skipped")
+            return
         before = clean("".join(self.said))
         self.said.clear()
         task = asyncio.create_task(self._read(before, pcm))

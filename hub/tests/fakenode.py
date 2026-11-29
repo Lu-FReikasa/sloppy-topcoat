@@ -133,6 +133,7 @@ class FakeNode:
         self.dialogue_audio: list[dict[str, Any]] = []
         self.dialogue_texts: list[str] = []
         self.dialogue_error: dict[str, str] | None = None
+        self.dialogue_loading = False  # the model never sends its first frame (it loads)
         self.hung_up: list[str] = []
         self._dialogue_seq: dict[str, int] = {}
         self.state = "available"
@@ -331,7 +332,8 @@ class FakeNode:
             self.send(msg("dialogue_end", {"stream_id": sid, "frames": 0, "error": err}))
             return
         self._dialogue_seq[sid] = 0
-        self._dialogue_frame(sid, "Hallo, ", sample_rate=24000)
+        if not self.dialogue_loading:
+            self._dialogue_frame(sid, "Hallo, ", sample_rate=24000)
 
     def _dialogue_frame(self, sid: str, text: str, sample_rate: int | None = None) -> None:
         if sid not in self._dialogue_seq:

@@ -677,3 +677,126 @@ def test_one_dialogue_per_conversation(client: TestClient, connect: Any) -> None
         assert live_messages(other, "live_ended")[-1]["error"]["code"] == "busy"
         ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
         live_messages(ws, "live_ended")
+
+
+@pytest.mark.parametrize("stop", ["live_end", "cancel"])
+def test_a_dialogue_called_off_while_the_model_loads_still_ends_for_the_client(
+    client: TestClient, connect: Any, stop: str
+) -> None:
+    node = voice_node(client, connect, dialogue=True)
+    node.dialogue_loading = True
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "live", "id": "l1"}))
+
+        def opened_on_node() -> None:
+            assert len(node.dialogues) == 1
+
+        def cancelled_on_node() -> None:
+            assert node.cancels == [node.dialogues[0]["stream_id"]]
+
+        eventually(opened_on_node)  # the model loads now
+        ws.send_text(json.dumps({"type": stop, "id": "l1"}))
+        assert live_messages(ws, "live_ended")[-1] == {
+            "type": "live_ended",
+            "id": "l1",
+            "frames": 0,
+        }
+        eventually(cancelled_on_node)
+        node.dialogue_loading = False
+        ws.send_text(json.dumps({"type": "live", "id": "l2"}))  # the place is free again
+        assert live_messages(ws, "live_ready")[-1]["id"] == "l2"
+        ws.send_text(json.dumps({"type": "cancel", "id": "l2"}))
+        live_messages(ws, "live_ended")
+
+
+def test_audio_faster_than_real_time_stays_within_what_the_transcript_can_read() -> None:
+    import asyncio
+
+    from topcoat_hub import voice_dialogue as vd
+
+    assert vd.MAX_UTTERANCE_BYTES == MAX_PCM_BYTES  # voice.transcribe refuses anything longer
+    sent: list[str] = []
+    read: list[int] = []
+    gate = asyncio.Event()
+
+    class Session:
+        async def send(self, msg: dict[str, Any]) -> None:
+            sent.append(msg["type"])
+
+    async def transcribe(pcm: bytes, rate: int, language: str) -> str:
+        read.append(len(pcm))
+        await gate.wait()
+        return "x"
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    async def run() -> None:
+        d = vd.LiveDialogue(
+            Session(),
+            "s",
+            48000,
+            "de",
+            None,
+            False,
+            nothing,
+            nothing,
+            nothing,
+            transcribe,  # type: ignore[arg-type]
+        )
+        d.segmenter = vd.Segmenter(48000)
+        loud = struct.pack("<h", 3000) * (48000 * 200)  # 200 s of speech in one frame
+        await d.audio(loud)
+        await asyncio.sleep(0)
+        # cut below the cap, and at most 4 wait with their samples; the rest are skipped
+        assert read and max(read) <= 2 * 48000 * 30 and max(read) <= MAX_PCM_BYTES
+        assert len(d._tasks) <= vd.MAX_WAITING_UTTERANCES
+        assert sent.count("dialogue_audio") == len(loud) // vd.MAX_CHUNK_BYTES + 1
+        gate.set()
+        await asyncio.gather(*d._tasks)
+
+    asyncio.run(run())
+
+
+def test_a_client_lost_while_a_frame_is_passed_on_stops_the_model() -> None:
+    import asyncio
+
+    from topcoat_hub import voice_dialogue as vd
+
+    sent: list[str] = []
+
+    class Session:
+        def close_stream(self, _: str) -> None:
+            return None
+
+        async def send(self, msg: dict[str, Any]) -> None:
+            sent.append(msg["type"])
+
+    async def gone(*_: Any) -> None:
+        raise RuntimeError("the client socket is closed")
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    async def run() -> None:
+        d = vd.LiveDialogue(
+            Session(),
+            "s",
+            16000,
+            "de",
+            None,
+            True,
+            gone,
+            nothing,
+            nothing,
+            None,  # type: ignore[arg-type]
+        )
+        await d.queue.put({"type": "dialogue_frame", "body": {"stream_id": "s", "seq": 0}})
+        await d.begin()
+        assert d.pump is not None
+        with contextlib.suppress(RuntimeError):
+            await d.pump
+        assert d.ended.is_set() and sent == ["proxy_cancel"]
+
+    asyncio.run(run())

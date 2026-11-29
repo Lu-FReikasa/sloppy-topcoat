@@ -325,10 +325,14 @@ class VoiceSession:
         if dialogue is not None:
             await (dialogue.cancel() if at_once else dialogue.hang_up())
         elif self.live_task is not None and not self.live_task.done():
+            rid = self.live_id
             self.live_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self.live_task
             self.live_id = None
+            if rid is not None:  # the cancelled task never says it: the client would wait forever
+                with contextlib.suppress(Exception):
+                    await self.send({"type": "live_ended", "id": rid, "frames": 0})
 
     async def _speaker(self) -> None:
         while True:
