@@ -25,7 +25,8 @@
               "in",
               "before",
               "after",
-              "end"
+              "end",
+              "new"
             ]
           },
           "anchor": {
@@ -35,6 +36,15 @@
             "type": "string"
           },
           "after": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "near": {
+            "type": "string"
+          },
+          "needs": {
             "type": "array",
             "items": {
               "type": "integer"

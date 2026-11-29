@@ -552,3 +552,77 @@ def test_the_map_text_is_cut_and_names_the_files_in_order() -> None:
     assert ii.named_files("a node/x.go b hub/y.py hub/y.py c hub/y.py:3 web/src/z.tsx", 2) == [
         "hub/y.py", "node/x.go",
     ]  # fmt: skip
+
+
+def solved(*evidence: str) -> str:
+    return json.dumps(
+        {"solved": {"summary": "parse lehnt leere Texte schon ab", "evidence": list(evidence)}}
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_issue_the_code_already_solves_ends_without_a_plan_with_checked_places() -> None:
+    # 2026-11-29 (1.19b): issues fixed days before were planned again; the lead may now say so
+    asker = Asker({"investigate_round": [solved(f"{PATH}:2: return text.strip()")]})
+    inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode")
+    assert inv.solved and inv.plan is None and inv.failed == ""
+    assert inv.text.startswith("**Schon gelöst:**")
+    assert f"`{PATH}:2`: `return text.strip()`" in inv.text  # the line as the live code has it
+
+
+@pytest.mark.asyncio
+async def test_solved_without_places_in_the_live_code_is_not_taken() -> None:
+    asker = Asker(
+        {
+            "investigate_round": [
+                solved(f"{PATH}:99: something", "hub/src/topcoat_hub/gone.py:1: x", "it works"),
+                report(),
+            ]
+        }
+    )
+    inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode")
+    assert not inv.solved and inv.plan is not None
+    hint = asker.calls[1][1]["hint"]
+    assert "WAS NOT TAKEN" in hint and "has 2 lines, not 99" in hint
+    assert "gone.py does not exist" in hint and "not path:line" in hint
+
+
+INDEX = (
+    "| Decision | Title | Status |\n|---|---|---|\n"
+    "| [D113](decisions/D113.md) | Theme v2: engine, regions, placed views | Current |\n"
+    "| [D127](decisions/D127.md) | Voice: a live conversation with an agent | Decided |\n"
+    "| [D99](decisions/D99.md) | Wiki pages and versions with a reviewer's verdict | Current |\n"
+    "| [D98](decisions/D98.md) | Wiki pages and versions, first form | Replaced by D99 |\n"
+)
+
+
+def test_the_decisions_an_issue_names_or_shares_words_with_are_picked() -> None:
+    # named explicitly, whatever the words
+    assert ii.pick_decisions(INDEX, "Siehe D127 für den Ablauf") == [
+        ("D127", "docs/decisions/D127.md")
+    ]
+    # German issue, English titles: compared by the start of the words; a replaced one never
+    got = ii.pick_decisions(INDEX, "Wiki: Version speichert Begründung und Prüferurteil (verdict)")
+    assert got == [("D99", "docs/decisions/D99.md")]
+    assert ii.pick_decisions(INDEX, "Sheets: Instrument") == []
+
+
+@pytest.mark.asyncio
+async def test_the_decision_excerpt_is_read_from_the_live_code() -> None:
+    live = {"docs/ARCHITECTURE.md": INDEX, "docs/decisions/D127.md": "# D127\n" + "x" * 5000}
+
+    async def read_docs(paths: list[str]) -> dict[str, str | None]:
+        return {p: live.get(p) for p in paths}
+
+    text = await ii.decision_excerpt(read_docs, "nach D127")
+    assert text.startswith("### D127 (`docs/decisions/D127.md`)\n# D127")
+    assert len(text) < ii.DECISION_CHARS + 60
+
+
+def test_the_enforced_schemas_take_the_plan_format_of_today() -> None:
+    from topcoat_hub import output_schemas
+
+    for name in ("investigate", "plan_v2"):
+        doc = json.dumps(output_schemas.get(name))
+        assert '"new"' in doc and '"near"' in doc and '"needs"' in doc, name
+    assert "solved" in output_schemas.get("investigate")["properties"]

@@ -112,6 +112,47 @@ class Investigation:
     checks: list[str] = field(default_factory=list)
     # the last plan the hub refused, as written: the issue's next investigation starts from it
     draft: dict[str, Any] | None = None
+    # the code already does what the issue asks (2026-11-29): the lead's summary with the places
+    # that show it, each looked up in the live code; no plan then
+    solved: bool = False
+
+
+_EVIDENCE = re.compile(r"^`?((?:hub|proto|docs|web|node|desktop)/[\w./-]+?):(\d{1,5})\b`?")
+MAX_SOLVED_EVIDENCE = 8
+SOLVED_TEXT = (
+    "**Schon gelöst:** {summary}\n\n"
+    "Der heutige Code tut bereits, was das Issue verlangt. Belege (vom Hub im Live-Code "
+    "nachgesehen):\n{evidence}\n\n"
+    "_Kein Plan. Stimmt das, kann das Issue geschlossen werden; sonst eine Rückmeldung, was "
+    "noch fehlt._"
+)
+
+
+async def checked_evidence(read: Read, evidence: list[Any]) -> tuple[list[str], list[str]]:
+    """``(good, bad)``: the evidence of a "solved" answer whose ``path:line`` stands in the live
+    code, each with the line as it stands there, and the rest with why not. A lead may say
+    "solved" only with places the hub can see (2026-11-29, 1.19b: issues fixed days before were
+    planned again)."""
+    items = [str(e).strip() for e in evidence if str(e).strip()][:MAX_SOLVED_EVIDENCE]
+    places = [(e, _EVIDENCE.match(e)) for e in items]
+    files = await read(sorted({m.group(1) for _, m in places if m}))
+    good: list[str] = []
+    bad: list[str] = []
+    for e, m in places:
+        if m is None:
+            bad.append(f"{e[:120]!r}: not path:line")
+            continue
+        text = files.get(m.group(1))
+        line = int(m.group(2))
+        lines = text.splitlines() if text is not None else []
+        if text is None:
+            bad.append(f"{m.group(1)} does not exist in the live code")
+        elif not 1 <= line <= len(lines):
+            bad.append(f"{m.group(1)} has {len(lines)} lines, not {line}")
+        else:
+            shown = lines[line - 1].strip()[:160]
+            good.append(f"- `{m.group(1)}:{line}`: `{shown}` ({e[:200]})")
+    return good, bad
 
 
 def _findings_text(findings: list[str]) -> str:
@@ -189,6 +230,58 @@ def wiki_terms(text: str) -> set[str]:
     terms = {m.group(0) for m in _FILE.finditer(text)} | {m.group(1) for m in _FILE.finditer(text)}
     terms |= {m.group(1) for m in _CODE.finditer(text)}
     return {t for t in terms if t not in _GENERIC and len(t) >= 4}
+
+
+ARCHITECTURE = "docs/ARCHITECTURE.md"
+DECISION_CHARS = 1800  # of one decision, from its start (status, decision, the first reasons)
+MAX_DECISIONS = 3
+_DECISION_ROW = re.compile(r"^\| \[(D\d+)\]\((decisions/D\d+\.md)\) \| ([^|]+) \| ([^|]*) \|", re.M)
+_DECISION_NAMED = re.compile(r"\bD(\d{1,3})\b")
+_WORD = re.compile(r"[A-Za-zÄÖÜäöüß]{4,}")
+# words that say nothing about which decision is meant (German issues, English titles)
+_STOP = frozenset(
+    {"with", "from", "that", "this", "their", "what", "when", "nicht", "eine", "einer", "oder",
+     "wird", "soll", "sein", "beim", "auch", "topcoat", "issue", "issues"}
+)  # fmt: skip
+
+
+def _stems(text: str) -> set[str]:
+    return {w.lower()[:5] for w in _WORD.findall(text) if w.lower() not in _STOP}
+
+
+def pick_decisions(index: str, text: str) -> list[tuple[str, str]]:
+    """``[(D-number, path)]``: the decisions of ARCHITECTURE.md's index that ``text`` names
+    (``D127``) and, after them, the ones whose title shares the most words with it (at least
+    two; words compared by their first five letters, since issues are German and titles English),
+    current ones only. 2026-11-29: a feature issue's plan knew nothing of what was decided; the
+    wiki describes the code, not the intent."""
+    rows = [(m[1], m[2], m[3], m[4].lower()) for m in _DECISION_ROW.finditer(index)]
+    live = [r for r in rows if "replaced" not in r[3] and "removed" not in r[3]]
+    named = {f"D{int(n)}" for n in _DECISION_NAMED.findall(text)}
+    out = [(d, f"docs/{path}") for d, path, _t, _s in live if d in named]
+    words = _stems(text)
+    scored = sorted(
+        ((len(_stems(title) & words), d, path) for d, path, title, _s in live if d not in named),
+        key=lambda x: -x[0],
+    )
+    out += [(d, f"docs/{path}") for n, d, path in scored if n >= 2]
+    return out[:MAX_DECISIONS]
+
+
+async def decision_excerpt(read: Read, text: str) -> str:
+    """The start of the decisions :func:`pick_decisions` takes for ``text``, read from the live
+    code; "" when there are none."""
+    index = (await read([ARCHITECTURE])).get(ARCHITECTURE) or ""
+    picked = pick_decisions(index, text)
+    if not picked:
+        return ""
+    files = await read([p for _d, p in picked])
+    parts = [
+        f"### {d} (`{p}`)\n" + (files.get(p) or "").strip()[:DECISION_CHARS]
+        for d, p in picked
+        if files.get(p)
+    ]
+    return "\n\n".join(parts)
 
 
 def wiki_excerpt(pages: list[tuple[str, str]], text: str, limit: int = WIKI_CHARS) -> str:
@@ -468,6 +561,24 @@ async def investigate(
         hint = ""
         doc = _json_object(answer or "") or {}
         asked = [q for q in doc.get("questions") or [] if isinstance(q, dict)][:MAX_PROBES]
+        if isinstance(doc.get("solved"), dict) and not isinstance(doc.get("report"), dict):
+            said = doc["solved"]
+            evidence = said.get("evidence") if isinstance(said.get("evidence"), list) else []
+            good, bad = await checked_evidence(read, evidence)
+            summary = " ".join(str(said.get("summary") or "").split())[:600]
+            if good and not bad and summary:
+                out.solved = True
+                out.text = SOLVED_TEXT.format(summary=summary, evidence="\n".join(good))
+                out.log.append(f"Runde {rnd} ({model or '?'}): schon gelöst")
+                return out
+            out.log.append(f"Runde {rnd} ({model or '?'}): „schon gelöst“ ohne prüfbare Belege")
+            hint = (
+                "YOUR 'solved' WAS NOT TAKEN: every evidence must be path:line of a line that "
+                "stands in the live code and shows it; "
+                + "; ".join(bad or ["no summary"])[:1500]
+                + ". Ask Dev for the exact lines, or write the report."
+            )
+            continue
         if isinstance(doc.get("report"), dict):
             report = doc["report"]
             must_report = False

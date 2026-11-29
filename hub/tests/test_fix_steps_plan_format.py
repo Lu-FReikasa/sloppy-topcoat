@@ -75,3 +75,19 @@ def test_a_dotted_name_that_ends_exactly_one_symbol_is_that_symbol() -> None:
     # another class with the same method name is no match: `Ports.ask` stays refused
     _, problems = settled(plan({"symbol": "Ports.ask"}))
     assert problems and "nearest names" in problems[0]
+
+
+def test_another_classs_method_of_that_name_is_offered_first_but_not_taken() -> None:
+    # live 1.19b (2.18, 2026-11-29): six rounds of `BlockService.ask`; the hint named only
+    # BlockService's methods, never `HubBlockPorts.ask`, where the code is
+    code = (
+        "class HubBlockPorts:\n    async def ask(self, x):\n        return x\n\n\n"
+        "class BlockService:\n    def start(self):\n        return 1\n\n"
+        "    def stop(self):\n        return 2\n\n    def get(self):\n        return 3\n\n"
+        "    def programs(self):\n        return 4\n\n    def runs_of(self):\n        return 5\n"
+    )
+    p, problems = fs.parse_plan(plan({"symbol": "BlockService.ask"}))
+    assert p is not None, problems
+    problems = fs.plan_problems(p, {PATH: code, "hub/tests/test_x_new.py": None})
+    assert problems and "no symbol 'BlockService.ask'" in problems[0]
+    assert problems[0].split("the nearest names: ", 1)[1].startswith("HubBlockPorts.ask")

@@ -344,7 +344,17 @@ def find(path: str, text: str, name: str) -> tuple[list[Symbol], list[str]]:
         if tail:
             return tail, []
     names = list(dict.fromkeys(s.name for s in every))
-    close = difflib.get_close_matches(want, names, n=NEAREST, cutoff=0.4)
+    # a dotted name of another class's method is not taken (see above), but the methods of that
+    # name come first among the nearest names, so the model can choose one (live 2026-11-29, 1.19b
+    # 2.18: six rounds of `BlockService.ask` while the hint listed only BlockService's own methods
+    # and never `HubBlockPorts.ask`)
+    same = []
+    if "." in want and _kind_of(path) != "json":
+        last = want.rsplit(".", 1)[-1]
+        same = [n for n in names if "." in n and n.rsplit(".", 1)[-1] == last]
+    close = same + [
+        n for n in difflib.get_close_matches(want, names, n=NEAREST, cutoff=0.4) if n not in same
+    ]
     if len(close) < NEAREST:
         low = want.rsplit(".", 1)[-1].lower()
         close += [n for n in names if low and low in n.lower() and n not in close]
