@@ -626,3 +626,38 @@ def test_the_enforced_schemas_take_the_plan_format_of_today() -> None:
         doc = json.dumps(output_schemas.get(name))
         assert '"new"' in doc and '"near"' in doc and '"needs"' in doc, name
     assert "solved" in output_schemas.get("investigate")["properties"]
+
+
+@pytest.mark.asyncio
+async def test_the_questions_of_a_round_are_answered_at_the_same_time_in_their_order() -> None:
+    # 2026-11-29: three answers one after the other made a round 15 minutes long
+    import asyncio
+
+    both = asyncio.Event()
+    waiting = 0
+
+    class Concurrent(Asker):
+        async def __call__(self, name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+            nonlocal waiting
+            if name.startswith("probe_"):
+                answer = self.answers[name].pop(0)  # taken in the order asked
+                waiting += 1
+                if waiting == 2:
+                    both.set()
+                await asyncio.wait_for(both.wait(), 2)  # only both together get on
+                return answer, f"m-{name}"
+            return await super().__call__(name, inputs)
+
+    q = {"questions": [{"to": "dev", "question": "Wo steht parse?"},
+                       {"to": "admin", "question": "Welche Läufe brachen ab?"}]}  # fmt: skip
+    asker = Concurrent(
+        {
+            "investigate_round": [json.dumps(q), report()],
+            "probe_dev": ["parse steht in x.py"],
+            "probe_admin": ["keine"],
+        }
+    )
+    inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode")
+    assert inv.plan is not None
+    findings = asker.calls[-1][1]["findings"]
+    assert findings.index("Dev: Wo steht parse?") < findings.index("Verwaltung: Welche Läufe")
