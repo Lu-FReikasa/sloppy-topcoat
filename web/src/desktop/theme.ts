@@ -399,13 +399,16 @@ function v2Problems(m: Record<string, unknown>): string[] {
   if (m.views !== undefined) {
     const views = m.views as Record<string, unknown> | null;
     if (typeof views !== "object" || views === null || Array.isArray(views)) out.push("views: an object");
-    else
+    else {
+      // the schema's limits (maxProperties), as the hub refuses them
+      if (Object.keys(views).length > 50) out.push("views: at most 50 programs");
       for (const [program, placed] of Object.entries(views)) {
         if (!PROGRAM_KEY.test(program)) out.push(`views.${program}: a program key or *`);
         if (typeof placed !== "object" || placed === null || Array.isArray(placed)) {
           out.push(`views.${program}: an object of regions`);
           continue;
         }
+        if (Object.keys(placed).length > 24) out.push(`views.${program}: at most 24 regions`);
         for (const [region, refs] of Object.entries(placed as Record<string, unknown>)) {
           if (!REGION.test(region) || !names.has(region))
             out.push(`views.${program}.${region}: the theme has no region '${region}'`);
@@ -419,6 +422,7 @@ function v2Problems(m: Record<string, unknown>): string[] {
             out.push(`views.${program}.${region}: 1 to 8 views as <plug-in>:<view id>`);
         }
       }
+    }
   }
   if (m.assets !== undefined) {
     const a = m.assets;
@@ -670,7 +674,7 @@ export const DT_CLASSES: readonly string[] = [
   "dt-signal", "dt-signal-red", "dt-signal-amber", "dt-signal-green",
   "dt-clock", "dt-clock-zone", "dt-me", "dt-me-menu",
   "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current",
-  "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program",
+  "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program", "dt-pane-open",
 ];
 
 /** What is probably wrong in a style sheet that is still valid: rules for classes the desktop does

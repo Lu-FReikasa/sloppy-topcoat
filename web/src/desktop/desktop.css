@@ -1060,7 +1060,7 @@ html.tc-dragging .dt-program {
   color: var(--muted);
   font-weight: 400;
 }
-.dt-pane .dt-titlebar-buttons .dt-open {
+.dt-pane .dt-titlebar-buttons .dt-pane-open {
   min-width: 1.9rem;
 }
 /* a narrow screen: the regions one below the other, each tall enough to use */

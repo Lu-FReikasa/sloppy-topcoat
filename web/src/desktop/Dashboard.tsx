@@ -88,7 +88,7 @@ export function Dashboard({ theme, programs, modules, ctx, boot, onOpen, covered
               <span className="dt-titlebar-buttons">
                 <button
                   type="button"
-                  className="dt-open"
+                  className="dt-pane-open"
                   onClick={() => onOpen(view)}
                   aria-label={t("desktop.dashboard.open", { view: name, program: title })}
                   title={t("desktop.dashboard.open", { view: name, program: title })}

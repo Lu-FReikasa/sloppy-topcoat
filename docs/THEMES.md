@@ -252,7 +252,7 @@ for it matches nothing (`proto/ui/theme-surface.json` holds the full list):
 | `.dt-task` | one program's entry on the taskbar (with `.dt-icon` and `.dt-label`); `.dt-task.dt-open` its program is open, `.dt-task.dt-min` minimised, `.dt-task.dt-front` in front; `.dt-start.dt-front` the start program is in front |
 | `.dt-signal`, `.dt-lamp` | the status dot of an entry (`.dt-signal-red`, `-amber`, `-green` on the entry); the lamp in a title bar |
 | `.dt-palette`, `.dt-palette-backdrop`, `.dt-pal-current` | the command palette (Ctrl+K) |
-| `.dt-dashboard` | the grid of the `dashboard` engine (on a root with `.dt-engine-dashboard`); `.dt-dashboard-stacked` when its regions make no grid. Each region is a `.dt-program.dt-pane` (title bar, `.dt-nav` for several views, `.dt-view`), with `.dt-pane-program` the program's name in its title |
+| `.dt-dashboard` | the grid of the `dashboard` engine (on a root with `.dt-engine-dashboard`); `.dt-dashboard-stacked` when its regions make no grid. Each region is a `.dt-program.dt-pane` (title bar, `.dt-nav` for several views, `.dt-view`), with `.dt-pane-program` the program's name in its title and `.dt-pane-open` the ↗ that opens it |
 
 Careful: `.dt-min` and `.dt-maxi` are states (a minimised taskbar entry, a maximised window), not
 buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.

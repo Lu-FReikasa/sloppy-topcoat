@@ -113,7 +113,7 @@ describe("the dashboard engine", () => {
     const h = show(desk([]));
     await waitFor(() => expect(panes()).toHaveLength(2));
     const left = panes()[0]!;
-    fireEvent.click(left.querySelector<HTMLButtonElement>(".dt-open")!);
+    fireEvent.click(left.querySelector<HTMLButtonElement>(".dt-pane-open")!);
     await waitFor(() => expect(h.prefs().desktop?.focus).toBe("archive"));
     expect(h.prefs().desktop?.views?.archive).toEqual({ module: "page.library", props: {} });
     await waitFor(() => expect(windows().map((w) => w.dataset.program)).toEqual(["archive"]));

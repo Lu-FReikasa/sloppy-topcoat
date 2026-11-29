@@ -9,7 +9,7 @@
     "dt-signal", "dt-signal-red", "dt-signal-amber", "dt-signal-green",
     "dt-clock", "dt-clock-zone", "dt-me", "dt-me-menu",
     "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current",
-    "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program"
+    "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program", "dt-pane-open"
   ],
   "states": {
     "dt-open": ["dt-task"],
