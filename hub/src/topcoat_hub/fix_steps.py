@@ -391,7 +391,7 @@ def settle_new(step: Step, text: str) -> None:
     """``where: "new"`` (#238): new code, so ``symbol`` may name what the step creates. It goes
     after ``near`` (an existing symbol), else after ``symbol`` when that exists already, else at
     the end of the file. Live 2026-11-27 (1.19, 3.3.6): the anchor was the new function
-    ``_get_obsolete_pages`` itself and the plan was refused."""
+    the new function itself and the plan was refused."""
     if step.near:
         step.symbol, step.where = step.near, "after"
     elif step.symbol and code_symbols.find(step.path, text, step.symbol)[0]:

@@ -14,6 +14,7 @@ lead as the next round, not to the person. The rounds end at :data:`MAX_ROUNDS`;
 told to write the report. The lead's context stays free of the reading: it gets answers, not the
 runs' tool calls."""
 
+import asyncio
 import difflib
 import json
 import re
@@ -681,7 +682,7 @@ async def investigate(
             must_report = True
             continue
         repeated: list[str] = []
-        sent = 0
+        jobs: list[tuple[str, str, int]] = []  # (to, question, number of the try)
         for q in asked:
             to = str(q.get("to") or "dev").strip().lower()
             to = to if to in PROBES or (to == "try" and try_run is not None) else "dev"
@@ -697,12 +698,21 @@ async def investigate(
                 repeated.append(text)
                 continue
             seen.add(key)
-            sent += 1
-            if to == "try" and try_run is not None:
-                reply, who = await _try(ask, try_run, question, findings, text, tries + 1, read)
+            if to == "try":
                 tries += 1
-            else:
-                reply, who = await ask(PROBES[to], {"task": question[-6000:], "question": text})
+            jobs.append((to, text, tries))
+        sent = len(jobs)
+
+        async def answer_one(to: str, text: str, n: int) -> tuple[str, str]:
+            if to == "try" and try_run is not None:
+                return await _try(ask, try_run, question, findings, text, n, read)
+            return await ask(PROBES[to], {"task": question[-6000:], "question": text})
+
+        # the questions of a round do not build on each other: they are answered at the same time,
+        # on as many places as serve the model (2026-11-29: three answers one after the other made
+        # a round 15 minutes long); the findings keep the order they were asked in
+        replies = await asyncio.gather(*(answer_one(*job) for job in jobs))
+        for (to, text, _n), (reply, who) in zip(jobs, replies, strict=True):
             reply = reply.strip() or "(keine Antwort)"
             findings.append(f"## Runde {rnd}, {WHO[to]}: {text}\n{reply[:ANSWER_CHARS]}")
             out.log.append(f"Runde {rnd}, {WHO[to]} ({who or '?'}): {text[:200]}")
