@@ -299,6 +299,8 @@ describe("Theme v2 (D113)", () => {
     );
     expect(themeProblems({ ...board, regions: { areas: ["a b", "a"] }, views: {} }).join()).toContain("same number");
     expect(gridProblems(["a a", "b ."])).toEqual([]);
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "minmax(calc(2 * 4rem + 1px), 1fr)" } })).toEqual([]);
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "calc(1fr /* x */)" } }).join()).toContain("regions.rows");
   });
 
   it("refuses a track list that calls anything but the grid's functions, and views outside the grid", () => {
