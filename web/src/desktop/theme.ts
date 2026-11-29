@@ -341,7 +341,7 @@ export function themeProblems(value: unknown): string[] {
 }
 
 const AREA_ROW = /^ *(\.|[a-z][a-z0-9-]{0,23})( +(\.|[a-z][a-z0-9-]{0,23}))* *$/;
-const TRACKS = /^[a-z0-9.%(), -]+$/;
+const TRACKS = /^[a-z0-9.%(), +*-]+$/;
 const TRACK_FUNCTIONS = new Set(["minmax", "repeat", "fit-content", "calc"]);
 const VIEW_REF = /^[a-z][a-z0-9-]{1,39}:[a-z][a-z0-9.-]{1,59}$/;
 const PROGRAM_KEY = /^(\*|[a-z][a-z0-9-]{1,39})$/;

@@ -68,7 +68,7 @@
       "enum": ["desktop", "single", "dashboard"]
     },
     "regions": {
-      "description": "The CSS grid of the engine: one string per row of named cells (\".\" is an empty cell), every name a rectangle. columns and rows are CSS track lists (lengths, fr, auto, minmax(), repeat(), fit-content()).",
+      "description": "The CSS grid of the engine: one string per row of named cells (\".\" is an empty cell), every name a rectangle. columns and rows are CSS track lists (lengths, fr, auto, minmax(), repeat(), fit-content(), calc()).",
       "type": "object",
       "additionalProperties": false,
       "required": ["areas"],
@@ -83,8 +83,8 @@
             "pattern": "^ *(\\.|[a-z][a-z0-9-]{0,23})( +(\\.|[a-z][a-z0-9-]{0,23}))* *$"
           }
         },
-        "columns": { "type": "string", "maxLength": 200, "pattern": "^[a-z0-9.%(), -]+$" },
-        "rows": { "type": "string", "maxLength": 200, "pattern": "^[a-z0-9.%(), -]+$" }
+        "columns": { "type": "string", "maxLength": 200, "pattern": "^[a-z0-9.%(), +*-]+$" },
+        "rows": { "type": "string", "maxLength": 200, "pattern": "^[a-z0-9.%(), +*-]+$" }
       }
     },
     "views": {

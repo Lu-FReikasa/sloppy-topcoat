@@ -176,6 +176,9 @@ def test_the_grid_of_a_v2_theme_is_checked() -> None:
     assert "url() is not allowed" in problems(areas=["a"], columns="url(x)")
     assert "var() is not allowed" in problems(areas=["a"], rows="var(--x)")
     assert problems(areas=["a"], columns="fit-content(20rem) calc(100% - 2rem)") == ""
+    assert problems(areas=["a"], rows="minmax(calc(2 * 4rem + 1px), 1fr)") == ""
+    # no "/" either, so no comment can start in a track list
+    assert "regions.rows" in problems(areas=["a"], rows="calc(1fr /* x */)")
     # the schema keeps out quotes, braces and semicolons
     assert "regions.columns" in problems(areas=["a"], columns="1fr; color: red")
     assert "regions.areas" in problems(areas=["A b"])
