@@ -7,6 +7,7 @@
 #   branch "live"   always the hub's commit
 #   branch "main"   moved forward to it only as a fast-forward; a main with commits of its own
 #                   (work taken over on the hub's page) is left as it is and the script says so
+#                   (a main with no common history at all is kept as main-before-<date> and moved)
 #
 # Afterwards repo.sync in Topcoat brings the workshop's clone up to date (the node's own step).
 # Nothing here takes an argument: the paths are fixed, so the sudo rule allows exactly this.
@@ -44,6 +45,14 @@ elif [ "$old" = "$new" ]; then
 elif $git merge-base --is-ancestor "$old" "$new"; then
   $git update-ref refs/heads/main "$new" "$old"
   echo "live=$new main=$new (fast-forward from $old)"
+elif ! $git merge-base "$old" "$new" >/dev/null 2>&1; then
+  # no common history at all: main is from before the history was rewritten (the public
+  # repository of 2026-11-25), not work taken over on the hub's page. Kept under a dated name,
+  # then main follows the hub (2026-11-29: the workshop read the code of 2026-11-25 for days)
+  keep="refs/heads/main-before-$(date +%Y-%m-%d)"
+  $git update-ref "$keep" "$old"
+  $git update-ref refs/heads/main "$new" "$old"
+  echo "live=$new main=$new (main had no common history with live; the old one is kept as ${keep#refs/heads/})"
 else
   echo "live=$new main=$old (main has commits of its own: only live moved)"
 fi
