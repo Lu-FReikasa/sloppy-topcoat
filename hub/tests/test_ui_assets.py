@@ -2,6 +2,7 @@
 
 import base64
 import io
+import json
 import uuid
 
 import pytest
@@ -11,7 +12,8 @@ from sqlalchemy import create_engine, text
 
 from tests.conftest import AUTH
 from tests.users import make_user
-from topcoat_hub.ui import assets
+from topcoat_hub.config import REPO_ROOT
+from topcoat_hub.ui import assets, themes
 
 WALL = {
     "key": "wall",
@@ -59,6 +61,13 @@ def test_a_png_is_encoded_again_without_its_metadata() -> None:
 def test_an_animation_keeps_its_frames_and_webp_stays_webp() -> None:
     enc = assets.reencode(_gif(3))
     assert enc.content_type == "image/gif" and enc.frames == 3
+    with Image.open(io.BytesIO(enc.data)) as back:
+        assert back.n_frames == 3
+    apng = io.BytesIO()
+    pics = [Image.new("RGBA", (6, 6), (i * 60, 0, 0, 255)) for i in range(3)]
+    pics[0].save(apng, "PNG", save_all=True, append_images=pics[1:], duration=90, loop=0)
+    enc = assets.reencode(apng.getvalue())
+    assert enc.content_type == "image/png" and enc.frames == 3
     with Image.open(io.BytesIO(enc.data)) as back:
         assert back.n_frames == 3
     out = io.BytesIO()
@@ -200,3 +209,16 @@ def test_limits_per_owner(client: TestClient, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(assets, "MAX_OWNER_BYTES", 10)
     r = _add(client, {"theme": "wall"}, _png())
     assert r.status_code == 409 and r.json()["detail"]["code"] == "assets_too_large"
+
+
+def test_serving_a_sheet_does_not_change_how_the_browser_reads_it() -> None:
+    """``asset:<id>`` becomes the hub's address only inside ``url(``: after a ``*`` its ``/`` would
+    end a comment, and what the check saw as a comment would reach the browser as rules."""
+    cases = json.loads((REPO_ROOT / "proto/ui/theme-css-cases.json").read_text(encoding="utf-8"))
+    for case in cases["cases"]:
+        if case["ok"]:
+            assert themes.css_problems(assets.resolve_css(case["css"])) == [], case["css"]
+    a = "0123456789abcdef0123456789abcdef"
+    assert assets.resolve_css(f"/*x*asset:{a}*/ .a{{background:URL( 'asset:{a}')}}") == (
+        f"/*x*asset:{a}*/ .a{{background:URL( '/api/ui/assets/{a}')}}"
+    )

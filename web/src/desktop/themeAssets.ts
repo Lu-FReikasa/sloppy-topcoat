@@ -5,17 +5,19 @@
 // its place holds an empty image.
 import { useEffect, useState } from "react";
 
-const REF = /(?:asset:|\/api\/ui\/assets\/)([0-9a-f]{32})/g;
+// Only where the reference opens a `url(`: anywhere else, taking out the `/` of the hub's address
+// could take a `*/` with it and make a comment run on past what `safeCss` checked as code.
+const REF = /([uU][rR][lL]\(\s*['"]?)(?:asset:|\/api\/ui\/assets\/)([0-9a-f]{32})/g;
 const EMPTY = "data:,";
 
 /** The ids of the images a (checked) style sheet names. */
 export function assetIds(css: string): string[] {
-  return [...new Set([...css.matchAll(REF)].map((m) => m[1]!))];
+  return [...new Set([...css.matchAll(REF)].map((m) => m[2]!))];
 }
 
 /** The sheet with each image's reference replaced by its loaded URL, or an empty image. */
 export function withAssets(css: string, urls: ReadonlyMap<string, string>): string {
-  return css.replace(REF, (_m, id: string) => urls.get(id) ?? EMPTY);
+  return css.replace(REF, (_m, open: string, id: string) => open + (urls.get(id) ?? EMPTY));
 }
 
 export interface AssetLoader {
@@ -36,6 +38,10 @@ export function useThemeAssets(api: AssetLoader, css: string): string {
       ids.map(async (id) => {
         try {
           const url = await api.themeAsset(id);
+          if (!live) {
+            URL.revokeObjectURL(url); // the sheet changed while it loaded: nobody frees it later
+            return null;
+          }
           made.push(url);
           return [id, url] as const;
         } catch {
