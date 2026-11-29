@@ -51,7 +51,6 @@ export function sketchColours(theme: ThemeManifest): Record<string, string> {
       pair[1] !== undefined && COLOUR.test(pair[1]) && !NOT_A_COLOUR.test(pair[1]),
   );
   return { ...out, ...Object.fromEntries(own) };
-  return out;
 }
 
 /** A small drawing of a theme from its data: the stage, three windows as its layout places them,
