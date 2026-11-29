@@ -80,8 +80,29 @@ are refused); every version 2 theme names its engine. All other fields stay as a
 A view is written `<plug-in>:<view id>`: a view of a registered plug-in (D105, *Administration ›
 Applications › Plug-ins*), for example `chat:page.inbox`. When the theme is saved, the hub refuses a
 view or a program that is not registered (`POST /api/ui/themes/check` says so too); a view stands in a
-region its grid names. The engines `single` and `dashboard` are drawn by the web build; until they
-are, a version 2 theme is drawn by the desktop engine.
+region its grid names. A version 2 theme on an engine the web build does not draw yet is drawn by the
+desktop engine.
+
+### The `single` engine: one program at a time
+
+`single` shows the program in front alone, at the full size of the screen, like a classic web app. The
+desktop's state is the same as with windows (which programs are open, which is in front, the view of
+each), so a person can change the theme and find everything where it was. The program keeps its title
+bar (`chrome.titlebar`) with its name and its settings but no window buttons (`chrome.buttons` is not
+read: there is no window to minimise, maximise or close), and its own rail of views; Start's rail lists
+the open conversations as it does in a window. `layout`, `regions` and `views` are not read by this
+engine yet.
+
+The **navigation** comes from where the bar stands, so it needs no field of its own: `left` or `right`
+a sidebar, `top` or `bottom` a row of tabs (both with the bar's `items`; a click shows a program and
+minimises nothing), `hidden` only the palette (a search line above the program, and Ctrl+K). A narrow
+screen turns the sidebar into tabs. In the overlay of the desktop client the navigation and the program
+stand on the primary screen (the program can still be pinned or sent to the next screen); a solo window
+shows its one program without a navigation. Esc does not minimise here. Its parts for a style sheet:
+`.dt-root.dt-engine-single`, `.dt-single` (the navigation and the program; `.dt-single-sidebar`,
+`.dt-single-tabs` or `.dt-single-palette` on it), `.dt-single-nav` (the bar as navigation, also a
+`.dt-taskbar`) and `.dt-single-find` (the search line). The built-in **Terminal Single**
+(`terminal-single`) uses it with a sidebar.
 
 ### The `nest` layout: levels and zoom
 
@@ -232,7 +253,7 @@ for it matches nothing (`proto/ui/theme-surface.json` holds the full list):
 
 | class | what it is |
 |---|---|
-| `.dt-root` | the whole desktop (the root, see above); `.dt-bar-top`, `.dt-bar-bottom`, `.dt-bar-left`, `.dt-bar-right`, `.dt-bar-hidden` stand on it and say where the bar is |
+| `.dt-root` | the whole desktop (the root, see above); `.dt-bar-top`, `.dt-bar-bottom`, `.dt-bar-left`, `.dt-bar-right`, `.dt-bar-hidden` stand on it and say where the bar is; `.dt-engine-desktop`, `.dt-engine-single`, `.dt-engine-dashboard` say which engine draws |
 | `.dt-stage` | the area that holds the windows: the desktop's background belongs here (`leitstand` and `schreibtisch` paint it, over the root's background) |
 | `.dt-program` | a window; `.dt-program.dt-focused` the one in focus, `.dt-program.dt-maxi` a maximised one; with `nest`, `.dt-program.dt-scaled` one drawn scaled down and `.dt-program.dt-unframed` one outside the zoomed group |
 | `.dt-titlebar` | the title bar of a window; inside it `.dt-title` (with `.dt-icon`) and `.dt-titlebar-buttons` |
@@ -242,6 +263,7 @@ for it matches nothing (`proto/ui/theme-surface.json` holds the full list):
 | `.dt-task` | one program's entry on the taskbar (with `.dt-icon` and `.dt-label`); `.dt-task.dt-open` its program is open, `.dt-task.dt-min` minimised, `.dt-task.dt-front` in front; `.dt-start.dt-front` the start program is in front |
 | `.dt-signal`, `.dt-lamp` | the status dot of an entry (`.dt-signal-red`, `-amber`, `-green` on the entry); the lamp in a title bar |
 | `.dt-palette`, `.dt-palette-backdrop`, `.dt-pal-current` | the command palette (Ctrl+K) |
+| `.dt-single`, `.dt-single-nav`, `.dt-single-find` | the `single` engine: the navigation with the program (`.dt-single-sidebar`, `-tabs`, `-palette` on it), the bar as its navigation, the search line |
 
 Careful: `.dt-min` and `.dt-maxi` are states (a minimised taskbar entry, a maximised window), not
 buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.

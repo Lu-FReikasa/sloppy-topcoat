@@ -3159,7 +3159,8 @@
       "terminal": "Terminal",
       "leitstand": "Control room",
       "schreibtisch": "Desk",
-      "terminal-nest": "Terminal Nest"
+      "terminal-nest": "Terminal Nest",
+      "terminal-single": "Terminal Single"
     },
     "signal": {
       "amber": "something to read",

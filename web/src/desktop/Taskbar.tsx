@@ -29,6 +29,9 @@ interface Props {
   onSettings?: () => void;
   onSaveLanguage: (lang: Language) => void;
   onLogout: () => void;
+  /** The navigation of the `single` engine (#40): the program shown is the current page, a click
+   *  shows another one (nothing is minimised), and the bar is a side or top part, not a footer. */
+  nav?: boolean;
 }
 
 /** The bar at the bottom (docs/DESKTOP.md): the palette, one button per program, the connection and
@@ -46,6 +49,7 @@ export function Taskbar({
   onSettings,
   onSaveLanguage,
   onLogout,
+  nav = false,
 }: Props) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
@@ -70,6 +74,7 @@ export function Taskbar({
       <button
         type="button"
         className={`dt-start${start && state.focus === start.key && state.open.includes(start.key) ? " dt-front" : ""}`}
+        aria-current={nav && start && state.focus === start.key ? "page" : undefined}
         onClick={start ? start.open : onPalette}
         title={start ? t("desktop.startHint") : t("desktop.paletteHint")}
         aria-label={start ? t("desktop.start") : t("desktop.palette")}
@@ -90,7 +95,8 @@ export function Taskbar({
               type="button"
               className={`dt-task${open ? " dt-open" : ""}${minimised ? " dt-min" : ""}${front ? " dt-front" : ""}${signal ? ` dt-signal-${signal}` : ""}`}
               style={{ ["--pg-hue" as string]: String(programHue(p.key)) }}
-              aria-pressed={front}
+              aria-pressed={nav ? undefined : front}
+              aria-current={nav && front ? "page" : undefined}
               aria-label={programTitle(p, t)}
               title={i < 9 ? `${programTitle(p, t)} (${t("desktop.altKey", { n: i + 1 })})` : programTitle(p, t)}
               onClick={() => onProgram(p.key)}
@@ -141,13 +147,8 @@ export function Taskbar({
     ),
   };
 
-  return (
-    <footer className="dt-taskbar">
-      {barItems(theme).map((item) => (
-        <Fragment key={item}>{part[item]}</Fragment>
-      ))}
-    </footer>
-  );
+  const items = barItems(theme).map((item) => <Fragment key={item}>{part[item]}</Fragment>);
+  return nav ? <div className="dt-taskbar dt-single-nav">{items}</div> : <footer className="dt-taskbar">{items}</footer>;
 }
 
 /** The clock of the taskbar, to the second, in the person's time zone (their own, else the hub's;

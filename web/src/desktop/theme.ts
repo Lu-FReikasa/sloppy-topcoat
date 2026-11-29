@@ -86,6 +86,29 @@ export function placedViews(theme: Pick<ThemeManifest, "views">, program: string
   return theme.views?.[program]?.[region] ?? theme.views?.["*"]?.[region] ?? [];
 }
 
+/** How the `single` engine lets the person move between programs (#40). It comes from where the
+ *  theme puts its bar, so it needs no field of its own: `left`/`right` a sidebar, `top`/`bottom` a
+ *  row of tabs, `hidden` only the palette (a search line above the program, and Ctrl+K). */
+export type SingleNav = "sidebar" | "tabs" | "palette";
+
+export function singleNav(theme: Pick<ThemeManifest, "bar">): SingleNav {
+  const at = theme.bar.position;
+  return at === "left" || at === "right" ? "sidebar" : at === "hidden" ? "palette" : "tabs";
+}
+
+const SINGLE_CHROME = new WeakMap<ThemeManifest["chrome"], ThemeManifest["chrome"]>();
+
+/** The title bar of the `single` engine's program: the theme's, without window buttons. The same
+ *  object for the same theme, so the program is not drawn again for it. */
+export function singleChrome(chrome: ThemeManifest["chrome"]): ThemeManifest["chrome"] {
+  let own = SINGLE_CHROME.get(chrome);
+  if (!own) {
+    own = { ...chrome, buttons: [] };
+    SINGLE_CHROME.set(chrome, own);
+  }
+  return own;
+}
+
 const STANDARD_BAR: BarItem[] = ["start", "programs", "status", "me"];
 const STANDARD_CHROME: ThemeManifest["chrome"] = {
   buttons: ["minimise", "maximise", "close"],
@@ -167,6 +190,19 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
     chrome: { buttons: ["minimise", "close"], titlebar: "top" },
     motion: { style: "zoom", ms: 140, close: "fade" },
     css: TERMINAL_NEST_CSS,
+  },
+  {
+    // the `single` engine (#40): one program at a time, the programs in a sidebar, like a classic
+    // web app; the title bar keeps only the program's name and its settings
+    key: "terminal-single",
+    name: "Terminal Single",
+    version: 2,
+    engine: "single",
+    base: "terminal",
+    layout: { kind: "tile" },
+    bar: { position: "left", items: ["start", "programs", "status", "me"] },
+    chrome: { buttons: [], titlebar: "top" },
+    motion: { style: "fade", ms: 100 },
   },
 ];
 
@@ -643,6 +679,7 @@ export const DT_CLASSES: readonly string[] = [
   "dt-signal", "dt-signal-red", "dt-signal-amber", "dt-signal-green",
   "dt-clock", "dt-clock-zone", "dt-me", "dt-me-menu",
   "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current",
+  "dt-single", "dt-single-sidebar", "dt-single-tabs", "dt-single-palette", "dt-single-nav", "dt-single-find",
 ];
 
 /** What is probably wrong in a style sheet that is still valid: rules for classes the desktop does

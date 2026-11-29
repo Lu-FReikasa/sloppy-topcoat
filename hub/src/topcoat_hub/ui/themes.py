@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.models import UiTemplate, UiTheme
 
-BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest")
+BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest", "terminal-single")
 MAX_CSS = 40_000
 MAX_THEMES = 50
 _DATA_IMAGE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml)[;,]", re.I)

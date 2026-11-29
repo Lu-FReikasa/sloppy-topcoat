@@ -12,7 +12,8 @@
 //
 //   npm run build && npm run overlay-layout   (needs `playwright` or `playwright-core` and a Chromium)
 //
-// SCREENS=1920x1080@1,2560x1440@1.5 picks the screens, LANGS=de, LOOKS=terminal limit the run.
+// SCREENS=1920x1080@1,2560x1440@1.5 picks the screens, LANGS=de, LOOKS=terminal limit the run
+// (LOOKS=terminal-single checks the single engine).
 // SHOTS=<dir> keeps two screenshots of each step: `*.png` as the page draws itself (see-through)
 // and `*-desk.png` over a busy desktop with the client's dark tint, as a person sees it.
 // CHANNEL=msedge (or chrome) uses an installed browser instead of Playwright's own Chromium;
@@ -167,7 +168,11 @@ try {
             problems.push(
               `${where}: the page did not see window.topcoatClient`,
             );
-          const expected = scene.desk.maximised ? 1 : scene.desk.open.length;
+          // the single engine (Terminal Single, #40) shows the program in front alone
+          const expected =
+            scene.desk.maximised || look === "terminal-single"
+              ? 1
+              : scene.desk.open.length;
           if (m.programs < expected)
             problems.push(
               `${where}: ${m.programs} program window(s) shown, ${expected} expected`,
