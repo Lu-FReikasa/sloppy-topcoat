@@ -850,7 +850,12 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 "observed behaviour, ask about the step before it, and do not take the place the "
                 "problem text names as given. Verwaltung only for the running system. Or, when "
                 "the cause is clear and the code that changes is known with its exact lines, the "
-                "report:\n"
+                "report (below). Or, when the findings show that the code ALREADY does what the "
+                "problem asks (the issue was fixed meanwhile; check every point of it, not only "
+                "one), say so instead of planning it again, with the places that show it:\n"
+                '{"solved": {"summary": "<German: what the code already does, point by point>", '
+                '"evidence": ["<path:line: what stands there>"]}}\n'
+                "The hub looks up every path:line in the live code. The report:\n"
                 '{"report": {"title": "<German, at most 8 words: the issue as a title (what '
                 "goes wrong or what is wanted), not the person's first sentence>\",\n"
                 ' "problem": "<German: what goes wrong, for the person>",\n'

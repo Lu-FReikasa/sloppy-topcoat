@@ -1402,6 +1402,17 @@ class RunService:
         async def read(paths: list[str]) -> dict[str, str | None]:
             return await self.fixes.read_live(user_id, paths)
 
+        try:  # what was decided about it: the intent, which neither the code nor the wiki holds
+            decided = await issue_investigation.decision_excerpt(read, f"{node.title}\n{node.body}")
+        except Exception:  # a help, never a reason for the investigation to fail
+            log.info("project runs: no decisions read for an investigation", exc_info=True)
+            decided = ""
+        if decided:
+            start += (
+                "\n\n## Entscheidungen dazu (docs/decisions, der Anfang; was dort entschieden ist, "
+                f"gilt vor dem, was ein Modell vermutet)\n{decided}"
+            )
+
         async def outline(path: str) -> list[dict[str, Any]]:
             return await self.fixes.outline_live(user_id, path)
 

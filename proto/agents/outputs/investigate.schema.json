@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "topcoat:agents/outputs/investigate",
-  "title": "A round of an issue's investigation: questions to Dev/Verwaltung, or the report",
+  "title": "A round of an issue's investigation: questions to Dev/Verwaltung, the report, or: already solved",
   "type": "object",
   "properties": {
     "questions": {
@@ -73,7 +73,8 @@
                   "in",
                   "before",
                   "after",
-                  "end"
+                  "end",
+                  "new"
                 ]
               },
               "anchor": {
@@ -83,6 +84,15 @@
                 "type": "string"
               },
               "after": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "near": {
+                "type": "string"
+              },
+              "needs": {
                 "type": "array",
                 "items": {
                   "type": "integer"
@@ -122,6 +132,26 @@
         "summary",
         "steps",
         "test"
+      ]
+    },
+    "solved": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "summary",
+        "evidence"
       ]
     }
   }
