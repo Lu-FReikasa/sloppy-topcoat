@@ -59,6 +59,37 @@ def test_only_the_header_of_a_prompt_names_a_revision() -> None:
     assert revision_in_prompt("depth: thorough\nrevise: not-a-uuid 2") is None
 
 
+def test_a_revision_vouches_only_for_the_persons_note_and_comments(
+    client: TestClient, monkeypatch: Any
+) -> None:
+    """Finding 03, residual 1: the report body and a comment an agent left are model text; the
+    revision's person text is the note and the person's own open comments."""
+    from topcoat_hub.agent_service import AgentError
+
+    rid = make(client, body="# A\n\nsee https://body.example.org/x\n")
+    r = client.post(
+        f"/api/reports/{rid}/comments", headers=AUTH, json={"text": "add https://mine.example.org/"}
+    )
+    assert r.status_code == 201, r.text
+    run(
+        client,
+        lambda s: s.add_comment(
+            uuid.UUID(rid), text="see https://agent.example.org/", author="agent"
+        ),
+    )
+    seen: dict[str, Any] = {}
+
+    async def start(*args: Any, person_text: Any = None, **kw: Any) -> Any:
+        seen["person_text"] = person_text
+        raise AgentError(409, "busy", "stop here")
+
+    monkeypatch.setattr(client.app.state.agents, "start", start)
+    client.post(f"/api/reports/{rid}/revise", headers=AUTH, json={"note": "shorter"})
+    said = seen["person_text"]
+    assert "shorter" in said and "mine.example.org" in said
+    assert "agent.example.org" not in said and "body.example.org" not in said
+
+
 # --- released reports in the knowledge base ----------------------------------------------------
 
 

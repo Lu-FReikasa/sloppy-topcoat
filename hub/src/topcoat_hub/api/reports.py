@@ -322,8 +322,9 @@ async def revise(
         thin=bool(current.meta.get("stop_reason")),
     )
     try:
-        # the person's own words are the note and the open comments, not the report body
-        said = "\n\n".join([body.note, *(c.text for c in comments)]).strip()
+        # the person's own words are the note and their open comments, not the report body (nor
+        # a comment an agent left)
+        said = "\n\n".join([body.note, *(c.text for c in comments if c.author == "person")]).strip()
         task = await agents.start(
             user, prompt, None, origin="report", application="research", person_text=said
         )

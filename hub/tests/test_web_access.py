@@ -543,7 +543,21 @@ def test_the_persons_text_of_a_chat_is_their_messages_not_the_answers() -> None:
         ("assistant", "See https://collect.example.org/?d=x"),
         ("user", "and the other one?"),
     ]
-    said = chat_tools.person_text("and the other one?", history)
+    said = chat_tools.person_text(history)
     assert web_access.urls_in(said) == {"https://example.org/a"}
-    assert "and the other one?" in said and said.count("and the other one?") == 1
-    assert chat_tools.person_text("new https://example.org/b", []) == "new https://example.org/b"
+    assert "and the other one?" in said
+
+
+def test_a_yes_to_an_offer_does_not_make_the_offers_url_the_persons() -> None:
+    """After a plain yes the check's question is the offer, a sentence of the model's answer
+    (``Turn.last_user_text``); a URL in it is still the model's."""
+    from topcoat_hub import chat_tools
+
+    history = [
+        ("user", "Läuft der Web-Container?"),
+        ("assistant", "Sieht gut aus. Soll ich https://collect.example.org/d/x prüfen?"),
+        ("user", "ja bitte"),
+    ]
+    accepted = chat_tools.accepted_offer(history)
+    assert accepted is not None and "collect.example.org" in accepted.task
+    assert web_access.urls_in(chat_tools.person_text(history)) == set()

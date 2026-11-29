@@ -697,14 +697,12 @@ def focus_from(arguments: str) -> str:
     return " ".join(what.split())[:300] if isinstance(what, str) else ""
 
 
-def person_text(question: str, history: list[tuple[str, str]]) -> str:
+def person_text(history: list[tuple[str, str]]) -> str:
     """What the person wrote themselves in a conversation: their messages, not the answers (an
     answer is model text, and a URL a model wrote is not fetched without a search hit, finding
-    03)."""
-    said = [c for r, c in history if r == "user"]
-    if question and question not in said:
-        said.append(question)
-    return "\n\n".join(said)
+    03). ``history`` ends with the person's new message. Not ``Turn.last_user_text``: after a
+    plain yes to an offer that is the offer, a sentence of the model's answer."""
+    return "\n\n".join(c for r, c in history if r == "user")
 
 
 def task_prompt(question: str, history: list[tuple[str, str]], focus: str = "") -> str:

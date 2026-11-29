@@ -93,9 +93,13 @@ class HubBlockPorts:
         sessionmaker: async_sessionmaker[AsyncSession],
         settings: Settings,
         user: CurrentUser,
+        person_text: str | None = None,
     ) -> None:
         self.gateway, self.agents, self.sessionmaker = gateway, agents, sessionmaker
         self.settings, self.user = settings, user
+        # what the person wrote for this run (their question in the chat): the URLs in it may be
+        # fetched by the agent blocks without a search hit, never those of earlier blocks' output
+        self.person_text = person_text
         self.report_id: uuid.UUID | None = None  # the report the agent block's task filed
 
     async def candidates(self) -> list[picks.Candidate]:
@@ -273,6 +277,7 @@ class HubBlockPorts:
                 origin=ORIGIN_BLOCK,
                 application=application,
                 hooks=hooks,
+                person_text=self.person_text,
             )
             # the task's own progress (its tool calls with the node they run on, its waits) goes to
             # the live view of the block; the transcript itself is the task's (not copied here)
@@ -460,8 +465,14 @@ class BlockService:
         return active < MAX_ACTIVE_PER_USER
 
     def start(
-        self, user: CurrentUser, program: dict[str, Any], inputs: dict[str, Any]
+        self,
+        user: CurrentUser,
+        program: dict[str, Any],
+        inputs: dict[str, Any],
+        person_text: str | None = None,
     ) -> LiveBlockRun:
+        """Start a run. ``person_text``: what the person wrote themselves for it (see
+        ``AgentService.start``); none for a program whose inputs a model or the hub wrote."""
         from topcoat_hub.blocks import program as prog
 
         try:
@@ -471,7 +482,9 @@ class BlockService:
         active = sum(1 for r in self._runs.values() if r.user_id == user.uuid and not r.finished)
         if active >= MAX_ACTIVE_PER_USER:
             raise BlockError(429, "too_many_runs", "too many runs are going; wait or stop one")
-        ports = HubBlockPorts(self.gateway, self.agents, self.sessionmaker, self.settings, user)
+        ports = HubBlockPorts(
+            self.gateway, self.agents, self.sessionmaker, self.settings, user, person_text
+        )
         engine = BlockEngine(ports, seed=uuid.uuid4().int & 0xFFFFFFFF)
         run = LiveBlockRun(uuid.uuid4(), user.uuid, checked, engine, inputs=dict(inputs))
         self._runs[run.run_id] = run

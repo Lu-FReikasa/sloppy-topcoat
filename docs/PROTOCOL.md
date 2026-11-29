@@ -1020,10 +1020,12 @@ first); the refusal is an audit row whose input is withheld, and the task step k
 in the agent loop and the incognito chat; a picture of `research.report.image` is refused as
 `web_limit`); the person's URLs are the URLs in the text the person wrote themselves for the run
 (`agent_tasks.person_text`: the task box of the Tasks page or a project run, their own messages of
-the chat that started the check, the note and open comments of a report revision), never the
+the chat that started the check or a research of the chat (also after a plain yes to an offer: the
+offer is the model's), the note and the person's open comments of a report revision), never the
 assembled prompt, which also carries model text (a hand-over dossier, project requests, earlier
-answers, a report body, block and batch inputs). Runs the hub starts from a model's text (`review`,
-`planner`, `child`, `care`, block programs, hand-overs, project requests) have none. In the
+answers, a report body, the output of earlier blocks, batch inputs). Runs the hub starts from a
+model's text (`review`, `planner`, `child`, `care`, block programs of projects and the API,
+hand-overs, project requests) have none. In the
 incognito chat they are the person's messages of the tab.
 The node checks again: a node whose inventory entry for `web.fetch` / `web.image` says
 `url_origin: true` reads only a URL it handed out itself as a hit (the same kinds, kept 6 h, at most
