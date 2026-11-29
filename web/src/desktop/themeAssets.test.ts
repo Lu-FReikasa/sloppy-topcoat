@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { cssProblems } from "./theme";
@@ -13,6 +15,20 @@ describe("the images of a theme (D114)", () => {
     expect(assetIds(css)).toEqual([A, B]);
     expect(withAssets(css, new Map([[A, "blob:x"]]))).toBe(
       `.a { background: url(blob:x); } .b { background: url("data:,"); } .c { background: url(blob:x); }`,
+    );
+  });
+
+  it("are put in only inside url(, so the browser reads the sheet as safeCss checked it", () => {
+    const { cases } = JSON.parse(readFileSync(resolve(process.cwd(), "../proto/ui/theme-css-cases.json"), "utf8")) as {
+      cases: { css: string; ok: boolean }[];
+    };
+    for (const { css, ok } of cases) {
+      if (!ok) continue;
+      const urls = new Map(assetIds(css).map((id) => [id, "data:image/png,x"] as const));
+      expect(cssProblems(withAssets(css, urls)), css).toEqual([]);
+    }
+    expect(withAssets(`/*x*/api/ui/assets/${A}*/ .a{background:URL( '/api/ui/assets/${A}')}`, new Map([[A, "blob:a"]]))).toBe(
+      `/*x*/api/ui/assets/${A}*/ .a{background:URL( 'blob:a')}`,
     );
   });
 

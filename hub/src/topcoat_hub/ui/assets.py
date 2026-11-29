@@ -16,6 +16,7 @@ images everybody reads and an admin changes; a personal persona's only its user 
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -50,6 +51,9 @@ PREVIEW_PREFIX = "preview:"
 ASSET_REF = re.compile(r"asset:([0-9a-f]{32})")
 ASSET_PATH = "/api/ui/assets/"
 _SERVED_REF = re.compile(re.escape(ASSET_PATH) + r"([0-9a-f]{32})")
+# ``asset:<id>`` only where it opens a ``url(``: anywhere else, the ``/`` of the address could turn
+# a ``*`` before it into ``*/`` and end a comment the check saw going on
+_URL_ASSET_REF = re.compile(r"""((?i:url)\(\s*['"]?)asset:([0-9a-f]{32})""")
 
 
 class AssetError(Exception):
@@ -128,7 +132,11 @@ def reencode(raw: bytes) -> Encoded:
         raise AssetError(400, "bad_image", "the image has no frames")
     out = io.BytesIO()
     first, rest = frames[0], frames[1:]
-    if fmt == "PNG":
+    if fmt == "PNG" and rest:  # an APNG stays animated
+        first.save(
+            out, "PNG", save_all=True, append_images=rest, duration=durations, loop=loop, disposal=1
+        )
+    elif fmt == "PNG":
         first.save(out, "PNG", optimize=True)
     elif fmt == "WEBP":
         extra: dict[str, Any] = {"save_all": True, "append_images": rest} if rest else {}
@@ -168,8 +176,10 @@ def css_refs(css: str) -> set[str]:
 
 
 def resolve_css(css: str) -> str:
-    """The style sheet as it is served: every ``asset:<id>`` the hub's address of that image."""
-    return ASSET_REF.sub(lambda m: ASSET_PATH + m.group(1), css)
+    """The style sheet as it is served: every ``url(asset:<id>)`` with the hub's address of that
+    image. Only inside ``url(``, so the browser reads the served sheet as the check read the stored
+    one (``css_problems`` agrees on both)."""
+    return _URL_ASSET_REF.sub(lambda m: m.group(1) + ASSET_PATH + m.group(2), css)
 
 
 def parse_id(text: str) -> uuid.UUID | None:
@@ -252,7 +262,8 @@ class AssetStore:
                 "a preview belongs to a theme and is one of "
                 + ", ".join(PREVIEW_PREFIX + k for k in PREVIEW_KINDS),
             )
-        encoded = reencode(raw)
+        # decoding and encoding take seconds for a large animation: not on the event loop
+        encoded = await asyncio.to_thread(reencode, raw)
         held = await self.of(owner)
         if name.startswith(PREVIEW_PREFIX):
             replaced = [a for a in held if a.name == name]

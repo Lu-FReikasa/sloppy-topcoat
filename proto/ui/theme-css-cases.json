@@ -50,6 +50,8 @@
     { "css": ".a { background: url(asset:https://evil.example/x.png); }", "ok": false },
     { "css": ".a { background: url(/api/ui/assets/0123456789abcdef0123456789abcde); }", "ok": false },
     { "css": ".a { background: url(asset:0123456789abcdef0123456789abcdef') ; }", "ok": false },
-    { "css": ".a { background: url(\"asset:0123456789abcdef0123456789abcdef); }", "ok": false }
+    { "css": ".a { background: url(\"asset:0123456789abcdef0123456789abcdef); }", "ok": false },
+    { "css": "/*a*asset:0123456789abcdef0123456789abcdef url(https://evil.example/x) */", "ok": true },
+    { "css": "/*a*/api/ui/assets/0123456789abcdef0123456789abcdef{} .c{content:\"*/\"} /*\"{} .b{background:url(https://evil.example/x)} */", "ok": true }
   ]
 }
