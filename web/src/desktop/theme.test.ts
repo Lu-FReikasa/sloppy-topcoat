@@ -73,8 +73,8 @@ describe("the layout engines", () => {
 });
 
 describe("themes", () => {
-  it("come with four built-in ones that pass their own check", () => {
-    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest"]);
+  it("come with five built-in ones that pass their own check", () => {
+    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard"]);
     for (const t of BUILTIN_THEMES) expect(themeProblems(t), t.key).toEqual([]);
   });
 
@@ -101,6 +101,7 @@ describe("themes", () => {
       "leitstand",
       "schreibtisch",
       "terminal-nest",
+      "dashboard",
       "wall",
     ]);
   });

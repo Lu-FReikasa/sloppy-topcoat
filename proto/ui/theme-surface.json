@@ -8,7 +8,8 @@
     "dt-taskbar", "dt-start", "dt-tasks", "dt-task", "dt-open", "dt-min", "dt-front", "dt-label",
     "dt-signal", "dt-signal-red", "dt-signal-amber", "dt-signal-green",
     "dt-clock", "dt-clock-zone", "dt-me", "dt-me-menu",
-    "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current"
+    "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current",
+    "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program"
   ],
   "states": {
     "dt-open": ["dt-task"],
@@ -18,7 +19,8 @@
     "dt-maxi": ["dt-program"],
     "dt-closing": ["dt-program"],
     "dt-scaled": ["dt-program"],
-    "dt-unframed": ["dt-program"]
+    "dt-unframed": ["dt-program"],
+    "dt-pane": ["dt-program"]
   },
   "root_prefixes":["dt-theme-", "dt-look-", "dt-bar-"],
   "variables": {

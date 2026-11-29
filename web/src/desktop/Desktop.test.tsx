@@ -277,7 +277,7 @@ describe("Desktop", () => {
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Optik" } });
     // the themes (hint "Optik"); the option of Settings by that name is found too
     const looks = (await screen.findAllByRole("option")).filter((o) => /\sOptik$/.test(o.textContent ?? ""));
-    expect(looks.map((o) => o.textContent?.replace(/\s*Optik$/, ""))).toEqual(["Terminal", "Leitstand", "Schreibtisch", "Terminal Nest"]);
+    expect(looks.map((o) => o.textContent?.replace(/\s*Optik$/, ""))).toEqual(["Terminal", "Leitstand", "Schreibtisch", "Terminal Nest", "Dashboard"]);
     fireEvent.click(looks[2]!);
     await waitFor(() => expect(h.prefs().look).toBe("schreibtisch"));
     expect(document.querySelector(".dt-root")?.classList.contains("dt-look-schreibtisch")).toBe(true);

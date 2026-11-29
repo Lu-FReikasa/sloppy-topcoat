@@ -168,6 +168,33 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
     motion: { style: "zoom", ms: 140, close: "fade" },
     css: TERMINAL_NEST_CSS,
   },
+  {
+    // the dashboard engine (D113, #41): the inbox, a chat, the running work and the machines at
+    // one glance; a region shows only what the person may open (no machines for someone who is not
+    // an admin: the research there instead), and the ↗ of a pane opens its program over the grid
+    key: "dashboard",
+    name: "Dashboard",
+    base: "terminal",
+    version: 2,
+    engine: "dashboard",
+    regions: {
+      areas: ["inbox chat", "work machines"],
+      columns: "minmax(18rem, 2fr) 3fr",
+      rows: "repeat(2, minmax(0, 1fr))",
+    },
+    views: {
+      "*": {
+        inbox: ["chat:page.inbox"],
+        chat: ["chat:page.chat"],
+        work: ["project:page.project", "chat:page.handovers"],
+        machines: ["admin:page.overview", "research:page.research"],
+      },
+    },
+    layout: { kind: "tile" },
+    bar: { position: "bottom", items: ["start", "programs", "clock", "status", "me"] },
+    chrome: STANDARD_CHROME,
+    motion: { style: "fade", ms: 120 },
+  },
 ];
 
 export const DEFAULT_THEME_KEY = "terminal";
@@ -633,7 +660,7 @@ export function safeCss(theme: ThemeManifest): string {
 }
 
 /** The `dt-` classes the desktop really draws (the markup of ProgramWindow, Taskbar, Desktop and
- *  CommandPalette). A rule for any other `.dt-` class matches nothing. */
+ *  CommandPalette and Dashboard). A rule for any other `.dt-` class matches nothing. */
 export const DT_CLASSES: readonly string[] = [
   "dt-root", "dt-solo", "dt-overlay", "dt-arriving", "dt-leaving", "dt-meter", "dt-moving", "dt-snap-preview", "dt-tile", "dt-settings", "dt-overlay-hint", "dt-screen", "dt-pin", "dt-grip",
   "dt-grip-n", "dt-grip-s", "dt-grip-e", "dt-grip-w", "dt-grip-ne", "dt-grip-nw", "dt-grip-se", "dt-grip-sw", "dt-stage", "dt-view", "dt-banner", "dt-empty", "dt-note",
@@ -643,6 +670,7 @@ export const DT_CLASSES: readonly string[] = [
   "dt-signal", "dt-signal-red", "dt-signal-amber", "dt-signal-green",
   "dt-clock", "dt-clock-zone", "dt-me", "dt-me-menu",
   "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current",
+  "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program",
 ];
 
 /** What is probably wrong in a style sheet that is still valid: rules for classes the desktop does
