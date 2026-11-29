@@ -62,11 +62,13 @@ type DialogueOptions struct {
 	MaxSeconds   float64 `json:"max_seconds,omitempty"`
 }
 
-var (
-	langRe   = regexp.MustCompile(`^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$`)
-	ErrBusy  = errors.New("a dialogue is already running on this node")
-	ErrVoice = errors.New("unknown dialogue voice")
-)
+var langRe = regexp.MustCompile(`^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$`)
+
+// ErrBusy is the answer while another conversation holds the node's model.
+var ErrBusy = errors.New("a dialogue is already running on this node")
+
+// ErrVoice is the answer for a voice the node does not have.
+var ErrVoice = errors.New("unknown dialogue voice")
 
 // Validate checks the options against what a conversation may carry.
 func (o DialogueOptions) Validate(voices []string) error {
@@ -178,7 +180,7 @@ func startWorkerDialogue(ctx context.Context, w io.WriteCloser, r io.Reader, sam
 	rate := 24000
 	go func() {
 		if !sc.Scan() {
-			ready <- fmt.Errorf("the worker ended before it was ready: %v", sc.Err())
+			ready <- fmt.Errorf("the worker ended before it was ready: %w", sc.Err())
 			return
 		}
 		var l workerLine
@@ -369,7 +371,7 @@ func (s *Speech) InstallSpeech(ctx context.Context) error {
 		return err
 	}
 	if runtime.GOOS != "windows" { // the release's zip may carry no execute bit
-		return os.Chmod(inst.Server, 0o750)
+		return os.Chmod(inst.Server, 0o750) //nolint:gosec // a program: it must be executable by the node
 	}
 	return nil
 }
