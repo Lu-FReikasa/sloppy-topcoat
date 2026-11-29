@@ -1324,10 +1324,20 @@ class MemoryService:
                 await self.retire_unproven(store, group, actor)
                 return
         newest = newest or max(group, key=lambda n: n.created_at)
-        for i, me in enumerate(group):
-            if me.status == "disputed":
-                continue  # already marked: a repeated look changes nothing (no new version)
-            other = group[(i + 1) % len(group)]
+        # A closed ring, oldest first: each note points at the next. ``disputed_with`` holds one
+        # note, and :meth:`heal` keeps a note in the dispute while one of its two ring neighbours
+        # is, so deleting one note of three leaves the other two disputed. (A third note that
+        # only pointed at one of an existing pair lost the other one when that note went.)
+        ring = sorted(group, key=lambda n: (n.created_at, str(n.id)))
+        members = {n.id for n in ring}
+        for i, me in enumerate(ring):
+            other = ring[(i + 1) % len(ring)]
+            if me.status == "disputed" and (
+                me.disputed_with == other.id or me.disputed_with not in members
+            ):
+                # already marked: a repeated look changes nothing (no new version), and a link
+                # into another dispute is kept
+                continue
             hint = " (the newer note; suggested to keep)" if me.id == newest.id else ""
             note_reason = f"contradicts another note{hint}" + (f": {reason}" if reason else "")
             await store.change(
