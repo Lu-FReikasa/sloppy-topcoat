@@ -1228,6 +1228,7 @@
       "agent_min_context": "Context a model slot needs to be used for a check (0 = no hint).",
       "agent_effort": "Effort level the agent's own model calls use; its entry in the thinking effort table (chat_effort) decides whether the model thinks.",
       "agent_max_active_per_user": "Checks one person may run at the same time.",
+      "programs_max_active_per_user": "Block programs one person may run at the same time.",
       "agent_tool_mode": "How the model is asked to call tools.",
       "coordinator_parallel": "Checks of one question that run side by side.",
       "coordinator_max_children": "Checks one question may start.",
