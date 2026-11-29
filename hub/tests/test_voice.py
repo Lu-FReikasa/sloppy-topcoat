@@ -54,11 +54,21 @@ VOICE_CAPS = [
 ]
 
 
-def voice_node(client: TestClient, connect: Any, transcript: str = "wie spät ist es") -> FakeNode:
+DIALOGUE_CAP = {
+    "name": "voice.dialogue",
+    "description": "live dialogue with a full-duplex speech model (test)",
+    "read_only": True,
+    "input_schema": {"type": "object"},
+}
+
+
+def voice_node(
+    client: TestClient, connect: Any, transcript: str = "wie spät ist es", dialogue: bool = False
+) -> FakeNode:
     node_id, key = pair(client, "node-voice", role="tools")
     node = connect(node_id, key)
     inv = tools_inventory()
-    inv["capabilities"] += VOICE_CAPS
+    inv["capabilities"] += VOICE_CAPS + ([DIALOGUE_CAP] if dialogue else [])
     node.inventory = inv
     node.capability_answers["voice.transcribe"] = {"text": f" {transcript} ", "language": "de"}
 
@@ -71,7 +81,8 @@ def voice_node(client: TestClient, connect: Any, transcript: str = "wie spät is
     node.handshake()
     node.serve()
     cfg = client.get(f"/api/nodes/{node_id}", headers=AUTH).json()["config"]
-    cfg["capabilities"] = [*cfg["capabilities"], "voice.transcribe", "voice.speak"]
+    extra = ["voice.dialogue"] if dialogue else []
+    cfg["capabilities"] = [*cfg["capabilities"], "voice.transcribe", "voice.speak", *extra]
     assert client.put(f"/api/nodes/{node_id}/config", headers=AUTH, json=cfg).status_code == 200
 
     def stored() -> None:
@@ -210,9 +221,17 @@ def test_a_client_that_never_signs_in_is_closed(
 def test_the_status_says_whether_a_node_can_listen_and_speak(
     client: TestClient, connect: Any
 ) -> None:
-    assert client.get("/api/voice", headers=AUTH).json() == {"transcribe": False, "speak": False}
+    assert client.get("/api/voice", headers=AUTH).json() == {
+        "transcribe": False,
+        "speak": False,
+        "dialogue": False,
+    }
     voice_node(client, connect)
-    assert client.get("/api/voice", headers=AUTH).json() == {"transcribe": True, "speak": True}
+    assert client.get("/api/voice", headers=AUTH).json() == {
+        "transcribe": True,
+        "speak": True,
+        "dialogue": False,
+    }
     assert client.get("/api/voice").status_code == 401
 
 
@@ -220,7 +239,12 @@ def test_without_a_voice_node_ready_says_so_and_listening_fails_softly(
     client: TestClient,
 ) -> None:
     with opened(client) as ws:
-        assert ws.receive_json() == {"type": "ready", "transcribe": False, "speak": False}
+        assert ws.receive_json() == {
+            "type": "ready",
+            "transcribe": False,
+            "speak": False,
+            "dialogue": False,
+        }
         ws.send_text(json.dumps({"type": "listen", "id": "u1", "rate": 16000}))
         ws.send_bytes(b"\x00\x01" * 800)
         ws.send_text(json.dumps({"type": "end", "id": "u1"}))
@@ -233,7 +257,12 @@ def test_a_recording_becomes_its_transcript_and_nothing_of_it_is_kept(
 ) -> None:
     node = voice_node(client, connect)
     with opened(client) as ws:
-        assert ws.receive_json() == {"type": "ready", "transcribe": True, "speak": True}
+        assert ws.receive_json() == {
+            "type": "ready",
+            "transcribe": True,
+            "speak": True,
+            "dialogue": False,
+        }
         ws.send_text(json.dumps({"type": "listen", "id": "u1", "rate": 16000, "language": "de"}))
         for _ in range(3):
             ws.send_bytes(b"\x10\x00" * 1600)
@@ -434,7 +463,12 @@ def test_another_users_conversation_lends_no_voice(
         json={"capabilities": ["voice.speak"]},
     )
     with opened(client, other["Authorization"].split(" ", 1)[1]) as ws:
-        assert ws.receive_json() == {"type": "ready", "transcribe": False, "speak": True}
+        assert ws.receive_json() == {
+            "type": "ready",
+            "transcribe": False,
+            "speak": True,
+            "dialogue": False,
+        }
         ws.send_text(
             json.dumps(
                 {"type": "speak", "id": "s1", "text": "Hallo.", "conversation_id": conv["id"]}
@@ -471,3 +505,175 @@ def test_bad_messages_get_an_error_not_a_closed_socket(client: TestClient) -> No
         assert ws.receive_json()["code"] == "invalid_input"
         ws.send_text(json.dumps({"type": "end", "id": str(uuid.uuid4())}))
         assert ws.receive_json()["code"] == "not_listening"
+
+
+# --- the live dialogue (#251) -------------------------------------------------------------------
+
+LOUD = struct.pack("<h", 3000) * 6400  # 400 ms at 16 kHz the segmenter counts as speech
+QUIET = b"\x00\x00" * 14400  # 900 ms of silence: the person finished a sentence
+
+
+def live_messages(ws: Any, until: str) -> list[dict[str, Any]]:
+    """What the hub sends up to the first message of type ``until`` (audio frames read along)."""
+    out: list[dict[str, Any]] = []
+    while True:
+        m = ws.receive_json()
+        if m["type"] == "live_audio" and m["bytes"]:
+            m["wav"] = ws.receive_bytes()
+        out.append(m)
+        if m["type"] == until:
+            return out
+
+
+def conversation_messages(conv_id: str) -> list[tuple[str, str]]:
+    engine = create_engine(TEST_DB_URL)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT role, content FROM messages WHERE conversation_id = :c ORDER BY id"),
+            {"c": conv_id},
+        ).all()
+    engine.dispose()
+    return [(r[0], r[1]) for r in rows]
+
+
+def test_the_person_is_cut_at_pauses_and_a_cough_is_no_utterance() -> None:
+    from topcoat_hub.voice_dialogue import Segmenter
+
+    seg = Segmenter(16000)
+    assert seg.feed(QUIET) is None and seg.buf == bytearray()  # quiet before speech: not kept
+    assert seg.feed(LOUD) is None
+    done = seg.feed(QUIET)
+    assert done is not None and len(done) == len(LOUD) + len(QUIET)
+    assert seg.feed(struct.pack("<h", 3000) * 800) is None  # 50 ms: a cough
+    assert seg.feed(QUIET) is None and seg.buf == bytearray()
+
+
+def test_the_role_fixes_the_language_three_times() -> None:
+    from types import SimpleNamespace
+
+    from topcoat_hub.voice_dialogue import role_options
+
+    persona = SimpleNamespace(
+        name="Haru", defaults={"gender": "female"}, example={},
+        components={"free_text": "Du bist freundlich und knapp."},
+    )  # fmt: skip
+    opts = role_options(persona, "de", "anna", "Remph")
+    assert opts["language"] == "de" and opts["name"] == "Haru" and opts["gender"] == "female"
+    assert "freundlich" in opts["persona"] and "German" in opts["persona"]
+    assert "German" in opts["situation"] and opts["other_name"] == "Remph"
+    assert opts["voice"] == "anna"
+    assert "gender" not in role_options(SimpleNamespace(
+        name="X", defaults={"gender": "robot"}, example={}, components={}), "en")  # fmt: skip
+
+
+def test_a_live_dialogue_streams_both_ways_and_the_transcript_joins_the_conversation(
+    client: TestClient, connect: Any
+) -> None:
+    node = voice_node(client, connect, dialogue=True)
+    node.dialogue_texts = ["Es ist ", "drei Uhr."]
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        assert ws.receive_json()["dialogue"] is True
+        live = {"type": "live", "id": "l1", "rate": 16000, "language": "de"}
+        ws.send_text(json.dumps({**live, "conversation_id": conv["id"]}))
+        first = live_messages(ws, "live_ready")
+        assert first[-1] == {"type": "live_ready", "id": "l1", "rate": 16000}
+        hello = live_messages(ws, "live_audio")[-1]
+        assert hello["text"] == "Hallo, " and hello["wav"][:4] == b"RIFF"
+        assert struct.unpack("<I", hello["wav"][24:28])[0] == 24000  # the model's own rate
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        said = live_messages(ws, "said")
+        assert [m["text"] for m in said if m["type"] == "live_audio"] == ["Es ist ", "drei Uhr."]
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        rest = live_messages(ws, "live_ended")
+        assert rest[-1] == {"type": "live_ended", "id": "l1", "frames": 3}
+    [opened_with] = node.dialogues
+    assert opened_with["sample_rate"] == 16000 and opened_with["options"]["language"] == "de"
+    assert "German" in opened_with["options"]["situation"]
+    heard = b"".join(base64.b64decode(a["pcm"]) for a in node.dialogue_audio)
+    assert heard == LOUD + QUIET and node.hung_up == [opened_with["stream_id"]]
+    # the transcript: what the model said up to the person's sentence, then the person's words
+    lines = conversation_messages(conv["id"])
+    assert ("user", "wie spät ist es") in lines
+    assert "Hallo, Es ist drei Uhr." in " ".join(c for r, c in lines if r == "assistant")
+    # the transcript started no run of the agent: no answer was written beyond what was said
+    assert all(r in ("user", "assistant") for r, _ in lines) and len(lines) <= 3
+
+
+def test_an_incognito_dialogue_writes_and_reads_nothing(client: TestClient, connect: Any) -> None:
+    node = voice_node(client, connect, dialogue=True)
+    node.dialogue_texts = ["Gut."]
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "conversation_id": conv["id"], "incognito": True}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_audio")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        seen = live_messages(ws, "live_ended")
+    assert not [m for m in seen if m["type"] == "said"]
+    assert conversation_messages(conv["id"]) == []
+    assert not [c for c in node.capability_calls if c["capability"] == "voice.transcribe"]
+    assert audit_rows() == []
+
+
+def test_the_persona_gives_the_dialogue_its_voice_and_one_the_node_lacks_is_dropped(
+    client: TestClient, connect: Any
+) -> None:
+    node = voice_node(client, connect, dialogue=True)
+    persona = client.post(
+        "/api/personas",
+        headers=AUTH,
+        json={"name": "Haru", "components": {"free_text": "Du sprichst kurz und warm."}},
+    ).json()
+    client.put(f"/api/personas/{persona['id']}", headers=AUTH, json={"voice": "missing-voice"})
+    conv = client.post(
+        "/api/conversations", headers=AUTH, json={"persona_ref": persona["id"]}
+    ).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "live", "id": "l1", "conversation_id": conv["id"]}))
+        live_messages(ws, "live_ready")
+        ws.send_text(json.dumps({"type": "cancel", "id": "l1"}))  # ends at once
+        assert live_messages(ws, "live_ended")[-1]["frames"] >= 1
+    first, second = node.dialogues
+    assert first["options"]["voice"] == "missing-voice" and "voice" not in second["options"]
+    assert second["options"]["name"] == "Haru" and "warm" in second["options"]["persona"]
+    assert node.cancels == [second["stream_id"]]
+
+
+def test_without_a_dialogue_node_or_when_it_is_busy_the_dialogue_ends_with_why(
+    client: TestClient, connect: Any
+) -> None:
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "live", "id": "l1"}))
+        ended = live_messages(ws, "live_ended")[-1]
+        assert ended["error"]["code"] == "no_voice_node" and ended["frames"] == 0
+    node = voice_node(client, connect, dialogue=True)
+    node.dialogue_error = {"code": "busy", "message": "the node is busy (gaming)"}
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "live", "id": "l2"}))
+        assert live_messages(ws, "live_ended")[-1]["error"]["code"] == "busy"
+        ws.send_text(json.dumps({"type": "live", "id": "l3", "rate": 4000}))
+        assert ws.receive_json()["code"] == "invalid_input"
+
+
+def test_one_dialogue_per_conversation(client: TestClient, connect: Any) -> None:
+    voice_node(client, connect, dialogue=True)
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws, opened(client) as other:
+        ws.receive_json()
+        other.receive_json()
+        ws.send_text(json.dumps({"type": "live", "id": "l1", "conversation_id": conv["id"]}))
+        live_messages(ws, "live_ready")
+        ws.send_text(json.dumps({"type": "live", "id": "l2"}))
+        assert live_messages(ws, "error")[-1]["code"] == "busy"  # one per socket
+        other.send_text(json.dumps({"type": "live", "id": "o1", "conversation_id": conv["id"]}))
+        assert live_messages(other, "live_ended")[-1]["error"]["code"] == "busy"
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        live_messages(ws, "live_ended")

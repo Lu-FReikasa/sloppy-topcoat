@@ -678,3 +678,41 @@
 .work-card-actions {
   margin: 0.45rem 0 0;
 }
+
+/* live mode (#251): a small switch beside the microphone key; pressed, it carries the accent and a
+   dot (the state shows in shape too, not by colour alone) */
+.talk-composer .voice-live {
+  flex: 0 0 auto;
+  padding: 0 0.6rem;
+  color: var(--muted);
+}
+
+.talk-composer .voice-live[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.talk-composer .voice-live[aria-pressed="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+.voice-live-connecting::before {
+  opacity: 0.5;
+}
+
+.voice-live-hint {
+  margin: 0.25rem 0 0;
+}
+
+@media (max-width: 760px) {
+  .talk-composer .voice-live {
+    min-height: 40px;
+  }
+}

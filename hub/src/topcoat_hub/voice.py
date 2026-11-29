@@ -17,6 +17,7 @@ The rules it keeps:
   (D15, D83). Nothing in this module or its socket reaches an approval.
 """
 
+import asyncio
 import base64
 import logging
 import re
@@ -30,6 +31,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.tools import Caller, ToolError, ToolService
+from topcoat_hub.voice_dialogue import (
+    DIALOGUE,
+    DialogueError,
+    Frame,
+    LiveDialogue,
+    Said,
+    caller_key,
+    keep_message,
+    role_of,
+)
 
 log = logging.getLogger(__name__)
 
@@ -115,15 +126,19 @@ def pieces(text: str, limit: int = MAX_PIECE_CHARS) -> list[str]:
 class Availability:
     transcribe: bool
     speak: bool
+    dialogue: bool = False  # a live dialogue with a full-duplex model (#251)
 
     def view(self) -> dict[str, bool]:
-        return {"transcribe": self.transcribe, "speak": self.speak}
+        return {"transcribe": self.transcribe, "speak": self.speak, "dialogue": self.dialogue}
 
 
 class VoiceService:
     def __init__(self, sessionmaker: async_sessionmaker[AsyncSession], tools: ToolService) -> None:
         self.sessionmaker = sessionmaker
         self.tools = tools
+        # the live dialogues going on: one per conversation (#251)
+        self.live: dict[str, LiveDialogue] = {}
+        self._watchers: set[asyncio.Task[None]] = set()
 
     async def _node(self, caller: Caller, capability: str) -> uuid.UUID | None:
         """A connected node that offers the capability and that this person may use there."""
@@ -134,7 +149,7 @@ class VoiceService:
 
     async def available(self, caller: Caller) -> Availability:
         usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
-        return Availability(TRANSCRIBE in usable, SPEAK in usable)
+        return Availability(TRANSCRIBE in usable, SPEAK in usable, DIALOGUE in usable)
 
     async def _call(
         self,
@@ -240,3 +255,87 @@ class VoiceService:
                 persona = await personas.default()
             name = (persona.defaults or {}).get("voice") if persona is not None else None
         return name if isinstance(name, str) and VOICE_NAME.match(name) else None
+
+    # --- the live dialogue (#251) ---------------------------------------------------------------
+
+    async def start_live(
+        self,
+        caller: Caller,
+        *,
+        rate: int,
+        language: str,
+        conversation_id: uuid.UUID | None,
+        incognito: bool,
+        on_frame: Frame,
+        on_said: Said,
+        person: str = "",
+    ) -> LiveDialogue:
+        """Open a live dialogue on a node that offers ``voice.dialogue`` to this person, in the
+        role of the conversation's persona. A voice the node lacks is dropped (its own speaks)."""
+        if not MIN_RATE <= rate <= MAX_RATE:
+            raise DialogueError("invalid_input", "the sample rate is out of range")
+        key = caller_key(caller, conversation_id)
+        if key in self.live:
+            raise DialogueError("busy", "this conversation already has a live dialogue")
+        if conversation_id is not None and not incognito:
+            async with self.sessionmaker() as db:
+                if await ChatStore(db, caller.user_id).get_conversation(conversation_id) is None:
+                    raise DialogueError("not_found", "there is no such conversation")
+        node_id = await self._node(caller, DIALOGUE)
+        session = self.tools.sessions.get(node_id) if node_id is not None else None
+        if session is None:
+            raise DialogueError(
+                "no_voice_node",
+                f"no connected node offers {DIALOGUE} to you (switch on tools.voice.dialogue)",
+            )
+        options = await role_of(
+            self.sessionmaker, caller.user_id, conversation_id, language, person
+        )
+        has_reader = TRANSCRIBE in {e["capability"] for e in await self.tools.usable_tools(caller)}
+
+        async def read(pcm: bytes, at: int, lang: str) -> str:
+            return (await self.transcribe(caller, pcm, at, lang))["text"]
+
+        async def write(role: str, text: str) -> None:
+            if conversation_id is not None:  # a dialogue without one keeps no transcript
+                await keep_message(self.sessionmaker, caller.user_id, conversation_id, role, text)
+
+        self.live[key] = placeholder = LiveDialogue(  # holds the place while the model loads
+            session, "", rate, language, conversation_id, incognito, on_frame, on_said, write, None
+        )
+        try:
+            for attempt in (options, {k: v for k, v in options.items() if k != "voice"}):
+                dialogue = LiveDialogue(
+                    session,
+                    str(uuid.uuid4()),
+                    rate,
+                    language,
+                    conversation_id,
+                    incognito,
+                    on_frame,
+                    on_said,
+                    write,
+                    read if has_reader else None,
+                )
+                try:
+                    await dialogue.open(attempt)
+                except DialogueError as exc:
+                    lacks_voice = exc.code == "invalid_args" and "voice" in exc.message
+                    if "voice" in attempt and lacks_voice:
+                        log.info("dialogue voice %s missing, the model's own speaks", attempt)
+                        continue
+                    raise
+                self.live[key] = dialogue
+                watch = asyncio.create_task(self._forget_when_ended(key, dialogue))
+                self._watchers.add(watch)
+                watch.add_done_callback(self._watchers.discard)
+                return dialogue
+            raise DialogueError("error", "the dialogue did not start")
+        finally:
+            if self.live.get(key) is placeholder:
+                del self.live[key]
+
+    async def _forget_when_ended(self, key: str, dialogue: LiveDialogue) -> None:
+        await dialogue.ended.wait()
+        if self.live.get(key) is dialogue:
+            del self.live[key]

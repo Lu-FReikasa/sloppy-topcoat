@@ -560,12 +560,12 @@ them in the tab in memory only (at most 12 per tab), answers with `asked` (the q
 ### Voice: push to talk (ARCHITECTURE D127, issues #54, #55)
 `GET /api/voice/ws` (WebSocket, over the person's TLS connection like every call) carries speech
 between a client and the node services `voice.transcribe` / `voice.speak` (docs/PROTOCOL.md, "Voice
-capabilities"). `GET /api/voice` → `{transcribe, speak}` says up front whether it can work for the
+capabilities"). `GET /api/voice` → `{transcribe, speak, dialogue}` says up front whether it can work for the
 caller (the client shows its key only then). A browser cannot set a header on a WebSocket, so the **first frame** is
 `{"type": "auth", "token": "<the GUI's bearer token or an API key>"}`, a text frame of at most 4 KiB
 sent within 10 seconds; a larger one closes the socket with `1009`, anything else (or nothing) with
 `4401`. No frame may exceed 8 MiB (the transport limit of every hub WebSocket, closed with `1009`).
-The hub answers `{"type": "ready", "transcribe": bool, "speak": bool}`: whether
+The hub answers `{"type": "ready", "transcribe": bool, "speak": bool, "dialogue": bool}`: whether
 a connected node offers that capability to this person (grants and node config as for every
 capability call). Then, in any order, each request with an `id` of the client's choosing:
 
@@ -592,6 +592,28 @@ is written at all. **The hub writes no message here**: the client posts the tran
 person's message through the normal chat (`POST /api/conversations/{id}/messages`, or the incognito
 tab), so it goes through every rule of the chat. A spoken "yes" is only text: it never confirms an
 action, approval cards stay click or key (D15, D83); the socket has no message that reaches one.
+
+#### Live dialogue (D127, #251)
+
+The same socket holds a **live dialogue** with a node's full-duplex speech model (`voice.dialogue`,
+docs/PROTOCOL.md "Live dialogue"): both talk at once, as people do. Push to talk stays next to it.
+
+| client → hub | hub → client |
+|---|---|
+| `{"type": "live", "id", "rate"?: 8000–48000 (16000), "language"?: "de" (default)…, "conversation_id"?, "incognito"?: bool}` | `{"type": "live_ready", "id", "rate"}` once the model listens (it loads in a few seconds); before that, or with `live_ended` and an `error`, nothing is heard |
+| then **binary frames**: the microphone, raw 16-bit LE mono samples at `rate`, as they come (while no `listen` recording is open) | per frame of the model `{"type": "live_audio", "id", "seq", "format": "wav", "text", "bytes"}` and right behind it one **binary frame** with that WAV (133 ms, the model's own rate); `text` is what it began to say in it |
+| | `{"type": "said", "id", "who": "person"\|"assistant", "text"}` per line of the transcript the hub wrote into the conversation |
+| `{"type": "live_end", "id"}` (hang up: the model answers what it heard) or `{"type": "cancel", "id"}` (at once) | `{"type": "live_ended", "id", "frames", "error"?: {"code", "message"}}`: `no_voice_node`, `busy` (one dialogue per conversation and socket; or the node is paused, gaming, yielded), `not_found`, `timeout`, `node_offline`, or the node's code |
+
+The role is the persona's (of `conversation_id`, else the default persona): `name`, `gender` (from
+`defaults.gender` when set), its text as `persona`, and `defaults.voice` as the name of a reference
+recording on the node (`voice-models/dialogue-voices/<voice>.wav`; one the node lacks is dropped and
+the model's own voice speaks). The language is fixed by `language` and by a sentence in `persona` and
+`situation` (the model is steered, not forced). **The transcript is written by the hub** here, unlike
+push to talk: what the model said becomes the assistant's message, what the person said is cut at
+pauses and read by `voice.transcribe` (when a node offers it) into the person's message, both in
+`conversation_id`. Neither starts a run of the agent, and nothing spoken confirms anything (D15,
+D83). Nothing of the audio is kept; with `incognito` nothing is written and nothing is read back.
 
 ### Message kinds and the report card (E3-07 D3, ARCHITECTURE D41)
 

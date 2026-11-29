@@ -777,7 +777,7 @@ export class ApiClient {
 
   /** Whether push to talk can work for this person now (D127): a node offers speech to text,
    *  and text to speech for the answers. */
-  voiceStatus(): Promise<{ transcribe: boolean; speak: boolean }> {
+  voiceStatus(): Promise<{ transcribe: boolean; speak: boolean; dialogue?: boolean }> {
     return this.request("GET", "/api/voice");
   }
 
