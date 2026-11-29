@@ -33,6 +33,7 @@ const { chromium } = require("playwright");
 const { runAudit, DEFAULT_MATRIX } = await import(pathToFileURL(join(here, "lib", "audit.mjs")).href);
 const { snapshotInPage, treeLines, treeDiff } = await import(pathToFileURL(join(here, "lib", "snapshot-page.mjs")).href);
 const { serve } = await import(pathToFileURL(join(here, "lib", "fake-hub.mjs")).href);
+const { startUrl } = await import(pathToFileURL(join(here, "lib", "start-url.mjs")).href);
 
 const reply = async (id, body) => {
   const tmp = join(BOX, "out", `${id}.tmp`);
@@ -185,7 +186,7 @@ async function boot() {
   page.on("requestfailed", (r) => note("requestfailed", `${r.method()} ${r.url()} ${r.failure()?.errorText ?? ""}`));
   page.on("response", (r) => r.status() >= 400 && note("http", `${r.status()} ${r.url()}`));
   const cdp = await context.newCDPSession(page);
-  await page.goto(`${base}/#${START_PATH}`);
+  await page.goto(startUrl(base, START_PATH));
   await page.waitForLoadState("load");
   // the dev server transforms its modules on the first visit: ready means the app has drawn something
   await page.waitForFunction(() => (document.getElementById("root")?.childElementCount ?? 0) > 0, undefined, { timeout: 30000 });
