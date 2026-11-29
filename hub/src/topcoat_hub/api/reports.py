@@ -322,7 +322,11 @@ async def revise(
         thin=bool(current.meta.get("stop_reason")),
     )
     try:
-        task = await agents.start(user, prompt, None, origin="report", application="research")
+        # the person's own words are the note and the open comments, not the report body
+        said = "\n\n".join([body.note, *(c.text for c in comments)]).strip()
+        task = await agents.start(
+            user, prompt, None, origin="report", application="research", person_text=said
+        )
     except AgentError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.message}) from exc
     return {

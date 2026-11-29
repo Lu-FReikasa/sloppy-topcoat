@@ -734,6 +734,11 @@ class AgentTask(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     prompt: Mapped[str] = mapped_column(Text)
+    # what the person wrote themselves for this run (the task box, their chat messages, a
+    # revision note and comments): only URLs in it may be fetched without a search hit. The
+    # prompt also carries model text (a hand-over dossier, earlier answers, a report body), so it
+    # is never read for that (finding 03, residual 1). None: no URL is the person's.
+    person_text: Mapped[str | None] = mapped_column(Text)
     title: Mapped[str] = mapped_column(String(200))
     model: Mapped[str | None] = mapped_column(String(255))  # requested model, None = the default
     # gui | api: where the task was started. A task started with an API key never runs with the

@@ -1018,9 +1018,13 @@ Anything else is refused before the node is asked, after the private-data check,
 first); the refusal is an audit row whose input is withheld, and the task step keeps no input either
 (a made-up URL may carry what the run read). The hub keeps these per run (`web_access.WebOrigins`,
 in the agent loop and the incognito chat; a picture of `research.report.image` is refused as
-`web_limit`); the person's URLs are the
-URLs of the task prompt, except for runs whose prompt the hub wrote from a model's text (`review`,
-`planner`, `child`, `care`), and in the incognito chat the person's messages of the tab.
+`web_limit`); the person's URLs are the URLs in the text the person wrote themselves for the run
+(`agent_tasks.person_text`: the task box of the Tasks page or a project run, their own messages of
+the chat that started the check, the note and open comments of a report revision), never the
+assembled prompt, which also carries model text (a hand-over dossier, project requests, earlier
+answers, a report body, block and batch inputs). Runs the hub starts from a model's text (`review`,
+`planner`, `child`, `care`, block programs, hand-overs, project requests) have none. In the
+incognito chat they are the person's messages of the tab.
 The node checks again: a node whose inventory entry for `web.fetch` / `web.image` says
 `url_origin: true` reads only a URL it handed out itself as a hit (the same kinds, kept 6 h, at most
 4096) unless the `capability.invoke` action carries `url_origin: "person"`, set by the hub outside

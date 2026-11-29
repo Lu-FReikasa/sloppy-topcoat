@@ -2023,6 +2023,9 @@ async def _start_handoff(
             None,
             scope=turn.scope,
             conversation_id=turn.conversation_id,
+            person_text=chat_tools.person_text(
+                turn.last_user_text, turn.task_history or turn.history
+            ),
         )
         return task, why
     except AgentError:
@@ -2412,6 +2415,7 @@ async def _checked_answer(
         limits=limits,
         scope=run_scope,
         application=run_app,
+        person_text=chat_tools.person_text(turn.last_user_text, for_task),
     )
     # E3-07 D3: a request that needs a finding is a confirmation bubble, a progress line that
     # lives while the tools run, the report card the hub builds from the check, and a closing
