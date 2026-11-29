@@ -42,7 +42,7 @@ from topcoat_hub import project_programs as programs
 from topcoat_hub import project_revise as revise
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
-from topcoat_hub.blocks.program import with_roles
+from topcoat_hub.blocks.program import roles, with_roles
 from topcoat_hub.chat import question_language
 from topcoat_hub.knowledge_store import KnowledgeStore
 from topcoat_hub.models import (
@@ -476,6 +476,21 @@ def batch_places(views: Iterable[Any], policy: Any, targets: Iterable[str]) -> i
 # --- store --------------------------------------------------------------------------------------
 
 
+
+def asked_roles(
+    program: dict[str, Any], named: dict[str, str], model: str | None
+) -> dict[str, str]:
+    """The model of each role of ``program``: the ones the task names, and ``model`` (asked for
+    with the run: ``/iterate`` with ``model``, a measuring run) in every other role, so the rounds
+    run on it too and not on the policy (#240). The reviewer keeps its own pick: it is another
+    model's look at the author's work."""
+    out = dict(named)
+    if model:
+        for role in roles(program):
+            if role not in out and role != "reviewer":
+                out[role] = model
+    return out
+
 class RunStore(StoreBase):
     """The writes of a run: the node's status and task, and the batch's counters. Each one is one
     transaction with its line of the Akte."""
@@ -663,7 +678,9 @@ class RunService:
             prompt += "\n\n" + section
             extra += "\n\n" + section
         if program is not None:  # the check is a fixed program, not a free agent run
-            task = await self._start_program(user, node, program, target, columns, prompt, extra)
+            task = await self._start_program(
+                user, node, program, target, columns, prompt, extra, model=model
+            )
         else:
             task = await self._agents.start(
                 user,
@@ -699,6 +716,8 @@ class RunService:
         columns: list[str],
         prompt: str,
         extra: str = "",
+        *,
+        model: str | None = None,
     ) -> AgentTask:
         if self.blocks is None:
             raise RunError("block programs are not set up on this hub")
@@ -709,7 +728,7 @@ class RunService:
         if has_room is not None and not has_room(user.uuid):
             # every place of the person's programs is taken: wait, and leave no task row behind
             raise ProgramsBusy("too many runs are going")
-        models = programs.models_of(node.body)
+        models = asked_roles(program, programs.models_of(node.body), model)
         program = with_roles(program, models)  # a comparison run names a model per role
         inputs: dict[str, Any] = {}
         for key in program.get("inputs") or {}:
@@ -772,6 +791,7 @@ class RunService:
             status="running",
             started_at=now,
             diagnosis={"program": name, "models": models},
+            model=model,  # a retry asks for it again (_model_of)
         )
         async with self._sessionmaker() as db:
             db.add(task)
@@ -1314,15 +1334,19 @@ class RunService:
             )
         return f"{body}\n\n_Fix {fix.id}: wartet auf „Übernehmen und testen“._", []
 
-    async def _asker(self, user_id: uuid.UUID, node: ProjectNode) -> Any:
+    async def _asker(
+        self, user_id: uuid.UUID, node: ProjectNode, model: str | None = None
+    ) -> Any:
         """``ask(program, inputs) -> (answer, model)``: one run of a block program on the models
-        the task names, waiting for a free place of the person's programs; a failed run answers
-        with why, so a refusal shows it."""
+        the task names (and ``model``, the one the run was asked for, in every other role, #240),
+        waiting for a free place of the person's programs; a failed run answers with why, so a
+        refusal shows it."""
         user = await self._user(user_id)
-        roles = programs.models_of(node.body)
+        named = programs.models_of(node.body)
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
-            program = with_roles(self.blocks.programs()[name], roles)
+            program = self.blocks.programs()[name]
+            program = with_roles(program, asked_roles(program, named, model))
             for _ in range(STEP_WAITS):  # the person's places may all be taken for a while
                 try:
                     run = self.blocks.start(user, program, inputs)
@@ -1375,7 +1399,7 @@ class RunService:
                 f"genannten Dateien und Namen sagt)\n{wiki}"
             )
         question = self._step_questions.pop(task_id, None) or report_question(node.title, node.body)
-        ask = await self._asker(user_id, node)
+        ask = await self._asker(user_id, node, await self._model_of(user_id, task_id))
 
         async def read(paths: list[str]) -> dict[str, str | None]:
             return await self.fixes.read_live(user_id, paths)
@@ -1625,7 +1649,7 @@ class RunService:
                 ["the steps could not run"],
             )
         question = self._step_questions.pop(task_id, None) or report_question(node.title, node.body)
-        ask = await self._asker(user_id, node)
+        ask = await self._asker(user_id, node, await self._model_of(user_id, task_id))
 
         async def read(paths: list[str]) -> dict[str, str | None]:
             return await self.fixes.read_live(user_id, paths)
