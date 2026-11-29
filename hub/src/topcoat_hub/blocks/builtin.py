@@ -852,7 +852,8 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 "the cause is clear and the code that changes is known with its exact lines, the "
                 "report (below). Or, when the findings show that the code ALREADY does what the "
                 "problem asks (the issue was fixed meanwhile; check every point of it, not only "
-                "one), say so instead of planning it again, with the places that show it:\n"
+                "one), say so instead of planning it again, with the places that show it; if "
+                "anything of it is still missing or wrong, it is not solved: write the report:\n"
                 '{"solved": {"summary": "<German: what the code already does, point by point>", '
                 '"evidence": ["<path:line: what stands there>"]}}\n'
                 "The hub looks up every path:line in the live code. The report:\n"
