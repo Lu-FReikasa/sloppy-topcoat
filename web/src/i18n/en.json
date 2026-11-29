@@ -3316,7 +3316,7 @@
     },
     "programs": {
       "research_report": "Research report with revision",
-      "theme_design": "Desktop theme with check and revision",
+      "theme_design": "Desktop theme from a prompt: research, draft, check, revision",
       "two_node_check": "Two answers, a third model compares",
       "wiki_check": "Check one wiki page against code, live state and topcoat.guide",
       "doc_section": "Document one part of the repository from its code",
@@ -4189,6 +4189,9 @@
     "strike": "Strike out: {{text}}",
     "addRequirement": "Add a requirement",
     "add": "Add",
+    "rating": "Your verdict on this version",
+    "ratingUp": "Thumbs up: keep its direction",
+    "ratingDown": "Thumbs down: change its direction",
     "feedback": "Feedback for the next iteration",
     "feedbackPlaceholder": "What should change? e.g. darker background, windows should not wobble",
     "continueFrom": "Continue from",

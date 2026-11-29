@@ -10,6 +10,11 @@ import type { ProjectIterations, ProjectNode } from "./types";
 
 export const WORKSHOP_MODULE = "page.theme-workshop";
 
+type Rating = "up" | "down";
+const RATINGS: readonly Rating[] = ["up", "down"];
+const RATING_MARK: Record<Rating, string> = { up: "👍", down: "👎" };
+const RATING_LABEL: Record<Rating, string> = { up: "iterations.ratingUp", down: "iterations.ratingDown" };
+
 /** The panel below a task (its iterations and requirements) or below one of its results (the
  *  iteration it is, and "go on from here"). */
 export function IterationPanel({
@@ -30,6 +35,8 @@ export function IterationPanel({
   const [data, setData] = useState<ProjectIterations | null>(null);
   const [feedback, setFeedback] = useState("");
   const [keep, setKeep] = useState(true);
+  // the person's thumb on the version the next iteration continues (#43): up keeps its direction
+  const [rating, setRating] = useState<Rating | null>(null);
   const [base, setBase] = useState<string>(node.kind === "report" ? node.id : "");
   const [newReq, setNewReq] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,8 +67,10 @@ export function IterationPanel({
         based_on: base || null,
         feedback: feedback.trim(),
         keep: keep && !!feedback.trim(),
+        rating,
       });
       setFeedback("");
+      setRating(null);
       setStarted(true);
       onChanged();
     } catch (err) {
@@ -166,6 +175,21 @@ export function IterationPanel({
             void iterate();
           }}
         >
+          <div className="project-bar" role="group" aria-label={t("iterations.rating")}>
+            {RATINGS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                className="ghost"
+                aria-pressed={rating === r}
+                aria-label={t(RATING_LABEL[r])}
+                title={t(RATING_LABEL[r])}
+                onClick={() => setRating(rating === r ? null : r)}
+              >
+                {RATING_MARK[r]}
+              </button>
+            ))}
+          </div>
           <label>
             {t("iterations.feedback")}
             <textarea

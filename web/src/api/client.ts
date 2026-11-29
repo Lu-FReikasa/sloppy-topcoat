@@ -1523,6 +1523,8 @@ export class ApiClient {
       based_on?: string | null;
       feedback: string;
       keep: boolean;
+      /** the person's thumb on the version it continues (#43) */
+      rating?: "up" | "down" | null;
       program?: "issue_check" | "issue_fix" | "issue_steps" | "issue_investigate" | "issue_plan";
     },
   ): Promise<{ task: string; run: string }> {

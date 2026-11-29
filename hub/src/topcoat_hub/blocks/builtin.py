@@ -4,8 +4,9 @@
                      check is satisfied (or a round changes nothing), then filed in the Ablage
 ``two_node_check``   the same question answered on two nodes one after another (or side by side),
                      a third model compares the answers
-``theme_design``     a desktop theme written as one JSON document, checked by another model and
-                     revised in rounds (Development's counterpart of the research report)
+``theme_design``     a desktop theme from a prompt: three inspirations from Research, the theme
+                     written as one JSON document in the theme format, checked by the hub and
+                     another model and revised in rounds (Development's counterpart of the report)
 ``wiki_check``       one wiki page against the code the hub runs, its live state and topcoat.guide:
                      a row per checkable statement (the check of one task of a wiki comparison)
 ``issue_check``      the cause of a problem from the running system, in the code the hub runs
@@ -92,16 +93,47 @@ THEME_CHECK = (
 # nothing left (at most three). Each check carries the hub's own findings without a model (lint
 # "theme": the format, classes the desktop does not draw, variables set nowhere), so a theme that
 # would draw nothing of its css goes back for revision (live 2026-11-15, 1.7: it passed).
+#
+# A first version starts from three inspirations that Research finds (#43, D128: a palette, a
+# layout idea, a motion); a version that continues another (``continued``, project_iterations)
+# keeps the direction it has and asks no research. A failed research leaves the theme to the task
+# alone. The writer and the revisions answer in the theme format itself (D119: the server holds the
+# answer to proto/ui/theme.schema.json); the hub's check still decides what is stored.
+THEME_INSPIRATION = (
+    "Find three inspirations for the desktop theme described below, each from a real source "
+    "(a design system, a GUI, a site, a framework): (1) a colour palette with its hex values "
+    "(background, surface, text, accent, border), (2) a layout idea (where the bar stands, how "
+    "windows are arranged, title bars), (3) a motion idea (how windows open and close, how long). "
+    "Answer in short: one paragraph per inspiration, with its source. Write no theme yourself.\n\n"
+)
+NO_INSPIRATION = "(none: this version continues an earlier one and keeps its direction)"
 THEME_DESIGN: dict[str, Any] = {
     "name": "theme_design",
-    "title": "Desktop theme with check and revision",
-    "inputs": {"question": "text"},
+    "title": "Desktop theme from a prompt: research, draft, check, revision",
+    # continued: the run continues an earlier version (true) or writes the first one
+    "inputs": {"question": "text", "continued": "bool"},
     "stack": [
         {"b": "set", "value": THEME_CHECK + "\n\n{{question}}", "out": "goal"},
+        {"b": "set", "value": NO_INSPIRATION, "out": "inspirations"},
+        {
+            "b": "if",
+            "cond": "not continued",
+            "then": [
+                {
+                    "b": "agent",
+                    "app": "research",
+                    "depth": "quick",
+                    "prompt": THEME_INSPIRATION + "{{question}}",
+                    "on_fail": "empty",  # the theme is written from its task alone
+                    "out": "inspirations",
+                }
+            ],
+        },
         {
             "b": "ask",
             "system": THEME_WRITER,
-            "prompt": "{{question}}",
+            "prompt": "{{question}}\n\n## Inspirations (from Research)\n{{inspirations}}",
+            "schema": "theme",  # the server holds the answer to the theme format (D119)
             "max_tokens": 8000,
             "temperature": 0.4,
             "out": "draft",
@@ -128,6 +160,7 @@ THEME_DESIGN: dict[str, Any] = {
                     "issues": "verdict",
                     "instruction": "Answer with the whole theme as ONE JSON document, nothing "
                     "else.",
+                    "schema": "theme",
                     "max_tokens": 8000,
                     "pick": {"same_as": "draft", "exclusive": True},
                     "think": False,

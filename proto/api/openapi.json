@@ -1316,6 +1316,21 @@
        }
       ],
       "title": "Program"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "enum": [
+         "up",
+         "down"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
      }
     },
     "title": "IterateBody",

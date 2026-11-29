@@ -3316,7 +3316,7 @@
     },
     "programs": {
       "research_report": "Recherchebericht mit Überarbeitung",
-      "theme_design": "Desktop-Theme mit Prüfung und Überarbeitung",
+      "theme_design": "Desktop-Theme aus einem Prompt: Recherche, Entwurf, Prüfung, Überarbeitung",
       "two_node_check": "Zwei Antworten, ein drittes Modell vergleicht",
       "wiki_check": "Eine Wiki-Seite gegen Code, Live-Zustand und topcoat.guide prüfen",
       "doc_section": "Einen Teil des Repositorys aus seinem Code dokumentieren",
@@ -4189,6 +4189,9 @@
     "strike": "Streichen: {{text}}",
     "addRequirement": "Vorgabe hinzufügen",
     "add": "Hinzufügen",
+    "rating": "Dein Urteil über diese Version",
+    "ratingUp": "Daumen hoch: die Richtung beibehalten",
+    "ratingDown": "Daumen runter: die Richtung ändern",
     "feedback": "Rückmeldung für die nächste Iteration",
     "feedbackPlaceholder": "Was soll sich ändern? z. B. dunklerer Hintergrund, Fenster sollen nicht wackeln",
     "continueFrom": "Weiter mit",

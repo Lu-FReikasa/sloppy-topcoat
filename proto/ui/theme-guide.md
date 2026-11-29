@@ -223,6 +223,13 @@ buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
   (`hub/src/topcoat_hub/ui/theme_patch.py`) while the desktop draws the draft; colours and motion have
   controls of their own. Saving is the person's click; opened from a task, it files the theme there as
   the task's next iteration.
+* a theme from a prompt (a Development task about a theme, block program `theme_design`, D128): Research
+  finds three inspirations (a palette, a layout idea, a motion), the model writes the theme in this
+  format (the server holds the answer to `proto/ui/theme.schema.json`), the hub's check and another
+  model judge it, and revisions follow. The workshop browser draws what passes (wide, narrow, the
+  overlay; fake data, three programs open) into the result. The person answers with a thumb and a
+  sentence for the next iteration, which keeps the version's direction and asks no new research.
+  Storing or choosing the theme stays the person's click.
 
 ## What is not in it, on purpose
 
