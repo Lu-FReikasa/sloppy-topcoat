@@ -661,3 +661,41 @@ async def test_the_questions_of_a_round_are_answered_at_the_same_time_in_their_o
     assert inv.plan is not None
     findings = asker.calls[-1][1]["findings"]
     assert findings.index("Dev: Wo steht parse?") < findings.index("Verwaltung: Welche Läufe")
+
+
+@pytest.mark.asyncio
+async def test_an_empty_line_is_no_evidence() -> None:
+    # live 1.19c (3.2.1.2): two of three places were empty lines
+    live = {PATH: "def parse(text):\n\n    return text.strip()\n"}
+
+    async def read_blank(paths: list[str]) -> dict[str, str | None]:
+        return {p: live.get(p) for p in paths}
+
+    good, bad = await ii.checked_evidence(read_blank, [f"{PATH}:2: the check", f"{PATH}:3: strip"])
+    assert len(good) == 1 and bad == [f"{PATH}:2 is an empty or trivial line, it shows nothing"]
+
+
+@pytest.mark.asyncio
+async def test_solved_needs_the_second_looks_yes() -> None:
+    # live 1.19c (2.21): "solved" with a summary of what is missing; another model now checks it
+    no = json.dumps({"ok": False, "problems": ["leere Texte werden nicht abgelehnt"]})
+    asker = Asker(
+        {
+            "investigate_round": [solved(f"{PATH}:2: return text.strip()"), report()],
+            "review_plan": [no, json.dumps({"ok": True})],
+        }
+    )
+    inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode", review=True)
+    assert not inv.solved and inv.plan is not None
+    look = next(c for c in asker.calls if c[0] == "review_plan")[1]
+    assert "CLAIM" in look["plan"] and f"{PATH}, lines 1-2" in look["code"]
+    assert "leere Texte werden nicht abgelehnt" in asker.calls[2][1]["hint"]
+
+    yes = Asker(
+        {
+            "investigate_round": [solved(f"{PATH}:2: return text.strip()")],
+            "review_plan": [json.dumps({"ok": True})],
+        }
+    )
+    inv = await ii.investigate(yes, read, "Leere Texte", "### start\ncode", review=True)
+    assert inv.solved and inv.plan is None
