@@ -4,6 +4,10 @@ import {
   LAYOUT_KINDS,
   allThemes,
   cssProblems,
+  gridProblems,
+  placedViews,
+  regionNames,
+  themeEngine,
   layoutRects,
   leaveMs,
   resolveTheme,
@@ -258,5 +262,56 @@ describe("leaveMs", () => {
   it("takes the new fields in the check and refuses an unknown one", () => {
     expect(themeProblems({ ...base, motion: { ...base.motion, close: "zoom", overlay: "fade" } })).toEqual([]);
     expect(themeProblems({ ...base, motion: { ...base.motion, close: "spin" as never } }).join()).toContain("motion.close");
+  });
+});
+
+describe("Theme v2 (D113)", () => {
+  const board = {
+    ...BUILTIN_THEMES[0]!,
+    key: "board",
+    name: "Board",
+    version: 2 as const,
+    engine: "dashboard" as const,
+    regions: { areas: ["inbox main", "inbox side"], columns: "minmax(16rem, 1fr) 2fr" },
+    views: { "*": { inbox: ["chat:page.inbox"], main: ["research:page.research"] }, dev: { main: ["dev:page.workshop"] } },
+    assets: ["asset:bg-1"],
+  };
+
+  it("passes the check, and a version 1 theme is a desktop theme", () => {
+    expect(themeProblems(board)).toEqual([]);
+    expect(themeEngine(BUILTIN_THEMES[0]!)).toBe("desktop");
+    expect(themeEngine(board)).toBe("dashboard");
+  });
+
+  it("names its regions and the views placed in them, a program's own before those for every program", () => {
+    expect(regionNames(board)).toEqual(["inbox", "main", "side"]);
+    expect(placedViews(board, "dev", "main")).toEqual(["dev:page.workshop"]);
+    expect(placedViews(board, "research", "main")).toEqual(["research:page.research"]);
+    expect(placedViews(board, "research", "side")).toEqual([]);
+  });
+
+  it("refuses version 2 fields in a version 1 theme, an unknown engine and a grid that is none", () => {
+    const { version: _v, ...loose } = board;
+    expect(themeProblems(loose).join()).toContain("only in a theme of version 2");
+    expect(themeProblems({ ...board, engine: "carousel" }).join()).toContain("engine");
+    expect(themeProblems({ ...board, regions: { areas: ["a b", "b a"] }, views: {} }).join()).toContain(
+      "'a' is not a rectangle",
+    );
+    expect(themeProblems({ ...board, regions: { areas: ["a b", "a"] }, views: {} }).join()).toContain("same number");
+    expect(gridProblems(["a a", "b ."])).toEqual([]);
+  });
+
+  it("refuses a track list that calls anything but the grid's functions, and views outside the grid", () => {
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "url(x)" } }).join()).toContain(
+      "url() is not allowed",
+    );
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "1fr; color: red" } }).join()).toContain(
+      "regions.rows",
+    );
+    expect(themeProblems({ ...board, views: { "*": { nowhere: ["chat:page.inbox"] } } }).join()).toContain(
+      "no region 'nowhere'",
+    );
+    expect(themeProblems({ ...board, views: { "*": { main: ["page.inbox"] } } }).join()).toContain("<plug-in>:<view id>");
+    expect(themeProblems({ ...board, assets: ["https://example.invalid/a.png"] }).join()).toContain("assets");
   });
 });

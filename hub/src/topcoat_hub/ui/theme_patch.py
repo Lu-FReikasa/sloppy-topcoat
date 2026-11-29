@@ -23,7 +23,19 @@ from typing import Any
 from topcoat_hub.ui import theme_css
 from topcoat_hub.ui.themes import MAX_CSS
 
-_FIELDS = ("name", "base", "layout", "bar", "chrome", "motion")
+_FIELDS = (
+    "name",
+    "base",
+    "layout",
+    "bar",
+    "chrome",
+    "motion",
+    "version",
+    "engine",
+    "regions",
+    "views",
+    "assets",
+)
 _OBJECTS = ("layout", "bar", "chrome", "motion")  # merged key by key
 _VAR = re.compile(r"^--[a-zA-Z0-9_-]{1,60}$")
 _KEYFRAMES = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]{0,60}$")

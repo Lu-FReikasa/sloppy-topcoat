@@ -3,7 +3,13 @@
 A theme is data and a style sheet, never code. The shape is ``proto/ui/theme.schema.json``; the
 rules for the style sheet are here (and, for defence, once more in the web build -- both are tested
 against ``proto/ui/theme-css-cases.json``). The built-in themes live in the web build, their
-keys are reserved."""
+keys are reserved.
+
+Version 2 (D113) adds an engine, a grid of regions, the registered views (D105) placed in them and
+assets by reference (D114). What the schema cannot say is checked here (``v2_problems``): every name
+of the grid is a rectangle, a track list calls no function but the grid's own, a view stands in a
+region the grid has, and -- when the theme is stored -- every view is a view of a registered
+plug-in (``known_views``). A document without ``version`` is version 1 and reads as before."""
 
 import difflib
 import json
@@ -20,7 +26,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.config import REPO_ROOT
-from topcoat_hub.models import UiTheme
+from topcoat_hub.models import UiTemplate, UiTheme
 
 BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest")
 MAX_CSS = 40_000
@@ -207,6 +213,7 @@ _SHAPES: dict[str, tuple[str, dict[str, Any]]] = {
     "motion": ("style", {"ms": 150}),
 }
 _ALLOWED = {
+    "regions": {"areas", "columns", "rows"},
     "layout": {"kind"},
     "bar": {"position", "items"},
     "chrome": {"buttons", "titlebar"},
@@ -464,8 +471,89 @@ def lint_theme_answer(text: str) -> list[str]:
     return (theme_problems(doc) + theme_lint(doc))[:MAX_LINT]
 
 
-def theme_problems(doc: Any) -> list[str]:
-    """What is wrong with a theme document (empty when it is fine)."""
+# the fields of a theme the row keeps in ``manifest`` (the rest has columns of its own)
+MANIFEST_FIELDS = (
+    "layout",
+    "bar",
+    "chrome",
+    "motion",
+    "version",
+    "engine",
+    "regions",
+    "views",
+    "assets",
+)
+# the functions a CSS track list may call (``regions.columns``/``rows``); anything else is refused
+_TRACK_FUNCTION = re.compile(r"([a-z-]*)\(")
+_TRACK_FUNCTIONS = frozenset({"minmax", "repeat", "fit-content", "calc"})
+
+
+def grid_problems(areas: list[str]) -> list[str]:
+    """What keeps ``grid-template-areas`` from being a grid: rows of different length, or a name
+    whose cells are no rectangle (the browser then drops the whole declaration)."""
+    rows = [row.split() for row in areas]
+    out: list[str] = []
+    if len({len(r) for r in rows}) > 1:
+        out.append("regions.areas: every row needs the same number of cells")
+        return out
+    cells: dict[str, list[tuple[int, int]]] = {}
+    for y, row in enumerate(rows):
+        for x, name in enumerate(row):
+            if name != ".":
+                cells.setdefault(name, []).append((y, x))
+    for name, at in cells.items():
+        ys, xs = [c[0] for c in at], [c[1] for c in at]
+        box = (max(ys) - min(ys) + 1) * (max(xs) - min(xs) + 1)
+        if box != len(at):
+            out.append(f"regions.areas: {name!r} is not a rectangle")
+    return out
+
+
+def region_names(doc: dict[str, Any]) -> set[str]:
+    regions = doc.get("regions")
+    if not isinstance(regions, dict):
+        return set()
+    return {n for row in regions.get("areas") or [] for n in str(row).split() if n != "."}
+
+
+def v2_problems(doc: dict[str, Any], known: dict[str, set[str]] | None = None) -> list[str]:
+    """What the schema cannot say of a valid version 2 document (D113): the grid, the track
+    lists, the regions the views stand in, and (``known``: the views of every registered plug-in
+    by plug-in key) whether every placed view exists."""
+    out: list[str] = []
+    regions = doc.get("regions")
+    if isinstance(regions, dict):
+        out.extend(grid_problems(list(regions.get("areas") or [])))
+        for field in ("columns", "rows"):
+            for fn in _TRACK_FUNCTION.findall(str(regions.get(field) or "")):
+                if fn not in _TRACK_FUNCTIONS:
+                    out.append(
+                        f"regions.{field}: {fn or '('}() is not allowed; use lengths, fr, auto, "
+                        "minmax(), repeat(), fit-content() or calc()"
+                    )
+    names = region_names(doc)
+    for program, placed in (doc.get("views") or {}).items():
+        if known is not None and program != "*" and program not in known:
+            out.append(f"views.{program}: there is no registered program {program!r}")
+        for region, refs in placed.items():
+            if region not in names:
+                out.append(
+                    f"views.{program}.{region}: the theme has no region {region!r} "
+                    "(name it in regions.areas)"
+                )
+            if known is None:
+                continue
+            for ref in refs:
+                plugin, _, view_id = ref.partition(":")
+                if view_id not in known.get(plugin, set()):
+                    out.append(f"views.{program}.{region}: {ref!r} is not a registered view")
+    return out
+
+
+def theme_problems(doc: Any, known: dict[str, set[str]] | None = None) -> list[str]:
+    """What is wrong with a theme document (empty when it is fine). ``known``: the views of the
+    registered plug-ins (``known_views``); without it a placed view is checked for its shape and
+    region only (a draft, the editor), with it also for being registered (a theme that is saved)."""
     if not isinstance(doc, dict):
         return ["the theme must be an object"]
     out = [
@@ -477,7 +565,25 @@ def theme_problems(doc: Any) -> list[str]:
             out.append(f"key: {doc['key']!r} belongs to a built-in theme")
         if isinstance(doc.get("css"), str):
             out.extend(css_problems(doc["css"]))
+        out.extend(v2_problems(doc, known))
     return out
+
+
+async def known_views(db: AsyncSession) -> dict[str, set[str]]:
+    """The view ids of every plug-in a theme may place views of, by plug-in key: the manifest in
+    force of each enabled registered plug-in, and for a program that is not registered (an admin's
+    own) the manifest derived from its row, as the person is offered them (D105)."""
+    from topcoat_hub import plugin_registry
+
+    active, registered = await plugin_registry.Registry(db).state()
+    templates = list((await db.scalars(select(UiTemplate))).all())
+    manifests = plugin_registry.offered(
+        templates, {t.key for t in templates}, active, registered, admin=True
+    )
+    return {
+        str(m["id"]): {str(v["id"]) for v in m.get("views") or [] if isinstance(v, dict)}
+        for m in manifests
+    }
 
 
 def view(row: UiTheme) -> dict[str, Any]:
@@ -500,7 +606,7 @@ class ThemeStore:
     async def put(self, doc: dict[str, Any], by: uuid.UUID) -> tuple[UiTheme, bool]:
         """Create the theme or replace the one of this key; the row and whether it is new."""
         doc, _ = normalise(doc)
-        problems = theme_problems(doc)
+        problems = theme_problems(doc, await known_views(self.db))
         if problems:
             raise ThemeError(problems)
         row = await self.db.get(UiTheme, doc["key"])
@@ -512,7 +618,7 @@ class ThemeStore:
             self.db.add(row)
         row.name = doc["name"]
         row.base = doc.get("base")
-        row.manifest = {k: doc[k] for k in ("layout", "bar", "chrome", "motion")}
+        row.manifest = {k: doc[k] for k in MANIFEST_FIELDS if k in doc}
         row.css = doc.get("css", "")
         row.rev += 1
         row.updated_by = by
