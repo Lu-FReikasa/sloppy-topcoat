@@ -62,6 +62,9 @@ func everyCapability(t *testing.T) []string {
 	if err := voice.Register(reg, anyListener{}, anySpeaker{}); err != nil {
 		t.Fatal(err)
 	}
+	if err := voice.RegisterDialogue(reg, &voice.Speech{DataDir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
 	if err := buildcap.Register(reg, anyCaller{}); err != nil {
 		t.Fatal(err)
 	}

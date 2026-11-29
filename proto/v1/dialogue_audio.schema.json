@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sloppy-topcoat.example/proto/v1/dialogue_audio.schema.json",
+  "title": "dialogue_audio",
+  "description": "Direction: hub -> node. A piece of the person's audio, in order; audio before the conversation's first frame is dropped.",
+  "allOf": [
+    {
+      "$ref": "envelope.schema.json"
+    }
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "dialogue_audio"
+    },
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stream_id",
+        "seq",
+        "pcm"
+      ],
+      "properties": {
+        "stream_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "chosen by the hub, one per conversation"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pcm": {
+          "type": "string",
+          "maxLength": 90000,
+          "contentEncoding": "base64",
+          "description": "base64 of 16-bit little-endian mono PCM (at most 64 KiB)"
+        }
+      }
+    }
+  }
+}

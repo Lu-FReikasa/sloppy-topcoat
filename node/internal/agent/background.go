@@ -37,8 +37,8 @@ func (a *Agent) actModelsDownload(ctx context.Context, args map[string]json.RawM
 	kind := "model"
 	if _, present := args["target_kind"]; present {
 		var ok bool
-		if kind, ok = argString(args, "target_kind"); !ok || (kind != "model" && kind != voice.KindSTT && kind != voice.KindTTS) {
-			return nil, errorf(protocol.ErrInvalidArgs, "args.target_kind must be model, stt or tts"), nil
+		if kind, ok = argString(args, "target_kind"); !ok || (kind != "model" && kind != voice.KindSTT && kind != voice.KindTTS && kind != voice.KindDialogue) {
+			return nil, errorf(protocol.ErrInvalidArgs, "args.target_kind must be model, stt, tts or dialogue"), nil
 		}
 	}
 	var src struct {

@@ -80,7 +80,12 @@ same node replaces the first one (close code 4409). Other close codes: 4400 prot
 | node → hub | `proxy_chunk` | `stream_id`, `seq`, `data` (base64, ≤ 64 KiB); the first chunk carries `status` and `content_type` |
 | node → hub | `proxy_end` | `stream_id`, `status`, optional `error` |
 | node → hub | `proxy_status` | `stream_id`, `state` (`paused` \| `running`), optional `reasons`: the answer stands still because the node froze its model for local use — see "Yielding to local use" |
-| hub → node | `proxy_cancel` | `stream_id`: the client went away, stop forwarding |
+| hub → node | `proxy_cancel` | `stream_id`: the client went away, stop forwarding (also ends a dialogue at once) |
+| hub → node | `dialogue_open` | `stream_id`, `model?`, `sample_rate`, `options?`: start a live conversation (`voice.dialogue`, #250) — see "Live dialogue" |
+| hub → node | `dialogue_audio` | `stream_id`, `seq`, `pcm` (base64 of 16-bit LE mono PCM, ≤ 64 KiB) |
+| hub → node | `dialogue_hang_up` | `stream_id`: end once the model heard the audio sent |
+| node → hub | `dialogue_frame` | `stream_id`, `seq`, `pcm`, `text?`; the first frame carries `sample_rate` |
+| node → hub | `dialogue_end` | `stream_id`, `frames`, optional `error`: nothing follows for the stream |
 
 Watcher rules match an executable name (`process`) or a folder prefix of the executable
 path (`path_prefix`, e.g. a Steam library), both case-insensitive. After a match the node
@@ -98,7 +103,7 @@ using the machine, E2-05 B) · `offline` (hub-side only). Precedence when severa
 | `models.list` | – | refresh model inventory |
 | `models.load` | `model`, optional `context_length`, `n_parallel`, `ttl_seconds` | load a model via the runner |
 | `models.unload` | `model` or `all: true` | unload |
-| `models.download` | `source` = `{"type": "huggingface", "repo", "file", optional "revision"}`, optional `target_name`, optional `target_kind` (`model` default, `stt`, `tts`; #109) | start download in the background, progress via `download_progress` events |
+| `models.download` | `source` = `{"type": "huggingface", "repo", "file", optional "revision"}`, optional `target_name`, optional `target_kind` (`model` default, `stt`, `tts`; #109; `dialogue`, #250) | start download in the background, progress via `download_progress` events |
 | `models.delete` | `model` | delete local files (requires `confirm: true`) |
 | `capability.invoke` | `capability`, `input`, `url_origin`? (`"person"`, only for a capability whose inventory entry has `url_origin: true`) | run one read-only capability of a tool node (E2-04, see "Tool nodes"; `url_origin`: see "Web capabilities") |
 | `capability.execute` | `capability`, `input`, `proposal` (uuid), `hash` (SHA-256 hex) | run one **state-changing** capability the user confirmed (E3-01b, see "Proposals and confirmed execution"); the mirror of `capability.invoke` |
@@ -378,6 +383,26 @@ their `*.onnx.json`, placed by hand or downloaded with `models.download` and `ta
 `tts` (#109, see "Long-running actions"). Piper voices must come from a `rhasspy/piper-voices` revision
 written for that binary (before 2026-11-17, e.g. `a60bfb135881`): newer voice configs use phonemes it
 cannot read.
+
+### Live dialogue (D127, #250)
+`config.tools.voice.dialogue {enabled, device?: auto|gpu|cpu|<device name>}` (with `tools.voice.enabled`) adds the
+capability `voice.dialogue`, assigned per node like every capability. It is **not invoked**: a conversation with a
+full-duplex speech model (Haru-4B) runs as a stream of its own messages. The hub sends `dialogue_open`; the node
+checks that `voice.dialogue` is assigned, that it is not paused, gaming or yielded, and the options (`voice` — a
+recording of the node, `language`, `name`, `other_name`, `gender` female|male, `persona`, `situation`,
+`relationship` (≤ 2000 characters each), `backchannel` low|mid|high, `speak_first`, `max_seconds` ≤ 1800; any other
+key is refused). It starts **one `speech worker` process** of the pinned speech.cpp build (`v0.11.2`: Linux CPU and
+Vulkan, Windows Vulkan; installed below `<data dir>/runtime-voice/speech` when dialogue is switched on) that speaks
+JSON Lines on stdin and stdout — **no socket, no port**. The model's first frame comes before any audio (after
+about 3 s of loading); audio sent before it is dropped, so the hub starts sending after the first `dialogue_frame`.
+Then each `dialogue_audio` goes to the model as it arrives, and each frame of the model (133 ms, 24 kHz for Haru)
+comes back as `dialogue_frame` with the text it began to say. `dialogue_hang_up` ends the conversation after the
+audio sent, `proxy_cancel` at once, and a closed session cancels it. One conversation runs at a time per node
+(`busy` otherwise). Errors in `dialogue_end`: `not_allowed` (not assigned), `not_implemented` (not offered or the
+build not installed yet), `invalid_args` (options, unknown model or voice), `busy`, `canceled`, `runner_error` (the
+worker's own error, e.g. `out_of_range` of `max_seconds`). Models: `<data dir>/voice-models/dialogue/*.gguf`, placed
+by hand or downloaded with `models.download` and `target_kind` `dialogue`; voices: reference recordings
+`voice-models/dialogue-voices/<name>.wav` (3 s to 3 min). Audio is not stored.
 
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
 `agent_tool_modes`, `GET/PUT /api/agent/settings` (PUT admin) — to `native` (one function per
@@ -1243,6 +1268,8 @@ Additive changes in v1 (no version bump):
 - D126 (#44): `config.images`, inventory `images`.
 - D127 (#53): `config.tools.voice`, capabilities `voice.transcribe`, `voice.speak`.
 - #109: `models.download.target_kind` (`stt`, `tts`), `kind` in its result and in `download_progress`.
+- #250: messages `dialogue_open`, `dialogue_audio`, `dialogue_hang_up`, `dialogue_frame`, `dialogue_end`;
+  `config.tools.voice.dialogue`; capability `voice.dialogue`; `models.download.target_kind` `dialogue` (all additive).
 - E3-05 (hub only): memory notes `kind`, `stage`, `expires_at`, `verify_with`, usage and feedback
   counters, status `archived`; `POST /api/memory/{id}/feedback`, `/archive`, `/api/memory/care`;
   runs of kind `care`; agent task origin `care`.

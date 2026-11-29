@@ -33,7 +33,12 @@
         "proxy_chunk",
         "proxy_end",
         "proxy_status",
-        "proxy_cancel"
+        "proxy_cancel",
+        "dialogue_open",
+        "dialogue_audio",
+        "dialogue_hang_up",
+        "dialogue_frame",
+        "dialogue_end"
       ]
     },
     "id": {
