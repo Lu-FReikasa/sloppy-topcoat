@@ -476,7 +476,6 @@ def batch_places(views: Iterable[Any], policy: Any, targets: Iterable[str]) -> i
 # --- store --------------------------------------------------------------------------------------
 
 
-
 def asked_roles(
     program: dict[str, Any], named: dict[str, str], model: str | None
 ) -> dict[str, str]:
@@ -490,6 +489,7 @@ def asked_roles(
             if role not in out and role != "reviewer":
                 out[role] = model
     return out
+
 
 class RunStore(StoreBase):
     """The writes of a run: the node's status and task, and the batch's counters. Each one is one
