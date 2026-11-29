@@ -4,6 +4,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { requestOpen } from "../layout/intent";
 import { previewTheme } from "./preview";
+import { ThemeGallery } from "./ThemeGallery";
 import {
   BAR_ITEMS,
   BAR_POSITIONS,
@@ -79,7 +80,9 @@ export function ThemesPage({ api }: { api: ApiClient }) {
   useEffect(() => () => previewTheme(null), []);
 
   function edit(theme: ThemeManifest, fresh: boolean) {
-    setDraft({ ...theme, css: theme.css ?? "" });
+    // the gallery pictures come with a served theme; they are no field of the theme
+    const { previews: _previews, ...doc } = theme;
+    setDraft({ ...doc, css: doc.css ?? "" });
     setIsNew(fresh);
     setNotice(null);
     setError(null);
@@ -137,36 +140,36 @@ export function ThemesPage({ api }: { api: ApiClient }) {
       {notice && <p role="status">{notice}</p>}
 
       <h2>{t("themes.list")}</h2>
-      <ul className="theme-list" data-testid="theme-list">
-        {BUILTIN_THEMES.map((th) => (
-          <li key={th.key}>
-            <strong>{t(`desktop.looks.${th.key}`)}</strong> <span className="muted small">{t("themes.builtin")}</span>{" "}
+      <ThemeGallery
+        api={api}
+        testId="theme-list"
+        themes={[...BUILTIN_THEMES, ...custom]}
+        actions={(th) =>
+          isBuiltin(th.key) ? (
             <button type="button" onClick={() => edit(copyOf(th), true)}>
               {t("themes.copy")}
             </button>
-          </li>
-        ))}
-        {custom.map((th) => (
-          <li key={th.key}>
-            <strong>{th.name}</strong> <span className="muted small">{th.key}</span>{" "}
-            <button type="button" onClick={() => edit(th, false)}>
-              {t("themes.edit")}
-            </button>{" "}
-            <button
-              type="button"
-              onClick={() => requestOpen({ module: "page.theme-workshop", props: { key: th.key } })}
-            >
-              {t("themeWorkshop.open")}
-            </button>{" "}
-            <button type="button" onClick={() => edit(copyOf(th), true)}>
-              {t("themes.copy")}
-            </button>{" "}
-            <button type="button" disabled={busy} onClick={() => void remove(th.key)}>
-              {t("themes.delete")}
-            </button>
-          </li>
-        ))}
-      </ul>
+          ) : (
+            <>
+              <button type="button" onClick={() => edit(th, false)}>
+                {t("themes.edit")}
+              </button>
+              <button
+                type="button"
+                onClick={() => requestOpen({ module: "page.theme-workshop", props: { key: th.key } })}
+              >
+                {t("themeWorkshop.open")}
+              </button>
+              <button type="button" onClick={() => edit(copyOf(th), true)}>
+                {t("themes.copy")}
+              </button>
+              <button type="button" disabled={busy} onClick={() => void remove(th.key)}>
+                {t("themes.delete")}
+              </button>
+            </>
+          )
+        }
+      />
       <p>
         <button type="button" onClick={() => edit(NEW_THEME, true)}>
           {t("themes.new")}

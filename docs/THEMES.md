@@ -237,6 +237,12 @@ buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
   page *Administration → Themes*, and chosen per person (`ui_prefs.look` holds the key). An open page
   gets a changed theme as an event; no web build is needed. The agent may only *propose* a theme
   change; the person applies it with one click (D15).
+* the gallery (*Settings › General › Appearance*, and *Administration › Themes* with each theme's
+  actions under it): every theme as a picture. A custom theme shows its preview pictures, images of
+  the theme named `preview:wide`, `preview:narrow` and `preview:overlay`; `npm run theme-previews`
+  (in `web/`, with `HUB` and an admin's `TOPCOAT_TOKEN`) draws each theme with fake data in a
+  browser and stores them, a new one of a kind replacing the old. A theme without previews (the
+  built-in ones) is drawn as a sketch from its data: bar, layout, title bars and its colours.
 * the theme workshop (*Administration → Themes → Open in the workshop*, or from a theme result of a
   project task): a conversation with the house model that changes the theme by small patches
   (`hub/src/topcoat_hub/ui/theme_patch.py`) while the desktop draws the draft; colours and motion have

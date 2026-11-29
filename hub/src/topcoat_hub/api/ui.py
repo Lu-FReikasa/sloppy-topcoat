@@ -20,6 +20,7 @@ from topcoat_hub.models import UiGrant, UiProfile, UiTemplate, User
 from topcoat_hub.ui import prefs as prefs_mod
 from topcoat_hub.ui import themes as themes_mod
 from topcoat_hub.ui.access import Access, effective_agent, resolve_access
+from topcoat_hub.ui.assets import AssetStore
 from topcoat_hub.ui.runtime import UiRuntime
 from topcoat_hub.ui.store import (
     PrefsStore,
@@ -95,11 +96,12 @@ async def bootstrap(request: Request, user: CurrentUser = Depends(api_user)) -> 
         templates = await TemplateStore(db).all()
         prefs = await PrefsStore(db, user.uuid).get()
         themes = await themes_mod.ThemeStore(db).all()
+        previews = await AssetStore(db).previews()
     return {
         "v": 1,
         "access": access.view(),
         "prefs": prefs,
-        "themes": [themes_mod.view(t) for t in themes],
+        "themes": [themes_mod.view(t, previews.get(t.key)) for t in themes],
         "modules": [
             {**m.view(), "allowed": access.module_allowed(m)}
             for m in runtime.manifest.modules.values()
@@ -177,7 +179,10 @@ async def list_themes(
 ) -> list[dict[str, Any]]:
     """The custom themes everybody can choose from (the built-in ones come with the web build)."""
     async with request.app.state.sessionmaker() as db:
-        return [themes_mod.view(t) for t in await themes_mod.ThemeStore(db).all()]
+        previews = await AssetStore(db).previews()
+        return [
+            themes_mod.view(t, previews.get(t.key)) for t in await themes_mod.ThemeStore(db).all()
+        ]
 
 
 @router.post("/themes/check")

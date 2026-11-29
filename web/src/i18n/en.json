@@ -3621,7 +3621,17 @@
     "live": "Show on the desktop while editing",
     "save": "Save theme",
     "close": "Close",
-    "saved": "Saved: {{name}}"
+    "saved": "Saved: {{name}}",
+    "gallery": {
+      "label": "Themes",
+      "current": "in use",
+      "preview": "Preview of {{name}}: {{kind}}",
+      "kinds": {
+        "wide": "wide screen",
+        "narrow": "narrow screen",
+        "overlay": "overlay"
+      }
+    }
   },
   "changes": {
     "title": "Prepared changes",

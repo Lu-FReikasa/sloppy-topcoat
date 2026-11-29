@@ -229,6 +229,8 @@ def normalise(doc: Any) -> tuple[Any, list[str]]:
     if not isinstance(doc, dict):
         return doc, []
     out, notes = dict(doc), []
+    # what the hub adds when it serves a theme (its gallery pictures) is not part of the theme
+    out.pop("previews", None)
     for field, (key, rest) in _SHAPES.items():
         value = out.get(field)
         if isinstance(value, str):
@@ -487,13 +489,16 @@ def theme_problems(doc: Any) -> list[str]:
     return out
 
 
-def view(row: UiTheme) -> dict[str, Any]:
-    """The document the web draws with."""
+def view(row: UiTheme, previews: dict[str, str] | None = None) -> dict[str, Any]:
+    """The document the web draws with; ``previews``: its preview pictures in the gallery by kind
+    (wide, narrow, overlay; the hub's addresses), not part of the theme itself."""
     doc: dict[str, Any] = {"key": row.key, "name": row.name, **row.manifest}
     if row.base:
         doc["base"] = row.base
     if row.css:
         doc["css"] = resolve_css(row.css)  # asset:<id> as the hub's address of the image (D114)
+    if previews:
+        doc["previews"] = previews
     return doc
 
 
