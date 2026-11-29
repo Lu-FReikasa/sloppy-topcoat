@@ -120,6 +120,8 @@ class Investigation:
 
 _EVIDENCE = re.compile(r"^`?((?:hub|proto|docs|web|node|desktop)/[\w./-]+?):(\d{1,5})\b`?")
 MAX_SOLVED_EVIDENCE = 8
+MIN_EVIDENCE_LINE = 12  # characters of the line a place names
+SOLVED_AROUND = 8  # lines shown on each side of a place to the second look
 SOLVED_TEXT = (
     "**Schon gelöst:** {summary}\n\n"
     "Der heutige Code tut bereits, was das Issue verlangt. Belege (vom Hub im Live-Code "
@@ -150,10 +152,27 @@ async def checked_evidence(read: Read, evidence: list[Any]) -> tuple[list[str], 
             bad.append(f"{m.group(1)} does not exist in the live code")
         elif not 1 <= line <= len(lines):
             bad.append(f"{m.group(1)} has {len(lines)} lines, not {line}")
+        elif len(lines[line - 1].strip()) < MIN_EVIDENCE_LINE:
+            # live 1.19c (3.2.1.2): two of three places were empty lines
+            bad.append(f"{m.group(1)}:{line} is an empty or trivial line, it shows nothing")
         else:
             shown = lines[line - 1].strip()[:160]
             good.append(f"- `{m.group(1)}:{line}`: `{shown}` ({e[:200]})")
     return good, bad
+
+
+async def around_evidence(read: Read, evidence: list[Any]) -> str:
+    """The numbered lines around each ``path:line`` of a "solved" answer, for the second look."""
+    places = [m for m in (_EVIDENCE.match(str(e).strip()) for e in evidence) if m]
+    files = await read(sorted({m.group(1) for m in places}))
+    parts: list[str] = []
+    for m in places[:MAX_SOLVED_EVIDENCE]:
+        lines = (files.get(m.group(1)) or "").splitlines()
+        at = int(m.group(2)) - 1
+        lo, hi = max(at - SOLVED_AROUND, 0), min(at + SOLVED_AROUND + 1, len(lines))
+        body = "\n".join(f"{n + 1}: {lines[n]}" for n in range(lo, hi))
+        parts.append(f"### {m.group(1)}, lines {lo + 1}-{hi}\n{body}")
+    return "\n\n".join(parts)[:REVIEW_CODE_CHARS]
 
 
 def _findings_text(findings: list[str]) -> str:
@@ -567,6 +586,28 @@ async def investigate(
             evidence = said.get("evidence") if isinstance(said.get("evidence"), list) else []
             good, bad = await checked_evidence(read, evidence)
             summary = " ".join(str(said.get("summary") or "").split())[:600]
+            if good and not bad and summary and review and reviews < MAX_REVIEWS:
+                # live 1.19c (2.21, 3.2.1.2): the lead said "solved" with a summary of what is
+                # missing; another model checks the claim against the code around each place
+                reviews += 1
+                verdict, reviewer = await ask(
+                    "review_plan",
+                    {
+                        "question": question[-6000:],
+                        "plan": "CLAIM: the code ALREADY does everything the problem asks, so no "
+                        "change is needed. The lead's summary: " + summary + "\nOk only if the "
+                        "code shown does every point of the problem; else name what is missing.",
+                        "code": await around_evidence(read, evidence),
+                    },
+                )
+                said_look = _json_object(verdict or "") or {}
+                if said_look.get("ok") is not True:
+                    found = [str(x) for x in said_look.get("problems") or [] if str(x).strip()]
+                    bad = found[:6] or ["the second look did not confirm it"]
+                    out.log.append(
+                        f"Runde {rnd}, Zweitcheck ({reviewer or '?'}): "
+                        "„schon gelöst“ nicht bestätigt"
+                    )
             if good and not bad and summary:
                 out.solved = True
                 out.text = SOLVED_TEXT.format(summary=summary, evidence="\n".join(good))
