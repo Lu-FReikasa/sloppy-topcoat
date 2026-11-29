@@ -95,14 +95,18 @@ func (a *Agent) startDialogue(ctx context.Context, s *session, env protocol.Enve
 func (a *Agent) relayDialogue(ctx context.Context, s *session, id string, d voice.Dialogue) {
 	stop := context.AfterFunc(ctx, d.Cancel)
 	defer stop()
-	first := true
+	first, lost := true, false
 	for f := range d.Frames() {
+		if lost {
+			continue // drain until the conversation ended, so its reader never blocks
+		}
 		fr := protocol.DialogueFrame{StreamID: id, Seq: f.Seq, PCM: f.PCM, Text: f.Text}
 		if first {
 			fr.SampleRate, first = d.SampleRate(), false
 		}
 		if !a.sendProxy(s, protocol.TypeDialogueFrame, fr) {
-			d.Cancel() // the hub cannot hear it any more
+			lost = true
+			go d.Cancel() // the hub cannot hear it any more; Cancel waits for the end, so not here
 		}
 	}
 	res := d.Wait()
