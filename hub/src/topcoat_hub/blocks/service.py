@@ -437,6 +437,10 @@ class BlockService:
         )
         self._runs: dict[uuid.UUID, LiveBlockRun] = {}
 
+    def places(self) -> int:
+        """Runs one person may have at once: the live setting, else :data:`MAX_ACTIVE_PER_USER`."""
+        return int(getattr(self.settings, "programs_max_active_per_user", MAX_ACTIVE_PER_USER))
+
     def programs(self) -> dict[str, dict[str, Any]]:
         return builtin.PROGRAMS
 
@@ -455,9 +459,9 @@ class BlockService:
         return run if run is not None and run.user_id == user_id else None
 
     def has_room(self, user_id: uuid.UUID) -> bool:
-        """May this person start one more run now (MAX_ACTIVE_PER_USER)?"""
+        """May this person start one more run now (``programs_max_active_per_user``)?"""
         active = sum(1 for r in self._runs.values() if r.user_id == user_id and not r.finished)
-        return active < MAX_ACTIVE_PER_USER
+        return active < self.places()
 
     def start(
         self, user: CurrentUser, program: dict[str, Any], inputs: dict[str, Any]
@@ -469,7 +473,7 @@ class BlockService:
         except prog.ProgramError as exc:
             raise BlockError(422, "invalid_program", str(exc)) from exc
         active = sum(1 for r in self._runs.values() if r.user_id == user.uuid and not r.finished)
-        if active >= MAX_ACTIVE_PER_USER:
+        if active >= self.places():
             raise BlockError(429, "too_many_runs", "too many runs are going; wait or stop one")
         ports = HubBlockPorts(self.gateway, self.agents, self.sessionmaker, self.settings, user)
         engine = BlockEngine(ports, seed=uuid.uuid4().int & 0xFFFFFFFF)

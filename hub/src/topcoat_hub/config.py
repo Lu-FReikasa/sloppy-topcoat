@@ -255,6 +255,8 @@ class Settings(BaseSettings):
     agent_observation_chars: int = 3500  # what the model sees of one tool output
     agent_context_chars: int = 20000  # the whole prompt; older tool outputs are dropped first
     agent_max_active_per_user: int = 3
+    # block programs (an issue's investigation, its questions, a report) one person may run at once
+    programs_max_active_per_user: int = 3
     # E3-01b: the agent may propose state-changing actions (restart a container or a unit) that run
     # only after the owner's click. Off by default: nothing changes until an admin switches it on
     # (and a node's config lists what may be restarted).

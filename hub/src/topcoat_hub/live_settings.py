@@ -255,6 +255,14 @@ PARAMS: tuple[Param, ...] = (
         high=20,
     ),
     _p(
+        "programs_max_active_per_user",
+        "agent",
+        "int",
+        "Block programs one person may run at the same time.",
+        low=1,
+        high=20,
+    ),
+    _p(
         "agent_tool_mode",
         "agent",
         "enum",

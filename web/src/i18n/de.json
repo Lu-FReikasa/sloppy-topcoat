@@ -1228,6 +1228,7 @@
       "agent_min_context": "Kontext, den ein Modell-Slot für eine Prüfung haben muss (0 = kein Hinweis).",
       "agent_effort": "Aufwandsstufe der eigenen Modellaufrufe des Agenten; ihr Eintrag in der Tabelle für das Denken (chat_effort) entscheidet, ob das Modell denkt.",
       "agent_max_active_per_user": "Prüfungen, die eine Person gleichzeitig laufen lassen darf.",
+      "programs_max_active_per_user": "Block-Programme, die eine Person gleichzeitig laufen lassen darf.",
       "agent_tool_mode": "Wie das Modell Werkzeuge aufrufen soll.",
       "coordinator_parallel": "Prüfungen einer Frage, die nebeneinander laufen.",
       "coordinator_max_children": "Prüfungen, die eine Frage höchstens startet.",
