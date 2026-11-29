@@ -11,7 +11,8 @@
 // to read the themes from and to store the pictures on. THEMES=wall,dusk limits the run to these
 // keys, LANGS=de draws the fake data in German. OUT=<dir> also keeps the pictures as files; DRY=1 stores nothing on the hub.
 // THEME_FILE=<theme.json> draws one theme document without a hub (with OUT, for a look at a draft).
-// A hub with its own certificate authority: NODE_EXTRA_CA_CERTS=<ca.pem>. CHANNEL / CHROMIUM / DIST
+// HUB is https://, or plain http:// on 127.0.0.1/localhost; ALLOW_HTTP=1 lets the token go to
+// another plain-http hub. A hub with its own certificate authority: NODE_EXTRA_CA_CERTS=<ca.pem>. CHANNEL / CHROMIUM / DIST
 // as in overlay-check.mjs. Not part of CI (no browsers).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -35,6 +36,11 @@ function loadPlaywright() {
 }
 
 const HUB = (process.env.HUB ?? "").replace(/\/+$/, "");
+// an admin's token goes only over TLS (CLAUDE.md: plain HTTP is for local development, opted into)
+if (HUB && !HUB.startsWith("https://") && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(HUB) && process.env.ALLOW_HTTP !== "1") {
+  console.error("HUB must be https:// (plain http only for 127.0.0.1/localhost, or with ALLOW_HTTP=1)");
+  process.exit(2);
+}
 const TOKEN = process.env.TOPCOAT_TOKEN ?? "";
 const OUT = process.env.OUT;
 const DRY = process.env.DRY === "1" || !HUB;
@@ -50,9 +56,12 @@ const KINDS = [
   { kind: "overlay", w: 1280, h: 800, overlay: true },
 ];
 const SCALE = 0.5; // the pictures are small in the gallery; half size keeps them light
-const DESK = { open: ["chat", "dev"], minimised: [], focus: "dev", maximised: null, views: {} };
+const DESK = { open: ["chat", "memory"], minimised: [], focus: "memory", maximised: null, views: {} };
 const DESK_CSS = `html.tc-overlay{background:linear-gradient(rgba(8,10,14,.59),rgba(8,10,14,.59)),
   repeating-linear-gradient(35deg,#3a6ea5 0 80px,#d98c3f 80px 160px,#6aa84f 160px 240px,#ece9e2 240px 320px) !important}`;
+// the hub's address of a theme image (nothing else of the hub is fetched with the token):
+// matches "/api/ui/assets/0123456789abcdef0123456789abcdef", rejects "/api/ui/assets/x/../../me"
+const ASSET_PATH = /^\/api\/ui\/assets\/[0-9a-f]{32}$/;
 const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 1 };
 
 async function hub(method, path, body) {
@@ -90,7 +99,7 @@ async function shoot(browser, base, theme, { kind, w, h, overlay }) {
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/stream") return undefined; // stays open, as with a live hub
-    if (path.startsWith("/api/ui/assets/") && HUB && TOKEN) {
+    if (ASSET_PATH.test(path) && HUB && TOKEN) {
       // the theme's own images come from the hub it lives on
       const res = await fetch(`${HUB}${path}`, { headers: { Authorization: `Bearer ${TOKEN}` } });
       return route.fulfill({ status: res.status, contentType: res.headers.get("content-type") ?? "", body: Buffer.from(await res.arrayBuffer()) });
