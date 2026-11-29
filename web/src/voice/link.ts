@@ -47,7 +47,18 @@ export interface LiveHandlers {
   onReady: () => void;
   onAudio: (wav: ArrayBuffer, text: string, seq: number) => void;
   onSaid?: (who: "person" | "assistant", text: string) => void;
+  /** The text agent answered an utterance (#253); its spoken pieces came through `onAudio`. */
+  onAgent?: (answer: AgentAnswer) => void;
   onEnded: (error: VoiceError | null) => void;
+}
+
+/** How the agent's answer to one utterance went: the time from the end of the utterance to its
+ *  first spoken word, whether a filler was spoken, whether a card waits for a click. */
+export interface AgentAnswer {
+  firstWordMs: number | null;
+  filler: boolean;
+  card: boolean;
+  error?: string;
 }
 
 export interface LiveOptions {
@@ -106,6 +117,15 @@ type HubMessage =
   | { type: "live_ready"; id: string; rate: number }
   | { type: "live_audio"; id: string; seq: number; text: string; bytes: number }
   | { type: "said"; id: string; who: "person" | "assistant"; text: string }
+  | { type: "agent_audio"; id: string; seq: number; text: string; bytes: number }
+  | {
+      type: "agent_answer";
+      id: string;
+      first_word_ms: number | null;
+      filler: boolean;
+      card?: boolean;
+      error?: string;
+    }
   | { type: "live_ended"; id: string; frames: number; error?: { code: string; message: string } }
   | { type: "transcript"; id: string; text: string; language: string }
   | { type: "audio"; id: string; seq: number; format: string; bytes: number }
@@ -213,6 +233,16 @@ export class WsVoiceLink implements VoiceLink {
       if (m.bytes > 0) this.expecting = { id: m.id, seq: m.seq, text: m.text };
     },
     said: (m) => this.lives.get(m.id)?.onSaid?.(m.who, m.text),
+    agent_audio: (m) => {
+      if (m.bytes > 0) this.expecting = { id: m.id, seq: m.seq, text: m.text };
+    },
+    agent_answer: (m) =>
+      this.lives.get(m.id)?.onAgent?.({
+        firstWordMs: m.first_word_ms,
+        filler: m.filler,
+        card: m.card === true,
+        ...(m.error ? { error: m.error } : {}),
+      }),
     live_ended: (m) => {
       const live = this.lives.get(m.id);
       this.lives.delete(m.id);

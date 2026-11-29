@@ -338,6 +338,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.gateway, app.state.tools, app.state.sessionmaker, settings
         )
         app.state.voice = VoiceService(app.state.sessionmaker, app.state.tools)
+        # the live voice hands what needs knowledge or a tool to the agent of the chat (#253)
+        app.state.voice.answer = lambda user, conv, text: chat.voice_turn(app, user, conv, text)
         app.state.blocks = BlockService(
             app.state.gateway, app.state.agents, app.state.sessionmaker, settings
         )

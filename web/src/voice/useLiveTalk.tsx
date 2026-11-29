@@ -12,7 +12,7 @@ function realDeps(api: ApiClient): VoiceDeps {
   return { link: new WsVoiceLink(url, token), mic: new WebMicrophone(), player: new WebPlayer() };
 }
 
-const OFF: LiveSnapshot = { state: "off", problem: null };
+const OFF: LiveSnapshot = { state: "off", problem: null, agent: null };
 
 export interface LiveTalkHandle extends LiveSnapshot {
   /** A node holds live dialogues for this person: the switch is offered only then. */
@@ -103,5 +103,20 @@ export function LiveTalkLine({ live }: { live: LiveTalkHandle }) {
     );
   }
   if (live.state === "off") return null;
-  return <p className="voice-live-hint muted small">{t("voice.live.headphones")}</p>;
+  const agent = live.agent;
+  return (
+    <>
+      <p className="voice-live-hint muted small">{t("voice.live.headphones")}</p>
+      {agent && (
+        <p className="voice-live-agent muted small" role="status">
+          {agent.error
+            ? t("voice.live.agentFailed")
+            : agent.firstWordMs === null
+              ? t("voice.live.agentSilent")
+              : t("voice.live.agentAnswered", { seconds: (agent.firstWordMs / 1000).toFixed(1) })}
+          {agent.card && ` ${t("voice.live.agentCard")}`}
+        </p>
+      )}
+    </>
+  );
 }

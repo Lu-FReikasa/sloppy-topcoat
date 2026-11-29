@@ -4511,7 +4511,11 @@
       "state": {
         "connecting": "The live talk is starting …",
         "on": "Live talk is on"
-      }
+      },
+      "agentAnswered": "Topcoat answered, first word after {{seconds}} s.",
+      "agentSilent": "Topcoat answered in the chat.",
+      "agentFailed": "Topcoat could not answer that just now.",
+      "agentCard": "A card waits for your click."
     },
     "hold": "Hold to talk",
     "holdHint": "Hold to talk, let go to send (or hold Ctrl+Space). Esc stops.",

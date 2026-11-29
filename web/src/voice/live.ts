@@ -9,7 +9,7 @@
  */
 
 import { SPEECH_RATE, type Microphone, type Player } from "./audio";
-import { VoiceError, type LiveCall, type VoiceLink } from "./link";
+import { VoiceError, type AgentAnswer, type LiveCall, type VoiceLink } from "./link";
 
 export type LiveState = "off" | "connecting" | "on";
 
@@ -19,6 +19,8 @@ export type LiveProblem = "micDenied" | "noNode" | "busy" | "connection" | "fail
 export interface LiveSnapshot {
   state: LiveState;
   problem: LiveProblem | null;
+  /** how the text agent's last answer went (#253), while live mode is on */
+  agent: AgentAnswer | null;
 }
 
 export interface LiveDeps {
@@ -52,7 +54,7 @@ function problemOf(err: unknown): LiveProblem {
 }
 
 export class LiveTalk {
-  private snapshot: LiveSnapshot = { state: "off", problem: null };
+  private snapshot: LiveSnapshot = { state: "off", problem: null, agent: null };
   private listeners = new Set<() => void>();
   private call: LiveCall | null = null;
 
@@ -89,7 +91,7 @@ export class LiveTalk {
 
   start(): void {
     if (this.call) return;
-    this.set({ state: "connecting", problem: null });
+    this.set({ state: "connecting", problem: null, agent: null });
     const call = this.deps.link.live(
       {
         rate: SPEECH_RATE,
@@ -101,6 +103,9 @@ export class LiveTalk {
         onReady: () => void this.listen(call),
         onAudio: (wav) => void this.deps.player.play(wav),
         onSaid: () => this.onSaid(),
+        onAgent: (answer) => {
+          if (this.call === call) this.set({ agent: answer });
+        },
         onEnded: (err) => this.ended(call, err),
       },
     );
@@ -131,7 +136,7 @@ export class LiveTalk {
     if (this.call !== call) return;
     this.call = null;
     this.deps.mic.stop();
-    this.set({ state: "off", problem: err ? problemOf(err) : null });
+    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null });
   }
 
   dispose(): void {

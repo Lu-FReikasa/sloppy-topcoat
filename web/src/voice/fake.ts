@@ -3,6 +3,7 @@
 import { SPEECH_RATE, type Microphone, type Player } from "./audio";
 import {
   VoiceError,
+  type AgentAnswer,
   type LiveCall,
   type LiveHandlers,
   type LiveOptions,
@@ -53,6 +54,11 @@ export class FakeVoiceLink implements VoiceLink {
       end: () => finish("hung up"),
       cancel: () => finish("cancelled"),
     };
+  }
+
+  /** The text agent answered in the newest live dialogue (#253). */
+  agentAnswer(answer: AgentAnswer): void {
+    this.lives.at(-1)?.handlers.onAgent?.(answer);
   }
 
   /** The model of the newest live dialogue says something (a frame of its voice). */

@@ -5,6 +5,7 @@ calling user (D20). Callers are the dev admin (GUI) or any user with an API key.
 """
 
 import asyncio
+import json
 import logging
 import re
 import uuid
@@ -13,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
@@ -51,7 +52,7 @@ from topcoat_hub.chat_engine.common import (
     message_view,
 )
 from topcoat_hub.chat_engine.turn import Turn
-from topcoat_hub.chat_runs import AnswerRun
+from topcoat_hub.chat_runs import AnswerRun, _delta_of
 from topcoat_hub.chat_store import (
     ChatStore,
 )
@@ -900,6 +901,51 @@ async def speak_up(
         },
     )
     return True
+
+
+async def voice_turn(
+    app: Any, user: CurrentUser, conversation_id: uuid.UUID, content: str
+) -> AsyncIterator[tuple[str, Any]]:
+    """A spoken utterance of the live voice answered by the agent of the chat (D127, #253): it is
+    the person's message, answered with the tools and rules of a typed one and stored the same way.
+    Yields ``("delta", text)``, ``("discard", "")``, ``("report", message)`` for a report card,
+    ``("error", why)`` and at last ``("done", the stored answer)``."""
+    request: Any = SimpleNamespace(app=app)
+    try:
+        turn = await turn_prep.prepare(request, user, conversation_id, content)
+    except HTTPException as exc:
+        detail = exc.detail
+        yield "error", str(detail.get("message") if isinstance(detail, dict) else detail)
+        return
+    outcome: asyncio.Future[Response | None] = asyncio.get_running_loop().create_future()
+    run = await _launch(
+        request, user, turn, pipeline.pipeline(request, user, turn, "auto", outcome)
+    )
+    failed = await asyncio.shield(outcome)
+    if failed is not None:
+        await _until_settled(run)
+        yield "error", f"the answer could not start ({failed.status_code})"
+        return
+    app.state.bus.publish(
+        "chat_message",
+        {"conversation_id": str(conversation_id), "message_id": run.message_id, "_user": user.id},
+    )
+    async for chunk in run.subscribe(0):
+        event = chunk.split("\n", 1)[1] if chunk.startswith("id: ") else chunk
+        if event.startswith("event: delta\n") or event.startswith("event: discard\n"):
+            kind, text = _delta_of(event)
+            if kind:
+                yield kind, text
+        elif event.startswith("event: report\n") or event.startswith("event: error\n"):
+            try:
+                data = json.loads(event.split("data: ", 1)[1].split("\n", 1)[0])
+            except (IndexError, ValueError):
+                continue
+            if event.startswith("event: report\n"):
+                yield "report", data.get("message") or {}
+            else:
+                yield "error", str(data.get("message") or data.get("code") or "error")
+    yield "done", run.final_message or {}
 
 
 def _is_thorough(turn: Turn) -> bool:

@@ -677,3 +677,79 @@ def test_one_dialogue_per_conversation(client: TestClient, connect: Any) -> None
         assert live_messages(other, "live_ended")[-1]["error"]["code"] == "busy"
         ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
         live_messages(ws, "live_ended")
+
+
+# --- the hand-over to the text agent (#253) -----------------------------------------------------
+
+
+def agent_messages(ws: Any, until: str) -> list[dict[str, Any]]:
+    """Like ``live_messages``, with the agent's spoken pieces read along."""
+    out: list[dict[str, Any]] = []
+    while True:
+        m = ws.receive_json()
+        if m["type"] in ("live_audio", "agent_audio") and m["bytes"]:
+            m["wav"] = ws.receive_bytes()
+        out.append(m)
+        if m["type"] == until:
+            return out
+
+
+def test_a_question_for_the_agent_is_a_chat_turn_spoken_in_the_personas_voice(
+    client: TestClient, connect: Any
+) -> None:
+    from tests.fakenode import online_node
+    from tests.policy_helpers import use_model_everywhere
+
+    model = online_node(client, connect, "node-a", loaded=["small"])
+    use_model_everywhere(client, "small")
+    node = voice_node(client, connect, transcript="Was steht im Projekt Umzug?", dialogue=True)
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        got = agent_messages(ws, "agent_answer")
+        spoken = [m for m in got if m["type"] == "agent_audio"]
+        assert spoken and all(m["wav"] == WAV_OUT for m in spoken)
+        answer = got[-1]
+        assert answer["id"] == "l1" and isinstance(answer["first_word_ms"], int)
+        assert "error" not in answer and "card" not in answer
+        said = agent_messages(ws, "said")[-1]
+        assert said["who"] == "person" and said["text"] == "Was steht im Projekt Umzug?"
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        agent_messages(ws, "live_ended")
+    # the answer is the chat's: the person's message once, then the agent's answer (stored as
+    # every answer is); the pieces spoken are its text
+    full = client.get(f"/api/conversations/{conv['id']}", headers=AUTH).json()
+    users = [m["content"] for m in full["messages"] if m["role"] == "user"]
+    assert users == ["Was steht im Projekt Umzug?"]
+    stored = [m for m in full["messages"] if m["role"] == "assistant" and m["status"] == "complete"]
+    assert stored and f"Antwort von {model.node_id[:8]}" in stored[-1]["content"]
+    assert " ".join(m["text"] for m in spoken) == " ".join(pieces(stored[-1]["content"]))
+    texts = [c["input"]["text"] for c in node.capability_calls if c["capability"] == "voice.speak"]
+    assert texts == [m["text"] for m in spoken]
+
+
+def test_an_incognito_dialogue_hands_nothing_to_the_agent(client: TestClient, connect: Any) -> None:
+    calls: list[str] = []
+
+    async def answer(user: Any, conv: Any, text: str) -> Any:
+        calls.append(text)
+        yield "done", {}
+
+    client.app.state.voice.answer = answer  # type: ignore[attr-defined]
+    voice_node(client, connect, transcript="Was steht im Projekt Umzug?", dialogue=True)
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "conversation_id": conv["id"], "incognito": True}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        got = agent_messages(ws, "live_ended")
+    assert calls == [] and not any(m["type"].startswith("agent_") for m in got)

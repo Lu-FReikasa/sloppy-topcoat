@@ -612,8 +612,20 @@ the model's own voice speaks). The language is fixed by `language` and by a sent
 `situation` (the model is steered, not forced). **The transcript is written by the hub** here, unlike
 push to talk: what the model said becomes the assistant's message, what the person said is cut at
 pauses and read by `voice.transcribe` (when a node offers it) into the person's message, both in
-`conversation_id`. Neither starts a run of the agent, and nothing spoken confirms anything (D15,
-D83). Nothing of the audio is kept; with `incognito` nothing is written and nothing is read back.
+`conversation_id`. Nothing spoken confirms anything (D15, D83). Nothing of the audio is kept; with
+`incognito` nothing is written and nothing is read back.
+
+**Hand-over to the agent (#253).** A finished utterance of the person that needs knowledge, their data
+or a tool (a question or request that names a project, note, file, node, search …, or one that begins
+with "Topcoat") is not written as a transcript line: it becomes the person's message of a chat turn,
+answered by the agent of the chat with its tools and rules and stored like a typed one. Only with a
+`conversation_id` and without `incognito`. While the answer plays, the model's frames are dropped (it
+keeps listening); it takes over again once the answer has had time to play.
+
+| hub → client | |
+|---|---|
+| `{"type": "agent_audio", "id", "seq", "format": "wav", "text", "bytes"}` and one **binary frame** with that WAV | one sentence of the answer in the persona's voice (`voice.speak`), as it is written; a filler first when the first sentence takes over 1.5 s; at the end a line that names a card to confirm (by click, never by voice) |
+| `{"type": "agent_answer", "id", "first_word_ms", "filler", "card"?: true, "error"?}` | the answer is over: the time from the end of the utterance to its first spoken word (`null` if nothing of it was spoken) |
 
 ### Message kinds and the report card (E3-07 D3, ARCHITECTURE D41)
 

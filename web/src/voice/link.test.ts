@@ -136,4 +136,25 @@ describe("WsVoiceLink", () => {
     s.hub({ type: "live_ended", id: call.id, frames: 1, error: { code: "busy", message: "gaming" } });
     expect(seen).toEqual(["ready", "audio 0 Hallo 6", "person: wie spät", "ended busy"]);
   });
+  it("plays the agent's spoken answer through the dialogue and says how it went (#253)", () => {
+    const { link, sockets } = linked();
+    const seen: string[] = [];
+    const call = link.live(
+      { rate: 16000 },
+      {
+        onReady: () => undefined,
+        onAudio: (wav, text, seq) => seen.push(`audio ${seq} ${text} ${wav.byteLength}`),
+        onAgent: (a) => seen.push(`agent ${a.firstWordMs} ${a.filler} ${a.card}`),
+        onEnded: () => undefined,
+      },
+    );
+    const s = sockets[0]!;
+    s.opened();
+    s.hub({ type: "ready", transcribe: true, speak: true, dialogue: true });
+    s.hub({ type: "live_ready", id: call.id, rate: 16000 });
+    s.hub({ type: "agent_audio", id: call.id, seq: 0, format: "wav", text: "Drei Aufgaben.", bytes: 8 });
+    s.hub(new ArrayBuffer(8));
+    s.hub({ type: "agent_answer", id: call.id, first_word_ms: 1200, filler: false, card: true });
+    expect(seen).toEqual(["audio 0 Drei Aufgaben. 8", "agent 1200 false true"]);
+  });
 });

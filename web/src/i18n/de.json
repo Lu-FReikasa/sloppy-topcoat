@@ -4511,7 +4511,11 @@
       "state": {
         "connecting": "Das Live-Gespräch startet …",
         "on": "Das Live-Gespräch läuft"
-      }
+      },
+      "agentAnswered": "Topcoat hat geantwortet, erstes Wort nach {{seconds}} s.",
+      "agentSilent": "Topcoat hat im Chat geantwortet.",
+      "agentFailed": "Topcoat konnte das gerade nicht beantworten.",
+      "agentCard": "Eine Karte wartet auf deinen Klick."
     },
     "hold": "Gedrückt halten zum Sprechen",
     "holdHint": "Gedrückt halten zum Sprechen, loslassen zum Senden (oder Strg+Leertaste halten). Esc bricht ab.",

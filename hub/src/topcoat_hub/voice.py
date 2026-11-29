@@ -23,6 +23,7 @@ import logging
 import re
 import struct
 import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.tools import Caller, ToolError, ToolService
+from topcoat_hub.voice_agent import Handoff, Play
 from topcoat_hub.voice_dialogue import (
     DIALOGUE,
     DialogueError,
@@ -139,6 +141,9 @@ class VoiceService:
         # the live dialogues going on: one per conversation (#251)
         self.live: dict[str, LiveDialogue] = {}
         self._watchers: set[asyncio.Task[None]] = set()
+        # the text agent of the chat for the live voice (#253): (user, conversation, utterance) ->
+        # its answer as events (main wires api/chat.voice_turn); None = Haru answers everything
+        self.answer: Callable[[Any, uuid.UUID, str], AsyncIterator[tuple[str, Any]]] | None = None
 
     async def _node(self, caller: Caller, capability: str) -> uuid.UUID | None:
         """A connected node that offers the capability and that this person may use there."""
@@ -269,6 +274,9 @@ class VoiceService:
         on_frame: Frame,
         on_said: Said,
         person: str = "",
+        user: Any = None,
+        on_agent_audio: Play | None = None,
+        on_agent_answer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     ) -> LiveDialogue:
         """Open a live dialogue on a node that offers ``voice.dialogue`` to this person, in the
         role of the conversation's persona. A voice the node lacks is dropped (its own speaks)."""
@@ -300,6 +308,34 @@ class VoiceService:
             if conversation_id is not None:  # a dialogue without one keeps no transcript
                 await keep_message(self.sessionmaker, caller.user_id, conversation_id, role, text)
 
+        handing_over = (
+            self.answer is not None
+            and user is not None
+            and conversation_id is not None
+            and not incognito
+            and on_agent_audio is not None
+        )
+        current: list[Handoff] = []  # the hand-over that plays (at most one at a time)
+
+        def muted() -> bool:
+            return bool(current) and current[0].muted()
+
+        async def agent(text: str, ended_at: float) -> None:
+            answer, conv = self.answer, conversation_id
+            if answer is None or on_agent_audio is None or conv is None:
+                return  # only set when all three are there (handing_over)
+
+            async def speak(piece: str) -> bytes:
+                return await self.speak(caller, piece, options.get("voice"))
+
+            handoff = Handoff(
+                lambda said: answer(user, conv, said), speak, on_agent_audio, language
+            )
+            current[:] = [handoff]
+            out = await handoff.run(text, ended_at)
+            if on_agent_answer is not None:
+                await on_agent_answer(out)
+
         self.live[key] = placeholder = LiveDialogue(  # holds the place while the model loads
             session, "", rate, language, conversation_id, incognito, on_frame, on_said, write, None
         )
@@ -316,6 +352,8 @@ class VoiceService:
                     on_said,
                     write,
                     read if has_reader else None,
+                    agent=agent if handing_over else None,
+                    muted=muted,
                 )
                 try:
                     await dialogue.open(attempt)
