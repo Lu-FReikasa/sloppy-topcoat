@@ -175,7 +175,7 @@ export function IterationPanel({
             void iterate();
           }}
         >
-          <div className="project-bar" role="group" aria-label={t("iterations.rating")}>
+          <div className="project-bar project-rating" role="group" aria-label={t("iterations.rating")}>
             {RATINGS.map((r) => (
               <button
                 key={r}
