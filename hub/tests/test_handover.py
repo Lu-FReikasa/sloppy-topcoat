@@ -233,6 +233,19 @@ def test_a_url_only_in_the_dossier_is_not_the_persons_in_the_receiving_chat(
     assert any(planted in c for _, c in turn.history)
     assert web_access.urls_in(turn.person_text) == {mine}
 
+    # the hub's own hidden note (speak_up) reaches the model as a user turn, but is not the person's
+    noted = "https://example.org/from-the-hub"
+
+    async def hub_note() -> Any:
+        request: Any = SimpleNamespace(app=client.app)
+        return await turn_prep.prepare(
+            request, admin, uuid.UUID(target), None, hidden=f"Summary: see {noted}"
+        )
+
+    noted_turn = client.portal.call(hub_note)
+    assert any(noted in c for _, c in noted_turn.history)
+    assert web_access.urls_in(noted_turn.person_text) == {mine}
+
 
 def _done(client: TestClient, handover_id: str) -> dict[str, Any]:
     got = client.get(f"/api/handovers/{handover_id}", headers=AUTH).json()
