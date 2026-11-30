@@ -452,6 +452,11 @@ describe("visibleMessages", () => {
     expect(visibleMessages(messages).map((m) => m.id)).toEqual([1, 5]);
   });
 
+  it("shows a hand-over's dossier like the person's message", () => {
+    const messages = [msg(1, "user", "Hand-over from chat.", { kind: "handover_dossier" })];
+    expect(visibleMessages(messages).map((m) => m.id)).toEqual([1]);
+  });
+
   describe("background work", () => {
     const MESSAGES = [msg(1, "user", "Hallo?"), msg(2, "assistant", "Hallo.")];
 

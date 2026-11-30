@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "../api/client";
 import type { ActivityItem, ChatMessage } from "../types";
-import { applicationFor, dockMood, dockReduce, EMPTY_DOCK, KEEP_BUBBLES, shortText, waitingOf, type DockState } from "./dock";
+import { applicationFor, bubblesOf, dockMood, dockReduce, EMPTY_DOCK, KEEP_BUBBLES, shortText, waitingOf, type DockState } from "./dock";
 
 const msg = (content: string, status: ChatMessage["status"] = "complete") => ({ content, status }) as ChatMessage;
 const ev = (event: ChatEvent) => ({ type: "event" as const, event });
@@ -81,6 +81,15 @@ describe("the dock's conversation", () => {
       { role: "assistant", kind: "say", content: `[Übergabe ansehen](#/handovers/${id})` },
     ] as unknown as ChatMessage[];
     expect(waitingOf(stored)).toEqual({ changesFor: "t9", handoverId: id, offer: null });
+  });
+
+  it("restores a hand-over's chat with its dossier as the first bubble", () => {
+    const stored = [
+      { id: 1, role: "user", kind: "handover_dossier", content: "Hand-over from chat.", status: "complete" },
+      { id: 2, role: "assistant", kind: "progress", content: "docker.ps", status: "complete" },
+      { id: 3, role: "assistant", kind: "say", content: "Out of memory.", status: "complete" },
+    ] as unknown as ChatMessage[];
+    expect(bubblesOf(stored).map((b) => [b.id, b.who])).toEqual([["m1", "me"], ["m3", "clipper"]]);
   });
 
   it("keeps an offered research until it is taken, and follows it once started", () => {

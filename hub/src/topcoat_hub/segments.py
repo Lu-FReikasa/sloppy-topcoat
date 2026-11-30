@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub.chat import CHARS_PER_TOKEN
 from topcoat_hub.config import Settings
 from topcoat_hub.digest_store import DigestStore
-from topcoat_hub.models import ChatSegment
+from topcoat_hub.models import SAID_KINDS, ChatSegment
 
 TAIL_MESSAGES = 4  # verbatim end of a segment the summary does not cover (yet)
 TAIL_CHARS = 280
@@ -309,7 +309,7 @@ class SegmentService:
             m
             for m in messages
             if last_closed.first_id <= m.id <= last_closed.last_id
-            and getattr(m, "kind", "say") == "say"
+            and getattr(m, "kind", "say") in SAID_KINDS
         ]
         stored = {r.first_message_id: r for r in rows}
         handover, source = handover_of(stored.get(last_closed.first_id), digest, ended)
@@ -354,7 +354,9 @@ class SegmentService:
             return Plan(list(messages), "", None, 0)
         last = segs[-1]
         stored = {(r.conversation_id, r.first_message_id): r for r in pool}
-        ended = [m for m in old if m.id >= last.first_id and getattr(m, "kind", "say") == "say"]
+        ended = [
+            m for m in old if m.id >= last.first_id and getattr(m, "kind", "say") in SAID_KINDS
+        ]
         handover, source = handover_of(stored.get((nearest, last.first_id)), digest, ended)
         notes: list[Any] = [
             r for r in pool if (r.conversation_id, r.first_message_id) != (nearest, last.first_id)
