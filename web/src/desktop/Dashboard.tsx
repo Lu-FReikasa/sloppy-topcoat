@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ModuleView } from "../layout/modules/ModuleView";
 import type { ModuleCtx } from "../layout/modules/render";
 import type { UiBootstrap, UiModuleInfo, Workspace } from "../layout/types";
-import { boardGrid, boardRegions, type BoardView } from "./dashboard";
+import { boardGrid, boardRegions, type BoardView } from "./dashboardGrid";
 import { programCode, programHue, programPaper, programTitle, viewTitle } from "./programs";
 import type { ThemeManifest } from "./theme";
 
