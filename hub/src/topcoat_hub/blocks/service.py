@@ -38,18 +38,12 @@ from topcoat_hub.blocks.engine import (
 from topcoat_hub.chat import hub_language
 from topcoat_hub.chat_tools import ToolCheck
 from topcoat_hub.config import Settings
-from topcoat_hub.gateway import CUT, Gateway, GatewayError
+from topcoat_hub.gateway import CUT, ROOM_CODES, Gateway, GatewayError
 from topcoat_hub.report_store import ReportError, ReportStore
 from topcoat_hub.tools import Caller, ToolError
 
 log = logging.getLogger(__name__)
 
-# gateway refusals that a wait can end: no room on the node right now (#263); everything else
-# (the model is not there, the node policy keeps the node free, the prompt is too long) fails at
-# once and names model, node and reason
-ROOM_CODES = frozenset(
-    {"model_unavailable", "node_memory_full", "node_holds_other_model", "queue_full"}
-)
 
 KEEP_FINISHED_SECONDS = 1800.0
 # an agent block whose start is refused because the person's agent runs are full waits and tries
@@ -186,8 +180,13 @@ class HubBlockPorts:
     async def _call(self, requested: str, model: str, payload: dict[str, Any]) -> dict[str, Any]:
         """One request of a block step. No room for the model right now (``ROOM_CODES``) is a
         bounded wait on the gateway's ``retry_after`` (``block_room_wait_seconds``), not a failed
-        run (#263: a run pinned to a node that was busy ended "blocked" within 30 s)."""
-        bound = float(getattr(self.settings, "block_room_wait_seconds", 0) or 0)
+        run (#263); a pinned request waits in the gateway instead."""
+        # a pinned request (model@node) has waited in the gateway already (Gateway.forward)
+        bound = (
+            0.0
+            if "@" in requested
+            else float(getattr(self.settings, "block_room_wait_seconds", 0) or 0)
+        )
         until = asyncio.get_running_loop().time() + bound
         while True:
             try:

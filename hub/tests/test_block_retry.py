@@ -126,22 +126,29 @@ def waiting_ports(
 
 
 PINNED = SimpleNamespace(requested="m@node-amd", model="m", node="node-amd", exclusive=False)
+ANY = SimpleNamespace(requested="m", model="m", node="", exclusive=False)
 
 
 @pytest.mark.asyncio
-async def test_no_room_for_a_pinned_model_is_a_wait_on_retry_after(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+async def test_no_room_for_the_model_is_a_wait_on_retry_after(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     gw = Gateway(NodePolicy(), [busy(), busy(), OK])
     p, slept = waiting_ports(gw, 600, monkeypatch)
-    assert await p.ask(MSGS, PINNED, 100, 0.0) == ("ok", "m")  # type: ignore[arg-type]
-    assert gw.sent == ["m@node-amd"] * 3 and slept == [30, 30]
+    assert await p.ask(MSGS, ANY, 100, 0.0) == ("ok", "m")  # type: ignore[arg-type]
+    assert gw.sent == ["m"] * 3 and slept == [30, 30]
+    # a pinned step has waited in the gateway already (Gateway.forward): no second wait here
+    gw = Gateway(NodePolicy(), [busy()])
+    p, slept = waiting_ports(gw, 600, monkeypatch)
+    with pytest.raises(BlockFailure, match=r"m@node-amd: .*node-amd: yielded"):
+        await p.ask(MSGS, PINNED, 100, 0.0)  # type: ignore[arg-type]
+    assert slept == []
 
 
 @pytest.mark.asyncio
 async def test_the_wait_is_bounded_and_the_failure_names_model_node_and_state(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     gw = Gateway(NodePolicy(), [busy() for _ in range(100)])
     p, slept = waiting_ports(gw, 0, monkeypatch)
-    with pytest.raises(BlockFailure, match=r"m@node-amd: .*node-amd: yielded"):
-        await p.ask(MSGS, PINNED, 100, 0.0)  # type: ignore[arg-type]
+    with pytest.raises(BlockFailure, match=r"m: .*node-amd: yielded"):
+        await p.ask(MSGS, ANY, 100, 0.0)  # type: ignore[arg-type]
     assert slept == [] and len(gw.sent) == 1
 
 
@@ -156,3 +163,44 @@ async def test_a_refusal_no_wait_ends_fails_at_once(monkeypatch) -> None:  # typ
         with pytest.raises(BlockFailure, match=f"m@node-amd: .*{refusal.code}"):
             await p.ask(MSGS, PINNED, 100, 0.0)  # type: ignore[arg-type]
         assert slept == [] and len(gw.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_pinned_request_waits_in_the_gateway_for_room(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from topcoat_hub import gateway as gw_mod
+
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(gw_mod.asyncio, "sleep", sleep)
+    answers: list[object] = []
+    calls: list[str] = []
+
+    async def once(requested, *args):  # type: ignore[no-untyped-def]
+        calls.append(requested)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    fake = SimpleNamespace(
+        settings=SimpleNamespace(gateway_pinned_wait_seconds=900, gateway_retry_after_seconds=30),
+        _forward_once=once,
+    )
+    # pinned: no room twice, then the node is free
+    answers[:] = [busy(), busy(), "upstream"]
+    got = await gw_mod.Gateway.forward(fake, "m@node-amd", "POST", "/v1/chat/completions", {})  # type: ignore[arg-type]
+    assert got == "upstream" and slept == [30, 30] and len(calls) == 3
+    # not pinned: answered at once (the candidates already took every node that has the model)
+    answers[:], slept[:], calls[:] = [busy()], [], []
+    with pytest.raises(GatewayError):
+        await gw_mod.Gateway.forward(fake, "m", "POST", "/v1/chat/completions", {})  # type: ignore[arg-type]
+    assert slept == []
+    # a refusal no wait ends, pinned or not
+    kept = GatewayError(503, "node_kept_free", "kept free", retry_after=30)
+    answers[:] = [kept]
+    with pytest.raises(GatewayError, match="kept free"):
+        await gw_mod.Gateway.forward(fake, "m@node-amd", "POST", "/v1/chat/completions", {})  # type: ignore[arg-type]
+    assert slept == []
