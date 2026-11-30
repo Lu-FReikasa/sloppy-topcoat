@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import AUTH
 from topcoat_hub import issue_fixes as fx
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_store import ProjectStore
@@ -70,6 +71,52 @@ def test_the_diff_is_mapped_onto_the_overlay_tests_left_out_web_to_its_source() 
         '{"summary": "x", "edits": [{"path": "web/package.json", "old": "a", "new": "b"}]}'
     )
     assert problems and "web/src/" in problems[0]
+
+
+def test_the_overlay_moves_header_paths_only_not_changed_lines_that_quote_them() -> None:
+    diff = (
+        "diff --git a/hub/src/topcoat_hub/x.py b/hub/src/topcoat_hub/x.py\n"
+        "--- a/hub/src/topcoat_hub/x.py\n+++ b/hub/src/topcoat_hub/x.py\n@@ -1 +1 @@\n"
+        '-p = "a/hub/src/topcoat_hub/y.py"\n+p = "b/hub/src/topcoat_hub/y.py"\n'
+    )
+    patch = fx.overlay_patch(diff)[0]
+    assert "+++ b/topcoat_hub/x.py" in patch
+    assert (
+        '+p = "b/hub/src/topcoat_hub/y.py"' in patch
+        and '-p = "a/hub/src/topcoat_hub/y.py"' in patch
+    )
+    renamed = (
+        "diff --git a/hub/src/topcoat_hub/a.py b/hub/src/topcoat_hub/b.py\n"
+        "similarity index 100%\nrename from hub/src/topcoat_hub/a.py\n"
+        "rename to hub/src/topcoat_hub/b.py\n"
+    )
+    patch = fx.overlay_patch(renamed)[0]
+    assert "rename from topcoat_hub/a.py\n" in patch and "rename to topcoat_hub/b.py\n" in patch
+
+
+def test_the_security_core_is_found_on_every_header_line() -> None:
+    assert fx.core_paths(DIFF) == []
+    auth = "diff --git a/hub/src/topcoat_hub/auth.py b/hub/src/topcoat_hub/auth.py\n"
+    assert fx.core_paths(DIFF + auth) == ["hub/src/topcoat_hub/auth.py"]
+    migration = "diff --git a/hub/migrations/versions/x.py b/hub/migrations/versions/x.py\n"
+    assert fx.core_paths(migration) == ["hub/migrations/versions/x.py"]
+    # moved out of the core: the old side counts
+    moved = (
+        "diff --git a/hub/src/topcoat_hub/web_access.py b/hub/src/topcoat_hub/w.py\n"
+        "rename from hub/src/topcoat_hub/web_access.py\nrename to hub/src/topcoat_hub/w.py\n"
+    )
+    assert fx.core_paths(moved) == ["hub/src/topcoat_hub/web_access.py"]
+    # a --- / +++ pair without a git header is read too
+    plain = "--- a/web/src/auth.ts\n+++ b/web/src/auth.ts\n@@ -1 +1 @@\n-a\n+b\n"
+    assert fx.core_paths(plain) == ["web/src/auth.ts"]
+    # the fix machinery guards itself; a file that only starts like a core file does not count
+    assert fx.core_paths(
+        "diff --git a/hub/src/topcoat_hub/issue_fixes.py b/hub/src/topcoat_hub/issue_fixes.py\n"
+    )
+    assert (
+        fx.core_paths("diff --git a/hub/src/topcoat_hub/auth.pyx b/hub/src/topcoat_hub/auth.pyx\n")
+        == []
+    )
 
 
 # --- the service with a workshop that only answers ------------------------------------------------
@@ -194,6 +241,7 @@ async def test_a_red_fix_in_steps_is_planned_again_in_steps(client: TestClient) 
     run = uuid.uuid4()
     async with client.app.state.sessionmaker() as db:
         db.add(AgentTask(id=run, user_id=USER, prompt="p", title="t", status="done",
+                         model="m-pinned@node-nvidia",
                          diagnosis={"program": "issue_steps"}))  # fmt: skip
         await db.commit()
     service = _service(client, FakeTools(test_state="failed"))
@@ -202,6 +250,9 @@ async def test_a_red_fix_in_steps_is_planned_again_in_steps(client: TestClient) 
     await asyncio.gather(*service._tasks)
     [started] = service.runs.started
     assert started["program"] == "issue_steps"
+    # a pinned run's repair runs on the same model and node (#262: a measuring run measured
+    # only its first draft)
+    assert started["model"] == "m-pinned@node-nvidia"
     node = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
     assert "gescheiterte Entwurf" in node.next_iteration["feedback"]
     assert "+a = 2" in node.next_iteration["feedback"]
@@ -234,7 +285,13 @@ async def test_a_passed_fix_goes_to_the_spool_and_the_outcome_comes_back(
     await asyncio.gather(*service._tasks)
     with pytest.raises(fx.FixError):
         await service.rollout(Caller(USER, False, "gui"), fix.id)
-    queued = await service.rollout(ADMIN, fix.id)
+    passed = await service.get(USER, fix.id)
+    digest = fx.fix_view(passed)["diff_sha256"]
+    # the click names the diff it was shown: none, or another one, is refused
+    for wrong in (None, "", fx.diff_hash(passed.diff + "x")):
+        with pytest.raises(fx.FixError, match="does not name the diff"):
+            await service.rollout(ADMIN, fix.id, wrong)
+    queued = await service.rollout(ADMIN, fix.id, digest)
     assert queued.state == "queued"
     req = tmp_path / "request" / str(fix.id)
     manifest = json.loads((req / "manifest.json").read_text())
@@ -614,3 +671,57 @@ async def test_a_draft_that_stays_the_same_where_it_failed_is_refused(client: Te
     assert why and "hub/tests/test_x.py" in why
     changed = [{"path": "hub/tests/test_x.py", "content": "def test_x():\n    assert 2 == 2\n"}]
     assert await service.unchanged_at_failure(USER, issue.id, GOOD["edits"], changed) is None
+
+
+@pytest.mark.asyncio
+async def test_a_passed_fix_into_the_security_core_is_not_rolled_out(
+    client: TestClient, tmp_path: Path
+) -> None:
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    core = (
+        "diff --git a/hub/src/topcoat_hub/auth.py b/hub/src/topcoat_hub/auth.py\n"
+        "--- a/hub/src/topcoat_hub/auth.py\n+++ b/hub/src/topcoat_hub/auth.py\n"
+        "@@ -1 +1 @@\n-a\n+b\n"
+    )
+    passed = await service._set(fix.id, diff=DIFF + core)
+    view = fx.fix_view(passed)
+    assert view["core_paths"] == ["hub/src/topcoat_hub/auth.py"]
+    with pytest.raises(fx.FixError, match="security core") as refused:
+        await service.rollout(ADMIN, fix.id, view["diff_sha256"])
+    assert refused.value.code == "security_core"
+    assert not (tmp_path / "request" / str(fix.id)).exists()
+    assert (await service.get(USER, fix.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_the_rollout_endpoint_needs_the_print_of_the_diff(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """The route passes the click's print on: no body or another print is refused, the right one
+    queues the fix (the GUI sends the admin token, so the caller is the GUI admin)."""
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    digest = fx.fix_view(await service.get(USER, fix.id))["diff_sha256"]
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        url = f"/api/project/fixes/{fix.id}/rollout"
+        for body in (None, {}, {"diff_sha256": "0" * 64}):
+            refused = client.post(url, headers=AUTH, json=body)
+            assert refused.status_code == 409
+            assert refused.json()["detail"]["code"] == "diff_changed"
+        extra = client.post(url, headers=AUTH, json={"diff_sha256": digest, "force": True})
+        assert extra.status_code == 422
+        done = client.post(url, headers=AUTH, json={"diff_sha256": digest})
+        assert done.status_code == 200 and done.json()["state"] == "queued"
+    finally:
+        client.app.state.fixes = before

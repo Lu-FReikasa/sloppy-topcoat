@@ -217,7 +217,7 @@ export function IssuePanel({
               row={row}
               busy={busy}
               onApply={(id) => void act(() => api.applyFix(id))}
-              onRollout={(id) => void act(() => api.rolloutFix(id))}
+              onRollout={(id, digest) => void act(() => api.rolloutFix(id, digest))}
               onDiscard={(id) => void act(() => api.discardFix(id))}
             />
           ))}
@@ -263,7 +263,7 @@ function FixHistoryRow({
   row: FixRow;
   busy: boolean;
   onApply: (id: string) => void;
-  onRollout: (id: string) => void;
+  onRollout: (id: string, diffSha256: string) => void;
   onDiscard: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -274,6 +274,8 @@ function FixHistoryRow({
   const fullError = f.error && f.error.trim() !== reason ? f.error : "";
   // likewise the whole fingerprint when the row shows it shortened (the title alone needs a hover)
   const fullPrint = !!f.failure_print && f.failure_print.trim() !== print;
+  // a diff into the hub's security core goes through the maintainer's checkout, not this button
+  const core = f.core_paths ?? [];
   return (
     <li className="project-fix" data-testid={`fix-${f.state}`}>
       <p className="project-fix-head">
@@ -297,6 +299,11 @@ function FixHistoryRow({
           )}
           {print && reason && " "}
           {reason && <span className={f.error ? "error" : undefined}>{reason}</span>}
+        </p>
+      )}
+      {f.state === "passed" && core.length > 0 && (
+        <p className="project-fix-why small" data-testid="fix-core">
+          {t("issues.securityCore", { paths: core.join(", ") })}
         </p>
       )}
       <details className="project-fix-output">
@@ -359,8 +366,8 @@ function FixHistoryRow({
             {t("issues.apply")}
           </button>
         )}
-        {f.state === "passed" && (
-          <button type="button" disabled={busy} onClick={() => onRollout(f.id)}>
+        {f.state === "passed" && core.length === 0 && f.diff_sha256 && (
+          <button type="button" disabled={busy} onClick={() => onRollout(f.id, f.diff_sha256 ?? "")}>
             {t("issues.rolloutButton")}
           </button>
         )}
