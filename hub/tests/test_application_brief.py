@@ -55,7 +55,7 @@ async def test_the_brief_names_what_the_person_changed_by_hand(client: TestClien
     project = await by_hand.create_project(DEV_ADMIN_ID, title="Topcoat")
     task = await by_hand.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Chat Code lesen")
     await by_hand.update_node(
-        DEV_ADMIN_ID, task.id, revision=task.revision, body="Zielanwendung: dev"
+        DEV_ADMIN_ID, task.id, revision=task.revision, body="Den Chat-Code lesen"
     )
     await by_agent.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Made by the system")
 
