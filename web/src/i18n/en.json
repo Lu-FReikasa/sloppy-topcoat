@@ -7,7 +7,11 @@
     "tokenLabel": "Dev token",
     "submit": "Sign in",
     "hint": "The token is stored in this browser only.",
-    "invalid": "Token invalid or expired. Please sign in again."
+    "invalid": "Token invalid or expired. Please sign in again.",
+    "signIn": "Sign in",
+    "tokenSection": "Token (scripts, development)",
+    "noRole": "This account has no access to Topcoat yet. The admin gives the role.",
+    "signInFailed": "The sign-in did not work ({{code}}). Please try again."
   },
   "header": {
     "overview": "Machines",

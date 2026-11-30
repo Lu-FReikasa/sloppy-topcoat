@@ -841,7 +841,7 @@ async def apply_change(
     change_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     """The person's click on one prepared change (D15): only the signed-in owner, never a key."""
-    if user.via_key:
+    if not user.is_person:
         raise HTTPException(403, {"error": "forbidden", "message": "only a click applies a change"})
     store = _changes(request)
     try:
@@ -1282,7 +1282,7 @@ class PurgeBody(BaseModel):
 
 def _only_the_person(user: CurrentUser) -> None:
     """The trash is the person's own hand: not an API key, which an agent could hold."""
-    if user.via_key:
+    if not user.is_person:
         raise HTTPException(
             403, {"error": "forbidden", "message": "only the person empties the trash"}
         )
@@ -1582,7 +1582,7 @@ async def apply_change_set(
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
     """The person's one click on a whole set (D15, D83): only the signed-in owner, never a key."""
-    if user.via_key:
+    if not user.is_person:
         raise HTTPException(
             403, {"error": "forbidden", "message": "only a click applies a change set"}
         )
@@ -1596,7 +1596,7 @@ async def apply_change_set(
 async def refuse_change_set(
     set_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
-    if user.via_key:
+    if not user.is_person:
         raise HTTPException(
             403, {"error": "forbidden", "message": "only a click decides a change set"}
         )

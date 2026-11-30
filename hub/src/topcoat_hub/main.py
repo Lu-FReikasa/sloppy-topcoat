@@ -16,6 +16,7 @@ from topcoat_hub import (
     agent_contract,
     hub_log,
     node_rename,
+    oidc,
     output_schemas,
     plugin_registry,
     project_events,
@@ -53,6 +54,7 @@ from topcoat_hub.api import research as research_api
 from topcoat_hub.api import reviews as reviews_api
 from topcoat_hub.api import scheduling as scheduling_api
 from topcoat_hub.api import sheets as sheets_api
+from topcoat_hub.api import signin as signin_api
 from topcoat_hub.api import theme_workshop as theme_workshop_api
 from topcoat_hub.api import tools as tools_api
 from topcoat_hub.api import ui as ui_api
@@ -152,6 +154,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.challenges = ChallengeStore()
         # per-address limits before the caller is known (ratelimit.py)
         app.state.sign_ins = sign_in_limiter()
+        # sign-in with OIDC (D130); None when TOPCOAT_OIDC_ISSUER is empty
+        app.state.oidc = oidc.issuer_of(settings)
         app.state.pairings = AddressLimiter(node.PAIRINGS_PER_MINUTE, 60.0)
         app.state.challenge_limit = AddressLimiter(node.CHALLENGES_PER_MINUTE, 60.0)
         app.state.updates = UpdateStore(
@@ -529,6 +533,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="sloppy-topcoat hub", version=__version__, lifespan=lifespan)
     app.add_middleware(SecurityHeaders)
+    app.include_router(signin_api.router)
     app.include_router(node.router)
     app.include_router(updates_api.router)
     app.include_router(releases_api.router)

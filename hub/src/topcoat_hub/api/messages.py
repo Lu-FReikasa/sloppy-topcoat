@@ -130,7 +130,7 @@ async def decide_proposal(
 ) -> dict[str, Any]:
     """The person's click on the card of a proposal an application made on its own: accept makes a
     task of it, decline closes it. A key (a program) cannot click."""
-    if user.via_key:
+    if not user.is_person:
         raise HTTPException(
             403, {"error": "person_only", "message": "only the signed-in person decides"}
         )

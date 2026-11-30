@@ -17,6 +17,7 @@ from topcoat_hub import tls
 from topcoat_hub.auth import dev_token_problem
 from topcoat_hub.config import REPO_ROOT, get_settings
 from topcoat_hub.dbrevision import UnknownRevisionError, check_known
+from topcoat_hub.oidc import issuer_of
 
 log = logging.getLogger("topcoat_hub.serve")
 
@@ -52,9 +53,14 @@ def main(argv: list[str] | None = None) -> None:
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", force=True
     )
     if problem := dev_token_problem(settings.dev_admin_token):
-        # until OIDC this token is the whole admin login (auth.py)
+        # the admin login (with OIDC the scripts' one; auth.py)
         log.error("%s; the hub does not start. Make one with: openssl rand -base64 32", problem)
         raise SystemExit(1)
+    try:  # an OIDC setting that cannot work stops the start with a line that names it (D130)
+        issuer_of(settings)
+    except (ValueError, OSError) as exc:
+        log.error("%s; the hub does not start", exc)
+        raise SystemExit(1) from exc
     try:
         # also with --no-migrate: a build must not run against a database that is ahead of it
         check_known(alembic_config(), settings.database_url)

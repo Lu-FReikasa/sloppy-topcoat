@@ -213,7 +213,7 @@ async def continue_task(
 def _signed_in(user: CurrentUser) -> None:
     """Only the signed-in user confirms or refuses a proposal. An API key — an admin's included —
     never does (D15): the click is a person's."""
-    if user.via_key:
+    if not user.is_person:
         raise _error(403, "gui_only", "only the signed-in user confirms or refuses a proposal")
 
 

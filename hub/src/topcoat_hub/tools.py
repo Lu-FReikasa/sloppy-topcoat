@@ -117,7 +117,9 @@ class Caller:
     @classmethod
     def of(cls, user: CurrentUser, via: str | None = None) -> "Caller":
         return cls(
-            user.uuid, user.is_admin and not user.via_key, via or ("api" if user.via_key else "gui")
+            user.uuid,
+            user.is_admin and not user.via_key,
+            via or ("gui" if user.is_person else "api"),
         )
 
 

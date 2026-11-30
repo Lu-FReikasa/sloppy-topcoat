@@ -1,3 +1,4 @@
+import { authHeaders } from "../auth";
 import type {
   Instrument,
   Setlist,
@@ -280,7 +281,7 @@ export class ApiClient {
     body?: unknown,
   ): Promise<T> {
     const headers: Record<string, string> = {
-      Authorization: `Bearer ${this.token}`,
+      ...authHeaders(this.token),
       Accept: "application/json",
     };
     const init: RequestInit = { method, headers };
@@ -1244,7 +1245,7 @@ export class ApiClient {
   private async imageBlob(path: string): Promise<string> {
     const doFetch = this.fetchImpl ?? globalThis.fetch;
     const res = await doFetch(`${this.baseUrl}${path}`, {
-      headers: { Authorization: `Bearer ${this.token}` },
+      headers: authHeaders(this.token),
     });
     if (res.status === 401) {
       this.onUnauthorized?.();
@@ -1863,7 +1864,7 @@ export class ApiClient {
   async reportImage(path: string): Promise<string> {
     if (!/^\/api\/reports\/images\/[0-9a-f-]{36}$/.test(path)) throw new ApiError(0, "bad_path", "not a report picture");
     const doFetch = this.fetchImpl ?? globalThis.fetch;
-    const res = await doFetch(`${this.baseUrl}${path}`, { headers: { Authorization: `Bearer ${this.token}` } });
+    const res = await doFetch(`${this.baseUrl}${path}`, { headers: authHeaders(this.token) });
     if (res.status === 401) {
       this.onUnauthorized?.();
       throw new UnauthorizedError();
@@ -1882,7 +1883,7 @@ export class ApiClient {
     try {
       res = await doFetch(
         `${this.baseUrl}/api/project/projects/${encodeURIComponent(projectId)}/export?format=${format}`,
-        { headers: { Authorization: `Bearer ${this.token}` } },
+        { headers: authHeaders(this.token) },
       );
     } catch (err) {
       throw new ApiError(0, "network", err instanceof Error ? err.message : String(err));
@@ -2016,7 +2017,7 @@ export class ApiClient {
         method: body === undefined ? "GET" : "POST",
         signal,
         headers: {
-          Authorization: `Bearer ${this.token}`,
+          ...authHeaders(this.token),
           Accept: "text/event-stream",
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },

@@ -516,7 +516,7 @@ class AgentService:
             task = await store.create_task(
                 prompt,
                 model,
-                "api" if user.via_key else "gui",
+                "gui" if user.is_person else "api",
                 origin,
                 stored,
                 kind,
@@ -582,7 +582,7 @@ class AgentService:
             task = await store.get(task_id)
             if task is None:
                 return None
-            if user.via_key and project_scope_of(task.scope) is not None:
+            if not user.is_person and project_scope_of(task.scope) is not None:
                 # a run from a project's page writes on the person's click on its scope (D83); an
                 # API key neither starts nor continues one
                 raise AgentError(

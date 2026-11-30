@@ -98,6 +98,8 @@ class User(Base):
     # the hub clamps every value (``topcoat_hub.ui.prefs``).
     ui_prefs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # D130: who signs in as this row through OIDC ("<iss> <sub>"); None = not linked
+    oidc_subject: Mapped[str | None] = mapped_column(String(400), unique=True)
 
 
 class Node(Base):
@@ -220,6 +222,22 @@ class PairingCode(Base):
         UUID(as_uuid=True), ForeignKey("nodes.id", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SignInSession(Base):
+    """A browser's sign-in through OIDC (D130). The cookie holds a random value; only its SHA-256
+    is stored. Ends after ``session_idle_hours`` without a request or at ``expires_at``."""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 of the cookie value
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    user_agent: Mapped[str] = mapped_column(String(200), default="")
 
 
 class ApiKey(Base):
