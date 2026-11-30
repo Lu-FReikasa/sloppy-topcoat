@@ -3102,6 +3102,25 @@
     "side": {
       "back": "← Back to the tree",
       "close": "Close the details"
+    },
+    "run": {
+      "legend": "Run",
+      "application": "Application",
+      "none": "(not set)",
+      "write": "May propose changes (Development and Administration only)",
+      "result": "Result columns",
+      "resultHint": "Finding | Evidence",
+      "program": "Program",
+      "programHint": "e.g. wiki_check, or free",
+      "more": "More",
+      "models": "Model per role",
+      "modelsHint": "judge=model@node, author=model",
+      "area": "Part of the repository",
+      "areaHint": "hub/src/topcoat_hub",
+      "files": "Files",
+      "filesHint": "main.py, config.py, bench/",
+      "page": "Wiki page",
+      "pageHint": "Hub Aufbau~abc.md"
     }
   },
   "incognito": {

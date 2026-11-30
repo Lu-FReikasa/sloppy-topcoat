@@ -10,6 +10,7 @@ import { CheckOpenIssues, IssuePanel } from "./IssuePanel";
 import { LabelsEditor, RelationsEditor, RemindersEditor } from "./NodeExtras";
 import { LargeTaskPanel } from "./SubtaskView";
 import { AppBadge } from "./AppBadge";
+import { RunFields, fromDraft, runChanged, toDraft } from "./RunFields";
 import { WikiTakeOver } from "./WikiTakeOver";
 import { fromInputValue, toInputValue } from "./time";
 import {
@@ -96,6 +97,7 @@ export function NodeDetail({
   );
   const [milestone, setMilestone] = useState(!!node.is_milestone);
   const [favorite, setFavorite] = useState(!!node.favorite);
+  const [run, setRun] = useState(toDraft(node.run));
   const rule = node.repeat_rule as ProjectRepeatRule | null | undefined;
   const [repeatOn, setRepeatOn] = useState(!!rule);
   const [every, setEvery] = useState(rule?.every ?? 1);
@@ -133,6 +135,7 @@ export function NodeDetail({
         patch.estimate_minutes = minutes;
       if (milestone !== !!node.is_milestone) patch.is_milestone = milestone;
       if (favorite !== !!node.favorite) patch.favorite = favorite;
+      if (runChanged(run, node.run)) patch.run = fromDraft(run);
       const changedRule = repeatOn
         ? !rule || rule.every !== every || rule.unit !== unit
         : !!rule;
@@ -201,6 +204,7 @@ export function NodeDetail({
               ))}
             </select>
           </label>
+          <RunFields draft={run} onChange={setRun} />
           <fieldset className="project-extra">
             <legend>{t("project.dates")}</legend>
             {(
