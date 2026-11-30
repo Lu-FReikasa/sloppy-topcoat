@@ -3259,6 +3259,34 @@
     "title": "RolloutBody",
     "type": "object"
    },
+   "RunScope": {
+    "additionalProperties": false,
+    "description": "What the start card showed and the person confirmed (D83): the run changes the nodes of\nthis one project on its own, deletes nothing, and the scope ends with the run.",
+    "properties": {
+     "deletes": {
+      "const": false,
+      "default": false,
+      "title": "Deletes",
+      "type": "boolean"
+     },
+     "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+     },
+     "until": {
+      "const": "run_end",
+      "default": "run_end",
+      "title": "Until",
+      "type": "string"
+     }
+    },
+    "required": [
+     "project_id"
+    ],
+    "title": "RunScope",
+    "type": "object"
+   },
    "SaveBody": {
     "additionalProperties": false,
     "properties": {
@@ -4957,10 +4985,14 @@
       "minLength": 1,
       "title": "Prompt",
       "type": "string"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/RunScope"
      }
     },
     "required": [
-     "prompt"
+     "prompt",
+     "scope"
     ],
     "title": "RunRequest",
     "type": "object"
@@ -17236,7 +17268,7 @@
   },
   "/api/project/projects/{project_id}/runs": {
    "post": {
-    "description": "Ask the project agent to work on one project. The run is a task of the agent with\napplication ``project``: it has the project tools and its own memory, and nothing else.",
+    "description": "Ask the project agent to work on one project. The run is a task of the agent with\napplication ``project``: it has the project tools and its own memory, and nothing else.\nIts writes are not prepared for a click each: the start is the click on a D83 scope, which\nthe card shows and the request repeats (this project, no deletes, until the run ends). The\nproject tools refuse every write outside it, on every call.",
     "operationId": "start_run_api_project_projects__project_id__runs_post",
     "parameters": [
      {

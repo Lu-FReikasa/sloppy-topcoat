@@ -2712,6 +2712,7 @@
     "decline": "Decline",
     "ask": "Ask the project agent",
     "askPlaceholder": "What should the agent plan, check or look at?",
+    "runScope": "The agent may change the entries of “{{project}}” on its own, until this run ends. Nothing outside this project, nothing is deleted, and every change shows in the Akte.",
     "send": "Send to the agent",
     "started": "The project agent has started a run. Its answer appears in the Tasks page.",
     "conflict": "This changed meanwhile. The page was reloaded; check it and try again.",

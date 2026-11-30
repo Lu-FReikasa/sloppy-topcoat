@@ -2712,6 +2712,7 @@
     "decline": "Ablehnen",
     "ask": "Den Planungsagenten fragen",
     "askPlaceholder": "Was soll der Agent planen, prüfen oder ansehen?",
+    "runScope": "Der Agent darf die Einträge von „{{project}}“ selbst ändern, bis dieser Lauf endet. Nichts außerhalb dieses Projekts, nichts wird gelöscht, und jede Änderung steht in der Akte.",
     "send": "An den Agenten senden",
     "started": "Der Planungsagent hat einen Lauf gestartet. Die Antwort erscheint auf der Aufgabenseite.",
     "conflict": "Das hat sich inzwischen geändert. Die Seite wurde neu geladen; prüfe es und versuche es erneut.",
