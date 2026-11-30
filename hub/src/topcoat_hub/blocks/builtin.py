@@ -322,8 +322,9 @@ WIKI_CHECK: dict[str, Any] = {
                                 "Statement and the source it names: {{claim}}\n\n"
                                 "The source:\n<<<\n{{source}}\n>>>\n\n"
                                 "Write ONE JSON object and nothing else with exactly the keys: "
-                                "{{form}}. Beleg is the source's name (F1 ... F8) and the exact "
-                                "item in it that decides it. " + _ROW_RULES
+                                "{{form}}. The evidence column (Beleg) is the source's name "
+                                "(F1 ... F8) and the exact item in it that decides it. "
+                                + _ROW_RULES
                             ),
                             "schema": "verdict_row",  # the columns, Befund a verdict (X2 step 2)
                             "out": "row",
@@ -354,9 +355,9 @@ WIKI_CHECK: dict[str, Any] = {
                             "prompt": (
                                 "Statement: {{claim}}\n\nWhat the check found (its sources are "
                                 "E1, E2 ...):\n<<<\n{{found}}\n>>>\n\nWrite ONE JSON object and "
-                                "nothing else with exactly the keys: {{form}}. Beleg names the "
-                                "E... the check gave for it; when it gave none, write '-'. "
-                                + _ROW_RULES
+                                "nothing else with exactly the keys: {{form}}. The evidence column "
+                                "(Beleg) names the E... the check gave for it; when it gave "
+                                "none, write '-'. " + _ROW_RULES
                             ),
                             "schema": "verdict_row",  # the columns, Befund a verdict (X2 step 2)
                             "out": "row",
