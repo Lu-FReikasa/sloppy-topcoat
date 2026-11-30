@@ -519,13 +519,15 @@ DOC_SECTION: dict[str, Any] = {
 # and read like doc_section, which wrote all 48 wiki pages: the terms come from the issue, the
 # search from the workshop, a model picks the places, only those lines are read (WINDOW lines).
 
-ISSUE_SECTIONS = (
-    "## Ursache\n<what goes wrong in the code, in two to five sentences>\n\n"
-    "## Belege\n- `<path>:<line>`: <the line or lines, quoted>\n\n"
-    "## Betroffen\n<files, functions, which part of Topcoat>\n\n"
-    "## Sicherheit\n<hoch | mittel | niedrig>: <why>\n\n"
-    "## Fix-Skizze\n<what to change, where, in a few lines>\n\n"
-    "## Test\n<a test that fails today and passes after the fix>"
+# the diagnosis as the form issue_report (proto/agents/outputs, X2 step 2): English keys, German
+# prose; the hub renders the sections (issue_report.py)
+ISSUE_REPORT = (
+    '{"diagnosis": {"cause": "<what goes wrong in the code, in two to five sentences>", '
+    '"evidence": [{"place": "<path>:<line>", "quote": "<the line or lines, quoted>"}], '
+    '"affected": "<files, functions, which part of Topcoat>", '
+    '"confidence": "<high | medium | low>", "confidence_why": "<why>", '
+    '"fix_sketch": "<what to change, where, in a few lines>", '
+    '"test": "<a test that fails today and passes after the fix>"}}'
 )
 WINDOW = 80
 MAX_FIX_STEPS = 6
@@ -637,12 +639,13 @@ ISSUE_CHECK: dict[str, Any] = {
             "prompt": (
                 "The problem (with what the hub knew at the time):\n<<<\n{{question}}\n>>>\n\n"
                 "The code that was read (live, branch topcoat/live; each part names its path and "
-                "lines):\n<<<\n{{c_parts}}\n>>>\n\nWrite the diagnosis in exactly these sections "
-                "(Markdown, German):\n\n" + ISSUE_SECTIONS + "\n\nThe line numbers of a Beleg "
-                "are those of the part it is quoted from. If the code read does not show the "
-                "cause, write instead the sections '## Gelesen' (what was read) and "
-                "'## Rückfrage' (what the person should tell or try)."
+                "lines):\n<<<\n{{c_parts}}\n>>>\n\nAnswer with ONE JSON object and nothing "
+                "else, the texts in German:\n" + ISSUE_REPORT + "\nThe line number of a place is "
+                "that of the part it is quoted from. If the code read does not show the cause, "
+                'answer instead {"question": {"read": "<what was read>", "ask": "<what the '
+                'person should tell or try>"}}.'
             ),
+            "schema": "issue_report",  # the server enforces the form (X2 step 2)
             "out": "draft",
         },
     ],

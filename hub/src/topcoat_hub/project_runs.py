@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import (
     build_info,
     clock,
+    issue_report,
     model_facts,
     model_profiles,
     report_class,
@@ -1300,7 +1301,12 @@ class RunService:
         elif name in programs.FIX_PROGRAMS and text:
             outcome = "fix_refused" if problems else "fix_drafted"
         elif name == programs.ISSUE_CHECK_PROGRAM and text:
-            outcome = "question_for_person" if "## Rückfrage" in text else "diagnosis"
+            shown = issue_report.render(text)
+            if shown is not None:  # the form (X2 step 2); else the Markdown of a model without it
+                text, asks = shown
+            else:
+                asks = "## Rückfrage" in text
+            outcome = "question_for_person" if asks else "diagnosis"
         ok = result.status == "ok" and bool(text)
         if name == programs.INVESTIGATE_PROGRAM:
             # the start read is a start only (live 2026-11-19: its model answered with nothing,

@@ -29,6 +29,7 @@ NAMES = (
     "theme",
     "row",
     "verdict_row",
+    "issue_report",
 )
 # the form built per run, not read from a file: one result row with exactly the task's columns
 # (the program's text variable ``form``, "Datei | Befund | Beleg"); the column names are the
