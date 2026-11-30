@@ -1,7 +1,7 @@
 """how a task is run, as a checked column (X2 step 1)
 
 Revision ID: tr01_task_run
-Revises: ta01_ui_assets
+Revises: rr01_run_record
 Create Date: 2026-11-30
 
 Adds ``project_nodes.run`` (JSONB): the task's application, mode, result form, program, models,
@@ -20,7 +20,7 @@ from sqlalchemy.dialects import postgresql
 from topcoat_hub.task_run import check, from_lines
 
 revision: str = "tr01_task_run"
-down_revision: str | None = "ta01_ui_assets"
+down_revision: str | None = "rr01_run_record"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

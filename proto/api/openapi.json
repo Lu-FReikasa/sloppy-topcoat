@@ -920,6 +920,19 @@
     "title": "FixBody",
     "type": "object"
    },
+   "FixRollout": {
+    "additionalProperties": false,
+    "properties": {
+     "diff_sha256": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Diff Sha256",
+      "type": "string"
+     }
+    },
+    "title": "FixRollout",
+    "type": "object"
+   },
    "FloorUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -14374,7 +14387,7 @@
   },
   "/api/project/fixes/{fix_id}/rollout": {
    "post": {
-    "description": "The second click (D104): a passed fix goes to the hub host's roll-out.",
+    "description": "The second click (D104): a passed fix goes to the hub host's roll-out. The click names\nthe diff it was shown (``diff_sha256``).",
     "operationId": "rollout_fix_api_project_fixes__fix_id__rollout_post",
     "parameters": [
      {
@@ -14388,6 +14401,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/FixRollout"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -17582,6 +17612,49 @@
      }
     },
     "summary": "Remove Reminder"
+   }
+  },
+  "/api/project/runs/{run_id}": {
+   "get": {
+    "description": "One run as a script reads it (#264): state, outcome, the runs that followed it (retry,\nnext drafts), its own result or why there is none, the models and nodes that served it and\nthe seconds per kind of work. ``/iterate`` returns the run's id as ``run``.",
+    "operationId": "get_run_api_project_runs__run_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Run Api Project Runs  Run Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Run"
    }
   },
   "/api/project/templates": {

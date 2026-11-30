@@ -4,6 +4,10 @@
 // for the write path: that image can only allow whole groups of endpoints (its restart switch also
 // lets stop and kill through, found on real hardware). The check here is a
 // whitelist on method, path and query, nothing is copied from the client request but that.
+//
+// It listens on a Unix socket only (no TCP port, not even on the loopback: every local user,
+// container and web page can reach a loopback port), and it keeps its own list of the containers
+// it may restart, a second check after the node's restart list.
 package restartproxy
 
 import (
@@ -15,6 +19,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -29,8 +35,13 @@ var restartPath = regexp.MustCompile(`^(?:/v[0-9]{1,2}\.[0-9]{1,3})?/containers/
 const maxTimeout = 300
 
 // Handler returns the proxy for an upstream Docker endpoint: a unix socket path (unix:///...) or
-// a loopback address (tcp://127.0.0.1:2375, used by the tests).
-func Handler(upstream string, logger *slog.Logger) (http.Handler, error) {
+// a loopback address (tcp://127.0.0.1:2375, used by the tests). allow is the proxy's own restart
+// list (glob patterns as in the node's config.tools.restart_containers); it must not be empty.
+func Handler(upstream string, allow []string, logger *slog.Logger) (http.Handler, error) {
+	patterns, err := cleanList(allow)
+	if err != nil {
+		return nil, err
+	}
 	u, err := url.Parse(upstream)
 	if err != nil {
 		return nil, fmt.Errorf("upstream %q: %w", upstream, err)
@@ -58,13 +69,42 @@ func Handler(upstream string, logger *slog.Logger) (http.Handler, error) {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &proxy{client: client, base: base, log: logger}, nil
+	return &proxy{client: client, base: base, log: logger, allow: patterns}, nil
+}
+
+// cleanList checks the restart list: at least one pattern, each a valid glob.
+func cleanList(allow []string) ([]string, error) {
+	var out []string
+	for _, p := range allow {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if _, err := path.Match(p, ""); err != nil {
+			return nil, fmt.Errorf("restart list: bad pattern %q", p)
+		}
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("restart list is empty: name the containers this proxy may restart (--allow)")
+	}
+	return out, nil
+}
+
+func listed(name string, patterns []string) bool {
+	for _, p := range patterns {
+		if ok, err := path.Match(p, name); err == nil && ok {
+			return true
+		}
+	}
+	return false
 }
 
 type proxy struct {
 	client *http.Client
 	base   string
 	log    *slog.Logger
+	allow  []string
 }
 
 // check returns the container and the upstream query of an allowed request, or why it is not.
@@ -103,6 +143,9 @@ func check(r *http.Request) (container string, q url.Values, err error) {
 
 func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	container, q, err := check(r)
+	if err == nil && !listed(container, p.allow) {
+		err = fmt.Errorf("container %q is not on this proxy's restart list", container)
+	}
 	if err != nil {
 		p.log.Warn("refused", "method", r.Method, "path", r.URL.Path, "reason", err.Error())
 		http.Error(w, "forbidden: "+err.Error(), http.StatusForbidden)
@@ -133,24 +176,64 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// Serve listens on addr, which must be a loopback address, and serves until ctx ends.
-func Serve(ctx context.Context, addr, upstream string, logger *slog.Logger) error {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return fmt.Errorf("listen address %q: %w", addr, err)
-	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return fmt.Errorf("listen address %q: the restart proxy listens on the loopback only", addr)
-	}
-	h, err := Handler(upstream, logger)
+// SystemdListen is the listen value for a socket that systemd opened and passed on (socket
+// activation): the socket unit decides its owner and mode.
+const SystemdListen = "systemd"
+
+// Serve listens on listen and serves until ctx ends. listen is "unix:///path/to.sock" (created
+// with mode 0600, owned by this process's user) or "systemd" (the one socket systemd passed on,
+// see docs/INSTALL-NODE.md). A TCP address is refused.
+func Serve(ctx context.Context, listen, upstream string, allow []string, logger *slog.Logger) error {
+	h, err := Handler(upstream, allow, logger)
 	if err != nil {
 		return err
 	}
-	ln, err := net.Listen("tcp", addr)
+	ln, err := Listen(listen)
 	if err != nil {
 		return err
 	}
 	return serveOn(ctx, ln, h)
+}
+
+// Listen opens the proxy's socket (see Serve).
+func Listen(listen string) (net.Listener, error) {
+	if listen == SystemdListen {
+		return systemdListener()
+	}
+	sock, ok := strings.CutPrefix(listen, "unix://")
+	if !ok || !strings.HasPrefix(sock, "/") {
+		return nil, fmt.Errorf("listen %q: the restart proxy listens on a Unix socket only (unix:///path/to.sock or %q), no TCP port", listen, SystemdListen)
+	}
+	_ = os.Remove(sock) // a socket left by an earlier run
+	// the socket is created with no access for others: the umask is set around the bind, so it is
+	// never reachable before the chmod below
+	ln, err := listenPrivate(sock)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(sock, 0o600); err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+	return ln, nil
+}
+
+// systemdListener takes the one socket systemd passed (LISTEN_FDS=1 for this process, fd 3).
+func systemdListener() (net.Listener, error) {
+	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || os.Getenv("LISTEN_FDS") != "1" {
+		return nil, errors.New("listen systemd: no socket was passed on (start it through its .socket unit)")
+	}
+	f := os.NewFile(3, "systemd-socket")
+	defer f.Close() //nolint:errcheck // FileListener holds its own copy
+	ln, err := net.FileListener(f)
+	if err != nil {
+		return nil, fmt.Errorf("listen systemd: %w", err)
+	}
+	if ln.Addr().Network() != "unix" {
+		_ = ln.Close()
+		return nil, errors.New("listen systemd: the passed socket is not a Unix socket")
+	}
+	return ln, nil
 }
 
 func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
