@@ -297,6 +297,10 @@ async def test_a_run_from_the_page_writes_only_in_its_own_project(
         tools, "project.node.claim", {"node_id": str(mine.id), "revision": mine.revision}, scoped
     )
     assert claimed["status"] == "in_progress"
+    # the person made their task wait for the other project; ending that writes there too
+    across = await store.add_relation(DEV_ADMIN_ID, mine.id, theirs.id, "blocked_by")
+    assert across.node_id == mine.id
+    mine = await store.get_node(DEV_ADMIN_ID, mine.id)
     outside = [
         ("project.node.claim", {"node_id": str(theirs.id), "revision": theirs.revision}),
         ("project.node.create", {"project_id": str(other.id), "kind": "task", "title": "In"}),
@@ -304,6 +308,12 @@ async def test_a_run_from_the_page_writes_only_in_its_own_project(
             "project.relation.add",
             {"node_id": str(mine.id), "other_id": str(theirs.id), "kind": "related"},
         ),
+        # a blocker in another project is a relation too, with a line in that project's Akte
+        (
+            "project.node.update",
+            {"node_id": str(mine.id), "revision": mine.revision, "depends_on": [str(theirs.id)]},
+        ),
+        ("project.relation.end", {"relation_id": str(across.id)}),
         ("project.create", {"title": "A new one"}),
         ("project.move", {"project_id": str(own.id), "revision": own.revision, "parent_id": None}),
     ]

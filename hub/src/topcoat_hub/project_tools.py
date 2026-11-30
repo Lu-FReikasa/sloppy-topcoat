@@ -539,23 +539,37 @@ class ProjectTools:
             return True
         if "project_id" in args and str(args["project_id"]) != str(scope):
             return True
+        named = [args[key] for key in NODE_ARGS if isinstance(args.get(key), str)]
+        # a blocker is a relation like project.relation.add: it writes a line into the blocker's
+        # project too
+        if isinstance(args.get("depends_on"), list):
+            named += args["depends_on"]
         nodes: set[uuid.UUID] = set()
-        for key in NODE_ARGS:
-            if isinstance(args.get(key), str):
-                try:
-                    nodes.add(uuid.UUID(args[key]))
-                except ValueError:
-                    return True
+        for value in named:
+            try:
+                nodes.add(uuid.UUID(str(value)))
+            except ValueError:
+                return True
         async with self.sm() as db:
-            for table, key in ((ProjectRelation, "relation_id"), (ProjectReminder, "reminder_id")):
-                if isinstance(args.get(key), str):
-                    node = await db.scalar(
-                        select(table.node_id).where(
-                            table.id == uuid.UUID(args[key]), table.user_id == caller.user_id
-                        )
+            if isinstance(args.get("relation_id"), str):
+                # both ends: ending a relation writes a line into the project of each
+                ends = await db.execute(
+                    select(ProjectRelation.node_id, ProjectRelation.other_id).where(
+                        ProjectRelation.id == uuid.UUID(args["relation_id"]),
+                        ProjectRelation.user_id == caller.user_id,
                     )
-                    if node is not None:
-                        nodes.add(node)
+                )
+                for row in ends:
+                    nodes.update(row)
+            if isinstance(args.get("reminder_id"), str):
+                node = await db.scalar(
+                    select(ProjectReminder.node_id).where(
+                        ProjectReminder.id == uuid.UUID(args["reminder_id"]),
+                        ProjectReminder.user_id == caller.user_id,
+                    )
+                )
+                if node is not None:
+                    nodes.add(node)
             if not nodes:
                 return False
             projects = set(

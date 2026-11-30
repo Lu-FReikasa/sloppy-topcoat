@@ -43,7 +43,7 @@ from topcoat_hub.message_tools import MESSAGES_NODE_ID, MessageTools
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import APPLICATION
 from topcoat_hub.project_tools import PROJECT_NODE_ID, ProjectTools
-from topcoat_hub.tools import Caller, ToolError, ToolService
+from topcoat_hub.tools import Caller, ToolError, ToolService, project_scope_of
 from topcoat_hub.topcoat_self import TOPCOAT_NODE_ID, TopcoatService
 from topcoat_hub.wiki_tools import WIKI_NODE_ID, WikiTools
 
@@ -580,6 +580,12 @@ class AgentService:
             task = await store.get(task_id)
             if task is None:
                 return None
+            if user.via_key and project_scope_of(task.scope) is not None:
+                # a run from a project's page writes on the person's click on its scope (D83); an
+                # API key neither starts nor continues one
+                raise AgentError(
+                    403, "person_only", "only the signed-in person can continue this run"
+                )
             running = self._running.get(task_id)
             if running is not None and running is not asyncio.current_task() and _resumable(task):
                 # the run has written the task's end and is in its last lines (its ``finally``

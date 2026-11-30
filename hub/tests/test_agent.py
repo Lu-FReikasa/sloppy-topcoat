@@ -276,6 +276,31 @@ def test_a_limit_ends_the_run_with_the_diagnosis_the_model_can_still_write(
     assert client.post(f"/api/agent/tasks/{t['id']}/continue", headers=AUTH).status_code == 200
 
 
+def test_an_api_key_does_not_continue_a_run_from_a_project_page(client: TestClient, vm) -> None:
+    """A page run writes on the person's click on its scope (D83, S2): the API key that may not
+    start one may not continue one either; the signed-in person may."""
+    use(
+        client,
+        tool("vm-docker", "docker.ps"),
+        finish("Cut short.", [{"claim": "ps", "tag": "live", "evidence": ["E1"]}]),
+        max_tool_calls=1,
+    )
+    t = wait_for(client, start(client).json()["id"], "done")
+    assert t["stop_reason"] == "max_tool_calls"
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE agent_tasks SET scope = CAST(:s AS jsonb) WHERE id = :t"),
+            {"s": json.dumps({"project": str(uuid.uuid4())}), "t": t["id"]},
+        )
+    engine.dispose()
+    key = client.post("/api/keys", headers=AUTH, json={"name": "script"}).json()["key"]
+    url = f"/api/agent/tasks/{t['id']}/continue"
+    refused = client.post(url, headers={"Authorization": f"Bearer {key}"})
+    assert refused.status_code == 403 and refused.json()["detail"]["code"] == "person_only"
+    assert client.post(url, headers=AUTH).status_code == 200
+
+
 def hold_after_each_run(client: TestClient, monkeypatch) -> tuple[threading.Event, threading.Event]:
     """Hold every run between the moment it wrote the task's end and the moment it leaves the
     service, the window of #114. Returns (held, release)."""
