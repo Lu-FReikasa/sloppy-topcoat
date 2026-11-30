@@ -843,6 +843,60 @@ async def test_a_run_names_its_result_its_follow_ups_and_what_served_it(
     assert client.get(f"/api/project/runs/{uuid.uuid4()}", headers=AUTH).status_code == 404
 
 
+@pytest.mark.asyncio
+async def test_a_run_that_left_nothing_does_not_hide_the_last_real_result(
+    client: TestClient, world: ProjectStore
+) -> None:
+    """#264 review: the note a failed run files is no version to continue, no plan to carry out,
+    and another person's run is no run of ours."""
+    from topcoat_hub.models import User
+    from topcoat_hub.project_iterations import IterationStore
+
+    runs = client.app.state.project_runs
+    _project_id, (task_node,) = await _project_with_tasks(world, 1)
+    node = await _node(client, task_node)
+    plan = {"summary": "fix it", "steps": []}
+    drafted, failed, foreign, someone = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(User(id=someone, name=f"someone-{someone.hex[:8]}", role="user"))
+        db.add(
+            AgentTask(
+                id=drafted,
+                user_id=USER,
+                prompt="p",
+                title="t",
+                status="done",
+                diagnosis={
+                    "program": "issue_investigate",
+                    "report": {"text": "Plan", "plan": plan, "outcome": "plan_checked"},
+                },
+            )
+        )
+        db.add(AgentTask(id=failed, user_id=USER, prompt="p", title="t", status="failed"))
+        await db.flush()
+        db.add(AgentTask(id=foreign, user_id=someone, prompt="p", title="t", status="done"))
+        await db.commit()
+    await runs._file_result(USER, node, drafted, "in_review", "plan checked")
+    assert await runs.issue_plan(USER, task_node) == plan
+    # "Plan umsetzen" fails before it made anything (a busy node): the run files its note...
+    await runs._file_result(USER, node, failed, "blocked", "the run ended without a result")
+    async with client.app.state.sessionmaker() as db:
+        notes = list(
+            await db.scalars(select(ProjectNode).where(ProjectNode.run_id.in_([drafted, failed])))
+        )
+    kinds = {n.run_id: n.report_kind for n in notes}
+    assert kinds == {drafted: "document", failed: "note"}
+    # ...and the plan is still there to try again, and the next version continues the plan
+    assert await runs.issue_plan(USER, task_node) == plan
+    _task, note = await IterationStore(client.app.state.sessionmaker).begin(
+        USER, task_node, based_on=None, feedback="again", keep=False
+    )
+    planned = next(n for n in notes if n.run_id == drafted)
+    assert note["based_on"] == str(planned.id)
+    with pytest.raises(RunError):
+        await runs.run_record(USER, foreign)
+
+
 @pytest.mark.parametrize(
     ("text", "outcome", "said"),
     [

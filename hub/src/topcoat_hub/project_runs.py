@@ -65,7 +65,7 @@ from topcoat_hub.project_base import (
     get_project,
 )
 from topcoat_hub.project_events import Actor
-from topcoat_hub.project_iterations import IterationStore, results_of
+from topcoat_hub.project_iterations import IterationStore, last_result, results_of
 from topcoat_hub.project_programs import page_of, program_of
 from topcoat_hub.project_progress import checklist
 from topcoat_hub.ui import themes
@@ -580,10 +580,10 @@ def blocker_results(
     for task, children in blockers:
         if task.status not in ("done", "in_review"):
             continue
-        found = results_of(children, task.id)
-        if not found:
+        found = last_result(results_of(children, task.id))
+        if found is None:
             continue
-        body = (found[-1].body or "")[:max_chars]
+        body = (found.body or "")[:max_chars]
         parts.append(f"### {task.number} {task.title}\n{body}")
     return BLOCKER_HEADER + "\n\n" + "\n\n".join(parts) if parts else ""
 
@@ -1584,6 +1584,11 @@ class RunService:
                     ProjectNode.parent_id == node_id,
                     ProjectNode.kind == "report",
                     ProjectNode.trashed_at.is_(None),
+                    # a run that left nothing does not hide the plan (#264: "Plan umsetzen" again)
+                    or_(
+                        ProjectNode.run_id.is_(None),
+                        ProjectNode.report_kind.is_distinct_from("note"),
+                    ),
                 )
                 .order_by(ProjectNode.created_at.desc())
                 .limit(1)
@@ -2273,9 +2278,12 @@ class RunService:
                     form_of(node.body),
                     [(e.ref, dict(e.source or {}), e.excerpt or "") for e in kept],
                 )
+            kind = "document"
             if not body:
                 # a run without a result files one all the same, saying why (#264): "the newest
-                # result of the node" must never silently be an older run's
+                # result of the node" must never silently be an older run's. A note, so the next
+                # iteration and "Plan umsetzen" go on from the last real result (run_note)
+                kind = "note"
                 why = " ".join(str(task.error or "").split())[:600]
                 body = (
                     f"**Stand:** {reason}\n\nDer Lauf endete ohne Ergebnis"
@@ -2289,7 +2297,7 @@ class RunService:
                 title=f"Ergebnis: {node.title}"[:200],
                 body=body,
                 parent_id=node.id,
-                report_kind="document",
+                report_kind=kind,
             )
             await self._name_run(user_id, report.id, task_id)
             await iterations.file(user_id, node.id, report.id)
