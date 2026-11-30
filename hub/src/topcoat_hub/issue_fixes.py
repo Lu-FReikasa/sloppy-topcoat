@@ -76,8 +76,13 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/api/keys.py",
     "hub/src/topcoat_hub/api/node.py",
     "hub/src/topcoat_hub/ui/themes.py",
+    "hub/src/topcoat_hub/main.py",
+    "hub/src/topcoat_hub/config.py",
+    "hub/src/topcoat_hub/secretbox.py",
+    "hub/src/topcoat_hub/github_access.py",
     "hub/migrations/",
     "web/src/auth.ts",
+    "web/src/desktop/theme.ts",
 )
 MAX_EDITS = 30
 MAX_BYTES = 300_000
