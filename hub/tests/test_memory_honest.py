@@ -60,6 +60,8 @@ def notes(client: TestClient) -> list[dict[str, Any]]:
         ("Halte fest: Backups laufen um drei", "Backups laufen um drei"),
         ("Please note that the NAS sleeps at night", "Please that the NAS sleeps at night"),
         ("Remember this: the switch stays off", "the switch stays off"),
+        ("Please remember: the backup runs at 03:15.", "the backup runs at 03:15"),
+        ("I remember: it was a Tuesday", None),
         ("notiere das", ""),
         ("Wie spät ist es?", None),
         ("Ich notiere mir selbst nichts, danke", None),
