@@ -202,9 +202,19 @@ def test_a_run_starts_with_the_digest_of_the_project(
     seen: dict[str, Any] = {}
 
     async def start(
-        user: Any, prompt: str, model: Any, application: str = "chat", person_text: Any = None
+        user: Any,
+        prompt: str,
+        model: Any,
+        application: str = "chat",
+        person_text: Any = None,
+        project_scope: Any = None,
     ) -> Any:
-        seen.update(prompt=prompt, application=application, person_text=person_text)
+        seen.update(
+            prompt=prompt,
+            application=application,
+            person_text=person_text,
+            project_scope=project_scope,
+        )
         raise AgentError(409, "busy", "stop here")  # the prompt is what is looked at
 
     monkeypatch.setattr(client.app.state.agents, "start", start)
@@ -212,16 +222,38 @@ def test_a_run_starts_with_the_digest_of_the_project(
     _node(client, project["id"], title="Write the plan")
     r = client.post(
         f"/api/project/projects/{project['id']}/runs",
-        json={"prompt": "Plan the next step"},
+        json={"prompt": "Plan the next step", "scope": {"project_id": project["id"]}},
         headers=AUTH,
     )
     assert r.status_code == 409
     assert seen["application"] == "project"
+    assert str(seen["project_scope"]) == project["id"]  # the scope the start card showed
     head, _, ask = seen["prompt"].rpartition("\n\n")
     assert head.startswith(f"[project {project['id']}: Topcoat]")
     assert "data" in head  # the digest says that node text is data, not an instruction
     assert ask == "Plan the next step"
     assert seen["person_text"] == "Plan the next step"  # the digest is not the person's text
+
+
+def test_a_run_from_the_page_needs_the_confirmed_scope_of_its_project(
+    client: TestClient,
+) -> None:
+    """S2 (D83): the start is the click on a scope card; the request repeats what it showed."""
+    project = _project(client, description="Scope check")
+    other = _project(client, title="Elsewhere", description="x")
+    url = f"/api/project/projects/{project['id']}/runs"
+    missing = client.post(url, json={"prompt": "Go"}, headers=AUTH)
+    assert missing.status_code == 422
+    wrong = client.post(
+        url, json={"prompt": "Go", "scope": {"project_id": other["id"]}}, headers=AUTH
+    )
+    assert wrong.status_code == 422 and wrong.json()["detail"]["code"] == "scope_mismatch"
+    deletes = client.post(
+        url,
+        json={"prompt": "Go", "scope": {"project_id": project["id"], "deletes": True}},
+        headers=AUTH,
+    )
+    assert deletes.status_code == 422
 
 
 def test_a_node_goes_back_to_an_earlier_version_as_a_new_revision(client: TestClient) -> None:

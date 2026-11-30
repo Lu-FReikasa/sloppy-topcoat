@@ -87,8 +87,8 @@ describe("the nest layout", () => {
     expect(place(settings)).toEqual(["0%", "0%", "50%", "100%"]);
     const settingsView = settings.querySelector(".dt-view")!.firstElementChild;
 
-    // Alt+Down: in towards the program in front (archive); it fills the stage
-    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
+    // Alt+Up: in towards the program in front (archive); it fills the stage
+    fireEvent.keyDown(window, { key: "ArrowUp", altKey: true });
     await waitFor(() => expect(place(archive)).toEqual(["0%", "0%", "100%", "100%"]));
     // settings lies outside the frame: still there, the same element, but out of reach
     expect(screen.getByRole("region", { name: "Settings", hidden: true })).toBe(settings);
@@ -108,7 +108,7 @@ describe("the nest layout", () => {
     expect(screen.getByRole("region", { name: "Archive" })).toBe(archive);
 
     // Alt+0: the overview from any level
-    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(window, { key: "ArrowUp", altKey: true });
     await waitFor(() => expect(archive.style.width).toBe("100%"));
     fireEvent.keyDown(window, { key: "0", altKey: true });
     await waitFor(() => expect(archive.style.width).toBe("50%"));
@@ -124,16 +124,24 @@ describe("the nest layout", () => {
     await waitFor(() => expect(archive.style.width).toBe("50%"));
     const field = document.createElement("input");
     document.body.appendChild(field);
-    fireEvent.keyDown(field, { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(field, { key: "ArrowUp", altKey: true });
     await new Promise((r) => setTimeout(r, 20));
     expect(archive.style.width).toBe("50%");
     field.remove();
+    // a program that takes Alt+arrow for itself (a setlist moves a song) keeps it
+    const row = document.createElement("li");
+    row.addEventListener("keydown", (e) => e.preventDefault());
+    document.body.appendChild(row);
+    fireEvent.keyDown(row, { key: "ArrowUp", altKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(archive.style.width).toBe("50%");
+    row.remove();
   });
 
   it("brings a program from outside the frame into view when it is brought forward", async () => {
     const h = show(desk(["settings", "archive"]));
     const archive = await screen.findByRole("region", { name: "Archive" });
-    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(window, { key: "ArrowUp", altKey: true });
     await waitFor(() => expect(archive.style.width).toBe("100%"));
     // Alt+1: settings, outside the frame, comes forward; the view zooms out to show it
     fireEvent.keyDown(window, { key: "1", altKey: true });
@@ -151,9 +159,9 @@ describe("the nest layout", () => {
     const dialog = await screen.findByRole("dialog");
     const search = within(dialog).getByRole("combobox");
     fireEvent.change(search, { target: { value: "zoom" } });
-    const option = await within(dialog).findByText("Hineinzoomen (zum Programm vorn)");
-    expect(within(dialog).getByText("Eine Ebene herauszoomen")).toBeTruthy();
-    expect(within(dialog).getByText("Übersicht über alle Programme")).toBeTruthy();
+    const option = await within(dialog).findByText("Hineinzoomen (Alt+↑, zum Programm vorn)");
+    expect(within(dialog).getByText("Eine Ebene herauszoomen (Alt+↓)")).toBeTruthy();
+    expect(within(dialog).getByText("Übersicht über alle Programme (Alt+0)")).toBeTruthy();
     fireEvent.click(option);
     await waitFor(() => expect(archive.style.width).toBe("100%"));
   });
@@ -214,10 +222,10 @@ describe("the nest layout", () => {
     const archive = await screen.findByRole("region", { name: "Archive" });
     await waitFor(() => expect(place(archive)).toEqual(["50%", "0%", "50%", "100%"]));
     expect(archive.querySelector(".dt-grip")).toBeNull();
-    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
-    await waitFor(() => expect(archive.style.width).toBe("100%"));
-    // Esc belongs to the desktop client in the overlay (it hides the overlay): Alt+Up steps out
     fireEvent.keyDown(window, { key: "ArrowUp", altKey: true });
+    await waitFor(() => expect(archive.style.width).toBe("100%"));
+    // Esc belongs to the desktop client in the overlay (it hides the overlay): Alt+Down steps out
+    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
     await waitFor(() => expect(archive.style.width).toBe("50%"));
   });
 
@@ -233,7 +241,7 @@ describe("the nest layout", () => {
     // a thin title line: minimise and close, no maximise
     expect(archive.querySelector(".dt-maximise")).toBeNull();
     await waitFor(() => expect(place(archive)).toEqual(["50%", "0%", "50%", "100%"]));
-    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(window, { key: "ArrowUp", altKey: true });
     await waitFor(() => expect(archive.style.width).toBe("100%"));
   });
 
@@ -242,7 +250,7 @@ describe("the nest layout", () => {
     show(desk(["settings", "archive"]));
     const archive = await screen.findByRole("region", { name: "Archive" });
     await waitFor(() => expect(place(archive)).toEqual(["0%", "0%", "100%", "100%"]));
-    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(window, { key: "ArrowUp", altKey: true });
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     expect(place(archive)).toEqual(["0%", "0%", "100%", "100%"]);
     // it shares the storage with the overlay in the desktop client: its one-program tree is not kept
@@ -257,8 +265,56 @@ describe("the nest layout", () => {
     setNarrow(true);
     const h = show(desk(["settings", "archive"]));
     await screen.findByRole("region", { name: "Archive" });
-    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(window, { key: "ArrowUp", altKey: true });
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(h.prefs().desktop.minimised).toEqual(["archive"]));
+  });
+
+  it("zooms with Alt+wheel and a pinch, one level per gesture, and leaves the plain wheel alone", async () => {
+    show(desk(["settings", "archive"]));
+    const archive = await screen.findByRole("region", { name: "Archive" });
+    await waitFor(() => expect(archive.style.width).toBe("50%"));
+    // a plain wheel scrolls the programs
+    fireEvent.wheel(window, { deltaY: -100 });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(archive.style.width).toBe("50%");
+    // Alt+wheel up: in one level; the rest of the same flick does not go further
+    fireEvent.wheel(window, { deltaY: -100, altKey: true });
+    fireEvent.wheel(window, { deltaY: -100, altKey: true });
+    await waitFor(() => expect(archive.style.width).toBe("100%"));
+    // a pinch together (ctrlKey, wheel down) after a pause: out again
+    await act(async () => new Promise((r) => setTimeout(r, 300)));
+    fireEvent.wheel(window, { deltaY: 40, ctrlKey: true });
+    await waitFor(() => expect(archive.style.width).toBe("50%"));
+  });
+
+  it("moves the focus to the window next to it with Ctrl+arrow keys", async () => {
+    // jsdom draws nothing: a window's box is read from its percentages on a 1000 x 800 screen
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const pct = (v: string) => parseFloat(v || "0") / 100;
+      const [x, y, w, h] = [pct(this.style.left) * 1000, pct(this.style.top) * 800, pct(this.style.width) * 1000, pct(this.style.height) * 800];
+      return { x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, toJSON: () => ({}) } as DOMRect;
+    });
+    const h = show(desk(["settings", "archive"]));
+    const archive = await screen.findByRole("region", { name: "Archive" });
+    await waitFor(() => expect(place(archive)).toEqual(["50%", "0%", "50%", "100%"]));
+    expect(archive.getAttribute("aria-current")).toBe("true");
+    fireEvent.keyDown(window, { key: "ArrowLeft", ctrlKey: true });
+    await waitFor(() => expect(h.prefs().desktop.focus).toBe("settings"));
+    const settings = screen.getByRole("region", { name: "Settings" });
+    await waitFor(() => expect(document.activeElement).toBe(settings));
+    expect(settings.getAttribute("aria-current")).toBe("true");
+    // at the edge nothing happens
+    fireEvent.keyDown(window, { key: "ArrowLeft", ctrlKey: true });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(h.prefs().desktop.focus).toBe("settings");
+    // in a text field Ctrl+arrow keeps moving by word
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    fireEvent.keyDown(field, { key: "ArrowRight", ctrlKey: true });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(h.prefs().desktop.focus).toBe("settings");
+    field.remove();
+    box.mockRestore();
   });
 });

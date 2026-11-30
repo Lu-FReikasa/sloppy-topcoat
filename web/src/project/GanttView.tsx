@@ -122,6 +122,8 @@ export function GanttView({
       e.preventDefault();
       return onOpen(n.id);
     }
+    // Ctrl/Alt/Meta+arrow belong to the desktop (Ctrl+arrow: the focus to the next window)
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (!movable(n) || (e.key !== "ArrowLeft" && e.key !== "ArrowRight"))
       return;
     e.preventDefault();

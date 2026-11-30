@@ -1501,7 +1501,7 @@ export class ApiClient {
 
   startProjectRun(
     projectId: string,
-    body: { prompt: string; model?: string | null },
+    body: { prompt: string; model?: string | null; scope: { project_id: string } },
   ): Promise<{ id: string; title: string }> {
     return this.request(
       "POST",
@@ -1603,8 +1603,11 @@ export class ApiClient {
     return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/apply`);
   }
 
-  rolloutFix(id: string): Promise<import("../project/types").IssueFix> {
-    return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/rollout`);
+  /** The roll-out click names the print of the diff the card showed (`diff_sha256`). */
+  rolloutFix(id: string, diffSha256: string): Promise<import("../project/types").IssueFix> {
+    return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/rollout`, {
+      diff_sha256: diffSha256,
+    });
   }
 
   discardFix(id: string): Promise<import("../project/types").IssueFix> {
