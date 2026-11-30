@@ -514,13 +514,14 @@ _NAMED_APP = re.compile(r"^\s*Zielanwendung:\s*(.+?)\s*$", re.MULTILINE)
 
 
 def settings_of(op: Mapping[str, Any]) -> dict[str, Any]:
-    """How an operation's task is run: its ``run`` object, and for a key it lacks the old line of
-    its body (a model may still write ``Zielanwendung: dev``; the store lifts it into ``run``)."""
+    """How an operation's task will be run once it is written: its ``run`` object with the old
+    lines of its body that the store lifts into it (a model may still write
+    ``Zielanwendung: dev``). A readable line wins over ``run``, as in ``task_run.lift``, so the
+    checks see what the store keeps."""
     run = op.get("run")
-    return {
-        **task_run.from_lines(str(op.get("body") or "")),
-        **(run if isinstance(run, Mapping) else {}),
-    }
+    return (
+        task_run.lift(str(op.get("body") or ""), run if isinstance(run, Mapping) else None)[1] or {}
+    )
 
 
 def complete_task_form(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -965,7 +966,7 @@ async def _labels(
 
 def summary_of(row: Any) -> str:
     """What a set changes, per node, with the values, in a line the answer and the person can
-    check: ``1.5: title «Neu», body; 1.6: status todo → dropped; new 1.7 «Title» (Zielanwendung
+    check: ``1.5: title «Neu», body; 1.6: status todo → dropped; new 1.7 «Title» (application
     admin)``. Read from the trial (``preview``) and the operations. Live 2026-11-18: with only the
     field names the closing answer guessed the values ("all development", "in_review", a title
     the set did not have)."""

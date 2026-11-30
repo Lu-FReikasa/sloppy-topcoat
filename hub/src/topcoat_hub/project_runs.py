@@ -747,7 +747,7 @@ class RunService:
             elif key == "area":
                 area = run_of(node).area
                 if area is None:
-                    raise RunError("the task names no part of the repository (Bereich: <path>)")
+                    raise RunError("the task names no part of the repository (run.area)")
                 inputs[key] = area
             elif key == "plan":  # "Plan umsetzen": the plan the investigation settled
                 settled = await self.issue_plan(user.uuid, node.id)
@@ -757,7 +757,7 @@ class RunService:
             elif key == "page":
                 path = run_of(node).page
                 if path is None:
-                    raise RunError("the task names no page of the knowledge base (Seite: <path>)")
+                    raise RunError("the task names no page of the knowledge base (run.page)")
                 text = await self._page_text(user.uuid, path)
                 if not text:
                     raise RunError(f"the knowledge base has no document {path!r} for this person")
