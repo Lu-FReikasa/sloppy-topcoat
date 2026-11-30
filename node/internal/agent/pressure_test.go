@@ -258,6 +258,29 @@ func TestHubModeAsksInsteadOfReloading(t *testing.T) {
 	}
 }
 
+// An ask the hub never answered ends when the node reloads the model itself (the hub took hub
+// mode back): a person's models.load afterwards is a manual load again, without a reason.
+func TestUnansweredAskEndsWithTheNodesOwnReload(t *testing.T) {
+	h, hc := startHubMode(t)
+	hc.waitEvent(t, protocol.EventReloadReady)
+	hc.send(t, protocol.TypeConfig, configBody(t, pressureConfig)) // reload_by back to node
+	if loaded := hc.waitEvent(t, protocol.EventModelLoaded); loaded["reason"] != "resident" {
+		t.Fatalf("model_loaded %v", loaded)
+	}
+	if res := hc.action(t, "models.unload", `{"model":"fake-llm-8b-q4"}`); !res.OK {
+		t.Fatalf("models.unload: %+v", res)
+	}
+	if res := hc.action(t, "models.load", `{"model":"fake-llm-8b-q4"}`); !res.OK {
+		t.Fatalf("models.load: %+v", res)
+	}
+	if names := loadedNames(t, h.world); len(names) != 1 {
+		t.Fatalf("loaded %v", names)
+	}
+	if loaded := hc.waitEvent(t, protocol.EventModelLoaded); loaded["reason"] != nil {
+		t.Fatalf("a person's load reported as automatic: %v", loaded)
+	}
+}
+
 // When the hub's load of a resident fails, the node waits as after a failed automatic load
 // (RetryAfterFailure) before it asks again, instead of every reload_after_seconds.
 func TestHubModeWaitsAfterAFailedLoad(t *testing.T) {
