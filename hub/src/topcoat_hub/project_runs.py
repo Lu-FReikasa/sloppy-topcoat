@@ -40,7 +40,7 @@ from topcoat_hub import (
 )
 from topcoat_hub import project_programs as programs
 from topcoat_hub import project_revise as revise
-from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.agent_store import RESTART_TEXT, AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.blocks.program import roles, with_roles
 from topcoat_hub.chat import question_language
@@ -1384,6 +1384,7 @@ class RunService:
         refusal shows it."""
         user = await self._user(user_id)
         named = programs.models_of(node.body)
+        from topcoat_hub.issue_investigation import NO_PLACE, PROBES
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
             program = self.blocks.programs()[name]
@@ -1397,7 +1398,8 @@ class RunService:
                         raise
                     await asyncio.sleep(STEP_WAIT_SECONDS)
             else:
-                return "", ""
+                # not asked: a probe's round sees it as such and asks again (A2-03), not as text
+                return (NO_PLACE if name in PROBES.values() else ""), ""
             try:
                 await run.task
             except Exception:  # the block service keeps the crash on the result
@@ -1405,7 +1407,16 @@ class RunService:
             res = run.result
             if res.status != "ok":
                 return f"(the run of {name} failed: {res.error or res.status})", ""
-            return str(res.vars.get("draft") or ""), str(res.authors.get("draft") or "")
+            draft = str(res.vars.get("draft") or "")
+            if (
+                not draft.strip()
+                and name in PROBES.values()
+                and any("no_place" in str(n) for n in getattr(res, "notes", None) or [])
+            ):
+                # the probe's agent block found no free agent run (its on_fail "empty" keeps the
+                # run ok with an empty draft): not an answer either, the next round asks again
+                return NO_PLACE, ""
+            return draft, str(res.authors.get("draft") or "")
 
         return ask
 
@@ -1471,8 +1482,19 @@ class RunService:
             async def try_run(n: int, content: str) -> str:
                 return await runner.run(user_id, node.project_id, node.number, n, content)
 
+        budget = float(
+            getattr(getattr(self.blocks, "settings", None), "programs_time_budget_seconds", 0) or 0
+        )
         inv = await issue_investigation.investigate(
-            ask, read, question, start, try_run, review=True, outline=outline
+            ask,
+            read,
+            question,
+            start,
+            try_run,
+            review=True,
+            outline=outline,
+            budget_seconds=budget,
+            places=lambda: self.blocks.free_places(user_id),
         )
         if inv.title or inv.checks:
             await self._brief_issue(user_id, node.id, inv.title, inv.checks)
@@ -2418,8 +2440,16 @@ class RunService:
     ) -> tuple[str, str]:
         if event != "done":
             if event == "failed" and await self._node_failed(user_id, task_id):
+                if await self._cut_by_restart(user_id, task_id):
+                    return "todo", f"{RESTART_TEXT}: back in the queue"
                 return "todo", "the node did not run it: back in the queue"
-            return "blocked", f"the run ended without a result ({event})"
+            async with self._sessionmaker() as db:
+                ended = await db.get(AgentTask, task_id)
+            why = ""
+            if ended is not None and ended.user_id == user_id and ended.error:
+                # the reason, naming model, node and the gateway's word (#263)
+                why = ": " + " ".join(str(ended.error).split())[:400]
+            return "blocked", f"the run ended without a result ({event}){why}"
         async with self._sessionmaker() as db:
             task = await db.get(AgentTask, task_id)
         if task is None or task.user_id != user_id:
@@ -2595,7 +2625,7 @@ class RunService:
         ):
             # a program run of a process that is gone (a hub restart): it goes back into the queue
             await self._end_program(
-                user_id, task_id, "failed", "the hub restarted during the run", None,
+                user_id, task_id, "failed", RESTART_TEXT, None,
                 stop_reason=programs.RESTART,
             )  # fmt: skip
             return "failed"
@@ -2620,6 +2650,35 @@ class RunService:
         async with self._sessionmaker() as db:
             batch = await self._batch(db, user_id, batch_id)
             return batch.runs or 0
+
+    async def _cut_by_restart(self, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
+        async with self._sessionmaker() as db:
+            reason = await db.scalar(
+                select(AgentTask.stop_reason).where(
+                    AgentTask.id == task_id, AgentTask.user_id == user_id
+                )
+            )
+        return reason == programs.RESTART
+
+    async def settle_cut_runs(self) -> int:
+        """At startup: every program run that was running is over, the restart cut it (X1). Its
+        task takes the end now, a single run as well as one of a batch (before, only a batch's
+        next dispatch saw it, and a single run stood "in progress" for good). The task goes back
+        to the queue marked "cut by a restart"; nothing starts it again by itself, a batch's next
+        dispatch or the person does. Returns how many."""
+        async with self._sessionmaker() as db:
+            rows = (
+                await db.execute(
+                    select(AgentTask.id, AgentTask.user_id).where(
+                        AgentTask.kind == programs.KIND, AgentTask.status == "running"
+                    )
+                )
+            ).all()
+        for task_id, user_id in rows:
+            ended = await self._ended_run(user_id, task_id)
+            if ended is not None:
+                await self._settle_end(user_id, task_id, ended)
+        return len(rows)
 
     async def _node_failed(self, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
         """Did the run end because its node could not run it (not because of the task)?"""

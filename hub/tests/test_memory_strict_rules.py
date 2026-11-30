@@ -97,6 +97,7 @@ def test_a_live_check_beats_a_statement() -> None:
     assert auto_verdict([said, seen]).winner is seen  # type: ignore[union-attr]
 
 
+@pytest.mark.usefixtures("notes_from_every_answer")  # drives the extraction (off since D1)
 def test_a_plain_contradiction_in_chat_is_settled_without_a_question(
     client: TestClient, connect
 ) -> None:

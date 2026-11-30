@@ -860,7 +860,8 @@
       "nothing_found": "I found no statement in your message that I could note",
       "memory_off": "the memory is switched off for you (Settings)",
       "pending": "saving is still going on — look into the memory in a moment",
-      "failed": "an error occurred while saving (see the hub log)"
+      "failed": "an error occurred while saving (see the hub log)",
+      "on_request": "I only note something when you ask me to (for example “note this”)"
     },
     "reviews": {
       "heading": "Second look at recent chats",
@@ -1267,7 +1268,10 @@
       "agent_staged": "Plan a chat check in steps, each step with a fresh context.",
       "agent_stage_calls": "Tool calls of one working step of a check in steps.",
       "issue_project": "The project (by title) that issues from the running system are filed in.",
-      "memory_halflife_dev_days": "Days after which a note of the Development application is half as reliable."
+      "memory_halflife_dev_days": "Days after which a note of the Development application is half as reliable.",
+      "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
+      "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
+      "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place."
     }
   },
   "serverScope": {
