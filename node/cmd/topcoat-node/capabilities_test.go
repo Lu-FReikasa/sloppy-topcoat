@@ -22,6 +22,7 @@ type (
 	anyDockerW    struct{ tools.DockerWriteAPI }
 	anyShell      struct{ tools.ShellAPI }
 	anyPowerShell struct{ tools.PowerShellAPI }
+	anyDesktop    struct{ tools.DesktopAPI }
 	anyBrowser    struct{ workshop.BrowserRunner }
 	anyRunner     struct{ workshop.Runner }
 	anyListener   struct{ voice.Transcriber }
@@ -40,7 +41,7 @@ func everyCapability(t *testing.T) []string {
 	reg := tools.NewRegistry(tools.Options{
 		Docker: anyDocker{}, DockerWrite: anyDockerW{}, RestartContainers: []string{"x"}, RestartUnits: []string{"x"},
 		DocsRoots: []string{t.TempDir()}, ReadRoots: []string{t.TempDir()},
-		Shell: anyShell{}, Windows: anyPowerShell{},
+		Shell: anyShell{}, Windows: anyPowerShell{}, Desktop: anyDesktop{},
 		Web:    tools.WebOptions{SearxngURL: "http://search.example.lan", Fetch: true},
 		Checks: tools.CheckOptions{CertTargets: []string{"hub.example.lan:443"}, DNSNames: []string{"hub.example.lan"}},
 		Connectors: &tools.Connectors{

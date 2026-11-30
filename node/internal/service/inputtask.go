@@ -23,12 +23,34 @@ const usersSID = "S-1-5-32-545"
 // regardless of battery. The elements are the ones, in the order, that Task Scheduler itself
 // exports for such a task; schtasks reports only its first complaint, so nothing is added to it.
 func InputHelperTaskXML(exe string) string {
-	var esc bytes.Buffer
+	return helperTaskXML("Tells the topcoat-node service how long ago the keyboard or mouse was last used in this session (input helper). It only answers the service over a local named pipe.",
+		exe, "input-helper")
+}
+
+// DesktopHelperTask is the name of the scheduled task that starts the desktop helper (D131) in the
+// session of whoever logs on. It is a task of its own: the actions of one task run one after the
+// other, and the input helper never ends.
+const DesktopHelperTask = "topcoat-node-desktop"
+
+// DesktopHelperExe is the program file of the desktop helper; it is installed beside the node.
+const DesktopHelperExe = "topcoat-desktop-helper.exe"
+
+// DesktopHelperTaskXML is the task that starts `<helper> --service-sid <sid>` at logon, with the
+// same principal and settings as the input helper's task. The SID is the only account its pipe
+// lets in.
+func DesktopHelperTaskXML(helper, serviceSID string) string {
+	return helperTaskXML("Tells the topcoat-node service which windows are open in this session and which element has the focus (desktop helper, read-only). It only answers the service over a local named pipe.",
+		helper, "--service-sid "+serviceSID)
+}
+
+func helperTaskXML(description, exe, args string) string {
+	var esc, escArgs bytes.Buffer
 	_ = xml.EscapeText(&esc, []byte(exe))
+	_ = xml.EscapeText(&escArgs, []byte(args))
 	return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Tells the topcoat-node service how long ago the keyboard or mouse was last used in this session (input helper). It only answers the service over a local named pipe.</Description>
+    <Description>` + description + `</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -56,7 +78,7 @@ func InputHelperTaskXML(exe string) string {
   <Actions Context="Users">
     <Exec>
       <Command>` + esc.String() + `</Command>
-      <Arguments>input-helper</Arguments>
+      <Arguments>` + escArgs.String() + `</Arguments>
     </Exec>
   </Actions>
 </Task>

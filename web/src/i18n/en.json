@@ -1092,6 +1092,10 @@
         "images": "Search for pictures through the operator's own search engine (SearXNG).",
         "image": "Fetch one public picture so the hub can keep it with a report."
       },
+      "desktop": {
+        "windows": "The windows open on your screen (title, program, position, which one has the focus); password managers, sign-in prompts and private browser windows are never listed.",
+        "focus": "The element that has the keyboard focus on your screen and its parents; never the value of a field."
+      },
       "windows": {
         "system": "Windows version and build, uptime, model, RAM, CPU, BIOS, time zone and the newest updates.",
         "services": "Windows services with display name, state and start type.",
@@ -1572,6 +1576,7 @@
       "topcoat": "Topcoat itself",
       "github": "GitHub (read only)",
       "shell": "Read-only shell",
+      "screen": "Your screen (read only)",
       "workshop": "Dev workshop",
       "trace": "How an answer was handled",
       "project": "Projects",

@@ -115,3 +115,22 @@ func childNames(t *testing.T, doc, parent string) []string {
 	}
 	return names
 }
+
+func TestTheDesktopHelperTaskNamesTheServiceSIDAndTheSameUnprivilegedPrincipal(t *testing.T) {
+	sid := AccountSID(Name)
+	x := DesktopHelperTaskXML(`C:\Program Files\topcoat-node\`+DesktopHelperExe, sid)
+	for _, want := range []string{
+		"<Command>C:\\Program Files\\topcoat-node\\topcoat-desktop-helper.exe</Command>",
+		"<Arguments>--service-sid " + sid + "</Arguments>",
+		"<GroupId>" + usersSID + "</GroupId>",
+		"<RunLevel>LeastPrivilege</RunLevel>",
+		"desktop helper, read-only",
+	} {
+		if !strings.Contains(x, want) {
+			t.Errorf("the task lacks %q:\n%s", want, x)
+		}
+	}
+	if strings.Contains(x, "input-helper") {
+		t.Error("the desktop helper's task must not start the input helper")
+	}
+}

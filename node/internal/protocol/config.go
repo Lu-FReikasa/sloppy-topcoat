@@ -142,6 +142,9 @@ func absolutePath(f string) bool {
 	return strings.HasPrefix(f, "/") || (len(f) > 2 && f[1] == ':' && (f[2] == '\\' || f[2] == '/'))
 }
 
+// desktopDenyRe is one program file name of tools.desktop_deny: no path, ends in .exe.
+var desktopDenyRe = regexp.MustCompile(`^(?i)[A-Za-z0-9 ._()+\-]{1,96}\.exe$`)
+
 // ValidReadRoot says whether r may be a tools.read_roots entry: an absolute path of either OS that
 // is not a filesystem root, not a UNC path and not a device path (\\?\, \\.\), without NUL or
 // ".." segments. The node checks it again, on the resolved path, at every call.
@@ -402,6 +405,9 @@ type ToolsConfig struct {
 	// person names them per node on the hub. Empty or missing releases none and the two
 	// capabilities are not offered. A root is never a filesystem root, a UNC or a device path.
 	ReadRoots []string `json:"read_roots,omitempty"`
+	// DesktopDeny names programs (image names such as notes.exe) whose windows desktop.* never
+	// reads, beyond the fixed list of proto/desktop/deny.json (D131). It only lengthens that list.
+	DesktopDeny []string `json:"desktop_deny,omitempty"`
 	// ConnectorsFile is the file with the credentials of the systems the connector capabilities
 	// ask (Uptime Kuma, Omada; E2-04c). Only its PATH is configured here: the credentials are in
 	// the file, created on the tool node by the maintainer, and never pass the hub. Empty = the
@@ -588,6 +594,7 @@ func (t *ToolsConfig) Equal(o *ToolsConfig) bool {
 		a.SearxngURL != b.SearxngURL || a.WebFetch != b.WebFetch || !sameStrings(a.PrivateNames, b.PrivateNames) ||
 		!sameStrings(a.ComposeRoots, b.ComposeRoots) || !sameStrings(a.DocsRoots, b.DocsRoots) ||
 		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
+		!sameStrings(a.DesktopDeny, b.DesktopDeny) ||
 		!sameStrings(a.CertTargets, b.CertTargets) || !sameNetTargets(a.NetTargets, b.NetTargets) ||
 		!reflect.DeepEqual(a.Workshop, b.Workshop) || !reflect.DeepEqual(a.Voice, b.Voice) {
 		return false
@@ -989,6 +996,14 @@ func (c *NodeConfig) Validate() error {
 		for _, r := range c.Tools.ReadRoots {
 			if err := ValidReadRoot(r); err != nil {
 				return fmt.Errorf("config: tools.read_roots: %w", err)
+			}
+		}
+		if len(c.Tools.DesktopDeny) > 50 {
+			return fmt.Errorf("config: tools.desktop_deny has at most 50 entries")
+		}
+		for _, p := range c.Tools.DesktopDeny {
+			if !desktopDenyRe.MatchString(p) {
+				return fmt.Errorf("config: tools.desktop_deny holds program file names such as notes.exe, not %q", p)
 			}
 		}
 		for _, g := range c.Tools.DocsExclude {

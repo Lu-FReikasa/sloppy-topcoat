@@ -100,6 +100,7 @@ GroupKey = Literal[
     "trace",
     "project",
     "wiki",
+    "screen",
 ]
 
 

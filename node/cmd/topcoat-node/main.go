@@ -31,6 +31,7 @@ import (
 	"topcoat/node/internal/buildcap"
 	"topcoat/node/internal/buildsvc"
 	"topcoat/node/internal/datadir"
+	"topcoat/node/internal/deskhelper"
 	"topcoat/node/internal/hf"
 	"topcoat/node/internal/hubtls"
 	"topcoat/node/internal/hubupdate"
@@ -641,6 +642,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 			host, o.ComposeRoots, connectorsFile = c.DockerHost, c.ComposeRoots, c.ConnectorsFile
 			o.DocsRoots, o.DocsExclude = c.DocsRoots, c.DocsExclude
 			o.ReadRoots = c.ReadRoots
+			o.DesktopDeny = c.DesktopDeny
 			o.RestartContainers, o.RestartUnits = c.RestartContainers, c.RestartUnits
 			if c.ShellSocket != "" {
 				o.Shell = tools.SocketShell{Path: c.ShellSocket}
@@ -655,6 +657,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 		// to config.capabilities (the same switch as every other capability)
 		if runtime.GOOS == "windows" {
 			o.Windows = tools.PowerShell{}
+			o.Desktop = deskhelper.Client{} // desktop.* asks the helper in the person's session (D131)
 		}
 		// the credentials of the connector capabilities (Uptime Kuma, Omada) are in a file that is
 		// only read here; without it, or with a section missing, those capabilities are not offered

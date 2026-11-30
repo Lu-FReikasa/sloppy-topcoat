@@ -274,6 +274,7 @@ How the GUI is drawn: the desktop, the desktop client and themes as data.
 | [D113](decisions/D113.md) | Theme v2: a theme arranges registered views with an engine | Decided, schema built |
 | [D114](decisions/D114.md) | Images of themes and personas are hub files | Current |
 | [D128](decisions/D128.md) | Development makes personas and themes from a prompt; the person installs them | Theme base built (#43) |
+| [D131](decisions/D131.md) | The agent sees and works with the person's windows | Decided, reading in progress (#315) |
 
 ### Images, vision and voice
 
