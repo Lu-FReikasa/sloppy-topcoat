@@ -17,7 +17,12 @@ mod nav;
 mod devtools;
 mod overlay;
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::Mutex,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use nav::{is_program_key, Route};
 use serde::{Deserialize, Serialize};
@@ -282,8 +287,23 @@ fn show_program(
     Ok(())
 }
 
+/// The issuer of the hub's sign-in, shared by every window (one webview profile, one sign-in).
+static SIGN_IN: Mutex<nav::SignIn> = Mutex::new(nav::SignIn::new());
+
+/// Whether `to` belongs to the hub's sign-in at the issuer (D130): then it loads in the window.
+/// UNVERIFIED on real hardware (WebView2 on Windows): the issuer's redirect is seen here as a
+/// navigation of its own.
+pub(crate) fn sign_in_stays(hub: &Url, to: &Url) -> bool {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mut state = SIGN_IN.lock().unwrap_or_else(|e| e.into_inner());
+    state.route(hub, to, now) == Some(true)
+}
+
 /// What a program window does with an address its page goes to: true lets the page go there.
 fn follow(app: &AppHandle, hub: &Url, own: &str, to: &Url) -> bool {
+    if sign_in_stays(hub, to) {
+        return true;
+    }
     match nav::route(hub, own, to) {
         Route::Stay => true,
         Route::Program(key) => {

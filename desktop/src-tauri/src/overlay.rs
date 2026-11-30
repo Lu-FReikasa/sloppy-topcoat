@@ -51,7 +51,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{hub_url, load_config, nav, save_config, set_key, show_program, Place};
+use crate::{hub_url, load_config, nav, save_config, set_key, show_program, sign_in_stays, Place};
 
 const PREFIX: &str = "ov-";
 
@@ -535,6 +535,9 @@ fn guard<'a>(
 }
 
 fn follow(app: &AppHandle, hub: &url::Url, label: &str, to: &url::Url) -> bool {
+    if sign_in_stays(hub, to) {
+        return true;
+    }
     match nav::overlay_route(hub, to) {
         nav::OverlayRoute::Stay => true,
         nav::OverlayRoute::Client(cmd) => {

@@ -38,6 +38,51 @@ pub fn route(hub: &Url, own: &str, to: &Url) -> Route {
     }
 }
 
+/// How long after the page went to the hub's login the issuer's page may come (the hub's redirect).
+pub const SIGN_IN_ARMED_SECS: u64 = 30;
+
+/// The issuer of the hub's OIDC sign-in (D130), learned from the hub's own redirect: a page goes to
+/// `<hub>/api/auth/login`, the hub sends it to the issuer, and that origin (only that one) then
+/// loads inside the window, for the sign-in and later for the sign-out. The client needs no
+/// setting and no HTTP of its own for it. The hub's pages have no IPC, so the issuer's get none
+/// either (capabilities/default.json).
+#[derive(Debug, Default)]
+pub struct SignIn {
+    /// when the page last went to the hub's login (seconds on the caller's clock)
+    armed_at: Option<u64>,
+    issuer: Option<url::Origin>,
+}
+
+impl SignIn {
+    pub const fn new() -> Self {
+        Self { armed_at: None, issuer: None }
+    }
+
+    /// `Some(true)`: the address belongs to the sign-in and stays in the window; `None`: the
+    /// sign-in has nothing to say, the usual rules decide. `now` is in seconds.
+    pub fn route(&mut self, hub: &Url, to: &Url, now: u64) -> Option<bool> {
+        if to.origin() == hub.origin() {
+            if to.path() == "/api/auth/login" {
+                self.armed_at = Some(now);
+            }
+            return None;
+        }
+        if to.scheme() != "https" {
+            return None;
+        }
+        if self.issuer.as_ref() == Some(&to.origin()) {
+            return Some(true);
+        }
+        match self.armed_at.take() {
+            Some(at) if now.saturating_sub(at) <= SIGN_IN_ARMED_SECS => {
+                self.issuer = Some(to.origin());
+                Some(true)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// The address of the overlay's desktop on one screen: the hub's whole web desktop on a
 /// see-through page. `screen` names the screen (`screen_id`); `own` says that it is not the
 /// primary one: its page keeps a desktop of its own (the primary one shows the person's desktop
@@ -307,6 +352,33 @@ mod tests {
         // the same host on another port is another site
         assert_eq!(route(&hub, "chat", &u("https://hub.example.lan/?solo=dev")), Route::Outside);
         assert_eq!(route(&hub, "chat", &u("file:///C:/x.txt")), Route::Block);
+    }
+
+    #[test]
+    fn the_issuer_loads_in_the_window_only_after_the_hubs_login_sent_it_there() {
+        let hub = u("https://hub.example.lan/");
+        let issuer = u("https://auth.example.lan/realms/topcoat/protocol/openid-connect/auth?x=1");
+        let mut sign_in = SignIn::new();
+        // before any sign-in the issuer is just another site
+        assert_eq!(sign_in.route(&hub, &issuer, 100), None);
+        assert_eq!(sign_in.route(&hub, &u("https://hub.example.lan/api/auth/login?next=%2F"), 100), None);
+        // the hub's redirect: that origin is the issuer from now on, its later pages stay too
+        assert_eq!(sign_in.route(&hub, &issuer, 101), Some(true));
+        assert_eq!(sign_in.route(&hub, &u("https://auth.example.lan/realms/topcoat/login-actions/x"), 150), Some(true));
+        assert_eq!(sign_in.route(&hub, &u("https://hub.example.lan/api/auth/callback?code=c"), 151), None);
+        // but not another site, and not plain http
+        assert_eq!(sign_in.route(&hub, &u("https://example.org/a"), 152), None);
+        assert_eq!(sign_in.route(&hub, &u("http://auth.example.lan/realms/topcoat"), 152), None);
+    }
+
+    #[test]
+    fn a_login_long_ago_or_used_once_learns_nothing() {
+        let hub = u("https://hub.example.lan/");
+        let mut sign_in = SignIn::new();
+        sign_in.route(&hub, &u("https://hub.example.lan/api/auth/login"), 100);
+        assert_eq!(sign_in.route(&hub, &u("https://example.org/a"), 100 + SIGN_IN_ARMED_SECS + 1), None);
+        // the arming is spent: a later outside page is not the issuer either
+        assert_eq!(sign_in.route(&hub, &u("https://example.org/a"), 200), None);
     }
 
     #[test]
