@@ -16,6 +16,7 @@
   ],
   "own": [
     "topcoat-desktop.exe",
+    "topcoat.exe",
     "topcoat-desktop-helper.exe",
     "topcoat-node.exe"
   ],

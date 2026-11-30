@@ -114,6 +114,16 @@ func TestFilterFocusWithholdsTheChainOfADeniedProgramAndBlanksPasswordNames(t *t
 	}
 }
 
+func TestFilterFocusWithholdsAChainWithAnUnnamedProgram(t *testing.T) {
+	// the helper names no elevated process: such an element cannot be checked
+	if out, withheld := NewRules(nil).FilterFocus([]Element{
+		{ControlType: "Edit", Name: "Search"},
+		{ControlType: "Window", Name: "Registry Editor", Process: "app.exe"},
+	}); !withheld || out != nil {
+		t.Fatalf("an unnamed program's chain was read: %+v", out)
+	}
+}
+
 func TestExtraIsOnlyWhatTheHelperDoesNotKnow(t *testing.T) {
 	got := Extra([]string{" Notes.exe ", "keepass.exe", "notes.exe", "", "topcoat-node.exe"})
 	if !slices.Equal(got, []string{"notes.exe"}) {

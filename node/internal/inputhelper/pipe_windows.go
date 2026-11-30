@@ -203,7 +203,7 @@ func (p pipeConn) Cancel() { _ = windows.CancelIoEx(p.h, nil) }
 
 func (p pipeConn) Read(b []byte) (int, error)  { return handleRW(p).Read(b) }
 func (p pipeConn) Write(b []byte) (int, error) { return handleRW(p).Write(b) }
-func (p pipeConn) Close() error { return windows.CloseHandle(p.h) }
+func (p pipeConn) Close() error                { return windows.CloseHandle(p.h) }
 
 // IdleFromHelper asks the helper of a session (the one at the console) for the time since the last
 // input. ErrNoHelper means nothing serves that session. The pipe must be served by a process of

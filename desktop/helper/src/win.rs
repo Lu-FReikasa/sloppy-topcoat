@@ -20,7 +20,10 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
-use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+use windows::Win32::Security::{
+    GetTokenInformation, TokenElevation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
+    TOKEN_ELEVATION, TOKEN_QUERY,
+};
 use windows::Win32::Storage::FileSystem::{
     ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
 };
@@ -33,8 +36,8 @@ use windows::Win32::System::Pipes::{
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
-    GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcessId, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationElement};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -44,6 +47,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::protocol::{serve, Bounds, Desktop, Element, Window};
+
+/// The most parents walked from the focused element to the root (D131: all of them are checked).
+const MAX_WALK: usize = 512;
 
 fn pipe_name(session: u32) -> String {
     format!(r"\\.\pipe\topcoat-node-desktop-{session}")
@@ -157,25 +163,54 @@ impl Uia {
     }
 }
 
-/// The image name of a process (`notepad.exe`), or "" when it cannot be read; a window or
-/// element without one is withheld by the rules.
+/// The image name of a process (`notepad.exe`), or "" when it cannot be read or the process runs
+/// elevated (D131: elevated windows are never read); a window or element without one is withheld
+/// by the rules.
 fn process_name(pid: u32) -> String {
     unsafe {
         let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return String::new();
         };
-        let mut buf = [0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok =
-            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
-                .is_ok();
+        let name = if elevated_or_unknown(h) {
+            String::new()
+        } else {
+            image_name(h)
+        };
         let _ = CloseHandle(h);
-        if !ok {
-            return String::new();
-        }
-        let path = String::from_utf16_lossy(&buf[..len as usize]);
-        path.rsplit('\\').next().unwrap_or("").to_string()
+        name
     }
+}
+
+/// True when the process's token is elevated, or when it cannot be asked (an elevated process
+/// usually refuses a token query from this unelevated helper): both are withheld.
+unsafe fn elevated_or_unknown(process: HANDLE) -> bool {
+    let mut token = HANDLE::default();
+    if OpenProcessToken(process, TOKEN_QUERY, &mut token).is_err() {
+        return true;
+    }
+    let mut e = TOKEN_ELEVATION::default();
+    let mut len = 0u32;
+    let ok = GetTokenInformation(
+        token,
+        TokenElevation,
+        Some(&mut e as *mut TOKEN_ELEVATION as *mut _),
+        std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+        &mut len,
+    )
+    .is_ok();
+    let _ = CloseHandle(token);
+    !ok || e.TokenIsElevated != 0
+}
+
+unsafe fn image_name(h: HANDLE) -> String {
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    if QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_err()
+    {
+        return String::new();
+    }
+    let path = String::from_utf16_lossy(&buf[..len as usize]);
+    path.rsplit('\\').next().unwrap_or("").to_string()
 }
 
 unsafe extern "system" fn collect_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -290,23 +325,28 @@ impl Desktop for Uia {
                 .automation
                 .GetFocusedElement()
                 .map_err(|e| format!("no focused element: {e}"))?;
+            // The whole way up to the root is read, not only the MAX_CHAIN elements that are sent:
+            // the rules must see the top-level window (a private browser window is known by its
+            // title) also when the focused element sits deep inside a web page. A chain that does
+            // not reach the root within MAX_WALK cannot be checked and is not answered.
             let mut chain = Vec::new();
-            for _ in 0..crate::rules::MAX_CHAIN {
+            for _ in 0..MAX_WALK {
                 if self
                     .automation
                     .CompareElements(&current, &root)
                     .map(|b| b.as_bool())
                     .unwrap_or(false)
                 {
-                    break;
+                    return Ok(chain);
                 }
                 chain.push(element(&current));
                 match walker.GetParentElement(&current) {
                     Ok(parent) => current = parent,
-                    Err(_) => break,
+                    // a parent that cannot be read leaves the window unchecked: no answer
+                    Err(e) => return Err(format!("the focus chain breaks off: {e}")),
                 }
             }
-            Ok(chain)
+            Err("the focus chain is too deep to be checked".into())
         }
     }
 }

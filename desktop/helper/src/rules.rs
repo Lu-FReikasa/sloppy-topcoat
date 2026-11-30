@@ -83,11 +83,12 @@ impl Rules {
         (kept, withheld)
     }
 
-    /// The chain, or None when any element of it belongs to a withheld program or window. A
-    /// password field keeps no name.
+    /// The chain, or None when any element of it belongs to a withheld program or window, or to
+    /// a program that cannot be named (it cannot be checked; an elevated one is never named). A
+    /// password field keeps no name. All elements are checked before the chain is cut.
     pub fn filter_focus(&self, chain: Vec<Element>) -> Option<Vec<Element>> {
         for e in &chain {
-            if !e.process.is_empty() && self.denied_process(&e.process) {
+            if e.process.is_empty() || self.denied_process(&e.process) {
                 return None;
             }
             if (e.control_type == "Window" || e.control_type == "Pane")
@@ -150,6 +151,39 @@ mod tests {
     fn a_person_can_only_lengthen_the_list() {
         let r = Rules::new(&[" Notes.EXE ".to_string()]);
         assert!(r.denied_process("notes.exe") && r.denied_process("keepass.exe"));
+    }
+
+    fn el(control_type: &str, name: &str, process: &str) -> Element {
+        Element {
+            control_type: control_type.into(),
+            name: name.into(),
+            process: process.into(),
+            ..Element::default()
+        }
+    }
+
+    #[test]
+    fn a_focus_chain_is_checked_whole_before_it_is_cut() {
+        let r = Rules::new(&[]);
+        // a field deep inside a page of a private window: the window is beyond MAX_CHAIN
+        let mut chain: Vec<Element> = (0..MAX_CHAIN + 5)
+            .map(|i| el("Group", &format!("g{i}"), "msedge.exe"))
+            .collect();
+        chain.push(el(
+            "Window",
+            "Bank - InPrivate - Microsoft Edge",
+            "msedge.exe",
+        ));
+        assert!(r.filter_focus(chain.clone()).is_none());
+        chain.pop();
+        assert_eq!(r.filter_focus(chain).unwrap().len(), MAX_CHAIN);
+    }
+
+    #[test]
+    fn an_element_of_an_unnamed_program_withholds_the_chain() {
+        let r = Rules::new(&[]);
+        let chain = vec![el("Edit", "Search", ""), el("Window", "Admin", "app.exe")];
+        assert!(r.filter_focus(chain).is_none());
     }
 
     #[test]

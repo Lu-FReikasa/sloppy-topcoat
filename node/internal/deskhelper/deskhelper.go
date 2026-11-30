@@ -168,7 +168,7 @@ var (
 		"credentialuibroker.exe", "consent.exe", "lockapp.exe", "logonui.exe", "sechealthui.exe",
 		"securityhealthsystray.exe",
 	}
-	OwnProcesses        = []string{"topcoat-desktop.exe", "topcoat-desktop-helper.exe", "topcoat-node.exe"}
+	OwnProcesses        = []string{"topcoat-desktop.exe", "topcoat.exe", "topcoat-desktop-helper.exe", "topcoat-node.exe"}
 	PrivateTitleMarkers = []string{"InPrivate", "Private Browsing", "Privates Surfen", "Incognito", "Inkognito"}
 )
 
@@ -239,11 +239,12 @@ func (r Rules) FilterWindows(in []Window) ([]Window, int) {
 }
 
 // FilterFocus withholds the whole chain when any element of it belongs to a program the rules
-// withhold (the focused element of a password manager tells too much by its parents), and blanks
+// withhold (the focused element of a password manager tells too much by its parents) or to a
+// program without a name (it cannot be checked; the helper names no elevated process), and blanks
 // the name of a password field.
 func (r Rules) FilterFocus(in []Element) ([]Element, bool) {
 	for _, e := range in {
-		if e.Process != "" && r.deniedProcess(e.Process) {
+		if e.Process == "" || r.deniedProcess(e.Process) {
 			return nil, true
 		}
 		if r.privateTitle(e.Name) && (e.ControlType == "Window" || e.ControlType == "Pane") {
