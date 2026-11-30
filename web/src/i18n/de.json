@@ -3141,9 +3141,9 @@
     "program": "Anwendung",
     "action": "Aktion",
     "nest": {
-      "zoomIn": "Hineinzoomen (zum Programm vorn)",
-      "zoomOut": "Eine Ebene herauszoomen",
-      "overview": "Übersicht über alle Programme"
+      "zoomIn": "Hineinzoomen (Alt+↑, zum Programm vorn)",
+      "zoomOut": "Eine Ebene herauszoomen (Alt+↓)",
+      "overview": "Übersicht über alle Programme (Alt+0)"
     },
     "views": "Ansichten von {{program}}",
     "minimise": "{{program}} minimieren",

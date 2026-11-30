@@ -118,6 +118,7 @@ import {
   type Placed,
   type ZoomPath,
 } from "./nest";
+import { arrowDirection, neighbour, type Box as WindowBox } from "./spatial";
 
 /** The id of a window's zoom move (Web Animations), to take a running one over. */
 const NEST_MOVE = "dt-nest-move";
@@ -138,6 +139,20 @@ interface Props {
 }
 
 /** Is the person typing somewhere a key belongs to (a field, an editor)? */
+// Alt+arrow keys of the nest (nest v2): up goes in one level, down out, 0 shows everything
+const NEST_KEYS: Readonly<Record<string, "in" | "out" | "all">> = { ArrowUp: "in", ArrowDown: "out", "0": "all" };
+// wheel events closer together than this are one gesture, so one flick zooms one level
+const WHEEL_GESTURE_MS = 250;
+
+/** The program windows on screen as boxes, for the Ctrl+arrow focus (inert and hidden ones left out). */
+function windowBoxes(): WindowBox[] {
+  return [...document.querySelectorAll<HTMLElement>("[data-program]")]
+    .filter((el) => !el.closest("[inert]"))
+    .map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .filter(({ r }) => r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight)
+    .map(({ el, r }) => ({ key: el.dataset.program ?? "", x: r.left, y: r.top, w: r.width, h: r.height }));
+}
+
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
@@ -922,14 +937,28 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         focusChat(state.focus);
         return;
       }
-      // the nest's levels: Alt+Down in towards the program in front, Alt+Up out, Alt+0 everything
-      if (nestKeys && e.altKey && !mod && !e.shiftKey && !typing(e.target)) {
-        const go = e.key === "ArrowDown" ? "in" : e.key === "ArrowUp" ? "out" : e.key === "0" ? "all" : null;
+      // the nest's levels: Alt+Up in towards the program in front, Alt+Down out, Alt+0 everything
+      // a program that took the key for itself (moving a block, a song, a task by Alt+arrow) keeps it
+      if (nestKeys && e.altKey && !mod && !e.shiftKey && !typing(e.target) && !e.defaultPrevented) {
+        const go = NEST_KEYS[e.key] ?? null;
         if (go) {
           e.preventDefault();
           nestStep(go);
           return;
         }
+      }
+      // Ctrl+arrow: the focus goes to the neighbouring window in that direction (every layout). Not
+      // inside a text field: there Ctrl+arrow moves by word or paragraph, and Ctrl+Alt is AltGr on
+      // Windows, so an extra modifier would type characters instead.
+      const dir = e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey ? arrowDirection(e.key) : null;
+      if (dir && !typing(e.target) && !e.defaultPrevented) {
+        const next = neighbour(windowBoxes(), state.focus ?? "", dir);
+        if (next) {
+          e.preventDefault();
+          change((s) => openProgram(s, next));
+          requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-program="${next}"]`)?.focus());
+        }
+        return;
       }
       if (e.altKey && !mod && /^[1-9]$/.test(e.key)) {
         const p = programs[Number(e.key) - 1];
@@ -970,6 +999,24 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [palette, state.focus, programs, change, focusChat, overlay, toggleTalk, nestKeys, nestStep, nestZoom.length]);
+
+  // Alt+wheel and a touchpad pinch (a wheel event with ctrlKey) zoom the nest: up or apart in, down
+  // or together out. A plain wheel stays the programs' scrolling. One gesture is one level: events
+  // that follow each other closer than WHEEL_GESTURE_MS belong to the gesture that already zoomed.
+  const wheelAt = useRef(0);
+  useEffect(() => {
+    if (!nestKeys || palette) return undefined;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.altKey || e.ctrlKey) || e.deltaY === 0) return;
+      e.preventDefault();
+      const last = wheelAt.current;
+      wheelAt.current = e.timeStamp;
+      if (e.timeStamp - last < WHEEL_GESTURE_MS) return;
+      nestStep(e.deltaY < 0 ? "in" : "out");
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [nestKeys, palette, nestStep]);
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const out: PaletteEntry[] = [];
