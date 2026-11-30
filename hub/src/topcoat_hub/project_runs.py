@@ -68,6 +68,7 @@ from topcoat_hub.project_events import Actor
 from topcoat_hub.project_iterations import IterationStore, last_result, results_of
 from topcoat_hub.project_programs import page_of, program_of
 from topcoat_hub.project_progress import checklist
+from topcoat_hub.result_columns import VERDICT, is_evidence, role_of, verdict_label
 from topcoat_hub.ui import themes
 
 log = logging.getLogger(__name__)
@@ -191,8 +192,8 @@ _RUN_REF = re.compile(r"_Lauf: ([0-9a-f-]{36})_\s*$")
 
 
 def _is_evidence(key: str) -> bool:
-    """A column that names the reads of a row: "Beleg", "Beleg (Pfad/Zeile)", "Beleg Pfad" ..."""
-    return key.startswith(_key(EVIDENCE))
+    """A column that names the reads of a row: "Beleg", "Beleg (Pfad/Zeile)", "Evidence" ..."""
+    return is_evidence(key)
 
 
 def with_evidence(columns: list[str]) -> list[str]:
@@ -305,6 +306,15 @@ def _cell(value: Any) -> str:
     return " ".join(str(value if value is not None else "").split()).replace("|", "\\|")
 
 
+def _shown(column: str, value: Any, language: str) -> str:
+    """A cell as the report shows it: a verdict as the hub's label, an old German one too."""
+    if role_of(column) == VERDICT:
+        label = verdict_label(value, language)
+        if label is not None:
+            return label
+    return _cell(value)
+
+
 def result_document(
     diagnosis: dict[str, Any],
     status: str,
@@ -312,11 +322,13 @@ def result_document(
     task_id: str,
     form: Iterable[str] = (),
     sources: Iterable[tuple[str, dict[str, Any], str]] = (),
+    language: str = "de",
 ) -> str:
     """The result of a run as the text of a report: the verdict, the summary, the result table
     (its columns in the order of the task's ``Ergebnisform``), what stayed an assumption, where
     each cited read was made (``sources``: the run's kept reads, ref, source, excerpt) and which
-    run it came from. Empty when the run left nothing."""
+    run it came from. A verdict shows as the hub's label in ``language`` (the report's other
+    words are German). Empty when the run left nothing."""
     summary = str(diagnosis.get("summary") or "").strip()
     table = diagnosis.get("table") if isinstance(diagnosis.get("table"), list) else []
     rows = [r for r in table if isinstance(r, dict)]
@@ -332,7 +344,10 @@ def result_document(
         lines = [
             "| " + " | ".join(_cell(c) for c in columns) + " |",
             "|" + "---|" * len(columns),
-            *("| " + " | ".join(_cell(r.get(c)) for c in columns) + " |" for r in rows),
+            *(
+                "| " + " | ".join(_shown(c, r.get(c), language) for c in columns) + " |"
+                for r in rows
+            ),
         ]
         parts.append("\n".join(lines))
     findings = [f for f in diagnosis.get("findings") or [] if isinstance(f, dict)]
@@ -358,7 +373,7 @@ def source_lines(
         ref
         for r in rows
         for k, v in r.items()
-        if str(k).strip().casefold().startswith(programs.EVIDENCE_COLUMN)
+        if is_evidence(k)
         for ref in _CITED_REF.findall(str(v))
     }
     out: list[tuple[int, str]] = []
@@ -453,7 +468,7 @@ def look_portions(
         cited = {
             r
             for k, v in row.items()
-            if str(k).casefold().startswith("beleg")
+            if is_evidence(k)
             for r in _CITED_REF.findall(str(v))
             if r in excerpts
         }
@@ -1163,10 +1178,7 @@ class RunService:
         if row is None:
             return "the run found nothing that makes a row", True, ""
         cited = {
-            ref
-            for k, v in row.items()
-            if str(k).strip().casefold().startswith(programs.EVIDENCE_COLUMN)
-            for ref in _CITED_REF.findall(str(v))
+            ref for k, v in row.items() if is_evidence(k) for ref in _CITED_REF.findall(str(v))
         }
         if len(cited) > ITEM_REFS:
             # a row that cites everything it read shows nothing in particular (live 2026-11-18:

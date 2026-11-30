@@ -23,6 +23,7 @@ from typing import Any
 
 from topcoat_hub.agent_store import PROGRAM_KIND
 from topcoat_hub.json_repair import repair_json_object
+from topcoat_hub.result_columns import is_evidence
 
 _PROGRAM = re.compile(r"^\s*Programm:\s*([a-z][a-z0-9_]{0,60})\s*$", re.MULTILINE)
 _PAGE = re.compile(r"^\s*Seite:\s*(.+?)\s*$", re.MULTILINE)
@@ -33,7 +34,6 @@ VIA = "program"
 ROWS = "rows"  # the program's list of rows (for_each ... into: rows): the result table
 RESTART = "hub_restart"  # why a program run ended that a restart cut off (it is requeued)
 SOURCE_EXCERPT = 12000  # what a tool source keeps for the second look (the whole fact)
-EVIDENCE_COLUMN = "beleg"
 UNKNOWN = "(Quelle unbekannt)"  # what an unknown reference becomes: it names no source
 
 
@@ -208,13 +208,8 @@ def number_sources(
             # a reference this row's reads do not have must not land on another source's number
             return (tool_map if m.group(1) == "F" else local).get(m.group(0), UNKNOWN)
 
-        out = {
-            k: _REF.sub(renumber, str(v)) if k.strip().casefold().startswith(EVIDENCE_COLUMN) else v
-            for k, v in row.items()
-        }
-        cited = " ".join(
-            str(v) for k, v in out.items() if k.strip().casefold().startswith(EVIDENCE_COLUMN)
-        )
+        out = {k: _REF.sub(renumber, str(v)) if is_evidence(k) else v for k, v in row.items()}
+        cited = " ".join(str(v) for k, v in out.items() if is_evidence(k))
         if _REF.search(cited):
             table.append(out)
     return table, sources

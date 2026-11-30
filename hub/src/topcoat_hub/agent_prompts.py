@@ -24,6 +24,7 @@ from topcoat_hub import node_rename, recent_change, tool_groups
 from topcoat_hub.chat import qualify_claim
 from topcoat_hub.json_repair import as_list_of_objects, repair_json_object
 from topcoat_hub.memory import parse_json_object
+from topcoat_hub.result_columns import is_evidence
 
 TAGS = ("live", "doc", "web", "assumption")
 MAX_FINDINGS = 12
@@ -1187,7 +1188,7 @@ def blanket_evidence(f: "Finish") -> str:
     wide: list[str] = []
     for i, row in enumerate(f.table or [], start=1):
         for key, value in row.items():
-            cites = "beleg" in key.lower() or "evidence" in key.lower()
+            cites = is_evidence(key)
             if cites and len(set(_EVIDENCE_REF.findall(str(value)))) > MAX_REFS_PER_CLAIM:
                 wide.append(f"row {i}")
     for x in f.findings:

@@ -16,13 +16,28 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from topcoat_hub import result_columns
 from topcoat_hub.config import REPO_ROOT
 
-NAMES = ("plan_v2", "verdict", "check", "investigate", "area", "decompose", "theme", "row")
+NAMES = (
+    "plan_v2",
+    "verdict",
+    "check",
+    "investigate",
+    "area",
+    "decompose",
+    "theme",
+    "row",
+    "verdict_row",
+)
 # the form built per run, not read from a file: one result row with exactly the task's columns
 # (the program's text variable ``form``, "Datei | Befund | Beleg"); the column names are the
 # person's words, so they are keys here, not a fixed English form (X2 step 2)
 ROW = "row"
+# the same row where the verdict column (result_columns: "Befund", "Verdict") holds one of the
+# four verdict values (result_columns.VERDICTS); the other columns stay the person's prose
+VERDICT_ROW = "verdict_row"
+PER_RUN = (ROW, VERDICT_ROW)
 ROW_COLUMNS = "form"
 COLUMN_SEPARATOR = "|"
 # a form that is a document of its own elsewhere in the protocol: a theme is the theme format the
@@ -45,7 +60,7 @@ def _root() -> Path:
 def get(name: str) -> dict[str, Any] | None:
     """The schema ``name`` without its ``$``-keys (a grammar does not need them), or ``None`` when
     there is no such schema or its file is not there (the step then asks as before)."""
-    if name not in NAMES or name == ROW:  # a row's form is built per run (:func:`row`)
+    if name not in NAMES or name in PER_RUN:  # a row's form is built per run (:func:`row`)
         return None
     path = (
         _PROTO[0].joinpath(*ELSEWHERE[name])
@@ -59,9 +74,10 @@ def get(name: str) -> dict[str, Any] | None:
     return {k: v for k, v in doc.items() if not k.startswith("$") and k != "title"}
 
 
-def row(form: str) -> dict[str, Any] | None:
+def row(form: str, verdicts: bool = False) -> dict[str, Any] | None:
     """The form of one result row with the columns of ``form`` (``"a | b"``): every column a
-    text, all of them required, nothing else. None when ``form`` names no column."""
+    text, all of them required, nothing else. With ``verdicts`` a verdict column holds one of the
+    verdict values. None when ``form`` names no column."""
     columns: list[str] = []
     for part in form.split(COLUMN_SEPARATOR):
         name = part.strip()
@@ -71,10 +87,16 @@ def row(form: str) -> dict[str, Any] | None:
         return None
     return {
         "type": "object",
-        "properties": {c: {"type": "string"} for c in columns},
+        "properties": {c: _column(c, verdicts) for c in columns},
         "required": columns,
         "additionalProperties": False,
     }
+
+
+def _column(name: str, verdicts: bool) -> dict[str, Any]:
+    if verdicts and result_columns.role_of(name) == result_columns.VERDICT:
+        return {"type": "string", "enum": list(result_columns.VERDICTS)}
+    return {"type": "string"}
 
 
 def response_format(name: str) -> dict[str, Any] | None:

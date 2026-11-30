@@ -394,8 +394,9 @@ class BlockEngine:
         # the form the server enforces (output_schemas.py, 1.12); a port that was written before
         # it is called as before
         name = schema or block.get("schema") or ""
-        if name == output_schemas.ROW:  # one result row with the task's columns (X2 step 2)
-            form = output_schemas.row(str(self._var(output_schemas.ROW_COLUMNS) or ""))
+        if name in output_schemas.PER_RUN:  # one result row with the task's columns (X2 step 2)
+            columns = str(self._var(output_schemas.ROW_COLUMNS) or "")
+            form = output_schemas.row(columns, verdicts=name == output_schemas.VERDICT_ROW)
         else:
             form = output_schemas.get(name)
         extra = {"schema": form} if form is not None else {}

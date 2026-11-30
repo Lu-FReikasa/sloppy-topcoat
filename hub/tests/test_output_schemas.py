@@ -27,7 +27,7 @@ PLAN = {
 
 def test_every_schema_is_valid_and_takes_its_answers() -> None:
     for name in output_schemas.NAMES:
-        if name == output_schemas.ROW:  # built per run, below
+        if name in output_schemas.PER_RUN:  # built per run, below
             continue
         schema = output_schemas.get(name)
         assert schema is not None, name
@@ -175,8 +175,26 @@ def test_the_row_steps_send_the_columns_of_their_run_as_the_form() -> None:
     assert result.status == "ok"
     assert ports.schemas == [output_schemas.row("Item | Beleg")] * 2
     # the shipped row steps name the form; a program without the variable form is refused
-    for name in ("wiki_check", "checklist_check"):
-        assert '"schema": "row"' in json.dumps(builtin.PROGRAMS[name])
+    assert '"schema": "row"' in json.dumps(builtin.PROGRAMS["checklist_check"])
+    assert '"schema": "verdict_row"' in json.dumps(builtin.PROGRAMS["wiki_check"])
     no_form = {**program, "inputs": {"items": "texts"}}
     with pytest.raises(ProgramError, match="form"):
         validate(no_form)
+
+
+def test_a_verdict_row_holds_one_of_the_four_verdicts_in_its_verdict_column() -> None:
+    """X2 step 2: the verdict column, whatever the person called it, takes only the English
+    values; the other columns stay free text, and a plain row keeps a free Befund."""
+    for columns, verdict in (
+        ("Aussage | Befund | Beleg", "Befund"),
+        ("Claim | Verdict | Evidence", "Verdict"),
+    ):
+        form = output_schemas.row(columns, verdicts=True)
+        assert form is not None
+        Draft202012Validator.check_schema(form)
+        rows = Draft202012Validator(form)
+        first = columns.split(" | ")[0]
+        assert rows.is_valid({first: "x", verdict: "outdated", columns.split(" | ")[2]: "F3"})
+        assert not rows.is_valid({first: "x", verdict: "veraltet", columns.split(" | ")[2]: "F3"})
+    free = Draft202012Validator(output_schemas.row("Aussage | Befund | Beleg"))
+    assert free.is_valid({"Aussage": "x", "Befund": "Bild-Code liegt in images/", "Beleg": "E1"})

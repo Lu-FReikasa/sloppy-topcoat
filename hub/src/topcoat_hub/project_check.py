@@ -18,6 +18,7 @@ from topcoat_hub.config import Settings
 from topcoat_hub.gateway import Gateway, GatewayError, interactive_work, split_model
 from topcoat_hub.job_queue import PRIORITY_ANSWER
 from topcoat_hub.memory import _answer_text, parse_json_object
+from topcoat_hub.result_columns import EVIDENCE, cells, is_evidence
 
 log = logging.getLogger(__name__)
 
@@ -85,13 +86,13 @@ def row_lines(table: list[dict[str, Any]], excerpts: dict[str, str]) -> str:
     rows: list[str] = []
     used: list[str] = []
     for number, row in enumerate(table, start=1):
-        cells = "; ".join(f"{k}: {v}" for k, v in row.items() if not k.lower().startswith("beleg"))
-        beleg = " ".join(str(v) for k, v in row.items() if k.lower().startswith("beleg"))
+        said = "; ".join(f"{k}: {v}" for k, v in row.items() if not is_evidence(k))
+        beleg = cells(row, EVIDENCE)
         cited = list(dict.fromkeys(_CITED.findall(beleg)))
         kept = [r for r in cited if r in excerpts]
         used += [r for r in kept if r not in used]
         note = "" if kept else "\n   (no kept read is cited)"
-        rows.append(f"{number}. {cells}\n   Beleg: {beleg.strip() or '-'}{note}")
+        rows.append(f"{number}. {said}\n   Beleg: {beleg.strip() or '-'}{note}")
     sources = [f"{r}:\n{excerpts[r][:EXCERPT_CHARS]}" for r in used]
     head = "Sources:\n" + "\n\n".join(sources) + "\n\n" if sources else ""
     return head + "Rows:\n" + "\n\n".join(rows)
