@@ -22,3 +22,24 @@ describe("sign-in session (D130)", () => {
     expect(go).not.toHaveBeenCalled();
   });
 });
+
+describe("approval cards (D130)", () => {
+  it("a session asks the hub for the card's nonce and sends it with the click", async () => {
+    const { ApiClient } = await import("./api/client");
+    const mock = mockFetch({
+      "POST /api/auth/cards/proposal/p1/nonce": { nonce: "n-1", expires_at: "x" },
+      "POST /api/agent/proposals/p1/execute": { id: "p1" },
+    });
+    await new ApiClient({ token: SESSION, fetchImpl: mock.fetch }).executeProposal("p1");
+    expect(mock.calls.map((c) => c.url)).toEqual(["/api/auth/cards/proposal/p1/nonce", "/api/agent/proposals/p1/execute"]);
+    expect(mock.calls[1].headers["x-card-nonce"]).toBe("n-1");
+    expect(mock.calls[1].headers.authorization).toBeUndefined();
+  });
+
+  it("a token asks for no nonce", async () => {
+    const { ApiClient } = await import("./api/client");
+    const mock = mockFetch({ "POST /api/agent/proposals/p1/execute": { id: "p1" } });
+    await new ApiClient({ token: "tok", fetchImpl: mock.fetch }).executeProposal("p1");
+    expect(mock.calls.map((c) => c.url)).toEqual(["/api/agent/proposals/p1/execute"]);
+  });
+});

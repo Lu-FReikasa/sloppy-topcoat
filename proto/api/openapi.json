@@ -6018,6 +6018,60 @@
     ]
    }
   },
+  "/api/auth/cards/{kind}/{target}/nonce": {
+   "post": {
+    "description": "A one-time nonce for the approval card ``kind``/``target`` (D130); ``nonce`` is null when the\ncaller has no sign-in session (then the click needs none).",
+    "operationId": "card_nonce_for_api_auth_cards__kind___target__nonce_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "target",
+      "required": true,
+      "schema": {
+       "title": "Target",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Card Nonce For Api Auth Cards  Kind   Target  Nonce Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Card Nonce For",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
   "/api/auth/config": {
    "get": {
     "description": "What the sign-in page offers: OIDC (a \"Sign in\" button) or only the token field.",
