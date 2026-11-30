@@ -1268,7 +1268,9 @@
       "flows_enabled": "Flows can be started.",
       "flow_max_parallel": "Nodes of one run that work at the same time.",
       "flow_max_active_per_user": "Runs one person may have going at once.",
-      "flow_run_max_seconds": "A run that takes longer is ended."
+      "flow_run_max_seconds": "A run that takes longer is ended.",
+      "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
+      "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit)."
     }
   },
   "serverScope": {
