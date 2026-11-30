@@ -83,7 +83,9 @@ class _Pieces(Gateway):
         self.pieces, self.status, self.stall = pieces, status, stalled
         self.payload: dict[str, Any] = {}
 
-    async def forward(self, requested, method, path, payload, accept="", min_context=0):  # type: ignore[override]
+    async def forward(
+        self, requested, method, path, payload, accept="", min_context=0, wait_pinned=False
+    ):  # type: ignore[override]
         self.payload, self.accept = payload, accept
         pieces = self.pieces
 
