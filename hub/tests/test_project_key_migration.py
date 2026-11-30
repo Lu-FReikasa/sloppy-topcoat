@@ -193,6 +193,7 @@ def test_0078_moves_everything_to_the_new_key_and_back(migrated_db: str) -> None
                     "ix_project_nodes_message_type",
                     "ix_project_nodes_chain_id",
                     "ix_project_nodes_task_id",
+                    "ix_project_nodes_run_id",
                 }
                 have_indexes = {i["name"] for i in insp.get_indexes(name)}
                 assert want_indexes <= have_indexes, (name, want_indexes - have_indexes)

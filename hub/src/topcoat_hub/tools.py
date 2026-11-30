@@ -110,12 +110,24 @@ class Caller:
     allowed_capabilities: frozenset[str] | None = None
     # the chat's scope of the run (nodes / groups): Topcoat's own state reports what is outside it
     scope: dict[str, Any] | None = None
+    # a run started from a project's page: the one project its writes may touch (D83 scope, the
+    # person's click on the start card); None = no such limit
+    project_scope: uuid.UUID | None = None
 
     @classmethod
     def of(cls, user: CurrentUser, via: str | None = None) -> "Caller":
         return cls(
             user.uuid, user.is_admin and not user.via_key, via or ("api" if user.via_key else "gui")
         )
+
+
+def project_scope_of(scope: dict[str, Any] | None) -> uuid.UUID | None:
+    """The project a task's stored scope limits its writes to (``scope["project"]``), or None."""
+    value = (scope or {}).get("project")
+    try:
+        return uuid.UUID(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
 
 
 def offered(inventory: dict[str, Any] | None) -> dict[str, dict[str, Any]]:

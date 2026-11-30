@@ -65,30 +65,75 @@ PY
 }
 
 check_patch() { # check_patch <file>: every path inside the overlay's parts
-  python3 - "$1" <<'PY'
+  # 1. the text: only `diff --git a/X b/X` sections (the same X on both sides), whose ---/+++ lines
+  #    name a/X, b/X or /dev/null; no renames, copies, mode changes, binaries or links
+  # 2. what git itself will touch (`git apply --numstat -z`): every path must be one of those
+  #    sections' X, so a plain unified diff hidden in the patch (git strips its first path
+  #    component) cannot reach web-dist/ or web-src/package.json
+  local named touched
+  named="$(python3 - "$1" <<'PY'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 allowed = ("topcoat_hub/", "migrations/", "proto/", "web-src/src/")
-bad = []
-for line in text.splitlines():
-    if line.startswith(("rename ", "copy ", "old mode", "new mode", "similarity index", "GIT binary patch", "Binary files")):
+bad, named = [], []
+def ok(p):
+    return not p.startswith("/") and ".." not in p.split("/") and p.startswith(allowed)
+lines = text.splitlines()
+if lines and not lines[0].startswith("diff --git "):
+    bad.append("text before the first diff --git")
+current, in_header = None, False
+for line in lines:
+    if line.startswith(("rename ", "copy ", "old mode", "new mode", "similarity index", "dissimilarity index", "GIT binary patch", "Binary files")):
         bad.append(line)
     if re.match(r"^(new file|deleted file) mode (?!100644|100755)", line):
         bad.append(line)  # a symbolic link or anything but a plain file
-    m = re.match(r"^(?:---|\+\+\+) (?:a/|b/)?(\S+)", line)
-    if m and m.group(1) != "/dev/null":
-        p = m.group(1)
-        if p.startswith("/") or ".." in p.split("/") or not p.startswith(allowed):
-            bad.append(p)
-    m = re.match(r"^diff --git a/(\S+) b/(\S+)", line)
-    if m:
-        for p in m.groups():
-            if p.startswith("/") or ".." in p.split("/") or not p.startswith(allowed):
-                bad.append(p)
+    if line.startswith("diff --git "):
+        m = re.fullmatch(r"diff --git a/(\S+) b/(\S+)", line)
+        if not m or m.group(1) != m.group(2):
+            bad.append(line)
+            current = None
+        else:
+            current = m.group(1)
+            if not ok(current):
+                bad.append(current)
+            named.append(current)
+        in_header = True
+        continue
+    if line.startswith("@@"):
+        in_header = False
+    if in_header:
+        m = re.match(r"^(---|\+\+\+) (\S+)$", line)
+        if m:
+            want = ("a/" if m.group(1) == "---" else "b/") + (current or "")
+            if m.group(2) not in (want, "/dev/null"):
+                bad.append(line)
+        elif line.startswith(("--- ", "+++ ")):
+            bad.append(line)
 if bad:
     print("not allowed: " + ", ".join(sorted(set(bad))[:8]))
     sys.exit(1)
+print("\n".join(sorted(set(named))))
 PY
+)" || { echo "$named"; return 1; }
+  # from an empty directory: inside a repository git leaves out paths outside the current one
+  local patch empty
+  patch="$(realpath "$1")"; empty="$(mktemp -d)"
+  touched="$(cd "$empty" && git apply --numstat -z "$patch" 2>/dev/null | python3 -c '
+import sys
+raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+paths = [rec.split("\t", 2)[2] for rec in raw.split("\0") if rec.count("\t") >= 2]
+print("\n".join(sorted(set(paths))))
+')" || { rmdir "$empty"; echo "git cannot read the patch"; return 1; }
+  rmdir "$empty"
+  if [ -z "$touched" ]; then
+    echo "git finds no change in the patch"; return 1
+  fi
+  local extra
+  extra="$(LC_ALL=C comm -23 <(printf '%s\n' "$touched") <(printf '%s\n' "$named"))"
+  if [ -n "$extra" ]; then
+    echo "not allowed: git would also touch $(printf '%s' "$extra" | head -8 | tr '\n' ' ')"
+    return 1
+  fi
 }
 
 build_web() { # build_web <overlay copy>: web-src typechecked and built, web-dist replaced
