@@ -131,6 +131,14 @@ class FakeNode:
         # (a busy node or a slow hub: the hub hears "ok" before its view says "loaded")
         self.heartbeat_after_load_delay = 0.0
         self.chunk_delay = 0.0
+        # live dialogue (#251): what was opened and heard, what the model says per piece heard
+        self.dialogues: list[dict[str, Any]] = []
+        self.dialogue_audio: list[dict[str, Any]] = []
+        self.dialogue_texts: list[str] = []
+        self.dialogue_error: dict[str, str] | None = None
+        self.dialogue_loading = False  # the model never sends its first frame (it loads)
+        self.hung_up: list[str] = []
+        self._dialogue_seq: dict[str, int] = {}
         self.state = "available"
         self.not_loaded_once: set[str] = set()  # answer not_loaded once for these models
         self.drop_stream_after: int | None = None  # end streams after N chunks, no proxy_end
@@ -295,9 +303,65 @@ class FakeNode:
                     ).start()
                 elif m["type"] == "proxy_cancel":
                     self.cancels.append(m["body"]["stream_id"])
+                    if m["body"]["stream_id"] in self._dialogue_seq:
+                        self._end_dialogue(m["body"]["stream_id"], "canceled")
+                elif m["type"] == "dialogue_open":
+                    self._open_dialogue(m["body"])
+                elif m["type"] == "dialogue_audio":
+                    self.dialogue_audio.append(m["body"])
+                    text = self.dialogue_texts.pop(0) if self.dialogue_texts else ""
+                    self._dialogue_frame(m["body"]["stream_id"], text)
+                elif m["type"] == "dialogue_hang_up":
+                    self.hung_up.append(m["body"]["stream_id"])
+                    self._end_dialogue(m["body"]["stream_id"])
 
         self._thread = threading.Thread(target=run, daemon=True)
         self._thread.start()
+
+    # --- a live dialogue as the node runs it (node/internal/agent/dialogue.go) -----------------
+
+    FRAME_PCM = b"\x10\x00" * 160  # a short frame of the model's audio
+
+    def _open_dialogue(self, body: dict[str, Any]) -> None:
+        self.dialogues.append(body)
+        sid = body["stream_id"]
+        voice = (body.get("options") or {}).get("voice")
+        if voice == "missing-voice":
+            err = {"code": "invalid_args", "message": f'unknown dialogue voice: "{voice}"'}
+            self.send(msg("dialogue_end", {"stream_id": sid, "frames": 0, "error": err}))
+            return
+        if self.dialogue_error is not None:
+            err = self.dialogue_error
+            self.send(msg("dialogue_end", {"stream_id": sid, "frames": 0, "error": err}))
+            return
+        self._dialogue_seq[sid] = 0
+        if not self.dialogue_loading:
+            self._dialogue_frame(sid, "Hallo, ", sample_rate=24000)
+
+    def _dialogue_frame(self, sid: str, text: str, sample_rate: int | None = None) -> None:
+        if sid not in self._dialogue_seq:
+            return
+        seq = self._dialogue_seq[sid]
+        self._dialogue_seq[sid] = seq + 1
+        body: dict[str, Any] = {
+            "stream_id": sid,
+            "seq": seq,
+            "pcm": base64.b64encode(self.FRAME_PCM).decode(),
+        }
+        if text:
+            body["text"] = text
+        if sample_rate:
+            body["sample_rate"] = sample_rate
+        self.send(msg("dialogue_frame", body))
+
+    def _end_dialogue(self, sid: str, error: str | None = None) -> None:
+        frames = self._dialogue_seq.pop(sid, None)
+        if frames is None:
+            return
+        body: dict[str, Any] = {"stream_id": sid, "frames": frames}
+        if error:
+            body["error"] = {"code": error, "message": "the conversation was cancelled"}
+        self.send(msg("dialogue_end", body))
 
     def _answer_action(self, action: dict[str, Any]) -> None:
         name, args = action["body"]["name"], action["body"]["args"]

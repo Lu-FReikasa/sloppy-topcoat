@@ -29,7 +29,7 @@ from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.models import UiTemplate, UiTheme
 from topcoat_hub.ui.assets import AssetStore, resolve_css
 
-BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest")
+BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard")
 MAX_CSS = 40_000
 MAX_THEMES = 50
 _DATA_IMAGE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml)[;,]", re.I)

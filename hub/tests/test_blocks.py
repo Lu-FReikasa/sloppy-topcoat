@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 
 import pytest
 
+from topcoat_hub import output_schemas
 from topcoat_hub.blocks import builtin, pick, program
 from topcoat_hub.blocks.engine import (
     TOOL_TEXT_LIMIT,
@@ -1096,10 +1097,68 @@ def test_a_theme_check_carries_the_hubs_findings_even_when_the_model_passes_it()
     assert any(s["event"] == "lint" for s in result.steps)
 
 
+class ThemePorts(FakePorts):
+    """The scripted models of a theme run, which also note each answer's form and research."""
+
+    def __init__(self, reply: Callable[[str, list[dict[str, str]]], str]) -> None:
+        super().__init__(reply, agent_text="Palette: Nord (#2e3440, #88c0d0)")
+        self.schemas: list[dict[str, Any] | None] = []
+        self.researched: list[tuple[str, str]] = []
+
+    async def ask(self, messages, picked, max_tokens, temperature, think=None, schema=None):  # type: ignore[no-untyped-def]
+        self.schemas.append(schema)
+        return await super().ask(messages, picked, max_tokens, temperature, think, schema)
+
+    async def agent(self, prompt, application, depth, picked, hooks=None, progress=None):  # type: ignore[no-untyped-def]
+        self.researched.append((application, depth))
+        return await super().agent(prompt, application, depth, picked, hooks, progress)
+
+
+def _theme_reply(model: str, msgs: list[dict[str, str]]) -> str:
+    if "Question" in msgs[-1]["content"]:
+        return verdict_json(True)
+    return json.dumps(THEME_DOC)  # the writer (and any revision)
+
+
+def test_a_first_theme_starts_from_three_inspirations_and_answers_in_the_theme_format() -> None:
+    # #43: research (palette, layout, motion), then the draft in the theme format (D119)
+    ports = ThemePorts(_theme_reply)
+    inputs = {"question": "A calm Nordic desktop", "continued": False}
+    result = asyncio.run(BlockEngine(ports, seed=1).run(builtin.THEME_DESIGN, inputs))
+
+    assert result.status == "ok" and json.loads(result.vars["draft"])["key"] == THEME_DOC["key"]
+    assert ports.researched == [("research", "quick")]
+    writer = next(m for _, m in ports.asked if m[0]["content"] == builtin.THEME_WRITER)
+    assert "Palette: Nord" in writer[-1]["content"]  # the inspirations reach the writer
+    assert "palette" in builtin.THEME_INSPIRATION and "motion" in builtin.THEME_INSPIRATION
+    form = output_schemas.get("theme")
+    assert form is not None and form["properties"].keys() >= {"key", "css", "layout"}
+    assert ports.schemas[0] == form  # the writer's answer has the theme format as its form
+
+
+def test_a_continued_theme_asks_no_research_and_a_failed_research_does_not_stop_the_theme() -> None:
+    ports = ThemePorts(_theme_reply)
+    inputs = {"question": "Darker, please", "continued": True}
+    result = asyncio.run(BlockEngine(ports, seed=1).run(builtin.THEME_DESIGN, inputs))
+    assert result.status == "ok" and ports.researched == []
+    assert builtin.NO_INSPIRATION in ports.asked[0][1][-1]["content"]
+
+    class NoResearch(ThemePorts):
+        async def agent(self, prompt, application, depth, picked, hooks=None, progress=None):  # type: ignore[no-untyped-def]
+            return AgentOutcome(False, "", error="no research model")
+
+    failed = NoResearch(_theme_reply)
+    first = {"question": "A calm Nordic desktop", "continued": False}
+    result = asyncio.run(BlockEngine(failed, seed=1).run(builtin.THEME_DESIGN, first))
+    assert result.status == "ok" and json.loads(result.vars["draft"])["key"] == THEME_DOC["key"]
+    assert any("no research model" in n for n in result.notes)
+
+
 def test_a_check_names_only_the_lints_it_knows() -> None:
     with pytest.raises(ProgramError, match="lint"):
         program.validate(prog(ASK, {**CHECK, "lint": "spelling"}))
-    assert builtin.THEME_DESIGN["stack"][2]["lint"] == "theme"
+    checks = [b for b in builtin.THEME_DESIGN["stack"] if b.get("b") == "check"]
+    assert checks and all(b["lint"] == "theme" for b in checks)
 
 
 def test_a_check_may_think_with_room_for_its_verdict() -> None:
@@ -1113,7 +1172,7 @@ def test_a_check_may_think_with_room_for_its_verdict() -> None:
     ports = Limits(lambda m, s: verdict_json(True) if "Question" in s[-1]["content"] else "x")
     run(ports, prog(ASK, {**CHECK, "think": True, "max_tokens": 12000}))
     assert ports.limits[1] == 12000 and ports.thinks[1] is True
-    check = builtin.THEME_DESIGN["stack"][2]
+    check = next(b for b in builtin.THEME_DESIGN["stack"] if b.get("b") == "check")
     assert check["think"] is False  # live 2026-11-15: a thinking check wrote no verdict
     with pytest.raises(ProgramError, match="max_tokens"):
         program.validate(prog(ASK, {**CHECK, "max_tokens": "lots"}))

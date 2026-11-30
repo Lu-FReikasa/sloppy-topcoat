@@ -3159,7 +3159,8 @@
       "terminal": "Terminal",
       "leitstand": "Control room",
       "schreibtisch": "Desk",
-      "terminal-nest": "Terminal Nest"
+      "terminal-nest": "Terminal Nest",
+      "dashboard": "Dashboard"
     },
     "signal": {
       "amber": "something to read",
@@ -3168,7 +3169,13 @@
     "settings": "Settings of {{program}}",
     "openSettings": "Settings …",
     "start": "Start",
-    "startHint": "Start: all applications, inbox and chats (Ctrl+K: search)"
+    "startHint": "Start: all applications, inbox and chats (Ctrl+K: search)",
+    "dashboard": {
+      "label": "Dashboard",
+      "empty": "This theme places no view you can open here. Press Ctrl+K to open an application.",
+      "open": "Open {{view}} in {{program}}",
+      "views": "Views of {{region}}"
+    }
   },
   "shelf": {
     "heading": "Library",
@@ -3316,7 +3323,7 @@
     },
     "programs": {
       "research_report": "Research report with revision",
-      "theme_design": "Desktop theme with check and revision",
+      "theme_design": "Desktop theme from a prompt: research, draft, check, revision",
       "two_node_check": "Two answers, a third model compares",
       "wiki_check": "Check one wiki page against code, live state and topcoat.guide",
       "doc_section": "Document one part of the repository from its code",
@@ -4189,6 +4196,9 @@
     "strike": "Strike out: {{text}}",
     "addRequirement": "Add a requirement",
     "add": "Add",
+    "rating": "Your verdict on this version",
+    "ratingUp": "Thumbs up: keep its direction",
+    "ratingDown": "Thumbs down: change its direction",
     "feedback": "Feedback for the next iteration",
     "feedbackPlaceholder": "What should change? e.g. darker background, windows should not wobble",
     "continueFrom": "Continue from",
@@ -4502,6 +4512,21 @@
     }
   },
   "voice": {
+    "live": {
+      "label": "Live",
+      "start": "Start a live talk",
+      "startHint": "Talk live with the voice model: both of you can speak at once",
+      "stop": "End the live talk",
+      "headphones": "Live: use headphones if you can, the model also hears your speakers.",
+      "state": {
+        "connecting": "The live talk is starting …",
+        "on": "Live talk is on"
+      },
+      "agentAnswered": "Topcoat answered, first word after {{seconds}} s.",
+      "agentSilent": "Topcoat answered in the chat.",
+      "agentFailed": "Topcoat could not answer that just now.",
+      "agentCard": "A card waits for your click."
+    },
     "hold": "Hold to talk",
     "holdHint": "Hold to talk, let go to send (or hold Ctrl+Space). Esc stops.",
     "state": {
@@ -4510,6 +4535,7 @@
       "speaking": "Speaking …"
     },
     "problem": {
+      "busy": "The machine for live talk is busy right now (paused, a game, or another live talk). Try again later.",
       "micDenied": "The microphone is not allowed. Allow it for this page in the browser (or in the desktop client) and try again.",
       "nothingHeard": "Nothing was heard. Hold the key while you speak.",
       "tooLong": "That was too long for one message. Keep it under a minute.",

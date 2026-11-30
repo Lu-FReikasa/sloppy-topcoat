@@ -48,6 +48,7 @@ import type { TFunction } from "i18next";
 import { MIN_LINES, useGrowingTextarea } from "./growTextarea";
 import { PushToTalkButton, VoiceProblemLine } from "../voice/PushToTalkButton";
 import { usePushToTalk } from "../voice/usePushToTalk";
+import { LiveTalkButton, LiveTalkLine, useLiveTalk } from "../voice/useLiveTalk";
 
 /** What the user sees of the history: what was said, an emoji answer, the card of a request that
  *  was handed to the queue, and the result cards of checks (folded), not the run behind it. */
@@ -428,6 +429,14 @@ export function TalkPage({
   useLayoutEffect(() => {
     stopVoice.current = voice.cancel;
   });
+  // D127 live mode (#251): the hub writes the transcript; the page shows the chat again per line
+  const live = useLiveTalk(
+    api,
+    { conversationId: detail?.id, language: (i18n.language || "de").slice(0, 2) },
+    () => {
+      if (detail) open(detail.id);
+    },
+  );
   useEffect(() => {
     sendSpoken.current(); // what was said while an answer was still written (or in another chat)
   }, [running, detail?.id]);
@@ -853,6 +862,7 @@ export function TalkPage({
         />
       )}
       <VoiceProblemLine voice={voice} />
+      <LiveTalkLine live={live} />
       <ImageDraftStrip
         images={pictures.images}
         problem={pictures.problem}
@@ -895,6 +905,7 @@ export function TalkPage({
           }}
         />
         <PushToTalkButton voice={voice} scope={room} disabled={!detail} />
+        <LiveTalkButton live={live} disabled={!detail} />
         {running ? (
           <button type="button" onClick={() => detail && stop(detail.id)}>
             {t("talk.stop")}

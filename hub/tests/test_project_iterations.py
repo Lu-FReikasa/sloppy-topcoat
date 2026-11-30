@@ -80,6 +80,11 @@ def test_the_brief_names_the_version_the_feedback_and_every_requirement() -> Non
     assert "Change only what" in text and '"key": "wire"' in text
     assert "Fenster wackeln" in text and "- dunkel" in text and "- ruhig" in text
     assert brief(1, None, "", []) == ""
+    # the person's thumb (#43): up keeps the direction, down changes it; without a version, none
+    liked = brief(4, base, "", [], rating="up")  # type: ignore[arg-type]
+    assert "Thumbs up" in liked and "Keep its direction" in liked
+    assert "Thumbs down" in brief(4, base, "", [], rating="down")  # type: ignore[arg-type]
+    assert brief(1, None, "", [], rating="up") == ""
 
 
 def test_a_result_backed_by_reads_is_written_anew_not_copied() -> None:
@@ -162,11 +167,23 @@ async def test_a_new_iteration_runs_on_the_version_before_with_feedback_and_requ
     )
     r = client.post(
         f"/api/project/nodes/{task}/iterate",
-        json={"based_on": str(v1), "feedback": "Kein Dauerwackeln", "keep": True},
+        json={
+            "based_on": str(v1),
+            "feedback": "Kein Dauerwackeln",
+            "keep": True,
+            "rating": "sideways",
+        },
+        headers=AUTH,
+    )
+    assert r.status_code == 422  # a thumb is up or down
+    r = client.post(
+        f"/api/project/nodes/{task}/iterate",
+        json={"based_on": str(v1), "feedback": "Kein Dauerwackeln", "keep": True, "rating": "down"},
         headers=AUTH,
     )
     assert r.status_code == 201, r.text
     prompt = fake.started[0]["prompt"]
+    assert "Thumbs down" in prompt  # the person's thumb on the version it continues
     # the version it builds on is named (its text is not shown to a result backed by reads)
     assert "# Iteration 3" in prompt and "(iteration 1," in prompt and "(iteration 2," not in prompt
     assert "Kein Dauerwackeln" in prompt and "- dunkle Grundfarbe" in prompt

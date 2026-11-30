@@ -190,7 +190,9 @@ THEME_REFERENCE = (
     ".dt-titlebar-buttons with plain button elements) and .dt-program-body (.dt-nav, .dt-view); "
     ".dt-taskbar holding .dt-start, .dt-tasks with one button.dt-task per program (.dt-open, "
     ".dt-min, .dt-front, .dt-icon, .dt-label, .dt-signal), .dt-clock, .dt-me; the command palette "
-    ".dt-palette on .dt-palette-backdrop with li.dt-pal-current. "
+    ".dt-palette on .dt-palette-backdrop with li.dt-pal-current; the dashboard engine's grid "
+    ".dt-dashboard with one .dt-program.dt-pane per region (.dt-pane-program in its title, "
+    ".dt-pane-open its ↗ button). "
     "Under the block the chat shows a preview and the click that stores the theme."
 )
 REFERENCES = {"dev": THEME_REFERENCE}

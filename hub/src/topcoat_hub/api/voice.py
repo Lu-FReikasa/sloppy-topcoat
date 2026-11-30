@@ -25,7 +25,9 @@ from topcoat_hub.voice import (
     VoiceError,
     VoiceService,
     pieces,
+    wav,
 )
+from topcoat_hub.voice_dialogue import DialogueError, LiveDialogue
 
 log = logging.getLogger(__name__)
 
@@ -78,6 +80,10 @@ class VoiceSession:
         self.current: _Speech | None = None
         self.current_task: asyncio.Task[None] | None = None
         self.voices: dict[uuid.UUID | None, str | None] = {}
+        # the live dialogue of this socket (#251): at most one, its id the client's
+        self.live_id: str | None = None
+        self.dialogue: LiveDialogue | None = None
+        self.live_task: asyncio.Task[None] | None = None
 
     async def send(self, message: dict[str, Any], audio: bytes | None = None) -> None:
         """A message, and the audio it announces right behind it (nothing gets between them)."""
@@ -99,7 +105,10 @@ class VoiceSession:
                 if frame["type"] == "websocket.disconnect":
                     return
                 if frame.get("bytes") is not None:
-                    self._audio(frame["bytes"])
+                    if self.utterance is None and self.dialogue is not None:
+                        await self.dialogue.audio(frame["bytes"])  # live: to the model at once
+                    else:
+                        self._audio(frame["bytes"])
                 elif frame.get("text") is not None:
                     await self._message(frame["text"])
         finally:
@@ -107,6 +116,7 @@ class VoiceSession:
             for task in [*self.transcribing.values(), self.current_task]:
                 if task is not None:
                     task.cancel()
+            await self._stop_live(at_once=True)
 
     def _audio(self, chunk: bytes) -> None:
         u = self.utterance
@@ -139,6 +149,10 @@ class VoiceSession:
             await self._speak(rid, msg)
         elif kind == "cancel":
             await self._cancel(rid)
+        elif kind == "live":
+            await self._live(rid, msg)
+        elif kind == "live_end":
+            await self._live_end(rid)
         elif kind == "ping":
             await self.send({"type": "pong"})
         else:
@@ -211,6 +225,9 @@ class VoiceSession:
     async def _cancel(self, rid: str | None) -> None:
         """Stop what ``rid`` names, or everything (barge-in: the person speaks again)."""
         cancelled: list[str] = []
+        if self.live_id is not None and rid == self.live_id:
+            await self._stop_live(at_once=True)
+            return  # its live_ended says it
         if self.utterance is not None and rid in (None, self.utterance.id):
             cancelled.append(self.utterance.id)
             self.utterance = None
@@ -227,6 +244,105 @@ class VoiceSession:
             cancelled.append(self.current.id)
         for key in dict.fromkeys(cancelled):
             await self.send({"type": "cancelled", "id": key})
+
+    # --- the live dialogue (#251) ---------------------------------------------------------------
+
+    async def _live(self, rid: str | None, msg: dict[str, Any]) -> None:
+        rate, language = msg.get("rate", 16000), msg.get("language", "de")
+        if rid is None:
+            return await self.error(None, "invalid_input", "live needs an id")
+        if self.live_id is not None:
+            return await self.error(rid, "busy", "a live dialogue is already going on")
+        if not isinstance(rate, int) or not MIN_RATE <= rate <= MAX_RATE:
+            return await self.error(rid, "invalid_input", "the sample rate is out of range")
+        if not isinstance(language, str) or not LANGUAGE.match(language):
+            return await self.error(rid, "invalid_input", "the language is auto or a code")
+        conversation_id = None
+        if msg.get("conversation_id") is not None:
+            try:
+                conversation_id = uuid.UUID(str(msg["conversation_id"]))
+            except ValueError:
+                return await self.error(rid, "invalid_input", "conversation_id is not an id")
+        self.live_id = rid
+        self.live_task = asyncio.create_task(
+            self._run_live(rid, rate, language, conversation_id, msg.get("incognito") is True)
+        )
+
+    async def _run_live(
+        self,
+        rid: str,
+        rate: int,
+        language: str,
+        conversation_id: uuid.UUID | None,
+        incognito: bool,
+    ) -> None:
+        async def frame(seq: int, pcm: bytes, text: str, model_rate: int) -> None:
+            audio = wav(pcm, model_rate) if pcm else b""
+            message = {"type": "live_audio", "id": rid, "seq": seq, "format": "wav"}
+            await self.send({**message, "text": text, "bytes": len(audio)}, audio)
+
+        async def said(who: str, text: str) -> None:
+            await self.send({"type": "said", "id": rid, "who": who, "text": text})
+
+        async def agent_audio(audio: bytes, text: str, seq: int) -> None:
+            message = {"type": "agent_audio", "id": rid, "seq": seq, "format": "wav"}
+            await self.send({**message, "text": text, "bytes": len(audio)}, audio)
+
+        async def agent_answer(out: dict[str, Any]) -> None:
+            await self.send({"type": "agent_answer", "id": rid, **out})
+
+        frames, error = 0, None
+        try:
+            self.dialogue = await self.service.start_live(
+                self.caller,
+                rate=rate,
+                language=language,
+                conversation_id=conversation_id,
+                incognito=incognito,
+                on_frame=frame,
+                on_said=said,
+                person=self.user.name,
+                user=self.user,
+                on_agent_audio=agent_audio,
+                on_agent_answer=agent_answer,
+            )
+            await self.send({"type": "live_ready", "id": rid, "rate": rate})
+            await self.dialogue.begin()
+            await self.dialogue.ended.wait()
+            frames = self.dialogue.frames
+            error = self.dialogue.error
+        except DialogueError as exc:
+            error = exc
+        except VoiceError as exc:
+            error = DialogueError(exc.code, exc.message)
+        finally:
+            self.dialogue, self.live_id = None, None
+        ended: dict[str, Any] = {"type": "live_ended", "id": rid, "frames": frames}
+        if error is not None:
+            ended["error"] = {"code": error.code, "message": error.message}
+        with contextlib.suppress(Exception):
+            await self.send(ended)
+
+    async def _live_end(self, rid: str | None) -> None:
+        if self.live_id is None or rid != self.live_id:
+            return await self.error(rid, "not_live", "there is no live dialogue with this id")
+        await self._stop_live(at_once=False)
+
+    async def _stop_live(self, *, at_once: bool) -> None:
+        """Hang up (the model still answers what it heard) or end at once (cancel, a lost
+        client); a dialogue that is still starting is called off."""
+        dialogue = self.dialogue
+        if dialogue is not None:
+            await (dialogue.cancel() if at_once else dialogue.hang_up())
+        elif self.live_task is not None and not self.live_task.done():
+            rid = self.live_id
+            self.live_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self.live_task
+            self.live_id = None
+            if rid is not None:  # the cancelled task never says it: the client would wait forever
+                with contextlib.suppress(Exception):
+                    await self.send({"type": "live_ended", "id": rid, "frames": 0})
 
     async def _speaker(self) -> None:
         while True:
