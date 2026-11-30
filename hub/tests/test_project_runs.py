@@ -715,3 +715,34 @@ def test_blocker_results_keep_only_finished_tasks_with_a_result_and_cut_long_one
     assert text.endswith("x" * 3000) and "x" * 3001 not in text
     assert "T2" not in text and "T3" not in text
     assert blocker_results([]) == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("report", "status", "said"),
+    [
+        # #262: an issue program says how it ended; the research report's "checked" says nothing
+        ({"outcome": "plan_checked"}, "in_review", "a second look by another model confirmed"),
+        ({"outcome": "plan_unreviewed"}, "in_review", "gave no clear yes"),
+        ({"outcome": "solved_confirmed"}, "in_review", "already solved"),
+        ({"outcome": "plan_refused"}, "in_review", "its last plan was refused"),
+        ({"outcome": "fix_drafted"}, "in_review", "fix draft written"),
+        ({"checked": True}, "in_review", "checked by another model and revised"),
+        ({"checked": False}, "in_review", "the last check still found issues"),
+    ],
+)
+async def test_the_status_line_follows_the_programs_own_outcome(
+    client: TestClient, report: dict[str, Any], status: str, said: str
+) -> None:
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            AgentTask(
+                id=task_id, user_id=USER, prompt="p", title="t", status="done",
+                diagnosis={"program": "issue_investigate", "report": {"text": "x", **report}},
+            )
+        )  # fmt: skip
+        await db.commit()
+    node = SimpleNamespace(body="")
+    got = await client.app.state.project_runs._verdict(USER, node, task_id, "done")
+    assert got[0] == status and said in got[1]

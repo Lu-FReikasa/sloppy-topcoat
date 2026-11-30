@@ -115,6 +115,25 @@ async def unfinished_blockers(
     return out
 
 
+# the status sentence of an issue program's outcome (#262); the outcomes of an investigation are
+# issue_investigation.OUTCOMES
+OUTCOME_TEXT = {
+    "solved_confirmed": "already solved: the places stand in the live code and a second look "
+    "by another model confirmed it",
+    "solved_unreviewed": "already solved: the places stand in the live code (no second look)",
+    "plan_checked": "report and plan written; the plan fits the live code and a second look by "
+    "another model confirmed it",
+    "plan_unreviewed": "report and plan written; the plan fits the live code, but the second look "
+    "gave no clear yes (the workshop test decides)",
+    "plan_refused": "report written; its last plan was refused (see the report): the next "
+    "investigation starts from it",
+    "fix_drafted": "fix draft written and held against the live code: test it with "
+    '"Übernehmen und testen"',
+    "diagnosis": "diagnosis written from the code read (not checked by another model)",
+    "question_for_person": "the code read does not show the cause: the report asks you a question",
+}
+
+
 class RunError(ValueError):
     """A run or batch that the rules refuse. The message names the rule."""
 
@@ -1248,11 +1267,18 @@ class RunService:
         failed: list[str] = []
         issue: dict[str, str] = {}
         draft: dict[str, Any] | None = None
+        outcome = ""
         if name == programs.INVESTIGATE_PROGRAM:
-            text, plan, failed, node_id, draft = await self._investigate(user_id, task_id, text)
+            text, plan, failed, node_id, draft, outcome = await self._investigate(
+                user_id, task_id, text
+            )
             notes += failed
             if node_id is not None:  # the next investigation of the issue finds this one
                 issue = {"node": str(node_id)}
+        elif name in programs.FIX_PROGRAMS and text:
+            outcome = "fix_refused" if problems else "fix_drafted"
+        elif name == programs.ISSUE_CHECK_PROGRAM and text:
+            outcome = "question_for_person" if "## Rückfrage" in text else "diagnosis"
         ok = result.status == "ok" and bool(text)
         if name == programs.INVESTIGATE_PROGRAM:
             # the start read is a start only (live 2026-11-19: its model answered with nothing,
@@ -1271,6 +1297,9 @@ class RunService:
                     "text": text,
                     "filed": list(result.filed),
                     "checked": checked,
+                    # an issue program's own outcome (#262): its checks run in the hub, not in a
+                    # check block, so ``checked`` says nothing about them
+                    **({"outcome": outcome} if outcome else {}),
                     "problems": problems,
                     "issues": list(verdict.get("issues") or [])
                     if isinstance(verdict, dict)
@@ -1372,10 +1401,10 @@ class RunService:
 
     async def _investigate(
         self, user_id: uuid.UUID, task_id: uuid.UUID, start: str
-    ) -> tuple[str, dict[str, Any] | None, list[str], uuid.UUID | None, dict[str, Any] | None]:
+    ) -> tuple[str, dict[str, Any] | None, list[str], uuid.UUID | None, dict[str, Any] | None, str]:
         """A run of ``issue_investigate``: the rounds with Development and Verwaltung
         (issue_investigation.py) up to a report and a checked plan:
-        ``(text, plan, problems, issue node, refused plan as written)``. It starts from the
+        ``(text, plan, problems, issue node, refused plan as written, outcome)``. It starts from the
         report of the issue's previous
         investigation, if there is one (live 2026-11-21: a refused plan files no result, so the
         next iteration asked everything again and ran out of rounds)."""
@@ -1384,7 +1413,7 @@ class RunService:
         async with self._sessionmaker() as db:
             node = await db.scalar(select(ProjectNode).where(ProjectNode.task_id == task_id))
         if node is None or self.fixes is None or self.blocks is None:
-            return start, None, ["the investigation could not run"], None, None
+            return start, None, ["the investigation could not run"], None, None, ""
         previous, draft = await self._previous_investigation(user_id, node.id, task_id)
         if previous:
             start = (
@@ -1438,7 +1467,7 @@ class RunService:
         if inv.title or inv.checks:
             await self._brief_issue(user_id, node.id, inv.title, inv.checks)
         failed = [inv.failed] if inv.failed else []
-        return issue_investigation.with_log(inv), inv.plan, failed, node.id, inv.draft
+        return issue_investigation.with_log(inv), inv.plan, failed, node.id, inv.draft, inv.outcome
 
     async def _wiki_for(self, user_id: uuid.UUID, text: str) -> str:
         """The wiki paragraphs about the files and names ``text`` mentions (the person's wiki,
@@ -2271,6 +2300,9 @@ class RunService:
                 fix = diagnosis.get("program") in programs.FIX_PROGRAMS
                 what = "the fix draft does not fit" if fix else "the theme does not fit the format"
                 return "blocked", f"{what}: " + "; ".join(str(p) for p in report["problems"][:4])
+            outcome = OUTCOME_TEXT.get(str(report.get("outcome") or ""))
+            if outcome is not None:  # an issue program says how it ended (#262)
+                return "in_review", outcome
             if report.get("checked"):
                 return "in_review", "report written, checked by another model and revised"
             return "in_review", (

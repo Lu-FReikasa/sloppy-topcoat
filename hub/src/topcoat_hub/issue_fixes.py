@@ -681,6 +681,19 @@ class FixService:
         name = str(((task.diagnosis or {}) if task else {}).get("program") or "")
         return name if name in ("issue_fix", "issue_steps", "issue_plan") else "issue_fix"
 
+    async def model_of(self, fix: IssueFix) -> str | None:
+        """The model the run that wrote the draft was asked for (``model@node`` when pinned), or
+        ``None``: a repair keeps it, so a measuring run measures its own model to the end."""
+        from topcoat_hub.models import AgentTask
+
+        if fix.run_id is None:
+            return None
+        async with self.sessionmaker() as db:
+            task = await db.get(AgentTask, fix.run_id)
+        if task is None or task.user_id != fix.user_id:
+            return None
+        return task.model or None
+
     async def last_program(self, user_id, issue_id) -> str:
         """The program of the latest fix for the issue, or 'issue_fix' if no fix exists."""
         fixes = await self.of_issue(user_id, issue_id)
@@ -918,7 +931,13 @@ class FixService:
             await IterationStore(self.sessionmaker, PERSON).begin(
                 fix.user_id, fix.issue_id, based_on=None, feedback=feedback, keep=False
             )
-            await self.runs.start_node(fix.user_id, fix.issue_id, iterate=True, program=program)
+            await self.runs.start_node(
+                fix.user_id,
+                fix.issue_id,
+                iterate=True,
+                program=program,
+                model=await self.model_of(fix),  # a pinned run's repair stays pinned (#262)
+            )
         except Exception as exc:  # the person can still start it by hand
             log.info("fix %s: the next iteration did not start (%s)", fix.id, exc)
 

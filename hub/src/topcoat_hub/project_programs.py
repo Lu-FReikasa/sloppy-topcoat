@@ -236,6 +236,7 @@ REPORT_PROGRAMS = (
 )
 # an issue (project_issues.py): the check finds the cause, the fix writes the edits (issue_fixes.py)
 ISSUE_PROGRAMS = ("issue_check", "issue_fix", "issue_steps", "issue_investigate", "issue_plan")
+ISSUE_CHECK_PROGRAM = "issue_check"
 FIX_PROGRAM = "issue_fix"
 # the fix planned as steps, one fresh run per place (fix_steps.py, 2026-11-19)
 STEPS_PROGRAM = "issue_steps"
