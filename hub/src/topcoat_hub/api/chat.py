@@ -1106,7 +1106,10 @@ async def start_research_in_chat(
             return _error(404, "not_found", "no such conversation")
     try:
         run = state.blocks.start(
-            user, blocks_builtin.PROGRAMS[research_chat.PROGRAM], {"question": question}
+            user,
+            blocks_builtin.PROGRAMS[research_chat.PROGRAM],
+            {"question": question},
+            person_text=question,  # the person's own words (the button's question)
         )
     except BlockError as exc:
         return _error(exc.status, exc.code, exc.message)

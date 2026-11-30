@@ -1167,3 +1167,27 @@ def test_a_list_left_only_in_the_reasoning_is_taken() -> None:
     # a step that wants prose does not take the reasoning
     result = run(Thinker(lambda m, s: "x"), prog(ASK))
     assert result.status == "failed"
+
+
+def test_the_agent_block_vouches_only_for_what_the_person_wrote() -> None:
+    """Finding 03, residual 1: a block run's agent step reads the person's URLs from what the
+    person wrote for the run (their question in the chat), not from its prompt, which carries the
+    output of earlier blocks; a run nobody wrote for has none."""
+    from types import SimpleNamespace
+
+    from topcoat_hub.agent_service import AgentError
+    from topcoat_hub.blocks import service
+
+    seen: list[Any] = []
+
+    class Agents:
+        async def start(self, *args: Any, person_text: Any = None, **kw: Any) -> Any:
+            seen.append(person_text)
+            raise AgentError(409, "busy", "stop here")
+
+    person = SimpleNamespace(uuid="u", is_admin=True, via_key=False)
+    for given in ("read https://example.org/a", None):
+        ports = service.HubBlockPorts(None, Agents(), None, None, person, given)  # type: ignore[arg-type]
+        out = asyncio.run(ports.agent("draft with https://model.example.org/", "chat", "", None))
+        assert not out.ok
+    assert seen == ["read https://example.org/a", None]

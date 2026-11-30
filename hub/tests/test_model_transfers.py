@@ -119,6 +119,10 @@ class World:
         def synced() -> None:
             detail = self.client.get(f"/api/nodes/{node_id}", headers=AUTH).json()
             assert detail["connected"]
+            # the inventory itself is in: a node without models and addresses looks the same
+            # before it (the disk check then saw no free space reported and let a copy start)
+            assert detail["ram_total_mb"] == inventory["hardware"]["ram_total_mb"]
+            assert detail["disk_free_mb"] == free_mb
             assert [m["name"] for m in detail["models"]] == models
             assert detail["addresses"] == (addresses or [])
 
@@ -503,10 +507,11 @@ def test_cancel_marks_the_transfer_and_frees_the_nodes(world: World) -> None:
 
 def test_no_progress_for_too_long_fails_with_timeout(world: World) -> None:
     world.client.app.state.transfers.timeout_seconds = 0.4
-    amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
+    amd = world.nodes["node-amd"][1]
     tid = _started(world)["id"]
     amd.ready(tid)
-    laptop.first("models.receive")
+    # No wait for models.receive here: with 0.4 s a slow runner may time the transfer out
+    # before the hub gets to send it, and the test then waited for it in vain.
     row = eventually(lambda: _failed(world, tid))
     assert row["error_code"] == "timeout"
 

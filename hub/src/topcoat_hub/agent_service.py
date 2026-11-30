@@ -472,10 +472,13 @@ class AgentService:
         application: str | None = None,
         capabilities: list[str] | None = None,
         hooks: dict[str, Any] | None = None,
+        person_text: str | None = None,
     ) -> AgentTask:
         """Queue a task. ``origin="chat"``: a check that a chat answer is based on (kept out of the
         Tasks list); ``limits``: this task's own limits (a chat check is short); ``scope``: the
-        nodes and tool groups it may use on top of the user's grants (E3-04)."""
+        nodes and tool groups it may use on top of the user's grants (E3-04); ``person_text``:
+        what the person wrote themselves (the URLs in it may be fetched without a search hit;
+        never text a model wrote, such as earlier answers or a dossier)."""
         if not self.settings.agent_enabled:
             raise AgentError(503, "agent_disabled", "the agent is switched off on this hub")
         if kind == "coordinator" and not self.settings.coordinator_enabled:
@@ -514,6 +517,7 @@ class AgentService:
                 deadline_at,
                 application=application,
                 capabilities=capabilities,
+                person_text=person_text,
             )
             await db.refresh(task)  # server-side columns (updated_at) before the session is gone
         if hooks:

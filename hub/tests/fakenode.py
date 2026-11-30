@@ -127,6 +127,9 @@ class FakeNode:
         self.unloaded: list[str] = []
         self.unload_error: str | None = None  # the node refuses to unload with this message
         self.load_delay = 0.0
+        # seconds between the answer to models.load and the heartbeat that shows the model
+        # (a busy node or a slow hub: the hub hears "ok" before its view says "loaded")
+        self.heartbeat_after_load_delay = 0.0
         self.chunk_delay = 0.0
         self.state = "available"
         self.not_loaded_once: set[str] = set()  # answer not_loaded once for these models
@@ -378,6 +381,8 @@ class FakeNode:
                 }
             )
         self.send(msg("action_result", {"ok": True, "result": {}}, re=action["id"]))
+        if self.heartbeat_after_load_delay:
+            time.sleep(self.heartbeat_after_load_delay)
         self.heartbeat()
 
     def _answer_proxy_quietly(self, request: dict[str, Any]) -> None:

@@ -8,7 +8,15 @@ from typing import Any
 
 from fastapi import Request
 
-from topcoat_hub import app_scope, chat, chat_images, chat_policy, quality, tool_groups
+from topcoat_hub import (
+    app_scope,
+    chat,
+    chat_images,
+    chat_policy,
+    chat_tools,
+    quality,
+    tool_groups,
+)
 from topcoat_hub.activity import ActivityLog
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_engine.common import (
@@ -20,7 +28,7 @@ from topcoat_hub.chat_engine.common import (
     task_pairs,
 )
 from topcoat_hub.chat_store import ChatStore, title_from
-from topcoat_hub.models import Message, User
+from topcoat_hub.models import DOSSIER_KIND, Message, User
 from topcoat_hub.segments import parse_breaks
 
 SEGMENT_BLOCK_TOKENS = 600  # at most this much goes to hand-over and recalled segments
@@ -121,6 +129,9 @@ class Turn:
     actions: tuple[dict[str, Any], ...] = ()
     # the conversation as a check's task reads it (task_pairs): answers without report cards
     task_history: list[tuple[str, str]] = field(default_factory=list)
+    # what the person wrote themselves in it (chat_tools.person_text): the URLs a check may fetch
+    # without a search hit; not the answers, not a hand-over's dossier, not the hub's own note
+    person_text: str = ""
     # D125: the history with the images where they stand (only when a model that sees answers),
     # the bytes of the images that go to it by id, and what happened to them (``meta.vision``)
     vision_history: list[tuple[str, str]] | None = None
@@ -264,6 +275,9 @@ async def prepare(
             **({"node": sight.node} if sight.node else {}),
         }
     for_task = task_pairs(messages)
+    said = chat_tools.person_text(
+        [("user", m.content) for m in messages if m.role == "user" and m.kind != DOSSIER_KIND]
+    )
     if hidden is not None:
         history.append(("user", hidden))
         for_task.append(("user", hidden))
@@ -314,6 +328,7 @@ async def prepare(
         in_program=conv.application is not None,
         context=conv.context,
         task_history=for_task,
+        person_text=said,
         vision_history=vision_history,
         image_data=image_data,
         vision=vision,
