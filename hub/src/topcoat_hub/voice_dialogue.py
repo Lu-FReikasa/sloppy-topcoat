@@ -13,8 +13,9 @@ it comes (docs/PROTOCOL.md "Live dialogue"). One dialogue per conversation.
   situation.
 - **The transcript is a normal part of the conversation.** What the model said becomes the
   assistant's message; what the person said is cut at pauses and read by ``voice.transcribe`` (when
-  a node offers it) into the person's message. Neither starts a run of the agent (that is #253), and
-  neither reaches an approval: nothing spoken confirms anything (D15, D83).
+  a node offers it) into the person's message. An utterance that needs knowledge or a tool is
+  handed to the agent of the chat instead (``voice_agent.py``, #253); nothing spoken reaches an
+  approval: nothing spoken confirms anything (D15, D83).
 - **Nothing of the audio is kept**, and an incognito dialogue writes nothing and reads nothing back.
 
 The capability ``voice.dialogue`` is granted per person and node like every capability; the node
@@ -30,6 +31,7 @@ import contextlib
 import logging
 import re
 import struct
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -40,6 +42,7 @@ from topcoat_hub.live import STREAM_LOST, NodeSession
 from topcoat_hub.personas import PersonaStore, render
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import Caller
+from topcoat_hub.voice_agent import needs_agent
 
 log = logging.getLogger(__name__)
 
@@ -184,6 +187,11 @@ class LiveDialogue:
     pump: asyncio.Task[None] | None = None
     ended: asyncio.Event = field(default_factory=asyncio.Event)
     error: DialogueError | None = None
+    # the hand-over to the text agent (#253): the utterance and when it ended -> its answer is
+    # spoken; while ``muted()`` says so the model's frames are dropped (it yields)
+    agent: Callable[[str, float], Awaitable[None]] | None = None
+    muted: Callable[[], bool] = lambda: False
+    dropped: int = 0
     _first: dict[str, Any] | None = None
     _order: asyncio.Lock = field(default_factory=asyncio.Lock)
     _tasks: set[asyncio.Task[None]] = field(default_factory=set)
@@ -260,6 +268,9 @@ class LiveDialogue:
 
     async def _frame(self, body: dict[str, Any]) -> None:
         self.frames += 1
+        if self.muted():  # the agent's answer plays: the model listens but is not heard
+            self.dropped += 1
+            return
         text = str(body.get("text") or "")
         if text:
             self.said.append(text)
@@ -319,11 +330,11 @@ class LiveDialogue:
             return
         before = clean("".join(self.said))
         self.said.clear()
-        task = asyncio.create_task(self._read(before, pcm))
+        task = asyncio.create_task(self._read(before, pcm, time.monotonic()))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _read(self, before: str, pcm: bytes) -> None:
+    async def _read(self, before: str, pcm: bytes, ended_at: float) -> None:
         async with self._order:
             if before:
                 await self._keep("assistant", before)
@@ -334,8 +345,18 @@ class LiveDialogue:
             except Exception as exc:  # a transcript is a bonus: the talk goes on without it
                 log.info("live dialogue: an utterance was not read (%s)", exc)
                 return
-            if text:
-                await self._keep("person", text)
+            if not text:
+                return
+            if self.agent is not None and not self.incognito and needs_agent(text):
+                # the agent answers it as a turn of the chat, which stores the person's message
+                try:
+                    await self.agent(text, ended_at)
+                except Exception:
+                    log.exception("live dialogue: the agent's answer failed")
+                with contextlib.suppress(Exception):
+                    await self.on_said("person", text)
+                return
+            await self._keep("person", text)
 
     async def _keep(self, who: str, text: str) -> None:
         if self.incognito:

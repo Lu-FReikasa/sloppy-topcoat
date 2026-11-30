@@ -32,7 +32,7 @@ describe("live mode", () => {
     expect(mic.on).toBe(false);
     await settle();
     expect(link.lives[0]!.ended).toBe("hung up");
-    expect(talk.state).toEqual({ state: "off", problem: null });
+    expect(talk.state).toEqual({ state: "off", problem: null, agent: null });
   });
 
   it("says why it could not start: no node, a busy one, a refused microphone", async () => {
@@ -40,7 +40,7 @@ describe("live mode", () => {
     link.failLive = new VoiceError("no_voice_node", "none");
     talk.start();
     await settle();
-    expect(talk.state).toEqual({ state: "off", problem: "noNode" });
+    expect(talk.state).toEqual({ state: "off", problem: "noNode", agent: null });
     link.failLive = new VoiceError("busy", "gaming");
     talk.start();
     await settle();
@@ -48,7 +48,7 @@ describe("live mode", () => {
     mic.denied = true;
     talk.start();
     await settle();
-    expect(talk.state).toEqual({ state: "off", problem: "micDenied" });
+    expect(talk.state).toEqual({ state: "off", problem: "micDenied", agent: null });
     expect(link.lives.at(-1)!.ended).toBe("cancelled");
   });
 
@@ -62,5 +62,18 @@ describe("live mode", () => {
     expect(mic.on).toBe(false);
     expect(player.stops).toBe(1);
     expect(link.lives[0]!.ended).toBe("cancelled");
+  });
+
+  it("plays the agent's answer like the model's voice and keeps how it went until it ends (#253)", async () => {
+    const { link, player, talk } = setup();
+    talk.start();
+    await settle();
+    link.frame("Moment, ich schaue nach.");
+    link.agentAnswer({ firstWordMs: 1800, filler: true, card: true });
+    expect(player.played).toBe(1);
+    expect(talk.state.agent).toEqual({ firstWordMs: 1800, filler: true, card: true });
+    talk.stop();
+    await settle();
+    expect(talk.state.agent).toBeNull();
   });
 });

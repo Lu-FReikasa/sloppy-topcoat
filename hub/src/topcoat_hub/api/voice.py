@@ -284,6 +284,13 @@ class VoiceSession:
         async def said(who: str, text: str) -> None:
             await self.send({"type": "said", "id": rid, "who": who, "text": text})
 
+        async def agent_audio(audio: bytes, text: str, seq: int) -> None:
+            message = {"type": "agent_audio", "id": rid, "seq": seq, "format": "wav"}
+            await self.send({**message, "text": text, "bytes": len(audio)}, audio)
+
+        async def agent_answer(out: dict[str, Any]) -> None:
+            await self.send({"type": "agent_answer", "id": rid, **out})
+
         frames, error = 0, None
         try:
             self.dialogue = await self.service.start_live(
@@ -295,6 +302,9 @@ class VoiceSession:
                 on_frame=frame,
                 on_said=said,
                 person=self.user.name,
+                user=self.user,
+                on_agent_audio=agent_audio,
+                on_agent_answer=agent_answer,
             )
             await self.send({"type": "live_ready", "id": rid, "rate": rate})
             await self.dialogue.begin()
