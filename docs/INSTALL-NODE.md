@@ -307,53 +307,76 @@ proxy above stays exactly as it is. For the write path the generic socket-proxy 
 enough: its `ALLOW_RESTARTS` switch lets `stop` and `kill` through as well, and with `POST: 1`
 `create` and `exec` reached the Docker daemon in the hardware test (manual check R1). So the node
 binary brings its own small proxy, `topcoat-node docker-restart-proxy`: it forwards
-`POST /containers/<name>/restart[?t=N]` and answers **403** to every other request (other methods,
-paths, query parameters, bodies); it listens on the loopback only. Run it as its own service, under
-a user of its own that may use the Docker socket and nothing else:
+`POST /containers/<name>/restart[?t=N]` for the containers on **its own restart list** and answers
+**403** to every other request (other methods, paths, query parameters, bodies, other containers).
+It listens on a **Unix socket only**, never on a TCP port: a loopback port is reachable by every
+local user, every container with host networking and every web page open in a browser on the
+machine. systemd opens the socket for the node's user alone (mode 0600) and hands it to the proxy,
+which runs under a user of its own that may use the Docker socket and nothing else:
 
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin --groups docker topcoat-dockerw
+sudo tee /etc/systemd/system/topcoat-docker-restart-proxy.socket >/dev/null <<'EOF2'
+[Unit]
+Description=sloppy-topcoat Docker restart proxy socket (for the node only)
+
+[Socket]
+ListenStream=/run/topcoat-docker-restart.sock
+SocketUser=topcoat-node
+SocketGroup=topcoat-node
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target
+EOF2
 sudo tee /etc/systemd/system/topcoat-docker-restart-proxy.service >/dev/null <<'EOF2'
 [Unit]
 Description=sloppy-topcoat Docker restart proxy (POST /containers/<name>/restart only)
 After=docker.service
+Requires=topcoat-docker-restart-proxy.socket
 
 [Service]
 User=topcoat-dockerw
-ExecStart=/usr/local/bin/topcoat-node docker-restart-proxy --listen 127.0.0.1:2376 --docker unix:///var/run/docker.sock
+ExecStart=/usr/local/bin/topcoat-node docker-restart-proxy --listen systemd --allow 'web,app-*' --docker unix:///var/run/docker.sock
 Restart=on-failure
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 ProtectKernelModules=true
-RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictAddressFamilies=AF_UNIX
 
 [Install]
 WantedBy=multi-user.target
 EOF2
-sudo systemctl daemon-reload && sudo systemctl enable --now topcoat-docker-restart-proxy
+sudo systemctl daemon-reload && sudo systemctl enable --now topcoat-docker-restart-proxy.socket
 ```
 
-(Adjust the path of the binary to where you put it.) The `docker` group is root on the machine, so
-the point of this unit is the code behind it: a fixed whitelist you can read in
-`node/internal/restartproxy`, tested in CI against everything that matters (create, exec, stop,
-kill, start, images, escaped and dot-segment paths, extra query parameters). Test it on your
-machine as well, before you point the node at it:
+(Adjust the path of the binary, the node's user if it is not `topcoat-node`, and `--allow`: the
+same containers as the node's `restart_containers` below, comma-separated globs. The proxy does not
+start without it.) The `docker` group is root on the machine, so the point of this unit is the code
+behind it: a fixed whitelist you can read in `node/internal/restartproxy`, tested in CI against
+everything that matters (create, exec, stop, kill, start, images, escaped and dot-segment paths,
+extra query parameters, containers off its list). Test it on your machine as well, as the node's
+user, before you point the node at it:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:2376/containers/<throwaway>/restart   # 204
-for p in containers/create containers/<throwaway>/exec containers/<throwaway>/stop containers/<throwaway>/kill; do
-  curl -s -o /dev/null -w "$p %{http_code}\n" -X POST http://127.0.0.1:2376/$p                        # all 403
+S=/run/topcoat-docker-restart.sock
+sudo -u topcoat-node curl -s -o /dev/null -w '%{http_code}\n' --unix-socket $S -X POST http://x/containers/<throwaway>/restart   # 204
+for p in containers/create containers/<throwaway>/exec containers/<throwaway>/stop containers/<throwaway>/kill containers/<not-listed>/restart; do
+  sudo -u topcoat-node curl -s -o /dev/null -w "$p %{http_code}\n" --unix-socket $S -X POST http://x/$p                     # all 403
 done
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2376/containers/json                         # 403
+curl -s --unix-socket $S -X POST http://x/containers/<throwaway>/restart   # as yourself: permission denied
 ```
+
+An older setup with `--listen 127.0.0.1:2376` no longer starts: replace its unit with the two above
+and set `docker_write_host` to the socket.
 
 **2. Tell the node what may be restarted — nothing is the default.** GUI → node page →
 **Konfiguration bearbeiten**: in `tools` add (glob patterns, exact names are better):
 
 ```json
-"tools": {"docker_write_host": "tcp://127.0.0.1:2376",
+"tools": {"docker_write_host": "unix:///run/topcoat-docker-restart.sock",
           "restart_containers": ["web", "app-*"],
           "restart_units": ["nginx.service"]}
 ```

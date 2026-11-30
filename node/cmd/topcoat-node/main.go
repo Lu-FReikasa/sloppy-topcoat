@@ -5,7 +5,7 @@
 //	topcoat-node set-hub --hub URL [--data-dir DIR] [--no-restart]
 //	topcoat-node pair --hub URL --code CODE [--ca-fingerprint FP | --ca-file FILE] [--name NAME] [--data-dir DIR] [--force]
 //	topcoat-node input-helper
-//	topcoat-node docker-restart-proxy [--listen 127.0.0.1:2376] [--docker unix:///var/run/docker.sock]
+//	topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
 //	topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level info] [--log-file FILE]
 //	topcoat-node run  [--data-dir DIR] [--fake] [--fake-profile FILE] [--fake-control FILE] [--log-level info] [--log-file FILE]
 //	topcoat-node version
@@ -99,9 +99,10 @@ Usage:
   topcoat-node input-helper
       (Windows) report keyboard/mouse activity of this session to the service over a local pipe;
       started at logon by the scheduled task that install creates, not for manual use
-  topcoat-node docker-restart-proxy [--listen 127.0.0.1:2376] [--docker unix:///var/run/docker.sock]
+  topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
       (tool nodes, optional) the write proxy for confirmed container restarts: it forwards
-      POST /containers/<name>/restart and answers 403 to everything else; loopback only
+      POST /containers/<name>/restart for the containers --allow names (comma-separated globs)
+      and answers 403 to everything else; it listens on a Unix socket only
   topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level LEVEL] [--log-file FILE]
       the privileged updater service that install registers: applies updates that the node staged,
       after verifying them against the keys built into this program; not for manual use
@@ -257,14 +258,15 @@ func cmdInputHelper(args []string, stderr io.Writer) int {
 func cmdRestartProxy(ctx context.Context, args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("docker-restart-proxy", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	listen := fs.String("listen", "127.0.0.1:2376", "loopback address to listen on")
+	listen := fs.String("listen", restartproxy.SystemdListen, `"systemd" (the socket its .socket unit passes on) or unix:///path/to.sock (created 0600)`)
+	allow := fs.String("allow", "", "comma-separated glob patterns of the containers this proxy may restart (required)")
 	docker := fs.String("docker", "unix:///var/run/docker.sock", "Docker endpoint: unix:///path or tcp://127.0.0.1:port")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	logger.Info("docker restart proxy", "listen", *listen, "docker", *docker)
-	if err := restartproxy.Serve(ctx, *listen, *docker, logger); err != nil {
+	logger.Info("docker restart proxy", "listen", *listen, "docker", *docker, "allow", *allow)
+	if err := restartproxy.Serve(ctx, *listen, *docker, strings.Split(*allow, ","), logger); err != nil {
 		fmt.Fprintln(stderr, "docker-restart-proxy:", err)
 		return 1
 	}

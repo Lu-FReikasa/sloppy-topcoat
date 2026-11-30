@@ -180,3 +180,35 @@ def test_the_package_files_of_the_gui_are_out_of_reach(box: dict[str, Path]) -> 
     rid = queue(box, WEB_PATCH.replace("web-src/src/a.ts", "web-src/package-lock.json"))
     run(box)
     assert "outside the overlay" in outcome(box, rid)["message"]
+
+
+# a plain unified diff: git strips the first path component, so "topcoat_hub/web-dist/..." would
+# patch the served web-dist/ (A1 finding 04)
+PLAIN = """--- topcoat_hub/web-dist/index.html
++++ topcoat_hub/web-dist/index.html
+@@ -1 +1 @@
+-old
++changed
+"""
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        PLAIN,
+        PATCH + PLAIN,  # hidden after a proper section, past the end of its hunk
+        PATCH.replace(
+            "diff --git a/topcoat_hub/x.py b/topcoat_hub/x.py",
+            "diff --git a/topcoat_hub/x.py b/topcoat_hub/y.py",
+        ),
+        PATCH.replace("--- a/topcoat_hub/x.py", "--- topcoat_hub/web-dist/index.html"),
+    ],
+    ids=["plain", "hidden", "two-names", "other-header"],
+)
+def test_only_what_the_git_sections_name_is_touched(box: dict[str, Path], patch: str) -> None:
+    rid = queue(box, patch)
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "outside the overlay" in out["message"]
+    assert (box["top"] / "overlay" / "web-dist" / "index.html").read_text() == "old\n"
+    assert (box["top"] / "overlay" / "topcoat_hub" / "x.py").read_text() == "a = 1\n"
