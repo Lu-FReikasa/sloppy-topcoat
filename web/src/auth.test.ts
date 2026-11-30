@@ -32,8 +32,8 @@ describe("approval cards (D130)", () => {
     });
     await new ApiClient({ token: SESSION, fetchImpl: mock.fetch }).executeProposal("p1");
     expect(mock.calls.map((c) => c.url)).toEqual(["/api/auth/cards/proposal/p1/nonce", "/api/agent/proposals/p1/execute"]);
-    expect(mock.calls[1].headers["x-card-nonce"]).toBe("n-1");
-    expect(mock.calls[1].headers.authorization).toBeUndefined();
+    expect(mock.calls[1]?.headers["x-card-nonce"]).toBe("n-1");
+    expect(mock.calls[1]?.headers.authorization).toBeUndefined();
   });
 
   it("a token asks for no nonce", async () => {
