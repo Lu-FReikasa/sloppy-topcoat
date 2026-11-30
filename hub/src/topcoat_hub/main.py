@@ -106,6 +106,7 @@ from topcoat_hub.queue_watch import QueueWatch
 from topcoat_hub.ratelimit import AddressLimiter
 from topcoat_hub.releases import ReleaseService
 from topcoat_hub.report_knowledge import ReportIndex
+from topcoat_hub.resident_keeper import ResidentKeeper
 from topcoat_hub.resume_stuck import StuckTaskResumer
 from topcoat_hub.retention import Retention
 from topcoat_hub.scheduling_log import SchedulingLog
@@ -181,6 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.scheduling_log = SchedulingLog()
         app.state.gateway = Gateway(app.state.sessionmaker, app.state.sessions, settings)
         app.state.gateway.job_log = JobLog(app.state.sessionmaker)
+        app.state.gateway.residents = ResidentKeeper(app.state.gateway)  # D129
         await app.state.gateway.load_policy()
         app.state.tools = ToolService(
             app.state.sessionmaker,

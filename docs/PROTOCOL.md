@@ -541,6 +541,8 @@ and `auto_reload` is set; otherwise it sends nothing and the node asks again lat
 guard, watcher vetoes, yielding to local use and sleep work as above. While the hub is not
 connected a node in hub mode reloads nothing. The hub sets `reload_by: "hub"` only for a node whose
 `hello` lists `features: ["hub_reload"]`; `reload_by` absent means `node` (the behaviour above).
+The hub adds it only to the config it sends to that session (the `config_hash` is that config's); the
+stored config keeps no `reload_by` unless an admin set one, which then wins.
 
 ### Yielding to local use (E2-05 B, ARCHITECTURE D24)
 Local programs and the person at the keyboard always come first. Three steps, configured per node

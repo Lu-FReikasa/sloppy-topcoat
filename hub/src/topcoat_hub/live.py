@@ -77,6 +77,8 @@ class NodeSession:
     # The address the hub sees the node connect from (a candidate for a direct model transfer,
     # E2-07); None when the socket does not tell.
     peer_ip: str | None = None
+    # what the node offers beyond protocol v1 (hello.features, e.g. "hub_reload", D129)
+    features: frozenset[str] = frozenset()
     pending: dict[str, asyncio.Future[dict[str, Any]]] = field(default_factory=dict)
     # Actions the hub stopped waiting for (504) -> action name. The node still answers them;
     # that late result is stored as an event instead of being dropped.

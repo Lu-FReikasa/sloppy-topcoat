@@ -183,6 +183,7 @@ class FakeNode:
         self.build_calls: list[dict[str, Any]] = []  # build.manage (NS-01)
         self.hub_calls: list[dict[str, Any]] = []  # hub.manage (NS-01, phase 5)
         self.manage_calls: list[dict[str, Any]] = []  # workshop.manage (D76)
+        self.features: list[str] | None = None  # hello.features (D129: "hub_reload")
 
     def send(self, message: dict[str, Any]) -> None:
         with self._send_lock:
@@ -200,6 +201,7 @@ class FakeNode:
                     "agent_version": "test",
                     "protocol_version": self.version,
                     "config_hash": None,
+                    **({"features": self.features} if self.features is not None else {}),
                 },
             )
         )

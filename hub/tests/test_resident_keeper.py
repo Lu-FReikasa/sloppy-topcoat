@@ -1,0 +1,201 @@
+"""The hub gives the word for a resident's reload (D129, R2 step 2): a node in hub mode says
+``reload_ready``; the hub loads the model only when no lease holds the node for another model, no
+pinned run waits for room there and the resident still has ``auto_reload``. Fakes only;
+UNVERIFIED on real hardware."""
+
+import asyncio
+import time
+import uuid
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import AUTH
+from tests.fakenode import eventually, msg, pair
+from topcoat_hub.gateway import Gateway
+from topcoat_hub.node_policy import NodePolicy
+from topcoat_hub.protocol import config_hash
+from topcoat_hub.resident_keeper import READY_FRESH_SECONDS, ResidentKeeper, session_config
+
+NODE = uuid.uuid4()
+
+
+def test_only_a_node_that_offers_it_is_switched_to_hub_mode() -> None:
+    stored = {"runner": {"type": "fake"}, "pressure": {"sustain_seconds": 5}}
+    assert session_config(stored, frozenset()) == (stored, None)
+    sent, hash_ = session_config(stored, frozenset({"hub_reload"}))
+    assert sent["pressure"] == {"sustain_seconds": 5, "reload_by": "hub"}
+    assert hash_ == config_hash(sent)
+    assert "reload_by" not in stored["pressure"]  # the stored config stays as it was
+    # a value set by hand wins
+    by_hand = {"pressure": {"reload_by": "node"}}
+    assert session_config(by_hand, frozenset({"hub_reload"})) == (by_hand, None)
+
+
+def fake_gateway() -> tuple[Gateway, list[tuple[str, dict[str, Any]]]]:
+    gw = Gateway.__new__(Gateway)
+    sent: list[tuple[str, dict[str, Any]]] = []
+
+    async def dispatch(node_id: uuid.UUID, action: str, args: dict[str, Any], _limit: float):
+        sent.append((action, args))
+        return {"ok": True, "result": {"model": args["model"]}}
+
+    gw.settings = SimpleNamespace(gateway_load_timeout_seconds=5, gateway_lease_seconds=1800)
+    gw.sessions = SimpleNamespace(dispatch=dispatch)
+    gw._busy, gw._busy_seq, gw._last_used, gw._leases, gw._load_done = {}, 0, {}, {}, {}
+    gw._loads, gw._pinned_waits, gw.residents = {}, {}, None
+    return gw, sent
+
+
+def keeper(
+    gw: Gateway, residents: list[dict[str, Any]], state: str = "available"
+) -> ResidentKeeper:
+    k = ResidentKeeper(gw)
+    node = SimpleNamespace(id=NODE, name="node-amd", state=state, config={"residents": residents})
+
+    async def lookup(node_id: uuid.UUID) -> Any:
+        return node if node_id == NODE else None
+
+    k._node = lookup  # type: ignore[method-assign]
+    return k
+
+
+HOUSE = [{"model": "house", "priority": 50, "auto_reload": True}]
+
+
+@pytest.mark.asyncio
+async def test_a_ready_resident_is_loaded() -> None:
+    gw, sent = fake_gateway()
+    k = keeper(gw, HOUSE)
+    assert await k.on_ready(NODE, {"model": "house", "free_mb": 9000, "since": "x"}) is True
+    assert sent == [("models.load", {"model": "house"})]
+    assert gw._busy == {}  # the load was tracked and is over
+
+
+@pytest.mark.asyncio
+async def test_a_manual_unload_or_an_unknown_model_is_not_reloaded() -> None:
+    gw, sent = fake_gateway()
+    off = keeper(gw, [{"model": "house", "priority": 50, "auto_reload": False}])
+    assert await off.on_ready(NODE, {"model": "house"}) is False
+    assert await keeper(gw, HOUSE).on_ready(NODE, {"model": "other"}) is False
+    assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_lease_on_another_model_holds_the_node_until_it_ends() -> None:
+    gw, sent = fake_gateway()
+    k = keeper(gw, HOUSE)
+    gw.residents = k
+    run = uuid.uuid4()
+    gw._leases[run] = ("node-amd", "coder", time.monotonic())
+    assert gw.resident_blocked("node-amd", "house")
+    assert not gw.resident_blocked("node-other", "house")
+    assert await k.on_ready(NODE, {"model": "house"}) is False
+    assert sent == []
+    # the run ends: the node said a moment ago that the house model fits
+    gw.release_lease(run)
+    for _ in range(20):
+        if sent:
+            break
+        await asyncio.sleep(0.01)
+    assert sent == [("models.load", {"model": "house"})]
+
+
+@pytest.mark.asyncio
+async def test_after_a_lease_only_a_recent_ready_counts() -> None:
+    gw, sent = fake_gateway()
+    k = keeper(gw, HOUSE)
+    k._ready[NODE] = ("house", time.monotonic() - READY_FRESH_SECONDS - 1)
+    assert await k.on_lease_end("node-amd") is False
+    k.forget(NODE)
+    assert await k.on_lease_end("node-amd") is False
+    assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_pinned_run_waiting_for_room_holds_the_node() -> None:
+    gw, sent = fake_gateway()
+    k = keeper(gw, HOUSE)
+    gw._pinned_waits["node-amd"] = 1
+    assert await k.on_ready(NODE, {"model": "house"}) is False
+    gw._pinned_waits.clear()
+    assert await k.on_ready(NODE, {"model": "house"}) is True
+    assert len(sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_load_already_running_is_not_doubled() -> None:
+    gw, sent = fake_gateway()
+    k = keeper(gw, HOUSE)
+    gw._loads[(NODE, "house")] = object()  # type: ignore[assignment]
+    assert await k.on_ready(NODE, {"model": "house"}) is False
+    assert sent == []
+
+
+def test_a_node_in_hub_mode_gets_its_house_model_on_its_word(client: TestClient, connect) -> None:
+    """End to end over the node socket: the config says hub mode, reload_ready leads to
+    models.load, and the question leaves no row in the node's events."""
+    node_id, key = pair(client, "node-a")
+    client.app.state.gateway.set_policy(NodePolicy(house={"node-a": "big"}))
+    node = connect(node_id, key)
+    node.features = ["hub_reload"]
+    config = node.handshake()
+    assert config["body"]["config"]["pressure"]["reload_by"] == "hub"
+    assert config["body"]["config_hash"] == config_hash(config["body"]["config"])
+    stored = client.get(f"/api/nodes/{node_id}", headers=AUTH).json()
+    assert "reload_by" not in (stored["config"].get("pressure") or {})
+
+    node.serve_actions(1)
+    node.send(
+        msg(
+            "event",
+            {
+                "kind": "reload_ready",
+                "data": {"model": "big", "free_mb": 9000, "since": "2026-11-30T20:00:00Z"},
+            },
+        )
+    )
+    node.join()
+    assert node.received[0]["body"] == {"name": "models.load", "args": {"model": "big"}}
+
+    def no_row() -> None:
+        events = client.get(f"/api/nodes/{node_id}", headers=AUTH).json()["events"]
+        assert not [e for e in events if e["kind"] == "reload_ready"]
+
+    eventually(no_row)
+    node.close()
+
+
+def test_a_node_without_the_feature_keeps_its_own_reloads(client: TestClient, connect) -> None:
+    node_id, key = pair(client, "node-a")
+    node = connect(node_id, key)
+    config = node.handshake()
+    assert "reload_by" not in (config["body"]["config"].get("pressure") or {})
+    node.close()
+
+
+@pytest.mark.asyncio
+async def test_the_nodes_flap_guard_is_not_lifted_by_the_hub() -> None:
+    """A hub load counts as a manual one on the node and would lift the flap guard's pause."""
+    gw, sent = fake_gateway()
+    k = keeper(gw, HOUSE)
+    k._ready[NODE] = ("house", time.monotonic())
+    until = (datetime.now(UTC) + timedelta(minutes=60)).isoformat()
+    k.on_paused(NODE, {"model": "house", "until": until, "yields": 3})
+    assert await k.on_lease_end("node-amd") is False  # the earlier ready no longer holds
+    assert await k.on_ready(NODE, {"model": "house"}) is False  # nor a new one, until it ends
+    k._paused[(NODE, "house")] = datetime.now(UTC) - timedelta(seconds=1)
+    assert await k.on_ready(NODE, {"model": "house"}) is True
+    assert sent == [("models.load", {"model": "house"})]
+
+
+@pytest.mark.asyncio
+async def test_after_a_lease_a_node_that_is_no_longer_available_is_left_alone() -> None:
+    gw, sent = fake_gateway()
+    k = keeper(gw, HOUSE, state="yielded")
+    k._ready[NODE] = ("house", time.monotonic())
+    assert await k.on_lease_end("node-amd") is False
+    assert sent == []
