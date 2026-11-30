@@ -627,6 +627,7 @@ class ProjectTools:
         project = await store.get_project(caller.user_id, uuid.UUID(args["project_id"]))
         node_ids = [uuid.UUID(n) for n in args["node_ids"]]
         titles: list[str] = []
+        task_waits: list[list[str]] = []
         apps: list[dict[str, Any]] = []
         problems: list[str] = []
         async with self.sm() as db:
@@ -639,11 +640,9 @@ class ProjectTools:
                 problems.append(f"{node.number} {node.title!r} is not a task")
             elif node.status not in ("todo", "blocked"):
                 problems.append(f"{node.number} {node.title!r} is {node.status}, not open")
-            line = f"{node_view(node, project.title)['ref']} {node.title}"
-            if waits[str(nid)]:  # the card names what the task waits for, before the click
-                numbers = ", ".join(w["number"] for w in waits[str(nid)])
-                line += f" (wartet auf {numbers})"
-            titles.append(line)
+            titles.append(f"{node_view(node, project.title)['ref']} {node.title}")
+            # the card names what the task waits for, before the click, in the person's language
+            task_waits.append([w["number"] for w in waits[str(nid)]])
             apps.append(
                 {"application": target_of(node.body or ""), "mode": mode_of(node.body or "")}
             )
@@ -664,6 +663,7 @@ class ProjectTools:
             "fields": {
                 "tasks": titles,
                 "task_apps": apps,  # the application and mode of each task, in the same order
+                "task_waits": task_waits,  # the numbers each task waits for, in the same order
                 "max_runs": args["max_runs"],
                 # the nodes the applications' rows name (the gateway picks among them per run)
                 "nodes": ", ".join(
