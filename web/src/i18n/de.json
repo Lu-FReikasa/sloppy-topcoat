@@ -4512,6 +4512,17 @@
     }
   },
   "voice": {
+    "live": {
+      "label": "Live",
+      "start": "Live-Gespräch beginnen",
+      "startHint": "Live mit dem Sprachmodell reden: ihr könnt beide gleichzeitig sprechen",
+      "stop": "Live-Gespräch beenden",
+      "headphones": "Live: nimm wenn möglich Kopfhörer, das Modell hört auch deine Lautsprecher.",
+      "state": {
+        "connecting": "Das Live-Gespräch startet …",
+        "on": "Das Live-Gespräch läuft"
+      }
+    },
     "hold": "Gedrückt halten zum Sprechen",
     "holdHint": "Gedrückt halten zum Sprechen, loslassen zum Senden (oder Strg+Leertaste halten). Esc bricht ab.",
     "state": {
@@ -4520,6 +4531,7 @@
       "speaking": "Ich spreche …"
     },
     "problem": {
+      "busy": "Der Rechner für Live-Gespräche ist gerade belegt (pausiert, ein Spiel oder ein anderes Live-Gespräch). Versuch es später noch einmal.",
       "micDenied": "Das Mikrofon ist nicht erlaubt. Erlaube es für diese Seite im Browser (oder im Desktop-Client) und versuch es noch einmal.",
       "nothingHeard": "Es war nichts zu hören. Halte die Taste, während du sprichst.",
       "tooLong": "Das war zu lang für eine Nachricht. Bleib unter einer Minute.",

@@ -1,7 +1,17 @@
 /** Fakes of the voice link, the microphone and the loudspeaker (tests and the fake hub). */
 
 import { SPEECH_RATE, type Microphone, type Player } from "./audio";
-import { VoiceError, type Recording, type Speech, type SpeakOptions, type Transcript, type VoiceLink } from "./link";
+import {
+  VoiceError,
+  type LiveCall,
+  type LiveHandlers,
+  type LiveOptions,
+  type Recording,
+  type Speech,
+  type SpeakOptions,
+  type Transcript,
+  type VoiceLink,
+} from "./link";
 
 const FAKE_WAV = new TextEncoder().encode("RIFF").buffer;
 /** 100 ms of 16 kHz 16-bit mono */
@@ -19,6 +29,36 @@ export class FakeVoiceLink implements VoiceLink {
   /** while true, speech waits for `release()` (to test stopping it) */
   hold = false;
   private waiting: (() => void)[] = [];
+  /** live dialogues (#251): what was asked, the bytes heard, how each ended */
+  lives: { opts: LiveOptions; handlers: LiveHandlers; heard: number; ended: "" | "hung up" | "cancelled" }[] = [];
+  /** the error the next live dialogue ends with at once */
+  failLive: VoiceError | null = null;
+
+  live(opts: LiveOptions, handlers: LiveHandlers): LiveCall {
+    const entry = { opts, handlers, heard: 0, ended: "" as "" | "hung up" | "cancelled" };
+    this.lives.push(entry);
+    const fail = this.failLive;
+    this.failLive = null;
+    queueMicrotask(() => (fail ? handlers.onEnded(fail) : handlers.onReady()));
+    const finish = (how: "hung up" | "cancelled") => {
+      if (entry.ended) return;
+      entry.ended = how;
+      queueMicrotask(() => handlers.onEnded(null));
+    };
+    return {
+      id: `l${this.lives.length}`,
+      send: (chunk) => {
+        entry.heard += chunk.byteLength;
+      },
+      end: () => finish("hung up"),
+      cancel: () => finish("cancelled"),
+    };
+  }
+
+  /** The model of the newest live dialogue says something (a frame of its voice). */
+  frame(text: string): void {
+    this.lives.at(-1)?.handlers.onAudio(FAKE_WAV, text, 0);
+  }
 
   listen(): Recording {
     const id = `u${this.received.length}`;

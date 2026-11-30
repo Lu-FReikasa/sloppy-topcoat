@@ -4512,6 +4512,17 @@
     }
   },
   "voice": {
+    "live": {
+      "label": "Live",
+      "start": "Start a live talk",
+      "startHint": "Talk live with the voice model: both of you can speak at once",
+      "stop": "End the live talk",
+      "headphones": "Live: use headphones if you can, the model also hears your speakers.",
+      "state": {
+        "connecting": "The live talk is starting …",
+        "on": "Live talk is on"
+      }
+    },
     "hold": "Hold to talk",
     "holdHint": "Hold to talk, let go to send (or hold Ctrl+Space). Esc stops.",
     "state": {
@@ -4520,6 +4531,7 @@
       "speaking": "Speaking …"
     },
     "problem": {
+      "busy": "The machine for live talk is busy right now (paused, a game, or another live talk). Try again later.",
       "micDenied": "The microphone is not allowed. Allow it for this page in the browser (or in the desktop client) and try again.",
       "nothingHeard": "Nothing was heard. Hold the key while you speak.",
       "tooLong": "That was too long for one message. Keep it under a minute.",
