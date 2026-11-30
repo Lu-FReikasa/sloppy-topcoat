@@ -19,12 +19,17 @@ from typing import Any
 EVIDENCE = "evidence"
 VERDICT = "verdict"
 NEW_STATE = "new_state"
+# the columns of a documentation page's rows (doc_section): its section key and its paragraph
+SECTION = "section"
+TEXT = "text"
 
 # the names a column of each role starts with (casefolded), German and English
 _NAMES: dict[str, tuple[str, ...]] = {
     EVIDENCE: ("beleg", "evidence", "nachweis"),
     VERDICT: ("befund", "verdict"),
     NEW_STATE: ("neuer stand", "new state"),
+    SECTION: ("abschnitt", "section"),
+    TEXT: ("text",),
 }
 
 VERDICTS = ("current", "outdated", "wrong", "unclear")
@@ -58,7 +63,13 @@ def is_evidence(column: Any) -> bool:
 
 def cells(row: dict[str, Any], role: str) -> str:
     """The values of the row's columns of ``role``, joined (a form may name two of them)."""
-    return " ".join(str(v) for k, v in row.items() if role_of(k) == role)
+    return " ".join(str(v) for k, v in row.items() if role_of(k) == role and v is not None)
+
+
+def column(row: dict[str, Any], role: str, default: str) -> str:
+    """The name of the row's first column of ``role``; ``default`` when it has none (a row the hub
+    writes itself, or a form that lacks the column)."""
+    return next((k for k in row if role_of(k) == role), default)
 
 
 def verdict_of(value: Any) -> str | None:
