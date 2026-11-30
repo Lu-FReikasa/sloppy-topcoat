@@ -68,7 +68,7 @@ from topcoat_hub.project_events import Actor
 from topcoat_hub.project_iterations import IterationStore, last_result, results_of
 from topcoat_hub.project_programs import page_of, program_of
 from topcoat_hub.project_progress import checklist
-from topcoat_hub.result_columns import VERDICT, is_evidence, role_of, verdict_label
+from topcoat_hub.result_columns import SECTION, VERDICT, is_evidence, role_of, verdict_label
 from topcoat_hub.ui import themes
 
 log = logging.getLogger(__name__)
@@ -307,11 +307,14 @@ def _cell(value: Any) -> str:
 
 
 def _shown(column: str, value: Any, language: str) -> str:
-    """A cell as the report shows it: a verdict as the hub's label, an old German one too."""
+    """A cell as the report shows it: a verdict as the hub's label, an old German one too; a
+    documentation section as its heading (``purpose`` and ``Zweck`` show as Zweck in German)."""
     if role_of(column) == VERDICT:
         label = verdict_label(value, language)
         if label is not None:
             return label
+    if role_of(column) == SECTION:
+        return _cell(programs.section_label(programs.section_name(value), language))
     return _cell(value)
 
 
@@ -1869,7 +1872,7 @@ class RunService:
         reviewer = models.get("reviewer")
         sections: dict[str, list[dict[str, Any]]] = {}
         for row in table:
-            sections.setdefault(programs.section_name(row.get("Abschnitt")), []).append(row)
+            sections.setdefault(programs.section_of(row), []).append(row)
         out: list[dict[str, Any]] = []
         done: list[str] = []
         for section, rows in sections.items():
@@ -1904,9 +1907,7 @@ class RunService:
         looked at like every paragraph; it stands on top only when confirmed, and adds to the page
         (the Zweck paragraphs stay)."""
         write = getattr(self.reviser, "overview", None)
-        purposes = [
-            r for r in table if programs.section_name(r.get("Abschnitt")) == programs.PURPOSE
-        ]
+        purposes = [r for r in table if programs.section_of(r) == programs.PURPOSE]
         # one Zweck paragraph is enough: the edit may have joined those of every file into one
         if write is None or not purposes:
             return table, False
