@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from topcoat_hub import clock
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.models import ProjectBatch, ProjectRelation
-from topcoat_hub.project_changes import PENDING, ChangeStore
+from topcoat_hub.project_changesets import PENDING, ChangeSetStore, call_of, call_preview
 from topcoat_hub.project_runs import RunStore
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_tools import BATCH_TOOL, ProjectTools
@@ -98,9 +98,12 @@ async def test_a_chat_prepares_the_card_and_starts_nothing(
 
     assert out["output"]["staged"] is True and out["output"]["applied"] is False
     assert tools.runs.started == []
-    changes = ChangeStore(client.app.state.sessionmaker)
-    row = await changes.get(USER, uuid.UUID(out["output"]["change_id"]))
-    assert row.status == PENDING and row.capability == BATCH_TOOL
+    changes = ChangeSetStore(client.app.state.sessionmaker)
+    found = await changes.get(USER, uuid.UUID(out["output"]["change_id"]))
+    # the card is a change set of one call (X4)
+    assert found.status == PENDING and call_of(found)[0] == BATCH_TOOL
+    assert found.project_id == project_id
+    row = SimpleNamespace(preview=call_preview(found))
     assert row.preview["fields"]["max_runs"] == 3
     assert len(row.preview["fields"]["tasks"]) == 2  # the tasks as the card shows them, in order
     # the application and mode of each task, in the same order (the card's badge)
@@ -118,7 +121,7 @@ async def test_a_chat_prepares_the_card_and_starts_nothing(
     args2 = {"project_id": str(project2.id), "node_ids": [str(dev.id)], "max_runs": 1}
     out2 = await tools.run_tool(chat(), BATCH_TOOL, args2)
     row2 = await changes.get(USER, uuid.UUID(out2["output"]["change_id"]))
-    assert row2.preview["fields"]["nodes"] == "geo, pc"
+    assert call_preview(row2)["fields"]["nodes"] == "geo, pc"
     assert row.preview["fields"]["task_apps"][0] == {"application": None, "mode": "lesen"}
 
 

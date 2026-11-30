@@ -96,8 +96,7 @@ from topcoat_hub.models import (
     ProjectChangeSet,
 )
 from topcoat_hub.project_base import ProjectError
-from topcoat_hub.project_changes import ChangeStore
-from topcoat_hub.project_changesets import ChangeSetStore, SetError
+from topcoat_hub.project_changesets import ChangeSetStore, SetError, is_call
 from topcoat_hub.project_events import PERSON
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.promise import announced_action
@@ -786,10 +785,9 @@ async def _prepared_changes(
     """The single changes the check prepared (for the card), and everything that still waits for
     the person's click: those and the change sets of the same task (AGT-01). A claim of a change
     is held against the second list; counting only single changes made the hub deny a change set
-    that was on record."""
-    singles = await ChangeStore(sessionmaker).for_task(user_id, task_id)
+    that was on record. Since X4 both are change sets: a single change is a set of one call."""
     sets = await ChangeSetStore(sessionmaker, hub_timezone).for_task(user_id, task_id)
-    return singles, [row for row in (*singles, *sets) if row.status == "pending"]
+    return [row for row in sets if is_call(row)], [row for row in sets if row.status == "pending"]
 
 
 async def _task_proposals(
@@ -817,7 +815,7 @@ def _change_facts(
     button and nothing to apply."""
     waiting = len(prepared)
     failed = list(((task.diagnosis or {}).get("failed_calls") if task is not None else None) or [])
-    sets = [p for p in prepared if isinstance(p, ProjectChangeSet)]
+    sets = [p for p in prepared if isinstance(p, ProjectChangeSet) and not is_call(p)]
     texts = (
         (
             any(project_changesets.changes_text(s) for s in sets),
@@ -1705,7 +1703,7 @@ async def _waiting_sets(request: Request, user: CurrentUser, turn: Turn) -> list
                 .order_by(ProjectChangeSet.created_at)
             )
         ).scalars()
-        return [(s.title, project_changesets.summary_of(s)) for s in rows]
+        return [(s.title, project_changesets.summary_of(s)) for s in rows if not is_call(s)]
 
 
 async def _plan_check(
@@ -2534,7 +2532,7 @@ async def _checked_answer(
         block = chat_tools.check_block(
             check.result, min(budget * chat.CHARS_PER_TOKEN // 2, CHECK_BLOCK_CHARS)
         )
-        pending_sets = [w for w in waiting if isinstance(w, ProjectChangeSet)]
+        pending_sets = [w for w in waiting if isinstance(w, ProjectChangeSet) and not is_call(w)]
         if pending_sets:
             # what waits for the click, as the hub has it: the answer describes this, not what the
             # run meant to write (live 2026-11-14: "detailed instructions" for three new titles)
@@ -2640,7 +2638,9 @@ async def _checked_answer(
                     [*waiting, *(p for p in offered if p.get("status") == "pending")],
                     check.result.task,
                 ),
-                prepared_sets=[p for p in waiting if isinstance(p, ProjectChangeSet)],
+                prepared_sets=[
+                    p for p in waiting if isinstance(p, ProjectChangeSet) and not is_call(p)
+                ],
                 refused=check.result.reason if check.task_id is None else "",
             )
         ) as answer:

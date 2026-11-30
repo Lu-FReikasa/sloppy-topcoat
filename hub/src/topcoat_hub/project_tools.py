@@ -22,7 +22,7 @@ from topcoat_hub import project_refs
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.models import ProjectNode, ProjectRelation, ProjectReminder, User
 from topcoat_hub.project_base import user_zone
-from topcoat_hub.project_changes import READ_ONLY, ChangeStore
+from topcoat_hub.project_changes import READ_ONLY
 from topcoat_hub.project_changesets import (
     EXAMPLES,
     MAX_OPERATIONS,
@@ -673,8 +673,13 @@ class ProjectTools:
         creates or rewrites passes the checks of a plan first (project_changesets.plan_checked)."""
         args = await self._plan_checked_single(capability, args)
         preview = await _preview(store, caller.user_id, capability, args)
-        row = await ChangeStore(self.sm).stage(
-            caller.user_id, caller.task_id, capability, args, preview
+        row = await ChangeSetStore(self.sm, self.hub_timezone).stage_call(
+            caller.user_id,
+            caller.task_id,
+            await _project_of(store, caller.user_id, args),
+            capability,
+            args,
+            preview,
         )
         return {
             "staged": True,
@@ -741,8 +746,8 @@ class ProjectTools:
                 or "-",
             },
         }
-        row = await ChangeStore(self.sm).stage(
-            caller.user_id, caller.task_id, BATCH_TOOL, args, preview
+        row = await ChangeSetStore(self.sm, self.hub_timezone).stage_call(
+            caller.user_id, caller.task_id, project.id, BATCH_TOOL, args, preview
         )
         return {
             "staged": True,
@@ -793,6 +798,18 @@ async def _preview(
         return {"target": node_view(node, project.title)["ref"], "fields": fields}
     project = await store.get_project(user_id, uuid.UUID(args["project_id"]))
     return {"target": project.title, "fields": fields}
+
+
+async def _project_of(
+    store: ProjectStore, user_id: uuid.UUID, args: dict[str, Any]
+) -> uuid.UUID | None:
+    """The project a prepared call writes to, for its set of one (X4): named, or the project of
+    the node it names; None for a call outside a project (``project.create``)."""
+    if args.get("project_id"):
+        return uuid.UUID(str(args["project_id"]))
+    if args.get("node_id"):
+        return (await store.get_node(user_id, uuid.UUID(str(args["node_id"])))).project_id
+    return None
 
 
 def _same_revision(current: int, given: int) -> None:

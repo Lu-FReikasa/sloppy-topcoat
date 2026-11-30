@@ -1607,9 +1607,11 @@ class Order(Base):
 
 
 class ProjectChange(Base):
-    """A change the Projekte chat prepared and the person has not decided yet
-    (``project_changes.py``): the exact call, immutable (``content_hash``), applied or refused by
-    one click of the owner. ``status``: pending | running | applied | refused | failed."""
+    """No longer written (X4): a single change is a change set of one ``call``; the rows were
+    copied into ``project_change_sets`` (migration ``xs01``), and the table goes in the release
+    after. Was: a change the Projekte chat prepared, the exact call, immutable
+    (``content_hash``), applied or refused by one click of the owner. ``status``: pending |
+    running | applied | refused | failed."""
 
     __tablename__ = "project_changes"
 
@@ -2117,7 +2119,8 @@ class ProjectView(Base):
 class ProjectChangeSet(Base):
     """Up to 100 operations the project agent composed, applied by one click of the person
     (``project_changesets.py``). Immutable: ``content_hash`` covers the project and the operations;
-    only the state, the applied items, the result and the decision time change."""
+    only the state, the applied items, the result and the decision time change. A single change the
+    chat prepared is a set of one ``call`` operation (X4)."""
 
     __tablename__ = "project_change_sets"
 
@@ -2126,7 +2129,8 @@ class ProjectChangeSet(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     application: Mapped[str] = mapped_column(String(40), default="project")
-    project_id: Mapped[uuid.UUID] = mapped_column(
+    # empty only for a single change outside a project (a set of one ``call``, X4)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
     task_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)

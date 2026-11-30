@@ -16,7 +16,13 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
 from topcoat_hub import tool_groups
 from topcoat_hub.models import DEV_ADMIN_ID
-from topcoat_hub.project_changes import ChangeStore, content_hash
+from topcoat_hub.project_changesets import (
+    ChangeSetStore,
+    call_of,
+    call_preview,
+    content_hash,
+    is_call,
+)
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_tools import ProjectTools
 from topcoat_hub.tools import Caller, ToolError
@@ -55,9 +61,13 @@ async def test_a_chat_run_prepares_a_change_and_writes_nothing(
     )
     assert out["output"]["staged"] is True and out["output"]["applied"] is False
     assert await store.tree(DEV_ADMIN_ID, project.id) == []  # nothing was written
-    rows = await ChangeStore(client.app.state.sessionmaker).for_task(DEV_ADMIN_ID, task)
-    assert [(r.capability, r.status) for r in rows] == [("project.node.create", "pending")]
-    assert rows[0].preview == {
+    # a single change is a change set of one call (X4)
+    rows = await ChangeSetStore(client.app.state.sessionmaker).for_task(DEV_ADMIN_ID, task)
+    assert [(is_call(r), call_of(r)[0], r.status) for r in rows] == [
+        (True, "project.node.create", "pending")
+    ]
+    assert rows[0].project_id == project.id
+    assert call_preview(rows[0]) == {
         "target": "Trial",
         # a task the chat prepares gets the lines a run needs, as in a set (plan_checked)
         "fields": {
@@ -66,7 +76,7 @@ async def test_a_chat_run_prepares_a_change_and_writes_nothing(
             "body": "Zielanwendung: research\nErgebnisform: Ergebnis | Beleg\n- [ ] Tidy up",
         },
     }
-    assert rows[0].content_hash == content_hash(rows[0].capability, rows[0].input)
+    assert rows[0].content_hash == content_hash(str(project.id), rows[0].operations)
 
 
 async def test_reading_tools_still_answer_for_a_chat_run(

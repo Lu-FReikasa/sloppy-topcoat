@@ -19,9 +19,8 @@ from topcoat_hub.api.agent import task_view as agent_task_view
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_base import user_zone
-from topcoat_hub.project_changes import APPLIED, FAILED, ChangeError, ChangeStore
 from topcoat_hub.project_changes import view as change_view
-from topcoat_hub.project_changesets import ChangeSetError, ChangeSetStore
+from topcoat_hub.project_changesets import CallRefused, ChangeSetError, ChangeSetStore, is_call
 from topcoat_hub.project_changesets import view as changeset_view
 from topcoat_hub.project_digest import project_digest
 from topcoat_hub.project_events import KINDS, PERSON
@@ -796,12 +795,21 @@ class RunRequest(BaseModel):
     scope: RunScope
 
 
-def _changes(request: Request) -> ChangeStore:
-    return ChangeStore(request.app.state.sessionmaker)
+async def _apply_call(request: Request, user: CurrentUser, set_id: uuid.UUID) -> Any:
+    """The person's click on a single change, a set of one call (D15, X4): it runs through its
+    tool with the click as the caller, like before; the tool's checks run again here."""
 
+    async def run(
+        capability: str, tool_input: dict[str, Any], task_id: uuid.UUID | None
+    ) -> dict[str, Any]:
+        caller = Caller(user.uuid, False, "gui", application=APPLICATION, task_id=task_id)
+        try:
+            done = await request.app.state.project_tools.run_tool(caller, capability, tool_input)
+        except ToolError as exc:
+            raise CallRefused(exc.code, exc.message) from exc
+        return dict(done["output"])
 
-def _change_error(exc: ChangeError) -> HTTPException:
-    return HTTPException(exc.status, {"error": exc.code, "message": exc.message})
+    return await _sets(request).apply_call(user.uuid, set_id, run)
 
 
 async def _readable(request: Request, user_id: uuid.UUID, view: dict[str, Any]) -> dict[str, Any]:
@@ -827,48 +835,56 @@ async def _readable(request: Request, user_id: uuid.UUID, view: dict[str, Any]) 
     }
 
 
-@router.get("/changes")
+# --- single changes: deprecated view over sets of one call (X4), for one release ------------
+
+
+async def _single(request: Request, user_id: uuid.UUID, change_id: uuid.UUID) -> Any:
+    try:
+        row = await _sets(request).get(user_id, change_id)
+    except ChangeSetError as exc:
+        raise _set_error(exc) from exc
+    if not is_call(row):  # a set of operations is no single change
+        raise HTTPException(404, {"error": "not_found", "message": "there is no such change"})
+    return row
+
+
+@router.get("/changes", deprecated=True)
 async def list_changes(
     request: Request, task_id: uuid.UUID, user: CurrentUser = Depends(api_user)
 ) -> list[dict[str, Any]]:
-    """What the Projekte chat prepared in one check, with the state of each (pending, applied …)."""
-    rows = await _changes(request).for_task(user.uuid, task_id)
-    return [await _readable(request, user.uuid, change_view(r)) for r in rows]
+    """What the Projekte chat prepared in one check, with the state of each (pending, applied …).
+    Deprecated (X4): the single changes are change sets of one; read ``/changesets``."""
+    rows = await _sets(request).for_task(user.uuid, task_id)
+    return [await _readable(request, user.uuid, change_view(r)) for r in rows if is_call(r)]
 
 
-@router.post("/changes/{change_id}/apply")
+@router.post("/changes/{change_id}/apply", deprecated=True)
 async def apply_change(
     change_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
-    """The person's click on one prepared change (D15): only the signed-in owner, never a key."""
+    """The person's click on one prepared change (D15): only the signed-in owner, never a key.
+    Deprecated (X4): ``/changesets/{id}/apply`` applies the same set."""
     if user.via_key:
         raise HTTPException(403, {"error": "forbidden", "message": "only a click applies a change"})
-    store = _changes(request)
+    await _single(request, user.uuid, change_id)
     try:
-        row = await store.claim(user.uuid, change_id)
-    except ChangeError as exc:
-        raise _change_error(exc) from exc
-    caller = Caller(user.uuid, False, "gui", application=APPLICATION, task_id=row.task_id)
-    try:
-        done = await request.app.state.project_tools.run_tool(caller, row.capability, row.input)
-    except ToolError as exc:
-        failed = await store.finish(
-            user.uuid, change_id, FAILED, {"error": exc.code, "message": exc.message}
-        )
-        return await _readable(request, user.uuid, change_view(failed))
-    applied = await store.finish(user.uuid, change_id, APPLIED, done["output"])
-    return await _readable(request, user.uuid, change_view(applied))
+        row = await _apply_call(request, user, change_id)
+    except ChangeSetError as exc:
+        raise _set_error(exc) from exc
+    return await _readable(request, user.uuid, change_view(row))
 
 
-@router.post("/changes/{change_id}/refuse")
+@router.post("/changes/{change_id}/refuse", deprecated=True)
 async def refuse_change(
     change_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
+    """Deprecated (X4): ``/changesets/{id}/refuse`` refuses the same set."""
+    await _single(request, user.uuid, change_id)
     try:
-        refused = await _changes(request).refuse(user.uuid, change_id)
-        return await _readable(request, user.uuid, change_view(refused))
-    except ChangeError as exc:
-        raise _change_error(exc) from exc
+        refused = await _sets(request).refuse(user.uuid, change_id)
+    except ChangeSetError as exc:
+        raise _set_error(exc) from exc
+    return await _readable(request, user.uuid, change_view(refused))
 
 
 @router.post("/projects/{project_id}/runs", status_code=201)
@@ -1561,7 +1577,9 @@ async def list_change_sets(
         if task_id is not None
         else await store.for_project(user.uuid, project)  # type: ignore[arg-type]
     )
-    return {"change_sets": [changeset_view(r) for r in rows]}
+    # the single changes (sets of one call) are listed by /changes until the web reads them
+    # here too (X4, step 2)
+    return {"change_sets": [changeset_view(r) for r in rows if not is_call(r)]}
 
 
 @router.get("/changesets/{set_id}")
@@ -1587,6 +1605,9 @@ async def apply_change_set(
             403, {"error": "forbidden", "message": "only a click applies a change set"}
         )
     try:
+        row = await _sets(request).get(user.uuid, set_id)
+        if is_call(row):  # a single change: its tool runs, a selection has nothing to choose
+            return changeset_view(await _apply_call(request, user, set_id))
         return changeset_view(await _sets(request).apply(user.uuid, set_id, body.selection))
     except ChangeSetError as exc:
         raise _set_error(exc) from exc
