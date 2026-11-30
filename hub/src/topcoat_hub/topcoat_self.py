@@ -26,6 +26,7 @@ from topcoat_hub import __version__, node_rename, tool_groups
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.config import Settings
 from topcoat_hub.models import (
+    SAID_KINDS,
     AgentTask,
     KnowledgeSource,
     MemoryItem,
@@ -596,7 +597,7 @@ class TopcoatService:
             conv = await store.get_conversation(cid)  # scoped to the caller: None for anyone's else
             if conv is None:
                 raise ToolError(404, "not_found", "no such conversation of yours")
-            messages = [m for m in await store.messages(cid) if m.kind == "say"]
+            messages = [m for m in await store.messages(cid) if m.kind in SAID_KINDS]
         shown = messages[-MAX_MESSAGES:]
         return {
             "id": str(conv.id),

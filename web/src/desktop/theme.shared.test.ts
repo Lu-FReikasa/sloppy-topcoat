@@ -11,8 +11,10 @@ import {
   BUILTIN_THEMES,
   CHROME_BUTTONS,
   DT_CLASSES,
+  ENGINES,
   LAYOUT_KINDS,
   MOTION_STYLES,
+  V2_PATTERNS,
   cssProblems,
   themeProblems,
 } from "./theme";
@@ -27,6 +29,18 @@ interface Schema {
     chrome: { properties: { buttons: { items: { enum: string[] } }; titlebar: { enum: string[] } } };
     motion: { properties: { style: { enum: string[] }; ms: { maximum: number } } };
     css: { maxLength: number };
+    engine: { enum: string[] };
+    regions: {
+      properties: { areas: { items: { pattern: string } }; columns: { pattern: string }; rows: { pattern: string } };
+    };
+    views: {
+      propertyNames: { pattern: string };
+      additionalProperties: {
+        propertyNames: { pattern: string };
+        additionalProperties: { items: { pattern: string } };
+      };
+    };
+    assets: { items: { pattern: string } };
   };
 }
 
@@ -44,6 +58,18 @@ describe("the theme lists of the web build and of the hub", () => {
     expect(p.chrome.properties.titlebar.enum).toEqual(["top", "hidden"]);
     expect(p.motion.properties.ms.maximum).toBe(2000);
     expect(p.css.maxLength).toBe(40000);
+  });
+
+  it("agree on the fields of version 2 (D113)", () => {
+    const p = schema.properties;
+    expect([...ENGINES]).toEqual(p.engine.enum);
+    expect(V2_PATTERNS.areaRow).toBe(p.regions.properties.areas.items.pattern);
+    expect(V2_PATTERNS.tracks).toBe(p.regions.properties.columns.pattern);
+    expect(V2_PATTERNS.tracks).toBe(p.regions.properties.rows.pattern);
+    expect(V2_PATTERNS.programKey).toBe(p.views.propertyNames.pattern);
+    expect(V2_PATTERNS.region).toBe(p.views.additionalProperties.propertyNames.pattern);
+    expect(V2_PATTERNS.viewRef).toBe(p.views.additionalProperties.additionalProperties.items.pattern);
+    expect(V2_PATTERNS.assetRef).toBe(p.assets.items.pattern);
   });
 
   it("let the built-in themes pass the check of the hub's schema file as well", () => {

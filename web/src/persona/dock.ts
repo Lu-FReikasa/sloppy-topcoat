@@ -86,12 +86,15 @@ export function shortText(text: string, max = SHORT_BUBBLE): { text: string; cut
   return { text: `${t.slice(0, at > max * 0.6 ? at : max).trimEnd()} …`, cut: true };
 }
 
+const SAID = new Set(["say", "handover_dossier"]);
+
 /** The bubbles of a stored conversation (a window pinned, restored or reloaded takes its talk
  *  along, 2026-11-13): what was said, not the hub's cards and progress lines. */
 export function bubblesOf(messages: readonly ChatMessage[]): Bubble[] {
   return keep(
     messages
-      .filter((m) => (m.kind ?? "say") === "say" && (m.content.trim() || m.role === "user") && m.status !== "running")
+      // a hand-over's dossier opens its chat as the request: a bubble like the person's message
+      .filter((m) => SAID.has(m.kind ?? "say") && (m.content.trim() || m.role === "user") && m.status !== "running")
       .map((m) => ({
         id: `m${m.id}`,
         who: m.role === "user" ? ("me" as const) : ("clipper" as const),

@@ -38,6 +38,61 @@ of the person. What a theme cannot say in the data below, it says in CSS.
 | `motion.ms` | 0 to 2000 | the length of each of them |
 | `css` | text, at most 40 000 characters | extra style sheet, see below |
 
+### Version 2: engine, regions, placed views, assets (D113)
+
+A theme with `"version": 2` may say more than how windows stand: which **engine** shows the programs,
+a **grid of regions**, which **registered views** stand in them, and its **images by reference**. A
+document without `version` is version 1 and reads as before (an engine, regions, views or assets in it
+are refused); every version 2 theme names its engine. All other fields stay as above.
+
+```json
+{
+  "key": "board",
+  "name": "Board",
+  "version": 2,
+  "engine": "dashboard",
+  "regions": {
+    "areas": ["inbox main", "inbox side"],
+    "columns": "minmax(16rem, 1fr) 2fr",
+    "rows": "repeat(2, 1fr)"
+  },
+  "views": {
+    "*": { "inbox": ["chat:page.inbox"], "main": ["research:page.research"] },
+    "dev": { "main": ["dev:page.workshop"] }
+  },
+  "assets": ["asset:bg-1"],
+  "layout": { "kind": "tile" },
+  "bar": { "position": "bottom", "items": ["start", "programs", "status", "me"] },
+  "chrome": { "buttons": ["minimise", "maximise", "close"], "titlebar": "top" },
+  "motion": { "style": "fade", "ms": 150 }
+}
+```
+
+| field | values | meaning |
+|---|---|---|
+| `version` | `2` | a Theme v2 document; left out: version 1 |
+| `engine` | `desktop`, `single`, `dashboard` | `desktop`: windows, the taskbar and `layout.kind`; `single`: one program at a time with a navigation; `dashboard`: a grid of views from several programs |
+| `regions.areas` | 1 to 12 rows of cell names (`.` an empty cell) | the CSS grid areas; every row has the same number of cells and every name is a rectangle |
+| `regions.columns`, `regions.rows` | CSS track lists | lengths, `fr`, `auto`, `minmax()`, `repeat()`, `fit-content()`, `calc()`; no other function |
+| `views` | program key or `*` → region → 1 to 8 views | the views that stand in a region when that program is shown; `*` for every program (and the one grid of `dashboard`). A program's own entry wins over `*` |
+| `assets` | `asset:<id>`, up to 64 | the theme's images as hub files (D114); never a URL or inline data |
+
+A view is written `<plug-in>:<view id>`: a view of a registered plug-in (D105, *Administration ›
+Applications › Plug-ins*), for example `chat:page.inbox`. When the theme is saved, the hub refuses a
+view or a program that is not registered (`POST /api/ui/themes/check` says so too); a view stands in a
+region its grid names.
+
+**The `dashboard` engine** draws the regions as a CSS grid that fills the stage and shows in each
+region the views placed for `*` (a program's own entry is for the other engines). A view the person
+may not open (an admin's page, a program they are not offered) is left out, so one region can name a
+view for admins and one for everybody (`["admin:page.overview", "research:page.research"]`); a region
+with several views shows one at a time and a row to switch. The ↗ in a region's title bar opens that
+view's program; it lies over the whole grid until it is minimised or closed (Esc). In the overlay of
+the desktop client the grid lies on the primary screen and the programs float over it; a solo window
+shows its one program. Below 760 px the regions stand one below the other. The built-in theme
+`dashboard` uses it. The engine `single` is drawn by the web build too; until it is, a version 2 theme
+with that engine is drawn by the desktop engine.
+
 ### The `nest` layout: levels and zoom
 
 `nest` keeps the shown programs in splits that nest to any depth: a program that opens splits the
@@ -216,6 +271,7 @@ for it matches nothing (`proto/ui/theme-surface.json` holds the full list):
 | `.dt-task` | one program's entry on the taskbar (with `.dt-icon` and `.dt-label`); `.dt-task.dt-open` its program is open, `.dt-task.dt-min` minimised, `.dt-task.dt-front` in front; `.dt-start.dt-front` the start program is in front |
 | `.dt-signal`, `.dt-lamp` | the status dot of an entry (`.dt-signal-red`, `-amber`, `-green` on the entry); the lamp in a title bar |
 | `.dt-palette`, `.dt-palette-backdrop`, `.dt-pal-current` | the command palette (Ctrl+K) |
+| `.dt-dashboard` | the grid of the `dashboard` engine (on a root with `.dt-engine-dashboard`); `.dt-dashboard-stacked` when its regions make no grid. Each region is a `.dt-program.dt-pane` (title bar, `.dt-nav` for several views, `.dt-view`), with `.dt-pane-program` the program's name in its title and `.dt-pane-open` the ↗ that opens it |
 
 Careful: `.dt-min` and `.dt-maxi` are states (a minimised taskbar entry, a maximised window), not
 buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
@@ -227,7 +283,7 @@ buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
 | style sheet | 40 000 characters (the built-in ones are 7 000 to 10 000) |
 | custom themes | 50 per hub |
 | images | inline `data:image/...` or `asset:<id>` of the theme in `url()`; no web fonts, no other files, no `@import` |
-| layout | the six engines above; no per-window positions |
+| layout | the six layout kinds and three engines above; no per-window positions |
 | code | none |
 
 ## Where themes live
@@ -248,6 +304,13 @@ buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
   (`hub/src/topcoat_hub/ui/theme_patch.py`) while the desktop draws the draft; colours and motion have
   controls of their own. Saving is the person's click; opened from a task, it files the theme there as
   the task's next iteration.
+* a theme from a prompt (a Development task about a theme, block program `theme_design`, D128): Research
+  finds three inspirations (a palette, a layout idea, a motion), the model writes the theme in this
+  format (the server holds the answer to `proto/ui/theme.schema.json`), the hub's check and another
+  model judge it, and revisions follow. The workshop browser draws what passes (wide, narrow, the
+  overlay; fake data, three programs open) into the result. The person answers with a thumb and a
+  sentence for the next iteration, which keeps the version's direction and asks no new research.
+  Storing or choosing the theme stays the person's click.
 
 ## What is not in it, on purpose
 

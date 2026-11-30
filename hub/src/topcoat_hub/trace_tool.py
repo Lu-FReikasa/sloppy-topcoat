@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.devrepos import DevRepoStore
+from topcoat_hub.models import SAID_KINDS
 from topcoat_hub.secretbox import SecretBox
 from topcoat_hub.tools import Caller, ToolError
 
@@ -231,7 +232,7 @@ class TraceService:
             if await store.get_conversation(conversation_id) is None:
                 raise ToolError(404, "not_found", "no such conversation of yours")
             messages = await store.messages(conversation_id)
-        if not any(m.id == message_id and m.kind == "say" for m in messages):
+        if not any(m.id == message_id and m.kind in SAID_KINDS for m in messages):
             raise ToolError(404, "not_found", "no such message in this conversation")
         tag = self._tag(user_id, conversation_id, message_id)
         return f"trace:{str(conversation_id)[:8]}:{message_id}:{tag}"
@@ -269,7 +270,7 @@ class TraceService:
         async with self.sm() as db:
             conv, message_id = await self._resolve(db, caller, reference)
             messages = [m for m in await ChatStore(db, caller.user_id).messages(conv.id)]
-        say = [m for m in messages if m.kind == "say"]
+        say = [m for m in messages if m.kind in SAID_KINDS]
         at = next((i for i, m in enumerate(say) if m.id == message_id), None)
         if at is None:
             raise ToolError(404, "not_found", "no such message in this conversation")

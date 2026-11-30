@@ -41,7 +41,45 @@ export interface SpeakOptions {
   incognito?: boolean;
 }
 
+/** What a live dialogue (#251) tells the page: the model listens, a frame of its voice (a short
+ *  WAV, with the text it began to say), a line of the transcript, the end (with why, if it failed). */
+export interface LiveHandlers {
+  onReady: () => void;
+  onAudio: (wav: ArrayBuffer, text: string, seq: number) => void;
+  onSaid?: (who: "person" | "assistant", text: string) => void;
+  /** The text agent answered an utterance (#253); its spoken pieces came through `onAudio`. */
+  onAgent?: (answer: AgentAnswer) => void;
+  onEnded: (error: VoiceError | null) => void;
+}
+
+/** How the agent's answer to one utterance went: the time from the end of the utterance to its
+ *  first spoken word, whether a filler was spoken, whether a card waits for a click. */
+export interface AgentAnswer {
+  firstWordMs: number | null;
+  filler: boolean;
+  card: boolean;
+  error?: string;
+}
+
+export interface LiveOptions {
+  rate: number;
+  language?: string;
+  conversationId?: string;
+  incognito?: boolean;
+}
+
+/** One live dialogue: microphone chunks go up as they come; `end` hangs up (the model answers what
+ *  it heard), `cancel` stops at once. */
+export interface LiveCall {
+  readonly id: string;
+  send(chunk: ArrayBuffer): void;
+  end(): void;
+  cancel(): void;
+}
+
 export interface VoiceLink {
+  /** A live dialogue with the node's full-duplex speech model (#251). */
+  live(opts: LiveOptions, handlers: LiveHandlers): LiveCall;
   listen(opts: { rate: number; language?: string; incognito?: boolean }): Recording;
   speak(text: string, opts: SpeakOptions, onAudio: (wav: ArrayBuffer, seq: number) => void): Speech;
   /** Stop every recording and everything that waits to be spoken (the person speaks again). */
@@ -75,7 +113,20 @@ interface Speaking {
 }
 
 type HubMessage =
-  | { type: "ready"; transcribe: boolean; speak: boolean }
+  | { type: "ready"; transcribe: boolean; speak: boolean; dialogue?: boolean }
+  | { type: "live_ready"; id: string; rate: number }
+  | { type: "live_audio"; id: string; seq: number; text: string; bytes: number }
+  | { type: "said"; id: string; who: "person" | "assistant"; text: string }
+  | { type: "agent_audio"; id: string; seq: number; text: string; bytes: number }
+  | {
+      type: "agent_answer";
+      id: string;
+      first_word_ms: number | null;
+      filler: boolean;
+      card?: boolean;
+      error?: string;
+    }
+  | { type: "live_ended"; id: string; frames: number; error?: { code: string; message: string } }
   | { type: "transcript"; id: string; text: string; language: string }
   | { type: "audio"; id: string; seq: number; format: string; bytes: number }
   | { type: "spoken"; id: string }
@@ -96,8 +147,9 @@ export class WsVoiceLink implements VoiceLink {
   private outbox: (string | ArrayBuffer)[] = [];
   private transcripts = new Map<string, Waiting>();
   private speeches = new Map<string, Speaking>();
-  /** the audio message whose WAV is the next binary frame */
-  private expecting: { id: string; seq: number } | null = null;
+  private lives = new Map<string, LiveHandlers>();
+  /** the audio message whose WAV is the next binary frame (of a speech or of a live dialogue) */
+  private expecting: { id: string; seq: number; text?: string } | null = null;
 
   constructor(
     private readonly url: string,
@@ -126,8 +178,10 @@ export class WsVoiceLink implements VoiceLink {
           : new VoiceError("closed", "the connection to the hub ended");
       this.transcripts.forEach((w) => w.reject(err));
       this.speeches.forEach((s) => s.reject(err));
+      this.lives.forEach((l) => l.onEnded(err));
       this.transcripts.clear();
       this.speeches.clear();
+      this.lives.clear();
     };
   }
 
@@ -142,7 +196,10 @@ export class WsVoiceLink implements VoiceLink {
     if (data instanceof ArrayBuffer) {
       const at = this.expecting;
       this.expecting = null;
-      if (at) this.speeches.get(at.id)?.onAudio(data, at.seq);
+      if (!at) return;
+      const live = this.lives.get(at.id);
+      if (live) live.onAudio(data, at.text ?? "", at.seq);
+      else this.speeches.get(at.id)?.onAudio(data, at.seq);
       return;
     }
     let msg: HubMessage;
@@ -171,6 +228,26 @@ export class WsVoiceLink implements VoiceLink {
       this.expecting = { id: m.id, seq: m.seq };
     },
     spoken: (m) => this.settle(m.id),
+    live_ready: (m) => this.lives.get(m.id)?.onReady(),
+    live_audio: (m) => {
+      if (m.bytes > 0) this.expecting = { id: m.id, seq: m.seq, text: m.text };
+    },
+    said: (m) => this.lives.get(m.id)?.onSaid?.(m.who, m.text),
+    agent_audio: (m) => {
+      if (m.bytes > 0) this.expecting = { id: m.id, seq: m.seq, text: m.text };
+    },
+    agent_answer: (m) =>
+      this.lives.get(m.id)?.onAgent?.({
+        firstWordMs: m.first_word_ms,
+        filler: m.filler,
+        card: m.card === true,
+        ...(m.error ? { error: m.error } : {}),
+      }),
+    live_ended: (m) => {
+      const live = this.lives.get(m.id);
+      this.lives.delete(m.id);
+      live?.onEnded(m.error ? new VoiceError(m.error.code, m.error.message) : null);
+    },
     cancelled: (m) => this.settle(m.id),
     error: (m) => {
       if (!m.id) return;
@@ -179,6 +256,9 @@ export class WsVoiceLink implements VoiceLink {
       this.transcripts.delete(m.id);
       this.speeches.get(m.id)?.reject(err);
       this.speeches.delete(m.id);
+      const live = this.lives.get(m.id);
+      this.lives.delete(m.id);
+      live?.onEnded(err);
     },
   };
 
@@ -216,6 +296,36 @@ export class WsVoiceLink implements VoiceLink {
       },
       cancel: () => {
         ended = true;
+        this.post({ type: "cancel", id });
+      },
+    };
+  }
+
+  live(opts: LiveOptions, handlers: LiveHandlers): LiveCall {
+    const id = nextId("l");
+    this.lives.set(id, handlers);
+    this.post({
+      type: "live",
+      id,
+      rate: opts.rate,
+      language: opts.language ?? "de",
+      ...(opts.conversationId ? { conversation_id: opts.conversationId } : {}),
+      incognito: opts.incognito === true,
+    });
+    let over = false;
+    return {
+      id,
+      send: (chunk) => {
+        if (!over) this.post(chunk);
+      },
+      end: () => {
+        if (over) return;
+        over = true;
+        this.post({ type: "live_end", id });
+      },
+      cancel: () => {
+        if (over && !this.lives.has(id)) return;
+        over = true;
         this.post({ type: "cancel", id });
       },
     };

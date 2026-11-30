@@ -4,6 +4,10 @@ import {
   LAYOUT_KINDS,
   allThemes,
   cssProblems,
+  gridProblems,
+  placedViews,
+  regionNames,
+  themeEngine,
   layoutRects,
   leaveMs,
   resolveTheme,
@@ -69,8 +73,8 @@ describe("the layout engines", () => {
 });
 
 describe("themes", () => {
-  it("come with four built-in ones that pass their own check", () => {
-    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest"]);
+  it("come with five built-in ones that pass their own check", () => {
+    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard"]);
     for (const t of BUILTIN_THEMES) expect(themeProblems(t), t.key).toEqual([]);
   });
 
@@ -97,6 +101,7 @@ describe("themes", () => {
       "leitstand",
       "schreibtisch",
       "terminal-nest",
+      "dashboard",
       "wall",
     ]);
   });
@@ -258,5 +263,67 @@ describe("leaveMs", () => {
   it("takes the new fields in the check and refuses an unknown one", () => {
     expect(themeProblems({ ...base, motion: { ...base.motion, close: "zoom", overlay: "fade" } })).toEqual([]);
     expect(themeProblems({ ...base, motion: { ...base.motion, close: "spin" as never } }).join()).toContain("motion.close");
+  });
+});
+
+describe("Theme v2 (D113)", () => {
+  const board = {
+    ...BUILTIN_THEMES[0]!,
+    key: "board",
+    name: "Board",
+    version: 2 as const,
+    engine: "dashboard" as const,
+    regions: { areas: ["inbox main", "inbox side"], columns: "minmax(16rem, 1fr) 2fr" },
+    views: { "*": { inbox: ["chat:page.inbox"], main: ["research:page.research"] }, dev: { main: ["dev:page.workshop"] } },
+    assets: ["asset:bg-1"],
+  };
+
+  it("passes the check, and a version 1 theme is a desktop theme", () => {
+    expect(themeProblems(board)).toEqual([]);
+    expect(themeEngine(BUILTIN_THEMES[0]!)).toBe("desktop");
+    expect(themeEngine(board)).toBe("dashboard");
+  });
+
+  it("names its regions and the views placed in them, a program's own before those for every program", () => {
+    expect(regionNames(board)).toEqual(["inbox", "main", "side"]);
+    expect(placedViews(board, "dev", "main")).toEqual(["dev:page.workshop"]);
+    expect(placedViews(board, "research", "main")).toEqual(["research:page.research"]);
+    expect(placedViews(board, "research", "side")).toEqual([]);
+  });
+
+  it("refuses more programs and regions in views than the schema allows (maxProperties 50 and 24)", () => {
+    const many = (n: number, of: (i: number) => [string, unknown]) => Object.fromEntries(Array.from({ length: n }, (_, i) => of(i)));
+    const programs = many(51, (i) => [`p-${i}`, { main: ["dev:page.workshop"] }]);
+    expect(themeProblems({ ...board, views: programs }).join()).toContain("views: at most 50 programs");
+    expect(themeProblems({ ...board, views: many(50, (i) => [`p-${i}`, { main: ["dev:page.workshop"] }]) })).toEqual([]);
+    const regions = many(25, (i) => [`r${String.fromCharCode(97 + i)}`, ["dev:page.workshop"]]);
+    expect(themeProblems({ ...board, views: { "*": regions } }).join()).toContain("views.*: at most 24 regions");
+  });
+
+  it("refuses version 2 fields in a version 1 theme, an unknown engine and a grid that is none", () => {
+    const { version: _v, ...loose } = board;
+    expect(themeProblems(loose).join()).toContain("only in a theme of version 2");
+    expect(themeProblems({ ...board, engine: "carousel" }).join()).toContain("engine");
+    expect(themeProblems({ ...board, regions: { areas: ["a b", "b a"] }, views: {} }).join()).toContain(
+      "'a' is not a rectangle",
+    );
+    expect(themeProblems({ ...board, regions: { areas: ["a b", "a"] }, views: {} }).join()).toContain("same number");
+    expect(gridProblems(["a a", "b ."])).toEqual([]);
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "minmax(calc(2 * 4rem + 1px), 1fr)" } })).toEqual([]);
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "calc(1fr /* x */)" } }).join()).toContain("regions.rows");
+  });
+
+  it("refuses a track list that calls anything but the grid's functions, and views outside the grid", () => {
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "url(x)" } }).join()).toContain(
+      "url() is not allowed",
+    );
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "1fr; color: red" } }).join()).toContain(
+      "regions.rows",
+    );
+    expect(themeProblems({ ...board, views: { "*": { nowhere: ["chat:page.inbox"] } } }).join()).toContain(
+      "no region 'nowhere'",
+    );
+    expect(themeProblems({ ...board, views: { "*": { main: ["page.inbox"] } } }).join()).toContain("<plug-in>:<view id>");
+    expect(themeProblems({ ...board, assets: ["https://example.invalid/a.png"] }).join()).toContain("assets");
   });
 });

@@ -645,6 +645,10 @@ class Gateway:
         self.sessions = sessions
         self.settings = settings
         self._loads: dict[tuple[uuid.UUID, str], asyncio.Future[None]] = {}
+        # (node, model) -> monotonic end of the last load this hub saw succeed. The node's
+        # heartbeat that shows the model loaded comes a moment after the action's answer: a
+        # request that waited for its place meanwhile must not load it a second time.
+        self._load_done: dict[tuple[uuid.UUID, str], float] = {}
         self._last_used: dict[
             tuple[str, str], float
         ] = {}  # (node, model) -> monotonic end of the last request
@@ -1343,6 +1347,7 @@ class Gateway:
             if any(b["node"] == cand.name for b in self._busy.values()):
                 return False  # not while it answers somebody
             self._upsize_tried[key] = (min_context, time.monotonic())
+            self._load_done.pop((cand.node_id, model), None)
             try:
                 gone = await self.sessions.dispatch(
                     cand.node_id,
@@ -1382,6 +1387,7 @@ class Gateway:
         for model, loaded in view.models.items():
             if not loaded or model == keep:
                 continue
+            self._load_done.pop((view.id, model), None)
             with contextlib.suppress(NodeOffline, NodeReadOnly, ActionTimeout):
                 result = await self.sessions.dispatch(
                     view.id,
@@ -1458,6 +1464,7 @@ class Gateway:
                 remaining.remove(free[0])
         for victim in victims:
             log.info("gateway: unloading %s on %s to make room for %s", victim, cand.name, model)
+            self._load_done.pop((cand.node_id, victim), None)
             try:
                 gone = await self.sessions.dispatch(
                     cand.node_id,
@@ -1521,6 +1528,7 @@ class Gateway:
                 raise GatewayError(
                     503, err.get("code", "load_failed"), err.get("message", "load failed")
                 )
+            self._load_done[key] = time.monotonic()
             future.set_result(None)
         except asyncio.CancelledError:
             future.cancel()
@@ -1837,6 +1845,7 @@ class Gateway:
         reasons: list[str] = []
         busy = False
         timed_out: GatewayError | None = None
+        listed_at = time.monotonic()  # what the candidates say is true from here on
         route = await self.candidates(model, pin)
         order = route.candidates
         if placement is not None:
@@ -1872,7 +1881,7 @@ class Gateway:
                 ):
                     await self.upsize(cand, model, min_context)
                 if (cand.rank != RANK_LOADED or attempt > 0) and not (
-                    attempt == 0 and await self._loaded_meanwhile(cand, model)
+                    attempt == 0 and await self._loaded_meanwhile(cand, model, listed_at)
                 ):
                     await self.ensure_loaded(cand, model, min_context)
                 handed = True
@@ -1934,9 +1943,14 @@ class Gateway:
             reason=reasons[0] if reasons else "",
         )
 
-    async def _loaded_meanwhile(self, cand: Candidate, model: str) -> bool:
+    async def _loaded_meanwhile(self, cand: Candidate, model: str, since: float) -> bool:
         """Did another request load the model on this node while this one waited for its place?
-        (The candidates were made before the wait; the load is then done, not to be asked again.)"""
+        (The candidates were made before the wait, at ``since``; the load is then done, not to be
+        asked again.) A load this hub saw end after ``since`` counts even before the node's
+        heartbeat shows it."""
+        done = self._load_done.get((cand.node_id, model))
+        if done is not None and done >= since:
+            return True
         for view in await self._nodes():
             if view.id == cand.node_id:
                 return bool(view.models.get(model))

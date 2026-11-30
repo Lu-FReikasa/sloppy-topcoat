@@ -1,7 +1,7 @@
 """images of themes and personas as hub files (D114, issue #47)
 
 Revision ID: ta01_ui_assets
-Revises: so02_order_cards
+Revises: wf02_dossier_message_kind
 Create Date: 2026-11-29
 
 Adds ``ui_assets``: one checked and re-encoded image per row, owned by exactly one theme or
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "ta01_ui_assets"
-down_revision: str | None = "so02_order_cards"
+down_revision: str | None = "wf02_dossier_message_kind"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

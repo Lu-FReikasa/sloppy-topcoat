@@ -2,12 +2,21 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://topcoat.invalid/ui/theme.schema.json",
   "title": "A theme of the desktop (docs/THEMES.md)",
-  "description": "Data, never code: how the programs are laid out, where the taskbar stands and what it holds, what a program's title bar has, how things move, and an extra style sheet. The hub checks a theme against this file and against the style sheet rules (hub/src/topcoat_hub/ui/themes.py); the web build keeps its own copy of the lists (web/src/desktop/theme.ts) and web/src/desktop/theme.shared.test.ts checks that they agree.",
+  "description": "Data, never code: how the programs are laid out, where the taskbar stands and what it holds, what a program's title bar has, how things move, and an extra style sheet. Version 2 (D113, \"version\": 2) adds an engine, regions (CSS grid areas), the registered views placed in them and assets by reference; a document without \"version\" is version 1 and stays valid. The hub checks a theme against this file, against the style sheet rules and against the registered views (hub/src/topcoat_hub/ui/themes.py); the web build keeps its own copy of the lists (web/src/desktop/theme.ts) and web/src/desktop/theme.shared.test.ts checks that they agree.",
   "type": "object",
   "additionalProperties": false,
   "required": ["key", "name", "layout", "bar", "chrome", "motion"],
+  "dependentRequired": {
+    "engine": ["version"],
+    "regions": ["version"],
+    "views": ["version"],
+    "assets": ["version"]
+  },
+  "if": { "required": ["version"] },
+  "then": { "required": ["engine"] },
   "properties": {
     "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+    "version": { "description": "2 for a Theme v2 document; left out: version 1.", "const": 2 },
     "name": { "type": "string", "minLength": 1, "maxLength": 60 },
     "base": { "enum": ["terminal", "leitstand", "schreibtisch"] },
     "layout": {
@@ -53,6 +62,55 @@
         "ms": { "type": "integer", "minimum": 0, "maximum": 2000 }
       }
     },
-    "css": { "type": "string", "maxLength": 40000 }
+    "css": { "type": "string", "maxLength": 40000 },
+    "engine": {
+      "description": "How the programs are shown: desktop (windows, taskbar and the layout kinds), single (one program at a time with a navigation), dashboard (a grid of views from several programs).",
+      "enum": ["desktop", "single", "dashboard"]
+    },
+    "regions": {
+      "description": "The CSS grid of the engine: one string per row of named cells (\".\" is an empty cell), every name a rectangle. columns and rows are CSS track lists (lengths, fr, auto, minmax(), repeat(), fit-content(), calc()).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["areas"],
+      "properties": {
+        "areas": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "^ *(\\.|[a-z][a-z0-9-]{0,23})( +(\\.|[a-z][a-z0-9-]{0,23}))* *$"
+          }
+        },
+        "columns": { "type": "string", "maxLength": 200, "pattern": "^[a-z0-9.%(), +*-]+$" },
+        "rows": { "type": "string", "maxLength": 200, "pattern": "^[a-z0-9.%(), +*-]+$" }
+      }
+    },
+    "views": {
+      "description": "Which registered views (D105) stand in which region, per program key; \"*\" holds them for every program (and the one grid of the dashboard engine). A view is \"<plug-in>:<view id>\"; an unknown one is refused when the theme is saved.",
+      "type": "object",
+      "maxProperties": 50,
+      "propertyNames": { "pattern": "^(\\*|[a-z][a-z0-9-]{1,39})$" },
+      "additionalProperties": {
+        "type": "object",
+        "maxProperties": 24,
+        "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,23}$" },
+        "additionalProperties": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}:[a-z][a-z0-9.-]{1,59}$" }
+        }
+      }
+    },
+    "assets": {
+      "description": "The images of this theme by reference to hub files (D114), never inline or remote.",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^asset:[A-Za-z0-9_-]{1,64}$" }
+    }
   }
 }

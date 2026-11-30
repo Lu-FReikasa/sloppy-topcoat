@@ -734,7 +734,8 @@ async def test_a_research_task_is_a_research_report_and_the_report_is_its_result
 
 class FakeThemeBlocks(FakeBlocks):
     def programs(self) -> dict[str, dict[str, Any]]:
-        return {"theme_design": {"name": "theme_design", "inputs": {"question": "text"}}}
+        inputs = {"question": "text", "continued": "bool"}
+        return {"theme_design": {"name": "theme_design", "inputs": inputs}}
 
 
 THEME = {
@@ -818,6 +819,12 @@ async def test_a_theme_is_written_from_the_earlier_results_and_lands_below_its_t
         )
     assert done.status == "in_review"
     assert filed is not None and "```json" in filed.body and "xp-luna" in filed.body
+    assert runs.blocks.started[0]["continued"] is False  # a first version: research first (#43)
+
+    await runs.start_node(USER, build.id)  # the next run continues that version
+    await _settle(runs)
+    assert runs.blocks.started[1]["continued"] is True  # it keeps its direction: no research
+    assert "xp-luna" in runs.blocks.started[1]["question"]  # the version it continues
 
 
 class FakeBrowserTools:
@@ -899,13 +906,17 @@ async def test_a_checked_theme_is_drawn_by_the_workshop_browser_and_its_pictures
         "browser.viewport",
         "browser.shot",
         "browser.close",
+        "browser.open",  # the overlay of the desktop client is a page of its own (#43)
+        "browser.shot",
+        "browser.close",
     ]
+    assert tools.calls[5][1]["path"] == "/?overlay=1" and tools.calls[5][1]["theme"]
     opened = tools.calls[0][1]
     assert opened["repo"] == "demo" and opened["theme"]["key"] == "xp-luna"
     assert opened["theme"]["layout"] == {"kind": "cascade"}  # the normalised theme is drawn
     assert "## Vorschau" in filed.body and "```json" in filed.body
     ids = re.findall(r"\(/api/reports/images/([0-9a-f-]{36})\)", filed.body)
-    assert len(ids) == 2
+    assert len(ids) == 3 and "Overlay, 1280 x 800" in filed.body
     async with client.app.state.sessionmaker() as db:
         images = list(
             await db.scalars(

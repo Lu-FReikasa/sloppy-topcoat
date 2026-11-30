@@ -27,6 +27,24 @@ export const CHROME_BUTTONS: readonly ChromeButton[] = ["minimise", "maximise", 
 export type MotionStyle = "none" | "fade" | "slide" | "flicker" | "zoom";
 export const MOTION_STYLES: readonly MotionStyle[] = ["none", "fade", "slide", "flicker", "zoom"];
 
+/** How a Theme v2 shows the programs (D113): `desktop` (windows, taskbar and the layout kinds above),
+ *  `single` (one program at a time with a navigation), `dashboard` (a grid of views from several
+ *  programs). A version 1 theme is a `desktop` theme. */
+export type ThemeEngine = "desktop" | "single" | "dashboard";
+export const ENGINES: readonly ThemeEngine[] = ["desktop", "single", "dashboard"];
+
+/** The CSS grid of an engine: one string per row of named cells (`.` an empty cell), and the
+ *  track lists of its columns and rows. */
+export interface ThemeRegions {
+  areas: string[];
+  columns?: string;
+  rows?: string;
+}
+
+/** The registered views (D105) placed in the regions, per program key (`*`: every program, and the
+ *  one grid of the dashboard); each view is `<plug-in>:<view id>`. */
+export type PlacedViews = Record<string, Record<string, string[]>>;
+
 export interface ThemeManifest {
   /** Stable key; stored in the person's preferences. */
   key: string;
@@ -45,6 +63,30 @@ export interface ThemeManifest {
   /** Its pictures in the gallery (#42), the hub's addresses of images of the theme; the hub adds
    *  them when it serves a theme, they are no field of the theme itself. */
   previews?: Partial<Record<"wide" | "narrow" | "overlay", string>>;
+  /** 2 for a Theme v2 document (D113); left out it is version 1, which has none of the fields below. */
+  version?: 2;
+  engine?: ThemeEngine;
+  regions?: ThemeRegions;
+  views?: PlacedViews;
+  /** Images of the theme by reference to hub files (`asset:<id>`, D114). */
+  assets?: string[];
+}
+
+/** The engine a theme draws with (a version 1 theme: the desktop). */
+export function themeEngine(theme: Pick<ThemeManifest, "engine">): ThemeEngine {
+  return theme.engine ?? "desktop";
+}
+
+/** The names of a theme's regions, in the order they first appear in its grid. */
+export function regionNames(theme: Pick<ThemeManifest, "regions">): string[] {
+  const names = (theme.regions?.areas ?? []).flatMap((row) => row.trim().split(/\s+/));
+  return [...new Set(names.filter((n) => n !== "." && n !== ""))];
+}
+
+/** The views a theme places in a region for a program: the program's own, else those for every
+ *  program (`*`). */
+export function placedViews(theme: Pick<ThemeManifest, "views">, program: string, region: string): string[] {
+  return theme.views?.[program]?.[region] ?? theme.views?.["*"]?.[region] ?? [];
 }
 
 const STANDARD_BAR: BarItem[] = ["start", "programs", "status", "me"];
@@ -128,6 +170,33 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
     chrome: { buttons: ["minimise", "close"], titlebar: "top" },
     motion: { style: "zoom", ms: 140, close: "fade" },
     css: TERMINAL_NEST_CSS,
+  },
+  {
+    // the dashboard engine (D113, #41): the inbox, a chat, the running work and the machines at
+    // one glance; a region shows only what the person may open (no machines for someone who is not
+    // an admin: the research there instead), and the ↗ of a pane opens its program over the grid
+    key: "dashboard",
+    name: "Dashboard",
+    base: "terminal",
+    version: 2,
+    engine: "dashboard",
+    regions: {
+      areas: ["inbox chat", "work machines"],
+      columns: "minmax(18rem, 2fr) 3fr",
+      rows: "repeat(2, minmax(0, 1fr))",
+    },
+    views: {
+      "*": {
+        inbox: ["chat:page.inbox"],
+        chat: ["chat:page.chat"],
+        work: ["project:page.project", "chat:page.handovers"],
+        machines: ["admin:page.overview", "research:page.research"],
+      },
+    },
+    layout: { kind: "tile" },
+    bar: { position: "bottom", items: ["start", "programs", "clock", "status", "me"] },
+    chrome: STANDARD_CHROME,
+    motion: { style: "fade", ms: 120 },
   },
 ];
 
@@ -261,8 +330,125 @@ export function themeProblems(value: unknown): string[] {
     if (typeof m.css !== "string") out.push("css: text");
     else out.push(...cssProblems(m.css));
   }
+  out.push(...v2Problems(m));
   return out;
 }
+
+const AREA_ROW = /^ *(\.|[a-z][a-z0-9-]{0,23})( +(\.|[a-z][a-z0-9-]{0,23}))* *$/;
+const TRACKS = /^[a-z0-9.%(), +*-]+$/;
+const TRACK_FUNCTIONS = new Set(["minmax", "repeat", "fit-content", "calc"]);
+const VIEW_REF = /^[a-z][a-z0-9-]{1,39}:[a-z][a-z0-9.-]{1,59}$/;
+const PROGRAM_KEY = /^(\*|[a-z][a-z0-9-]{1,39})$/;
+const REGION = /^[a-z][a-z0-9-]{0,23}$/;
+const ASSET_REF = /^asset:[A-Za-z0-9_-]{1,64}$/;
+
+/** What keeps `grid-template-areas` from being a grid: rows of different length, or a name whose
+ *  cells are no rectangle. The same as the hub's `grid_problems`. */
+export function gridProblems(areas: readonly string[]): string[] {
+  const rows = areas.map((r) => r.trim().split(/\s+/));
+  if (new Set(rows.map((r) => r.length)).size > 1) return ["regions.areas: every row needs the same number of cells"];
+  const cells = new Map<string, [number, number][]>();
+  rows.forEach((row, y) =>
+    row.forEach((name, x) => {
+      if (name !== ".") cells.set(name, [...(cells.get(name) ?? []), [y, x]]);
+    }),
+  );
+  const out: string[] = [];
+  for (const [name, at] of cells) {
+    const ys = at.map((c) => c[0]);
+    const xs = at.map((c) => c[1]);
+    const box = (Math.max(...ys) - Math.min(...ys) + 1) * (Math.max(...xs) - Math.min(...xs) + 1);
+    if (box !== at.length) out.push(`regions.areas: '${name}' is not a rectangle`);
+  }
+  return out;
+}
+
+/** The version 2 fields (D113), checked as the hub checks them, except whether a placed view is
+ *  registered (the hub refuses an unknown one when the theme is saved; an engine skips a view it
+ *  cannot find). */
+function v2Problems(m: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  const v2 = ["engine", "regions", "views", "assets"].filter((f) => m[f] !== undefined);
+  if (m.version === undefined) {
+    if (v2.length > 0) out.push(`${v2.join(", ")}: only in a theme of version 2`);
+    return out;
+  }
+  if (m.version !== 2) out.push("version: 2 or left out");
+  if (!ENGINES.includes(m.engine as ThemeEngine)) out.push(`engine: one of ${ENGINES.join(", ")}`);
+  let names = new Set<string>();
+  if (m.regions !== undefined) {
+    const r = m.regions as { areas?: unknown; columns?: unknown; rows?: unknown } | null;
+    const areas = r?.areas;
+    if (
+      !Array.isArray(areas) ||
+      areas.length < 1 ||
+      areas.length > 12 ||
+      areas.some((a) => typeof a !== "string" || a.length > 240 || !AREA_ROW.test(a))
+    )
+      out.push("regions.areas: 1 to 12 rows of cell names");
+    else {
+      out.push(...gridProblems(areas as string[]));
+      names = new Set(regionNames({ regions: { areas: areas as string[] } }));
+    }
+    for (const field of ["columns", "rows"] as const) {
+      const v = r?.[field];
+      if (v === undefined) continue;
+      if (typeof v !== "string" || v.length > 200 || !TRACKS.test(v)) out.push(`regions.${field}: a CSS track list`);
+      else
+        for (const fn of v.matchAll(/([a-z-]*)\(/g))
+          if (!TRACK_FUNCTIONS.has(fn[1] ?? "")) out.push(`regions.${field}: ${fn[1] || "("}() is not allowed`);
+    }
+  }
+  if (m.views !== undefined) {
+    const views = m.views as Record<string, unknown> | null;
+    if (typeof views !== "object" || views === null || Array.isArray(views)) out.push("views: an object");
+    else {
+      // the schema's limits (maxProperties), as the hub refuses them
+      if (Object.keys(views).length > 50) out.push("views: at most 50 programs");
+      for (const [program, placed] of Object.entries(views)) {
+        if (!PROGRAM_KEY.test(program)) out.push(`views.${program}: a program key or *`);
+        if (typeof placed !== "object" || placed === null || Array.isArray(placed)) {
+          out.push(`views.${program}: an object of regions`);
+          continue;
+        }
+        if (Object.keys(placed).length > 24) out.push(`views.${program}: at most 24 regions`);
+        for (const [region, refs] of Object.entries(placed as Record<string, unknown>)) {
+          if (!REGION.test(region) || !names.has(region))
+            out.push(`views.${program}.${region}: the theme has no region '${region}'`);
+          if (
+            !Array.isArray(refs) ||
+            refs.length < 1 ||
+            refs.length > 8 ||
+            new Set(refs).size !== refs.length ||
+            refs.some((v) => typeof v !== "string" || !VIEW_REF.test(v))
+          )
+            out.push(`views.${program}.${region}: 1 to 8 views as <plug-in>:<view id>`);
+        }
+      }
+    }
+  }
+  if (m.assets !== undefined) {
+    const a = m.assets;
+    if (
+      !Array.isArray(a) ||
+      a.length > 64 ||
+      new Set(a).size !== a.length ||
+      a.some((x) => typeof x !== "string" || !ASSET_REF.test(x))
+    )
+      out.push("assets: references asset:<id> to files of the hub");
+  }
+  return out;
+}
+
+/** The patterns of the version 2 fields, for the test that compares them with the hub's schema. */
+export const V2_PATTERNS = {
+  areaRow: AREA_ROW.source,
+  tracks: TRACKS.source,
+  viewRef: VIEW_REF.source,
+  programKey: PROGRAM_KEY.source,
+  region: REGION.source,
+  assetRef: ASSET_REF.source,
+} as const;
 
 const MAX_CSS = 40_000;
 
@@ -486,7 +672,7 @@ export function safeCss(theme: ThemeManifest): string {
 }
 
 /** The `dt-` classes the desktop really draws (the markup of ProgramWindow, Taskbar, Desktop and
- *  CommandPalette). A rule for any other `.dt-` class matches nothing. */
+ *  CommandPalette and Dashboard). A rule for any other `.dt-` class matches nothing. */
 export const DT_CLASSES: readonly string[] = [
   "dt-root", "dt-solo", "dt-overlay", "dt-arriving", "dt-leaving", "dt-meter", "dt-moving", "dt-snap-preview", "dt-tile", "dt-settings", "dt-overlay-hint", "dt-screen", "dt-pin", "dt-grip",
   "dt-grip-n", "dt-grip-s", "dt-grip-e", "dt-grip-w", "dt-grip-ne", "dt-grip-nw", "dt-grip-se", "dt-grip-sw", "dt-stage", "dt-view", "dt-banner", "dt-empty", "dt-note",
@@ -496,6 +682,7 @@ export const DT_CLASSES: readonly string[] = [
   "dt-signal", "dt-signal-red", "dt-signal-amber", "dt-signal-green",
   "dt-clock", "dt-clock-zone", "dt-me", "dt-me-menu",
   "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current",
+  "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program", "dt-pane-open",
 ];
 
 /** What is probably wrong in a style sheet that is still valid: rules for classes the desktop does

@@ -21,6 +21,7 @@ type fakeHub struct {
 	sha      string
 	cutAt    int  // first GET stops after this many bytes (0 = no cut)
 	noRange  bool // ignore Range headers
+	extra    int  // bytes sent after the content (a body longer than the declared size)
 	gets     int
 	ranges   []string
 	noLFS    bool
@@ -66,6 +67,9 @@ func (f *fakeHub) handler(t *testing.T) http.Handler {
 			return
 		}
 		_, _ = w.Write(body)
+		if f.extra > 0 {
+			_, _ = w.Write(make([]byte, f.extra))
+		}
 	})
 	return mux
 }
@@ -143,6 +147,34 @@ func TestDownloadChecksumMismatch(t *testing.T) {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Fatalf("%s exists", p)
 		}
+	}
+}
+
+func TestDownloadStopsAtTheDeclaredSize(t *testing.T) {
+	content := []byte(strings.Repeat("y", 3000))
+	for _, resume := range []bool{false, true} {
+		t.Run(fmt.Sprintf("resume=%v", resume), func(t *testing.T) {
+			f, c := newHub(t, content)
+			f.extra = 8 << 20
+			dest := filepath.Join(t.TempDir(), "m.gguf")
+			if resume {
+				if err := os.WriteFile(dest+".part", content[:1000], 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := c.Download(context.Background(), src, dest, nil)
+			if !errors.Is(err, ErrTooLarge) {
+				t.Fatalf("got %v", err)
+			}
+			for _, p := range []string{dest, dest + ".part"} {
+				if _, err := os.Stat(p); !os.IsNotExist(err) {
+					t.Fatalf("%s exists", p)
+				}
+			}
+			if resume && f.ranges[0] != "bytes=1000-" {
+				t.Fatalf("ranges %v", f.ranges)
+			}
+		})
 	}
 }
 

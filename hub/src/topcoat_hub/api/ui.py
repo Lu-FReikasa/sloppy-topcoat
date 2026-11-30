@@ -186,10 +186,14 @@ async def list_themes(
 
 
 @router.post("/themes/check")
-async def check_theme(doc: dict[str, Any], _admin: CurrentUser = Depends(require_admin)) -> Any:
+async def check_theme(
+    doc: dict[str, Any], request: Request, _admin: CurrentUser = Depends(require_admin)
+) -> Any:
     """What is wrong with a theme document, without storing it (the editor asks while typing)."""
     fixed, notes = themes_mod.normalise(doc)
-    return {"problems": themes_mod.theme_problems(fixed), "normalised": notes}
+    async with request.app.state.sessionmaker() as db:
+        known = await themes_mod.known_views(db)
+    return {"problems": themes_mod.theme_problems(fixed, known), "normalised": notes}
 
 
 @router.put("/themes/{key}")

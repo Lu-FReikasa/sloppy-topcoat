@@ -18,7 +18,10 @@ from typing import Any
 
 from topcoat_hub.config import REPO_ROOT
 
-NAMES = ("plan_v2", "verdict", "check", "investigate", "area", "decompose")
+NAMES = ("plan_v2", "verdict", "check", "investigate", "area", "decompose", "theme")
+# a form that is a document of its own elsewhere in the protocol: a theme is the theme format the
+# hub checks (proto/ui), one file for the GUI, the hub's check and the writer's answer (#43)
+ELSEWHERE = {"theme": ("ui", "theme.schema.json")}
 # the image sets TOPCOAT_PROTO_ROOT; main.py sets the configured root again
 _PROTO: list[Path] = [Path(os.environ.get("TOPCOAT_PROTO_ROOT") or REPO_ROOT / "proto")]
 
@@ -38,7 +41,11 @@ def get(name: str) -> dict[str, Any] | None:
     there is no such schema or its file is not there (the step then asks as before)."""
     if name not in NAMES:
         return None
-    path = _root() / f"{name}.schema.json"
+    path = (
+        _PROTO[0].joinpath(*ELSEWHERE[name])
+        if name in ELSEWHERE
+        else _root() / f"{name}.schema.json"
+    )
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):

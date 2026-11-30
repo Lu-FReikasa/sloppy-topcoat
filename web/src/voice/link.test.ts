@@ -107,4 +107,54 @@ describe("WsVoiceLink", () => {
     s.hub({ type: "ready", transcribe: true, speak: true });
     expect(s.json().at(-1)).toEqual({ type: "cancel" });
   });
+  it("runs a live dialogue: frames with their WAV, lines of the transcript, the end with why", () => {
+    const { link, sockets } = linked();
+    const seen: string[] = [];
+    const call = link.live(
+      { rate: 16000, language: "de", conversationId: "c1" },
+      {
+        onReady: () => seen.push("ready"),
+        onAudio: (wav, text, seq) => seen.push(`audio ${seq} ${text} ${wav.byteLength}`),
+        onSaid: (who, text) => seen.push(`${who}: ${text}`),
+        onEnded: (err) => seen.push(`ended ${err?.code ?? "ok"}`),
+      },
+    );
+    const s = sockets[0]!;
+    s.opened();
+    s.hub({ type: "ready", transcribe: true, speak: true, dialogue: true });
+    expect(s.json()[1]).toEqual({ type: "live", id: call.id, rate: 16000, language: "de", conversation_id: "c1", incognito: false });
+    s.hub({ type: "live_ready", id: call.id, rate: 16000 });
+    call.send(new ArrayBuffer(4));
+    expect(s.sent.at(-1)).toBeInstanceOf(ArrayBuffer);
+    s.hub({ type: "live_audio", id: call.id, seq: 0, format: "wav", text: "Hallo", bytes: 6 });
+    s.hub(new ArrayBuffer(6));
+    s.hub({ type: "said", id: call.id, who: "person", text: "wie spät" });
+    call.end();
+    expect(s.json().at(-1)).toEqual({ type: "live_end", id: call.id });
+    call.send(new ArrayBuffer(4)); // after hanging up nothing more goes up
+    expect(s.sent.at(-1)).not.toBeInstanceOf(ArrayBuffer);
+    s.hub({ type: "live_ended", id: call.id, frames: 1, error: { code: "busy", message: "gaming" } });
+    expect(seen).toEqual(["ready", "audio 0 Hallo 6", "person: wie spät", "ended busy"]);
+  });
+  it("plays the agent's spoken answer through the dialogue and says how it went (#253)", () => {
+    const { link, sockets } = linked();
+    const seen: string[] = [];
+    const call = link.live(
+      { rate: 16000 },
+      {
+        onReady: () => undefined,
+        onAudio: (wav, text, seq) => seen.push(`audio ${seq} ${text} ${wav.byteLength}`),
+        onAgent: (a) => seen.push(`agent ${a.firstWordMs} ${a.filler} ${a.card}`),
+        onEnded: () => undefined,
+      },
+    );
+    const s = sockets[0]!;
+    s.opened();
+    s.hub({ type: "ready", transcribe: true, speak: true, dialogue: true });
+    s.hub({ type: "live_ready", id: call.id, rate: 16000 });
+    s.hub({ type: "agent_audio", id: call.id, seq: 0, format: "wav", text: "Drei Aufgaben.", bytes: 8 });
+    s.hub(new ArrayBuffer(8));
+    s.hub({ type: "agent_answer", id: call.id, first_word_ms: 1200, filler: false, card: true });
+    expect(seen).toEqual(["audio 0 Drei Aufgaben. 8", "agent 1200 false true"]);
+  });
 });

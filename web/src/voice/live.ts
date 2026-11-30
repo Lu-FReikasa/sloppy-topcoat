@@ -1,0 +1,149 @@
+/**
+ * Live mode (D127, issue #251): a conversation with the node's full-duplex speech model. The
+ * microphone streams for as long as live mode is on and the model's voice plays frame by frame
+ * as it comes; both talk at once, as people do. Push to talk stays next to it.
+ *
+ * The model hears the loudspeakers too (the browser's echo cancellation helps, headphones are
+ * better), so the page shows a headphones hint while it is on. The hub writes the transcript into
+ * the conversation; nothing here sends a message, and nothing spoken confirms a card (D15, D83).
+ */
+
+import { SPEECH_RATE, type Microphone, type Player } from "./audio";
+import { VoiceError, type AgentAnswer, type LiveCall, type VoiceLink } from "./link";
+
+export type LiveState = "off" | "connecting" | "on";
+
+/** What went wrong, as an i18n key under `voice.problem`. */
+export type LiveProblem = "micDenied" | "noNode" | "busy" | "connection" | "failed";
+
+export interface LiveSnapshot {
+  state: LiveState;
+  problem: LiveProblem | null;
+  /** how the text agent's last answer went (#253), while live mode is on */
+  agent: AgentAnswer | null;
+}
+
+export interface LiveDeps {
+  link: VoiceLink;
+  mic: Microphone;
+  player: Player;
+}
+
+export interface LiveTarget {
+  conversationId?: string;
+  incognito?: boolean;
+  language?: string;
+}
+
+const PROBLEMS: Record<string, LiveProblem> = {
+  no_voice_node: "noNode",
+  not_allowed: "noNode",
+  not_implemented: "noNode",
+  node_offline: "noNode",
+  busy: "busy",
+  closed: "connection",
+  unauthorized: "connection",
+};
+
+function problemOf(err: unknown): LiveProblem {
+  if (err instanceof VoiceError) return PROBLEMS[err.code] ?? "failed";
+  if (err instanceof DOMException && ["NotAllowedError", "SecurityError", "NotFoundError"].includes(err.name)) {
+    return "micDenied";
+  }
+  return "failed";
+}
+
+export class LiveTalk {
+  private snapshot: LiveSnapshot = { state: "off", problem: null, agent: null };
+  private listeners = new Set<() => void>();
+  private call: LiveCall | null = null;
+
+  constructor(
+    private readonly deps: LiveDeps,
+    private target: LiveTarget,
+    /** a line of the transcript was written (the page shows the conversation again) */
+    private readonly onSaid: () => void = () => undefined,
+  ) {}
+
+  get state(): LiveSnapshot {
+    return this.snapshot;
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  private set(next: Partial<LiveSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...next };
+    this.listeners.forEach((l) => l());
+  }
+
+  retarget(target: LiveTarget): void {
+    this.target = target; // a running dialogue stays with the conversation it began in
+  }
+
+  /** Switch live mode on, or off again. */
+  toggle(): void {
+    if (this.snapshot.state === "off") this.start();
+    else this.stop();
+  }
+
+  start(): void {
+    if (this.call) return;
+    this.set({ state: "connecting", problem: null, agent: null });
+    const call = this.deps.link.live(
+      {
+        rate: SPEECH_RATE,
+        language: this.target.language,
+        conversationId: this.target.conversationId,
+        incognito: this.target.incognito,
+      },
+      {
+        onReady: () => void this.listen(call),
+        onAudio: (wav) => void this.deps.player.play(wav),
+        onSaid: () => this.onSaid(),
+        onAgent: (answer) => {
+          if (this.call === call) this.set({ agent: answer });
+        },
+        onEnded: (err) => this.ended(call, err),
+      },
+    );
+    this.call = call;
+  }
+
+  private async listen(call: LiveCall): Promise<void> {
+    if (this.call !== call) return;
+    try {
+      await this.deps.mic.start((pcm) => call.send(pcm));
+    } catch (err) {
+      call.cancel();
+      this.ended(call, err);
+      return;
+    }
+    if (this.call === call) this.set({ state: "on" });
+  }
+
+  /** Hang up: the model still answers what it heard, then it ends. */
+  stop(): void {
+    const call = this.call;
+    if (!call) return;
+    this.deps.mic.stop();
+    call.end();
+  }
+
+  private ended(call: LiveCall, err: unknown): void {
+    if (this.call !== call) return;
+    this.call = null;
+    this.deps.mic.stop();
+    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null });
+  }
+
+  dispose(): void {
+    const call = this.call;
+    this.call = null;
+    this.deps.mic.stop();
+    this.deps.player.stop();
+    call?.cancel();
+  }
+}
