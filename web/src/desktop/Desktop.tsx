@@ -138,7 +138,6 @@ interface Props {
   onLogout: () => void;
 }
 
-/** Is the person typing somewhere a key belongs to (a field, an editor)? */
 // Alt+arrow keys of the nest (nest v2): up goes in one level, down out, 0 shows everything
 const NEST_KEYS: Readonly<Record<string, "in" | "out" | "all">> = { ArrowUp: "in", ArrowDown: "out", "0": "all" };
 // wheel events closer together than this are one gesture, so one flick zooms one level
@@ -153,6 +152,7 @@ function windowBoxes(): WindowBox[] {
     .map(({ el, r }) => ({ key: el.dataset.program ?? "", x: r.left, y: r.top, w: r.width, h: r.height }));
 }
 
+/** Is the person typing somewhere a key belongs to (a field, an editor)? */
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);

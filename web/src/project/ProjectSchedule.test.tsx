@@ -257,6 +257,16 @@ describe("the Gantt chart", () => {
     );
   });
 
+  it("leaves Ctrl+arrow to the desktop (the focus to the next window): a bar does not move", () => {
+    const { onMove } = show();
+    const prevented = !fireEvent.keyDown(bar(/1\.1 Design/), {
+      key: "ArrowLeft",
+      ctrlKey: true,
+    });
+    expect(onMove).not.toHaveBeenCalled();
+    expect(prevented).toBe(false); // not prevented: the desktop's Ctrl+arrow still sees it
+  });
+
   it("does not move a summary bar: a topic has no dates of its own", () => {
     const { onMove } = show();
     fireEvent.keyDown(bar(/Topcoat 1 Phase/), { key: "ArrowRight" });
