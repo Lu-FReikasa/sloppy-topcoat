@@ -4292,6 +4292,7 @@
     "rollout": "Roll-out",
     "apply": "Apply and test",
     "rolloutButton": "Roll out to the hub",
+    "securityCore": "This fix changes the hub's security core ({{paths}}). It is not rolled out from here: it goes through the maintainer's checkout and a pull request.",
     "discard": "Discard",
     "confirmQuestion": "The fix runs on the hub. Does it work?",
     "works": "It works",

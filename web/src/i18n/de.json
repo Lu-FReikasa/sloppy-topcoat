@@ -4292,6 +4292,7 @@
     "rollout": "Einspielen",
     "apply": "Übernehmen und testen",
     "rolloutButton": "Auf den Hub einspielen",
+    "securityCore": "Dieser Fix ändert den Sicherheitskern des Hubs ({{paths}}). Er wird nicht von hier eingespielt, sondern über den Checkout des Maintainers und einen Pull Request.",
     "discard": "Verwerfen",
     "confirmQuestion": "Der Fix läuft auf dem Hub. Geht es jetzt?",
     "works": "Geht",

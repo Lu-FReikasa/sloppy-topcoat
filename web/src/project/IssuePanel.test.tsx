@@ -134,13 +134,22 @@ describe("an issue's way to the fix", () => {
   });
 
   it("a draft is applied, a passed fix rolled out, each on its own click", async () => {
-    const api = setup([fix("draft"), fix("passed", { id: "f-2", tests: { state: "passed", output: "12 passed" } })]);
+    const passed = { id: "f-2", diff: "diff --git a/x b/x", diff_sha256: "d".repeat(64), core_paths: [] };
+    const api = setup([fix("draft"), fix("passed", { ...passed, tests: { state: "passed", output: "12 passed" } })]);
     fireEvent.click(await screen.findByRole("button", { name: "Übernehmen und testen" }));
     await waitFor(() => expect(api.applyFix).toHaveBeenCalledWith("f-draft"));
     expect(api.rolloutFix).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Auf den Hub einspielen" }));
-    await waitFor(() => expect(api.rolloutFix).toHaveBeenCalledWith("f-2"));
+    // the click names the diff the card showed
+    await waitFor(() => expect(api.rolloutFix).toHaveBeenCalledWith("f-2", "d".repeat(64)));
     expect(screen.getByText("Tests: passed")).toBeTruthy();
+  });
+
+  it("a passed fix into the security core offers no roll-out and says where it goes", async () => {
+    const core = { diff: "diff --git a/x b/x", diff_sha256: "d".repeat(64), core_paths: ["hub/src/topcoat_hub/auth.py"] };
+    setup([fix("passed", core)]);
+    expect((await screen.findByTestId("fix-core")).textContent).toContain("hub/src/topcoat_hub/auth.py");
+    expect(screen.queryByRole("button", { name: "Auf den Hub einspielen" })).toBeNull();
   });
 
   it("a test run opens with its counts and first failure, the whole log one click away", async () => {
