@@ -6,11 +6,20 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from tests.conftest import DEV_TOKEN
-from tests.test_oidc_sign_in import HUB, FakeIssuer, fake, hub, oidc_settings, sign_in  # noqa: F401
+from tests.test_oidc_sign_in import (  # noqa: F401
+    CLIENT,
+    HUB,
+    FakeIssuer,
+    fake,
+    hub,
+    oidc_settings,
+    sign_in,
+)
 
 OWN = {"origin": HUB}
 
@@ -78,3 +87,76 @@ def test_without_oidc_a_click_needs_no_nonce(client: TestClient) -> None:
     token = {"Authorization": f"Bearer {DEV_TOKEN}"}
     r = client.post(f"/api/agent/proposals/{uuid.uuid4()}/execute", headers=token)
     assert r.json()["detail"]["code"] != REFUSED  # refused later, by the proposal's own checks
+
+
+def test_the_workshop_scope_card_needs_its_nonce(hub: TestClient, fake: FakeIssuer) -> None:
+    fake.claims = {"resource_access": {CLIENT: {"roles": ["topcoat-admin"]}}}
+    sign_in(hub, fake)
+    node = str(uuid.uuid4())
+
+    def give(value: str | None) -> str:
+        headers = dict(OWN) | ({"x-card-nonce": value} if value else {})
+        r = hub.post(f"/api/project/nodes/{node}/workshop-scope", headers=headers)
+        assert r.status_code >= 400, r.text  # no such large task
+        return REFUSED if r.json()["detail"].get("code") == REFUSED else PASSED
+
+    assert give(None) == REFUSED
+    assert give(nonce(hub, "mandate", node)) == REFUSED  # another card's kind
+    assert give(nonce(hub, "workshop_scope", node)) == PASSED
+
+
+def test_two_clicks_at_once_use_a_nonce_once(hub: TestClient, fake: FakeIssuer) -> None:
+    import asyncio
+
+    from topcoat_hub import card_nonce
+    from topcoat_hub.auth import CurrentUser
+
+    sign_in(hub, fake)
+    proposal = str(uuid.uuid4())
+    value = nonce(hub, "proposal", proposal)
+    engine = create_engine(hub.app.state.settings.database_url)
+    try:
+        with engine.begin() as conn:
+            user_id, session_id = conn.execute(
+                text("SELECT user_id, session_id FROM card_nonces")
+            ).one()
+    finally:
+        engine.dispose()
+    user = CurrentUser(
+        id=str(user_id), name="ada", role="user", via_session=True, session_id=session_id
+    )
+    maker = hub.app.state.sessionmaker
+
+    async def one() -> bool:
+        async with maker() as db:
+            return await card_nonce.consume(db, user, "proposal", proposal, value)
+
+    async def both() -> list[bool]:
+        return list(await asyncio.gather(*(one() for _ in range(8))))
+
+    assert sorted(hub.portal.call(both)) == [False] * 7 + [True]  # type: ignore[union-attr]
+
+
+def test_a_session_cannot_fill_the_table_with_nonces(
+    hub: TestClient, fake: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from topcoat_hub import card_nonce
+
+    monkeypatch.setattr(card_nonce, "LIVE_PER_SESSION", 3)
+    sign_in(hub, fake)
+    for _ in range(3):
+        nonce(hub, "proposal", str(uuid.uuid4()))
+    r = hub.post(f"/api/auth/cards/proposal/{uuid.uuid4()}/nonce", headers=OWN)
+    assert r.status_code == 429
+
+
+def test_every_card_kind_is_checked_by_a_route() -> None:
+    """A kind the web asks a nonce for but no route checks would be a card without the check."""
+    from pathlib import Path
+
+    from topcoat_hub import card_nonce
+
+    api = Path(card_nonce.__file__).parent / "api"
+    source = "\n".join(p.read_text(encoding="utf-8") for p in api.glob("*.py"))
+    for kind in card_nonce.KINDS:
+        assert f'card_nonce.require(request, user, "{kind}"' in source, kind

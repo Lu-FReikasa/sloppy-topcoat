@@ -17,7 +17,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, Request
-from sqlalchemy import delete, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.auth import CurrentUser
@@ -25,6 +25,9 @@ from topcoat_hub.models import CardNonce
 
 HEADER = "x-card-nonce"
 TTL = timedelta(minutes=30)
+# nonces (used or not) one session may hold within ``TTL``: far more than a person clicks in half
+# an hour, so a loop that asks again and again cannot fill the table
+LIVE_PER_SESSION = 300
 # the cards that confirm something (each one names its target: a proposal, a hand-over, ...)
 KINDS = frozenset(
     {
@@ -37,6 +40,7 @@ KINDS = frozenset(
         "message_proposal",  # a proposal an application made (accept)
         "mandate",  # an order's mandate (release)
         "probe_mandate",  # the probe mandate of an issue
+        "workshop_scope",  # the workshop scope of a large task (D110)
         "run_scope",  # the start card of a project run (D83)
         "rollout",  # the roll-out of a passed fix (D104)
         "issue_confirm",  # "it works" / "it does not" after a fix
@@ -59,6 +63,15 @@ async def issue(
     await db.execute(
         delete(CardNonce).where(CardNonce.user_id == user.uuid, CardNonce.expires_at < now)
     )
+    live = await db.scalar(
+        select(func.count()).select_from(CardNonce).where(CardNonce.session_id == user.session_id)
+    )
+    if (live or 0) >= LIVE_PER_SESSION:
+        await db.commit()  # keep the clean-up above
+        raise HTTPException(
+            429,
+            detail={"code": "card_nonces", "message": "too many clicks, wait a moment"},
+        )
     value = secrets.token_urlsafe(32)
     expires = now + TTL
     db.add(

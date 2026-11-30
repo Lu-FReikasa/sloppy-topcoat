@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from topcoat_hub import agent_contract, vorhaben
+from topcoat_hub import agent_contract, card_nonce, vorhaben
 from topcoat_hub.api.mandates import _person
 from topcoat_hub.api.project import _refused, _sets, _store
 from topcoat_hub.auth import CurrentUser, api_user
@@ -120,6 +120,7 @@ async def give_workshop_scope(
     from topcoat_hub.issue_fixes import LIVE_REPO
 
     _person(user)
+    await card_nonce.require(request, user, "workshop_scope", node_id)
     store = _store(request)
     if language not in vorhaben.LANGUAGES:
         async with request.app.state.sessionmaker() as db:
