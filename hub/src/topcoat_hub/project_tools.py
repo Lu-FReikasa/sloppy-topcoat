@@ -804,7 +804,8 @@ async def _project_of(
     store: ProjectStore, user_id: uuid.UUID, args: dict[str, Any]
 ) -> uuid.UUID | None:
     """The project a prepared call writes to, for its set of one (X4): named, or the project of
-    the node it names; None for a call outside a project (``project.create``)."""
+    the node it names; None for a call that names neither (``project.create``, ending a relation
+    or cancelling a reminder by its id)."""
     if args.get("project_id"):
         return uuid.UUID(str(args["project_id"]))
     if args.get("node_id"):

@@ -21,8 +21,9 @@ must be created earlier in the same set. Text inside operations is data from the
 (``project_tools._stage``, a batch card) is kept as a set with one ``call`` operation, the exact
 capability and input. It is applied by one click like any set, through the same tool as before
 (:meth:`ChangeSetStore.apply_call`), and only alone: a ``call`` is never one item among others,
-since it does not run inside the set's transaction. ``project_id`` is empty for a call outside a
-project (``project.create``).
+since it does not run inside the set's transaction. ``project_id`` is empty for a call that names
+no project or node (``project.create``, ``project.relation.end``, ``project.reminder.cancel``);
+the tool checks the owner again when it runs.
 """
 
 import hashlib
