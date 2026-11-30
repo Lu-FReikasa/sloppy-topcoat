@@ -709,9 +709,7 @@ class ProjectTools:
             titles.append(f"{node_view(node, project.title)['ref']} {node.title}")
             # the card names what the task waits for, before the click, in the person's language
             task_waits.append([w["number"] for w in waits[str(nid)]])
-            apps.append(
-                {"application": run_of(node).application, "mode": run_of(node).mode}
-            )
+            apps.append({"application": run_of(node).application, "mode": run_of(node).mode})
         if problems:
             raise ToolError(422, "invalid_input", "; ".join(problems))
         if caller.via == "gui" and not caller.stage_writes:
