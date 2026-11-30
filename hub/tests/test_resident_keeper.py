@@ -199,3 +199,68 @@ async def test_after_a_lease_a_node_that_is_no_longer_available_is_left_alone() 
     k._ready[NODE] = ("house", time.monotonic())
     assert await k.on_lease_end("node-amd") is False
     assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_load_of_another_model_on_the_node_holds_it() -> None:
+    """A run's first load comes before its lease: the resident does not squeeze in beside it."""
+    gw, sent = fake_gateway()
+    k = keeper(gw, HOUSE)
+    tracked = gw._track("node-amd", "coder", "load")
+    assert gw.resident_blocked("node-amd", "house")
+    assert await k.on_ready(NODE, {"model": "house"}) is False
+    gw._untrack(tracked)
+    assert await k.on_ready(NODE, {"model": "house"}) is True
+    assert len(sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_request_waiting_on_a_failed_resident_load_hears_the_failure() -> None:
+    from topcoat_hub.gateway import Candidate, GatewayError
+
+    gw, _sent = fake_gateway()
+    release = asyncio.Event()
+
+    async def refused(node_id: uuid.UUID, action: str, args: dict[str, Any], _limit: float):
+        await release.wait()
+        return {"ok": False, "error": {"code": "load_failed", "message": "out of memory"}}
+
+    gw.sessions = SimpleNamespace(dispatch=refused)
+    loading = asyncio.create_task(gw.load_resident(NODE, "node-amd", "house"))
+    await asyncio.sleep(0)
+    assert (NODE, "house") in gw._loads
+    cand = Candidate.__new__(Candidate)
+    cand.node_id = NODE
+    waiting = asyncio.create_task(gw.ensure_loaded(cand, "house"))
+    await asyncio.sleep(0)
+    release.set()
+    assert await loading is False
+    with pytest.raises(GatewayError):
+        await waiting
+    assert gw._loads == {} and gw._busy == {}
+
+
+def test_a_queued_reload_ready_is_stale_and_a_pause_reaches_the_keeper(
+    client: TestClient, connect
+) -> None:
+    """Events queued while the hub was away: a reload_ready is dropped (no load, no row), an
+    auto_reload_paused is stored and keeps the hub from lifting the node's flap guard."""
+    node_id, key = pair(client, "node-a")
+    node = connect(node_id, key)
+    node.features = ["hub_reload"]
+    node.handshake()
+    until = (datetime.now(UTC) + timedelta(minutes=30)).isoformat()
+    ready = msg("event", {"kind": "reload_ready", "data": {"model": "big", "free_mb": 9000}})
+    paused = msg("event", {"kind": "auto_reload_paused", "data": {"model": "big", "until": until}})
+    node.send(msg("queued_events", {"events": [ready, paused]}))
+    keeper_ = client.app.state.gateway.residents
+
+    def stored() -> None:
+        events = client.get(f"/api/nodes/{node_id}", headers=AUTH).json()["events"]
+        kinds = [e["kind"] for e in events]
+        assert "auto_reload_paused" in kinds and "reload_ready" not in kinds
+
+    eventually(stored)
+    assert keeper_._ready == {}
+    assert keeper_.paused(uuid.UUID(node_id), "big")
+    node.close()

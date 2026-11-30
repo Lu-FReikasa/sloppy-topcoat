@@ -872,9 +872,16 @@ class Gateway:
 
     def resident_blocked(self, node: str, model: str) -> str:
         """Why a resident ``model`` may not be loaded on ``node`` now (D129), or "": a live lease
-        holds another model there, or a pinned run waits for room there."""
+        holds another model there, the hub is loading another model there, or a pinned run waits
+        for room there."""
         if any(n == node and m != model for _t, n, m in self._live_leases()):
             return "a running agent run holds the node"
+        if any(
+            b["node"] == node and b.get("kind") == "load" and b["model"] != model
+            for b in self._busy.values()
+        ):
+            # the hub is placing another model there (a run's first load comes before its lease)
+            return "another model is being loaded there"
         if self._pinned_waits.get(node):
             return "a pinned run waits for room"
         return ""
@@ -898,17 +905,40 @@ class Gateway:
             )
         except (NodeOffline, NodeReadOnly, ActionTimeout) as exc:
             log.info("resident %s on %s not loaded: %s", model, node, type(exc).__name__)
+            self._end_load(key, future, tracked, "load_failed", type(exc).__name__)
             return False
-        finally:
-            self._untrack(tracked)
-            self._loads.pop(key, None)
-            future.set_result(None)
+        except BaseException:
+            self._end_load(key, future, tracked, "load_failed", "the load was cut off")
+            raise
         if not result.get("ok"):
-            log.info("resident %s on %s not loaded: %s", model, node, result.get("error"))
+            err = result.get("error") or {}
+            log.info("resident %s on %s not loaded: %s", model, node, err)
+            self._end_load(
+                key, future, tracked, err.get("code", "load_failed"), err.get("message", "")
+            )
             return False
         self._load_done[key] = time.monotonic()
+        self._end_load(key, future, tracked)
         log.info("resident %s loaded on %s (the node said it fits)", model, node)
         return True
+
+    def _end_load(
+        self,
+        key: tuple[uuid.UUID, str],
+        future: asyncio.Future[None],
+        tracked: int,
+        code: str = "",
+        message: str = "",
+    ) -> None:
+        """End a resident load: a request that waited for it in :meth:`ensure_loaded` hears the
+        failure instead of going on as if the model were there."""
+        self._untrack(tracked)
+        self._loads.pop(key, None)
+        if not code:
+            future.set_result(None)
+            return
+        future.set_exception(GatewayError(503, code, message or "load failed"))
+        future.exception()  # consumed: nobody may be waiting
 
     def _live_leases(self) -> list[tuple[uuid.UUID, str, str]]:
         """``(task, node, model)`` of the leases that have not lapsed."""
