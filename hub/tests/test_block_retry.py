@@ -171,8 +171,11 @@ async def test_a_pinned_request_waits_in_the_gateway_for_room(monkeypatch) -> No
 
     slept: list[float] = []
 
+    waiting: list[dict[str, int]] = []
+
     async def sleep(seconds: float) -> None:
         slept.append(seconds)
+        waiting.append(dict(fake._pinned_waits))
 
     monkeypatch.setattr(gw_mod.asyncio, "sleep", sleep)
     answers: list[object] = []
@@ -188,6 +191,7 @@ async def test_a_pinned_request_waits_in_the_gateway_for_room(monkeypatch) -> No
     fake = SimpleNamespace(
         settings=SimpleNamespace(gateway_pinned_wait_seconds=900, gateway_retry_after_seconds=30),
         _forward_once=once,
+        _pinned_waits={},
     )
     # pinned: no room twice, then the node is free
     answers[:] = [busy(), busy(), "upstream"]
@@ -195,6 +199,8 @@ async def test_a_pinned_request_waits_in_the_gateway_for_room(monkeypatch) -> No
         fake, "m@node-amd", "POST", "/v1/chat/completions", {}, wait_pinned=True
     )  # type: ignore[arg-type]
     assert got == "upstream" and slept == [30, 30] and len(calls) == 3
+    # while it waits, the node counts as wanted by a pinned run: no resident is put there (D129)
+    assert waiting == [{"node-amd": 1}, {"node-amd": 1}] and fake._pinned_waits == {}
     # a chat answer or a /v1 client (no wait_pinned) hears it at once and retries itself
     answers[:], slept[:], calls[:] = [busy()], [], []
     with pytest.raises(GatewayError):
