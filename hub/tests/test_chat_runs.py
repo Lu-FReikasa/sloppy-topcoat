@@ -302,6 +302,7 @@ def test_stop_before_the_first_word_leaves_no_empty_answer(
 # --- extraction and checks keep running -----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("notes_from_every_answer")  # drives the extraction (off since D1)
 def test_the_note_is_still_written_when_the_tab_is_gone(client: TestClient, connect: Any) -> None:
     node = online_node(client, connect, "node-a", loaded=["small"])
     use_model(client)

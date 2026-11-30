@@ -181,6 +181,13 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 
 
 @pytest.fixture
+def notes_from_every_answer(client: TestClient) -> None:
+    """The extraction after every answer, switched off since D1 (2026-11-30), for the tests that
+    drive the extraction itself (corrections, disputes, tags) through a chat."""
+    client.app.state.settings.memory_notes_from_every_answer = True
+
+
+@pytest.fixture
 def connect(client: TestClient) -> Iterator[Callable[[str, str], "FakeNode"]]:
     """Open fake node sessions that are always closed before the client shuts down."""
     from tests.fakenode import FakeNode

@@ -419,6 +419,7 @@ def _extraction(used: list[int]) -> Callable[[dict[str, Any]], str | None]:
     return answer
 
 
+@pytest.mark.usefixtures("notes_from_every_answer")  # drives the extraction (off since D1)
 def test_recalls_and_uses_are_counted_and_the_model_alone_does_not_decide(
     client: TestClient, world, clock: Clock
 ) -> None:

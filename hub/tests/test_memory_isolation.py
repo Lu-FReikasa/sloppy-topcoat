@@ -27,6 +27,9 @@ from topcoat_hub.embedding import HashingEmbedder
 from topcoat_hub.memory import EXTRACTION_SYSTEM
 from topcoat_hub.memory_store import MemoryStore
 
+# these tests drive the extraction after an answer (off since D1, 2026-11-30)
+pytestmark = pytest.mark.usefixtures("notes_from_every_answer")
+
 A_NOTES = ["Wohnt in Hamburg", "Hund heißt Bello", "Steuerberater ist Frau Sommer"]
 
 
