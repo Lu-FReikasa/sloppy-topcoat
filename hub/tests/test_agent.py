@@ -718,7 +718,10 @@ def _gateway_model(gateway: _StubGateway) -> Any:
     return GatewayModel(gateway, None, settings)  # type: ignore[arg-type]
 
 
-def test_the_agent_starts_one_generation_per_model_at_a_time() -> None:
+def test_the_agent_leaves_the_order_of_generations_to_the_gateway() -> None:
+    """A2-01 / R1: no lock per model name in front of the gateway; the gateway's places per node
+    (its n_parallel slots) decide how many answers run at once."""
+
     async def run() -> tuple[int, int]:
         gw = _StubGateway()
         model = _gateway_model(gw)
@@ -728,9 +731,9 @@ def test_the_agent_starts_one_generation_per_model_at_a_time() -> None:
         )
         return gw.max_running, gw.calls
 
-    # 4 asks for "big" run one after the other; "other" runs next to them: at most 2 at once
+    # the stub gives every ask a place: all five run at once
     max_running, calls = asyncio.run(run())
-    assert calls == 5 and max_running == 2
+    assert calls == 5 and max_running == 5
 
 
 def test_a_full_context_is_a_retryable_model_failure() -> None:

@@ -100,7 +100,16 @@ node), or a node that can load the model.
    free memory and never pushes anything out. `check` loads only into free memory too.
 5. **Staying.** A follow-up in a chat or the next turn of an agent run prefers the node it was on,
    because the prompt cache lies there. An agent run stays on its node unless that node fails; a chat
-   stays within the row's waiting time.
+   stays within the row's waiting time. Built for agent runs as a **lease** (A2-06, 2026-11-30): each
+   agent turn of a run leases its model on the node that served it until the run ends (or
+   `gateway_lease_seconds` after its last request); the run's next request tries that node first, its
+   prompt is fitted to that node's context, and the model is not unloaded for another load between
+   two turns (a tool call, a workshop test) unless the run itself needs another model there. Side
+   requests made inside a run (embeddings, memory, block steps) do not lease. Leases live in memory: a
+   hub restart drops them, and a resumed run leases again with its next turn. There is no lock per
+   model name in front of the gateway:
+   the places per node (its `n_parallel` slots) decide how many answers run at once (R1, UNVERIFIED
+   on real hardware).
 6. **Keeping out of the way.** `low` work does not start on a node where more important work runs or
    waits. Other nodes keep working.
 
