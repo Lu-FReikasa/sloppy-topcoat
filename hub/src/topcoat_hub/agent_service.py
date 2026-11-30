@@ -43,7 +43,7 @@ from topcoat_hub.message_tools import MESSAGES_NODE_ID, MessageTools
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import APPLICATION
 from topcoat_hub.project_tools import PROJECT_NODE_ID, ProjectTools
-from topcoat_hub.tools import Caller, ToolError, ToolService
+from topcoat_hub.tools import Caller, ToolError, ToolService, project_scope_of
 from topcoat_hub.topcoat_self import TOPCOAT_NODE_ID, TopcoatService
 from topcoat_hub.wiki_tools import WIKI_NODE_ID, WikiTools
 
@@ -473,12 +473,15 @@ class AgentService:
         capabilities: list[str] | None = None,
         hooks: dict[str, Any] | None = None,
         person_text: str | None = None,
+        project_scope: uuid.UUID | None = None,
     ) -> AgentTask:
         """Queue a task. ``origin="chat"``: a check that a chat answer is based on (kept out of the
         Tasks list); ``limits``: this task's own limits (a chat check is short); ``scope``: the
         nodes and tool groups it may use on top of the user's grants (E3-04); ``person_text``:
         what the person wrote themselves (the URLs in it may be fetched without a search hit;
-        never text a model wrote, such as earlier answers or a dossier)."""
+        never text a model wrote, such as earlier answers or a dossier); ``project_scope``: the
+        one project a run started from its page may change (the scope its start card showed,
+        D83), kept with the task as ``scope["project"]``."""
         if not self.settings.agent_enabled:
             raise AgentError(503, "agent_disabled", "the agent is switched off on this hub")
         if kind == "coordinator" and not self.settings.coordinator_enabled:
@@ -505,12 +508,15 @@ class AgentService:
                 raise AgentError(
                     429, "too_many_tasks", "too many tasks are running; wait or cancel one"
                 )
+            stored = tool_groups.clean_scope(scope)
+            if project_scope is not None:
+                stored = {**(stored or {}), "project": str(project_scope)}
             task = await store.create_task(
                 prompt,
                 model,
                 "api" if user.via_key else "gui",
                 origin,
-                tool_groups.clean_scope(scope),
+                stored,
                 kind,
                 parent_id,
                 conversation_id,
@@ -574,6 +580,12 @@ class AgentService:
             task = await store.get(task_id)
             if task is None:
                 return None
+            if user.via_key and project_scope_of(task.scope) is not None:
+                # a run from a project's page writes on the person's click on its scope (D83); an
+                # API key neither starts nor continues one
+                raise AgentError(
+                    403, "person_only", "only the signed-in person can continue this run"
+                )
             running = self._running.get(task_id)
             if running is not None and running is not asyncio.current_task() and _resumable(task):
                 # the run has written the task's end and is in its last lines (its ``finally``

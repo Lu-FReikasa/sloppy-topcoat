@@ -16,7 +16,6 @@
     "overlay-capture": "node scripts/overlay-capture.mjs"
   },
   "dependencies": {
-    "@xyflow/react": "12.12.0",
     "highlight.js": "^11.12.0",
     "i18next": "^26.4.2",
     "mermaid": "12.2.0",
