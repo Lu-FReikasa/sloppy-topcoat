@@ -50,7 +50,8 @@
             "update_applied",
             "update_failed",
             "transfer_ready",
-            "transfer_progress"
+            "transfer_progress",
+            "reload_ready"
           ]
         },
         "data": {

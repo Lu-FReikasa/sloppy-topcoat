@@ -160,6 +160,7 @@ Which model and which node do a piece of work, in which order, and who checks it
 | [D85](decisions/D85.md) | One table decides model and node | Replaced in part |
 | [D115](decisions/D115.md) | Pools per node, functions per program, block programs instead of flows | Current |
 | [D117](decisions/D117.md) | House models: each node keeps one model for all text work | Current |
+| [D129](decisions/D129.md) | The hub owns residents; a node reloads one only on the hub's word | Decided, protocol first |
 | [D86](decisions/D86.md) | One queue in the hub, the node is chosen when there is room | Current |
 | [D94](decisions/D94.md) | A node's queue is as large as the node says, and the node is chosen before the prompt, without holding a place | Current |
 | [D95](decisions/D95.md) | The record of model requests holds no content and nothing of incognito work | Current |
