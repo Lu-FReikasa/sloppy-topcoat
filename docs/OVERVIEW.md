@@ -39,7 +39,7 @@ section on roles below stays true until it is built.
    ceiling (D69) and asks **`model_resolver`** which node and model (below).
 3. Recall of notes (`memory`), optionally a read-only check of the servers (`agent_loop`, evidence
    tagged live/doc/web), then the model's answer streams through `gateway` → node → `llama-server`.
-4. Afterwards, in the background: note extraction, the running summary (digest, whose key terms a new chat reads, D100), the second look.
+4. Afterwards, in the background: the notes the person asked for ("note this"; D19, an ordinary answer notes nothing), the running summary (digest, whose key terms a new chat reads, D100), the second look.
    Every claim the hub makes about its own work (what was remembered, what was checked) comes from a
    fact in the hub, not from the model's words (D42). The same holds the other way round: when the
    closing answer of a check says that something was changed or is ready to confirm, the hub compares
