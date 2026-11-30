@@ -3230,7 +3230,7 @@
     "boundTo": "stattdessen läuft {{name}}",
     "serves": "läuft für {{names}}",
     "binding": "Funktion",
-    "bindHint": "Der Hub führt diesen Flow für eine seiner Funktionen aus. Eine gespeicherte Kopie mit denselben Eingaben, die ihr Ergebnis nach draft schreibt, kann stattdessen laufen; der Hub verarbeitet ihr Ergebnis genauso weiter.",
+    "bindHint": "Der Hub führt diesen Flow für eine seiner Funktionen aus. Eine gespeicherte Kopie mit denselben Eingaben, die ihr Ergebnis nach draft schreibt und Agenten und Werkzeuge nur für die Anwendungen dieses Flows nutzt, kann stattdessen laufen; der Hub verarbeitet ihr Ergebnis genauso weiter.",
     "runInstead": "Es läuft",
     "theBuiltin": "dieser Flow (kommt mit dem Hub)",
     "bound": "{{name}} läuft jetzt für {{function}}.",
