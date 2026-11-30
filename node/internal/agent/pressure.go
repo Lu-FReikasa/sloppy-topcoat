@@ -304,6 +304,9 @@ func (a *Agent) reloadModel(ctx context.Context, r runner.ModelRunner, act press
 			return lm, errorf(protocol.ErrBusy, "a game started while loading %s; it was unloaded again", act.Model)
 		}
 		a.touch(act.Model)
+		// an ask left from hub mode is answered by this reload: a later models.load of the model
+		// is a person's again and lifts the flap guard's pause (D129)
+		_, _ = a.takeAsked(act.Model)
 		a.press.Reloaded(act.Model, lm.VRAMUsedMB, lm.RAMUsedMB)
 		data := map[string]any{"model": lm.Name, "reason": act.Reason}
 		if lm.VRAMUsedMB > 0 {

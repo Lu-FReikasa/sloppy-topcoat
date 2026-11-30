@@ -539,7 +539,10 @@ free_mb, since}` (`since`: when this ready period began) instead, once, and agai
 `models.load {model}` when no lease on the node holds another model, no pinned run waits for room
 and `auto_reload` is set; otherwise it sends nothing and the node asks again later. When that
 `models.load` fails, the node asks again only after the retry delay of a failed automatic load (5
-minutes). A break in the conditions (pressure, a yield, a load or benchmark of the node's own) starts a
+minutes). The `models.load` that answers the node's open `reload_ready` counts as an automatic
+reload: `model_loaded` carries its `reason` (`resident` or `pressure_cleared`) and a flap-guard
+pause is not lifted. Any other `models.load` is a manual load and lifts it. The ask ends with the
+next load of the model, by the hub or by the node itself. A break in the conditions (pressure, a yield, a load or benchmark of the node's own) starts a
 new ready period. Yields, the flap
 guard, watcher vetoes, yielding to local use and sleep work as above. While the hub is not
 connected a node in hub mode reloads nothing and does not queue `reload_ready` (a readiness from
