@@ -185,6 +185,9 @@ func (c *Client) Info(ctx context.Context, src Source) (FileInfo, error) {
 // ErrChecksum reports a SHA-256 mismatch after the download.
 var ErrChecksum = errors.New("SHA-256 mismatch")
 
+// ErrTooLarge reports a response body longer than the size the file's metadata declared.
+var ErrTooLarge = errors.New("more data than the declared size")
+
 // Download fetches src into dest (via dest+".part"), resuming a previous
 // partial download, and verifies the SHA-256. progress is throttled by the
 // caller.
@@ -275,15 +278,23 @@ func (c *Client) fetch(ctx context.Context, src Source, part string, have *int64
 		return err
 	}
 	defer f.Close()
+	// Read at most one byte past the declared size, so an endpoint that sends more can't fill
+	// the drive before the checksum is compared.
+	body := io.LimitReader(resp.Body, size-*have+1)
 	buf := make([]byte, 1<<20)
 	for {
-		n, rerr := resp.Body.Read(buf)
+		n, rerr := body.Read(buf)
 		if n > 0 {
 			if _, err := f.Write(buf[:n]); err != nil {
 				return err
 			}
 			_, _ = (*h).Write(buf[:n])
 			*have += int64(n)
+			if *have > size {
+				_ = f.Close()
+				_ = os.Remove(part)
+				return fmt.Errorf("download %s: %w (%d bytes); partial file removed", src.File, ErrTooLarge, size)
+			}
 			if progress != nil {
 				progress(*have, size)
 			}
