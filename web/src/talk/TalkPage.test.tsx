@@ -257,6 +257,35 @@ describe("TalkPage", () => {
     );
   });
 
+  it("shows the old answer again when the hub refuses a regenerate", async () => {
+    setup(
+      {
+        ...CONV,
+        messages: [
+          msg(1, "user", "Tell me"),
+          msg(2, "assistant", "Once upon a time"),
+        ],
+      },
+      [CONV],
+      {
+        "POST /api/conversations/c1/regenerate": new Response(
+          JSON.stringify({
+            detail: { code: "no_node", message: "no node is free" },
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        ),
+      },
+    );
+    await screen.findByText("Once upon a time");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Neu antworten" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Once upon a time")).toBeNull(),
+    );
+    expect(await screen.findByText("Once upon a time")).toBeTruthy();
+  });
+
   it("offers no 'continue' for a complete answer and nothing after the person's own message", async () => {
     setup({
       ...CONV,
