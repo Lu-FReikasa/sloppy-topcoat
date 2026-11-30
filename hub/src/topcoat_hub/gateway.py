@@ -253,6 +253,10 @@ class GatewayError(Exception):
 ROOM_CODES = frozenset(
     {"model_unavailable", "node_memory_full", "node_holds_other_model", "queue_full"}
 )
+# the labels of the hub's own runs (agent turns, block steps) whose pinned requests wait for room;
+# the other users of call/call_streamed (a chat answer's revision, incognito, the theme workshop,
+# reviews) run inside a person's request and hear 503 at once (#263)
+WAIT_PINNED_LABELS = frozenset({"agent", "block"})
 
 # the context a load gets when neither the request nor the node's config says (the runner's)
 DEFAULT_NODE_CONTEXT = 8192
@@ -1836,8 +1840,9 @@ class Gateway:
         """Route a request for ``requested`` (``model`` or ``model@node``) and start it. With a
         ``placement`` (:meth:`reserve`) the node it names is tried first.
 
-        With ``wait_pinned`` (the hub's own work through :meth:`call`: agent and program runs, not
-        a chat answer or a /v1 client, which hear 503 at once and retry themselves), a request
+        With ``wait_pinned`` (the hub's own runs through :meth:`call`: agent turns and block steps,
+        ``WAIT_PINNED_LABELS``; not a chat answer, the other calls made inside a person's request or
+        a /v1 client, which hear 503 at once and retry themselves), a request
         pinned to a node (``model@node``) that finds no room there right now
         (``ROOM_CODES``: the node is busy, yielded or paused, holds another model, its memory or
         queue is full) waits on ``retry_after`` and asks again, up to
@@ -2073,7 +2078,7 @@ class Gateway:
                 payload,
                 accept=accept,
                 min_context=min_context,
-                wait_pinned=True,
+                wait_pinned=label in WAIT_PINNED_LABELS,
             )
         try:
             raw = b"".join([chunk async for chunk in upstream.body])
@@ -2128,7 +2133,7 @@ class Gateway:
                 body,
                 accept="text/event-stream",
                 min_context=min_context,
-                wait_pinned=True,
+                wait_pinned=label in WAIT_PINNED_LABELS,
             )
         assembler = StreamAssembler()
         raw = b""
