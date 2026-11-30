@@ -1959,7 +1959,10 @@ class MemoryService:
             store = MemoryStore(db, user_id)
             unchecked = {i.id for i in await store.unchecked()}
             active = {i.id: i for i in await store.active()}
-            pairs = await store.similar_pairs(self.embedder.id, self.embedder.cluster_threshold)
+            # the neighbours of what is new only (A2-07): checked notes join through them
+            pairs = await store.similar_pairs(
+                self.embedder.id, self.embedder.cluster_threshold, of=unchecked
+            )
         batches = _batches(unchecked, pairs)
         for ids in batches:
             if time.monotonic() - started > self.settings.memory_run_max_seconds:

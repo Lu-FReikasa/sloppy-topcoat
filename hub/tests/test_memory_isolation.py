@@ -272,6 +272,9 @@ def test_the_memory_store_scopes_every_statement_by_user(
             assert foreign is not None
             found["tag_names"] = await store.tag_names([foreign])
             found["pairs"] = await store.similar_pairs(emb.id, 0.0)
+            # B owns no notes, so the call above returns early; asking for A's note by id runs
+            # the neighbour query itself and must still see nothing of A's
+            found["pairs_of"] = await store.similar_pairs(emb.id, 0.0, of=[item_id])
             found["needing"] = await store.needing_embedding("other-embedder")
             found["unchecked"] = await store.unchecked()
             found["active"] = await store.active()
@@ -331,8 +334,8 @@ def test_the_memory_store_scopes_every_statement_by_user(
     assert found["get"] is None and found["change"] is None and found["version"] is None
     assert found["placement"] is None and found["by_application"] == {}
     assert found["tag_names"] == {item_id: []}
-    for key in ("items", "search", "versions", "nearest", "keyword", "pairs", "needing", "tagged",
-                "unchecked", "active", "top", "runs", "live", "many", "superseded_by",
+    for key in ("items", "search", "versions", "nearest", "keyword", "pairs", "pairs_of", "needing",
+                "tagged", "unchecked", "active", "top", "runs", "live", "many", "superseded_by",
                 "questions"):  # fmt: skip
         assert found[key] == [], key
     assert found["feedback"] is None and found["expired"] == []
