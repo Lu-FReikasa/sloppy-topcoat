@@ -28,7 +28,7 @@ from topcoat_hub.agent_loop import (
     Publish,
 )
 from topcoat_hub.agent_prompts import TOOL_MODES
-from topcoat_hub.agent_store import AgentStore, unfinished
+from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore, cut_by_restart, unfinished
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_store import get_hub_setting
@@ -53,7 +53,7 @@ log = logging.getLogger(__name__)
 ORIGIN_BATCH = "batch"
 # the origin of an agent step of a block program (blocks/service.py): staged like a task the
 # person started, but the program keeps the result; nothing goes to the person's Ablage
-ORIGIN_BLOCK = "block"
+ORIGIN_BLOCK = BLOCK_ORIGIN
 
 CONTINUE_TEXT = (
     "The operator asks you to continue from here. Use what you have seen; look at more only if "
@@ -604,9 +604,13 @@ class AgentService:
         return task
 
     async def recover(self) -> int:
-        """Start the tasks a restart interrupted; returns how many."""
+        """Start the tasks a restart interrupted; returns how many. The steps of block programs
+        are not started again: their program is gone, they end as "cut by a restart" (X1)."""
         async with self.sessionmaker() as db:
+            cut = await cut_by_restart(db)
             pending = await unfinished(db)
+        if cut:
+            log.warning("agent: %d step(s) of block programs were cut by the restart", cut)
         for task_id, user_id in pending:
             self._schedule(task_id, user_id)
         return len(pending)

@@ -350,6 +350,50 @@ def test_an_optional_count_ends_a_loop_that_keeps_changing() -> None:
     assert [s["reason"] for s in result.steps if s["event"] == "loop_end"] == ["max"]
 
 
+def _changing_reply() -> tuple[dict[str, int], Callable[[str, list[dict[str, str]]], str]]:
+    counter = {"n": 0}
+
+    def reply(model: str, msgs: list[dict[str, str]]) -> str:
+        if msgs[0]["content"].startswith("You revise"):
+            counter["n"] += 1
+            return f"version {counter['n']}"
+        return verdict_json(False, "more")
+
+    return counter, reply
+
+
+@pytest.mark.parametrize("own_max", [None, 50])
+def test_the_hubs_ceiling_ends_a_loop_without_or_above_it(own_max: int | None) -> None:
+    """R3: a loop without a count, or with a count above the hub's ceiling, stops at it."""
+    counter, reply = _changing_reply()
+    looped = json.loads(json.dumps(LOOP))
+    if own_max is not None:
+        looped["stack"][2]["max"] = own_max
+    engine = BlockEngine(FakePorts(reply), seed=1, loop_ceiling=3)
+    result = asyncio.run(engine.run(looped, {"question": "why?"}))
+    assert result.status == "ok" and counter["n"] == 3
+    assert [s["reason"] for s in result.steps if s["event"] == "loop_end"] == ["ceiling"]
+    assert any("ceiling" in n for n in result.notes)
+
+
+def test_a_count_below_the_ceiling_is_kept() -> None:
+    counter, reply = _changing_reply()
+    looped = json.loads(json.dumps(LOOP))
+    looped["stack"][2]["max"] = 2
+    engine = BlockEngine(FakePorts(reply), seed=1, loop_ceiling=5)
+    result = asyncio.run(engine.run(looped, {"question": "why?"}))
+    assert counter["n"] == 2
+    assert [s["reason"] for s in result.steps if s["event"] == "loop_end"] == ["max"]
+
+
+def test_a_run_past_its_time_budget_ends_before_the_next_block() -> None:
+    _, reply = _changing_reply()
+    engine = BlockEngine(FakePorts(reply), seed=1, budget_seconds=1e-9)
+    result = asyncio.run(engine.run(LOOP, {"question": "why?"}))
+    assert result.status == "failed" and result.error.startswith("time_budget")
+    assert any(s["event"] == "budget_end" for s in result.steps)
+
+
 def test_if_takes_one_branch() -> None:
     ports = FakePorts(
         lambda m, msgs: verdict_json(False, "x") if "Question" in msgs[-1]["content"] else "t"

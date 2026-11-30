@@ -463,6 +463,50 @@ def test_a_restart_continues_a_task_from_its_last_finished_step(client: TestClie
     assert "[E1] live · docker.ps" in model.calls[0][-1]["content"]
 
 
+def test_a_restart_cuts_the_steps_of_block_programs_instead_of_starting_them(
+    client: TestClient,
+) -> None:
+    """X1: a block program lives in the hub's memory; its agent step is not started again as an
+    orphan (by recover() or by the resumer of stuck tasks), it ends as "cut by a restart"."""
+    from topcoat_hub.agent_service import ORIGIN_BLOCK
+    from topcoat_hub.resume_stuck import StuckTaskResumer
+
+    async def prepare() -> uuid.UUID:
+        from topcoat_hub.models import DEV_ADMIN_ID
+
+        async with client.app.state.sessionmaker() as db:
+            store = AgentStore(db, DEV_ADMIN_ID)
+            t = await store.create_task("a research step", None, "gui", origin=ORIGIN_BLOCK)
+            await store.set_status(t, "running")
+            return t.id
+
+    task_id = client.portal.call(prepare)
+    use(client, finish())
+    assert client.portal.call(client.app.state.agents.recover) == 0
+    t = wait_for(client, str(task_id), "failed")
+    assert t["stop_reason"] == "hub_restart" and t["error"] == "cut by a restart"
+    assert t["runs"] == 0  # never started
+
+    async def stuck_ids() -> list[uuid.UUID]:
+        async def mark_stuck() -> None:
+            async with client.app.state.sessionmaker() as db:
+                from topcoat_hub.models import AgentTask
+
+                task = await db.get(AgentTask, task_id)
+                assert task is not None
+                task.stop_reason = "no_tools"
+                await db.commit()
+
+        await mark_stuck()
+        resumer = StuckTaskResumer.__new__(StuckTaskResumer)
+        resumer.settings = client.app.state.settings
+        async with client.app.state.sessionmaker() as db:
+            found = await resumer._stuck(db)
+        return [t.id for ts in found.values() for t in ts]
+
+    assert task_id not in client.portal.call(stuck_ids)
+
+
 def test_a_recovered_task_without_any_tool_node_fails_with_a_reason(client: TestClient) -> None:
     async def prepare() -> uuid.UUID:
         from topcoat_hub.models import DEV_ADMIN_ID

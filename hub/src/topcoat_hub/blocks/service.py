@@ -489,7 +489,13 @@ class BlockService:
         ports = HubBlockPorts(
             self.gateway, self.agents, self.sessionmaker, self.settings, user, person_text
         )
-        engine = BlockEngine(ports, seed=uuid.uuid4().int & 0xFFFFFFFF)
+        engine = BlockEngine(
+            ports,
+            seed=uuid.uuid4().int & 0xFFFFFFFF,
+            # the hub's bounds of every program run (R3, D84): admin settings, no numbers in code
+            loop_ceiling=int(getattr(self.settings, "programs_loop_ceiling", 0) or 0),
+            budget_seconds=float(getattr(self.settings, "programs_time_budget_seconds", 0) or 0),
+        )
         run = LiveBlockRun(uuid.uuid4(), user.uuid, checked, engine, inputs=dict(inputs))
         self._runs[run.run_id] = run
 

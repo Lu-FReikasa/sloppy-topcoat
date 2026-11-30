@@ -257,6 +257,10 @@ class Settings(BaseSettings):
     agent_max_active_per_user: int = 3
     # block programs (an issue's investigation, its questions, a report) one person may run at once
     programs_max_active_per_user: int = 3
+    # the hub's bounds of every program run (R3, D84): a ceiling for each loop (repeat_until, its
+    # own max above it included) and a time budget per run (0 = none); admin settings
+    programs_loop_ceiling: int = 20
+    programs_time_budget_seconds: int = 2700
     # E3-01b: the agent may propose state-changing actions (restart a container or a unit) that run
     # only after the owner's click. Off by default: nothing changes until an admin switches it on
     # (and a node's config lists what may be restarted).

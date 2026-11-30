@@ -263,6 +263,22 @@ PARAMS: tuple[Param, ...] = (
         high=20,
     ),
     _p(
+        "programs_loop_ceiling",
+        "agent",
+        "int",
+        "Rounds any loop (repeat_until) of a block program may take at most (0 = no ceiling).",
+        low=0,
+        high=1000,
+    ),
+    _p(
+        "programs_time_budget_seconds",
+        "agent",
+        "int",
+        "Time one block program run may take, its investigation rounds included (0 = no limit).",
+        low=0,
+        high=86400,
+    ),
+    _p(
         "agent_tool_mode",
         "agent",
         "enum",

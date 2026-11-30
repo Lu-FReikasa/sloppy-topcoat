@@ -21,6 +21,11 @@ ACTIVE = ("queued", "running")
 # a project task's block program (project_programs.py): kept as a task, run by the block service;
 # the agent runner never starts it, after a restart the project requeues it
 PROGRAM_KIND = "program"
+# the origin of an agent step of a block program (blocks/service.py, agent_service.ORIGIN_BLOCK)
+BLOCK_ORIGIN = "block"
+# why a run ended that a hub restart cut off (X1): the same word for agent runs and program runs
+RESTART_REASON = "hub_restart"
+RESTART_TEXT = "cut by a restart"
 
 
 def utcnow() -> datetime:
@@ -178,7 +183,30 @@ async def unfinished(db: AsyncSession) -> list[tuple[uuid.UUID, uuid.UUID]]:
     restart. Ids only: the tasks themselves are read through the owner's store."""
     rows = await db.execute(
         select(AgentTask.id, AgentTask.user_id)
-        .where(AgentTask.status.in_(ACTIVE), AgentTask.kind != PROGRAM_KIND)
+        .where(
+            AgentTask.status.in_(ACTIVE),
+            AgentTask.kind != PROGRAM_KIND,
+            AgentTask.origin != BLOCK_ORIGIN,
+        )
         .order_by(AgentTask.created_at)
     )
     return [(r[0], r[1]) for r in rows.all()]
+
+
+async def cut_by_restart(db: AsyncSession) -> int:
+    """At startup: the agent steps of block programs that were queued or running end as "cut by a
+    restart" (X1). Their program lived only in the hub's memory and is gone: started again, such a
+    step would run to its end (hours of a GPU at worst) and nobody would check or read its result.
+    Returns how many."""
+    rows = await db.scalars(
+        select(AgentTask).where(AgentTask.status.in_(ACTIVE), AgentTask.origin == BLOCK_ORIGIN)
+    )
+    cut = 0
+    for task in rows:
+        task.status = "failed"
+        task.stop_reason = RESTART_REASON
+        task.error = RESTART_TEXT
+        task.finished_at = utcnow()
+        cut += 1
+    await db.commit()
+    return cut

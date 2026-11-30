@@ -225,6 +225,51 @@ async def test_a_program_cut_off_by_a_restart_goes_back_into_the_queue(client: T
 
 
 @pytest.mark.asyncio
+async def test_a_single_program_run_cut_by_a_restart_is_settled_at_the_next_start(
+    client: TestClient,
+) -> None:
+    """X1: a run outside a batch had no dispatch to see its end; the start settles it, marked
+    "cut by a restart", and nothing starts it again by itself."""
+    runs = client.app.state.project_runs
+    runs.second_look = FakeLook()
+    never = SimpleNamespace(result=RunResult(), task=asyncio.get_event_loop().create_future())
+    blocks = FakeBlocks(RunResult())
+    starts: list[int] = []
+    blocks.start = lambda user, program, inputs: starts.append(1) or never  # type: ignore[method-assign]
+    runs.blocks = blocks
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return "text"
+
+    from topcoat_hub.models import ProjectEvent
+
+    runs._page_text = page
+    store = ProjectStore(client.app.state.sessionmaker)
+    project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+    node = await store.create_node(USER, project.id, kind="task", title="Seite", body=BODY)
+    task = await runs.start_node(USER, node.id)
+    runs._programs.clear()  # a new process
+    for w in list(runs._watchers):
+        w.cancel()
+    assert await runs.settle_cut_runs() >= 1
+    async with client.app.state.sessionmaker() as db:
+        ended = await db.get(AgentTask, task.id)
+        after = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
+        moved = await db.scalar(
+            select(ProjectEvent)
+            .where(ProjectEvent.node_id == node.id, ProjectEvent.kind == "node.status_changed")
+            .order_by(ProjectEvent.seq.desc())
+            .limit(1)
+        )
+    assert ended.status == "failed" and ended.stop_reason == "hub_restart"
+    assert ended.error == "cut by a restart"
+    assert after.status == "todo" and moved is not None
+    assert moved.payload["reason"].startswith("cut by a restart")
+    assert len(starts) == 1  # not started again
+    never.task.cancel()
+
+
+@pytest.mark.asyncio
 async def test_a_program_the_hub_does_not_have_stops_the_batch_with_the_reason(
     client: TestClient,
 ) -> None:
