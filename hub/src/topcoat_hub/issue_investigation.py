@@ -64,6 +64,9 @@ ANSWER_CHARS = 4000  # of one probe's answer, in the findings
 ANSWER_SHOWN = 1500  # of one probe's answer, in the report
 FINDINGS_CHARS = 40_000  # the findings the lead reads in one round (the newest are kept)
 PROBES = {"dev": "probe_dev", "admin": "probe_admin"}
+# what an ask answers when it found no free place for the program (A2-03): not an answer, the
+# question waits for the next round instead of standing in the findings as "(keine Antwort)"
+NO_PLACE = "\x00no_place"
 WHO = {"dev": "Dev", "admin": "Verwaltung", "try": "Versuch"}
 TRY_HINT = (
     '\nTRIES ARE ALLOWED (the person\'s probe mandate): a question with "to": "try" names a '
@@ -543,6 +546,7 @@ async def investigate(
     review: bool = False,
     outline: Outline | None = None,
     budget_seconds: float = 0.0,
+    places: Callable[[], int] | None = None,
 ) -> Investigation:
     """The rounds of an issue's investigation; ``start`` is what ``issue_investigate`` read.
     ``review``: a plan that fits the code gets the second look (``review_plan``) before it is
@@ -577,6 +581,9 @@ async def investigate(
     # before every round, the run ends with what it found and the round it reached
     deadline = time.monotonic() + budget_seconds if budget_seconds else None
     must_report = False  # questions are over: only a report is taken
+    # questions a round could not send for lack of a free place (A2-03): the next round asks them
+    # first, before the lead's new ones (``places``: the person's free program places now)
+    waiting: list[tuple[str, str, int]] = []
     while True:
         rnd += 1
         if deadline is not None and time.monotonic() > deadline:
@@ -746,7 +753,7 @@ async def investigate(
             )
             findings.append(f"## Runde {rnd}: Plan abgelehnt\n" + "\n".join(problems))
             continue
-        if not asked:
+        if not asked and not waiting:  # questions that wait for a place are asked now
             out.log.append(f"Runde {rnd} ({model or '?'}): keine Fragen, kein Bericht")
             hint = (
                 "YOUR LAST ANSWER WAS NEITHER QUESTIONS NOR A REPORT. Answer with the JSON object "
@@ -779,6 +786,15 @@ async def investigate(
             if to == "try":
                 tries += 1
             jobs.append((to, text, tries))
+        jobs = waiting + jobs
+        waiting = []
+        if places is not None and jobs:
+            room = max(1, places())  # one goes in any case: its ask waits for a place
+            jobs, waiting = jobs[:room], jobs[room:]
+            if waiting:
+                out.log.append(
+                    f"Runde {rnd}: {len(waiting)} Frage(n) warten auf einen freien Platz"
+                )
         sent = len(jobs)
 
         async def answer_one(to: str, text: str, n: int) -> tuple[str, str]:
@@ -790,7 +806,11 @@ async def investigate(
         # on as many places as serve the model (2026-11-29: three answers one after the other made
         # a round 15 minutes long); the findings keep the order they were asked in
         replies = await asyncio.gather(*(answer_one(*job) for job in jobs))
-        for (to, text, _n), (reply, who) in zip(jobs, replies, strict=True):
+        for (to, text, n), (reply, who) in zip(jobs, replies, strict=True):
+            if reply == NO_PLACE:
+                waiting.append((to, text, n))  # not asked: no place; the next round asks it
+                out.log.append(f"Runde {rnd}, {WHO[to]}: nicht gefragt, kein freier Platz")
+                continue
             reply = reply.strip() or "(keine Antwort)"
             findings.append(f"## Runde {rnd}, {WHO[to]}: {text}\n{reply[:ANSWER_CHARS]}")
             out.log.append(f"Runde {rnd}, {WHO[to]} ({who or '?'}): {text[:200]}")

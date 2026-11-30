@@ -899,6 +899,30 @@ def test_an_agent_block_waits_while_the_persons_agent_runs_are_full(monkeypatch:
     assert outcome.ok and outcome.task_id == "t1" and len(starts) == 3
 
 
+def test_an_agent_block_that_never_finds_a_place_fails_visibly(monkeypatch: Any) -> None:
+    """A2-03: the wait for a free agent run has an end the run names, not 3 silent hours."""
+    from types import SimpleNamespace
+
+    from topcoat_hub.blocks import service
+
+    class FullCheck:
+        def __init__(self, *a: Any, **kw: Any) -> None:
+            self.result = SimpleNamespace(
+                task=None, error="too many tasks are running", reason="too_many_tasks"
+            )
+
+        async def events(self) -> Any:
+            return
+            yield
+
+    monkeypatch.setattr(service, "ToolCheck", FullCheck)
+    monkeypatch.setattr(service, "AGENT_WAIT_SECONDS", 0.0)
+    settings = SimpleNamespace(block_agent_wait_seconds=0.0)
+    ports = service.HubBlockPorts(None, None, None, settings, SimpleNamespace(uuid="u"))  # type: ignore[arg-type]
+    outcome = asyncio.run(_agent_without_reports(ports, monkeypatch))
+    assert not outcome.ok and outcome.error.startswith("no_place")
+
+
 async def _agent_without_reports(ports: Any, monkeypatch: Any) -> Any:
     class NoReports:
         def __init__(self, *a: Any) -> None:

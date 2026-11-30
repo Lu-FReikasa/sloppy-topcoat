@@ -49,7 +49,8 @@ KEEP_FINISHED_SECONDS = 1800.0
 # again (agent_service: "too many tasks are running"); the limit only ends a wait that never ends
 BUSY = "too_many_tasks"  # ToolCheck.result.reason of that refusal
 AGENT_WAIT_SECONDS = 15.0
-AGENT_WAIT_LIMIT_SECONDS = 3 * 3600.0
+# the default of block_agent_wait_seconds (A2-03: it was 3 h, and a probe hung that long unseen)
+AGENT_WAIT_LIMIT_SECONDS = 900.0
 TOOL_WAIT_SECONDS = 5.0  # a tool block whose capability is not offered (yet) looks again
 # the events of a task that show what the agent does now: its start, its plan and calls (tool_step
 # carries the node), and the heartbeat while it waits
@@ -266,6 +267,9 @@ class HubBlockPorts:
         if application == research_profile.APPLICATION:
             prompt = f"{research_profile.depth_line(depth)}\n{prompt}"
         waited = 0.0
+        wait_limit = float(
+            getattr(self.settings, "block_agent_wait_seconds", AGENT_WAIT_LIMIT_SECONDS)
+        )
         while True:
             check = ToolCheck(
                 self.agents,
@@ -285,7 +289,13 @@ class HubBlockPorts:
                 if progress is not None and event in AGENT_PROGRESS:
                     progress({"what": event, "data": data})
             full = check.result.task is None and check.result.reason == BUSY
-            if not full or waited >= AGENT_WAIT_LIMIT_SECONDS:
+            if full and waited >= wait_limit:
+                # a visible end instead of a silent hour: the run says why it has no answer
+                return AgentOutcome(
+                    False,
+                    error=f"no_place: the person's agent runs stayed full for {int(waited)} s",
+                )
+            if not full:
                 break
             # the person's agent runs are all taken: wait for a free one instead of giving up
             # (a page of a documentation came out empty when its readings were refused)
@@ -441,6 +451,11 @@ class BlockService:
             settings,
         )
         self._runs: dict[uuid.UUID, LiveBlockRun] = {}
+
+    def free_places(self, user_id: uuid.UUID) -> int:
+        """How many more runs the person may start now."""
+        active = sum(1 for r in self._runs.values() if r.user_id == user_id and not r.finished)
+        return max(0, self.places() - active)
 
     def places(self) -> int:
         """Runs one person may have at once: the live setting, else :data:`MAX_ACTIVE_PER_USER`."""

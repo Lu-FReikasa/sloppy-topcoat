@@ -279,6 +279,14 @@ PARAMS: tuple[Param, ...] = (
         high=86400,
     ),
     _p(
+        "block_agent_wait_seconds",
+        "agent",
+        "float",
+        "How long an agent block waits for a free agent run of the person before it fails.",
+        low=0,
+        high=10800,
+    ),
+    _p(
         "agent_tool_mode",
         "agent",
         "enum",

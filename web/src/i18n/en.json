@@ -1265,7 +1265,8 @@
       "knowledge_reindex_seconds": "How often the knowledge base is read again (0 = off).",
       "knowledge_hit_chars": "Characters of one knowledge hit the model reads.",
       "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
-      "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit)."
+      "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
+      "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place."
     }
   },
   "serverScope": {

@@ -1384,6 +1384,7 @@ class RunService:
         refusal shows it."""
         user = await self._user(user_id)
         named = programs.models_of(node.body)
+        from topcoat_hub.issue_investigation import NO_PLACE, PROBES
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
             program = self.blocks.programs()[name]
@@ -1397,7 +1398,8 @@ class RunService:
                         raise
                     await asyncio.sleep(STEP_WAIT_SECONDS)
             else:
-                return "", ""
+                # not asked: a probe's round sees it as such and asks again (A2-03), not as text
+                return (NO_PLACE if name in PROBES.values() else ""), ""
             try:
                 await run.task
             except Exception:  # the block service keeps the crash on the result
@@ -1405,7 +1407,16 @@ class RunService:
             res = run.result
             if res.status != "ok":
                 return f"(the run of {name} failed: {res.error or res.status})", ""
-            return str(res.vars.get("draft") or ""), str(res.authors.get("draft") or "")
+            draft = str(res.vars.get("draft") or "")
+            if (
+                not draft.strip()
+                and name in PROBES.values()
+                and any("no_place" in str(n) for n in getattr(res, "notes", None) or [])
+            ):
+                # the probe's agent block found no free agent run (its on_fail "empty" keeps the
+                # run ok with an empty draft): not an answer either, the next round asks again
+                return NO_PLACE, ""
+            return draft, str(res.authors.get("draft") or "")
 
         return ask
 
@@ -1475,7 +1486,15 @@ class RunService:
             getattr(getattr(self.blocks, "settings", None), "programs_time_budget_seconds", 0) or 0
         )
         inv = await issue_investigation.investigate(
-            ask, read, question, start, try_run, review=True, outline=outline, budget_seconds=budget
+            ask,
+            read,
+            question,
+            start,
+            try_run,
+            review=True,
+            outline=outline,
+            budget_seconds=budget,
+            places=lambda: self.blocks.free_places(user_id),
         )
         if inv.title or inv.checks:
             await self._brief_issue(user_id, node.id, inv.title, inv.checks)
