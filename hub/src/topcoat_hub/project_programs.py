@@ -1,9 +1,10 @@
 """A project task that names a block program (W3, plan of 2026-11-11).
 
-A task body may say ``Programm: wiki_check``: then the task is not a free agent run but that fixed
-program (blocks/builtin.py). The project still decides what is a task, cuts the work and queues it;
-the program is the check itself. ``Seite: <path>`` names the document of the knowledge base the
-program reads (its input ``page``); the input ``task`` is the task's text and ``form`` its columns.
+A task's run may name a program (``run.program``: wiki_check, task_run.py): then the task is not a
+free agent run but that fixed program (blocks/builtin.py). The project still decides what is a
+task, cuts the work and queues it; the program is the check itself. ``run.page`` names the
+document of the knowledge base the program reads (its input ``page``); the input ``task`` is the
+task's text and ``form`` its columns.
 
 The run is kept as an agent task of kind ``program`` (no agent loop runs it: the block service
 does), with the result table in its diagnosis and its sources as evidence rows. So the project's

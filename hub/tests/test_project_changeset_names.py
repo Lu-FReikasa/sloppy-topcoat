@@ -217,14 +217,11 @@ def test_a_plans_task_gets_the_missing_lines_instead_of_a_refusal() -> None:
         {"op": "create_node", "kind": "topic", "title": "Thema"},
     ]
     done = complete_task_form(ops)
-    assert done[0]["body"].splitlines() == [
-        "Zielanwendung: dev",
-        "Ergebnisform: Ergebnis | Beleg",
-        "- [ ] [Entwicklung] Code für Themes",
-    ]
-    assert done[1]["body"].startswith(
-        "Zielanwendung: research\n- [ ] Wiki prüfen\nErgebnisform: A | B"
-    )
+    assert done[0]["run"] == {"application": "dev", "result": ["Ergebnis", "Beleg"]}
+    assert done[0]["body"] == "- [ ] [Entwicklung] Code für Themes"
+    # a line the model wrote stays (the store lifts it); only what is missing is added
+    assert done[1]["run"] == {"application": "research"}
+    assert done[1]["body"] == "- [ ] Wiki prüfen\nErgebnisform: A | B"
     assert done[2] == ops[2]
     check_task_form(done)
 
@@ -287,7 +284,7 @@ def test_a_task_for_the_administration_is_guessed_as_admin() -> None:
             "body": "Punkt 2 an Verwaltung delegieren.",
         }
     ]
-    assert complete_task_form(ops)[0]["body"].startswith("Zielanwendung: admin\n")
+    assert complete_task_form(ops)[0]["run"]["application"] == "admin"
 
 
 def test_an_application_named_by_another_word_is_its_key() -> None:
@@ -317,7 +314,7 @@ def test_a_point_about_a_machine_belongs_to_the_administration() -> None:
         return {"op": "create_node", "kind": "task", "title": "x", "body": body}
 
     machines = ["node-amd", "node-nvidia"]
-    with pytest.raises(SetError, match="Zielanwendung: admin"):
+    with pytest.raises(SetError, match=r"run\.application 'admin'"):
         check_machine_points([task("research", "Welche Modelle laufen auf node-amd?")], machines)
     with pytest.raises(SetError, match="node-nvidia"):
         check_machine_points([task("dev", "VRAM von node-nvidia?")], machines)

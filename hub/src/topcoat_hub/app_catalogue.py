@@ -74,6 +74,6 @@ def section(text: str) -> str:
     if not text:
         return ""
     return (
-        "\n\nThe applications a task can run in (Zielanwendung) and what their runs can use\n"
+        "\n\nThe applications a task can run in (run.application) and what their runs can use\n"
         f"{text}\n- {RULES}"
     )

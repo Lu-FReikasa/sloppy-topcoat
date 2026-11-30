@@ -92,22 +92,28 @@ def scope_text(number: str, title: str, repo: str, language: str = "de") -> str:
 # --- the sub-task in its node -------------------------------------------------------------------
 
 
+def run_for(sub: dc.Subtask) -> dict[str, Any]:
+    """How a sub-task's node is run (task_run.py): research and the person's layers write a
+    report, the others are investigated as an issue of Development."""
+    if sub.layer == "research":
+        run: dict[str, Any] = {"application": "research", "result": ["Bericht"]}
+    elif sub.layer in PERSON_LAYERS:
+        run = {"application": "admin", "result": ["Bericht"]}
+    else:
+        run = {"application": "dev", "program": "issue_investigate", "result": ["Diagnose"]}
+    if sub.files:
+        run["files"] = list(sub.files)
+    return run
+
+
 def body_of(sub: dc.Subtask, large_number: str, *, replanned: str = "") -> str:
     """The text of a sub-task's node: what a run of the issue pipeline needs (application,
     program, form), the goal, a readable list and the spec the hub reads back (:func:`spec_of`)."""
-    if sub.layer == "research":
-        head = ["Zielanwendung: research", "Ergebnisform: Bericht"]
-    elif sub.layer in PERSON_LAYERS:
-        head = ["Zielanwendung: admin", "Ergebnisform: Bericht"]
-    else:
-        head = ["Zielanwendung: dev", "Programm: issue_investigate", "Ergebnisform: Diagnose",
-                "Art: issue"]  # fmt: skip
+    head = [] if sub.layer == "research" or sub.layer in PERSON_LAYERS else ["Art: issue"]
     lines = [*head, f"Vorhaben: {large_number}", f"Ebene: {sub.layer}"]
     if replanned:
         lines.append(f"{REPLANNED} {replanned}")
     lines += ["", sub.goal, ""]
-    if sub.files:
-        lines.append("Dateien: " + ", ".join(f"`{f}`" for f in sub.files))
     if sub.symbols:
         lines.append("Stellen: " + ", ".join(f"`{s}`" for s in sub.symbols))
     if sub.new_files:
@@ -509,6 +515,7 @@ class Coordinator:
                 title=s.title or s.id,
                 body=body_of(s, large.number, replanned=replanned),
                 parent_id=large.id,
+                fields={"run": run_for(s)},
                 depends_on=[ids[d] for d in s.depends_on if d in ids],
             )
             ids[sid] = node.id
@@ -671,5 +678,6 @@ def operations(
         ops.append({
             "op": "create_node", "local": local[sid], "kind": "task", "title": s.title or s.id,
             "body": body_of(s, large.number), "parent": str(large.id), "depends_on": deps,
+            "run": run_for(s),
         })  # fmt: skip
     return ops

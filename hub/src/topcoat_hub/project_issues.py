@@ -181,13 +181,14 @@ def similar(title: str, others: Sequence[ProjectNode], threshold: float = 0.5) -
     return found[:3]
 
 
+# how an issue's task is run (task_run.py): Development's check program, a diagnosis
+ISSUE_RUN = {"application": "dev", "program": CHECK_PROGRAM, "result": ["Diagnose"]}
+
+
 def body_of(text: str, context: Sequence[str], when: str, where: str) -> str:
-    """The task text: what a run needs (application, program, form), the person's words, then the
-    hub's context."""
+    """The task text: that it is an issue and when it was reported, the person's words, then the
+    hub's context (how it is run is ``ISSUE_RUN``)."""
     lines = [
-        "Zielanwendung: dev",
-        f"Programm: {CHECK_PROGRAM}",
-        "Ergebnisform: Diagnose",
         "Art: issue",
         f"Gemeldet: {when} ({where})",
         "",
@@ -301,6 +302,7 @@ async def file_issue(
         title=title,
         body=body_of(text, context, when, where),
         parent_id=topic.id,
+        fields={"run": ISSUE_RUN},
     )
     label = next((x for x in await store.list_labels(user_id) if x.title == ISSUE_LABEL), None)
     if label is None:
