@@ -189,7 +189,7 @@ node parameter may hold an *effort table* (a value per level) instead of one val
 | Second look | off | off | on, by another model |
 | Plan / Steps | skipped | skipped | plan, each step checked |
 
-The tables are edited in the flow editor, so tuning "how careful is careful" needs no release.
+The tables are edited in the chat policy (the Params page, `chat_policy`, D67), so tuning "how careful is careful" needs no release.
 The effort offer is a **suggestion, never a switch the hub flips alone**: when a request looks
 serious (it would change a machine, touches a repository, asks about something that went wrong),
 the chat shows a button "check this carefully?", the same mechanism as the existing check offer.
@@ -404,9 +404,9 @@ application" rule):
 | P2 | **Memory areas** and the Dev corner (migration, store, recall scope, page, export) | M | yes | the single-axis page |
 | P3 | ~~Triggers~~: dropped with the flows (section 4); the first trigger is built as code (D64) | | | |
 | P4 | **Policy**: the chat policy (D67); ~~the chat answer as a built-in flow~~, dropped with the flows | | | |
-| P5 | **Settings move**: quality levels and node settings into flows; a slim "hub defaults" page | M | yes | model per level, quality level, duplicated pages |
+| P5 | ~~Settings move into flows~~: dropped with the flows; a slim "hub defaults" page | | | |
 | P6 | **Application map**, application CRUD with rights, and the **hand-over** (button, dossier, record, summary into the inbox) | L | yes | the workspace admin form |
-| P7 | more nodes: Parallel/Join, For each, Retry/Catch, Sub-flow, Delay, Notify, Say, Proposal inbox | M each | each alone | |
+| P7 | ~~more flow nodes~~: dropped with the flows; block programs have their own blocks ([BLOCKS.md](BLOCKS.md)) | | | |
 | P8 | tool groups for Documents, Mail draft, Chords, Image (separate briefs) | per group | each alone | |
 
 Reasoning: P1 and P2 are independent and shrink the surface everything else sits on, so they go

@@ -16,8 +16,8 @@ A program is JSON; the validator (`program.validate`) runs when it is saved and 
 ## Types and variables
 
 `text`, `texts` (a list), `bool`, `verdict` (`ok`, `issues`, `model`), `compare` (`agree`, `verdict`, `text`, `differences`, `judge`).
-Fields every model block may carry: `role` (a name the person can pin a model to for one run, e.g. `author`, `planner`),
-`on_fail: empty` (`ask`, `agent`, `tool`: a failure writes an empty value and the run goes on, e.g. one item of a `for_each`).
+`ask` and `agent` may carry a `role` (a name the person can pin a model to for one run, e.g. `author`, `planner`);
+`ask`, `agent` and `tool` may carry `on_fail: empty` (a failure writes an empty value and the run goes on, e.g. one item of a `for_each`).
 A variable is written before it is read. Templates (`{{question}}`, `{{verdict.issues}}`) may name only defined variables.
 After an `if`, only what both branches define exists.
 
