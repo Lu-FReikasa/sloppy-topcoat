@@ -21,7 +21,7 @@ def test_the_progress_counts_top_level_blocks_and_names_the_one_running() -> Non
         {"event": "call", "path": "stack[1]", "model": "gemma", "node": "node-nvidia"},
     ]
     line = research_chat.progress_line(fake_run(steps), "de")
-    assert line == "Recherche läuft: 1 von 4 Blöcken fertig. Jetzt: check (node-nvidia · gemma)"
+    assert line == "Recherche läuft: 1 von 4 Blöcken fertig. Jetzt: Prüfung (node-nvidia · gemma)"
 
 
 def test_nested_blocks_do_not_count_as_done_top_level_blocks() -> None:
@@ -30,7 +30,7 @@ def test_nested_blocks_do_not_count_as_done_top_level_blocks() -> None:
         {"event": "step", "path": "stack[2].stack[0]", "b": "revise", "state": "start"},
     ]
     assert research_chat.progress_line(fake_run(steps), "en").startswith(
-        "Research running: 0 of 4 blocks done. Now: revise"
+        "Research running: 0 of 4 blocks done. Now: revision"
     )
 
 

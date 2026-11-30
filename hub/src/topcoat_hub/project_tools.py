@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import project_refs
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import User
+from topcoat_hub.models import ProjectNode, ProjectRelation, ProjectReminder, User
 from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_changes import READ_ONLY, ChangeStore
 from topcoat_hub.project_changesets import (
@@ -58,6 +58,17 @@ from topcoat_hub.research_profile import DEPTH_GUIDE
 from topcoat_hub.tools import Caller, ToolError
 
 APPLICATION = "project"
+
+# A run started from a project's page writes on its own inside the scope the person confirmed on
+# the start card (D83): that one project, no deletes (no tool deletes), until the run ends. These
+# tools act on projects as a whole, so such a run may not call them at all.
+OUTSIDE_A_PROJECT = frozenset({"project.create", "project.duplicate", "project.move"})
+# the arguments that name a node; its project must be the run's
+NODE_ARGS = ("node_id", "other_id", "parent_id")
+SCOPE_REFUSAL = (
+    "this run may only change the project it was started for (the scope confirmed on its start "
+    "card)"
+)
 # nodes per page of project.get: a page must fit the observation the model reads in one turn
 PROJECT_PAGE = 12
 PROJECT_NODE = "project"
@@ -478,6 +489,12 @@ class ProjectTools:
                 jsonschema.validate(tool_input, SPECS[capability]["schema"])
             except jsonschema.ValidationError as exc:
                 raise ToolError(422, "invalid_input", f"{capability}: {exc.message}") from exc
+        if (
+            caller.project_scope is not None
+            and capability not in READ_ONLY
+            and await self._outside_scope(caller, capability, tool_input)
+        ):
+            raise ToolError(403, "outside_scope", SCOPE_REFUSAL)
         # who made the change: the agent in a run, the person when they confirm a prepared one
         actor = (
             Actor("agent", agent_task_id=caller.task_id)
@@ -513,6 +530,56 @@ class ProjectTools:
         except ProjectError as exc:  # pragma: no cover - a new subclass without a mapping
             raise ToolError(422, "invalid_input", str(exc)) from exc
         return {"ok": True, "output": output, "at": None, "bytes": len(str(output))}
+
+    async def _outside_scope(self, caller: Caller, capability: str, args: dict[str, Any]) -> bool:
+        """Whether a write leaves the one project a run from the page may change. A name that
+        does not exist is left to the tool itself, which answers 404 like for any caller."""
+        scope = caller.project_scope
+        if capability in OUTSIDE_A_PROJECT:
+            return True
+        if "project_id" in args and str(args["project_id"]) != str(scope):
+            return True
+        named = [args[key] for key in NODE_ARGS if isinstance(args.get(key), str)]
+        # a blocker is a relation like project.relation.add: it writes a line into the blocker's
+        # project too
+        if isinstance(args.get("depends_on"), list):
+            named += args["depends_on"]
+        nodes: set[uuid.UUID] = set()
+        for value in named:
+            try:
+                nodes.add(uuid.UUID(str(value)))
+            except ValueError:
+                return True
+        async with self.sm() as db:
+            if isinstance(args.get("relation_id"), str):
+                # both ends: ending a relation writes a line into the project of each
+                ends = await db.execute(
+                    select(ProjectRelation.node_id, ProjectRelation.other_id).where(
+                        ProjectRelation.id == uuid.UUID(args["relation_id"]),
+                        ProjectRelation.user_id == caller.user_id,
+                    )
+                )
+                for row in ends:
+                    nodes.update(row)
+            if isinstance(args.get("reminder_id"), str):
+                node = await db.scalar(
+                    select(ProjectReminder.node_id).where(
+                        ProjectReminder.id == uuid.UUID(args["reminder_id"]),
+                        ProjectReminder.user_id == caller.user_id,
+                    )
+                )
+                if node is not None:
+                    nodes.add(node)
+            if not nodes:
+                return False
+            projects = set(
+                await db.scalars(
+                    select(ProjectNode.project_id).where(
+                        ProjectNode.id.in_(nodes), ProjectNode.user_id == caller.user_id
+                    )
+                )
+            )
+        return bool(projects - {scope})
 
     async def _propose_plan(
         self, store: ProjectStore, caller: Caller, args: dict[str, Any]
@@ -627,6 +694,7 @@ class ProjectTools:
         project = await store.get_project(caller.user_id, uuid.UUID(args["project_id"]))
         node_ids = [uuid.UUID(n) for n in args["node_ids"]]
         titles: list[str] = []
+        task_waits: list[list[str]] = []
         apps: list[dict[str, Any]] = []
         problems: list[str] = []
         async with self.sm() as db:
@@ -639,11 +707,9 @@ class ProjectTools:
                 problems.append(f"{node.number} {node.title!r} is not a task")
             elif node.status not in ("todo", "blocked"):
                 problems.append(f"{node.number} {node.title!r} is {node.status}, not open")
-            line = f"{node_view(node, project.title)['ref']} {node.title}"
-            if waits[str(nid)]:  # the card names what the task waits for, before the click
-                numbers = ", ".join(w["number"] for w in waits[str(nid)])
-                line += f" (wartet auf {numbers})"
-            titles.append(line)
+            titles.append(f"{node_view(node, project.title)['ref']} {node.title}")
+            # the card names what the task waits for, before the click, in the person's language
+            task_waits.append([w["number"] for w in waits[str(nid)]])
             apps.append(
                 {"application": target_of(node.body or ""), "mode": mode_of(node.body or "")}
             )
@@ -664,6 +730,7 @@ class ProjectTools:
             "fields": {
                 "tasks": titles,
                 "task_apps": apps,  # the application and mode of each task, in the same order
+                "task_waits": task_waits,  # the numbers each task waits for, in the same order
                 "max_runs": args["max_runs"],
                 # the nodes the applications' rows name (the gateway picks among them per run)
                 "nodes": ", ".join(

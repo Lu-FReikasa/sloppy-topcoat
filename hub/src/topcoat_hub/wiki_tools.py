@@ -99,14 +99,14 @@ class WikiTools:
         self.sm = sessionmaker
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
-        """The two tools, for the assistants of Projekte and Verwaltung only."""
+        """The two tools, for the assistants of the applications in :data:`APPLICATIONS`."""
         return tools() if caller.application in APPLICATIONS else []
 
     async def run_tool(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
     ) -> dict[str, Any]:
         if caller.application not in APPLICATIONS:
-            raise ToolError(403, "not_allowed", "the wiki is read by Projekte and Verwaltung only")
+            raise ToolError(403, "not_allowed", "this application does not read the wiki")
         if capability == LIST_CAPABILITY:
             if tool_input:
                 raise ToolError(422, "invalid_input", "wiki.list takes no input")

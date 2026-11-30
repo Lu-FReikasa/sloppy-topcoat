@@ -6,6 +6,7 @@ the conversation with the report as its ground. This module holds the wording an
 the run; the wiring is in ``chat_engine/answer.py``.
 """
 
+import re
 from typing import Any
 
 PROGRAM = "research_report"  # the shipped block program of a thorough research (blocks/builtin.py)
@@ -23,6 +24,17 @@ GONE = {
     "de": "Die Recherche ist nicht mehr da "
     "(der Hub wurde neu gestartet oder der Lauf ist abgelaufen).",
     "en": "The research is gone (the hub was restarted or the run has expired).",
+}
+# the line of a research cut by a hub restart (X1): its run lived in the hub's memory only, so it
+# cannot be continued; the message says so and offers no "Continue"
+CUT = {
+    "de": "Die Recherche wurde durch einen Neustart des Hubs abgebrochen. Starte sie neu.",
+    "en": "The research was cut by a restart of the hub. Start it again.",
+}
+# the one line a research run shows while it works (its steps are not shown in the chat)
+STARTED = {
+    "de": "Recherche gestartet, sie läuft jetzt. Das dauert meist einige Minuten.",
+    "en": "Research started and running. It usually takes a few minutes.",
 }
 TOO_LONG = {"de": "die Zeit ist abgelaufen", "en": "the time is up"}
 NO_REPORT = {"de": "es wurde kein Bericht abgelegt", "en": "no report was filed"}
@@ -49,6 +61,43 @@ SUMMARY_NOTE = {
 }
 
 
+# the blocks a progress line names, in the person's language (G02: "Now: agent" on a German page)
+BLOCK_NAMES = {
+    "de": {
+        "agent": "Recherche",
+        "ask": "Frage an ein Modell",
+        "check": "Prüfung",
+        "revise": "Überarbeitung",
+        "file_report": "Bericht ablegen",
+        "repeat_until": "Überarbeitungsschleife",
+        "tool": "Werkzeug",
+    },
+    "en": {
+        "agent": "research",
+        "ask": "a question to a model",
+        "check": "check",
+        "revise": "revision",
+        "file_report": "filing the report",
+        "repeat_until": "revision loop",
+        "tool": "tool",
+    },
+}
+# why a run failed, as a code and values the GUI words in the person's language (G02); the hub's
+# own sentence stays the fallback for any other reason
+_FAILURES = (
+    (re.compile(r"no valid action from the model (\d+) times in a row"), "no_valid_action"),
+    (re.compile(r"answer was cut off at the output limit (\d+) times in a row"), "cut_off"),
+)
+
+
+def failure_code(error: str | None) -> tuple[str, dict[str, str]] | None:
+    """``(code, values)`` for a failure the GUI words itself, else ``None``."""
+    for pattern, code in _FAILURES:
+        if error and (m := pattern.search(error)):
+            return code, {"n": m.group(1)}
+    return None
+
+
 def _lang(language: str) -> str:
     return language if language in DONE else "en"
 
@@ -69,7 +118,8 @@ def progress_line(run: Any, language: str) -> str:
     for s in reversed(steps):  # the block that started last and has not ended
         if s.get("event") == "step" and s.get("state") == "start":
             path = s.get("path", "")
-            label = str(s.get("b", ""))
+            kind = str(s.get("b", ""))
+            label = BLOCK_NAMES[_lang(language)].get(kind, kind)
             node = model = ""
             for t in steps:  # the latest pick or call of that very block
                 if t.get("path") == path and t.get("event") in ("pick", "call"):
@@ -93,6 +143,22 @@ def failed_line(why: str, language: str) -> str:
 
 def gone_line(language: str) -> str:
     return GONE[_lang(language)]
+
+
+def cut_line(language: str) -> str:
+    return CUT[_lang(language)]
+
+
+def running_language(content: str) -> str | None:
+    """The language of a research job's running line (its start or progress line), or ``None``
+    when the text is not one: a startup sweep tells a research job from an ordinary answer by it."""
+    for lang, line in STARTED.items():
+        if content == line:
+            return lang
+    for lang, line in PROGRESS.items():
+        if content.startswith(line.split("{", 1)[0]):
+            return lang
+    return None
 
 
 def summary_note(title: str, body: str, language: str) -> str:

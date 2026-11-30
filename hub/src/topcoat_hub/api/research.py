@@ -18,6 +18,7 @@ from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.blocks import builtin as blocks_builtin
 from topcoat_hub.blocks.service import BlockError, LiveBlockRun
 from topcoat_hub.chat import hub_language
+from topcoat_hub.models import User
 from topcoat_hub.ui.access import resolve_access
 from topcoat_hub.ui.store import TemplateStore
 
@@ -47,17 +48,31 @@ def _service(request: Request) -> Any:
     return service
 
 
-def _view(run: LiveBlockRun) -> dict[str, Any]:
+async def _language(request: Request, user: CurrentUser) -> str:
+    """The person's GUI language as stored on the hub ("" without one)."""
+    async with request.app.state.sessionmaker() as db:
+        account = await db.get(User, user.uuid)
+    return (account.language if account else None) or ""
+
+
+def _view(run: LiveBlockRun, language: str = "") -> dict[str, Any]:
+    """A run for the Research page; ``language`` is the person's (stored on the hub), else the
+    question's."""
     result = run.result
     question = str(run.inputs.get("question") or "")
-    language = hub_language("", question)
+    language = language if language in ("de", "en") else hub_language("", question)
+    error = result.error or (result.reason if result.status == "failed" else None)
+    coded = research_chat.failure_code(error)
     running = not run.finished and result.status == "running"
     return {
         "id": str(run.run_id),
         "question": question,
         "status": "running" if running else result.status,
         "progress": research_chat.progress_line(run, language) if running else None,
-        "error": result.error or (result.reason if result.status == "failed" else None),
+        "error": error,
+        # the GUI words a known failure in the person's language (G02)
+        "error_code": coded[0] if coded else None,
+        "error_args": coded[1] if coded else None,
         # the report it filed in the shelf (the last one is the revised report); a run that failed
         # after the research filed its report still leads to it
         "report_id": result.filed[-1]
@@ -77,7 +92,7 @@ async def start(body: StartBody, request: Request, user: CurrentUser = Depends(a
         )
     except BlockError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": exc.message}) from exc
-    return _view(run)
+    return _view(run, await _language(request, user))
 
 
 @router.get("/runs")
@@ -85,7 +100,8 @@ async def listing(request: Request, user: CurrentUser = Depends(api_user)) -> di
     """The person's researches the hub still holds: running ones and those that ended a little
     while ago (their reports stay in the shelf for good)."""
     runs = _service(request).runs_of(user.uuid, research_chat.PROGRAM)
-    return {"runs": [_view(r) for r in runs]}
+    language = await _language(request, user)
+    return {"runs": [_view(r, language) for r in runs]}
 
 
 @router.post("/runs/{run_id}/stop")

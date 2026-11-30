@@ -9,11 +9,11 @@ reason, so nothing is lost silently.
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import and_, case, delete, exists, false, func, or_, select, text, update
+from sqlalchemy import and_, bindparam, case, delete, exists, false, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import core_rules, memory_filter
@@ -718,25 +718,58 @@ class MemoryStore:
         return [(i, 1.0) for i in rows]
 
     async def similar_pairs(
-        self, embedder: str, threshold: float, limit: int = 400
+        self,
+        embedder: str,
+        threshold: float,
+        limit: int = 400,
+        *,
+        of: Collection[uuid.UUID] | None = None,
+        neighbours: int = 8,
     ) -> list[tuple[uuid.UUID, uuid.UUID, float]]:
-        """Pairs of the user's active items that are similar enough to be checked together."""
-        rows = await self.db.execute(
-            text(
-                "SELECT a.id AS a, b.id AS b, 1 - (a.embedding <=> b.embedding) AS sim "
-                "FROM memory_items a JOIN memory_items b "
-                "ON a.user_id = b.user_id AND a.id < b.id AND a.embedder = b.embedder "
-                "WHERE a.user_id = :uid AND a.embedder = :emb AND a.status = 'active' "
-                "AND a.kind IN ('person', 'preference', 'operational') "
-                "AND b.kind IN ('person', 'preference', 'operational') AND b.status = 'active' "
-                # one memory at a time (D74): the core with the core, a program with itself
-                "AND a.application IS NOT DISTINCT FROM b.application "
-                "AND a.embedding IS NOT NULL AND b.embedding IS NOT NULL "
-                "AND 1 - (a.embedding <=> b.embedding) >= :t ORDER BY sim DESC LIMIT :n"
-            ),
-            {"uid": self.user_id, "emb": embedder, "t": threshold, "n": limit},
-        )
-        return [(row.a, row.b, float(row.sim)) for row in rows]
+        """Pairs of the user's active items that are similar enough to be checked together.
+
+        Each item of ``of`` (``None``: every active item) is paired with its ``neighbours`` nearest
+        items above ``threshold``: one nearest-neighbour query per item, O(len(of) x n), instead of
+        the self-join of every pair (A2-07: 6,000 notes took a minute). The consolidation passes
+        only the items it has not checked yet; a pair of two checked items has nothing to look at.
+        """
+        if of is None:
+            of = [i.id for i in await self.active(mirror=True)]
+        if not of:
+            return []
+        stmt = text(
+            "SELECT a.id AS a, nb.id AS b, nb.sim AS sim FROM memory_items a "
+            "CROSS JOIN LATERAL ("
+            "  SELECT b.id, 1 - (a.embedding <=> b.embedding) AS sim FROM memory_items b "
+            "  WHERE b.user_id = a.user_id AND b.embedder = a.embedder AND b.id <> a.id "
+            "  AND b.status = 'active' AND b.kind IN ('person', 'preference', 'operational') "
+            # one memory at a time (D74): the core with the core, a program with itself
+            "  AND b.application IS NOT DISTINCT FROM a.application "
+            "  AND b.embedding IS NOT NULL "
+            "  ORDER BY a.embedding <=> b.embedding LIMIT :k"
+            ") nb "
+            "WHERE a.user_id = :uid AND a.embedder = :emb AND a.status = 'active' "
+            "AND a.kind IN ('person', 'preference', 'operational') AND a.embedding IS NOT NULL "
+            "AND a.id IN :ids AND nb.sim >= :t ORDER BY sim DESC LIMIT :n"
+        ).bindparams(bindparam("ids", expanding=True))
+        params: dict[str, Any] = {
+            "uid": self.user_id,
+            "emb": embedder,
+            "t": threshold,
+            "n": limit * 2,  # a pair can come twice (both ends asked)
+            "k": neighbours,
+            "ids": list(of),
+        }
+        rows = await self.db.execute(stmt, params)
+        seen: set[tuple[uuid.UUID, uuid.UUID]] = set()
+        out: list[tuple[uuid.UUID, uuid.UUID, float]] = []
+        for row in rows:
+            a, b = sorted((row.a, row.b), key=str)
+            if (a, b) in seen:
+                continue
+            seen.add((a, b))
+            out.append((a, b, float(row.sim)))
+        return out[:limit]
 
     async def _with_items(
         self, found: list[tuple[uuid.UUID, float]]

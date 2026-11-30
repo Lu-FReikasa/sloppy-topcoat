@@ -33,7 +33,7 @@
       ],
       "tools": {
         "docker_host": "tcp://127.0.0.1:2375",
-        "docker_write_host": "tcp://127.0.0.1:2376",
+        "docker_write_host": "unix:///run/topcoat-docker-restart.sock",
         "restart_containers": [
           "web",
           "app-*"

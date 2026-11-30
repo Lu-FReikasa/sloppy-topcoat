@@ -19,9 +19,10 @@ the hub has measured (:func:`best_model`): a 30B model that crawls at 12 tokens 
 answer a chat when a model almost as good gives 200."""
 
 import logging
+import re
 from collections.abc import Iterable
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 from topcoat_hub import model_facts, node_chain
 from topcoat_hub.node_policy import ALL_NODES, AUTO, ROLES, SAME_AS_ANSWER, AppRow, Entry
@@ -74,6 +75,19 @@ def best_model(models: list[ModelFacts], role: str) -> ModelFacts | None:
     return min(usable, key=lambda m: (m.size_mb if m.size_mb is not None else float("inf"), m.name))
 
 
+HOUSE_WHERE = "the house models"
+_ROW_WHERE = re.compile(r"^the row (.+) of the table$")
+
+
+def _why(code: str, where: str, **values: str) -> dict[str, Any]:
+    """The code of a reason that names where its list came from: the house models (``_house``)
+    or a row of the table (with its key)."""
+    if where == HOUSE_WHERE:
+        return {"why": f"{code}_house", "why_args": values}
+    m = _ROW_WHERE.match(where)
+    return {"why": code, "why_args": {**values, "row": m.group(1) if m else where}}
+
+
 @dataclass(frozen=True)
 class Choice:
     """A node and model for one piece of work, and why."""
@@ -87,6 +101,10 @@ class Choice:
     # every node the row allows for this model, in the row's order: the request may go to any of
     # them and the pool's queue takes the first that is free (a node is chosen late, not here)
     nodes: tuple[str, ...] = ()
+    # the reason as a code and values the GUI words in the person's language (G02); ``reason``
+    # stays the hub's own sentence (logs, the API's older readers)
+    why: str = ""
+    why_args: dict[str, str] = field(default_factory=dict)
 
     @property
     def requested(self) -> str:
@@ -201,7 +219,7 @@ class ModelResolver:
         nothing (the caller then uses the hub's default model). With house models the nodes'
         own models decide, the row only names the nodes (:meth:`house_entries`)."""
         if entries := self.house_entries(role, application):
-            return entries, "the house models"
+            return entries, HOUSE_WHERE
         if (found := self.row_of(role, application)) is not None:
             key, row = found
             if entries := await self._row_entries(key, row, same_as):
@@ -286,7 +304,9 @@ class ModelResolver:
         need = self.min_context(role, application)
         if picked:
             model, _, node = picked.partition("@")
-            return Choice(model, node or None, "chosen by the person", min_context=need)
+            return Choice(
+                model, node or None, "chosen by the person", min_context=need, why="person"
+            )
         chain, where = await self._chain_from(role, application, same_as)
         if chain:
             got = await node_chain.pick(self.gateway, chain)
@@ -303,6 +323,7 @@ class ModelResolver:
                     fallback_state=got.fallback_state,
                     min_context=need,
                     nodes=same_model if len(same_model) > 1 else (),
+                    **_why("first_free", where, node=got.node),
                 )
             if if_none == "first":
                 node, model = chain[0]
@@ -311,10 +332,13 @@ class ModelResolver:
                     node,
                     f"no node of {where} can take it now: the first one",
                     min_context=need,
+                    **_why("first_listed", where),
                 )
         return Choice(
             fallback or await self.default_model(),
             None,
             f"no row of the table decides for {role}: the hub's default model",
             min_context=need,
+            why="default",
+            why_args={"role": role},
         )

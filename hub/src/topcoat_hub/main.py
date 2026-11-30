@@ -472,6 +472,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             resumed = await app.state.agents.recover()
             if resumed:
                 log.info("agent: continuing %d task(s) a restart interrupted", resumed)
+            if cut_runs := await app.state.project_runs.settle_cut_runs():
+                log.warning("projects: %d program run(s) were cut by the restart", cut_runs)
         try:
             yield
         finally:
