@@ -7,6 +7,7 @@ import type {
   ApplicationRow,
   ApplicationsView,
   BackgroundTask,
+  RowPreview,
   SchedulingView,
 } from "../types";
 import { askConfirm } from "../components/askConfirm";
@@ -175,6 +176,10 @@ function NameList({
  *  work, the embedding model, a job started by hand and what the admin did here. */
 export function SchedulingPage({ api }: { api: ApiClient }) {
   const { t, i18n } = useTranslation();
+  // the hub sends the reason as a code too (G02): worded here in the person's language, the
+  // hub's English sentence when the code is unknown
+  const reasonText = (p: RowPreview): string =>
+    p.why ? t(`scheduling.why.${p.why}`, { ...(p.why_args ?? {}), defaultValue: p.reason }) : p.reason;
   const [view, setView] = useState<SchedulingView | null>(null);
   const [table, setTable] = useState<ApplicationsView | null>(null);
   const [draft, setDraft] = useState<Rows | null>(null);
@@ -301,11 +306,11 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
                   model: preview.model,
                   node: preview.node ?? t("scheduling.anyNode"),
                 })}{" "}
-                <span className="muted">({preview.reason})</span>
+                <span className="muted">({reasonText(preview)})</span>
               </p>
             )}
             {preview && !preview.model && preview.reason && (
-              <p className="muted small">{preview.reason}</p>
+              <p className="muted small">{reasonText(preview)}</p>
             )}
             {problems.map((m) => (
               <p className="warn-text small" role="status" key={m}>

@@ -24,7 +24,7 @@ node/bin/
 *.exe
 
 # web
-node_modules/
+node_modules
 web/dist/
 
 # editors / os

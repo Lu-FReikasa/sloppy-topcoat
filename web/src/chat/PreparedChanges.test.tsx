@@ -53,13 +53,17 @@ describe("PreparedChanges", () => {
         capability: "project.batch.propose",
         preview: {
           target: "Topcoat-Hub Abgleich",
-          fields: { tasks: ["1.1 Looks prüfen", "1.2 Repo prüfen"], max_runs: 3 },
+          fields: {
+            tasks: ["1.1 Looks prüfen", "1.2 Repo prüfen"],
+            task_waits: [[], ["1.1"]],
+            max_runs: 3,
+          },
         },
       }),
     ]);
     const card = await screen.findByTestId("batch-card");
     const items = Array.from(card.querySelectorAll("ol.batch-tasks li")).map((li) => li.textContent);
-    expect(items).toEqual(["1.1 Looks prüfen", "1.2 Repo prüfen"]);
+    expect(items).toEqual(["1.1 Looks prüfen", "1.2 Repo prüfenWartet auf 1.1"]);
     expect(card.textContent).toContain("Läufe: 0 von 3");
     expect(card.querySelector("button")?.textContent).toBe("Batch starten");
     expect(mock.calls.filter((c) => c.method === "POST")).toHaveLength(0);

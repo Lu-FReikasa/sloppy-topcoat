@@ -25,4 +25,23 @@ describe("ResearchPage", () => {
     await waitFor(() => expect(screen.getAllByTestId("research-run")).toHaveLength(2));
     expect(mock.calls.find((c) => c.method === "POST")?.body).toEqual({ question: "Pixel-Animationen?" });
   });
+
+  it("words a known failure in the person's language and shows the hub's text for any other", async () => {
+    const runs: ResearchRun[] = [
+      {
+        id: "r1", question: "A", status: "failed", progress: null, report_id: null,
+        error: "agent failed: no valid action from the model 3 times in a row",
+        error_code: "no_valid_action", error_args: { n: "3" },
+      },
+      { id: "r2", question: "B", status: "failed", progress: null, report_id: null, error: "node gone" },
+    ];
+    const mock = mockFetch({
+      "GET /api/research/runs": () => new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
+    });
+    render(<ResearchPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    expect(
+      await screen.findByText("Nicht fertig geworden: das Modell hat 3-mal hintereinander keine brauchbare Antwort gegeben"),
+    ).toBeTruthy();
+    expect(screen.getByText("Nicht fertig geworden: node gone")).toBeTruthy();
+  });
 });

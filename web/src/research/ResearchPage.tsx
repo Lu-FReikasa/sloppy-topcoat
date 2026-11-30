@@ -93,7 +93,14 @@ export function ResearchPage({ api }: { api: ApiClient }) {
                     ? (r.progress ?? t("research.running"))
                     : r.status === "done"
                       ? t("research.done")
-                      : t("research.failed", { why: r.error ?? r.status })}
+                      : t("research.failed", {
+                          why: r.error_code
+                            ? t(`research.why.${r.error_code}`, {
+                                ...(r.error_args ?? {}),
+                                defaultValue: r.error ?? r.status,
+                              })
+                            : (r.error ?? r.status),
+                        })}
                 </p>
                 <div className="row-actions">
                   {r.report_id && (
