@@ -498,7 +498,8 @@ def tidy_doc_rows(
         text = str(row.get("Text") or "").strip()
         if isinstance(flag, bool):  # the form doc_rows: the writer marked it (X2 step 2)
             if flag:
-                removed.append({"Aussage": text, "Grund": META_REASON})
+                if text:
+                    removed.append({"Aussage": text, "Grund": META_REASON})
             else:
                 kept.append(row)
             continue

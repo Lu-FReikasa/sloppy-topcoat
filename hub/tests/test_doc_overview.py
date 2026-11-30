@@ -101,6 +101,8 @@ def test_a_paragraph_the_writer_marks_as_about_the_reading_goes_and_the_regex_is
     """X2 step 2: the form doc_rows carries about_reading per paragraph; the hub drops a marked
     one and keeps an unmarked one whole (the German pattern does not touch it). A paragraph
     without the flag, from a server that refused the form, still goes through the pattern."""
+    import json
+
     from jsonschema import Draft202012Validator
 
     from topcoat_hub import output_schemas
@@ -126,6 +128,11 @@ def test_a_paragraph_the_writer_marks_as_about_the_reading_goes_and_the_regex_is
     rows = Draft202012Validator(form)
     assert rows.is_valid([{**table[0]}, {**table[1]}])
     assert not rows.is_valid([table[2]])  # the flag is required
-    import json
-
     assert '"schema": "doc_rows"' in json.dumps(builtin.DOC_SECTION)
+    # the flag survives the way from the model's list to the tidy step; an empty marked
+    # paragraph leaves no empty entry in what was taken out
+    answer = json.dumps([table[0], table[1], {**table[0], "Text": " "}], ensure_ascii=False)
+    rows, _ = programs.expand_rows([answer], [[]])
+    kept, removed = programs.tidy_doc_rows([r for r in rows if r is not None])
+    assert [r["Text"] for r in kept] == ["`x` ist nicht dokumentiert. Dann y."]
+    assert [r["Aussage"] for r in removed] == ["Die Zeilen zeigen nicht alles."]
