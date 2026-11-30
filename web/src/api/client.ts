@@ -254,6 +254,9 @@ export interface ResearchRun {
   /** While it runs: how many blocks are done and what runs now. */
   progress: string | null;
   error: string | null;
+  /** A failure the GUI words itself (``research.why.<code>``), with its values. */
+  error_code?: string | null;
+  error_args?: Record<string, string> | null;
   /** The report it filed in the shelf, once there is one. */
   report_id: string | null;
 }

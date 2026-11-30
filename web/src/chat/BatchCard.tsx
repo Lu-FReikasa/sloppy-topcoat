@@ -55,6 +55,7 @@ export function BatchCard({
 
   const tasks = change.preview.fields.tasks;
   const names = Array.isArray(tasks) ? (tasks as string[]) : [];
+  const waits = (change.preview.fields.task_waits ?? []) as string[][];
   const apps = (change.preview.fields.task_apps ?? []) as {
     application: string | null;
     mode: string;
@@ -80,6 +81,13 @@ export function BatchCard({
                   application={apps[i]?.application}
                   mode={apps[i]?.mode}
                 />
+                {(waits[i]?.length ?? 0) > 0 && (
+                  <p className="muted small">
+                    {t("changes.batch.waitsFor", {
+                      tasks: waits[i]!.join(", "),
+                    })}
+                  </p>
+                )}
               </li>
             ))}
           </ol>

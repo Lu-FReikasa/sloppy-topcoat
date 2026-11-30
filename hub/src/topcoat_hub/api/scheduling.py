@@ -240,6 +240,8 @@ async def _row_preview(state: Any, key: str) -> dict[str, Any]:
             "model": None,
             "node": None,
             "reason": "requests of the /v1 gateway name their model",
+            "why": "api",
+            "why_args": {},
         }
     role = key if key in ("check", "background") else "answer"
     application = None if key in SYSTEM_ROWS else key
@@ -253,8 +255,21 @@ async def _row_preview(state: Any, key: str) -> dict[str, Any]:
             role, application=application, if_none="first", same_as=same_as
         )
     except Exception as exc:  # a preview never fails the page
-        return {"model": None, "node": None, "reason": f"not known now ({type(exc).__name__})"}
-    return {"model": choice.model, "node": choice.node, "reason": choice.reason}
+        return {
+            "model": None,
+            "node": None,
+            "reason": f"not known now ({type(exc).__name__})",
+            "why": "unknown",
+            "why_args": {},
+        }
+    # the reason as a code for the GUI's words (G02), the hub's sentence beside it
+    return {
+        "model": choice.model,
+        "node": choice.node,
+        "reason": choice.reason,
+        "why": choice.why,
+        "why_args": choice.why_args,
+    }
 
 
 async def _table_view(request: Request) -> dict[str, Any]:
