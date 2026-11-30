@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from tests.conftest import AUTH, TEST_DB_URL
+from tests.users import make_user
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.project_changesets import (
     ChangeSetStore,
@@ -202,3 +203,57 @@ async def test_the_answer_counts_single_changes_and_sets_once_each(client: TestC
     )
     assert [str(s.id) for s in singles] == [change]  # the card's buttons: the single change
     assert sorted(str(w.id) for w in waiting) == sorted([change, str(whole.id)])
+
+
+async def test_only_the_owners_click_decides_a_single_change_on_the_set_routes(
+    client: TestClient,
+) -> None:
+    task = uuid.uuid4()
+    project_id, change = await _prepare(client, task)
+    _, other = make_user(TEST_DB_URL, "trudy")
+    # a key never applies (D15), and another person's set is not found for her
+    applied = client.post(f"/api/project/changesets/{change}/apply", headers=other, json={})
+    assert applied.status_code == 403
+    assert client.post(f"/api/project/changesets/{change}/refuse", headers=other).status_code in (
+        403,
+        404,
+    )
+    assert client.get(f"/api/project/changesets/{change}", headers=other).status_code == 404
+    still = await ChangeSetStore(client.app.state.sessionmaker).get(DEV_ADMIN_ID, uuid.UUID(change))
+    assert still.status == "pending"
+    project = await ProjectStore(client.app.state.sessionmaker).get_project(
+        DEV_ADMIN_ID, project_id
+    )
+    assert project.status == "active"
+
+
+async def test_a_call_that_breaks_is_marked_failed_not_left_running(client: TestClient) -> None:
+    task = uuid.uuid4()
+    _, change = await _prepare(client, task)
+    sets = ChangeSetStore(client.app.state.sessionmaker)
+
+    async def broken(*_: object) -> dict[str, object]:
+        raise RuntimeError("boom")
+
+    try:
+        await sets.apply_call(DEV_ADMIN_ID, uuid.UUID(change), broken)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("the error must reach the caller")
+    row = await sets.get(DEV_ADMIN_ID, uuid.UUID(change))
+    assert row.status == "failed" and row.result == {"error": "failed"} and row.applied == []
+
+
+def test_an_agent_cannot_propose_a_call_operation() -> None:
+    """A ``call`` comes only from staging a tool call (``stage_call``); a proposed set with one
+    would skip the trial run and the per-item preview of a set (D83)."""
+    from topcoat_hub.project_changesets import SetError, check_operations, normalize_operations
+
+    try:
+        check_operations(
+            normalize_operations([{"op": "call", "capability": "project.update", "input": {}}])
+        )
+    except SetError:
+        return
+    raise AssertionError("a proposed call operation must be refused")

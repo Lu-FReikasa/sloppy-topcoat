@@ -2129,7 +2129,7 @@ class ProjectChangeSet(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     application: Mapped[str] = mapped_column(String(40), default="project")
-    # empty only for a single change outside a project (a set of one ``call``, X4)
+    # empty only for a single change that names no project or node (a set of one ``call``, X4)
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
