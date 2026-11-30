@@ -764,11 +764,23 @@ async def decide_request(
     return node_view(node, project.title)
 
 
+class RunScope(BaseModel):
+    """What the start card showed and the person confirmed (D83): the run changes the nodes of
+    this one project on its own, deletes nothing, and the scope ends with the run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: uuid.UUID
+    deletes: Literal[False] = False
+    until: Literal["run_end"] = "run_end"
+
+
 class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     prompt: str = Field(min_length=1, max_length=4000)
     model: str | None = Field(None, max_length=255)
+    scope: RunScope
 
 
 def _changes(request: Request) -> ChangeStore:
@@ -851,10 +863,21 @@ async def start_run(
     project_id: uuid.UUID,
     body: RunRequest,
     request: Request,
-    user: CurrentUser = Depends(api_user),
+    user: CurrentUser = Depends(person_user),
 ) -> dict[str, Any]:
     """Ask the project agent to work on one project. The run is a task of the agent with
-    application ``project``: it has the project tools and its own memory, and nothing else."""
+    application ``project``: it has the project tools and its own memory, and nothing else.
+    Its writes are not prepared for a click each: the start is the click on a D83 scope, which
+    the card shows and the request repeats (this project, no deletes, until the run ends). The
+    project tools refuse every write outside it, on every call."""
+    if body.scope.project_id != project_id:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "scope_mismatch",
+                "message": "the confirmed scope names another project",
+            },
+        )
     try:
         project = await _store(request).get_project(user.uuid, project_id)
     except ProjectError as exc:
@@ -872,6 +895,7 @@ async def start_run(
             body.model,
             application=APPLICATION,
             person_text=body.prompt,
+            project_scope=project_id,
         )
     except AgentError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.message}) from exc

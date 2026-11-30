@@ -1501,7 +1501,7 @@ export class ApiClient {
 
   startProjectRun(
     projectId: string,
-    body: { prompt: string; model?: string | null },
+    body: { prompt: string; model?: string | null; scope: { project_id: string } },
   ): Promise<{ id: string; title: string }> {
     return this.request(
       "POST",

@@ -123,7 +123,7 @@ What Topcoat is built on and what it never does. These rules are the baseline of
 | [D20](decisions/D20.md) | Strict per-user isolation of everything personal | Current |
 | [D15](decisions/D15.md) | The assistant only reads without explicit confirmation | Amended |
 | [D43](decisions/D43.md) | The agent proposes, the person confirms one click at a time | Current |
-| [D83](decisions/D83.md) | Approvals follow the scope of the request, not a single attempt | Current |
+| [D83](decisions/D83.md) | Approvals follow the scope of the request, not a single attempt | Amended |
 | [D42](decisions/D42.md) | Honesty by mechanism, not by prompt | Current |
 | [D10](decisions/D10.md) | External LLM calls only through the redaction layer | Replaced |
 | [D33](decisions/D33.md) | Escalation to an external LLM (removed) | Current |
