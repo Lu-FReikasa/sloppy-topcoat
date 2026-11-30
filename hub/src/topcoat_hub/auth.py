@@ -216,9 +216,18 @@ async def user_of_session(db: AsyncSession, value: str, settings: Any) -> Curren
 def hub_origin(settings: Any) -> str | None:
     """``scheme://host[:port]`` of the hub's public URL, or None when it is not set."""
     parts = urllib.parse.urlsplit(settings.public_url or "")
-    if parts.scheme not in ("https", "http") or not parts.netloc:
+    if parts.scheme not in ("https", "http") or not parts.hostname:
         return None
-    return f"{parts.scheme}://{parts.netloc}".lower()
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    host = parts.hostname.lower()
+    if ":" in host:  # an IPv6 literal keeps its brackets
+        host = f"[{host}]"
+    # the browser leaves the scheme's default port out of Origin
+    default = 443 if parts.scheme == "https" else 80
+    return f"{parts.scheme}://{host}" + (f":{port}" if port and port != default else "")
 
 
 def origin_ok(headers: Mapping[str, str], settings: Any) -> bool:
