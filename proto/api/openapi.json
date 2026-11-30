@@ -3135,15 +3135,18 @@
       "title": "Offer Message Id"
      },
      "question": {
-      "maxLength": 2000,
-      "minLength": 3,
-      "title": "Question",
-      "type": "string"
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Question"
      }
     },
-    "required": [
-     "question"
-    ],
     "title": "ResearchInChat",
     "type": "object"
    },
