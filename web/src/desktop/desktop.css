@@ -403,9 +403,11 @@
 .dt-task {
   /* one width for every button (2026-11-13): a document's long title is cut, the tooltip has it.
      When the bar is full they all shrink alike, down to the sign alone (audit G01: at 1280-1536 px
-     the last programs were scrolled out of sight with no way to see them) */
-  flex: 0 1 11rem;
-  width: auto;
+     the last programs were scrolled out of sight with no way to see them). The basis is the
+     width, so a look or theme that sets `width: auto` (Terminal Nest, below 1100 px) still sizes
+     a button by its content */
+  flex: 0 1 auto;
+  width: 11rem;
   min-width: 2.4rem;
   display: inline-flex;
   align-items: center;
