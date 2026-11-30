@@ -1646,16 +1646,27 @@ async def apply_fix(
     return fix_view(fix)
 
 
+class FixRollout(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # the print of the diff the card showed (fix_view's diff_sha256)
+    diff_sha256: str = Field(default="", max_length=64)
+
+
 @router.post("/fixes/{fix_id}/rollout")
 async def rollout_fix(
-    fix_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+    fix_id: uuid.UUID,
+    request: Request,
+    body: FixRollout | None = None,
+    user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
-    """The second click (D104): a passed fix goes to the hub host's roll-out."""
+    """The second click (D104): a passed fix goes to the hub host's roll-out. The click names
+    the diff it was shown (``diff_sha256``)."""
     from topcoat_hub.issue_fixes import FixError, fix_view
     from topcoat_hub.tools import Caller
 
+    digest = body.diff_sha256 if body is not None else ""
     try:
-        fix = await request.app.state.fixes.rollout(Caller.of(user), fix_id)
+        fix = await request.app.state.fixes.rollout(Caller.of(user), fix_id, digest)
     except FixError as exc:
         raise _fix_refused(exc) from exc
     return fix_view(fix)

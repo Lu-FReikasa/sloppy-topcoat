@@ -920,6 +920,19 @@
     "title": "FixBody",
     "type": "object"
    },
+   "FixRollout": {
+    "additionalProperties": false,
+    "properties": {
+     "diff_sha256": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Diff Sha256",
+      "type": "string"
+     }
+    },
+    "title": "FixRollout",
+    "type": "object"
+   },
    "FloorUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -14350,7 +14363,7 @@
   },
   "/api/project/fixes/{fix_id}/rollout": {
    "post": {
-    "description": "The second click (D104): a passed fix goes to the hub host's roll-out.",
+    "description": "The second click (D104): a passed fix goes to the hub host's roll-out. The click names\nthe diff it was shown (``diff_sha256``).",
     "operationId": "rollout_fix_api_project_fixes__fix_id__rollout_post",
     "parameters": [
      {
@@ -14364,6 +14377,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/FixRollout"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
