@@ -191,8 +191,15 @@ async def test_a_pinned_request_waits_in_the_gateway_for_room(monkeypatch) -> No
     )
     # pinned: no room twice, then the node is free
     answers[:] = [busy(), busy(), "upstream"]
-    got = await gw_mod.Gateway.forward(fake, "m@node-amd", "POST", "/v1/chat/completions", {})  # type: ignore[arg-type]
+    got = await gw_mod.Gateway.forward(
+        fake, "m@node-amd", "POST", "/v1/chat/completions", {}, wait_pinned=True
+    )  # type: ignore[arg-type]
     assert got == "upstream" and slept == [30, 30] and len(calls) == 3
+    # a chat answer or a /v1 client (no wait_pinned) hears it at once and retries itself
+    answers[:], slept[:], calls[:] = [busy()], [], []
+    with pytest.raises(GatewayError):
+        await gw_mod.Gateway.forward(fake, "m@node-amd", "POST", "/v1/chat/completions", {})  # type: ignore[arg-type]
+    assert slept == []
     # not pinned: answered at once (the candidates already took every node that has the model)
     answers[:], slept[:], calls[:] = [busy()], [], []
     with pytest.raises(GatewayError):
@@ -202,5 +209,7 @@ async def test_a_pinned_request_waits_in_the_gateway_for_room(monkeypatch) -> No
     kept = GatewayError(503, "node_kept_free", "kept free", retry_after=30)
     answers[:] = [kept]
     with pytest.raises(GatewayError, match="kept free"):
-        await gw_mod.Gateway.forward(fake, "m@node-amd", "POST", "/v1/chat/completions", {})  # type: ignore[arg-type]
+        await gw_mod.Gateway.forward(
+            fake, "m@node-amd", "POST", "/v1/chat/completions", {}, wait_pinned=True
+        )  # type: ignore[arg-type]
     assert slept == []
