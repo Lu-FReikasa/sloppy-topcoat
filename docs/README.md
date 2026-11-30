@@ -11,10 +11,10 @@ Which page to open, and which one wins when two disagree.
 | which model and node runs a job (target) | [SCHEDULING.md](SCHEDULING.md), [SCHEDULING-CHECKS.md](SCHEDULING-CHECKS.md) | decided; queue and record built, table and chains not (D85 to D90, D94, D95) |
 | the node ↔ hub protocol | [PROTOCOL.md](PROTOCOL.md) (the schemas in `proto/` win) | current |
 | what the hub does on top, and its web API | [HUB-API.md](HUB-API.md) | current |
-| applications, flows, one home for settings | [PLATFORM.md](PLATFORM.md) | plan, partly built (see its last section) |
+| applications, inbox, hand-over, incognito, one home for settings | [PLATFORM.md](PLATFORM.md) | partly built; its flow parts are history (see its top and last section) |
 | the desktop and its programs | [DESKTOP.md](DESKTOP.md), [THEMES.md](THEMES.md) | current |
-| flows, as a user | [FLOWS.md](FLOWS.md) | current |
-| block programs (functions of a program) | [BLOCKS.md](BLOCKS.md) | built (R3), editor follows (R4) |
+| block programs (functions of a program) | [BLOCKS.md](BLOCKS.md) | built, with the editor |
+| how Development works on an issue (investigate, plan, steps, test, roll-out) | [PIPELINE.md](PIPELINE.md) | current |
 | the assistant reading Topcoat itself | [TOPCOAT-SELF-TOOL.md](TOPCOAT-SELF-TOOL.md) | prototype |
 | measuring a running hub | [EVAL.md](EVAL.md) | tool for the owner |
 | trying it, installing nodes | [QUICKSTART.md](QUICKSTART.md), [INSTALL-NODE.md](INSTALL-NODE.md) | current |

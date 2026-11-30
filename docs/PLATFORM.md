@@ -1,8 +1,14 @@
-# Platform: applications, flows and one home for every setting
+# Platform: applications, inbox and one home for every setting
 
-Status: **partly built**: "Status of this plan" at the end and the roadmap (stage 8) say what.
-It builds on `docs/FLOWS.md` (the flow editor), `docs/DESKTOP.md` (programs on the desktop) and
-`docs/ARCHITECTURE.md` (D56 to D60). Numbers
+Status: **partly built**: "Status of this plan" at the end says what.
+**The flow parts are history.** The graph flows, their editor and their tables were removed on 2026-11-06
+([D59](decisions/D59.md)); block programs ([D115](decisions/D115.md), [BLOCKS.md](BLOCKS.md)) and plug-ins
+([D105](decisions/D105.md)) took their place. Background work stays settings plus code (the loops of 1.3, each
+with its own setting and the Scheduling page); there will be no system flows and no `TriggerService`. Where a
+section below still speaks of flows, nodes on a canvas or triggers, read it as the reasoning of that time.
+What is true today: applications (3.1), effort (3.6), the inbox (3.7), the hand-over (3.8), incognito (3.9),
+one UI (5) and memory areas (6).
+It builds on `docs/DESKTOP.md` (programs on the desktop) and `docs/ARCHITECTURE.md` (D56 to D60). Numbers
 below come from the code and from one export of a running hub (168 active memory notes); where a
 figure is a rough estimate, it says so.
 
@@ -66,10 +72,7 @@ axis (`kind`) forces every note into a drawer chosen by a model.
 
 ### 1.5 Flows today
 
-Seven node types, one manual way to start a run (plus "answer path of a conversation"), parallel
-branches, versions, live parameter changes per run, stored runs, admin only. A flow already shows
-what a run did; it cannot start by itself, cannot decide *where* (which node) a step runs, and
-holds none of the settings above.
+(History: the flow editor of that time was removed, D59.)
 
 ## 2. What other editors do (and what we take)
 
@@ -132,40 +135,11 @@ Image come with their tool groups.
 
 ### 3.2 Two canvases, one editor
 
-- **Map** (new): applications as large nodes; around each one its attachments (windows, rights,
-  memory area, answer flow, background flows). Shared configs sit between applications and are
-  wired to several. Opening an attachment opens its own canvas.
-- **Flow** (exists): the graph of one flow, with live view, versions, parameter changes per run.
-
-One inspector, one version history, one "run what is drawn", one live view. A flow can be opened
-from the map, from a run in the chat, or from a trigger's history.
+Not built, and dropped with the flows (D59). A program's functions are block programs now ([BLOCKS.md](BLOCKS.md)).
 
 ### 3.3 Node catalogue (v2)
 
-New nodes in bold; the last column is the setting or code path they take over.
-
-| category | node | ports | replaces |
-|---|---|---|---|
-| trigger | **Manual** | out | "run what is drawn" |
-| trigger | **Message** (a conversation of application X got a message) | out | the hard-wired answer path |
-| trigger | **Timer** (interval, daily at, cron) | out | inventory, memory, knowledge, care intervals |
-| trigger | **Event** (task done or failed, node online or offline, inventory changed, report ready, memory run ended) | out | after-answer hooks, "check when X" |
-| trigger | **Chain** (another flow ended) | out | glue code |
-| data | **Recall memory** (area, query, how many) | ok, fail | `memory.recall` in the pipeline |
-| data | **Write memory** (kind, area; a proposal, the usual care rules apply) | ok, fail | the learning step after an answer |
-| data | **Knowledge search** | ok, fail | the knowledge tool |
-| data | **Window context** (what the focused window shows, untrusted) | out | `{{input.window}}` |
-| data | **Variable** (get or set, scope flow or application) | out | none today |
-| model | Model (exists) | ok, fail | sampling and effort settings |
-| model | **Placement** (which node and model: ordered candidates, must be loaded, background preference, waits, fallbacks) | ok, fail | node order, background nodes, node policy, node chain, model per quality level |
-| model | **Second look** (a different model reads the draft) | pass, found | review, pre-answer check, verify |
-| model | **Limits** (turns, calls, time, parallel children) | out | `agent_*` and `coordinator_*` |
-| tool | **Tool call** (one named capability, read-only) | ok, fail | single reads from checks |
-| tool | Check (exists, the read-only agent) | ok, fail | |
-| tool | **Proposal** (a state-changing action as a card with its exact effect) | done, declined | the proposal path (D43) |
-| control | Fork, Plan, Steps (exist) | | |
-| control | **Parallel / Join**, **For each**, **Retry / Catch**, **Delay**, **Sub-flow**, **Once per** (de-duplication) | | |
-| output | Result (exists), **Notify** (inbox card), **Say** (a message into a conversation), **Log** | | |
+Dropped with the flows (D59). The blocks of a block program are listed in [BLOCKS.md](BLOCKS.md).
 
 ### 3.4 Settings become policy, with three layers
 
@@ -188,15 +162,8 @@ fallback. What a setting turns into:
 
 ### 3.5 System flows
 
-The behaviours that are code today (answering, the check, memory consolidation, memory care,
-digest, review, inventory, knowledge re-index) get a **built-in flow** each. The
-node implementations stay in Python; the *composition* becomes data. Rules that keep it safe:
-
-- A built-in flow is read-only; **Copy to edit**, and **Put back** the built-in.
-- The chat answer is **built directly as a flow** and tuned afterwards (decision of the
-  maintainer); the old code path is removed once the flow answers. The way back is the previous
-  image and the database backup that `update-hub.sh` writes before every switch.
-- One application at a time, starting with Chat. No big bang.
+Dropped (2026-11-30): background work stays settings plus code. The chat answer stays code
+(`chat_engine/`); its policy is read as in D67.
 
 ### 3.6 Effort
 
@@ -222,7 +189,7 @@ node parameter may hold an *effort table* (a value per level) instead of one val
 | Second look | off | off | on, by another model |
 | Plan / Steps | skipped | skipped | plan, each step checked |
 
-The tables are edited in the flow editor, so tuning "how careful is careful" needs no release.
+The tables are edited in the chat policy (the Params page, `chat_policy`, D67), so tuning "how careful is careful" needs no release.
 The effort offer is a **suggestion, never a switch the hub flips alone**: when a request looks
 serious (it would change a machine, touches a repository, asks about something that went wrong),
 the chat shows a button "check this carefully?", the same mechanism as the existing check offer.
@@ -340,31 +307,10 @@ recorded there with its result.
 
 ## 4. Triggers and the scheduler
 
-- **Storage**: `flow_triggers` (flow, kind, config, enabled, owner, `next_at`, `last_at`,
-  `last_status`, missed-run policy). The next time is stored in Postgres, not kept in memory, so a
-  restart neither forgets nor doubles a run (the Node-RED docs warn about exactly this).
-- **Service**: one `TriggerService` ticks, fires due timers, subscribes to the event bus for event
-  triggers and to the chat store for message triggers. Missed runs: *skip* (default) or *run once*.
-- **What a run knows**: `{{trigger.kind}}`, `{{trigger.event}}`, `{{trigger.at}}`, so one flow can
-  serve several triggers and a Fork can ask which one fired (Home Assistant's "triggered by").
-- **Limits**: per person runs per hour, a chain depth of three, a stored run for every firing, a
-  visible pause switch per flow and one for the whole hub.
-- **Rights**: a triggered run has the rights of its owner and is **read-only by default**. Any
-  state change is a **Proposal** that waits in the owner's inbox for one click (D15, D43). No
-  automatic confirmation, ever, whoever started the run.
-- **Across nodes**: a **Placement** node records where each step ran (hub node, model, waiting
-  time, fallback). The live view shows it on every step, so a run can be followed across the
-  network of nodes and models.
-- **First use** (the maintainer's priority): a node came online. `node_updated` is published on
-  every change of a node's summary, so the trigger compares with the last known state and fires
-  only on the change to *online*. Today a handed-over task that waits for a fast node polls every
-  `handoff_poll_seconds`, and a task that ended because no tools were reachable
-  (`stop_reason` `tools_missing` or `no_tools`) stays ended until someone presses "continue".
-  The system flow *Resume what was stuck*: Event (node online) -> find the person's tasks that
-  waited or ended for lack of a node -> For each, resume (the existing `resume`, with its limits
-  on active tasks) -> Notify in the inbox ("three tasks continue"). All current tasks belong to
-  Chat, so this serves Chat first. The exact stop reasons to include are checked when it is built.
-- External model nodes stay out until the redaction layer exists (stage 3).
+Dropped (2026-11-30) together with the flows: no `flow_triggers`, no `TriggerService`. The one trigger that
+was wanted first is built as code: when a node comes online, the tasks that stopped for lack of it go on
+(`resume_stuck.py`, [D64](decisions/D64.md)). Periodic work keeps its own loop and setting (1.3) and is seen and
+paused on the Scheduling page. A new kind of background work gets a setting and a loop, not a trigger table.
 
 ## 5. One UI
 
@@ -456,11 +402,11 @@ application" rule):
 |---|---|---|---|---|
 | P1 | **One UI**: workspaces only, an empty chat window and the **inbox** as the opening state, chat as one module, redirects for old addresses | M | yes (web only) | classic pages, dock, side bar, mode switch, calm page |
 | P2 | **Memory areas** and the Dev corner (migration, store, recall scope, page, export) | M | yes | the single-axis page |
-| P3 | **Triggers**: timer, event, message, manual; `TriggerService`; system flows shown read-only | L | yes | none yet |
-| P4 | **Policy nodes**: Placement, Limits, Second look, Recall, Write memory; the chat answer as a built-in flow, replacing the code path | L | yes | the old answer path in `api/chat.py` |
-| P5 | **Settings move**: quality levels and node settings into flows; a slim "hub defaults" page | M | yes | model per level, quality level, duplicated pages |
+| P3 | ~~Triggers~~: dropped with the flows (section 4); the first trigger is built as code (D64) | | | |
+| P4 | **Policy**: the chat policy (D67); ~~the chat answer as a built-in flow~~, dropped with the flows | | | |
+| P5 | ~~Settings move into flows~~: dropped with the flows; a slim "hub defaults" page | | | |
 | P6 | **Application map**, application CRUD with rights, and the **hand-over** (button, dossier, record, summary into the inbox) | L | yes | the workspace admin form |
-| P7 | more nodes: Parallel/Join, For each, Retry/Catch, Sub-flow, Delay, Notify, Say, Proposal inbox | M each | each alone | |
+| P7 | ~~more flow nodes~~: dropped with the flows; block programs have their own blocks ([BLOCKS.md](BLOCKS.md)) | | | |
 | P8 | tool groups for Documents, Mail draft, Chords, Image (separate briefs) | per group | each alone | |
 
 Reasoning: P1 and P2 are independent and shrink the surface everything else sits on, so they go
@@ -499,8 +445,8 @@ Decided by the maintainer:
    stays until the person deletes it or the hub restarts (section 3.9).
 7. **Reading**: a click opens and marks read, and the item leaves the inbox; **urgent** items stay
    until resolved; no filing, board, marks or re-check (section 3.7, D111).
-8. **The first trigger** is "a node came online", to resume stuck tasks (section 4).
-9. **No compare run**: the chat answer is built directly as a flow and tuned afterwards.
+8. **The first trigger** is "a node came online", to resume stuck tasks (section 4; built as code, D64).
+9. ~~No compare run: the chat answer is built directly as a flow~~ (dropped with the flows).
 
 Defaults the implementation takes unless the maintainer objects (each can be changed later in the
 editor or in a setting):
@@ -513,12 +459,12 @@ editor or in a setting):
 ## Status of this plan
 
 Built: P1 (section 5), P2 (section 6), the incognito folder (3.9), the first trigger (a node
-comes online, section 4), the hand-over (3.8, D65), effort as a run variable with tables
-(3.6, D66), the chat policy nodes (3.4, D67) and the inbox in three groups (3.7, D111; marks
-and the re-check of D68 were built and removed again).
-Not built: the flow-editor side of the triggers (3.3), the application map (3.1, 3.2), the chat
-answer itself as a flow (3.5; the policy already decides how it is made), settings moving into
-flows, and the new Schreibtisch look (5). See the roadmap, stage 8.
+comes online, section 4, as code), the hand-over (3.8, D65), effort with tables (3.6, D66) and the
+chat policy (3.4; one setting document `chat_policy` since the flows went, D67), and the inbox in
+three groups (3.7, D111; marks and the re-check of D68 were built and removed again).
+Dropped with the flows (D59): the canvases and node catalogue (3.2, 3.3), system flows (3.5),
+triggers (4) and settings moving into flows. Not built: the application map (3.1) and the new
+Schreibtisch look (5).
 
 Known limit of what is built: the workspaces still give Chat every tool group; now that the
 hand-over exists, narrowing it is a decision for the application map (P6).

@@ -1,0 +1,91 @@
+# How Development works on an issue
+
+Status: current (2026-11-30). The parts marked *(#278)*, *(#280)* and *(#281)* describe pull requests that are
+open while this page is written; until they are merged, the status line, the run record and the time budget
+behave as described in the audit A3 (P1, P2, P5).
+
+The issue pipeline turns a task of the Development application (an issue below a project) into a tested change of the
+code. Each step is a **block program** ([BLOCKS.md](BLOCKS.md)) run as an agent task, with checks in the hub around it.
+Nothing in the pipeline writes code into a repository by itself: every change is a draft until the person clicks.
+
+## The steps a person sees
+
+| button | program | what happens | ends with |
+|---|---|---|---|
+| **Fix entwerfen** (the default for an issue) | `issue_investigate` | an investigation in rounds (below), then a report with a plan | a report and a plan below the task |
+| **Plan umsetzen** | `issue_plan` | the plan is carried out step by step (below) | one fix draft |
+| **Übernehmen und testen** | (no program) | the draft is applied on a branch of the workshop, committed and tested ([D103](decisions/D103.md)) | a green or red test |
+| **Ausrollen** | (no program) | a passed fix goes to the roll-out on the hub host through the spool ([D104](decisions/D104.md)) | the hub runs the new code |
+
+`POST /api/project/nodes/{id}/iterate` starts a run (body: feedback, `model`, `program`); it answers `{"task", "run"}`.
+The programs `issue_check`, `issue_fix` (the whole fix in one answer) and `issue_steps` (plan and steps in one run)
+can still be chosen there; the GUI uses the two above.
+
+## The investigation (`issue_investigation.py`)
+
+- A **lead** model reads the issue, the wiki paragraphs that name what the issue names, and everything found so far.
+  Each round it either asks up to three questions or writes the report.
+- Each question is answered by a fresh **probe** run (`probe_dev` reads the code, `probe_admin` the machines), with its
+  own few tool calls. A question close to one asked before is not sent again. The lead may also ask for a **try**: a
+  small test under the probe mandate that shows the bug.
+- At most `MAX_ROUNDS` (6) rounds. The report says either **already solved** (with the places in the live code), a
+  **plan** (`plan_v2`: per step a symbol, where, what is near and which steps it needs), a **diagnosis** or a
+  **question to the person** (`## Rückfrage`).
+- The hub holds a plan against the live code (files and symbols exist, `plan_problems`). A refused plan gets up to
+  `MAX_REPAIRS` (3) more rounds with the reason. Then a **second model** (`review_plan`, another family, D121) reads
+  the plan at most `MAX_REVIEWS` (2) times; after that a plan that fits the code is taken anyway, and the outcome says
+  it was not confirmed.
+- When the person's agent places are all taken, a probe question waits for the next round instead of being recorded
+  without an answer *(probe budget, open pull request)*.
+
+## Plan umsetzen (`fix_steps.py`)
+
+One fresh `fix_step` run per step of the plan. Each sees the code at its place as the steps before left it (their
+edits applied to the live text), the plan and their diffs. Its edits are checked on that state; a refused step runs
+once more with the reason and the real lines. All edits together (at most 30, 300 000 characters) are the **draft**,
+which the hub checks against the live code like any other.
+
+## When a draft fails
+
+A draft that does not fit the code, or a red workshop test after "Übernehmen und testen", starts the **next draft**
+by itself (`issue_fixes.next_draft`), with what went wrong and the code at the failing place. It stops, and tells the
+person through the inbox, after `AUTO_RETRIES` (2) failed drafts in a row, or when the same failure comes twice
+(`failure_print.py`). The next drafts keep the model the person pinned *(#278)*.
+
+## What the status line says *(#278)*
+
+Each issue program reports its own **outcome**; the task's status line is the sentence for it
+(`project_runs.OUTCOME_TEXT`):
+
+| outcome | means |
+|---|---|
+| `solved_confirmed` / `solved_unreviewed` | already solved: the places stand in the live code; a second model confirmed it, or no second look ran |
+| `plan_checked` | the plan fits the live code and the second model confirmed it |
+| `plan_unreviewed` | the plan fits the live code; the second model gave no clear yes (the workshop test decides) |
+| `plan_refused` | the last plan was refused; the next investigation starts from it |
+| `fix_drafted` / `fix_refused` | a fix draft was written and holds against the live code, or it does not |
+| `diagnosis` | a diagnosis from the code read, not checked by another model |
+| `question_for_person` | the code read does not show the cause; the report asks the person |
+
+The only pass or fail that counts is the workshop test. The second model's review is advice, named as such.
+
+## The run record *(#280)*
+
+`GET /api/project/runs/{run_id}` tells a script what one run did: its state and outcome, the runs that followed it
+(a retry, the next drafts: each names the run it follows), its result (every result names its run; a failed run files
+a short result saying why), the models and nodes that served it with its probes and reviewers, and the seconds per
+kind of work.
+
+## Bounds *(#281)*
+
+- **Time budget**: one run of a program ends after `programs_time_budget_seconds` (default 45 minutes, 0 = none) with
+  the stop reason `time_budget`, checked between blocks and between investigation rounds.
+- **Loop ceiling**: a `repeat_until` without its own `max` stops at `programs_loop_ceiling` (default 20).
+- **Hub restart**: a program run lives in the hub's memory. A restart cuts it: its agent steps end with the reason
+  `hub_restart` instead of starting again, and the task goes back to the queue with "cut by a restart".
+
+## Where the code is
+
+`api/project.py` (iterate, fixes, roll-out), `project_runs.py` (start, verdict, filing the result), `blocks/builtin.py`
+(the issue programs), `issue_investigation.py`, `fix_steps.py`, `issue_fixes.py` (drafts, apply, next drafts,
+roll-out), `project_iterations.py` (iterations below a task), `failure_print.py`.

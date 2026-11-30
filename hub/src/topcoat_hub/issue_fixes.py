@@ -59,6 +59,26 @@ OVERLAY_MAP = (
 )
 # changed, but nothing the running hub reads: tests, docs, the rest of hub/ (pyproject, Dockerfile)
 NOT_RUNTIME = ("hub/tests/", "docs/")
+# the hub's security core: a fix that touches it never goes onto the overlay on a click, it goes
+# through the maintainer's checkout and a pull request (A1-01). The model writes the diff and its
+# tests, and the issue it starts from may be public text. The fix machinery itself is in the list,
+# so a fix cannot loosen this check.
+SECURITY_CORE = (
+    "hub/src/topcoat_hub/auth.py",
+    "hub/src/topcoat_hub/tools.py",
+    "hub/src/topcoat_hub/web_access.py",
+    "hub/src/topcoat_hub/security_headers.py",
+    "hub/src/topcoat_hub/redaction.py",
+    "hub/src/topcoat_hub/nodeauth.py",
+    "hub/src/topcoat_hub/tls.py",
+    "hub/src/topcoat_hub/proposals.py",
+    "hub/src/topcoat_hub/issue_fixes.py",
+    "hub/src/topcoat_hub/api/keys.py",
+    "hub/src/topcoat_hub/api/node.py",
+    "hub/src/topcoat_hub/ui/themes.py",
+    "hub/migrations/",
+    "web/src/auth.ts",
+)
 MAX_EDITS = 30
 MAX_BYTES = 300_000
 AUTO_RETRIES = 2
@@ -169,11 +189,38 @@ def topic_of(number: str) -> str:
     return "issue-" + re.sub(r"[^0-9a-z]+", "-", number.lower()).strip("-")
 
 
+def diff_hash(diff: str) -> str:
+    """The print of the diff the person sees on the roll-out card; the click names it."""
+    return hashlib.sha256((diff or "").encode()).hexdigest()
+
+
+_HEADER_PATH = re.compile(
+    r"(?m)^(?:diff --git a/(\S+) b/(\S+)|(?:---|\+\+\+) (?:[ab]/)?(\S+)"
+    r"|(?:rename|copy) (?:from|to) (\S+))$"
+)
+
+
+def core_paths(diff: str) -> list[str]:
+    """The paths of the security core a diff touches, from every header line (both sides of a
+    ``diff --git``, ``---``/``+++``, renames and copies), so a rename out of the core counts too."""
+    found: list[str] = []
+    for m in _HEADER_PATH.finditer(diff or ""):
+        for path in m.groups():
+            if path and path != "/dev/null" and _is_core(path) and path not in found:
+                found.append(path)
+    return found
+
+
+def _is_core(path: str) -> bool:
+    return any(path == c or (c.endswith("/") and path.startswith(c)) for c in SECURITY_CORE)
+
+
 def overlay_patch(diff: str) -> tuple[str, list[str], list[str]]:
     """The repository diff as a patch of the hub's overlay: ``(patch, left_out, refused)``.
     Tests and docs are left out (nothing the hub reads); web/src goes to the overlay's web-src (the
     host builds the GUI from it); a change anywhere else (node/, web/package.json,
-    hub/pyproject.toml …) is refused: the overlay cannot carry it."""
+    hub/pyproject.toml …) is refused: the overlay cannot carry it. The security core
+    (``core_paths``) is the rollout's own refusal."""
     sections = re.split(r"(?m)^(?=diff --git )", diff)
     kept: list[str] = []
     left_out: list[str] = []
@@ -191,8 +238,24 @@ def overlay_patch(diff: str) -> tuple[str, list[str], list[str]]:
             continue
         src = next(s for s, _ in OVERLAY_MAP if path.startswith(s))
         dst = dict(OVERLAY_MAP)[src]
-        kept.append(section.replace(f"a/{src}", f"a/{dst}").replace(f"b/{src}", f"b/{dst}"))
+        kept.append(_moved(section, src, dst))
     return "".join(kept), left_out, refused
+
+
+def _moved(section: str, src: str, dst: str) -> str:
+    """The section with its header paths moved from ``src`` to ``dst``; changed lines stay as they
+    are, even when they quote such a path (a doc string, a test path)."""
+    lines = section.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if line.startswith(("@@", "Binary files")):
+            break  # the hunks start: no header line follows in this section
+        if line.startswith(("diff --git ", "--- ", "+++ ")):
+            lines[i] = line.replace(f"a/{src}", f"a/{dst}", 1).replace(f"b/{src}", f"b/{dst}", 1)
+        else:
+            for head in ("rename from ", "rename to ", "copy from ", "copy to "):
+                if line.startswith(head + src):
+                    lines[i] = head + dst + line[len(head) + len(src) :]
+    return "".join(lines)
 
 
 def fix_view(f: IssueFix) -> dict[str, Any]:
@@ -207,6 +270,10 @@ def fix_view(f: IssueFix) -> dict[str, Any]:
         "base_commit": f.base_commit,
         "commit": f.commit,
         "diff": f.diff,
+        # the roll-out click names this print of the diff shown (like repo.push's diff_sha256)
+        "diff_sha256": diff_hash(f.diff) if f.diff else None,
+        # a diff into the security core is not rolled out from here (A1-01)
+        "core_paths": core_paths(f.diff),
         "tests": f.tests,
         "rollout": f.rollout,
         "error": f.error,
@@ -681,6 +748,19 @@ class FixService:
         name = str(((task.diagnosis or {}) if task else {}).get("program") or "")
         return name if name in ("issue_fix", "issue_steps", "issue_plan") else "issue_fix"
 
+    async def model_of(self, fix: IssueFix) -> str | None:
+        """The model the run that wrote the draft was asked for (``model@node`` when pinned), or
+        ``None``: a repair keeps it, so a measuring run measures its own model to the end."""
+        from topcoat_hub.models import AgentTask
+
+        if fix.run_id is None:
+            return None
+        async with self.sessionmaker() as db:
+            task = await db.get(AgentTask, fix.run_id)
+        if task is None or task.user_id != fix.user_id:
+            return None
+        return task.model or None
+
     async def last_program(self, user_id, issue_id) -> str:
         """The program of the latest fix for the issue, or 'issue_fix' if no fix exists."""
         fixes = await self.of_issue(user_id, issue_id)
@@ -918,7 +998,14 @@ class FixService:
             await IterationStore(self.sessionmaker, PERSON).begin(
                 fix.user_id, fix.issue_id, based_on=None, feedback=feedback, keep=False
             )
-            await self.runs.start_node(fix.user_id, fix.issue_id, iterate=True, program=program)
+            await self.runs.start_node(
+                fix.user_id,
+                fix.issue_id,
+                iterate=True,
+                program=program,
+                model=await self.model_of(fix),  # a pinned run's repair stays pinned (#262)
+                parent_run=fix.run_id,  # the run chain (#264)
+            )
         except Exception as exc:  # the person can still start it by hand
             log.info("fix %s: the next iteration did not start (%s)", fix.id, exc)
 
@@ -1012,14 +1099,32 @@ class FixService:
         path = Path(raw)
         return path if path.is_dir() else None
 
-    async def rollout(self, caller: Caller, fix_id: uuid.UUID) -> IssueFix:
-        """The second click: a passed fix goes to the host's roll-out (D104)."""
+    async def rollout(
+        self, caller: Caller, fix_id: uuid.UUID, diff_sha256: str | None = None
+    ) -> IssueFix:
+        """The second click: a passed fix goes to the host's roll-out (D104). The click names the
+        print of the diff the person saw (``diff_sha256``); a diff into the security core is
+        refused here and goes through the maintainer's checkout and a pull request."""
         if caller.via != "gui" or not caller.admin:
             raise FixError(403, "gui_admin", "only the signed-in admin rolls a fix out")
         fix = await self.get(caller.user_id, fix_id)
         if fix.state != "passed":
             raise FixError(
                 409, "not_passed", f"only a fix whose tests passed is rolled out ({fix.state})"
+            )
+        if not diff_sha256 or diff_sha256 != diff_hash(fix.diff):
+            raise FixError(
+                409,
+                "diff_changed",
+                "the click does not name the diff of this fix: reload it and look again",
+            )
+        core = core_paths(fix.diff)
+        if core:
+            raise FixError(
+                409,
+                "security_core",
+                "the fix changes the hub's security core and goes through the maintainer's "
+                "checkout and a pull request: " + ", ".join(core[:6]),
             )
         notes = (fix.tests or {}).get("notes") or []
         if notes:

@@ -558,6 +558,19 @@ async def give_plan(
     return {"plan": plan}
 
 
+@router.get("/runs/{run_id}")
+async def get_run(
+    run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    """One run as a script reads it (#264): state, outcome, the runs that followed it (retry,
+    next drafts), its own result or why there is none, the models and nodes that served it and
+    the seconds per kind of work. ``/iterate`` returns the run's id as ``run``."""
+    try:
+        return await request.app.state.project_runs.run_record(user.uuid, run_id)
+    except RunError as exc:
+        raise HTTPException(status_code=404, detail="no such run") from exc
+
+
 @router.get("/nodes/{node_id}/iterations")
 async def list_iterations(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
@@ -764,11 +777,23 @@ async def decide_request(
     return node_view(node, project.title)
 
 
+class RunScope(BaseModel):
+    """What the start card showed and the person confirmed (D83): the run changes the nodes of
+    this one project on its own, deletes nothing, and the scope ends with the run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: uuid.UUID
+    deletes: Literal[False] = False
+    until: Literal["run_end"] = "run_end"
+
+
 class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     prompt: str = Field(min_length=1, max_length=4000)
     model: str | None = Field(None, max_length=255)
+    scope: RunScope
 
 
 def _changes(request: Request) -> ChangeStore:
@@ -851,10 +876,21 @@ async def start_run(
     project_id: uuid.UUID,
     body: RunRequest,
     request: Request,
-    user: CurrentUser = Depends(api_user),
+    user: CurrentUser = Depends(person_user),
 ) -> dict[str, Any]:
     """Ask the project agent to work on one project. The run is a task of the agent with
-    application ``project``: it has the project tools and its own memory, and nothing else."""
+    application ``project``: it has the project tools and its own memory, and nothing else.
+    Its writes are not prepared for a click each: the start is the click on a D83 scope, which
+    the card shows and the request repeats (this project, no deletes, until the run ends). The
+    project tools refuse every write outside it, on every call."""
+    if body.scope.project_id != project_id:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "scope_mismatch",
+                "message": "the confirmed scope names another project",
+            },
+        )
     try:
         project = await _store(request).get_project(user.uuid, project_id)
     except ProjectError as exc:
@@ -872,6 +908,7 @@ async def start_run(
             body.model,
             application=APPLICATION,
             person_text=body.prompt,
+            project_scope=project_id,
         )
     except AgentError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.message}) from exc
@@ -1646,16 +1683,27 @@ async def apply_fix(
     return fix_view(fix)
 
 
+class FixRollout(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # the print of the diff the card showed (fix_view's diff_sha256)
+    diff_sha256: str = Field(default="", max_length=64)
+
+
 @router.post("/fixes/{fix_id}/rollout")
 async def rollout_fix(
-    fix_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+    fix_id: uuid.UUID,
+    request: Request,
+    body: FixRollout | None = None,
+    user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
-    """The second click (D104): a passed fix goes to the hub host's roll-out."""
+    """The second click (D104): a passed fix goes to the hub host's roll-out. The click names
+    the diff it was shown (``diff_sha256``)."""
     from topcoat_hub.issue_fixes import FixError, fix_view
     from topcoat_hub.tools import Caller
 
+    digest = body.diff_sha256 if body is not None else ""
     try:
-        fix = await request.app.state.fixes.rollout(Caller.of(user), fix_id)
+        fix = await request.app.state.fixes.rollout(Caller.of(user), fix_id, digest)
     except FixError as exc:
         raise _fix_refused(exc) from exc
     return fix_view(fix)
