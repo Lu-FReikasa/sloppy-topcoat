@@ -7,9 +7,11 @@ built-in's (the post-processing belongs to the function, not to the program's na
 binding, or when the bound copy no longer fits, the built-in runs.
 
 A copy *fits* a function when it takes the same inputs (names and types) and still writes the
-text variable the hub reads from it (``draft``). Rights do not change with a binding: the copy runs
-for the same person, under the same ceiling, picks and pool, and whatever it proposes goes through
-the same click (D15, D83).
+text variable the hub reads from it (``draft``), and its ``agent`` and ``tool`` blocks work only for
+the applications the built-in's blocks work for (a research copy may not start a Development task,
+and ``issue_plan``, which calls no tools, may not call any). Rights do not change with a binding:
+the copy runs for the same person, under the same ceiling, picks and pool, and whatever it proposes
+goes through the same click (D15, D83).
 """
 
 from typing import Any
@@ -24,6 +26,24 @@ CUSTOM_KEY = "block_programs"  # hub_settings: {name: program} (the saved progra
 BINDABLE = ("research_report", "issue_check", "issue_investigate", "issue_plan")
 RESULT = "draft"  # the variable the hub reads from every bindable function's run
 RESULT_TYPE = "text"
+TOOL_BLOCKS = ("agent", "tool")  # the blocks that work under an application's tool ceiling
+DEFAULT_APP = "research"  # what such a block works for when it names no ``app`` (engine.py)
+
+
+def applications(program: Any) -> set[str]:
+    """The applications whose tool ceilings the ``agent`` and ``tool`` blocks of ``program``
+    work under, at any depth."""
+    found: set[str] = set()
+    todo = [program]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, dict):
+            if node.get("b") in TOOL_BLOCKS:
+                found.add(str(node.get("app", DEFAULT_APP)))
+            todo.extend(node.values())
+        elif isinstance(node, list):
+            todo.extend(node)
+    return found
 
 
 def check_fits(function: str, program: dict[str, Any]) -> None:
@@ -38,6 +58,14 @@ def check_fits(function: str, program: dict[str, Any]) -> None:
     if variables.get(RESULT) != RESULT_TYPE:
         raise prog.ProgramError(
             f"{function} must write its result to the {RESULT_TYPE} variable {RESULT!r}"
+        )
+    allowed = applications(shipped)
+    extra = applications(program) - allowed
+    if extra:
+        may = ", ".join(sorted(allowed)) or "none"
+        raise prog.ProgramError(
+            f"{function} may start agent and tool blocks only for the applications its built-in"
+            f" uses ({may}), not for {', '.join(sorted(extra))}"
         )
 
 

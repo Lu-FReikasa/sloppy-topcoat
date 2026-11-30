@@ -23,6 +23,11 @@ QUICK: dict[str, Any] = {
 }
 
 
+def test_a_copy_may_use_the_applications_its_built_in_uses() -> None:
+    dev = {**QUICK, "stack": [{"b": "agent", "prompt": "{{question}}", "out": "draft"}]}
+    bindings.check_fits("research_report", dev)  # an agent without app works for research
+
+
 def test_every_bindable_built_in_fits_its_own_function() -> None:
     for function in bindings.BINDABLE:
         bindings.check_fits(function, builtin.PROGRAMS[function])
@@ -40,6 +45,33 @@ def test_every_bindable_built_in_fits_its_own_function() -> None:
             "variable 'draft'",
         ),
         ("research_report", {**QUICK, "stack": [{"b": "nope"}]}, "nope"),
+        # the copy keeps the built-in's tool ceilings: a research may not start a dev agent ...
+        (
+            "research_report",
+            {
+                **QUICK,
+                "stack": [{"b": "agent", "app": "dev", "prompt": "{{question}}", "out": "draft"}],
+            },
+            "not for dev",
+        ),
+        # ... nested blocks count too, and a function without tools may call none
+        (
+            "issue_plan",
+            {
+                **QUICK,
+                "inputs": {"plan": "text"},
+                "stack": [
+                    {"b": "check", "in": "plan", "out": "verdict"},
+                    {
+                        "b": "if",
+                        "cond": "verdict.ok",
+                        "then": [{"b": "tool", "capability": "repo.read", "out": "draft"}],
+                        "else": [{"b": "set", "out": "draft", "value": "{{plan}}"}],
+                    },
+                ],
+            },
+            r"applications its built-in uses \(none\), not for research",
+        ),
     ],
 )
 def test_a_program_that_does_not_fit_is_refused_with_why(
