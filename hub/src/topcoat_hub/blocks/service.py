@@ -24,7 +24,7 @@ from topcoat_hub import (
 from topcoat_hub.agent_service import ORIGIN_BLOCK, AgentService
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.bench.service import latest_ratings
-from topcoat_hub.blocks import builtin
+from topcoat_hub.blocks import bindings, builtin
 from topcoat_hub.blocks import pick as picks
 from topcoat_hub.blocks.engine import (
     AgentOutcome,
@@ -416,6 +416,8 @@ class LiveBlockRun:
     events: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     # what it was started with (the question of a research, for its list in the application)
     inputs: dict[str, Any] = field(default_factory=dict)
+    # the function it ran for (D115, X3): the built-in's name, also when a bound copy ran
+    function: str = ""
 
     @property
     def result(self) -> RunResult:
@@ -449,13 +451,40 @@ class BlockService:
     def programs(self) -> dict[str, dict[str, Any]]:
         return builtin.PROGRAMS
 
+    async def program_for(self, function: str) -> tuple[dict[str, Any], str | None]:
+        """The program to run for a function: the saved copy the admin bound to it, else the
+        built-in; and why a binding could not be used (none when it could, or when there is
+        none). See :mod:`topcoat_hub.blocks.bindings`."""
+        from topcoat_hub.chat_store import get_hub_setting
+
+        if function not in bindings.BINDABLE:
+            return builtin.PROGRAMS[function], None
+        async with self.sessionmaker() as db:
+            bound = await get_hub_setting(db, bindings.BINDINGS_KEY)
+            saved = await get_hub_setting(db, bindings.CUSTOM_KEY) if bound else None
+        program, note = bindings.resolve(function, bound, saved)
+        if note:
+            log.warning("blocks: %s: %s", function, note)
+        return program, note
+
+    async def start_function(
+        self,
+        user: CurrentUser,
+        function: str,
+        inputs: dict[str, Any],
+        person_text: str | None = None,
+    ) -> LiveBlockRun:
+        """Start the program bound to a function (:meth:`program_for`)."""
+        program, note = await self.program_for(function)
+        return self.start(user, program, inputs, person_text, function=function, note=note)
+
     def runs_of(self, user_id: uuid.UUID, program: str | None = None) -> list[LiveBlockRun]:
         """This person's runs the hub still holds (running, or finished a little while ago),
         of one program if named; the newest first."""
         mine = [
             r
             for r in self._runs.values()
-            if r.user_id == user_id and (program is None or r.program.get("name") == program)
+            if r.user_id == user_id and (program is None or r.function == program)
         ]
         return list(reversed(mine))
 
@@ -474,9 +503,14 @@ class BlockService:
         program: dict[str, Any],
         inputs: dict[str, Any],
         person_text: str | None = None,
+        *,
+        function: str | None = None,
+        note: str | None = None,
     ) -> LiveBlockRun:
         """Start a run. ``person_text``: what the person wrote themselves for it (see
-        ``AgentService.start``); none for a program whose inputs a model or the hub wrote."""
+        ``AgentService.start``); none for a program whose inputs a model or the hub wrote.
+        ``function``: what it runs for (default: the program's name); ``note``: why a bound
+        program could not be used (:meth:`program_for`), the run's first note."""
         from topcoat_hub.blocks import program as prog
 
         try:
@@ -490,7 +524,14 @@ class BlockService:
             self.gateway, self.agents, self.sessionmaker, self.settings, user, person_text
         )
         engine = BlockEngine(ports, seed=uuid.uuid4().int & 0xFFFFFFFF)
-        run = LiveBlockRun(uuid.uuid4(), user.uuid, checked, engine, inputs=dict(inputs))
+        run = LiveBlockRun(
+            uuid.uuid4(),
+            user.uuid,
+            checked,
+            engine,
+            inputs=dict(inputs),
+            function=function or str(checked["name"]),
+        )
         self._runs[run.run_id] = run
 
         async def drive() -> None:
@@ -502,6 +543,8 @@ class BlockService:
                 log.exception("blocks: run %s crashed", run.run_id)
                 engine.result.status, engine.result.error = "failed", f"{type(exc).__name__}: {exc}"
             finally:
+                if note:  # the engine starts a fresh result: the note goes in when it ends
+                    engine.result.notes.insert(0, note)
                 asyncio.get_running_loop().call_later(
                     KEEP_FINISHED_SECONDS, self._runs.pop, run.run_id, None
                 )

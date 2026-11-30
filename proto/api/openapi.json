@@ -243,6 +243,27 @@
     "title": "BatchBody",
     "type": "object"
    },
+   "BindRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "program": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Program"
+     }
+    },
+    "required": [
+     "program"
+    ],
+    "title": "BindRequest",
+    "type": "object"
+   },
    "BranchStep": {
     "additionalProperties": false,
     "properties": {
@@ -6098,6 +6119,75 @@
     "summary": "List Variants"
    }
   },
+  "/api/blocks/bindings": {
+   "get": {
+    "description": "Which saved program each function runs (D115, X3); a function not named runs its\nbuilt-in.",
+    "operationId": "get_bindings_api_blocks_bindings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Get Bindings Api Blocks Bindings Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Bindings"
+   }
+  },
+  "/api/blocks/bindings/{function}": {
+   "put": {
+    "description": "Bind a function to a saved program that fits it, or (``program: null``) give it back its\nbuilt-in.",
+    "operationId": "bind_api_blocks_bindings__function__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "function",
+      "required": true,
+      "schema": {
+       "title": "Function",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BindRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bind Api Blocks Bindings  Function  Put"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bind"
+   }
+  },
   "/api/blocks/catalogue": {
    "get": {
     "operationId": "get_catalogue_api_blocks_catalogue_get",
@@ -6118,7 +6208,7 @@
   },
   "/api/blocks/programs": {
    "get": {
-    "description": "The programs that ship (read only: copy one to change it) and the ones saved here.",
+    "description": "The programs that ship (read only: copy one to change it) and the ones saved here; a\nfunction that ships names the saved copy bound to it, a saved one the functions it serves.",
     "operationId": "list_programs_api_blocks_programs_get",
     "responses": {
      "200": {

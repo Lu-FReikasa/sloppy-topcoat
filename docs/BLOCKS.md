@@ -49,7 +49,26 @@ Only models of the node pools are candidates (`NodePolicy.pools`).
 status, variables, authors, notes, and the steps (`step` start/done/end, `pick`, `branch`, `loop_end`, `run`), `POST .../stop`.
 At most 3 runs per person at once; runs are kept in memory for 30 minutes.
 
-Not yet (R4/R5): the editor, saving programs per function of an application, hooks in the agent run.
+## Functions bound to saved programs (D115, X3)
+
+A *function* is the name of the built-in program the hub runs for it: `research_report` (a research from the chat, the
+Research application and a Research task), `issue_check`, `issue_investigate` and `issue_plan` (the issue rounds of a
+project). The admin may bind each of them to a **saved** program (`PUT /api/blocks/bindings/{function} {"program": name}`,
+`{"program": null}` gives the built-in back; `GET /api/blocks/bindings`); the binding is one hub setting
+(`program_bindings`). The callers then run the copy, and the hub finishes its result exactly as it finishes the built-in's:
+the post-processing belongs to the function, not to the program's name (`blocks/bindings.py`, `BlockService.program_for`).
+
+- A copy **fits** a function when it takes the same inputs (names and types) and writes its result to the text variable
+  `draft`. Only a fitting copy is bound (`422 does_not_fit`); a bound copy is not saved into something that no longer fits
+  nor deleted (`409 bound`, naming the function).
+- A binding that cannot be used at the start (the copy is gone or no longer fits) runs the built-in, and the run's first
+  note says why.
+- A binding changes how a result is made, never what may be done with it: the copy runs for the same person under the same
+  ceiling, picks and pool, and what it proposes goes through the same click (D15, D83).
+- `GET /api/blocks/programs` names the copy bound to each built-in (`bound`) and the functions a saved program serves
+  (`serves`).
+- Not yet: `issue_fix` and `issue_steps` (their results are parsed for structure until the output schemas of X2 step 2),
+  a task naming a saved program by its own name, the `programs` field of a plug-in manifest.
 
 ## Hooks of the agent block (R5)
 

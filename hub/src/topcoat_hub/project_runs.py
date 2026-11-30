@@ -42,6 +42,7 @@ from topcoat_hub import project_programs as programs
 from topcoat_hub import project_revise as revise
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
+from topcoat_hub.blocks.bindings import BINDABLE
 from topcoat_hub.blocks.program import roles, with_roles
 from topcoat_hub.chat import question_language
 from topcoat_hub.knowledge_store import KnowledgeStore
@@ -707,6 +708,28 @@ class RunService:
 
     # --- a task that names a block program (project_programs.py) --------------------------------
 
+    async def _program(self, name: str) -> tuple[dict[str, Any] | None, str | None]:
+        """The program a task's run uses for ``name``: the copy the admin bound to that function
+        (D115, X3; :mod:`topcoat_hub.blocks.bindings`) or the built-in; and why a binding could
+        not be used. The result is finished by ``name`` either way."""
+        program_for = getattr(self.blocks, "program_for", None)
+        if program_for is not None and name in BINDABLE:
+            found: tuple[dict[str, Any], str | None] = await program_for(name)
+            return found
+        return self.blocks.programs().get(name), None
+
+    def _start_run(
+        self,
+        user: CurrentUser,
+        name: str,
+        program: dict[str, Any],
+        inputs: dict[str, Any],
+        note: str | None,
+    ) -> Any:
+        if name not in BINDABLE or not hasattr(self.blocks, "program_for"):
+            return self.blocks.start(user, program, inputs)  # a service without bindings
+        return self.blocks.start(user, program, inputs, function=name, note=note)
+
     async def _start_program(
         self,
         user: CurrentUser,
@@ -721,7 +744,7 @@ class RunService:
     ) -> AgentTask:
         if self.blocks is None:
             raise RunError("block programs are not set up on this hub")
-        program = self.blocks.programs().get(name)
+        program, note = await self._program(name)
         if program is None:
             raise RunError(f"there is no program {name!r}")
         has_room = getattr(self.blocks, "has_room", None)
@@ -802,7 +825,7 @@ class RunService:
             await db.commit()
             await db.refresh(task)
         try:
-            run = self.blocks.start(user, program, inputs)
+            run = self._start_run(user, name, program, inputs, note)
         except Exception as exc:  # BlockError: the program or the queue of runs refused it
             busy = getattr(exc, "code", "") == "too_many_runs"
             await self._end_program(
@@ -1347,11 +1370,13 @@ class RunService:
         named = programs.models_of(node.body)
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
-            program = self.blocks.programs()[name]
+            program, note = await self._program(name)
+            if program is None:
+                raise RunError(f"there is no program {name!r}")
             program = with_roles(program, asked_roles(program, named, model))
             for _ in range(STEP_WAITS):  # the person's places may all be taken for a while
                 try:
-                    run = self.blocks.start(user, program, inputs)
+                    run = self._start_run(user, name, program, inputs, note)
                     break
                 except Exception as exc:
                     if getattr(exc, "code", "") != "too_many_runs":

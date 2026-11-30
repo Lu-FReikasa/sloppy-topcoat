@@ -471,6 +471,14 @@ def validate(program: Any) -> dict[str, Any]:
     return prog
 
 
+def variables(program: Any) -> dict[str, str]:
+    """The variables a valid program holds after its stack (name -> type), inputs included; a
+    :class:`ProgramError` when it is not valid."""
+    checked = validate(program)
+    env = {str(k): str(v) for k, v in checked["inputs"].items()}
+    return _Walker().stack(checked["stack"], env, "stack", 0)
+
+
 def catalogue() -> dict[str, Any]:
     """The blocks for the editor: kind -> required and optional fields."""
     return {

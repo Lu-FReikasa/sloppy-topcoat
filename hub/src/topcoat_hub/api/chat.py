@@ -32,7 +32,6 @@ from topcoat_hub import (
     tool_groups,
 )
 from topcoat_hub.auth import CurrentUser, api_user
-from topcoat_hub.blocks import builtin as blocks_builtin
 from topcoat_hub.blocks.service import BlockError
 from topcoat_hub.chat_engine import pipeline
 from topcoat_hub.chat_engine import turn as turn_prep
@@ -1154,9 +1153,9 @@ async def start_research_in_chat(
         if await store.get_conversation(conversation_id) is None:
             return _error(404, "not_found", "no such conversation")
     try:
-        run = state.blocks.start(
+        run = await state.blocks.start_function(
             user,
-            blocks_builtin.PROGRAMS[research_chat.PROGRAM],
+            research_chat.PROGRAM,
             {"question": question},
             person_text=question,  # the person's own words (the button's question)
         )

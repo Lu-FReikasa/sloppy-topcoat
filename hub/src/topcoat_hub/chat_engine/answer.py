@@ -60,7 +60,6 @@ from topcoat_hub.activity import CheckTrace, ThinkingTrace
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
-from topcoat_hub.blocks import builtin as blocks_builtin
 from topcoat_hub.blocks.service import BlockError
 from topcoat_hub.chat_engine.common import (
     CONFIRMATIONS,
@@ -1267,9 +1266,9 @@ async def _research_start_events(
     state = request.app.state
     language = hub_language(turn.language, turn.last_user_text)
     try:
-        run = state.blocks.start(
+        run = await state.blocks.start_function(
             user,
-            blocks_builtin.PROGRAMS[research_chat.PROGRAM],
+            research_chat.PROGRAM,
             {"question": turn.last_user_text},
             person_text=turn.person_text,
         )
