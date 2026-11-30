@@ -104,11 +104,13 @@ overlay of the desktop client keeps one per screen window).
 
 | key | does |
 |---|---|
-| `Alt+↓` | zoom in one level, towards the program in front (the last level is the program alone) |
-| `Alt+↑` | zoom out one level (in the browser `Esc` does the same while zoomed in) |
+| `Alt+↑`, `Alt`+wheel up, pinch apart | zoom in one level, towards the program in front (the last level is the program alone) |
+| `Alt+↓`, `Alt`+wheel down, pinch together | zoom out one level (in the browser `Esc` does the same while zoomed in) |
 | `Alt+0` | the overview: everything at once |
+| `Ctrl+←/→/↑/↓` | the focus goes to the neighbouring window in that direction (every layout, see DESKTOP.md) |
 
-The three are also in the command palette. Bringing a program forward that lies outside the frame
+A plain wheel stays the programs' scrolling; one wheel flick or pinch (events less than 250 ms
+apart) is one level. The three zoom commands are also in the command palette. Bringing a program forward that lies outside the frame
 (taskbar, `Alt+1`…`Alt+9`) zooms out just far enough to show it. A zoom moves the windows as a
 transform for `motion.ms` (none when the system asks for less motion).
 

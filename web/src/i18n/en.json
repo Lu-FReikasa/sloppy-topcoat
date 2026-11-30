@@ -3136,9 +3136,9 @@
     "program": "application",
     "action": "action",
     "nest": {
-      "zoomIn": "Zoom in (towards the program in front)",
-      "zoomOut": "Zoom out one level",
-      "overview": "Overview of all programs"
+      "zoomIn": "Zoom in (Alt+↑, towards the program in front)",
+      "zoomOut": "Zoom out one level (Alt+↓)",
+      "overview": "Overview of all programs (Alt+0)"
     },
     "views": "Views of {{program}}",
     "minimise": "Minimise {{program}}",
