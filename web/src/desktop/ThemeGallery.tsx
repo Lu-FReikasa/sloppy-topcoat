@@ -6,7 +6,9 @@
 // Themes puts its actions under each card.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { cssPlain, cssProblems, isBuiltin, layoutRects, type ThemeManifest } from "./theme";
+import { boardGrid } from "./dashboard";
+import { cssPlain, cssProblems, isBuiltin, layoutRects, regionNames, themeEngine, type ThemeManifest } from "./theme";
+import type { Rect } from "./tiling";
 
 export type PreviewKind = "wide" | "narrow" | "overlay";
 export const PREVIEW_KINDS: readonly PreviewKind[] = ["wide", "narrow", "overlay"];
@@ -53,8 +55,38 @@ export function sketchColours(theme: ThemeManifest): Record<string, string> {
   return { ...out, ...Object.fromEntries(own) };
 }
 
-/** A small drawing of a theme from its data: the stage, three windows as its layout places them,
- *  their title bars when it has them, and the taskbar where it stands. */
+/** Where the sketch's windows stand on the stage (0..1), and which of them is the one in front: the
+ *  desktop's three windows as its layout places them; the single engine's one program over the whole
+ *  stage; the dashboard's regions as its grid places them (in equal cells: column and row sizes are
+ *  left out, a `16rem` would not fit a picture this small), stacked when the grid is refused, as the
+ *  engine stacks them. */
+export function sketchRects(theme: ThemeManifest): { rects: Rect[]; front: number | null } {
+  const engine = themeEngine(theme);
+  if (engine === "single") return { rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: 0 };
+  if (engine === "dashboard") {
+    const names = regionNames(theme);
+    if (names.length === 0) return { rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: null };
+    if (!boardGrid(theme))
+      return { rects: names.map((_, i) => ({ x: 0, y: i / names.length, w: 1, h: 1 / names.length })), front: null };
+    // a valid grid: every row has the same number of cells and every region is a rectangle
+    const rows = (theme.regions?.areas ?? []).map((row) => row.trim().split(/\s+/));
+    const cols = rows[0]?.length ?? 1;
+    const rects = names.map((name) => {
+      const cells = rows.flatMap((row, y) => row.flatMap((cell, x) => (cell === name ? [{ x, y }] : [])));
+      const x0 = Math.min(...cells.map((c) => c.x));
+      const y0 = Math.min(...cells.map((c) => c.y));
+      const x1 = Math.max(...cells.map((c) => c.x));
+      const y1 = Math.max(...cells.map((c) => c.y));
+      return { x: x0 / cols, y: y0 / rows.length, w: (x1 - x0 + 1) / cols, h: (y1 - y0 + 1) / rows.length };
+    });
+    return { rects, front: null };
+  }
+  const kind = theme.layout.kind === "nest" ? "tile" : theme.layout.kind;
+  return { rects: layoutRects(kind, SKETCH_WINDOWS), front: SKETCH_WINDOWS - 1 };
+}
+
+/** A small drawing of a theme from its data: the stage, its windows (or panes) as its engine and
+ *  layout place them, their title bars when it has them, and the taskbar where it stands. */
 const FULL = 100; // the sketch, in %
 const BAR_THICKNESS = 9; // the taskbar, % of the sketch
 const SKETCH_WINDOWS = 3;
@@ -63,7 +95,7 @@ const GAP_Y = 2;
 
 export function ThemeSketch({ theme }: { theme: ThemeManifest }) {
   const c = sketchColours(theme);
-  const kind = theme.layout.kind === "nest" ? "tile" : theme.layout.kind;
+  const { rects, front } = sketchRects(theme);
   const bar = theme.bar.position;
   const side = bar === "left" || bar === "right";
   const across = bar === "top" || bar === "bottom";
@@ -73,7 +105,6 @@ export function ThemeSketch({ theme }: { theme: ThemeManifest }) {
     w: side ? FULL - BAR_THICKNESS : FULL,
     h: across ? FULL - BAR_THICKNESS : FULL,
   };
-  const front = SKETCH_WINDOWS - 1;
   const style = {
     "--sk-bg": c.bg,
     "--sk-surface": c.surface,
@@ -83,7 +114,7 @@ export function ThemeSketch({ theme }: { theme: ThemeManifest }) {
   } as CSSProperties;
   return (
     <div className="theme-sketch" style={style} aria-hidden="true" data-testid="theme-sketch">
-      {layoutRects(kind, SKETCH_WINDOWS).map((r, i) => (
+      {rects.map((r, i) => (
         <span
           key={i}
           className={`theme-sketch-window${i === front ? " front" : ""}`}

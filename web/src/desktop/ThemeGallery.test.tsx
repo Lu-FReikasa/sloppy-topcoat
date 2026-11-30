@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { BUILTIN_THEMES, type ThemeManifest } from "./theme";
-import { ThemeGallery, sketchColours } from "./ThemeGallery";
+import { ThemeGallery, sketchColours, sketchRects } from "./ThemeGallery";
 
 const A = "0123456789abcdef0123456789abcdef";
 const WALL: ThemeManifest = {
@@ -53,5 +53,32 @@ describe("the gallery of themes (#42)", () => {
     expect(sketchColours(BUILTIN_THEMES[2]!).bg).toBe("#d9cfbd"); // the paper desk
     const sneaky = { ...WALL, css: "--bg: var(--x);\n--accent: red; color: blue;" };
     expect(sketchColours(sneaky).bg).toBe("#0b0f14");
+  });
+});
+
+describe("the sketch follows the theme's engine", () => {
+  it("draws one program over the stage for the single engine", () => {
+    expect(sketchRects({ ...WALL, engine: "single" })).toEqual({ rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: 0 });
+  });
+
+  it("draws the dashboard's regions where its grid puts them, and stacks them when the grid is refused", () => {
+    const board = BUILTIN_THEMES.find((th) => th.key === "dashboard")!;
+    const { rects, front } = sketchRects({ ...board, regions: { areas: ["inbox chat chat", "work work machines"] } });
+    expect(front).toBeNull();
+    expect(rects).toEqual([
+      { x: 0, y: 0, w: 1 / 3, h: 0.5 },
+      { x: 1 / 3, y: 0, w: 2 / 3, h: 0.5 },
+      { x: 0, y: 0.5, w: 2 / 3, h: 0.5 },
+      { x: 2 / 3, y: 0.5, w: 1 / 3, h: 0.5 },
+    ]);
+    // "a b" over "b a" is no rectangle: the engine stacks the regions in one column
+    expect(sketchRects({ ...board, regions: { areas: ["a b", "b a"] } }).rects).toEqual([
+      { x: 0, y: 0, w: 1, h: 0.5 },
+      { x: 0, y: 0.5, w: 1, h: 0.5 },
+    ]);
+  });
+
+  it("keeps the desktop's three windows for a theme of the desktop engine", () => {
+    expect(sketchRects(WALL).rects).toHaveLength(3);
   });
 });
