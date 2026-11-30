@@ -1268,7 +1268,9 @@
       "flows_enabled": "Abläufe können gestartet werden.",
       "flow_max_parallel": "Knoten eines Laufs, die gleichzeitig arbeiten.",
       "flow_max_active_per_user": "Läufe, die eine Person gleichzeitig laufen lassen darf.",
-      "flow_run_max_seconds": "Ein Lauf, der länger dauert, wird beendet."
+      "flow_run_max_seconds": "Ein Lauf, der länger dauert, wird beendet.",
+      "programs_loop_ceiling": "Höchstens so viele Runden läuft eine Schleife eines Blockprogramms, auch wenn sie selbst mehr nennt (0 = keine Obergrenze).",
+      "programs_time_budget_seconds": "Sekunden, die ein Lauf eines Blockprogramms höchstens dauern darf, Untersuchungsrunden eingeschlossen (0 = keine Grenze)."
     }
   },
   "serverScope": {
