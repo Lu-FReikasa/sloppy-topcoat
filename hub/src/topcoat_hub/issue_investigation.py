@@ -18,6 +18,7 @@ import asyncio
 import difflib
 import json
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -63,6 +64,9 @@ ANSWER_CHARS = 4000  # of one probe's answer, in the findings
 ANSWER_SHOWN = 1500  # of one probe's answer, in the report
 FINDINGS_CHARS = 40_000  # the findings the lead reads in one round (the newest are kept)
 PROBES = {"dev": "probe_dev", "admin": "probe_admin"}
+# what an ask answers when it found no free place for the program (A2-03): not an answer, the
+# question waits for the next round instead of standing in the findings as "(keine Antwort)"
+NO_PLACE = "\x00no_place"
 WHO = {"dev": "Dev", "admin": "Verwaltung", "try": "Versuch"}
 TRY_HINT = (
     '\nTRIES ARE ALLOWED (the person\'s probe mandate): a question with "to": "try" names a '
@@ -116,6 +120,20 @@ class Investigation:
     # the code already does what the issue asks (2026-11-29): the lead's summary with the places
     # that show it, each looked up in the live code; no plan then
     solved: bool = False
+    # how it ended, one of OUTCOMES: the status line of the issue says it (#262)
+    outcome: str = ""
+
+
+# how an investigation ends; the hub's status sentence for each is project_runs.OUTCOME_TEXT
+OUTCOMES = (
+    "solved_confirmed",  # "already solved", places in the live code, the second look agreed
+    "solved_unreviewed",  # "already solved", places in the live code, no second look ran
+    "plan_checked",  # the plan fits the code and the second look confirmed it
+    "plan_unreviewed",  # the plan fits the code; the second look gave no clear yes or ran out
+    "plan_refused",  # the last plan was refused (by the hub's check or the second look)
+    "outside",  # the plan lies outside what the pipeline changes (desktop/, node/)
+    "no_report",  # no report after all rounds
+)
 
 
 _EVIDENCE = re.compile(r"^`?((?:hub|proto|docs|web|node|desktop)/[\w./-]+?):(\d{1,5})\b`?")
@@ -514,6 +532,7 @@ async def _area_round(
 def _outside(out: Investigation, stop: tuple[str, list[str]], findings: list[str]) -> Investigation:
     part, files = stop
     out.failed = f"der Bereich liegt in {part}: außerhalb der Fix-Pipeline (Claude Code)"
+    out.outcome = "outside"
     out.text = OUTSIDE_TEXT.format(part=part, files=", ".join(f"`{f}`" for f in files))
     return out
 
@@ -526,6 +545,8 @@ async def investigate(
     try_run: Try | None = None,
     review: bool = False,
     outline: Outline | None = None,
+    budget_seconds: float = 0.0,
+    places: Callable[[], int] | None = None,
 ) -> Investigation:
     """The rounds of an issue's investigation; ``start`` is what ``issue_investigate`` read.
     ``review``: a plan that fits the code gets the second look (``review_plan``) before it is
@@ -556,9 +577,26 @@ async def investigate(
     rnd = 0
     repairs = 0
     reviews = 0
+    # the time budget of the program run (R3, programs_time_budget_seconds; 0 = none): checked
+    # before every round, the run ends with what it found and the round it reached
+    deadline = time.monotonic() + budget_seconds if budget_seconds else None
     must_report = False  # questions are over: only a report is taken
+    # questions a round could not send for lack of a free place (A2-03): the next round asks them
+    # first, before the lead's new ones (``places``: the person's free program places now)
+    waiting: list[tuple[str, str, int]] = []
     while True:
         rnd += 1
+        if deadline is not None and time.monotonic() > deadline:
+            out.failed = (
+                f"time_budget: die Untersuchung hat ihre {int(budget_seconds)} s vor Runde "
+                f"{rnd} aufgebraucht"
+            )
+            out.log.append(f"Runde {rnd}: Zeitbudget aufgebraucht")
+            out.text = (
+                "**Untersuchung nach dem Zeitbudget beendet.**\n\n"
+                + _findings_text(findings)[-8000:]
+            )
+            return out
         if rnd > MAX_ROUNDS:
             # only a refused plan, or no report at all, earns more rounds, and only a few
             if not (problems or report is None) or repairs >= MAX_REPAIRS:
@@ -586,6 +624,7 @@ async def investigate(
             evidence = said.get("evidence") if isinstance(said.get("evidence"), list) else []
             good, bad = await checked_evidence(read, evidence)
             summary = " ".join(str(said.get("summary") or "").split())[:600]
+            confirmed = False
             if good and not bad and summary and review and reviews < MAX_REVIEWS:
                 # live 1.19c (2.21, 3.2.1.2): the lead said "solved" with a summary of what is
                 # missing; another model checks the claim against the code around each place
@@ -601,7 +640,8 @@ async def investigate(
                     },
                 )
                 said_look = _json_object(verdict or "") or {}
-                if said_look.get("ok") is not True:
+                confirmed = said_look.get("ok") is True
+                if not confirmed:
                     found = [str(x) for x in said_look.get("problems") or [] if str(x).strip()]
                     bad = found[:6] or ["the second look did not confirm it"]
                     out.log.append(
@@ -610,6 +650,7 @@ async def investigate(
                     )
             if good and not bad and summary:
                 out.solved = True
+                out.outcome = "solved_confirmed" if confirmed else "solved_unreviewed"
                 out.text = SOLVED_TEXT.format(summary=summary, evidence="\n".join(good))
                 out.log.append(f"Runde {rnd} ({model or '?'}): schon gelöst")
                 return out
@@ -671,6 +712,7 @@ async def investigate(
                 # the places as the hub settled them (a symbol's name, a line of a block)
                 settled_into(raw.get("steps"), plan)
             who = "Plan abgelehnt"
+            looked = False  # the second look said yes
             if not problems and plan is not None and review and reviews < MAX_REVIEWS:
                 # the anchors stand in the code; whether the places serve the checks is the
                 # second look's question (another model, the code around each anchor)
@@ -689,6 +731,7 @@ async def investigate(
                 )
                 said = _json_object(verdict or "") or {}
                 found = [str(p) for p in said.get("problems") or [] if str(p).strip()]
+                looked = said.get("ok") is True
                 if said.get("ok") is False and found:
                     problems = found[:6]
                     who = f"Zweitcheck ({reviewer or '?'}) lehnt den Plan ab"
@@ -699,6 +742,7 @@ async def investigate(
                     )
             if not problems:
                 out.plan = raw
+                out.outcome = "plan_checked" if looked else "plan_unreviewed"
                 out.log.append(f"Runde {rnd} ({model or '?'}): Bericht und Plan")
                 break
             out.draft = raw  # the next investigation of the issue starts from it
@@ -709,7 +753,7 @@ async def investigate(
             )
             findings.append(f"## Runde {rnd}: Plan abgelehnt\n" + "\n".join(problems))
             continue
-        if not asked:
+        if not asked and not waiting:  # questions that wait for a place are asked now
             out.log.append(f"Runde {rnd} ({model or '?'}): keine Fragen, kein Bericht")
             hint = (
                 "YOUR LAST ANSWER WAS NEITHER QUESTIONS NOR A REPORT. Answer with the JSON object "
@@ -742,6 +786,15 @@ async def investigate(
             if to == "try":
                 tries += 1
             jobs.append((to, text, tries))
+        jobs = waiting + jobs
+        waiting = []
+        if places is not None and jobs:
+            room = max(1, places())  # one goes in any case: its ask waits for a place
+            jobs, waiting = jobs[:room], jobs[room:]
+            if waiting:
+                out.log.append(
+                    f"Runde {rnd}: {len(waiting)} Frage(n) warten auf einen freien Platz"
+                )
         sent = len(jobs)
 
         async def answer_one(to: str, text: str, n: int) -> tuple[str, str]:
@@ -753,7 +806,11 @@ async def investigate(
         # on as many places as serve the model (2026-11-29: three answers one after the other made
         # a round 15 minutes long); the findings keep the order they were asked in
         replies = await asyncio.gather(*(answer_one(*job) for job in jobs))
-        for (to, text, _n), (reply, who) in zip(jobs, replies, strict=True):
+        for (to, text, n), (reply, who) in zip(jobs, replies, strict=True):
+            if reply == NO_PLACE:
+                waiting.append((to, text, n))  # not asked: no place; the next round asks it
+                out.log.append(f"Runde {rnd}, {WHO[to]}: nicht gefragt, kein freier Platz")
+                continue
             reply = reply.strip() or "(keine Antwort)"
             findings.append(f"## Runde {rnd}, {WHO[to]}: {text}\n{reply[:ANSWER_CHARS]}")
             out.log.append(f"Runde {rnd}, {WHO[to]} ({who or '?'}): {text[:200]}")
@@ -774,8 +831,11 @@ async def investigate(
             must_report = True
     if report is None:
         out.failed = f"nach {MAX_ROUNDS} Runden kein Bericht"
+        out.outcome = "no_report"
         out.text = "**Untersuchung ohne Ergebnis.**\n\n" + _findings_text(findings)[-8000:]
         return out
+    if out.plan is None:
+        out.outcome = "plan_refused"
     out.text = report_text(report, out.plan, [] if out.plan else problems)
     out.title = " ".join(str(report.get("title") or "").split())
     out.checks = [str(c) for c in report.get("checks") or [] if isinstance(c, str) and c.strip()]

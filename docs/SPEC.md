@@ -21,8 +21,11 @@ that use local tools on each machine safely.
 4. **Everyday GUI** (inspired by Newelle): parallel chats, background tasks with progress,
    model/node picker, knowledge search, later voice.
 5. **Agents with verification**: research locally first (knowledge base, web search, local
-   tools), mark every claim as `[live]` / `[doc]` / `[assumption]` and verify the answer against
-   evidence before presenting it. Nothing is sent to an external LLM.
+   tools), cite what was read (`[E1]`, `[E2]` … point to the tool results of the turn) and check the
+   answer against that evidence. The mechanism is the citation check: the hub holds every
+   sentence that cites a result against that result, without a model, and reports the ones the
+   result does not carry (`citation_check.py`). Claims are not tagged one by one. At the effort
+   Gründlich the answer is held back and checked by a second model before it is shown. Nothing is sent to an external LLM.
 6. **Tool nodes**: servers contribute local, whitelisted capabilities (read logs, service
    status, disk usage …) instead of the hub holding SSH keys to every machine.
 7. **Voice**: wake word, natural turn-taking, the conversation stays responsive while

@@ -1,4 +1,4 @@
-"""A node comes online: what stopped for lack of it goes on (docs/PLATFORM.md, section 4).
+"""A node comes online: what stopped for lack of it goes on (D64).
 
 A task that ended because no tool node was reachable (``no_tools``, ``tools_missing``) used to stay
 ended until somebody pressed "continue". When a node that was offline comes online, those tasks are
@@ -7,8 +7,8 @@ it in the inbox. Nothing here is new power: continuing a task is what the person
 does, with the same limits (the number of active tasks), on a task the person started, and a task
 is only taken up again a few times so one that keeps failing does not loop.
 
-The first use of the triggers of the platform plan; the trigger itself (a node's state changes from
-offline to online, read from ``node_updated``) is meant to move into the flow editor as a node."""
+The trigger (a node's state changes from offline to online, read from ``node_updated``) stays code:
+the flows and their triggers were dropped (docs/PLATFORM.md, section 4)."""
 
 import asyncio
 import logging
@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub.agent_service import AgentError, AgentService
+from topcoat_hub.agent_service import ORIGIN_BLOCK, AgentError, AgentService
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
@@ -111,6 +111,9 @@ class StuckTaskResumer:
                 AgentTask.stop_reason.in_(STUCK_REASONS),
                 AgentTask.finished_at >= since,
                 AgentTask.runs < self.settings.resume_stuck_attempts,
+                # a step of a block program is the program's to continue, and the program lives
+                # in the hub's memory only: never an orphan run on its own (X1)
+                AgentTask.origin != ORIGIN_BLOCK,
             )
             .order_by(AgentTask.finished_at)
         )

@@ -322,6 +322,7 @@ _REQUEST_PHRASES = (
     r"behalt\w*\s+(?:das|es)(?:\s+(?:bitte|mal))*",
     r"note\s+(?:this|that|it)(?:\s+down)?(?:\s+(?:please|for\s+later))?",
     r"remember\s+(?:this|that|it)(?:\s+please)?",
+    r"remember(?=\s*:)",  # "Please remember: the backup runs at 03:15"
     r"make\s+a\s+note(?:\s+of\s+(?:this|that|it))?",
     r"keep\s+(?:this|that|it)\s+in\s+mind",
     r"don'?t\s+forget(?:\s+(?:this|that|it))?",
@@ -364,10 +365,8 @@ def explicit_request(user_text: str) -> str | None:
     their own words without the request ("lil switch ist bewusst aus, notiere das" → "lil switch ist
     bewusst aus"); an empty string if nothing but the request is left ("notiere das")."""
     found = _REQUEST.search(user_text)
-    if found is None or re.search(r"\bich\s+$", user_text[: found.start()], re.IGNORECASE):
-        return (
-            None  # "ich notiere mir …" says what the user does; it is no request to the assistant
-        )
+    if found is None or re.search(r"\b(?:ich|i)\s+$", user_text[: found.start()], re.IGNORECASE):
+        return None  # "ich notiere mir …", "I remember: …" say what the user does; no request
     if _asks_about_it(user_text, found):
         return None  # "wie entscheidest du, was du speicherst?" talks about noting, it is no order
     rest = (user_text[: found.start()] + " " + user_text[found.end() :]).strip()
@@ -1959,7 +1958,10 @@ class MemoryService:
             store = MemoryStore(db, user_id)
             unchecked = {i.id for i in await store.unchecked()}
             active = {i.id: i for i in await store.active()}
-            pairs = await store.similar_pairs(self.embedder.id, self.embedder.cluster_threshold)
+            # the neighbours of what is new only (A2-07): checked notes join through them
+            pairs = await store.similar_pairs(
+                self.embedder.id, self.embedder.cluster_threshold, of=unchecked
+            )
         batches = _batches(unchecked, pairs)
         for ids in batches:
             if time.monotonic() - started > self.settings.memory_run_max_seconds:

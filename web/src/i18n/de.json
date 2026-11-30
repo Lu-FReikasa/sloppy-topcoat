@@ -860,7 +860,8 @@
       "nothing_found": "ich in deiner Nachricht keine Aussage gefunden habe, die ich festhalten kann",
       "memory_off": "das Gedächtnis für dich ausgeschaltet ist (Einstellungen)",
       "pending": "das Speichern noch läuft — schau gleich im Gedächtnis nach",
-      "failed": "beim Speichern ein Fehler aufgetreten ist (siehe Hub-Log)"
+      "failed": "beim Speichern ein Fehler aufgetreten ist (siehe Hub-Log)",
+      "on_request": "ich nur notiere, worum du mich bittest (zum Beispiel „notiere das“)"
     },
     "reviews": {
       "heading": "Nachprüfung kürzlicher Chats",
@@ -1199,7 +1200,6 @@
       "memory": "Gedächtnis",
       "inventory": "Inventar",
       "knowledge": "Wissen",
-      "flows": "Abläufe",
       "research": "Recherche"
     },
     "text": {
@@ -1265,10 +1265,13 @@
       "inventory_interval_seconds": "Wie oft der Hub die Maschinen ausliest (0 = aus).",
       "knowledge_reindex_seconds": "Wie oft die Wissensbasis neu gelesen wird (0 = aus).",
       "knowledge_hit_chars": "Zeichen eines Wissenstreffers, die das Modell liest.",
-      "flows_enabled": "Abläufe können gestartet werden.",
-      "flow_max_parallel": "Knoten eines Laufs, die gleichzeitig arbeiten.",
-      "flow_max_active_per_user": "Läufe, die eine Person gleichzeitig laufen lassen darf.",
-      "flow_run_max_seconds": "Ein Lauf, der länger dauert, wird beendet."
+      "agent_staged": "Eine Prüfung im Chat in Schritten planen, jeder Schritt mit frischem Kontext.",
+      "agent_stage_calls": "Werkzeugaufrufe eines Arbeitsschritts einer Prüfung in Schritten.",
+      "issue_project": "Das Projekt (nach Titel), in dem Issues aus dem laufenden System abgelegt werden.",
+      "memory_halflife_dev_days": "Tage, nach denen eine Notiz der Anwendung Development nur noch halb so verlässlich ist.",
+      "programs_loop_ceiling": "Höchstens so viele Runden läuft eine Schleife eines Blockprogramms, auch wenn sie selbst mehr nennt (0 = keine Obergrenze).",
+      "programs_time_budget_seconds": "Sekunden, die ein Lauf eines Blockprogramms höchstens dauern darf, Untersuchungsrunden eingeschlossen (0 = keine Grenze).",
+      "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert."
     }
   },
   "serverScope": {
@@ -2177,7 +2180,17 @@
       "systemHint": "Leer folgt sie der Antwort: dasselbe Modell, auf einer Maschine, die frei ist."
     },
     "rulesHeading": "Regeln",
-    "saveRules": "Einbettungsmodell speichern"
+    "saveRules": "Einbettungsmodell speichern",
+    "why": {
+      "person": "von der Person gewählt",
+      "first_free": "der erste Eintrag der Zeile {{row}}, der jetzt frei ist ({{node}})",
+      "first_free_house": "das erste Hausmodell, das jetzt frei ist ({{node}})",
+      "first_listed": "kein Node der Zeile {{row}} ist jetzt frei: der erste",
+      "first_listed_house": "kein Hausmodell ist jetzt frei: das erste",
+      "default": "keine Zeile entscheidet für {{role}}: das Standardmodell des Hubs",
+      "api": "Anfragen über das /v1-Gateway nennen ihr Modell selbst",
+      "unknown": "gerade nicht bekannt"
+    }
   },
   "talk": {
     "reference": "Referenz kopieren",
@@ -2717,6 +2730,7 @@
     "decline": "Ablehnen",
     "ask": "Den Planungsagenten fragen",
     "askPlaceholder": "Was soll der Agent planen, prüfen oder ansehen?",
+    "runScope": "Der Agent darf die Einträge von „{{project}}“ selbst ändern, bis dieser Lauf endet. Nichts außerhalb dieses Projekts, nichts wird gelöscht, und jede Änderung steht in der Akte.",
     "send": "An den Agenten senden",
     "started": "Der Planungsagent hat einen Lauf gestartet. Die Antwort erscheint auf der Aufgabenseite.",
     "conflict": "Das hat sich inzwischen geändert. Die Seite wurde neu geladen; prüfe es und versuche es erneut.",
@@ -3141,9 +3155,9 @@
     "program": "Anwendung",
     "action": "Aktion",
     "nest": {
-      "zoomIn": "Hineinzoomen (zum Programm vorn)",
-      "zoomOut": "Eine Ebene herauszoomen",
-      "overview": "Übersicht über alle Programme"
+      "zoomIn": "Hineinzoomen (Alt+↑, zum Programm vorn)",
+      "zoomOut": "Eine Ebene herauszoomen (Alt+↓)",
+      "overview": "Übersicht über alle Programme (Alt+0)"
     },
     "views": "Ansichten von {{program}}",
     "minimise": "{{program}} minimieren",
@@ -4145,7 +4159,11 @@
     "failed": "Nicht fertig geworden: {{why}}",
     "openReport": "Bericht öffnen",
     "stop": "Abbrechen",
-    "shelfHint": "Alle Berichte stehen unter Ablage › Recherchen."
+    "shelfHint": "Alle Berichte stehen unter Ablage › Recherchen.",
+    "why": {
+      "no_valid_action": "das Modell hat {{n}}-mal hintereinander keine brauchbare Antwort gegeben",
+      "cut_off": "die Antwort des Modells wurde {{n}}-mal hintereinander an der Längengrenze abgeschnitten"
+    }
   },
   "home": {
     "title": "Anwendungen",
@@ -4293,6 +4311,7 @@
     "rollout": "Einspielen",
     "apply": "Übernehmen und testen",
     "rolloutButton": "Auf den Hub einspielen",
+    "securityCore": "Dieser Fix ändert den Sicherheitskern des Hubs ({{paths}}). Er wird nicht von hier eingespielt, sondern über den Checkout des Maintainers und einen Pull Request.",
     "discard": "Verwerfen",
     "confirmQuestion": "Der Fix läuft auf dem Hub. Geht es jetzt?",
     "works": "Geht",

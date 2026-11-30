@@ -254,6 +254,9 @@ export interface ResearchRun {
   /** While it runs: how many blocks are done and what runs now. */
   progress: string | null;
   error: string | null;
+  /** A failure the GUI words itself (``research.why.<code>``), with its values. */
+  error_code?: string | null;
+  error_args?: Record<string, string> | null;
   /** The report it filed in the shelf, once there is one. */
   report_id: string | null;
 }
@@ -1501,7 +1504,7 @@ export class ApiClient {
 
   startProjectRun(
     projectId: string,
-    body: { prompt: string; model?: string | null },
+    body: { prompt: string; model?: string | null; scope: { project_id: string } },
   ): Promise<{ id: string; title: string }> {
     return this.request(
       "POST",
@@ -1603,8 +1606,11 @@ export class ApiClient {
     return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/apply`);
   }
 
-  rolloutFix(id: string): Promise<import("../project/types").IssueFix> {
-    return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/rollout`);
+  /** The roll-out click names the print of the diff the card showed (`diff_sha256`). */
+  rolloutFix(id: string, diffSha256: string): Promise<import("../project/types").IssueFix> {
+    return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/rollout`, {
+      diff_sha256: diffSha256,
+    });
   }
 
   discardFix(id: string): Promise<import("../project/types").IssueFix> {
@@ -3081,7 +3087,7 @@ export type ChatEvent =
       blocked: number;
       /** E3-07 D4: the user asked to note something (or the answer claimed it) and nothing was
        *  noted: why (secret | no_statement | too_long | nothing_found | memory_off | pending |
-       *  failed). */
+       *  failed | on_request: the answer claimed a note nobody asked for). */
       not_noted?: string;
       /** Clarification questions opened by this exchange. */
       questions?: number;

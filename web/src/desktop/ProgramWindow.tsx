@@ -129,6 +129,9 @@ function ProgramWindowView({
         ["--tape" as string]: `${-programTilt(program.key) * 5}deg`,
       }}
       aria-label={title}
+      aria-current={focused || undefined}
+      // focusable from code: Ctrl+arrow moves the focus here (screen readers follow it)
+      tabIndex={-1}
       data-program={program.key}
       data-tile-screen={tile ? tile.screen : undefined}
       data-tile-index={tile ? tile.index : undefined}

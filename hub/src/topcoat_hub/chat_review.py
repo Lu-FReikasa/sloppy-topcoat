@@ -6,7 +6,8 @@ loads nothing. A model reads an answer only when the person asks for it (``revie
 model that is loaded, and it judges against the conversation and the tool results only: notes of the
 memory are no longer taken for the truth, because earlier answers of the same assistant wrote them
 (live: one note said 32k, another 262k, and the review called each answer wrong by the other one).
-Nothing starts a message of its own any more ("speak up").
+Nothing starts a message of its own any more ("speak up"). The scheduled look (off by default)
+judges the same way, without the notes (D3 of the 2026-11-30 plan).
 
 What follows describes the model's part, as it was measured:
 
@@ -708,8 +709,9 @@ class ChatReviewer:
                 if reviewer is None:
                     status = "no_model"  # only the author's model exists: no second opinion
                     break
-                # the scheduled look is the old one, notes of the memory included
-                result = await self.review(row, reviewer, with_notes=True)
+                # the scheduled look judges like the one on request: against the conversation and
+                # the tool results, not the memory's notes (D3, 2026-11-30; see the module text)
+                result = await self.review(row, reviewer)
                 if result is None:
                     status = "no_model"
                     break

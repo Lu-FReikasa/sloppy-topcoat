@@ -27,6 +27,8 @@ PLAN = {
 
 def test_every_schema_is_valid_and_takes_its_answers() -> None:
     for name in output_schemas.NAMES:
+        if name == output_schemas.ROW:  # built per run, below
+            continue
         schema = output_schemas.get(name)
         assert schema is not None, name
         Draft202012Validator.check_schema(schema)
@@ -127,3 +129,54 @@ async def test_a_server_that_refuses_the_form_is_asked_without_it_and_remembered
     await ports.ask(msgs, None, 100, 0.0, False, schema=schema)  # remembered: not sent again
     assert "response_format" not in gw.payloads[2] and "coder" in service._NO_SCHEMA
     service._NO_SCHEMA.discard("coder")
+
+
+def test_a_row_has_exactly_the_task_columns_as_its_form() -> None:
+    """X2 step 2: a result row's form is built from the task's columns (the program's ``form``);
+    the column names are the person's words, every one is required and nothing else is taken."""
+    form = output_schemas.row("Datei | Befund |  | Beleg | Datei")
+    assert form is not None and form["required"] == ["Datei", "Befund", "Beleg"]
+    Draft202012Validator.check_schema(form)
+    rows = Draft202012Validator(form)
+    assert rows.is_valid({"Datei": "a.py", "Befund": "ok", "Beleg": "E1"})
+    assert not rows.is_valid({"Datei": "a.py", "Befund": "ok"})
+    assert not rows.is_valid({"Datei": "a.py", "Befund": "ok", "Beleg": "E1", "Note": "x"})
+    assert output_schemas.row(" | ") is None
+    assert output_schemas.get("row") is None  # no file: it is built per run
+
+
+def test_the_row_steps_send_the_columns_of_their_run_as_the_form() -> None:
+    import asyncio
+
+    from tests.test_blocks import FakePorts
+
+    class Ports(FakePorts):
+        def __init__(self) -> None:
+            super().__init__(lambda model, msgs: '{"Item": "x", "Beleg": "-"}')
+            self.schemas: list[Any] = []
+
+        async def ask(self, messages, picked, max_tokens, temperature, think=None, schema=None):  # type: ignore[no-untyped-def]
+            self.schemas.append(schema)
+            return await super().ask(messages, picked, max_tokens, temperature, think, schema)
+
+    program = {
+        "name": "rows",
+        "inputs": {"items": "texts", "form": "text"},
+        "stack": [
+            {"b": "for_each", "in": "items", "as": "item", "collect": "row", "into": "rows",
+             "stack": [{"b": "ask", "prompt": "{{item}} as {{form}}", "schema": "row",
+                        "out": "row"}]},
+        ],
+    }  # fmt: skip
+    ports = Ports()
+    result = asyncio.run(
+        BlockEngine(ports, seed=1).run(program, {"items": ["a", "b"], "form": "Item | Beleg"})
+    )
+    assert result.status == "ok"
+    assert ports.schemas == [output_schemas.row("Item | Beleg")] * 2
+    # the shipped row steps name the form; a program without the variable form is refused
+    for name in ("wiki_check", "checklist_check"):
+        assert '"schema": "row"' in json.dumps(builtin.PROGRAMS[name])
+    no_form = {**program, "inputs": {"items": "texts"}}
+    with pytest.raises(ProgramError, match="form"):
+        validate(no_form)

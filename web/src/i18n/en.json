@@ -860,7 +860,8 @@
       "nothing_found": "I found no statement in your message that I could note",
       "memory_off": "the memory is switched off for you (Settings)",
       "pending": "saving is still going on — look into the memory in a moment",
-      "failed": "an error occurred while saving (see the hub log)"
+      "failed": "an error occurred while saving (see the hub log)",
+      "on_request": "I only note something when you ask me to (for example “note this”)"
     },
     "reviews": {
       "heading": "Second look at recent chats",
@@ -1199,7 +1200,6 @@
       "memory": "Memory",
       "inventory": "Inventory",
       "knowledge": "Knowledge",
-      "flows": "Flows",
       "research": "Research"
     },
     "text": {
@@ -1265,10 +1265,13 @@
       "inventory_interval_seconds": "How often the hub reads the machines (0 = off).",
       "knowledge_reindex_seconds": "How often the knowledge base is read again (0 = off).",
       "knowledge_hit_chars": "Characters of one knowledge hit the model reads.",
-      "flows_enabled": "Flows can be started.",
-      "flow_max_parallel": "Nodes of one run that work at the same time.",
-      "flow_max_active_per_user": "Runs one person may have going at once.",
-      "flow_run_max_seconds": "A run that takes longer is ended."
+      "agent_staged": "Plan a chat check in steps, each step with a fresh context.",
+      "agent_stage_calls": "Tool calls of one working step of a check in steps.",
+      "issue_project": "The project (by title) that issues from the running system are filed in.",
+      "memory_halflife_dev_days": "Days after which a note of the Development application is half as reliable.",
+      "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
+      "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
+      "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place."
     }
   },
   "serverScope": {
@@ -2177,7 +2180,17 @@
       "systemHint": "Left empty it follows the answer: the same model, on a machine that is free."
     },
     "rulesHeading": "Rules",
-    "saveRules": "Save embedding model"
+    "saveRules": "Save embedding model",
+    "why": {
+      "person": "chosen by the person",
+      "first_free": "the first of row {{row}} that can take it now ({{node}})",
+      "first_free_house": "the first house model that can take it now ({{node}})",
+      "first_listed": "no node of row {{row}} can take it now: the first one",
+      "first_listed_house": "no house model can take it now: the first one",
+      "default": "no row decides for {{role}}: the hub's default model",
+      "api": "requests of the /v1 gateway name their model",
+      "unknown": "not known now"
+    }
   },
   "talk": {
     "reference": "Copy reference",
@@ -2717,6 +2730,7 @@
     "decline": "Decline",
     "ask": "Ask the project agent",
     "askPlaceholder": "What should the agent plan, check or look at?",
+    "runScope": "The agent may change the entries of “{{project}}” on its own, until this run ends. Nothing outside this project, nothing is deleted, and every change shows in the Akte.",
     "send": "Send to the agent",
     "started": "The project agent has started a run. Its answer appears in the Tasks page.",
     "conflict": "This changed meanwhile. The page was reloaded; check it and try again.",
@@ -3141,9 +3155,9 @@
     "program": "application",
     "action": "action",
     "nest": {
-      "zoomIn": "Zoom in (towards the program in front)",
-      "zoomOut": "Zoom out one level",
-      "overview": "Overview of all programs"
+      "zoomIn": "Zoom in (Alt+↑, towards the program in front)",
+      "zoomOut": "Zoom out one level (Alt+↓)",
+      "overview": "Overview of all programs (Alt+0)"
     },
     "views": "Views of {{program}}",
     "minimise": "Minimise {{program}}",
@@ -4145,7 +4159,11 @@
     "failed": "Did not finish: {{why}}",
     "openReport": "Open report",
     "stop": "Stop",
-    "shelfHint": "All reports are under Shelf › Research."
+    "shelfHint": "All reports are under Shelf › Research.",
+    "why": {
+      "no_valid_action": "the model gave no usable answer {{n}} times in a row",
+      "cut_off": "the model's answer was cut off at its length limit {{n}} times in a row"
+    }
   },
   "home": {
     "title": "Applications",
@@ -4293,6 +4311,7 @@
     "rollout": "Roll-out",
     "apply": "Apply and test",
     "rolloutButton": "Roll out to the hub",
+    "securityCore": "This fix changes the hub's security core ({{paths}}). It is not rolled out from here: it goes through the maintainer's checkout and a pull request.",
     "discard": "Discard",
     "confirmQuestion": "The fix runs on the hub. Does it work?",
     "works": "It works",
