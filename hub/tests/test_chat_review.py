@@ -213,8 +213,9 @@ def world(client: TestClient, connect):
                     "findings": [
                         {
                             "claim": "Plex läuft auf node-nvidia",
-                            "reason": "laut Notiz auf node-amd",
-                            "note": "N1",
+                            "reason": "laut Gespräch auf node-amd",
+                            "source": "C",
+                            "quote": "Plex läuft auf node-amd",
                             "severity": "major",
                         }
                     ]
@@ -232,6 +233,10 @@ def world(client: TestClient, connect):
     # the scheduled look is switched on (or when the person asks: review_now)
     rv.settings.review_scheduled = True
     return author, reviewer, rv, seen
+
+
+# the person's own words in the conversation back the reviewer's finding (source "C")
+ASKED = "Plex läuft auf node-amd, oder? Wo läuft Plex?"
 
 
 def add_note(client: TestClient, note: str) -> None:
@@ -256,13 +261,14 @@ def test_a_review_by_another_model_marks_the_answer_and_waits_on_the_start_page(
     client: TestClient, world
 ) -> None:
     _, _, rv, seen = world
-    add_note(client, "Plex läuft auf node-amd")
+    # a note of the memory is no source of the scheduled look (D3): the conversation is
+    add_note(client, "Plex läuft auf node-nvidia")
     conv = new_conv(client)
-    chat_once(client, "Wo läuft Plex?", conv)
+    chat_once(client, ASKED, conv)
     assert client.portal.call(rv.tick) == 1
     # the same answer is not reviewed twice
     assert client.portal.call(rv.tick) == 0
-    assert "Notes:" in seen[0] and "N1: Plex läuft auf node-amd" in seen[0]
+    assert "Notes:" not in seen[0] and "node-nvidia" not in seen[0].split("Answer to review")[0]
     mine = client.get(f"/api/conversations/{conv}/reviews", headers=AUTH).json()
     assert len(mine) == 1 and mine[0]["verdict"] == "error"
     assert mine[0]["findings"][0]["evidence"]["text"] == "Plex läuft auf node-amd"
@@ -364,7 +370,6 @@ def wait_for_reviews(client: TestClient, conv: str, count: int) -> list[dict[str
 
 def test_a_finding_reaches_the_agent_with_the_next_question_once(client: TestClient, world) -> None:
     author, _, rv, _ = world
-    add_note(client, "Plex läuft auf node-amd")
     prompts: list[str] = []
 
     def answer(req: dict) -> str:
@@ -373,7 +378,7 @@ def test_a_finding_reaches_the_agent_with_the_next_question_once(client: TestCli
 
     author.stream_text_fn = answer
     conv = new_conv(client)
-    chat_once(client, "Wo läuft Plex?", conv)
+    chat_once(client, ASKED, conv)
     assert client.portal.call(rv.tick) == 1
     [review] = wait_for_reviews(client, conv, 1)
     assert review["verdict"] == "error"
@@ -417,9 +422,8 @@ def test_the_agent_no_longer_speaks_up_on_its_own(client: TestClient, world) -> 
     """Live 2026-11-14: a message of its own about a finding ran next to the person's next
     question in the same conversation. A finding now waits for the next question."""
     _, _, rv, _ = world
-    add_note(client, "Plex läuft auf node-amd")
     conv = new_conv(client)
-    chat_once(client, "Wo läuft Plex?", conv)
+    chat_once(client, ASKED, conv)
     assert client.portal.call(rv.tick) == 1
     [review] = wait_for_reviews(client, conv, 1)
     assert review["verdict"] == "error"

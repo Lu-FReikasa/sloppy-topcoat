@@ -257,6 +257,13 @@ class Settings(BaseSettings):
     agent_max_active_per_user: int = 3
     # block programs (an issue's investigation, its questions, a report) one person may run at once
     programs_max_active_per_user: int = 3
+    # the hub's bounds of every program run (R3, D84): a ceiling for each loop (repeat_until, its
+    # own max above it included) and a time budget per run (0 = none); admin settings
+    programs_loop_ceiling: int = 20
+    programs_time_budget_seconds: int = 2700
+    # an agent block waits this long for a free agent run of the person, then fails visibly
+    # with no_place (A2-03; it was 3 h without a word)
+    block_agent_wait_seconds: float = 900.0
     # E3-01b: the agent may propose state-changing actions (restart a container or a unit) that run
     # only after the owner's click. Off by default: nothing changes until an admin switches it on
     # (and a node's config lists what may be restarted).
@@ -303,6 +310,18 @@ class Settings(BaseSettings):
     gateway_queue_max_waiting: int = 100
     gateway_queue_max_waiting_per_source: int = 20
     gateway_retry_after_seconds: int = 30
+    # No room for a model right now (the node is busy, yielded to a game or paused, holds another
+    # model, its memory or queue is full) is a bounded wait on retry_after, not a failure (#263):
+    # an agent turn or block step pinned to a node (model@node) waits in the gateway up to the
+    # first, a block step that is not pinned waits in the block port up to the second. A refusal
+    # no waiting ends (model not on the node, node kept free by the node policy) is answered at
+    # once. A chat answer or a /v1 client pinned to a busy node hears 503 at once.
+    gateway_pinned_wait_seconds: float = 900.0
+    # A running agent run leases the model on the node it works on: between its turns (a tool
+    # call, a workshop test) the model is not unloaded for another load (A2-06). A lease lapses
+    # this long after the run's last request (a run the hub lost track of).
+    gateway_lease_seconds: float = 1800.0
+    block_room_wait_seconds: float = 600.0
 
     # Chat (E2-01). The default model is the default of the pool (PRG-00 R2): the admin picks
     # it on the pools page (stored in hub_settings), else the best answering model of the pools.
@@ -335,6 +354,10 @@ class Settings(BaseSettings):
     memory_run_max_seconds: float = 300.0
     # How long the chat waits after an answer for the "remembered: …" note.
     memory_note_wait_seconds: float = 8.0
+    # D1 of the plan after the audits (2026-11-30): an ordinary answer notes nothing; memory is
+    # written on an explicit request and by the digest. True brings back the extraction after
+    # every answer; only the tests of the extraction itself (corrections, disputes) turn it on.
+    memory_notes_from_every_answer: bool = False
 
     # Memory care (E3-05). Reliability = base x trust x 0.5^(age / half-life of the kind); every
     # confirmation resets the clock and lengthens the half-life (x boost per confirmation, at most

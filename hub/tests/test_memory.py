@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
@@ -16,6 +17,9 @@ from tests.prompts import assert_system
 from tests.test_chat import ask, new_conv, sent_messages, use_model
 from topcoat_hub.embedding import GatewayEmbedder
 from topcoat_hub.memory import COMPARE_SYSTEM, EXTRACTION_SYSTEM
+
+# these tests drive the extraction after an answer (off since D1, 2026-11-30)
+pytestmark = pytest.mark.usefixtures("notes_from_every_answer")
 
 CONSOLIDATION_PREFIX = "You review a user's memory notes"
 

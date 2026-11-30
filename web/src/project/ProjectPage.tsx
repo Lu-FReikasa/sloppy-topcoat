@@ -851,9 +851,15 @@ export function ProjectPage({
                   />
                 )}
                 <AskAgent
+                  project={current.title}
                   onSend={(prompt) =>
                     write(
-                      () => api.startProjectRun(current.id, { prompt }),
+                      () =>
+                        api.startProjectRun(current.id, {
+                          prompt,
+                          // the scope this card shows (D83); the hub checks it on every write
+                          scope: { project_id: current.id },
+                        }),
                       t("project.started"),
                     )
                   }
@@ -1124,7 +1130,13 @@ function ScopeEditor({
   );
 }
 
-function AskAgent({ onSend }: { onSend: (prompt: string) => void }) {
+function AskAgent({
+  project,
+  onSend,
+}: {
+  project: string;
+  onSend: (prompt: string) => void;
+}) {
   const { t } = useTranslation();
   const [prompt, setPrompt] = useState("");
   return (
@@ -1145,6 +1157,7 @@ function AskAgent({ onSend }: { onSend: (prompt: string) => void }) {
         onChange={(e) => setPrompt(e.target.value)}
         rows={3}
       />
+      <p className="project-run-scope">{t("project.runScope", { project })}</p>
       <button type="submit" disabled={!prompt.trim()}>
         {t("project.send")}
       </button>

@@ -28,7 +28,7 @@ from topcoat_hub.agent_loop import (
     Publish,
 )
 from topcoat_hub.agent_prompts import TOOL_MODES
-from topcoat_hub.agent_store import AgentStore, unfinished
+from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore, cut_by_restart, unfinished
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_store import get_hub_setting
@@ -43,7 +43,7 @@ from topcoat_hub.message_tools import MESSAGES_NODE_ID, MessageTools
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import APPLICATION
 from topcoat_hub.project_tools import PROJECT_NODE_ID, ProjectTools
-from topcoat_hub.tools import Caller, ToolError, ToolService
+from topcoat_hub.tools import Caller, ToolError, ToolService, project_scope_of
 from topcoat_hub.topcoat_self import TOPCOAT_NODE_ID, TopcoatService
 from topcoat_hub.wiki_tools import WIKI_NODE_ID, WikiTools
 
@@ -53,7 +53,7 @@ log = logging.getLogger(__name__)
 ORIGIN_BATCH = "batch"
 # the origin of an agent step of a block program (blocks/service.py): staged like a task the
 # person started, but the program keeps the result; nothing goes to the person's Ablage
-ORIGIN_BLOCK = "block"
+ORIGIN_BLOCK = BLOCK_ORIGIN
 
 CONTINUE_TEXT = (
     "The operator asks you to continue from here. Use what you have seen; look at more only if "
@@ -105,9 +105,9 @@ class GatewayModel:
         # models that refused tool_choice "required" / cannot do native calls at all
         self._no_required: set[str] = set()
         self._json_models: set[str] = set()
-        # One generation at a time per model: several long answers on one model share its
-        # window and its speed (a chat on the same model keeps its turn in between).
-        self._turns: dict[str, asyncio.Lock] = {}
+        # No lock per model name any more (A2-01, R1): the gateway gives out places per node from
+        # its reported n_parallel slots, so a one-slot node still serves one answer at a time and
+        # a second slot or node is used when there is one. UNVERIFIED on real hardware.
 
     async def _model(self, requested: str | None) -> str:
         if requested:
@@ -179,8 +179,7 @@ class GatewayModel:
             # that answers 400/422 is asked again without it.
             payload["response_format"] = {"type": "json_object"}
         try:
-            async with self._turns.setdefault(name, asyncio.Lock()):
-                data = await self._call(name, payload, tools is not None)
+            data = await self._call(name, payload, tools is not None)
             context_length, node = await self._loaded_context(name)
         except GatewayError as exc:
             # 503 (no node right now, context_full) and 504 are worth asking again later
@@ -228,7 +227,10 @@ class GatewayModel:
             return None, None
         if not route.candidates:
             return None, None
-        best = route.candidates[0]
+        # the node that served this run's last request (its lease, A2-04), not merely the first
+        # of the list: the next prompt is fitted to the context of that node
+        served = self.gateway.lease_node(split_model(name)[0])
+        best = next((c for c in route.candidates if c.name == served), route.candidates[0])
         return best.context_length, best.name
 
     def _gateway_call(self, name: str, payload: dict[str, Any]) -> Any:
@@ -473,12 +475,15 @@ class AgentService:
         capabilities: list[str] | None = None,
         hooks: dict[str, Any] | None = None,
         person_text: str | None = None,
+        project_scope: uuid.UUID | None = None,
     ) -> AgentTask:
         """Queue a task. ``origin="chat"``: a check that a chat answer is based on (kept out of the
         Tasks list); ``limits``: this task's own limits (a chat check is short); ``scope``: the
         nodes and tool groups it may use on top of the user's grants (E3-04); ``person_text``:
         what the person wrote themselves (the URLs in it may be fetched without a search hit;
-        never text a model wrote, such as earlier answers or a dossier)."""
+        never text a model wrote, such as earlier answers or a dossier); ``project_scope``: the
+        one project a run started from its page may change (the scope its start card showed,
+        D83), kept with the task as ``scope["project"]``."""
         if not self.settings.agent_enabled:
             raise AgentError(503, "agent_disabled", "the agent is switched off on this hub")
         if kind == "coordinator" and not self.settings.coordinator_enabled:
@@ -505,12 +510,15 @@ class AgentService:
                 raise AgentError(
                     429, "too_many_tasks", "too many tasks are running; wait or cancel one"
                 )
+            stored = tool_groups.clean_scope(scope)
+            if project_scope is not None:
+                stored = {**(stored or {}), "project": str(project_scope)}
             task = await store.create_task(
                 prompt,
                 model,
                 "api" if user.via_key else "gui",
                 origin,
-                tool_groups.clean_scope(scope),
+                stored,
                 kind,
                 parent_id,
                 conversation_id,
@@ -574,6 +582,12 @@ class AgentService:
             task = await store.get(task_id)
             if task is None:
                 return None
+            if user.via_key and project_scope_of(task.scope) is not None:
+                # a run from a project's page writes on the person's click on its scope (D83); an
+                # API key neither starts nor continues one
+                raise AgentError(
+                    403, "person_only", "only the signed-in person can continue this run"
+                )
             running = self._running.get(task_id)
             if running is not None and running is not asyncio.current_task() and _resumable(task):
                 # the run has written the task's end and is in its last lines (its ``finally``
@@ -604,9 +618,13 @@ class AgentService:
         return task
 
     async def recover(self) -> int:
-        """Start the tasks a restart interrupted; returns how many."""
+        """Start the tasks a restart interrupted; returns how many. The steps of block programs
+        are not started again: their program is gone, they end as "cut by a restart" (X1)."""
         async with self.sessionmaker() as db:
+            cut = await cut_by_restart(db)
             pending = await unfinished(db)
+        if cut:
+            log.warning("agent: %d step(s) of block programs were cut by the restart", cut)
         for task_id, user_id in pending:
             self._schedule(task_id, user_id)
         return len(pending)
@@ -671,6 +689,7 @@ class AgentService:
             self._running.pop(task_id, None)
             self._limits.pop(task_id, None)
             self._hooks.pop(task_id, None)
+            self.gateway.release_lease(task_id)  # its model may be unloaded again (A2-06)
 
 
 def _resumable(task: AgentTask) -> bool:

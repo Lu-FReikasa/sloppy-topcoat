@@ -16,6 +16,8 @@ A program is JSON; the validator (`program.validate`) runs when it is saved and 
 ## Types and variables
 
 `text`, `texts` (a list), `bool`, `verdict` (`ok`, `issues`, `model`), `compare` (`agree`, `verdict`, `text`, `differences`, `judge`).
+`ask` and `agent` may carry a `role` (a name the person can pin a model to for one run, e.g. `author`, `planner`);
+`ask`, `agent` and `tool` may carry `on_fail: empty` (a failure writes an empty value and the run goes on, e.g. one item of a `for_each`).
 A variable is written before it is read. Templates (`{{question}}`, `{{verdict.issues}}`) may name only defined variables.
 After an `if`, only what both branches define exists.
 
@@ -23,18 +25,21 @@ After an `if`, only what both branches define exists.
 
 | block | does | writes |
 |---|---|---|
-| `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`) | text |
+| `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`, `think`; `as: texts` asks for a JSON list, `schema` names an output form in `proto/agents/outputs/`) | text / texts |
 | `agent` | a task of an application (`app`, `depth`) under the person's rights and the application's tool ceiling (D69, D116) | text |
-| `check` | a model reads `in` (against `question`) and answers `ok` + `issues`; `ok` with issues is not ok | verdict |
+| `check` | a model reads `in` (against `question`) and answers `ok` + `issues`; `ok` with issues is not ok. `lint` (e.g. `theme`) adds the hub's own rule check; `decides: lint` lets that check alone decide | verdict |
 | `revise` | a model rewrites `draft` with the `issues`; default pick: the author's model | text |
 | `set` | a text from a template | text |
 | `if` | `cond` (`v.ok`, `not v.ok`, `c.agree`, a `bool`), `then`, `else` | what both define |
-| `repeat_until` | `while not cond`: body, bounded by the **progress guard** (a round that changes none of the variables the body writes ends the loop) and an optional count `max` (0 = none) | body |
+| `repeat_until` | `while not cond`: body, bounded by the **progress guard** (a round that changes none of the variables the body writes ends the loop) and an optional count `max` (0 = none); the hub's ceiling `programs_loop_ceiling` (an admin setting, D84) bounds every loop, the run's time budget `programs_time_budget_seconds` is checked before every block | body |
 | `parallel` | 2 to 8 `lanes`, at most `max_parallel` at a time (1 = one after another); lanes write different variables | lanes |
 | `compare` | the third agent: verdicts by a fixed rule (`all`, `majority`), texts by a judge model that did not write them (anonymous, order shuffled; `pick` runs twice with the order swapped and counts only a winner of both rounds; `merge`, `flag`) | verdict / compare |
 | `for_each` | a body per item of a `texts` | body |
 | `stop` | ends the run with a reason | |
 | `file_report` | files `in` in the Ablage (a new version of the report the agent filed, else a new report) | |
+| `tool` | one named read-only capability (`capability`, `input`, `node`, `app`; `lines` reads a range, `field` keeps one field of the JSON answer); the answer becomes a source (`ref` holds its mark) | text |
+| `choose` | no model: the variable that `cases` names for the value of `field` in the JSON object `in` (`found` says whether a case matched) | text |
+| `ranges` | no model: line ranges of `size` lines over a file read that names `total_lines`; with `at` (a search's `path:line:def` lines) a range starts where a definition starts | texts |
 
 ## Picks
 
@@ -47,7 +52,18 @@ Only models of the node pools are candidates (`NodePolicy.pools`).
 
 `POST /api/blocks/runs {"name": "research_report"|"program": {...}, "inputs": {...}}` → `202`, `GET /api/blocks/runs/{id}` shows
 status, variables, authors, notes, and the steps (`step` start/done/end, `pick`, `branch`, `loop_end`, `run`), `POST .../stop`.
-At most 3 runs per person at once; runs are kept in memory for 30 minutes.
+At most 3 runs per person at once; runs are kept in memory for 30 minutes. A run lives in the hub's memory only: a hub restart cuts it. Its agent steps then end as "cut by a
+restart" (stop reason `hub_restart`) and are not started again, a research message in the chat says so
+without "Continue", and a project task's program run goes back to the queue marked the same way
+(`scripts/dev/deploy-overlay.sh` warns before it restarts a hub with active runs). An agent block waits for
+a free agent run of the person at most `block_agent_wait_seconds` (default 15 min) and then fails with
+`no_place`. An issue investigation sends a round only as many probes as the person has free program
+places; the other questions, and a probe that found no place, are asked first thing in the next round.
+
+The editor (`web/src/blocks/BlockEditor.tsx`) shows the block catalogue the hub sends (`GET /api/blocks/catalogue`) and
+saves an admin's own programs in the hub (`hub_settings.block_programs`); the built-in programs (`blocks/builtin.py`) are read-only. Besides
+`research_report` the hub ships the programs of Development (the issue programs, see [PIPELINE.md](PIPELINE.md)),
+Administration's probes, the theme designer and others; `GET /api/blocks/programs` lists them.
 
 ## Functions bound to saved programs (D115, X3)
 

@@ -7,7 +7,10 @@ watches and is kept on the :class:`RunResult`.
 
 * ``repeat_until`` is ``while not cond``: the condition is read before every round. A round that
   changes none of the variables the body writes ends the loop (the progress guard); ``max`` is an
-  optional count (0 = none).
+  optional count (0 = none); the hub's ceiling (``loop_ceiling``, an admin setting) bounds every
+  loop, a ``max`` above it included (R3, D84).
+* A run has a time budget (``budget_seconds``, an admin setting; 0 = none): it is checked before
+  every block and ends the run with ``time_budget`` and the block it reached.
 * ``parallel`` runs its lanes with at most ``max_parallel`` at a time (1 = one after another).
 * ``compare`` is the third agent: verdicts are merged by a fixed rule, texts are judged by a model
   that did not write them, anonymised (A, B) and in a shuffled order; ``pick`` runs twice with the
@@ -252,8 +255,17 @@ _DEF_LINE = re.compile(r"^[^:\n]*:(\d+):", re.MULTILINE)  # "path:120:def ..." o
 
 
 class BlockEngine:
-    def __init__(self, ports: Ports, *, seed: int | None = None) -> None:
+    def __init__(
+        self,
+        ports: Ports,
+        *,
+        seed: int | None = None,
+        loop_ceiling: int = 0,
+        budget_seconds: float = 0.0,
+    ) -> None:
         self.ports = ports
+        self.loop_ceiling = max(0, int(loop_ceiling or 0))  # 0 = none
+        self.budget_seconds = max(0.0, float(budget_seconds or 0))  # 0 = none
         self.rng = random.Random(seed)  # noqa: S311 - order of candidates, not security
         self.result = RunResult()
         self.emit: Emit = lambda event, data: None
@@ -305,6 +317,13 @@ class BlockEngine:
             where = f"{path}[{i}]"
             kind = block["b"]
             self._at, self._kind = where, kind
+            used = time.time() - self.result.started
+            if self.budget_seconds and used > self.budget_seconds:
+                self._event("budget_end", {"path": where, "b": kind, "seconds": round(used)})
+                raise BlockFailure(
+                    f"time_budget: the run used its {int(self.budget_seconds)} s and ended "
+                    f"before {where} ({kind})"
+                )
             self._event("step", {"path": where, "b": kind, "state": "start"})
             try:
                 await getattr(self, f"_b_{kind}")(block, where)
@@ -374,7 +393,11 @@ class BlockEngine:
         picked = await self._picked(block, default_pick)
         # the form the server enforces (output_schemas.py, 1.12); a port that was written before
         # it is called as before
-        form = output_schemas.get(schema or block.get("schema") or "")
+        name = schema or block.get("schema") or ""
+        if name == output_schemas.ROW:  # one result row with the task's columns (X2 step 2)
+            form = output_schemas.row(str(self._var(output_schemas.ROW_COLUMNS) or ""))
+        else:
+            form = output_schemas.get(name)
         extra = {"schema": form} if form is not None else {}
         messages = ([{"role": "system", "content": system}] if system else []) + [
             {"role": "user", "content": user}
@@ -616,11 +639,17 @@ class BlockEngine:
         names = prog.written(b["stack"])
         previous = self._fingerprint(names)
         rounds = 0
+        limit = b["max"]
+        ceiling = bool(self.loop_ceiling and (not limit or limit > self.loop_ceiling))
+        if ceiling:
+            limit = self.loop_ceiling
         while not self._truth(b["cond"]):
-            if b["max"] and rounds >= b["max"]:
-                self._event("loop_end", {"path": where, "reason": "max", "rounds": rounds})
+            if limit and rounds >= limit:
+                reason = "ceiling" if ceiling else "max"
+                self._event("loop_end", {"path": where, "reason": reason, "rounds": rounds})
                 self.result.notes.append(
-                    f"{where}: the loop ended after {rounds} rounds (its count)"
+                    f"{where}: the loop ended after {rounds} rounds "
+                    + ("(the hub's ceiling)" if ceiling else "(its count)")
                 )
                 return
             await self._stack(b["stack"], f"{where}.stack")

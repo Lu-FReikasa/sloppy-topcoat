@@ -89,3 +89,42 @@ def test_the_rounds_of_a_run_ask_its_model_whatever_the_policy_picks() -> None:
         for role, ps in picks(started[0]).items()
         if role != "reviewer"
     )
+
+
+def test_a_probe_whose_agent_found_no_place_is_not_an_answer() -> None:
+    """A2-03: the probe's agent block ends with no_place and, being ``on_fail: empty``, leaves the
+    run ok with an empty draft; the asker hands NO_PLACE back so the round asks it again instead
+    of filing "(keine Antwort)". An empty draft without that note stays an empty answer."""
+    from topcoat_hub.issue_investigation import NO_PLACE
+
+    notes: list[str] = []
+
+    class Blocks:
+        def programs(self) -> dict[str, dict[str, Any]]:
+            return builtin.PROGRAMS
+
+        def start(self, user: Any, program: dict[str, Any], inputs: dict[str, Any]) -> Any:
+            async def done() -> None:
+                return None
+
+            result = SimpleNamespace(status="ok", vars={"draft": ""}, authors={}, notes=list(notes))
+            return SimpleNamespace(task=asyncio.ensure_future(done()), result=result)
+
+    svc = object.__new__(RunService)
+    svc.blocks = Blocks()
+
+    async def user(_uid: uuid.UUID) -> Any:
+        return SimpleNamespace(uuid=_uid, is_admin=True)
+
+    svc._user = user  # type: ignore[method-assign]
+    node = SimpleNamespace(body="Programm: issue_investigate")
+
+    async def go(name: str) -> str:
+        ask = await svc._asker(uuid.uuid4(), node)  # type: ignore[arg-type]
+        return (await ask(name, {"task": "t", "question": "q"}))[0]
+
+    assert asyncio.run(go("probe_dev")) == ""
+    notes.append("0: no_place: the person's agent runs stayed full for 900 s")
+    assert asyncio.run(go("probe_dev")) == NO_PLACE
+    assert asyncio.run(go("probe_admin")) == NO_PLACE
+    assert asyncio.run(go("investigate_round")) == ""  # only probes are asked again

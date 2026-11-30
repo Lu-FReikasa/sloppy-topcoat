@@ -24,6 +24,17 @@ GONE = {
     "(der Hub wurde neu gestartet oder der Lauf ist abgelaufen).",
     "en": "The research is gone (the hub was restarted or the run has expired).",
 }
+# the line of a research cut by a hub restart (X1): its run lived in the hub's memory only, so it
+# cannot be continued; the message says so and offers no "Continue"
+CUT = {
+    "de": "Die Recherche wurde durch einen Neustart des Hubs abgebrochen. Starte sie neu.",
+    "en": "The research was cut by a restart of the hub. Start it again.",
+}
+# the one line a research run shows while it works (its steps are not shown in the chat)
+STARTED = {
+    "de": "Recherche gestartet, sie läuft jetzt. Das dauert meist einige Minuten.",
+    "en": "Research started and running. It usually takes a few minutes.",
+}
 TOO_LONG = {"de": "die Zeit ist abgelaufen", "en": "the time is up"}
 NO_REPORT = {"de": "es wurde kein Bericht abgelegt", "en": "no report was filed"}
 BROKE = {"de": "die Beobachtung des Laufs ist abgebrochen", "en": "the watch of the run broke"}
@@ -93,6 +104,22 @@ def failed_line(why: str, language: str) -> str:
 
 def gone_line(language: str) -> str:
     return GONE[_lang(language)]
+
+
+def cut_line(language: str) -> str:
+    return CUT[_lang(language)]
+
+
+def running_language(content: str) -> str | None:
+    """The language of a research job's running line (its start or progress line), or ``None``
+    when the text is not one: a startup sweep tells a research job from an ordinary answer by it."""
+    for lang, line in STARTED.items():
+        if content == line:
+            return lang
+    for lang, line in PROGRESS.items():
+        if content.startswith(line.split("{", 1)[0]):
+            return lang
+    return None
 
 
 def summary_note(title: str, body: str, language: str) -> str:

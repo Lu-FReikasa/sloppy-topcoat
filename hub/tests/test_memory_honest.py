@@ -60,6 +60,8 @@ def notes(client: TestClient) -> list[dict[str, Any]]:
         ("Halte fest: Backups laufen um drei", "Backups laufen um drei"),
         ("Please note that the NAS sleeps at night", "Please that the NAS sleeps at night"),
         ("Remember this: the switch stays off", "the switch stays off"),
+        ("Please remember: the backup runs at 03:15.", "the backup runs at 03:15"),
+        ("I remember: it was a Tuesday", None),
         ("notiere das", ""),
         ("Wie spät ist es?", None),
         ("Ich notiere mir selbst nichts, danke", None),
@@ -204,12 +206,23 @@ def test_a_claim_of_the_model_without_a_note_is_contradicted_by_the_hub(
     client: TestClient, node: Any
 ) -> None:
     """The chat model says "ich habe es notiert" although the user never asked and nothing was
-    noted: the hub's own line says what is true."""
-    node.answer_fn = memory_model({"memories": []})
+    noted: the hub's own line says what is true. Since D1 (2026-11-30) an ordinary answer is not
+    read for notes at all, so the line says that the hub notes only what is asked for."""
+    node.answer_fn = memory_model({"memories": [{"text": "wohnt in Hamburg", "kind": "person"}]})
     node.stream_text_fn = lambda body: "Alles klar, ich habe mir das notiert."
-    events = chat_once(client, "Das Wetter ist heute wirklich sehr schön draußen")
+    events = chat_once(client, "Ich wohne seit Mai in Hamburg und arbeite als Lehrerin")
     event = memory_event(events)
-    assert event is not None and event["not_noted"] == "nothing_found"
+    assert event is not None and event["not_noted"] == "on_request"
+    assert not event.get("remembered")
+    assert not any("Hamburg" in n["text"] for n in notes(client))  # nothing was extracted
+
+
+def test_a_fact_in_an_ordinary_message_is_not_noted(client: TestClient, node: Any) -> None:
+    """D1: memory is written on an explicit request and by the digest, not after every answer."""
+    node.answer_fn = memory_model({"memories": [{"text": "wohnt in Hamburg", "kind": "person"}]})
+    events = chat_once(client, "Ich wohne seit Mai in Hamburg")
+    assert memory_event(events) is None
+    assert not any("Hamburg" in n["text"] for n in notes(client))
 
 
 def test_an_ordinary_exchange_gets_no_note_line_at_all(client: TestClient, node: Any) -> None:

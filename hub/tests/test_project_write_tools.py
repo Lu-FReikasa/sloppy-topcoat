@@ -282,3 +282,46 @@ def test_the_model_reads_the_change_set_tool_whole() -> None:
     }
     out, _ = agent_prompts.native_tools([long])
     assert len(out[0]["function"]["description"]) <= agent_prompts.DESCRIPTION_CHARS
+
+
+async def test_a_run_from_the_page_writes_only_in_its_own_project(
+    tools: ProjectTools, store: ProjectStore
+) -> None:
+    """The start card's scope (D83, S2): the run's own project only, checked on every call."""
+    own = await store.create_project(DEV_ADMIN_ID, title="Own")
+    other = await store.create_project(DEV_ADMIN_ID, title="Other")
+    mine = await store.create_node(DEV_ADMIN_ID, own.id, kind="task", title="Mine")
+    theirs = await store.create_node(DEV_ADMIN_ID, other.id, kind="task", title="Theirs")
+    scoped = replace(agent(), project_scope=own.id)
+    claimed = await call(
+        tools, "project.node.claim", {"node_id": str(mine.id), "revision": mine.revision}, scoped
+    )
+    assert claimed["status"] == "in_progress"
+    # the person made their task wait for the other project; ending that writes there too
+    across = await store.add_relation(DEV_ADMIN_ID, mine.id, theirs.id, "blocked_by")
+    assert across.node_id == mine.id
+    mine = await store.get_node(DEV_ADMIN_ID, mine.id)
+    outside = [
+        ("project.node.claim", {"node_id": str(theirs.id), "revision": theirs.revision}),
+        ("project.node.create", {"project_id": str(other.id), "kind": "task", "title": "In"}),
+        (
+            "project.relation.add",
+            {"node_id": str(mine.id), "other_id": str(theirs.id), "kind": "related"},
+        ),
+        # a blocker in another project is a relation too, with a line in that project's Akte
+        (
+            "project.node.update",
+            {"node_id": str(mine.id), "revision": mine.revision, "depends_on": [str(theirs.id)]},
+        ),
+        ("project.relation.end", {"relation_id": str(across.id)}),
+        ("project.create", {"title": "A new one"}),
+        ("project.move", {"project_id": str(own.id), "revision": own.revision, "parent_id": None}),
+    ]
+    for name, args in outside:
+        with pytest.raises(ToolError) as exc:
+            await call(tools, name, args, scoped)
+        assert exc.value.status == 403 and exc.value.code == "outside_scope", name
+    # reading another project stays allowed; only writes are bounded
+    found = await call(tools, "project.get", {"project_id": str(other.id)}, scoped)
+    assert found["project"]["title"] == "Other"
+    assert (await store.get_node(DEV_ADMIN_ID, theirs.id)).status == "todo"

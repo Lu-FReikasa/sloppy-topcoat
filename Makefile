@@ -9,7 +9,7 @@ LDFLAGS    := -s -w -X topcoat/node/internal/version.Version=$(VERSION) \
               -X topcoat/node/internal/version.UpdateKeys=$(UPDATE_KEYS)
 
 .PHONY: help dev dev-down db hub-run web-run node-build node-cross fake-node pair \
-        check check-fast test test-hub test-node test-web e2e lint lint-hub lint-node lint-web
+        check check-fast test test-hub test-node test-web e2e lint lint-hub lint-node lint-web audit-desktop
 
 check: ## everything CI runs except Windows tests and the docker image (scripts/dev/local-ci.sh)
 	scripts/dev/local-ci.sh
@@ -78,3 +78,6 @@ lint-node:
 
 lint-web:
 	cd web && npm run lint && npm run typecheck
+
+audit-desktop: ## check the desktop client's pinned crates (cargo install cargo-audit --locked)
+	cd desktop/src-tauri && cargo audit

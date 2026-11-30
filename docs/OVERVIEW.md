@@ -9,7 +9,7 @@ section on roles below stays true until it is built.
 
 | part | what it is | where |
 |---|---|---|
-| **hub** | Python (FastAPI, SQLAlchemy, Postgres + pgvector). One process: API, the node sessions, the model gateway, the agent, memory, knowledge, flows, background work. | `hub/` |
+| **hub** | Python (FastAPI, SQLAlchemy, Postgres + pgvector). One process: API, the node sessions, the model gateway, the agent, memory, knowledge, block programs, background work. | `hub/` |
 | **node** | One static Go binary per machine. Connects out to the hub, runs `llama-server` for models, offers named read-only capabilities (tool nodes) or the dev workshop. | `node/` |
 | **web** | React + TypeScript, served by the hub. One desktop with programs. | `web/` |
 | **proto** | JSON Schemas of the node protocol and the shared UI data (modules, applications). | `proto/` |
@@ -35,11 +35,14 @@ section on roles below stays true until it is built.
 
 1. The browser posts the message; the hub stores it and starts **one hub task per answer**
    (`chat_runs`); the browser is only a reader and can leave and come back (D39).
-2. `api/chat._prepare` collects history, persona/core block (D38), policy, the application's tool
+2. `chat_engine/turn.prepare` collects history, persona/core block (D38), policy, the application's tool
    ceiling (D69) and asks **`model_resolver`** which node and model (below).
 3. Recall of notes (`memory`), optionally a read-only check of the servers (`agent_loop`, evidence
    tagged live/doc/web), then the model's answer streams through `gateway` → node → `llama-server`.
-4. Afterwards, in the background: note extraction, the running summary (digest, whose key terms a new chat reads, D100), the second look.
+4. Afterwards, in the background: the notes the person asked for ("note this"; D19, an ordinary answer notes
+   nothing), the running summary (digest, whose key terms a new chat reads, D100)
+   and the citation check (a sentence that cites a tool result, `[E2]`, is held against that result, without a
+   model). A second model reads the answer only at the effort Gründlich or when the person asks for it.
    Every claim the hub makes about its own work (what was remembered, what was checked) comes from a
    fact in the hub, not from the model's words (D42). The same holds the other way round: when the
    closing answer of a check says that something was changed or is ready to confirm, the hub compares

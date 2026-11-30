@@ -109,6 +109,16 @@ jobs:
         env:
           CGO_ENABLED: "0"
 
+  desktop-audit:
+    # The desktop client's crates are pinned by desktop/src-tauri/Cargo.lock; this checks them
+    # against the RustSec advisory database (vulnerabilities fail, "unmaintained" only warns).
+    name: desktop (cargo audit)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: cargo install cargo-audit --locked --version 0.23.0
+      - run: cargo audit --file desktop/src-tauri/Cargo.lock
+
   image:
     # Builds hub/Dockerfile exactly as published and smoke-tests it over TLS.
     name: hub image (docker build + smoke test)

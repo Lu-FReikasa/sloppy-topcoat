@@ -616,8 +616,8 @@ async def _answer(
                 # the running summary follows this answer (a new chat reads its key terms), and
                 # when the chat rests it is checked by a second model
                 request.app.state.digester.after_answer(user.uuid, turn.conversation_id)
-                # a second model reads this answer now; what it finds reaches the next one
-                # (unless the chat policy says otherwise at this effort)
+                # the hub checks this answer's citations now, without a model (chat_review,
+                # citation_check); the chat policy may turn it off at this effort
                 if turn.policy.wants_review(True):
                     request.app.state.reviewer.after_answer(
                         user.uuid,
@@ -677,11 +677,16 @@ async def _remember(
     answer: str,
     existing: list[Recalled],
 ) -> dict[str, Any] | None:
-    """Extract notes from the exchange (a background task that survives a closed browser) and
-    wait a few seconds for the result to show "remembered: …" under the answer."""
+    """Note what the person asked to be noted ("notiere das", "note this"), as a background task
+    that survives a closed browser, and wait a few seconds for the result to show "remembered: …"
+    under the answer. An ordinary answer notes nothing (D1 of the plan after the audits,
+    2026-11-30: memory is written on an explicit request and by the digest only); when the model
+    claims it noted something anyway, the line under the answer says that it did not."""
     memory = request.app.state.memory
     asked = explicit_request(turn.last_user_text) is not None
     claimed = chat.claims_noted(answer)
+    if not asked and not request.app.state.settings.memory_notes_from_every_answer:
+        return _not_noted(message_id, "on_request") if claimed else None
     future = memory.extract_in_background(
         user.uuid,
         turn.conversation_id,
@@ -2106,10 +2111,7 @@ async def _closing_fallback(
 
 
 # the one line a research run shows while it works (its steps are not shown in the chat)
-_RESEARCH_LINE = {
-    "de": "Recherche gestartet, sie läuft jetzt. Das dauert meist einige Minuten.",
-    "en": "Research started and running. It usually takes a few minutes.",
-}
+_RESEARCH_LINE = research_chat.STARTED
 # the chat's pointer to the report a research run filed in the Ablage (the document is the answer)
 _RESEARCH_POINTER = {
     "de": "Der Bericht [„{title}“](#/library/report%3A{id}) liegt in der Ablage.",
