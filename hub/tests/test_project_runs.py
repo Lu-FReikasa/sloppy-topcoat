@@ -715,3 +715,21 @@ def test_blocker_results_keep_only_finished_tasks_with_a_result_and_cut_long_one
     assert text.endswith("x" * 3000) and "x" * 3001 not in text
     assert "T2" not in text and "T3" not in text
     assert blocker_results([]) == ""
+
+
+@pytest.mark.asyncio
+async def test_a_failed_run_says_why_in_the_status_line(client: TestClient) -> None:
+    # #263: "the run ended without a result (failed)" named neither model, node nor state
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            AgentTask(
+                id=task_id, user_id=USER, prompt="p", title="t", status="failed",
+                error="m@node-amd: model 'm' is not on any node (model_not_found)",
+            )
+        )  # fmt: skip
+        await db.commit()
+    got = await client.app.state.project_runs._verdict(
+        USER, SimpleNamespace(body=""), task_id, "failed"
+    )
+    assert got[0] == "blocked" and "m@node-amd" in got[1] and "model_not_found" in got[1]

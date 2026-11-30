@@ -303,6 +303,11 @@ class Settings(BaseSettings):
     gateway_queue_max_waiting: int = 100
     gateway_queue_max_waiting_per_source: int = 20
     gateway_retry_after_seconds: int = 30
+    # A block step whose model has no room right now (the node is busy, yielded to a game, holds
+    # another model, its queue is full) waits on the gateway's retry_after up to this long before
+    # the run fails; a refusal no waiting fixes (model not on the node, node kept free by the
+    # node policy) fails at once (#263).
+    block_room_wait_seconds: float = 600.0
 
     # Chat (E2-01). The default model is the default of the pool (PRG-00 R2): the admin picks
     # it on the pools page (stored in hub_settings), else the best answering model of the pools.

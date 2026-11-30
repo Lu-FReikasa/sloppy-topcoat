@@ -102,3 +102,57 @@ async def test_a_pick_keeps_its_model_and_only_changes_the_node(monkeypatch) -> 
     with pytest.raises(BlockFailure):
         await p2.ask(MSGS, picked, 100, 0.0)  # type: ignore[arg-type]
     assert gw2.sent == ["gpt-oss@node-desk"]
+
+
+# #263: a run pinned to a node without room for the model ended "blocked" within 30 s
+def busy() -> GatewayError:
+    return GatewayError(
+        503, "model_unavailable", "no connected node can serve 'm' right now (node-amd: yielded)",
+        retry_after=30,
+    )  # fmt: skip
+
+
+def waiting_ports(
+    gateway: Gateway, bound: float, monkeypatch
+) -> tuple[service.HubBlockPorts, list[float]]:  # type: ignore[no-untyped-def]
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(service.asyncio, "sleep", sleep)
+    settings = SimpleNamespace(block_room_wait_seconds=bound)
+    return service.HubBlockPorts(gateway, None, None, settings, SimpleNamespace()), slept  # type: ignore[arg-type]
+
+
+PINNED = SimpleNamespace(requested="m@node-amd", model="m", node="node-amd", exclusive=False)
+
+
+@pytest.mark.asyncio
+async def test_no_room_for_a_pinned_model_is_a_wait_on_retry_after(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    gw = Gateway(NodePolicy(), [busy(), busy(), OK])
+    p, slept = waiting_ports(gw, 600, monkeypatch)
+    assert await p.ask(MSGS, PINNED, 100, 0.0) == ("ok", "m")  # type: ignore[arg-type]
+    assert gw.sent == ["m@node-amd"] * 3 and slept == [30, 30]
+
+
+@pytest.mark.asyncio
+async def test_the_wait_is_bounded_and_the_failure_names_model_node_and_state(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    gw = Gateway(NodePolicy(), [busy() for _ in range(100)])
+    p, slept = waiting_ports(gw, 0, monkeypatch)
+    with pytest.raises(BlockFailure, match=r"m@node-amd: .*node-amd: yielded"):
+        await p.ask(MSGS, PINNED, 100, 0.0)  # type: ignore[arg-type]
+    assert slept == [] and len(gw.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_no_wait_ends_fails_at_once(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    for refusal in (
+        GatewayError(503, "node_kept_free", "the nodes that have 'm' are not in the row 'dev'", 30),
+        GatewayError(404, "model_not_found", "model 'm' is not on any node"),
+    ):
+        gw = Gateway(NodePolicy(), [refusal])
+        p, slept = waiting_ports(gw, 600, monkeypatch)
+        with pytest.raises(BlockFailure, match=f"m@node-amd: .*{refusal.code}"):
+            await p.ask(MSGS, PINNED, 100, 0.0)  # type: ignore[arg-type]
+        assert slept == [] and len(gw.sent) == 1
