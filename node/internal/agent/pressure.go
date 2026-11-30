@@ -65,7 +65,11 @@ func (a *Agent) pressureStep(ctx context.Context) {
 			case pressure.Yield:
 				a.yieldModel(ctx, r, *act)
 			case pressure.Reload:
-				a.reloadModel(ctx, r, *act, p)
+				if p.ReloadByHub {
+					a.askReload(*act)
+				} else {
+					a.reloadModel(ctx, r, *act, p)
+				}
 			}
 		}
 	}
@@ -319,6 +323,25 @@ func (a *Agent) reloadModel(ctx context.Context, r runner.ModelRunner, act press
 	}
 	a.syncPressureState(ctx)
 	a.sendHeartbeat(ctx)
+}
+
+// askReload tells the hub that a resident could be reloaded now (hub mode, D129): the hub
+// answers with models.load or not at all. Without a live session the question is dropped, not
+// queued: a node in hub mode reloads nothing while the hub is away, and after a reconnect the
+// next question is about the memory then. The controller asks again every reload_after_seconds
+// while the conditions hold. UNVERIFIED on real hardware.
+func (a *Agent) askReload(act pressure.Action) {
+	data := map[string]any{"model": act.Model, "free_mb": act.FreeMB}
+	if !act.Since.IsZero() {
+		data["since"] = act.Since.UTC().Format(time.RFC3339)
+	}
+	env, err := protocol.New(protocol.TypeEvent, protocol.Event{Kind: protocol.EventReloadReady, Data: data}, a.opts.Now())
+	if err != nil {
+		a.log.Error("build event", "err", err)
+		return
+	}
+	a.log.Info("asking the hub to reload a resident", "model", act.Model, "free_mb", act.FreeMB)
+	a.sendLive(env, false)
 }
 
 // foreignUsage returns other programs' VRAM and utilization for a heartbeat.

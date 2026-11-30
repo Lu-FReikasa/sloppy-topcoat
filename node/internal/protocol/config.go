@@ -662,12 +662,14 @@ func (c *NodeConfig) Resident(model string) (Resident, bool) {
 // PressureConfig mirrors config.pressure; nil fields take the defaults
 // (docs/PROTOCOL.md "VRAM pressure and resident models").
 type PressureConfig struct {
-	Enabled                 *bool              `json:"enabled,omitempty"`
-	PollSeconds             *int               `json:"poll_seconds,omitempty"`
-	SustainSeconds          *int               `json:"sustain_seconds,omitempty"`
-	UnloadBelowFreeMB       *int64             `json:"unload_below_free_mb,omitempty"`
-	MarginMB                *int64             `json:"margin_mb,omitempty"`
-	ReloadAfterSeconds      *int               `json:"reload_after_seconds,omitempty"`
+	Enabled            *bool  `json:"enabled,omitempty"`
+	PollSeconds        *int   `json:"poll_seconds,omitempty"`
+	SustainSeconds     *int   `json:"sustain_seconds,omitempty"`
+	UnloadBelowFreeMB  *int64 `json:"unload_below_free_mb,omitempty"`
+	MarginMB           *int64 `json:"margin_mb,omitempty"`
+	ReloadAfterSeconds *int   `json:"reload_after_seconds,omitempty"`
+	// ReloadBy is who decides a reload (D129): "node" (absent) or "hub".
+	ReloadBy                *string            `json:"reload_by,omitempty"`
 	ReloadHeadroomMB        *int64             `json:"reload_headroom_mb,omitempty"`
 	ReloadMaxForeignGPUUtil *float64           `json:"reload_max_foreign_gpu_util,omitempty"`
 	MinOffSeconds           *int               `json:"min_off_seconds,omitempty"`
@@ -687,12 +689,14 @@ type RAMPressureConfig struct {
 // Pressure is the effective pressure configuration (defaults applied).
 type Pressure struct {
 	// Enabled is GPU VRAM pressure handling.
-	Enabled                bool
-	Poll                   time.Duration
-	Sustain                time.Duration
-	UnloadBelowFreeMB      int64
-	MarginMB               int64
-	ReloadAfter            time.Duration
+	Enabled           bool
+	Poll              time.Duration
+	Sustain           time.Duration
+	UnloadBelowFreeMB int64
+	MarginMB          int64
+	ReloadAfter       time.Duration
+	// ReloadByHub: the node asks with event reload_ready instead of loading a resident (D129).
+	ReloadByHub            bool
 	ReloadHeadroomMB       int64
 	ReloadMaxForeignUtil   float64
 	MinOff                 time.Duration
@@ -705,6 +709,9 @@ type Pressure struct {
 	RAMMarginMB            int64
 	RAMReloadHeadroomMB    int64
 }
+
+// ReloadByHub is the config.pressure.reload_by value of hub mode (D129).
+const ReloadByHub = "hub"
 
 // Pressure defaults (docs/PROTOCOL.md).
 const (
@@ -772,6 +779,7 @@ func (c *NodeConfig) EffectivePressureFor(dedicatedGPU bool) Pressure {
 		UnloadBelowFreeMB:      orInt64(p.UnloadBelowFreeMB, DefaultPressureUnloadBelowFreeMB),
 		MarginMB:               orInt64(p.MarginMB, DefaultPressureMarginMB),
 		ReloadAfter:            time.Duration(orInt(p.ReloadAfterSeconds, DefaultPressureReloadAfterSeconds)) * time.Second,
+		ReloadByHub:            p.ReloadBy != nil && *p.ReloadBy == ReloadByHub,
 		ReloadHeadroomMB:       orInt64(p.ReloadHeadroomMB, DefaultPressureReloadHeadroomMB),
 		ReloadMaxForeignUtil:   util,
 		MinOff:                 time.Duration(orInt(p.MinOffSeconds, DefaultPressureMinOffSeconds)) * time.Second,

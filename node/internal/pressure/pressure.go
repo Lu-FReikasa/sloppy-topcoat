@@ -133,6 +133,8 @@ type Action struct {
 	Signal string
 	// FreeMB is the free memory (VRAM or RAM) when the decision was taken.
 	FreeMB int64
+	// Since is when the reload conditions began to hold for Model without a break (a reload).
+	Since time.Time
 }
 
 type gpuBase struct {
@@ -168,6 +170,10 @@ type Controller struct {
 	lastOff   time.Time
 	condModel string
 	condSince time.Time
+	// readyModel has been ready for a reload since readySince without a break; in hub mode the
+	// node asks again every ReloadAfter, and the hub sees how long it has waited (D129)
+	readyModel string
+	readySince time.Time
 }
 
 // New returns a controller with the given configuration.
@@ -533,11 +539,13 @@ func (c *Controller) reloadStep(s Sample) *Action {
 	cands := c.reloadCandidates(s)
 	if len(cands) == 0 {
 		c.resetCond()
+		c.readyModel = ""
 		return nil
 	}
 	top := cands[0]
 	if !c.canReload(s, top) {
 		c.resetCond()
+		c.readyModel = ""
 		return nil
 	}
 	if c.condModel != top.Model || c.condSince.IsZero() {
@@ -545,6 +553,9 @@ func (c *Controller) reloadStep(s Sample) *Action {
 	}
 	if s.Now.Sub(c.condSince) < c.cfg.ReloadAfter {
 		return nil
+	}
+	if c.readyModel != top.Model {
+		c.readyModel, c.readySince = top.Model, c.condSince
 	}
 	c.resetCond()
 	reason := ReasonResident
@@ -557,7 +568,7 @@ func (c *Controller) reloadStep(s Sample) *Action {
 	} else if s.RAMTotalMB > 0 {
 		free = max(s.RAMTotalMB-s.RAMUsedMB, 0)
 	}
-	return &Action{Kind: Reload, Model: top.Model, ContextLength: top.ContextLength, Reason: reason, FreeMB: free}
+	return &Action{Kind: Reload, Model: top.Model, ContextLength: top.ContextLength, Reason: reason, FreeMB: free, Since: c.readySince}
 }
 
 // Yielded records that model was unloaded because of pressure. If it was

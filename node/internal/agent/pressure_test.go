@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -225,5 +226,51 @@ func TestUnmetDemandYieldsResident(t *testing.T) {
 	}
 	if data := hc.waitEvent(t, protocol.EventModelLoaded); data["reason"] != "pressure_cleared" {
 		t.Fatalf("model_loaded %v", data)
+	}
+}
+
+// In hub mode (D129) the node loads no resident by itself: it tells the hub that one could be
+// loaded (reload_ready) and loads it when the hub sends models.load.
+func TestHubModeAsksInsteadOfReloading(t *testing.T) {
+	hub := newFakeHub(t)
+	h := newHarness(t, hub.srv.URL, t.TempDir(), pressureProfile(), func(o *Options) {
+		o.PressurePoll = 50 * time.Millisecond
+	})
+	h.start(t)
+	hc := hub.accept(t)
+	env := hc.next(t)
+	if env.Type != protocol.TypeHello {
+		t.Fatalf("first message %s, want hello", env.Type)
+	}
+	var hello protocol.Hello
+	if err := env.DecodeBody(&hello); err != nil {
+		t.Fatal(err)
+	}
+	if len(hello.Features) != 1 || hello.Features[0] != protocol.FeatureHubReload {
+		t.Fatalf("hello features %v", hello.Features)
+	}
+	cfg := strings.Replace(pressureConfig, `"min_off_seconds":0`, `"min_off_seconds":0,"reload_by":"hub"`, 1)
+	hc.send(t, protocol.TypeConfig, configBody(t, cfg))
+	if env := hc.next(t); env.Type != protocol.TypeInventory {
+		t.Fatalf("got %s, want inventory", env.Type)
+	}
+
+	first := hc.waitEvent(t, protocol.EventReloadReady)
+	if first["model"] != "fake-llm-8b-q4" || first["since"] == nil || first["free_mb"] == nil {
+		t.Fatalf("reload_ready %v", first)
+	}
+	again := hc.waitEvent(t, protocol.EventReloadReady) // no answer: it asks again
+	if again["since"] != first["since"] {
+		t.Fatalf("since moved from %v to %v without a break", first["since"], again["since"])
+	}
+	if names := loadedNames(t, h.world); len(names) != 0 {
+		t.Fatalf("loaded without the hub: %v", names)
+	}
+
+	if res := hc.action(t, "models.load", `{"model":"fake-llm-8b-q4"}`); !res.OK {
+		t.Fatalf("models.load: %+v", res)
+	}
+	if names := loadedNames(t, h.world); len(names) != 1 || names[0] != "fake-llm-8b-q4" {
+		t.Fatalf("loaded %v", names)
 	}
 }
