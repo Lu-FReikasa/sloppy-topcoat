@@ -380,6 +380,9 @@ updated, so restarts stop working until you move it):
    `sudo systemctl daemon-reload && sudo systemctl enable --now topcoat-docker-restart-proxy.socket`.
 3. Run the `curl` test above.
 4. On the node page set `docker_write_host` to `unix:///run/topcoat-docker-restart.sock` (step 2 below).
+   Do this before the hub is updated to D129: from then on a node config that still holds the
+   `tcp://` address fails validation, so every change to it (residents, house model) is refused
+   until `docker_write_host` is fixed.
 
 **2. Tell the node what may be restarted — nothing is the default.** GUI → node page →
 **Konfiguration bearbeiten**: in `tools` add (glob patterns, exact names are better):
