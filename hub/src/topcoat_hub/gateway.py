@@ -248,6 +248,16 @@ class GatewayError(Exception):
         self.reason = reason
 
 
+# refusals that mean "no room right now", which a wait can end (#263); a pinned request waits on
+# them (Gateway.forward), the rest is answered at once
+ROOM_CODES = frozenset(
+    {"model_unavailable", "node_memory_full", "node_holds_other_model", "queue_full"}
+)
+# the labels of the hub's own runs (agent turns, block steps) whose pinned requests wait for room;
+# the other users of call/call_streamed (a chat answer's revision, incognito, the theme workshop,
+# reviews) run inside a person's request and hear 503 at once (#263)
+WAIT_PINNED_LABELS = frozenset({"agent", "block"})
+
 # the context a load gets when neither the request nor the node's config says (the runner's)
 DEFAULT_NODE_CONTEXT = 8192
 # a loaded model that has less context than a request needs is reloaded with more at most this
@@ -1825,9 +1835,48 @@ class Gateway:
         accept: str = "",
         min_context: int = 0,
         placement: Placement | None = None,
+        wait_pinned: bool = False,
     ) -> Upstream:
         """Route a request for ``requested`` (``model`` or ``model@node``) and start it. With a
-        ``placement`` (:meth:`reserve`) the node it names is tried first."""
+        ``placement`` (:meth:`reserve`) the node it names is tried first.
+
+        With ``wait_pinned`` (the hub's own runs through :meth:`call`: agent turns and block steps,
+        ``WAIT_PINNED_LABELS``; not a chat answer, the other calls made inside a person's request or
+        a /v1 client, which hear 503 at once and retry themselves), a request
+        pinned to a node (``model@node``) that finds no room there right now
+        (``ROOM_CODES``: the node is busy, yielded or paused, holds another model, its memory or
+        queue is full) waits on ``retry_after`` and asks again, up to
+        ``gateway_pinned_wait_seconds`` (#263: a pinned run failed within 30 s). A refusal no
+        waiting ends (the model is not there, the node policy keeps the node free) is answered at
+        once."""
+        _model, pin = split_model(requested)
+        bound = float(getattr(self.settings, "gateway_pinned_wait_seconds", 0) or 0)
+        until = time.monotonic() + (bound if pin and wait_pinned else 0)
+        while True:
+            try:
+                return await self._forward_once(
+                    requested, method, path, payload, accept, min_context, placement
+                )
+            except GatewayError as exc:
+                left = until - time.monotonic()
+                if exc.code not in ROOM_CODES or exc.status != 503 or left <= 0:
+                    raise
+                pause = min(
+                    float(exc.retry_after or self.settings.gateway_retry_after_seconds), left
+                )
+                log.info("pinned %s: no room (%s), waiting %.0f s", requested, exc.message, pause)
+                await asyncio.sleep(max(pause, 0.0))
+
+    async def _forward_once(
+        self,
+        requested: str,
+        method: str,
+        path: str,
+        payload: dict[str, Any] | None,
+        accept: str,
+        min_context: int,
+        placement: Placement | None,
+    ) -> Upstream:
         model, pin = split_model(requested)
         if path == "/v1/chat/completions":  # embeddings and the like keep their own model
             model = self.background_model(model, pin)
@@ -2023,7 +2072,13 @@ class Gateway:
         payload = chore_payload(payload, label, path)
         with work(label) if label and _WORK_LABEL.get() is None else contextlib.nullcontext():
             upstream = await self.forward(
-                requested, "POST", path, payload, accept=accept, min_context=min_context
+                requested,
+                "POST",
+                path,
+                payload,
+                accept=accept,
+                min_context=min_context,
+                wait_pinned=label in WAIT_PINNED_LABELS,
             )
         try:
             raw = b"".join([chunk async for chunk in upstream.body])
@@ -2072,7 +2127,13 @@ class Gateway:
         }
         with work(label) if label and _WORK_LABEL.get() is None else contextlib.nullcontext():
             upstream = await self.forward(
-                requested, "POST", path, body, accept="text/event-stream", min_context=min_context
+                requested,
+                "POST",
+                path,
+                body,
+                accept="text/event-stream",
+                min_context=min_context,
+                wait_pinned=label in WAIT_PINNED_LABELS,
             )
         assembler = StreamAssembler()
         raw = b""

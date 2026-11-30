@@ -2443,7 +2443,13 @@ class RunService:
                 if await self._cut_by_restart(user_id, task_id):
                     return "todo", f"{RESTART_TEXT}: back in the queue"
                 return "todo", "the node did not run it: back in the queue"
-            return "blocked", f"the run ended without a result ({event})"
+            async with self._sessionmaker() as db:
+                ended = await db.get(AgentTask, task_id)
+            why = ""
+            if ended is not None and ended.user_id == user_id and ended.error:
+                # the reason, naming model, node and the gateway's word (#263)
+                why = ": " + " ".join(str(ended.error).split())[:400]
+            return "blocked", f"the run ended without a result ({event}){why}"
         async with self._sessionmaker() as db:
             task = await db.get(AgentTask, task_id)
         if task is None or task.user_id != user_id:

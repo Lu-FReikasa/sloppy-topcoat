@@ -310,6 +310,14 @@ class Settings(BaseSettings):
     gateway_queue_max_waiting: int = 100
     gateway_queue_max_waiting_per_source: int = 20
     gateway_retry_after_seconds: int = 30
+    # No room for a model right now (the node is busy, yielded to a game or paused, holds another
+    # model, its memory or queue is full) is a bounded wait on retry_after, not a failure (#263):
+    # an agent turn or block step pinned to a node (model@node) waits in the gateway up to the
+    # first, a block step that is not pinned waits in the block port up to the second. A refusal
+    # no waiting ends (model not on the node, node kept free by the node policy) is answered at
+    # once. A chat answer or a /v1 client pinned to a busy node hears 503 at once.
+    gateway_pinned_wait_seconds: float = 900.0
+    block_room_wait_seconds: float = 600.0
 
     # Chat (E2-01). The default model is the default of the pool (PRG-00 R2): the admin picks
     # it on the pools page (stored in hub_settings), else the best answering model of the pools.

@@ -38,11 +38,12 @@ from topcoat_hub.blocks.engine import (
 from topcoat_hub.chat import hub_language
 from topcoat_hub.chat_tools import ToolCheck
 from topcoat_hub.config import Settings
-from topcoat_hub.gateway import CUT, Gateway, GatewayError
+from topcoat_hub.gateway import CUT, ROOM_CODES, Gateway, GatewayError
 from topcoat_hub.report_store import ReportError, ReportStore
 from topcoat_hub.tools import Caller, ToolError
 
 log = logging.getLogger(__name__)
+
 
 KEEP_FINISHED_SECONDS = 1800.0
 # an agent block whose start is refused because the person's agent runs are full waits and tries
@@ -71,6 +72,13 @@ class BlockError(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+
+
+def failure_text(requested: str, exc: GatewayError) -> str:
+    """Why a block step failed, naming the model (and node, when pinned) and the gateway's code,
+    so the task's status line says it (#263)."""
+    text = f"{requested}: {exc.message}"
+    return text if exc.code in text else f"{text} ({exc.code})"
 
 
 def findings_text(findings: Any) -> str:
@@ -171,7 +179,34 @@ class HubBlockPorts:
         return None
 
     async def _call(self, requested: str, model: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """One request of a block step. A server that refuses the enforced form (400/422 while
+        """One request of a block step. No room for the model right now (``ROOM_CODES``) is a
+        bounded wait on the gateway's ``retry_after`` (``block_room_wait_seconds``), not a failed
+        run (#263); a pinned request waits in the gateway instead."""
+        # a pinned request (model@node) has waited in the gateway already (Gateway.forward)
+        bound = (
+            0.0
+            if "@" in requested
+            else float(getattr(self.settings, "block_room_wait_seconds", 0) or 0)
+        )
+        until = asyncio.get_running_loop().time() + bound
+        while True:
+            try:
+                return await self._call_once(requested, model, payload)
+            except GatewayError as exc:
+                left = until - asyncio.get_running_loop().time()
+                if exc.code not in ROOM_CODES or exc.status != 503 or left <= 0:
+                    raise
+                pause = min(float(exc.retry_after or 30), left)
+                log.info(
+                    "block step: no room for %s (%s: %s), waiting %.0f s", requested, exc.code,
+                    exc.message, pause,
+                )  # fmt: skip
+                await asyncio.sleep(pause)
+
+    async def _call_once(
+        self, requested: str, model: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """One request. A server that refuses the enforced form (400/422 while
         ``response_format`` is set) is asked again without it, and the model is remembered."""
         try:
             return await self.gateway.call_streamed(
@@ -224,7 +259,7 @@ class HubBlockPorts:
             data = await self._call(requested, model, payload)
         except GatewayError as exc:
             if exc.reason != CUT:
-                raise BlockFailure(exc.message) from exc
+                raise BlockFailure(failure_text(requested, exc)) from exc
             # the answer broke off on the node (live 2026-11-22: gpt-oss was unloaded on node-desk
             # and two documentation runs lost 45 and 55 finished paragraphs): once more on another
             # place, then the run ends as before (issue 2.18)

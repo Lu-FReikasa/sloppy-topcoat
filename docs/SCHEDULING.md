@@ -106,6 +106,14 @@ node), or a node that can load the model.
 
 Running work is **never cancelled** to make room. Important work waits for a free place.
 
+**No room is a wait, a refusal fails at once (#263).** "No room right now" (`model_unavailable` for a
+busy, yielded or paused node, `node_memory_full`, `node_holds_other_model`, `queue_full`) is a wait
+on the answer's `retry_after`: a request pinned to a node (`model@node`, an agent turn or a block
+step) waits in the gateway up to `gateway_pinned_wait_seconds` (default 15 min); a block step that is
+not pinned waits in the block port up to `block_room_wait_seconds` (default 10 min). A refusal no waiting ends (`model_not_found`, `node_kept_free`: the node policy keeps the node
+free of this row's work even when a run is pinned to it, `context_full`) fails the step at once, and
+the task's status line names the model, the node and the gateway's reason.
+
 **Why one queue and not one per task or per node type:** a queue per kind of work brings the problem
 back, because a node would have to decide which queue to look into. A job's lists already say which
 nodes fit, so the hub filters one list.
