@@ -326,6 +326,7 @@ WIKI_CHECK: dict[str, Any] = {
                                 "{{form}}. Beleg is the source's name (F1 ... F8) and the exact "
                                 "item in it that decides it. " + _ROW_RULES
                             ),
+                            "schema": "row",  # exactly the task's columns, enforced (X2 step 2)
                             "out": "row",
                         }
                     ],
@@ -358,6 +359,7 @@ WIKI_CHECK: dict[str, Any] = {
                                 "E... the check gave for it; when it gave none, write '-'. "
                                 + _ROW_RULES
                             ),
+                            "schema": "row",  # exactly the task's columns, enforced (X2 step 2)
                             "out": "row",
                         },
                     ],
@@ -1196,6 +1198,7 @@ CHECKLIST_CHECK: dict[str, Any] = {
                         "In a Beleg column name the one or two reads (E...) that show the row and "
                         "the place (path:line); when the work gave none, write '-'."
                     ),
+                    "schema": "row",  # exactly the task's columns, enforced (X2 step 2)
                     "out": "row",
                 },
             ],
