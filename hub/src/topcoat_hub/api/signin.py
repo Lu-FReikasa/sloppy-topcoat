@@ -135,6 +135,10 @@ async def user_for(db: AsyncSession, identity: Identity, settings: Any) -> User:
         await db.execute(select(User).where(User.oidc_subject == identity.subject))
     ).scalar_one_or_none()
     if user is None and _is_admin_subject(identity, settings.oidc_admin_subject):
+        if role != "admin":
+            # linking would set the admin row (and the admin token's scripts) to the user role
+            log.error("OIDC: the subject in TOPCOAT_OIDC_ADMIN_SUBJECT has no admin role; refused")
+            raise OidcError("admin_role_missing", "the admin account needs the admin role")
         admin = await db.get(User, DEV_ADMIN_ID)
         if admin is not None and admin.oidc_subject is None:
             admin.oidc_subject = identity.subject

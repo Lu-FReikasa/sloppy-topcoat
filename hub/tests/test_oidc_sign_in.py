@@ -18,6 +18,8 @@ from sqlalchemy import create_engine, text
 from starlette.websockets import WebSocketDisconnect
 
 from tests.conftest import DEV_TOKEN, assert_clean_shutdown
+from topcoat_hub import oidc
+from topcoat_hub.auth import origin_ok
 from topcoat_hub.config import Settings
 from topcoat_hub.main import create_app
 from topcoat_hub.oidc import pkce_challenge, safe_next
@@ -260,6 +262,45 @@ def test_the_admin_row_is_linked_only_to_the_subject_set_by_hand(
     fake.claims = {"sub": "sub-mallory", "resource_access": {CLIENT: {"roles": ["topcoat-admin"]}}}
     hub.cookies.clear()
     assert error_of(sign_in(hub, fake)) == "admin_taken"
+
+
+def test_the_admin_row_is_not_linked_without_the_admin_role(
+    hub: TestClient, fake: FakeIssuer
+) -> None:
+    # linking with the user role would turn the admin row (and the admin token) into a user
+    hub.app.state.settings.oidc_admin_subject = "sub-ada"
+    assert error_of(sign_in(hub, fake)) == "admin_role_missing"
+    token = {"Authorization": f"Bearer {DEV_TOKEN}"}
+    assert hub.get("/api/me", headers=token).json()["role"] == "admin"
+    assert all(subject is None for _, _, subject in users(hub.app.state.settings.database_url))
+
+
+def test_a_flood_of_logins_does_not_lock_out_a_new_one(
+    hub: TestClient, fake: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(oidc, "MAX_PENDING", 3)
+    for _ in range(5):
+        hub.get("/api/auth/login", follow_redirects=False)
+    assert error_of(sign_in(hub, fake)) is None
+    assert len(hub.app.state.oidc._logins) <= 3
+
+
+@pytest.mark.parametrize(
+    ("public_url", "origin", "ok"),
+    [
+        ("https://hub.example.lan", "https://hub.example.lan", True),
+        ("https://hub.example.lan:443/", "https://hub.example.lan", True),
+        ("https://HUB.example.lan:8443/topcoat", "https://hub.example.lan:8443", True),
+        ("https://hub.example.lan:8443", "https://hub.example.lan", False),
+        ("https://hub.example.lan", "http://hub.example.lan", False),
+        ("", "https://hub.example.lan", False),
+    ],
+)
+def test_the_hubs_origin_leaves_out_the_default_port(
+    oidc_settings: Settings, public_url: str, origin: str, ok: bool
+) -> None:
+    oidc_settings.public_url = public_url
+    assert origin_ok({"origin": origin}, oidc_settings) is ok
 
 
 def test_the_role_follows_the_token_at_every_sign_in(hub: TestClient, fake: FakeIssuer) -> None:

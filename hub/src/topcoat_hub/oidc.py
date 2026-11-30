@@ -189,8 +189,10 @@ class Issuer:
         meta = await self.metadata()
         now = self.clock()
         self._logins = {k: v for k, v in self._logins.items() if now - v.started < LOGIN_SECONDS}
-        if len(self._logins) >= MAX_PENDING:
-            raise OidcError("busy", "too many sign-ins are open, try again in a few minutes")
+        # anyone can open a login: when too many wait, the oldest gives way instead of refusing
+        # every new one (dicts keep their insertion order)
+        while len(self._logins) >= MAX_PENDING:
+            del self._logins[next(iter(self._logins))]
         handle = secrets.token_urlsafe(32)
         login = Login(
             state=secrets.token_urlsafe(24),
