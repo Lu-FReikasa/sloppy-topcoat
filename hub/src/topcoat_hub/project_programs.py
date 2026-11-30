@@ -23,7 +23,15 @@ from typing import Any
 
 from topcoat_hub.agent_store import PROGRAM_KIND
 from topcoat_hub.json_repair import repair_json_object
-from topcoat_hub.result_columns import is_evidence
+from topcoat_hub.result_columns import (
+    EVIDENCE,
+    SECTION,
+    TEXT,
+    cells,
+    column,
+    is_evidence,
+    role_of,
+)
 
 _PROGRAM = re.compile(r"^\s*Programm:\s*([a-z][a-z0-9_]{0,60})\s*$", re.MULTILINE)
 _PAGE = re.compile(r"^\s*Seite:\s*(.+?)\s*$", re.MULTILINE)
@@ -326,12 +334,14 @@ _META = re.compile(
     re.IGNORECASE,
 )
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ`„\"(])")
-_SECTION_PREFIX = re.compile(r"^[#\s]*(?:Abschnitt\s*[:\-\u2013]\s*)?", re.IGNORECASE)
+_SECTION_PREFIX = re.compile(r"^[#\s]*(?:(?:Abschnitt|Section)\s*[:\-\u2013]\s*)?", re.IGNORECASE)
 META_REASON = "Satz über das Lesen, nicht über den Code"
 
 
 _ROW_DUMP = re.compile(
-    r"^\s*(?:\d+\.\s*)?(?:Abschnitt:\s*[^;]*;\s*)?(?:Text:\s*)?(.*?)(?:\s*Beleg:.*)?$", re.DOTALL
+    r"^\s*(?:\d+\.\s*)?(?:(?:Abschnitt|Section):\s*[^;]*;\s*)?(?:Text:\s*)?(.*?)"
+    r"(?:\s*(?:Beleg|Evidence):.*)?$",
+    re.DOTALL,
 )
 
 
@@ -347,6 +357,12 @@ def section_name(raw: Any) -> str:
     a name the hub does not know stays as it was written."""
     name = _SECTION_PREFIX.sub("", str(raw or "")).strip().rstrip(":").strip()
     return _SECTION_KEYS.get(name.casefold(), name)
+
+
+def section_of(row: dict[str, Any]) -> str:
+    """The section key of a documentation row, whatever its form calls the column (Abschnitt,
+    Section)."""
+    return section_name(cells(row, SECTION))
 
 
 def section_label(name: str, language: str = "de") -> str:
@@ -379,12 +395,12 @@ def check_names(
     kept: list[dict[str, Any]] = []
     removed: list[dict[str, str]] = []
     for row in table:
-        cited = "\n".join(excerpts.get(r, "") for r in _CITE.findall(str(row.get("Beleg", ""))))
+        cited = "\n".join(excerpts.get(r, "") for r in _CITE.findall(cells(row, EVIDENCE)))
         if not cited:
             kept.append(row)
             continue
         rest = []
-        for sentence in _SENTENCE.split(str(row.get("Text") or "").strip()):
+        for sentence in _SENTENCE.split(cells(row, TEXT).strip()):
             names = unknown_names(sentence, cited)
             if names:
                 why = f"{NAME_REASON}: {', '.join(names)}"
@@ -392,7 +408,7 @@ def check_names(
             elif sentence.strip():
                 rest.append(sentence)
         if rest:
-            kept.append({**row, "Text": " ".join(rest)})
+            kept.append({**row, column(row, TEXT, "Text"): " ".join(rest)})
     return kept, removed
 
 
@@ -440,12 +456,12 @@ def check_values(
     kept: list[dict[str, Any]] = []
     removed: list[dict[str, str]] = []
     for row in table:
-        cited = "\n".join(excerpts.get(r, "") for r in _CITE.findall(str(row.get("Beleg", ""))))
+        cited = "\n".join(excerpts.get(r, "") for r in _CITE.findall(cells(row, EVIDENCE)))
         if not cited:
             kept.append(row)
             continue
         rest = []
-        for sentence in _SENTENCE.split(str(row.get("Text") or "").strip()):
+        for sentence in _SENTENCE.split(cells(row, TEXT).strip()):
             values = unknown_values(sentence, cited)
             if values:
                 removed.append(
@@ -454,7 +470,7 @@ def check_values(
             elif sentence.strip():
                 rest.append(sentence)
         if rest:
-            kept.append({**row, "Text": " ".join(rest)})
+            kept.append({**row, column(row, TEXT, "Text"): " ".join(rest)})
     return kept, removed
 
 
@@ -472,10 +488,10 @@ def purpose_from_start(table: list[dict[str, Any]], sources: list[Source]) -> li
             first[s.ref] = 1
     out: list[dict[str, Any]] = []
     for row in table:
-        if section_name(row.get("Abschnitt")) == PURPOSE:
-            refs = _CITE.findall(str(row.get("Beleg") or ""))
+        if section_of(row) == PURPOSE:
+            refs = _CITE.findall(cells(row, EVIDENCE))
             if refs and all(first.get(r, 1) > 1 for r in refs):
-                row = {**row, "Abschnitt": FLOW}
+                row = {**row, column(row, SECTION, "Abschnitt"): FLOW}
         out.append(row)
     return out
 
@@ -489,9 +505,9 @@ def tidy_doc_rows(
     removed: list[dict[str, str]] = []
     for row in table:
         row = {**row}
-        if "Abschnitt" in row:
-            row["Abschnitt"] = section_name(row["Abschnitt"])
-        text = str(row.get("Text") or "").strip()
+        for key in [k for k in row if role_of(k) == SECTION]:
+            row[key] = section_name(row[key])
+        text = cells(row, TEXT).strip()
         parts = [s for s in _SENTENCE.split(text) if s.strip()]
         meta = [s for s in parts if _META.search(s)]
         removed += [{"Aussage": s, "Grund": META_REASON} for s in meta]
@@ -499,7 +515,7 @@ def tidy_doc_rows(
         if meta and not rest:
             continue
         if meta:
-            row["Text"] = " ".join(rest)
+            row[column(row, TEXT, "Text")] = " ".join(rest)
         kept.append(row)
     return kept, removed
 
@@ -534,16 +550,16 @@ def render_document(
     out = [f"# {title}", "", note, ""]
     sections: dict[str, list[dict[str, Any]]] = {}
     for row in table:
-        sections.setdefault(section_name(row.get("Abschnitt")) or "Weiteres", []).append(row)
+        sections.setdefault(section_of(row) or "Weiteres", []).append(row)
     order = [s for s in DOC_ORDER if s in sections] + [s for s in sections if s not in DOC_ORDER]
     cited: list[str] = []
     for name in order:
         out += [f"## {section_label(name)}", ""]
         for row in sections[name]:
-            refs = [r for r in _CITE.findall(str(row.get("Beleg", ""))) if r not in ("",)]
+            refs = [r for r in _CITE.findall(cells(row, EVIDENCE)) if r not in ("",)]
             cited += [r for r in refs if r not in cited]
             out += [
-                f"{str(row.get('Text', '')).strip()} {' '.join(f'[{r}]' for r in refs)}".strip(),
+                f"{cells(row, TEXT).strip()} {' '.join(f'[{r}]' for r in refs)}".strip(),
                 "",
             ]
     by_ref = {s.ref: s for s in sources}

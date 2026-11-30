@@ -53,3 +53,19 @@ def test_the_report_shows_verdicts_as_the_hubs_label_for_new_and_old_tables() ->
         language="en",
     )
     assert "| a | outdated | F3 |" in english
+
+
+def test_the_report_shows_a_doc_section_as_its_heading_for_keys_and_old_names() -> None:
+    table = [
+        {"Abschnitt": "purpose", "Text": "a", "Beleg": "E1"},
+        {"Abschnitt": "Ablauf", "Text": "b", "Beleg": "E1"},
+        {"Abschnitt": "Sonstiges", "Text": "c", "Beleg": "E1"},
+    ]
+    doc = result_document({"table": table}, "in_review", "", "t1", ["Abschnitt", "Text", "Beleg"])
+    assert "| Zweck | a | E1 |" in doc and "| Ablauf | b | E1 |" in doc
+    assert "| Sonstiges | c | E1 |" in doc
+    row = {"Section": "Zweck", "Text": "a", "Evidence": "E1"}
+    english = result_document(
+        {"table": [row]}, "in_review", "", "t1", ["Section", "Text", "Evidence"], language="en"
+    )
+    assert "| Purpose | a | E1 |" in english

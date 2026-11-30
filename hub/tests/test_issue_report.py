@@ -36,6 +36,10 @@ def test_a_question_asks_the_person_and_markdown_or_other_json_stays_as_it_came(
     assert shown == ("## Gelesen\nhub/a.py\n\n## Rückfrage\nWelches Fenster?", True)
     assert issue_report.render("## Ursache\nx") is None
     assert issue_report.render('{"summary": "x"}') is None
+    assert issue_report.render('## Ursache\n`x = {"a": 1}`') is None
+    # a model without the form that writes a line before its object still asks the person
+    led = 'Hier die Antwort:\n{"question": {"read": "hub/a.py", "ask": "Welches Fenster?"}}'
+    assert issue_report.render(led) == shown
     fenced = "```json\n" + json.dumps({"diagnosis": {**DIAGNOSIS, "confidence": "sure"}}) + "\n```"
     text, asks = issue_report.render(fenced) or ("", True)
     assert not asks and "## Sicherheit\n(keine Angabe): " in text
