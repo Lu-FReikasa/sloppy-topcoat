@@ -860,7 +860,8 @@
       "nothing_found": "I found no statement in your message that I could note",
       "memory_off": "the memory is switched off for you (Settings)",
       "pending": "saving is still going on — look into the memory in a moment",
-      "failed": "an error occurred while saving (see the hub log)"
+      "failed": "an error occurred while saving (see the hub log)",
+      "on_request": "I only note something when you ask me to (for example “note this”)"
     },
     "reviews": {
       "heading": "Second look at recent chats",

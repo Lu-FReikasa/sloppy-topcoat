@@ -354,6 +354,10 @@ class Settings(BaseSettings):
     memory_run_max_seconds: float = 300.0
     # How long the chat waits after an answer for the "remembered: …" note.
     memory_note_wait_seconds: float = 8.0
+    # D1 of the plan after the audits (2026-11-30): an ordinary answer notes nothing; memory is
+    # written on an explicit request and by the digest. True brings back the extraction after
+    # every answer; only the tests of the extraction itself (corrections, disputes) turn it on.
+    memory_notes_from_every_answer: bool = False
 
     # Memory care (E3-05). Reliability = base x trust x 0.5^(age / half-life of the kind); every
     # confirmation resets the clock and lengthens the half-life (x boost per confirmation, at most

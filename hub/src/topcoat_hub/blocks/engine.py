@@ -393,7 +393,11 @@ class BlockEngine:
         picked = await self._picked(block, default_pick)
         # the form the server enforces (output_schemas.py, 1.12); a port that was written before
         # it is called as before
-        form = output_schemas.get(schema or block.get("schema") or "")
+        name = schema or block.get("schema") or ""
+        if name == output_schemas.ROW:  # one result row with the task's columns (X2 step 2)
+            form = output_schemas.row(str(self._var(output_schemas.ROW_COLUMNS) or ""))
+        else:
+            form = output_schemas.get(name)
         extra = {"schema": form} if form is not None else {}
         messages = ([{"role": "system", "content": system}] if system else []) + [
             {"role": "user", "content": user}

@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
@@ -27,6 +28,9 @@ from tests.test_memory import (
 )
 from topcoat_hub.memory import CLARIFY_SYSTEM, EXTRACTION_SYSTEM
 from topcoat_hub.memory_clarify import Evidence
+
+# these tests drive the extraction after an answer (off since D1, 2026-11-30)
+pytestmark = pytest.mark.usefixtures("notes_from_every_answer")
 
 
 def says(replies: dict[str, dict[str, Any]], clarify: Any = None) -> Any:

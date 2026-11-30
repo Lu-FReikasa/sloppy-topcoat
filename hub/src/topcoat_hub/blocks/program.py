@@ -169,10 +169,12 @@ class _Walker:
         env = dict(env)
         self.think(b, where)
         if "schema" in b:
-            from topcoat_hub.output_schemas import NAMES
+            from topcoat_hub.output_schemas import NAMES, ROW, ROW_COLUMNS
 
             if b["schema"] not in NAMES:  # the forms in proto/agents/outputs (1.12)
                 raise ProgramError(f"{where}.schema: one of {', '.join(NAMES)}")
+            if b["schema"] == ROW:  # its columns are the text variable form (X2 step 2)
+                self.want(env, ROW_COLUMNS, ("text",), f"{where}.schema")
         if "role" in b:
             _name(b["role"], f"{where}.role")  # a short name such as judge or author
         if kind == "choose":

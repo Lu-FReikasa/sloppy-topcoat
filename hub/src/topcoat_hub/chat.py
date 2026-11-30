@@ -215,14 +215,15 @@ NOTES_RULES = (
     "outdated instead of just agreeing. A note marked as disputed contradicts another note and "
     "it is not settled which is true: never claim to be sure about those, say that it is open "
     "and, if it fits, ask which one is right. You cannot save notes yourself: never say that you "
-    "noted, saved or remembered something, or that you will; the hub saves notes by itself and "
-    "shows the user itself what it saved or why it did not."
+    "noted, saved or remembered something, or that you will. The hub saves a note only when the "
+    'user asks for it (for example "note this") and shows the user itself what it saved or why '
+    "it did not."
 )
 NOTES_RULES_COMPACT = (
     'A block "Notes about the user for this message" before the user\'s message holds your '
     "notes (may be outdated; the message wins). Never quote its remarks; disputed notes are "
     "not settled: say so and ask. You cannot save notes: never say that you noted or remembered "
-    "something; the hub shows what it saved."
+    "something; the hub saves one only when the user asks and shows what it saved."
 )
 
 # E3-07 D4: the model does not promise to have noted something; if it does anyway, the hub's own

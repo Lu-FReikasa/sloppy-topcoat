@@ -677,11 +677,16 @@ async def _remember(
     answer: str,
     existing: list[Recalled],
 ) -> dict[str, Any] | None:
-    """Extract notes from the exchange (a background task that survives a closed browser) and
-    wait a few seconds for the result to show "remembered: …" under the answer."""
+    """Note what the person asked to be noted ("notiere das", "note this"), as a background task
+    that survives a closed browser, and wait a few seconds for the result to show "remembered: …"
+    under the answer. An ordinary answer notes nothing (D1 of the plan after the audits,
+    2026-11-30: memory is written on an explicit request and by the digest only); when the model
+    claims it noted something anyway, the line under the answer says that it did not."""
     memory = request.app.state.memory
     asked = explicit_request(turn.last_user_text) is not None
     claimed = chat.claims_noted(answer)
+    if not asked and not request.app.state.settings.memory_notes_from_every_answer:
+        return _not_noted(message_id, "on_request") if claimed else None
     future = memory.extract_in_background(
         user.uuid,
         turn.conversation_id,
