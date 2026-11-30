@@ -98,7 +98,8 @@ import {
 } from "./state";
 import { Taskbar, type Signal } from "./Taskbar";
 import { usePreviewTheme } from "./preview";
-import { allThemes, layoutRects, leaveMs, resolveTheme, safeCss } from "./theme";
+import { allThemes, layoutRects, leaveMs, resolveTheme, safeCss, themeEngine } from "./theme";
+import { Dashboard } from "./Dashboard";
 import { MIN_TILE, fits, inTiles, pct } from "./tiling";
 import {
   keysOf,
@@ -309,7 +310,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     if (![start.x, start.y, start.w, start.h].every(Number.isFinite)) return;
     e.preventDefault();
     const tiled = el.dataset.tileScreen !== undefined;
-    const others = [...(stage.current?.querySelectorAll<HTMLElement>(".dt-program") ?? [])].filter((n) => n !== el);
+    const others = [...(stage.current?.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)") ?? [])].filter((n) => n !== el);
     const lines = snapLines(others.map(boxOf), screens);
     const t = { x: 12 / area.width, y: 12 / area.height }; // snap within 12 px
     const edge = { x: 6 / area.width, y: 6 / area.height }; // a zone within 6 px of a screen edge
@@ -535,6 +536,11 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       ? changeOwn
       : changeDesk;
   const ready = ui.status === "ready";
+  const themeNow = preview ?? resolveTheme(prefs?.look, ui.boot?.themes ?? []);
+  // the dashboard engine (D113, #41): the theme's grid of views is the ground of the stage; a
+  // program opened from it, the taskbar or the palette lies over it (outside the overlay: the one in
+  // front, the whole stage). A solo window shows its one program, as with every engine.
+  const board = themeEngine(themeNow) === "dashboard" && !solo;
 
   // a window asked for a view (`requestOpen`): the effect below looks again
   useEffect(() => {
@@ -591,6 +597,8 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   useEffect(() => {
     if (started.current || !ready || moving || solo || ownScreen) return;
     started.current = true;
+    // the dashboard is the start itself: nothing opens over it
+    if (board) return;
     if (routeKey && infos.some((p) => p.key === routeKey)) return;
     const now = settle(latestPrefs()?.desktop ?? EMPTY, infos, known);
     if (withStart(now, infos) !== now) change((s) => withStart(s, infos));
@@ -651,7 +659,6 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   // The nest layout (nest.ts, #14): a tree of the shown programs and the part of it that is framed;
   // the rest lies outside the stage and keeps running. One tree per screen: the browser has one, and
   // the overlay has one window per screen, each with its own storage.
-  const themeNow = preview ?? resolveTheme(prefs?.look, ui.boot?.themes ?? []);
   const nesting = themeNow.layout.kind === "nest";
   const [nest, setNest] = useState<NestState>(() => loadNests(() => true)[0] ?? { tree: null, zoom: [] });
   // a solo window shows one program and keeps no nest: it shares this storage with the overlay in
@@ -675,7 +682,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     (fn: (n: NestState) => ZoomPath) => {
       const el = stage.current;
       nestFrom.current = el
-        ? new Map([...el.querySelectorAll<HTMLElement>(".dt-program")].map((w) => [w.dataset.program ?? "", w.getBoundingClientRect()]))
+        ? new Map([...el.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)")].map((w) => [w.dataset.program ?? "", w.getBoundingClientRect()]))
         : null;
       setNest((n) => {
         const zoom = fn(n);
@@ -845,7 +852,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     nestFrom.current = null;
     const el = stage.current;
     if (!from || !el || !nestMs.current) return;
-    const windows = [...el.querySelectorAll<HTMLElement>(".dt-program")];
+    const windows = [...el.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)")];
     // the places change at once: the move is the transform below, not the places' own short
     // transition (desktop.css), which would also hide the new place from the measuring
     for (const w of windows) w.style.transition = "none";
@@ -1056,7 +1063,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const shown = visible(state);
   // a narrow screen shows the one in front; a maximised window only grows (D: the others stay
   // where they are, beneath it)
-  const only = narrow ? state.focus : null;
+  const only = narrow || (board && !overlay) ? state.focus : null;
   const maxi = state.maximised && shown.includes(state.maximised) ? state.maximised : null;
   // the nest draws every shown program (too small ones scaled), so none waits for room
   const tiles = overlay || nesting ? shown : inTiles(shown, state.focus, fits(size.w, size.h));
@@ -1161,7 +1168,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   return (
     <LookContext.Provider value={look}>
     <div
-      className={`dt-root dt-look-${theme.base ?? "terminal"} dt-theme-${theme.key} dt-bar-${theme.bar.position}${solo ? " dt-solo" : ""}${overlay ? " dt-overlay" : ""}${overlayMark ? ` dt-${overlayMark}` : ""}`}
+      className={`dt-root dt-look-${theme.base ?? "terminal"} dt-theme-${theme.key} dt-bar-${theme.bar.position}${board ? " dt-engine-dashboard" : ""}${solo ? " dt-solo" : ""}${overlay ? " dt-overlay" : ""}${overlayMark ? ` dt-${overlayMark}` : ""}`}
       data-motion={theme.motion.style}
       data-close={theme.motion.close ?? "none"}
       data-overlay-motion={theme.motion.overlay ?? "none"}
@@ -1179,6 +1186,37 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         ref={stage}
         style={ownScreenOnly ? barRoom : undefined}
       >
+        {board && (
+          <Dashboard
+            theme={theme}
+            programs={programs}
+            modules={modules}
+            ctx={ctx}
+            boot={ui.boot}
+            covered={!overlay && drawn.length > 0}
+            onOpen={(v) => change((s) => setView(s, v.program, { module: v.module, props: {} }))}
+            // in the overlay the grid lies on the primary screen, clear of its taskbar
+            style={
+              overlay
+                ? {
+                    left: pct(primary.x),
+                    top: pct(primary.y),
+                    width: pct(primary.w),
+                    height: pct(primary.h),
+                    // its own gap (desktop.css) plus the room of the taskbar on that side
+                    ...(ownScreenOnly
+                      ? {
+                          paddingTop: `calc(0.5rem + ${barRoom.top}px)`,
+                          paddingRight: `calc(0.5rem + ${barRoom.right}px)`,
+                          paddingBottom: `calc(0.5rem + ${barRoom.bottom}px)`,
+                          paddingLeft: `calc(0.5rem + ${barRoom.left}px)`,
+                        }
+                      : {}),
+                  }
+                : undefined
+            }
+          />
+        )}
         {drawn.map((key, i) => {
           const program = programs.find((p) => p.key === key);
           const info = infos.find((p) => p.key === key);
@@ -1264,7 +1302,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
             style={{ left: pct(snapPreview.x), top: pct(snapPreview.y), width: pct(snapPreview.w), height: pct(snapPreview.h) }}
           />
         )}
-        {drawn.length === 0 && (
+        {drawn.length === 0 && !board && (
           <div className="dt-empty">
             <p>{t("desktop.empty")}</p>
             <button type="button" className="primary" onClick={() => setPalette(true)}>

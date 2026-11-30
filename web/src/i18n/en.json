@@ -3159,7 +3159,8 @@
       "terminal": "Terminal",
       "leitstand": "Control room",
       "schreibtisch": "Desk",
-      "terminal-nest": "Terminal Nest"
+      "terminal-nest": "Terminal Nest",
+      "dashboard": "Dashboard"
     },
     "signal": {
       "amber": "something to read",
@@ -3168,7 +3169,13 @@
     "settings": "Settings of {{program}}",
     "openSettings": "Settings …",
     "start": "Start",
-    "startHint": "Start: all applications, inbox and chats (Ctrl+K: search)"
+    "startHint": "Start: all applications, inbox and chats (Ctrl+K: search)",
+    "dashboard": {
+      "label": "Dashboard",
+      "empty": "This theme places no view you can open here. Press Ctrl+K to open an application.",
+      "open": "Open {{view}} in {{program}}",
+      "views": "Views of {{region}}"
+    }
   },
   "shelf": {
     "heading": "Library",

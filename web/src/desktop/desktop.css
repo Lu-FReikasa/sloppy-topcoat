@@ -1029,3 +1029,49 @@ html.tc-dragging .dt-program {
 .dt-program-body {
   margin-right: calc(var(--talk-share, 0) * 100%);
 }
+
+/* The dashboard engine (D113, #41): the theme's regions as a grid on the stage, each a pane drawn
+   like a program (the looks style it as one), under any program opened over it */
+.dt-dashboard {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.5rem;
+  overflow: auto;
+}
+.dt-dashboard-stacked {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dt-dashboard > .dt-program.dt-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 12rem;
+}
+.dt-dashboard > .dt-empty {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+.dt-pane .dt-pane-program {
+  color: var(--muted);
+  font-weight: 400;
+}
+.dt-pane .dt-titlebar-buttons .dt-pane-open {
+  min-width: 1.9rem;
+}
+/* a narrow screen: the regions one below the other, each tall enough to use */
+@media (max-width: 759px) {
+  .dt-dashboard {
+    grid-template-areas: none !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: none !important;
+    grid-auto-rows: minmax(70dvh, auto);
+  }
+  .dt-dashboard > .dt-program.dt-pane {
+    grid-area: auto !important;
+  }
+}
