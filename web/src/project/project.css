@@ -599,6 +599,12 @@
   display: flex;
 }
 
+/* the run's write switch has a long label: it wraps beside the box, not below it */
+.project-run label.project-bar {
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+
 .project-preview {
   padding: 0.4rem 0.6rem;
   border-radius: 4px;
