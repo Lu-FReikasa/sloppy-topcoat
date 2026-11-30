@@ -265,7 +265,12 @@ export function ChangeSets({
   const open = sets.filter((s) => s.status === "pending" || s.status === "running");
   const decided = sets.filter((s) => !open.includes(s));
   const shown = showDecided ? [...open, ...decided] : open;
-  const singles = shown.filter(isCallSet).map(changeOfSet);
+  // the hub lists a project's sets newest first; single changes read as a plan, in the order the
+  // chat prepared them (as on the chat card, which lists its check's sets oldest first)
+  const singles = shown
+    .filter(isCallSet)
+    .map(changeOfSet)
+    .sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
   return (
     <section className="project-sets" aria-label={t("project.changeSetsTab")}>
       {open.length === 0 && (

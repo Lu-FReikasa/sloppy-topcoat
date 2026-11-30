@@ -521,6 +521,34 @@ describe("a single change a chat prepared (a change set of one, X4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(api.applyProjectChangeSet).toHaveBeenCalledWith("c9"));
   });
+
+  it("lists single changes in the order the chat prepared them, though the hub lists newest first", async () => {
+    const make = (id: string, title: string, at: string): ProjectChange => ({
+      id,
+      task_id: "t",
+      capability: "project.node.create",
+      input: { project_id: "p", kind: "task", title },
+      preview: { target: "Topcoat", fields: { kind: "task", title, body: "x" } },
+      status: "pending",
+      result: null,
+      created_at: at,
+      decided_at: null,
+    });
+    const api = fakeApi({ project: project(), nodes: [] });
+    api.projectChangeSets.mockResolvedValue({
+      change_sets: [
+        setOfChange(make("c2", "Second step", "2026-11-30T10:00:02+00:00")),
+        setOfChange(make("c1", "First step", "2026-11-30T10:00:01+00:00")),
+      ],
+    });
+    await open(api);
+    fireEvent.click(await screen.findByRole("tab", { name: "Change sets (2)" }));
+    await screen.findByText("First step");
+    expect(screen.getAllByTestId("change-title").map((e) => e.textContent)).toEqual([
+      "First step",
+      "Second step",
+    ]);
+  });
 });
 
 describe("the chat card shows the change sets of its check", () => {

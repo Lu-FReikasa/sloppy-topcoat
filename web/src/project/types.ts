@@ -38,8 +38,7 @@ export const PROJECT_GRANTS: Record<string, readonly string[]> = {
   project: ["decompose"],
 };
 
-/** A change the Projekte chat prepared (it waits for the person's click). */
-/** A single change as its card shows it. Since X4 the hub keeps it as a change set of one
+/** A change the Projekte chat prepared (it waits for the person's click), as its card shows it. Since X4 the hub keeps it as a change set of one
  *  `call` operation (`project/singleChange.ts` reads it). */
 export interface ProjectChange {
   id: string;
