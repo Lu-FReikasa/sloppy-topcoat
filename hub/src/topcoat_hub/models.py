@@ -767,6 +767,10 @@ class AgentTask(Base):
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("agent_tasks.id", ondelete="CASCADE"), index=True
     )
+    # the run this one follows (#264): a retry for the table, an automatic next draft of a fix
+    parent_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agent_tasks.id", ondelete="SET NULL"), index=True
+    )
     # the chat this task was handed over from (None: started on the Tasks page)
     conversation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"), index=True
@@ -1713,6 +1717,10 @@ class ProjectNode(Base):
     kind: Mapped[str] = mapped_column(String(8), default="task")
     # for a report: note | question | decision | document
     report_kind: Mapped[str | None] = mapped_column(String(10))
+    # for a result: the agent run that produced it (#264), so a caller finds its own result
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agent_tasks.id", ondelete="SET NULL"), index=True
+    )
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text, default="")
     # tasks only: todo | in_progress | blocked | done | dropped
