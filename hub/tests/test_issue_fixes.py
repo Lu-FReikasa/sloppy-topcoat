@@ -241,6 +241,7 @@ async def test_a_red_fix_in_steps_is_planned_again_in_steps(client: TestClient) 
     run = uuid.uuid4()
     async with client.app.state.sessionmaker() as db:
         db.add(AgentTask(id=run, user_id=USER, prompt="p", title="t", status="done",
+                         model="m-pinned@node-nvidia",
                          diagnosis={"program": "issue_steps"}))  # fmt: skip
         await db.commit()
     service = _service(client, FakeTools(test_state="failed"))
@@ -249,6 +250,9 @@ async def test_a_red_fix_in_steps_is_planned_again_in_steps(client: TestClient) 
     await asyncio.gather(*service._tasks)
     [started] = service.runs.started
     assert started["program"] == "issue_steps"
+    # a pinned run's repair runs on the same model and node (#262: a measuring run measured
+    # only its first draft)
+    assert started["model"] == "m-pinned@node-nvidia"
     node = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
     assert "gescheiterte Entwurf" in node.next_iteration["feedback"]
     assert "+a = 2" in node.next_iteration["feedback"]
