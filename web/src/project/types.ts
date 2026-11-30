@@ -176,6 +176,10 @@ export interface IssueFix {
   base_commit: string | null;
   commit: string | null;
   diff: string;
+  /** the print of `diff`; the roll-out click names it */
+  diff_sha256?: string | null;
+  /** files of the hub's security core the diff touches: such a fix is not rolled out from here */
+  core_paths?: string[];
   tests: { state?: string; output?: string; job_id?: string; notes?: string[] } | null;
   rollout: { state?: string; build?: string; message?: string; label?: string; output?: string } | null;
   error: string | null;

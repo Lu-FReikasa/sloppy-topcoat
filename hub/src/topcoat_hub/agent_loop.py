@@ -64,7 +64,7 @@ from topcoat_hub.models import AgentTask, DevRepo, User
 from topcoat_hub.project_tools import PROJECT_NODE, PROJECT_NODE_ID
 from topcoat_hub.report_doc import WRITE_UP_KEY
 from topcoat_hub.steering import SteeringBoard
-from topcoat_hub.tools import URL_NOT_GIVEN, Caller, ToolError
+from topcoat_hub.tools import URL_NOT_GIVEN, Caller, ToolError, project_scope_of
 from topcoat_hub.topcoat_self import GUIDE_CAPABILITY, TOPCOAT_NODE
 
 log = logging.getLogger(__name__)
@@ -787,6 +787,7 @@ class AgentLoop:
             stage_writes=origin in ("chat", "planner"),
             task_id=task_id,
             allowed_capabilities=allowed,
+            project_scope=project_scope_of(scope),
         )
 
         narrowed: list[str] = []

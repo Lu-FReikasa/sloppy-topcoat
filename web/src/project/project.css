@@ -277,6 +277,12 @@
   margin: 0.75rem 0;
 }
 
+.project-run-scope {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .project-form label {
   display: grid;
   gap: 0.2rem;

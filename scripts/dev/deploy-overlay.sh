@@ -72,6 +72,16 @@ check_fixes() {
   fi
 }
 
+# A push restarts the hub: block programs (a research, an issue program) live only in its memory and
+# are cut. Say so before the restart (X1); the runs end as "cut by a restart" and are not started again.
+warn_active_runs() {
+  local active
+  active="$( { remote "$compose_cmd --env-file hub.env exec -T db psql -U topcoat -d topcoat -tAc \"SELECT kind || ':' || count(*) FROM agent_tasks WHERE status IN ('queued','running') GROUP BY kind\"" 2>/dev/null || true; } | tr '\n' ' ')"
+  if [ -n "${active// /}" ]; then
+    echo "warning: runs are active on the hub (${active% }); the restart cuts them" >&2
+  fi
+}
+
 wait_healthy() {
   local waited=0
   while [ "$waited" -lt "$wait_s" ]; do
@@ -140,6 +150,7 @@ cmd_push() {
   fi
 
   # 3. swap, write the override, recreate the hub
+  warn_active_runs
   remote "cd \$HOME/$rdir && rm -rf overlay.old && { [ -d overlay ] && mv overlay overlay.old || true; } && mv overlay.new overlay"
   write_override "$web"
   remote "export TOPCOAT_OVERLAY_BUILD='$build'; $compose_cmd -f docker-compose.overlay.yml --env-file hub.env up -d --force-recreate hub" >/dev/null

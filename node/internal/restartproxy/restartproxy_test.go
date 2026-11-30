@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -29,7 +30,7 @@ func setup(t *testing.T) (*httptest.Server, *fakeDocker) {
 	fd := &fakeDocker{}
 	up := httptest.NewServer(fd)
 	t.Cleanup(up.Close)
-	h, err := Handler("tcp://"+strings.TrimPrefix(up.URL, "http://"), nil)
+	h, err := Handler("tcp://"+strings.TrimPrefix(up.URL, "http://"), []string{"web-*"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,17 +122,64 @@ func TestOnlyTheContainerAndTheTimeoutAreCopiedUpstream(t *testing.T) {
 	}
 }
 
-func TestServeRefusesANonLoopbackAddress(t *testing.T) {
-	if err := Serve(t.Context(), "0.0.0.0:0", "unix:///nonexistent.sock", nil); err == nil || !strings.Contains(err.Error(), "loopback") {
-		t.Fatalf("%v", err)
+func TestItListensOnAUnixSocketOnlyNeverOnTCP(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:2376", "0.0.0.0:0", "tcp://127.0.0.1:2376", "unix://relative.sock", "systemd-ish"} {
+		if err := Serve(t.Context(), addr, "unix:///nonexistent.sock", []string{"web"}, nil); err == nil || !strings.Contains(err.Error(), "Unix socket only") {
+			t.Errorf("%s: %v", addr, err)
+		}
 	}
-	if err := Serve(t.Context(), "192.0.2.1:2376", "unix:///nonexistent.sock", nil); err == nil {
-		t.Fatal("accepted a non-loopback address")
+}
+
+func TestWithoutItsOwnRestartListItDoesNotStart(t *testing.T) {
+	for _, allow := range [][]string{nil, {""}, {" ", ""}, {"[bad"}} {
+		if _, err := Handler("unix:///nonexistent.sock", allow, nil); err == nil {
+			t.Errorf("%q: started", allow)
+		}
+	}
+}
+
+// the proxy's own list is a second check: a container the node may not name never reaches Docker
+func TestAContainerOffItsListIsRefused(t *testing.T) {
+	px, fd := setup(t)
+	for _, name := range []string{"db", "topcoat-hub-1", "web"} {
+		if c := do(t, "POST", px.URL+"/containers/"+name+"/restart", ""); c != http.StatusForbidden {
+			t.Errorf("%s: %d, want 403", name, c)
+		}
+	}
+	if len(fd.seen) != 0 {
+		t.Fatalf("reached Docker: %v", fd.seen)
+	}
+}
+
+func TestItsSocketIsForItsOwnUserOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes are a Unix thing")
+	}
+	sock := t.TempDir() + "/r.sock"
+	ln, err := Listen("unix://" + sock)
+	if err != nil {
+		t.Skip("no unix sockets here:", err)
+	}
+	defer ln.Close() //nolint:errcheck
+	st, err := os.Stat(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := st.Mode().Perm(); mode != 0o600 {
+		t.Fatalf("socket mode %o, want 600", mode)
+	}
+}
+
+func TestSystemdMustHavePassedASocket(t *testing.T) {
+	t.Setenv("LISTEN_PID", "1")
+	t.Setenv("LISTEN_FDS", "1")
+	if _, err := Listen(SystemdListen); err == nil || !strings.Contains(err.Error(), "no socket was passed") {
+		t.Fatalf("%v", err)
 	}
 }
 
 func TestADockerThatIsNotThereIsAGatewayError(t *testing.T) {
-	h, err := Handler("unix:///nonexistent.sock", nil)
+	h, err := Handler("unix:///nonexistent.sock", []string{"web-1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +203,7 @@ func TestItReachesDockerOverAUnixSocket(t *testing.T) {
 	srv := &http.Server{Handler: fd}
 	go srv.Serve(ln) //nolint:errcheck
 	t.Cleanup(func() { _ = srv.Close() })
-	h, err := Handler("unix://"+sock, nil)
+	h, err := Handler("unix://"+sock, []string{"web-1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

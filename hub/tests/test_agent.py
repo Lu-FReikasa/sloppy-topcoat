@@ -276,6 +276,31 @@ def test_a_limit_ends_the_run_with_the_diagnosis_the_model_can_still_write(
     assert client.post(f"/api/agent/tasks/{t['id']}/continue", headers=AUTH).status_code == 200
 
 
+def test_an_api_key_does_not_continue_a_run_from_a_project_page(client: TestClient, vm) -> None:
+    """A page run writes on the person's click on its scope (D83, S2): the API key that may not
+    start one may not continue one either; the signed-in person may."""
+    use(
+        client,
+        tool("vm-docker", "docker.ps"),
+        finish("Cut short.", [{"claim": "ps", "tag": "live", "evidence": ["E1"]}]),
+        max_tool_calls=1,
+    )
+    t = wait_for(client, start(client).json()["id"], "done")
+    assert t["stop_reason"] == "max_tool_calls"
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE agent_tasks SET scope = CAST(:s AS jsonb) WHERE id = :t"),
+            {"s": json.dumps({"project": str(uuid.uuid4())}), "t": t["id"]},
+        )
+    engine.dispose()
+    key = client.post("/api/keys", headers=AUTH, json={"name": "script"}).json()["key"]
+    url = f"/api/agent/tasks/{t['id']}/continue"
+    refused = client.post(url, headers={"Authorization": f"Bearer {key}"})
+    assert refused.status_code == 403 and refused.json()["detail"]["code"] == "person_only"
+    assert client.post(url, headers=AUTH).status_code == 200
+
+
 def hold_after_each_run(client: TestClient, monkeypatch) -> tuple[threading.Event, threading.Event]:
     """Hold every run between the moment it wrote the task's end and the moment it leaves the
     service, the window of #114. Returns (held, release)."""
@@ -461,6 +486,50 @@ def test_a_restart_continues_a_task_from_its_last_finished_step(client: TestClie
     assert t["diagnosis"]["findings"][0]["tag"] == "live" and t["runs"] == 1
     assert [s["kind"] for s in t["steps"]][:3] == ["assistant", "observation", "assistant"]
     assert "[E1] live · docker.ps" in model.calls[0][-1]["content"]
+
+
+def test_a_restart_cuts_the_steps_of_block_programs_instead_of_starting_them(
+    client: TestClient,
+) -> None:
+    """X1: a block program lives in the hub's memory; its agent step is not started again as an
+    orphan (by recover() or by the resumer of stuck tasks), it ends as "cut by a restart"."""
+    from topcoat_hub.agent_service import ORIGIN_BLOCK
+    from topcoat_hub.resume_stuck import StuckTaskResumer
+
+    async def prepare() -> uuid.UUID:
+        from topcoat_hub.models import DEV_ADMIN_ID
+
+        async with client.app.state.sessionmaker() as db:
+            store = AgentStore(db, DEV_ADMIN_ID)
+            t = await store.create_task("a research step", None, "gui", origin=ORIGIN_BLOCK)
+            await store.set_status(t, "running")
+            return t.id
+
+    task_id = client.portal.call(prepare)
+    use(client, finish())
+    assert client.portal.call(client.app.state.agents.recover) == 0
+    t = wait_for(client, str(task_id), "failed")
+    assert t["stop_reason"] == "hub_restart" and t["error"] == "cut by a restart"
+    assert t["runs"] == 0  # never started
+
+    async def stuck_ids() -> list[uuid.UUID]:
+        async def mark_stuck() -> None:
+            async with client.app.state.sessionmaker() as db:
+                from topcoat_hub.models import AgentTask
+
+                task = await db.get(AgentTask, task_id)
+                assert task is not None
+                task.stop_reason = "no_tools"
+                await db.commit()
+
+        await mark_stuck()
+        resumer = StuckTaskResumer.__new__(StuckTaskResumer)
+        resumer.settings = client.app.state.settings
+        async with client.app.state.sessionmaker() as db:
+            found = await resumer._stuck(db)
+        return [t.id for ts in found.values() for t in ts]
+
+    assert task_id not in client.portal.call(stuck_ids)
 
 
 def test_a_recovered_task_without_any_tool_node_fails_with_a_reason(client: TestClient) -> None:
@@ -649,7 +718,10 @@ def _gateway_model(gateway: _StubGateway) -> Any:
     return GatewayModel(gateway, None, settings)  # type: ignore[arg-type]
 
 
-def test_the_agent_starts_one_generation_per_model_at_a_time() -> None:
+def test_the_agent_leaves_the_order_of_generations_to_the_gateway() -> None:
+    """A2-01 / R1: no lock per model name in front of the gateway; the gateway's places per node
+    (its n_parallel slots) decide how many answers run at once."""
+
     async def run() -> tuple[int, int]:
         gw = _StubGateway()
         model = _gateway_model(gw)
@@ -659,9 +731,9 @@ def test_the_agent_starts_one_generation_per_model_at_a_time() -> None:
         )
         return gw.max_running, gw.calls
 
-    # 4 asks for "big" run one after the other; "other" runs next to them: at most 2 at once
+    # the stub gives every ask a place: all five run at once
     max_running, calls = asyncio.run(run())
-    assert calls == 5 and max_running == 2
+    assert calls == 5 and max_running == 5
 
 
 def test_a_full_context_is_a_retryable_model_failure() -> None:

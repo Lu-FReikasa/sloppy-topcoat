@@ -344,3 +344,39 @@ def test_what_dev_knows_goes_stale_sooner() -> None:
     # the same kinds elsewhere keep their own half-life; a person fact in Dev is not shortened
     assert memory_care.halflife_days(note("operational", "admin"), cfg) == 14.0
     assert memory_care.halflife_days(note("person", None), cfg) == 365.0
+
+
+def test_the_duplicate_finder_pairs_the_new_notes_with_their_nearest_neighbours(
+    client: TestClient,
+) -> None:
+    """A2-07: only the notes the consolidation has not checked are asked for neighbours (a
+    nearest-neighbour query each), not every pair of every note."""
+    new = seed("beta new note", application="chat")
+    twin = seed("beta old twin", application="chat")
+    old1 = seed("gamma checked one", application="chat")
+    old2 = seed("gamma checked two", application="chat")
+    far = seed("delta far away", application="chat")
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:
+        for item, vec in (
+            (new, "[1,0,0]"), (twin, "[0.99,0.1,0]"), (old1, "[0,1,0]"), (old2, "[0,0.99,0.1]"),
+            (far, "[0,0,1]"),
+        ):  # fmt: skip
+            conn.execute(
+                text("UPDATE memory_items SET embedding = :v, embedder = 'e' WHERE id = :i"),
+                {"v": vec, "i": item},
+            )
+    engine.dispose()
+    sessionmaker = client.app.state.sessionmaker
+
+    async def pairs(of: Any) -> list[Any]:
+        async with sessionmaker() as db:
+            return await MemoryStore(db, DEV_ADMIN_ID).similar_pairs("e", 0.9, of=of)
+
+    found = client.portal.call(pairs, [uuid.UUID(new)])
+    assert [{str(a), str(b)} for a, b, _ in found] == [{new, twin}]  # the checked twins wait
+    every = client.portal.call(pairs, None)
+    assert sorted(sorted((str(a), str(b))) for a, b, _ in every) == sorted(
+        [sorted((new, twin)), sorted((old1, old2))]
+    )  # each pair once
+    assert client.portal.call(pairs, []) == []

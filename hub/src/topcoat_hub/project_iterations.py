@@ -85,6 +85,20 @@ def results_of(nodes: Iterable[ProjectNode], task_id: uuid.UUID) -> list[Project
     return sorted(found, key=lambda n: (n.iteration or 0, n.created_at or hub_now()))
 
 
+def run_note(node: ProjectNode) -> bool:
+    """The note the hub files for a run that left nothing (#264, project_runs._file_result): an
+    iteration of its own, so the newest result is never silently an older run's, but nothing a
+    further iteration continues or a plan is read from."""
+    return (
+        getattr(node, "report_kind", None) == "note" and getattr(node, "run_id", None) is not None
+    )
+
+
+def last_result(results: Sequence[ProjectNode]) -> ProjectNode | None:
+    """The newest result a further iteration continues: a run that left nothing is skipped."""
+    return next((r for r in reversed(results) if not run_note(r)), None)
+
+
 def next_number(results: Sequence[ProjectNode]) -> int:
     return max((r.iteration or 0 for r in results), default=0) + 1
 
@@ -221,8 +235,8 @@ class IterationStore(StoreBase):
             base = next((r for r in results if r.id == based_on), None) if based_on else None
             if based_on is not None and base is None:
                 raise Invalid("the version to continue is no result of this task")
-            if base is None and results:
-                base = results[-1]
+            if base is None:
+                base = last_result(results)
             number = next_number(results)
             if keep and feedback:
                 node.requirements = clean_requirements(

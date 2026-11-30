@@ -22,6 +22,7 @@ from topcoat_hub.models import AgentEvidence, AgentTask, ProjectNode
 from topcoat_hub.node_policy import AppRow, NodePolicy
 from topcoat_hub.project_check import SecondLookResult
 from topcoat_hub.project_runs import (
+    OUTCOME_TEXT,
     RunError,
     batch_places,
     check_right,
@@ -715,3 +716,231 @@ def test_blocker_results_keep_only_finished_tasks_with_a_result_and_cut_long_one
     assert text.endswith("x" * 3000) and "x" * 3001 not in text
     assert "T2" not in text and "T3" not in text
     assert blocker_results([]) == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("report", "status", "said"),
+    [
+        # #262: an issue program says how it ended; the research report's "checked" says nothing
+        ({"outcome": "plan_checked"}, "in_review", "a second look by another model confirmed"),
+        ({"outcome": "plan_unreviewed"}, "in_review", "gave no clear yes"),
+        ({"outcome": "solved_confirmed"}, "in_review", "already solved"),
+        ({"outcome": "plan_refused"}, "in_review", "its last plan was refused"),
+        ({"outcome": "fix_drafted"}, "in_review", "fix draft written"),
+        ({"checked": True}, "in_review", "checked by another model and revised"),
+        ({"checked": False}, "in_review", "the last check still found issues"),
+    ],
+)
+async def test_the_status_line_follows_the_programs_own_outcome(
+    client: TestClient, report: dict[str, Any], status: str, said: str
+) -> None:
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            AgentTask(
+                id=task_id, user_id=USER, prompt="p", title="t", status="done",
+                diagnosis={"program": "issue_investigate", "report": {"text": "x", **report}},
+            )
+        )  # fmt: skip
+        await db.commit()
+    node = SimpleNamespace(body="")
+    got = await client.app.state.project_runs._verdict(USER, node, task_id, "done")
+    assert got[0] == status and said in got[1]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_run_says_why_in_the_status_line(client: TestClient) -> None:
+    # #263: "the run ended without a result (failed)" named neither model, node nor state
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            AgentTask(
+                id=task_id, user_id=USER, prompt="p", title="t", status="failed",
+                error="m@node-amd: model 'm' is not on any node (model_not_found)",
+            )
+        )  # fmt: skip
+        await db.commit()
+    got = await client.app.state.project_runs._verdict(
+        USER, SimpleNamespace(body=""), task_id, "failed"
+    )
+    assert got[0] == "blocked" and "m@node-amd" in got[1] and "model_not_found" in got[1]
+
+
+@pytest.mark.asyncio
+async def test_a_run_names_its_result_its_follow_ups_and_what_served_it(
+    client: TestClient, world: ProjectStore
+) -> None:
+    """#264: a script reads its own run, not "the newest result of the node"."""
+    from datetime import UTC, datetime, timedelta
+
+    from tests.conftest import AUTH
+    from topcoat_hub.models import JobRecord
+
+    runs = client.app.state.project_runs
+    _project_id, (task_node,) = await _project_with_tasks(world, 1)
+    node = await _node(client, task_node)
+    first, retry, probe = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    t0 = datetime.now(UTC)
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            AgentTask(
+                id=first,
+                user_id=USER,
+                prompt="p",
+                title="t",
+                status="failed",
+                error="m@node-amd: no room (model_unavailable)",
+                model="m@node-amd",
+            )
+        )
+        await db.flush()
+        db.add(
+            AgentTask(
+                id=retry,
+                user_id=USER,
+                prompt="p",
+                title="t",
+                status="done",
+                parent_run_id=first,
+                diagnosis={
+                    "program": "issue_investigate",
+                    "report": {"text": "Bericht", "outcome": "plan_checked"},
+                },
+            )
+        )
+        await db.flush()
+        db.add(
+            AgentTask(
+                id=probe, user_id=USER, prompt="p", title="probe", status="done", parent_id=retry
+            )
+        )
+        db.add(
+            JobRecord(
+                created_at=t0,
+                started_at=t0,
+                finished_at=t0 + timedelta(seconds=4),
+                user_id=USER,
+                task_id=probe,
+                work="agent",
+                requested="m@node-amd",
+                chosen_model="m",
+                chosen_node="node-amd",
+            )
+        )
+        db.add(
+            JobRecord(
+                created_at=t0,
+                started_at=t0,
+                finished_at=t0 + timedelta(seconds=2),
+                user_id=USER,
+                task_id=retry,
+                work="block",
+                requested="r",
+                chosen_model="r",
+                chosen_node="node-nvidia",
+            )
+        )
+        await db.commit()  # fmt: skip
+    # the failed run files a result all the same, naming the run and why
+    await runs._file_result(USER, node, first, "blocked", "the run ended without a result")
+    await runs._file_result(USER, node, retry, "in_review", "plan checked")
+
+    got = client.get(f"/api/project/runs/{first}", headers=AUTH).json()
+    assert got["status"] == "failed" and got["result"] is not None
+    assert [c["id"] for c in got["chain"]] == [str(retry)]
+    follow = got["chain"][0]
+    assert follow["parent_run_id"] == str(first) and follow["outcome"] == "plan_checked"
+    assert follow["result"]["id"] != got["result"]["id"]
+    async with client.app.state.sessionmaker() as db:
+        failed_result = await db.get(ProjectNode, uuid.UUID(got["result"]["id"]))
+    assert "model_unavailable" in failed_result.body and failed_result.run_id == first
+    used = {(u["work"], u["model"], u["node"]) for u in got["used"]}
+    assert used == {("agent", "m", "node-amd"), ("block", "r", "node-nvidia")}
+    assert got["seconds_by_work"] == {"agent": 4.0, "block": 2.0}
+    assert client.get(f"/api/project/runs/{uuid.uuid4()}", headers=AUTH).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_left_nothing_does_not_hide_the_last_real_result(
+    client: TestClient, world: ProjectStore
+) -> None:
+    """#264 review: the note a failed run files is no version to continue, no plan to carry out,
+    and another person's run is no run of ours."""
+    from topcoat_hub.models import User
+    from topcoat_hub.project_iterations import IterationStore
+
+    runs = client.app.state.project_runs
+    _project_id, (task_node,) = await _project_with_tasks(world, 1)
+    node = await _node(client, task_node)
+    plan = {"summary": "fix it", "steps": []}
+    drafted, failed, foreign, someone = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(User(id=someone, name=f"someone-{someone.hex[:8]}", role="user"))
+        db.add(
+            AgentTask(
+                id=drafted,
+                user_id=USER,
+                prompt="p",
+                title="t",
+                status="done",
+                diagnosis={
+                    "program": "issue_investigate",
+                    "report": {"text": "Plan", "plan": plan, "outcome": "plan_checked"},
+                },
+            )
+        )
+        db.add(AgentTask(id=failed, user_id=USER, prompt="p", title="t", status="failed"))
+        await db.flush()
+        db.add(AgentTask(id=foreign, user_id=someone, prompt="p", title="t", status="done"))
+        await db.commit()
+    await runs._file_result(USER, node, drafted, "in_review", "plan checked")
+    assert await runs.issue_plan(USER, task_node) == plan
+    # "Plan umsetzen" fails before it made anything (a busy node): the run files its note...
+    await runs._file_result(USER, node, failed, "blocked", "the run ended without a result")
+    async with client.app.state.sessionmaker() as db:
+        notes = list(
+            await db.scalars(select(ProjectNode).where(ProjectNode.run_id.in_([drafted, failed])))
+        )
+    kinds = {n.run_id: n.report_kind for n in notes}
+    assert kinds == {drafted: "document", failed: "note"}
+    # ...and the plan is still there to try again, and the next version continues the plan
+    assert await runs.issue_plan(USER, task_node) == plan
+    _task, note = await IterationStore(client.app.state.sessionmaker).begin(
+        USER, task_node, based_on=None, feedback="again", keep=False
+    )
+    planned = next(n for n in notes if n.run_id == drafted)
+    assert note["based_on"] == str(planned.id)
+    with pytest.raises(RunError):
+        await runs.run_record(USER, foreign)
+
+
+@pytest.mark.parametrize(
+    ("text", "outcome", "said"),
+    [
+        ("## Ursache\nx\n\n## Belege\n- `hub/a.py:1`: y", "diagnosis", "diagnosis written"),
+        ("## Gelesen\nhub/a.py\n\n## Rückfrage\nWelches Fenster?", "question_for_person",
+         "the report asks you a question"),
+    ],
+)  # fmt: skip
+async def test_an_issue_check_files_its_outcome_and_the_status_line_says_it(
+    client: TestClient, text: str, outcome: str, said: str
+) -> None:
+    """#262 end to end: the program's draft goes through _finish_report, which writes the outcome
+    the status line then reads (no check block, so ``checked`` stays false)."""
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(AgentTask(id=task_id, user_id=USER, prompt="p", title="t", status="running",
+                         diagnosis={"program": "issue_check"}))  # fmt: skip
+        await db.commit()
+    runs = client.app.state.project_runs
+    result = SimpleNamespace(
+        vars={"draft": text}, notes=[], status="ok", error=None, filed=[], authors={}
+    )
+    await runs._finish_report(USER, task_id, "issue_check", result)
+    async with client.app.state.sessionmaker() as db:
+        task = await db.get(AgentTask, task_id)
+    report = task.diagnosis["report"]
+    assert task.status == "done" and report["outcome"] == outcome and not report["checked"]
+    got = await runs._verdict(USER, SimpleNamespace(body=""), task_id, "done")
+    assert got == ("in_review", OUTCOME_TEXT[outcome]) and said in got[1]
