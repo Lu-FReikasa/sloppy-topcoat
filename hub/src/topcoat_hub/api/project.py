@@ -20,7 +20,13 @@ from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_changes import view as change_view
-from topcoat_hub.project_changesets import CallRefused, ChangeSetError, ChangeSetStore, is_call
+from topcoat_hub.project_changesets import (
+    CallRefused,
+    ChangeSetError,
+    ChangeSetStore,
+    call_preview,
+    is_call,
+)
 from topcoat_hub.project_changesets import view as changeset_view
 from topcoat_hub.project_digest import project_digest
 from topcoat_hub.project_events import KINDS, PERSON
@@ -1557,6 +1563,17 @@ def _sets(request: Request) -> ChangeSetStore:
     return ChangeSetStore(request.app.state.sessionmaker, request.app.state.settings.hub_timezone)
 
 
+async def _set_view(request: Request, user_id: uuid.UUID, row: Any) -> dict[str, Any]:
+    """A change set as the web reads it. A set of one call (a single change, X4) carries its
+    card's data in ``preview[0].call``, with the entry a new one goes under by number and title,
+    as ``/changes`` always gave it."""
+    shown = changeset_view(row)
+    if is_call(row):
+        call = (await _readable(request, user_id, {"preview": call_preview(row)}))["preview"]
+        shown["preview"] = [{**shown["preview"][0], "target": None, "lines": [], "call": call}]
+    return shown
+
+
 def _set_error(exc: ChangeSetError) -> HTTPException:
     return HTTPException(exc.status, {"error": exc.code, "message": exc.message})
 
@@ -1577,9 +1594,8 @@ async def list_change_sets(
         if task_id is not None
         else await store.for_project(user.uuid, project)  # type: ignore[arg-type]
     )
-    # the single changes (sets of one call) are listed by /changes until the web reads them
-    # here too (X4, step 2)
-    return {"change_sets": [changeset_view(r) for r in rows if not is_call(r)]}
+    # single changes too: sets of one call (X4), shown by the web as their compact card
+    return {"change_sets": [await _set_view(request, user.uuid, r) for r in rows]}
 
 
 @router.get("/changesets/{set_id}")
@@ -1587,7 +1603,7 @@ async def read_change_set(
     set_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     try:
-        return changeset_view(await _sets(request).get(user.uuid, set_id))
+        return await _set_view(request, user.uuid, await _sets(request).get(user.uuid, set_id))
     except ChangeSetError as exc:
         raise _set_error(exc) from exc
 
@@ -1607,7 +1623,7 @@ async def apply_change_set(
     try:
         row = await _sets(request).get(user.uuid, set_id)
         if is_call(row):  # a single change: its tool runs, a selection has nothing to choose
-            return changeset_view(await _apply_call(request, user, set_id))
+            return await _set_view(request, user.uuid, await _apply_call(request, user, set_id))
         return changeset_view(await _sets(request).apply(user.uuid, set_id, body.selection))
     except ChangeSetError as exc:
         raise _set_error(exc) from exc
@@ -1622,7 +1638,7 @@ async def refuse_change_set(
             403, {"error": "forbidden", "message": "only a click decides a change set"}
         )
     try:
-        return changeset_view(await _sets(request).refuse(user.uuid, set_id))
+        return await _set_view(request, user.uuid, await _sets(request).refuse(user.uuid, set_id))
     except ChangeSetError as exc:
         raise _set_error(exc) from exc
 

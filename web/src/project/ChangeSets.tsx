@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { SingleChanges } from "./SingleChanges";
+import { changeOfSet, isCallSet } from "./singleChange";
 import type { ProjectChangeSet } from "./types";
 
 type Preview = ProjectChangeSet["preview"][number];
@@ -227,7 +229,9 @@ export function ChangeSetCard({
   );
 }
 
-/** The change sets of a project that wait for the person; the decided ones only on request. */
+/** The change sets of a project that wait for the person; the decided ones only on request. A
+ *  single change a chat prepared for this project (a set of one call, X4) shows here too, as its
+ *  compact card. */
 export function ChangeSets({
   api,
   projectId,
@@ -261,12 +265,31 @@ export function ChangeSets({
   const open = sets.filter((s) => s.status === "pending" || s.status === "running");
   const decided = sets.filter((s) => !open.includes(s));
   const shown = showDecided ? [...open, ...decided] : open;
+  const singles = shown.filter(isCallSet).map(changeOfSet);
   return (
     <section className="project-sets" aria-label={t("project.changeSetsTab")}>
       {open.length === 0 && (
         <p className="project-muted">{t("project.changeSetsNoneOpen")}</p>
       )}
-      {shown.map((s) => (
+      <SingleChanges
+        api={api}
+        changes={singles}
+        onDecided={(done) => {
+          void load();
+          onDecided(
+            done.status === "applied"
+              ? t("project.setApplied")
+              : done.status === "refused"
+                ? t("project.setRefused")
+                : t(`changes.status.${done.status}`),
+          );
+        }}
+        onError={() => {
+          void load();
+          onError(new Error(t("changes.decideFailed")));
+        }}
+      />
+      {shown.filter((s) => !isCallSet(s)).map((s) => (
         <ChangeSetCard
           key={`${s.id}:${s.status}`}
           api={api}

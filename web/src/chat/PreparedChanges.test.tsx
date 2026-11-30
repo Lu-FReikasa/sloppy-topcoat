@@ -8,6 +8,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import type { ProjectChange } from "../project/types";
+import { setOfChange } from "../test/changeSets";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import { PreparedChanges } from "./PreparedChanges";
 
@@ -33,13 +34,9 @@ function change(over: Partial<ProjectChange> = {}): ProjectChange {
 function setup(list: ProjectChange[], extra: Record<string, unknown> = {}) {
   const mock = mockFetch({
     ...extra,
-    [`GET /api/project/changes?task_id=${TASK}`]: list,
-    "POST /api/project/changes/c1/apply": jsonResponse(
-      change({ status: "applied" }),
-    ),
-    "POST /api/project/changes/c1/refuse": jsonResponse(
-      change({ status: "refused" }),
-    ),
+    [`GET /api/project/changesets?task_id=${TASK}`]: { change_sets: list.map(setOfChange) },
+    "POST /api/project/changesets/c1/apply": jsonResponse(setOfChange(change({ status: "applied" }))),
+    "POST /api/project/changesets/c1/refuse": jsonResponse(setOfChange(change({ status: "refused" }))),
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
   render(<PreparedChanges api={api} taskId={TASK} />);
@@ -191,7 +188,7 @@ describe("PreparedChanges", () => {
       create("c1", "Recherche: Bildverständnis", "Zielanwendung: dev\n- [ ] Code lesen"),
       create("c2", "Dev: Bildverständnis"),
     ], {
-      "POST /api/project/changes/c2/apply": jsonResponse(change({ id: "c2", status: "applied" })),
+      "POST /api/project/changesets/c2/apply": jsonResponse(setOfChange(change({ id: "c2", status: "applied" }))),
     });
     const group = await screen.findByTestId("change-group");
     expect(group.textContent).toContain("Neu unter Topcoat 3.1 · Imagetools im Chat");
@@ -207,8 +204,8 @@ describe("PreparedChanges", () => {
     fireEvent.click(screen.getByRole("button", { name: "Alle übernehmen (2)" }));
     await waitFor(() =>
       expect(mock.calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual([
-        "/api/project/changes/c1/apply",
-        "/api/project/changes/c2/apply",
+        "/api/project/changesets/c1/apply",
+        "/api/project/changesets/c2/apply",
       ]),
     );
   });

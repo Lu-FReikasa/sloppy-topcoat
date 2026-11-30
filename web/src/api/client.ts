@@ -26,7 +26,6 @@ import type {
 } from "../layout/types";
 import { SseParser } from "./sse";
 import type {
-  ProjectChange,
   ProjectChangeSet,
   ProjectCompleted,
   ProjectDetail,
@@ -1414,17 +1413,8 @@ export class ApiClient {
 
   // --- the project application (brief PPH-01-planning-app) -------------------------------
 
-  projectChanges(taskId: string): Promise<ProjectChange[]> {
-    return this.request("GET", `/api/project/changes?task_id=${encodeURIComponent(taskId)}`);
-  }
-
-  applyProjectChange(id: string): Promise<ProjectChange> {
-    return this.request("POST", `/api/project/changes/${encodeURIComponent(id)}/apply`);
-  }
-
-  refuseProjectChange(id: string): Promise<ProjectChange> {
-    return this.request("POST", `/api/project/changes/${encodeURIComponent(id)}/refuse`);
-  }
+  // the single changes of a check are change sets of one call since X4: projectChangeSets reads
+  // them (project/singleChange.ts); /api/project/changes is a deprecated view for older clients
 
   projectProjects(): Promise<{ projects: Project[] }> {
     return this.request("GET", "/api/project/projects");

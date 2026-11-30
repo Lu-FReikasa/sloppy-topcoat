@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { PreparedChanges } from "../chat/PreparedChanges";
+import { setOfChange } from "../test/changeSets";
 import {
   chooseProjectAction,
   fakeApi,
@@ -497,10 +498,34 @@ describe("change sets", () => {
   });
 });
 
+describe("a single change a chat prepared (a change set of one, X4)", () => {
+  it("shows on the project's page as its compact card and is applied as a set", async () => {
+    const single: ProjectChange = {
+      id: "c9",
+      task_id: "t",
+      capability: "project.node.update",
+      input: { node_id: "n", revision: 1, status: "done" },
+      preview: { target: "Topcoat 1.4", fields: { status: "done" } },
+      status: "pending",
+      result: null,
+      created_at: null,
+      decided_at: null,
+    };
+    const api = fakeApi({ project: project(), nodes: [] });
+    api.projectChangeSets.mockResolvedValue({ change_sets: [setOfChange(single)] });
+    api.applyProjectChangeSet.mockResolvedValue(setOfChange({ ...single, status: "applied" }));
+    await open(api);
+    fireEvent.click(await screen.findByRole("tab", { name: "Change sets (1)" }));
+    expect(await screen.findByText("Change an entry")).toBeTruthy();
+    expect(screen.queryAllByRole("article")).toHaveLength(0); // not a set of operations
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(api.applyProjectChangeSet).toHaveBeenCalledWith("c9"));
+  });
+});
+
 describe("the chat card shows the change sets of its check", () => {
   it("shows a waiting set with what it writes, so there is something to click", async () => {
     const api = {
-      projectChanges: vi.fn(async () => []),
       projectChangeSets: vi.fn(async () => ({
         change_sets: [
           {
@@ -544,8 +569,7 @@ describe("the chat card for single changes", () => {
       decided_at: null,
     };
     const api = {
-      projectChanges: vi.fn(async () => [change]),
-      projectChangeSets: vi.fn(async () => ({ change_sets: [] })),
+      projectChangeSets: vi.fn(async () => ({ change_sets: [setOfChange(change)] })),
     };
     render(<PreparedChanges api={api as unknown as ApiClient} taskId="t" />);
     expect(await screen.findByText("Start working on a task")).toBeTruthy();

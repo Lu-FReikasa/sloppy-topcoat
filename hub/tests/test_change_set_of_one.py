@@ -51,9 +51,13 @@ async def test_the_change_set_api_applies_a_single_change_through_its_tool(
 ) -> None:
     task = uuid.uuid4()
     project_id, change = await _prepare(client, task)
-    # until the web reads them there (step 2), /changesets lists only sets of operations
-    listed = client.get(f"/api/project/changesets?task_id={task}", headers=AUTH).json()
-    assert listed == {"change_sets": []}
+    # /changesets lists the single change as a set of one, with its card's data (step 2)
+    [listed] = client.get(f"/api/project/changesets?task_id={task}", headers=AUTH).json()[
+        "change_sets"
+    ]
+    assert listed["id"] == change and listed["operations"][0]["capability"] == "project.update"
+    assert listed["preview"][0]["call"]["fields"] == {"status": "paused"}
+    assert listed["preview"][0]["lines"] == []
     read = client.get(f"/api/project/changesets/{change}", headers=AUTH).json()
     assert read["operations"][0]["op"] == "call" and read["project_id"] == str(project_id)
 
