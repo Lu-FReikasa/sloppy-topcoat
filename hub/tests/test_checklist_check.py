@@ -44,7 +44,7 @@ def test_a_dev_task_with_a_checklist_runs_item_by_item() -> None:
     assert default_program("research", "Bilder", BODY) == "research_report"
     assert default_program("dev", "Theme dunkel", BODY) == "theme_design"  # a theme stays one
     # the program only reads: a task that writes code stays a free run
-    assert default_program("dev", "Bilder", "Modus: schreiben\n" + BODY) is None
+    assert default_program("dev", "Bilder", BODY, writes=True) is None
     assert checklist_items(BODY) == ["report_images lesen", "message_tools.py prüfen"]
     rest = without_checklist(BODY)
     assert "Wo steckt Bild-Code?" in rest and "report_images" not in rest

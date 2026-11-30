@@ -65,8 +65,8 @@ from topcoat_hub.project_base import (
 )
 from topcoat_hub.project_events import Actor
 from topcoat_hub.project_iterations import IterationStore, results_of
-from topcoat_hub.project_programs import page_of, program_of
 from topcoat_hub.project_progress import checklist
+from topcoat_hub.task_run import from_lines, run_of
 from topcoat_hub.ui import themes
 
 log = logging.getLogger(__name__)
@@ -81,12 +81,6 @@ ORIGIN = "batch"  # the agent task's origin: idle in the node queue (agent_servi
 END_STATES = ("done", "failed", "canceled")
 MAX_RUNS = 50
 PREVIOUS_REPORT_CHARS = 8000  # of the issue's previous investigation, at the start of the next
-
-_TARGET = re.compile(r"^\s*Zielanwendung:\s*([A-Za-z]+)\s*$", re.MULTILINE)
-_FORM = re.compile(r"^\s*Ergebnisform:\s*(.+?)\s*$", re.MULTILINE)
-# "lesen" (read only, the default) or "schreiben" (the run may propose changes, each confirmed)
-MODES = ("lesen", "schreiben")
-_MODE = re.compile(r"^\s*Modus:\s*(lesen|schreiben)\s*$", re.MULTILINE | re.IGNORECASE)
 
 
 async def unfinished_blockers(
@@ -133,28 +127,15 @@ def check_right(target: str, is_admin: bool) -> None:
 # --- pure rules -----------------------------------------------------------------------------------
 
 
-def mode_of(body: str) -> str:
-    """The task's mode: "schreiben" only when its body says so, "lesen" otherwise."""
-    found = _MODE.search(body or "")
-    return found.group(1).lower() if found else "lesen"
-
-
 def target_of(body: str) -> str | None:
-    """The application a task's work is done in; None when the body names none or an unknown one."""
-    found = _TARGET.search(body or "")
-    if not found:
-        return None
-    name = found.group(1).lower()
-    return name if name in APPLICATIONS else None
+    """The application the setting line of a text names (a plan's task before it is written; a
+    written task is read with ``task_run.run_of``); None when it names none or an unknown one."""
+    return from_lines(body).get("application")
 
 
 def form_of(body: str) -> list[str]:
-    """The columns of the result table the body asks for, in order; empty when it names none."""
-    found = _FORM.search(body or "")
-    if not found:
-        return []
-    columns = [c.strip() for c in found.group(1).split("|")]
-    return [c for c in columns if c]
+    """The columns of the result table the setting line of a text asks for, in order."""
+    return list(from_lines(body).get("result") or [])
 
 
 def _key(name: str) -> str:
@@ -631,12 +612,13 @@ class RunService:
         closed = ("in_progress", "dropped") if iterate else ("in_progress", "done", "dropped")
         if not retry and node.status in closed:
             raise RunError(f"a task that is {node.status} is not started")
-        target = target_of(node.body)
+        run = run_of(node)
+        target = run.application
         if target is None:
             raise RunError("the task names no application (Zielanwendung)")
         user = await self._user(user_id)
         check_right(target, user.is_admin)
-        columns = form_of(node.body)
+        columns = run.result
         if not columns:
             raise RunError("the task names no result form (Ergebnisform)")
         items = checklist(node.body)[1]
@@ -649,8 +631,8 @@ class RunService:
             raise RunError(f"{program!r} cannot be chosen for a run")
         program = (
             program
-            or program_of(node.body)
-            or programs.default_program(target, node.title, node.body)
+            or run.program
+            or programs.default_program(target, node.title, node.body, writes=run.writes)
         )
         if program == programs.FREE:  # the task asks for a free agent run
             program = None
@@ -728,7 +710,7 @@ class RunService:
         if has_room is not None and not has_room(user.uuid):
             # every place of the person's programs is taken: wait, and leave no task row behind
             raise ProgramsBusy("too many runs are going")
-        models = asked_roles(program, programs.models_of(node.body), model)
+        models = asked_roles(program, run_of(node).models, model)
         program = with_roles(program, models)  # a comparison run names a model per role
         inputs: dict[str, Any] = {}
         for key in program.get("inputs") or {}:
@@ -755,15 +737,15 @@ class RunService:
             elif key == "form":
                 inputs[key] = " | ".join(with_evidence(columns))
             elif key == "focus":
-                named = programs.files_of(node.body, programs.area_of(node.body))
+                named = run_of(node).paths()
                 inputs[key] = "\n".join(named)
             elif key == "files":
                 # files the task names are taken as they are (no model picks); a named folder
                 # leaves the choice to the program (an empty list)
-                named = programs.files_of(node.body, programs.area_of(node.body))
+                named = run_of(node).paths()
                 inputs[key] = [] if any(p.endswith("/") for p in named) else named
             elif key == "area":
-                area = programs.area_of(node.body)
+                area = run_of(node).area
                 if area is None:
                     raise RunError("the task names no part of the repository (Bereich: <path>)")
                 inputs[key] = area
@@ -773,7 +755,7 @@ class RunService:
                     raise RunError("the issue has no settled plan: draft the fix first")
                 inputs[key] = json.dumps(settled, ensure_ascii=False)
             elif key == "page":
-                path = page_of(node.body)
+                path = run_of(node).page
                 if path is None:
                     raise RunError("the task names no page of the knowledge base (Seite: <path>)")
                 text = await self._page_text(user.uuid, path)
@@ -1177,7 +1159,7 @@ class RunService:
         program = self.blocks.programs().get(programs.CHECKLIST_PROGRAM)
         if program is None:
             return None
-        roles = programs.models_of(node.body)
+        roles = run_of(node).models
         other = None
         if "reader" not in roles and self.second_look is not None:
             pick = getattr(self.second_look, "other_model", None)
@@ -1344,7 +1326,7 @@ class RunService:
         waiting for a free place of the person's programs; a failed run answers with why, so a
         refusal shows it."""
         user = await self._user(user_id)
-        named = programs.models_of(node.body)
+        named = run_of(node).models
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
             program = self.blocks.programs()[name]
@@ -2117,8 +2099,8 @@ class RunService:
                         "reason": reason,
                         "class": last.get("class"),
                         "waits_for": waits[str(node.id)],
-                        "application": target_of(node.body or ""),
-                        "mode": mode_of(node.body or ""),
+                        "application": run_of(node).application,
+                        "mode": run_of(node).mode,
                     }
                 )
             return {**batch_view(batch), "tasks": tasks}
@@ -2220,7 +2202,7 @@ class RunService:
                     status,
                     reason,
                     str(task_id),
-                    form_of(node.body),
+                    run_of(node).result,
                     [(e.ref, dict(e.source or {}), e.excerpt or "") for e in kept],
                 )
             if not body:
@@ -2280,7 +2262,7 @@ class RunService:
             kept = await AgentStore(db, user_id).evidence(task_id)
         refs = {r.ref for r in kept if (r.excerpt or "").strip()}
         problem = result_problem(
-            form_of(node.body), diagnosis.get("table"), checklist(node.body)[1], refs
+            run_of(node).result, diagnosis.get("table"), checklist(node.body)[1], refs
         )
         looked = diagnosis.get("second_look") or {}
         if problem is not None:
@@ -2358,7 +2340,7 @@ class RunService:
                 return
             # as many runs as the nodes of the tasks' applications have places; the gateway picks
             # node and model from the application's row, like for any other request of it
-            targets = {t for n in (*ready, *running) if (t := target_of(n.body))}
+            targets = {t for n in (*ready, *running) if (t := run_of(n).application)}
             places = await self.places(targets) if self.places is not None else 1
             free = places - len(running)
             for node in ready:

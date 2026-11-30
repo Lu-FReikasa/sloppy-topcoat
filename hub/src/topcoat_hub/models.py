@@ -1731,6 +1731,8 @@ class ProjectNode(Base):
     # a milestone is a task with a flag (it needs a due or an end date)
     is_milestone: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     favorite: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # tasks only: how the task is run (application, mode, result form, program ...; task_run.py)
+    run: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     trashed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # a report: the date its content describes (not the date it was written), who it came from,
     # whether

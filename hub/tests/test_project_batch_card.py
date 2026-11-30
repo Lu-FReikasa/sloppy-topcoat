@@ -119,7 +119,7 @@ async def test_a_chat_prepares_the_card_and_starts_nothing(
     out2 = await tools.run_tool(chat(), BATCH_TOOL, args2)
     row2 = await changes.get(USER, uuid.UUID(out2["output"]["change_id"]))
     assert row2.preview["fields"]["nodes"] == "geo, pc"
-    assert row.preview["fields"]["task_apps"][0] == {"application": None, "mode": "lesen"}
+    assert row.preview["fields"]["task_apps"][0] == {"application": None, "mode": "read"}
 
 
 @pytest.mark.asyncio

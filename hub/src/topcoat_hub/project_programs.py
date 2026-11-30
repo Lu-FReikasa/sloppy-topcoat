@@ -16,16 +16,14 @@ from E1). A row's Beleg is rewritten to these numbers, so a reference always mea
 """
 
 import json
-import posixpath
 import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from topcoat_hub import task_run
 from topcoat_hub.agent_store import PROGRAM_KIND
 from topcoat_hub.json_repair import repair_json_object
 
-_PROGRAM = re.compile(r"^\s*Programm:\s*([a-z][a-z0-9_]{0,60})\s*$", re.MULTILINE)
-_PAGE = re.compile(r"^\s*Seite:\s*(.+?)\s*$", re.MULTILINE)
 _REF = re.compile(r"\b([EF])(\d+)\b")
 _TRAILING_COMMA = re.compile(r",\s*([}\]])")
 KIND = PROGRAM_KIND  # agent_tasks.kind of a program run; the agent runner never picks it up
@@ -35,57 +33,6 @@ RESTART = "hub_restart"  # why a program run ended that a restart cut off (it is
 SOURCE_EXCERPT = 12000  # what a tool source keeps for the second look (the whole fact)
 EVIDENCE_COLUMN = "beleg"
 UNKNOWN = "(Quelle unbekannt)"  # what an unknown reference becomes: it names no source
-
-
-_MODELS = re.compile(r"^\s*Modelle:\s*(.+?)\s*$", re.MULTILINE)
-_ROLE_MODEL = re.compile(r"([a-z][a-z0-9_]{0,30})\s*=\s*([A-Za-z0-9._\-]+(?:@[A-Za-z0-9._\-]+)?)")
-
-
-def models_of(body: str) -> dict[str, str]:
-    """``Modelle: judge=model@node, author=model`` - the model of each role, for comparing models
-    on the same program (blocks with that role ask it; ``author`` revises, ``reviewer`` checks)."""
-    found = _MODELS.search(body or "")
-    return dict(_ROLE_MODEL.findall(found.group(1))) if found else {}
-
-
-def program_of(body: str) -> str | None:
-    found = _PROGRAM.search(body or "")
-    return found.group(1) if found else None
-
-
-_AREA = re.compile(r"^\s*Bereich:\s*([A-Za-z0-9_./\-]{1,200})\s*$", re.MULTILINE)
-
-
-def area_of(body: str) -> str | None:
-    """``Bereich: hub/src/topcoat_hub/blocks`` - the part of the repository a task documents."""
-    found = _AREA.search(body or "")
-    return found.group(1).strip("/") if found and ".." not in found.group(1) else None
-
-
-_FILES = re.compile(r"^\s*Dateien:\s*(.+?)\s*$", re.MULTILINE)
-
-
-def files_of(body: str, area: str | None) -> list[str]:
-    """``Dateien: a.py, b.py, sub/`` - the files a task names, as paths of the repository (relative
-    to its ``Bereich``; a folder ends with /). A path that would leave the repository is dropped."""
-    found = _FILES.search(body or "")
-    if not found:
-        return []
-    out = []
-    for raw in re.split(r"[,;]", found.group(1)):
-        name = raw.strip().strip("`")
-        if not name:
-            continue
-        path = posixpath.normpath(posixpath.join(area or "", name))
-        if path.startswith("..") or path.startswith("/"):
-            continue
-        out.append(path + ("/" if name.endswith("/") else ""))
-    return out
-
-
-def page_of(body: str) -> str | None:
-    found = _PAGE.search(body or "")
-    return found.group(1) if found else None
 
 
 def parse_rows(texts: list[str]) -> list[dict[str, Any] | None]:
@@ -246,8 +193,7 @@ PLAN_PROGRAM = "issue_plan"
 FIX_PROGRAMS = (FIX_PROGRAM, STEPS_PROGRAM, PLAN_PROGRAM)
 DEFAULT_PROGRAMS = {"research": "research_report"}
 CHECKLIST_PROGRAM = "checklist_check"
-FREE = "frei"  # "Programm: frei": the task is a free agent run whatever it looks like
-_WRITES = re.compile(r"^\s*Modus:\s*schreiben\b", re.MULTILINE | re.IGNORECASE)
+FREE = task_run.FREE  # program "free": the task is a free agent run whatever it looks like
 _ITEM = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s*(.+?)\s*$", re.MULTILINE)
 
 
@@ -266,13 +212,13 @@ THEME_PROGRAM = "theme_design"
 _THEME = re.compile(r"\btheme\w*\b", re.I)
 
 
-def default_program(target: str, title: str, body: str) -> str | None:
+def default_program(target: str, title: str, body: str, *, writes: bool = False) -> str | None:
     """The program a task runs when its text names none: Recherche delivers a report, a
     Development task about a theme delivers a theme, one with a checklist works through it item by
     item; anything else is a free agent run."""
     if target == "dev" and _THEME.search(f"{title}\n{body}"):
         return THEME_PROGRAM
-    if target == "dev" and checklist_items(body) and not _WRITES.search(body):
+    if target == "dev" and checklist_items(body) and not writes:
         # one fresh run per item (2026-11-18): a free run over a whole checklist lost its way.
         # The program only reads; a task that writes code stays a free run
         return CHECKLIST_PROGRAM

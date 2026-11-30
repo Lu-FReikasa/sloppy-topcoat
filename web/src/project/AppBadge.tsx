@@ -12,7 +12,8 @@ export function AppBadge({
 }) {
   const { t } = useTranslation();
   if (!application) return null;
-  const writes = mode === "schreiben";
+  // "write" since the run column (X2); "schreiben" in cards prepared before it
+  const writes = mode === "write" || mode === "schreiben";
   const modeKey = writes ? "schreiben" : "lesen";
   return (
     <span

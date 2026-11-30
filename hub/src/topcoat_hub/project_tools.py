@@ -46,8 +46,6 @@ from topcoat_hub.project_runs import (
     RunError,
     batch_view,
     check_right,
-    mode_of,
-    target_of,
     unfinished_blockers,
 )
 from topcoat_hub.project_store import Conflict, Invalid, NotFound, ProjectError, ProjectStore
@@ -55,6 +53,7 @@ from topcoat_hub.project_views import node_view, project_view
 from topcoat_hub.project_write_tools import WRITE_NAMES, WRITE_SPECS, run_write
 from topcoat_hub.project_write_tools import preview as write_preview
 from topcoat_hub.research_profile import DEPTH_GUIDE
+from topcoat_hub.task_run import run_of
 from topcoat_hub.tools import Caller, ToolError
 
 APPLICATION = "project"
@@ -644,9 +643,7 @@ class ProjectTools:
                 numbers = ", ".join(w["number"] for w in waits[str(nid)])
                 line += f" (wartet auf {numbers})"
             titles.append(line)
-            apps.append(
-                {"application": target_of(node.body or ""), "mode": mode_of(node.body or "")}
-            )
+            apps.append({"application": run_of(node).application, "mode": run_of(node).mode})
         if problems:
             raise ToolError(422, "invalid_input", "; ".join(problems))
         if caller.via == "gui" and not caller.stage_writes:

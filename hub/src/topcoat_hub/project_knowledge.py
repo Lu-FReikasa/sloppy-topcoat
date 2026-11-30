@@ -32,7 +32,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub.knowledge import KnowledgeError, KnowledgeService
 from topcoat_hub.models import KnowledgeFile, KnowledgeSource, Project, ProjectNode
 from topcoat_hub.project_base import owned
-from topcoat_hub.project_programs import DOC_PROGRAMS, program_of
+from topcoat_hub.project_programs import DOC_PROGRAMS
+from topcoat_hub.task_run import run_of
 
 log = logging.getLogger(__name__)
 
@@ -139,7 +140,7 @@ class ProjectReportIndex:
                 else []
             )
             source, have = await self._have(db, user_id)
-        doc_tasks = {p.id for p in parents if program_of(p.body) in DOC_PROGRAMS}
+        doc_tasks = {p.id for p in parents if run_of(p).program in DOC_PROGRAMS}
         wanted = wanted_files(projects, nodes, doc_tasks)
         source_id = source.id if source else None
         changed = 0

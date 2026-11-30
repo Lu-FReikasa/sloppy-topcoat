@@ -87,7 +87,7 @@ def test_problem_in_a_chat_files_an_issue_with_context(client: TestClient) -> No
     card = next(d for e, d in events if e == "report")["message"]["report"]["issue"]
     assert card["filed"] and card["title"] == "Fenster springt beim Ziehen zurück"
     task = client.portal.call(lambda: store.get_node(USER, uuid.UUID(card["task_id"])))
-    assert pi.is_issue(task) and "Programm: issue_investigate" in task.body
+    assert pi.is_issue(task) and task.run["program"] == "issue_investigate"
     assert "## Kontext (vom Hub)" in task.body and "Build:" in task.body
     assert "drag failed in Desktop" in task.body  # the hub's own warning of the moment
     nodes = client.portal.call(lambda: store.tree(USER, project.id))

@@ -6,10 +6,12 @@ the chat: the project's title and its number, such as ``Topcoat 1.3.2``. Times l
 offset (ISO 8601).
 """
 
+from dataclasses import asdict
 from datetime import datetime
 from typing import Any
 
 from topcoat_hub.models import Project, ProjectLabel, ProjectNode, ProjectRelation, ProjectReminder
+from topcoat_hub.task_run import run_of
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -82,11 +84,12 @@ def node_view(
     if n.kind == "task":
         out["requirements"] = list(n.requirements or [])
         out["iterating"] = n.next_iteration is not None
-        # the application the task works in and whether it may propose changes (project_runs.py)
-        from topcoat_hub.project_runs import mode_of, target_of
-
-        out["application"] = target_of(n.body or "")
-        out["mode"] = mode_of(n.body or "")
+        # how the task is run (task_run.py): the application it works in, whether it may propose
+        # changes, and the whole setting object for the form
+        run = run_of(n)
+        out["application"] = run.application
+        out["mode"] = run.mode
+        out["run"] = {k: v for k, v in asdict(run).items() if v not in (None, [], {})}
     if labels is not None:
         out["labels"] = [label_view(label) for label in labels]
     if n.message_type is not None:
