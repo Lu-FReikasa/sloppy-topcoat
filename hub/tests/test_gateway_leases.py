@@ -47,7 +47,7 @@ CAND = SimpleNamespace(node_id=NODE, name="node-amd")
 def one_turn(gw: Gateway, task: uuid.UUID) -> None:
     """A request of the run on node-amd ends (what Gateway._start's bookkeeping does)."""
     set_job_context(task_id=task)
-    gw._untrack(gw._track("node-amd", "coder"))
+    gw._untrack(gw._track("node-amd", "coder", "agent"))
 
 
 @pytest.mark.asyncio
@@ -84,3 +84,37 @@ def test_the_run_prefers_the_node_it_works_on() -> None:
     assert gw.lease_node("other") is None
     set_job_context(task_id=uuid.uuid4())  # another run has no lease
     assert gw.lease_node("coder") is None
+
+
+def test_a_side_request_inside_the_run_keeps_the_lease_on_its_model() -> None:
+    """A tool of the run searching the wiki embeds through the gateway with the run's task id:
+    that request must not replace the lease of the run's model."""
+    gw, _ = gateway()
+    run = uuid.uuid4()
+    one_turn(gw, run)
+    gw._untrack(gw._track("node-nvidia", "embedder", "embedding"))
+    gw._untrack(gw._track("node-nvidia", "helper", "memory"))
+    gw._untrack(gw._track("node-nvidia", "summary", "block"))
+    assert gw.lease_node("coder") == "node-amd"
+    set_job_context(task_id=None)  # as another request sees it
+    assert gw.leased("node-amd", "coder") and not gw.leased("node-nvidia", "embedder")
+
+
+def test_a_released_lease_does_not_come_back_from_work_spawned_in_the_run() -> None:
+    """A place freed inside a run kicks the batches (main.py free_listeners); the block program
+    started there inherits the run's job context. Its steps must not lease under that run."""
+    gw, _ = gateway()
+    run = uuid.uuid4()
+    one_turn(gw, run)
+    gw.release_lease(run)
+    gw._untrack(gw._track("node-amd", "coder", "block"))  # still task_id=run in the context
+    assert gw._leases == {}
+
+
+@pytest.mark.asyncio
+async def test_a_run_may_let_its_own_model_go_for_another_it_needs() -> None:
+    gw, unloaded = gateway()
+    run = uuid.uuid4()
+    one_turn(gw, run)  # the context stays the run's
+    await gw._make_room(CAND, "other")  # type: ignore[arg-type]
+    assert unloaded == ["coder"]

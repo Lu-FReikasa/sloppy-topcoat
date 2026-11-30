@@ -841,7 +841,11 @@ class Gateway:
             now = time.monotonic()
             self._last_used[(entry["node"], entry["model"])] = now
             task = entry.get("task_id")
-            if task:
+            # only the agent loop's own turns lease: an embedding, memory or other side request
+            # made inside the run must not move the lease off its model, and work spawned from a
+            # run's context (a block program a freed place kicked off) carries a task id that is
+            # not its own and must not bring back a released lease
+            if task and entry.get("kind") == "agent":
                 with contextlib.suppress(ValueError):
                     self._leases[uuid.UUID(task)] = (entry["node"], entry["model"], now)
 
@@ -861,7 +865,10 @@ class Gateway:
         return [(t, n, m) for t, (n, m, _at) in self._leases.items()]
 
     def leased(self, node: str, model: str) -> bool:
-        return any(n == node and m == model for _t, n, m in self._live_leases())
+        """``model`` on ``node`` is held by a running agent run other than the current one (a
+        run that itself needs another model there may let its own go)."""
+        own = job_context().task_id
+        return any(t != own and n == node and m == model for t, n, m in self._live_leases())
 
     def lease_node(self, model: str) -> str | None:
         """The node the current agent run (job context) last used for ``model``, if leased."""
