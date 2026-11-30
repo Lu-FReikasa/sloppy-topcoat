@@ -554,7 +554,8 @@ absent means `node` (the behaviour above).
 The hub adds it only to the config it sends to that session (the `config_hash` is that config's); the
 stored config keeps no `reload_by` unless an admin set one, which then wins. After a lease ends the
 hub loads the model of the node's last `reload_ready` only when that was recent, the node is still
-`available` and `auto_reload_paused` has not paused the model since (a hub load lifts the flap guard).
+`available` and `auto_reload_paused` has not paused the model since (that load no longer answers an open ask, so the node would take it as
+a manual load and lift the pause).
 
 ### Yielding to local use (E2-05 B, ARCHITECTURE D24)
 Local programs and the person at the keyboard always come first. Three steps, configured per node

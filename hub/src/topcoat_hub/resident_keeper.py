@@ -11,8 +11,9 @@ again every ``reload_after_seconds`` while it stays ready. The keeper answers wi
 
 Otherwise it does nothing; the node asks again later. When a lease ends, the keeper loads the
 model the node last said was ready, if that was recent, the node is still ``available`` and the
-node's flap guard has not paused the model since (``auto_reload_paused``): the hub's load counts as
-a manual one on the node and would lift that pause.
+node's flap guard has not paused the model since (``auto_reload_paused``): a pause means the
+model was loaded since the ask, so the node no longer holds that ask, takes the hub's load as a
+manual one and would lift the pause. A load that answers an open ask is an automatic reload.
 
 Only a node that announced ``features: ["hub_reload"]`` in its hello is switched to hub mode, and
 only in the config the hub sends to that session (:func:`session_config`): the stored config
