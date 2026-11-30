@@ -19,7 +19,8 @@ def test_a_purpose_from_later_lines_becomes_the_flow() -> None:
         {"Abschnitt": "Ablauf", "Text": "Dann y.", "Beleg": "E2"},
     ]
     out = programs.purpose_from_start(table, [src("E1", 1), src("E2", 151)])
-    assert [r["Abschnitt"] for r in out] == ["Zweck", "Ablauf", "Zweck", "Ablauf"]
+    # an old German section name is read as its key; a moved paragraph gets the key
+    assert [r["Abschnitt"] for r in out] == ["Zweck", "flow", "Zweck", "Ablauf"]
 
 
 def test_the_introduction_carries_the_sources_of_what_it_used() -> None:
@@ -34,13 +35,13 @@ def test_the_introduction_carries_the_sources_of_what_it_used() -> None:
         }
     )
     row = project_revise.parse_overview(answer, rows, programs.OVERVIEW)
-    assert row is not None and row["Abschnitt"] == "Überblick" and row["Beleg"] == "E1, E4"
+    assert row is not None and row["Abschnitt"] == "overview" and row["Beleg"] == "E1, E4"
     assert (
         project_revise.parse_overview(json.dumps({"Text": "x", "Aus": []}), rows, "Überblick")
         is None
     )
-    assert programs.section_name("überblick") == "Überblick"
-    assert programs.DOC_ORDER[0] == "Überblick"
+    assert programs.section_name("überblick") == "overview"
+    assert programs.DOC_ORDER[0] == "overview"
 
 
 def test_notes_as_a_term_of_the_code_stay() -> None:
@@ -77,3 +78,18 @@ def test_a_value_the_cited_code_does_not_show_leaves_the_page() -> None:
     assert "3.153.600" in removed[0]["Grund"]
     assert "10.000" in kept[0]["Text"] and "0,5" in kept[0]["Text"] and "12 Mal" in kept[0]["Text"]
     assert kept[1]["Text"] == "`BIG` ist 3.153.600."
+
+
+def test_a_page_shows_section_labels_in_order_for_new_keys_and_old_names() -> None:
+    """X2 step 2: a row holds the section's key; the page shows the hub's label, and a page with
+    rows written before (German names) and after (keys) groups them under one heading."""
+    table = [
+        {"Abschnitt": "flow", "Text": "Dann y.", "Beleg": "E1"},
+        {"Abschnitt": "Zweck", "Text": "a.py speichert.", "Beleg": "E1"},
+        {"Abschnitt": "purpose", "Text": "b.py liest.", "Beleg": "E1"},
+        {"Abschnitt": "overview", "Text": "Der Teil speichert.", "Beleg": "E1"},
+    ]
+    page = programs.render_document("t", table, [src("E1", 1)], [], "b1", "heute")
+    assert page.index("## Überblick") < page.index("## Zweck") < page.index("## Ablauf")
+    assert page.count("## Zweck") == 1 and "## purpose" not in page and "## flow" not in page
+    assert programs.section_label("interplay", "en") == "Interplay"

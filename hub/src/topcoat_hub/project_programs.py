@@ -277,9 +277,41 @@ def default_program(target: str, title: str, body: str) -> str | None:
     )  # programs whose confirmed rows become a document of the project
 
 
-# "Überblick": the page's introduction, written from the confirmed Zweck paragraphs (2026-11-13)
-OVERVIEW = "Überblick"
-DOC_ORDER = (OVERVIEW, "Zweck", "Begriffe", "Ablauf", "Einstellungen", "Zusammenspiel", "Grenzen")
+# The sections of a documentation page, by key (X2 step 2): a row's Abschnitt holds the key, the
+# page shows the hub's label. "overview" is the page's introduction, written from the confirmed
+# purpose paragraphs (2026-11-13). Rows written before hold the German names; section_name reads
+# them as the same keys.
+OVERVIEW = "overview"
+PURPOSE = "purpose"
+FLOW = "flow"
+DOC_ORDER = (OVERVIEW, PURPOSE, "terms", FLOW, "settings", "interplay", "limits")
+SECTION_LABELS: dict[str, dict[str, str]] = {
+    "de": dict(
+        zip(
+            DOC_ORDER,
+            (
+                "Überblick",
+                "Zweck",
+                "Begriffe",
+                "Ablauf",
+                "Einstellungen",
+                "Zusammenspiel",
+                "Grenzen",
+            ),
+            strict=True,
+        )
+    ),
+    "en": dict(
+        zip(
+            DOC_ORDER,
+            ("Overview", "Purpose", "Terms", "Flow", "Settings", "Interplay", "Limits"),
+            strict=True,
+        )
+    ),
+}
+_SECTION_KEYS = {key: key for key in DOC_ORDER} | {
+    label.casefold(): key for labels in SECTION_LABELS.values() for key, label in labels.items()
+}
 _CITE = re.compile(r"\bE\d+\b")
 # a sentence about the writer's reading, not about the code (first run, 2026-11-12: "die
 # vollständige Implementierung ist nicht einsehbar"); the second look confirms such a sentence,
@@ -311,12 +343,15 @@ def statement(raw: Any) -> str:
 
 
 def section_name(raw: Any) -> str:
-    """The bare name of a section: ``Abschnitt: Zweck`` and ``zweck`` are ``Zweck``."""
+    """The key of a section: ``purpose``, ``Abschnitt: Zweck`` and ``Purpose`` are ``purpose``;
+    a name the hub does not know stays as it was written."""
     name = _SECTION_PREFIX.sub("", str(raw or "")).strip().rstrip(":").strip()
-    for known in DOC_ORDER:
-        if name.casefold() == known.casefold():
-            return known
-    return name
+    return _SECTION_KEYS.get(name.casefold(), name)
+
+
+def section_label(name: str, language: str = "de") -> str:
+    """The heading of a section on the page (the pages are German for now)."""
+    return SECTION_LABELS.get(language, SECTION_LABELS["en"]).get(name, name)
 
 
 _TICKED = re.compile(r"`([^`\n]{1,120})`")
@@ -437,10 +472,10 @@ def purpose_from_start(table: list[dict[str, Any]], sources: list[Source]) -> li
             first[s.ref] = 1
     out: list[dict[str, Any]] = []
     for row in table:
-        if section_name(row.get("Abschnitt")) == "Zweck":
+        if section_name(row.get("Abschnitt")) == PURPOSE:
             refs = _CITE.findall(str(row.get("Beleg") or ""))
             if refs and all(first.get(r, 1) > 1 for r in refs):
-                row = {**row, "Abschnitt": "Ablauf"}
+                row = {**row, "Abschnitt": FLOW}
         out.append(row)
     return out
 
@@ -503,7 +538,7 @@ def render_document(
     order = [s for s in DOC_ORDER if s in sections] + [s for s in sections if s not in DOC_ORDER]
     cited: list[str] = []
     for name in order:
-        out += [f"## {name}", ""]
+        out += [f"## {section_label(name)}", ""]
         for row in sections[name]:
             refs = [r for r in _CITE.findall(str(row.get("Beleg", ""))) if r not in ("",)]
             cited += [r for r in refs if r not in cited]

@@ -530,7 +530,8 @@ def test_the_second_look_reads_a_long_page_in_portions_that_fit() -> None:
 def test_doc_rows_get_bare_section_names_and_lose_sentences_about_the_reading() -> None:
     from topcoat_hub.project_programs import META_REASON, section_name, tidy_doc_rows
 
-    assert section_name("Abschnitt: Zweck") == "Zweck" and section_name("## ablauf") == "Ablauf"
+    assert section_name("Abschnitt: Zweck") == "purpose" and section_name("## ablauf") == "flow"
+    assert section_name("Purpose") == "purpose" and section_name("interplay") == "interplay"
     assert section_name("Sonstiges") == "Sonstiges"
     table = [
         {"Abschnitt": "Abschnitt: Grenzen", "Beleg": "E1",
@@ -541,8 +542,8 @@ def test_doc_rows_get_bare_section_names_and_lose_sentences_about_the_reading() 
     ]  # fmt: skip
     kept, removed = tidy_doc_rows(table)
     assert [(r["Abschnitt"], r["Text"]) for r in kept] == [
-        ("Grenzen", "`MAX_ROUNDS` ist 6."),
-        ("Ablauf", "Ist der Knoten nicht bekannt, wartet er."),  # about the code: it stays
+        ("limits", "`MAX_ROUNDS` ist 6."),
+        ("flow", "Ist der Knoten nicht bekannt, wartet er."),  # about the code: it stays
     ]
     assert len(removed) == 2 and all(r["Grund"] == META_REASON for r in removed)
 
@@ -625,7 +626,7 @@ async def test_a_doc_task_passes_its_files_and_the_page_is_tidied_edited_and_fil
         "hub/src/topcoat_hub/blocks/engine.py",
         "hub/src/topcoat_hub/blocks/program.py",
     ]
-    assert runs.reviser.edited == ["Zweck"]  # a section of one paragraph is left as it is
+    assert runs.reviser.edited == ["purpose"]  # a section of one paragraph is left as it is
     async with client.app.state.sessionmaker() as db:
         doc = await db.scalar(select(ProjectNode).where(ProjectNode.parent_id == node.id))
     assert doc is not None and "## Zweck" in doc.body and "Abschnitt:" not in doc.body
@@ -656,7 +657,7 @@ async def test_each_edited_paragraph_stands_only_when_confirmed_else_its_paragra
              {"Abschnitt": "Ablauf", "Text": "d", "Beleg": "E1"}]  # fmt: skip
     out, edited = await runs._edit("Seite", table, {"E1": "x", "E2": "y", "E3": "z"}, {})
     assert [r["Text"] for r in out] == ["Zusammen: a b", "c", "d"]
-    assert out[0]["Beleg"] == "E1, E2" and edited == ["Zweck"]
+    assert out[0]["Beleg"] == "E1, E2" and edited == ["purpose"]
 
 
 class PortionAuthor(ScriptedAuthor):

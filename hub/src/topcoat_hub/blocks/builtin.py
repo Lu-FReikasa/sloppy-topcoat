@@ -378,20 +378,22 @@ WIKI_CHECK: dict[str, Any] = {
 # lost their sources) and a call writes that part's paragraphs from the code, citing that read.
 # The project's second look and the author's revision then make sure every paragraph stands on
 # the code it cites (project_revise.py).
-DOC_SECTIONS = ("Zweck", "Begriffe", "Ablauf", "Einstellungen", "Zusammenspiel", "Grenzen")
+# the section keys a part may write (project_programs.DOC_ORDER without the overview, which the
+# project writes from the purpose paragraphs); the page shows the hub's label (X2 step 2)
+DOC_SECTIONS = ("purpose", "terms", "flow", "settings", "interplay", "limits")
 # 150 lines are about 7k characters: the second look sees a cited read up to 8000 characters
 # (project_check), so it sees every line a paragraph stands on (350 lines were cut in half,
 # 2026-11-12, and true paragraphs on the second half were refused)
 PART_LINES = 150
 _DOC_RULES = (
     "Describe the code, never the reading: no sentence about what the lines show or do not show, "
-    "what could not be read, is not visible or not known (leave such a point out). Zweck: what "
+    "what could not be read, is not visible or not known (leave such a point out). purpose: what "
     "the file is for and why it exists, only for lines that begin at 1 (the other parts of a file "
-    "write no Zweck). Begriffe: each term with a half sentence on what it means. "
-    "Ablauf: what happens, step by step, with the functions in order. Einstellungen: a setting or "
-    "constant with its value and what it changes. Zusammenspiel: what the file gets from or hands "
-    "to another module and why, not a list of imports. Grenzen: limits the code itself sets or "
-    "names. Abschnitt is the bare name, such as Zweck. A value is written as the code writes it "
+    "write no purpose). terms: each term with a half sentence on what it means. "
+    "flow: what happens, step by step, with the functions in order. settings: a setting or "
+    "constant with its value and what it changes. interplay: what the file gets from or hands "
+    "to another module and why, not a list of imports. limits: limits the code itself sets or "
+    "names. Abschnitt is the bare key, such as purpose. A value is written as the code writes it "
     "(60 * 24 * 366 * 5, not a number worked out from it). A condition followed by return, raise "
     "or continue says when the function stops early: describe it as the case in which it does "
     "nothing, and the work after it as what happens otherwise."

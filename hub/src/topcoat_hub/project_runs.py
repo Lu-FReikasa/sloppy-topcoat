@@ -1869,7 +1869,7 @@ class RunService:
         reviewer = models.get("reviewer")
         sections: dict[str, list[dict[str, Any]]] = {}
         for row in table:
-            sections.setdefault(str(row.get("Abschnitt") or "").strip(), []).append(row)
+            sections.setdefault(programs.section_name(row.get("Abschnitt")), []).append(row)
         out: list[dict[str, Any]] = []
         done: list[str] = []
         for section, rows in sections.items():
@@ -1904,7 +1904,9 @@ class RunService:
         looked at like every paragraph; it stands on top only when confirmed, and adds to the page
         (the Zweck paragraphs stay)."""
         write = getattr(self.reviser, "overview", None)
-        purposes = [r for r in table if r.get("Abschnitt") == "Zweck"]
+        purposes = [
+            r for r in table if programs.section_name(r.get("Abschnitt")) == programs.PURPOSE
+        ]
         # one Zweck paragraph is enough: the edit may have joined those of every file into one
         if write is None or not purposes:
             return table, False
