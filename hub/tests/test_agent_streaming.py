@@ -174,3 +174,29 @@ def test_the_reasoning_is_kept_next_to_the_answer() -> None:
         a.feed(piece)
     message = a.result()["choices"][0]["message"]
     assert message["content"] == "" and message["reasoning_content"] == 'think ["x"]'
+
+
+class _Waits(_Pieces):
+    """Records whether a request may wait for room on a pinned node."""
+
+    async def forward(
+        self, requested, method, path, payload, accept="", min_context=0, wait_pinned=False
+    ):  # type: ignore[override]
+        self.waited = wait_pinned
+        return await super().forward(requested, method, path, payload, accept, min_context)
+
+
+@pytest.mark.parametrize("label", ["agent", "block"])
+def test_only_agent_and_block_runs_wait_for_room_on_a_pinned_node(label: str) -> None:
+    # #263: a run pinned to a busy node waits; a chat answer, the theme workshop or a review
+    # (Gateway.call too, inside a person's request) hear 503 at once
+    plain = [json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()]
+    streamed = [PROGRESS, delta(content="ok"), END, DONE]
+    for call, answer in (("call", plain), ("call_streamed", streamed)):
+        gw = _Waits(answer)
+        run(getattr(gw, call)("m@node-a", "/v1/chat/completions", {}, label=label))
+        assert gw.waited is True
+        for other in ("chat", "revise", "incognito", "theme_workshop", ""):
+            gw = _Waits(answer)
+            run(getattr(gw, call)("m@node-a", "/v1/chat/completions", {}, label=other))
+            assert gw.waited is False, (call, other)
