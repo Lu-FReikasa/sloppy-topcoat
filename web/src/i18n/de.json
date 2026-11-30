@@ -1199,7 +1199,6 @@
       "memory": "Gedächtnis",
       "inventory": "Inventar",
       "knowledge": "Wissen",
-      "flows": "Abläufe",
       "research": "Recherche"
     },
     "text": {
@@ -1264,11 +1263,7 @@
       "memory_halflife_operational_days": "Tage, nach denen eine betriebliche Notiz nur noch halb so verlässlich ist.",
       "inventory_interval_seconds": "Wie oft der Hub die Maschinen ausliest (0 = aus).",
       "knowledge_reindex_seconds": "Wie oft die Wissensbasis neu gelesen wird (0 = aus).",
-      "knowledge_hit_chars": "Zeichen eines Wissenstreffers, die das Modell liest.",
-      "flows_enabled": "Abläufe können gestartet werden.",
-      "flow_max_parallel": "Knoten eines Laufs, die gleichzeitig arbeiten.",
-      "flow_max_active_per_user": "Läufe, die eine Person gleichzeitig laufen lassen darf.",
-      "flow_run_max_seconds": "Ein Lauf, der länger dauert, wird beendet."
+      "knowledge_hit_chars": "Zeichen eines Wissenstreffers, die das Modell liest."
     }
   },
   "serverScope": {
