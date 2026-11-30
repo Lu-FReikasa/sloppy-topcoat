@@ -129,7 +129,7 @@ print("\n".join(sorted(set(paths))))
     echo "git finds no change in the patch"; return 1
   fi
   local extra
-  extra="$(comm -23 <(printf '%s\n' "$touched") <(printf '%s\n' "$named"))"
+  extra="$(LC_ALL=C comm -23 <(printf '%s\n' "$touched") <(printf '%s\n' "$named"))"
   if [ -n "$extra" ]; then
     echo "not allowed: git would also touch $(printf '%s' "$extra" | head -8 | tr '\n' ' ')"
     return 1

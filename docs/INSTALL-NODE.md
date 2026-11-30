@@ -369,8 +369,17 @@ done
 curl -s --unix-socket $S -X POST http://x/containers/<throwaway>/restart   # as yourself: permission denied
 ```
 
-An older setup with `--listen 127.0.0.1:2376` no longer starts: replace its unit with the two above
-and set `docker_write_host` to the socket.
+(`<throwaway>` must match `--allow` for the 204; any other name gets 403 like the rest.)
+
+**Moving an older setup** (`--listen 127.0.0.1:2376`; that unit no longer starts once the binary is
+updated, so restarts stop working until you move it):
+
+1. `sudo systemctl stop topcoat-docker-restart-proxy.service` (systemd refuses to start the socket
+   while the old service still runs).
+2. Write both units above (with your `--allow` list), then
+   `sudo systemctl daemon-reload && sudo systemctl enable --now topcoat-docker-restart-proxy.socket`.
+3. Run the `curl` test above.
+4. On the node page set `docker_write_host` to `unix:///run/topcoat-docker-restart.sock` (step 2 below).
 
 **2. Tell the node what may be restarted — nothing is the default.** GUI → node page →
 **Konfiguration bearbeiten**: in `tools` add (glob patterns, exact names are better):
