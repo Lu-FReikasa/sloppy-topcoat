@@ -337,6 +337,12 @@ func (a *Agent) reloadByHub() bool {
 // next question is about the memory then. The controller asks again every reload_after_seconds
 // while the conditions hold. UNVERIFIED on real hardware.
 func (a *Agent) askReload(act pressure.Action) {
+	a.askedMu.Lock()
+	if a.asked == nil {
+		a.asked = map[string]string{}
+	}
+	a.asked[act.Model] = act.Reason
+	a.askedMu.Unlock()
 	data := map[string]any{"model": act.Model, "free_mb": act.FreeMB}
 	if !act.Since.IsZero() {
 		data["since"] = act.Since.UTC().Format(time.RFC3339)
@@ -348,6 +354,16 @@ func (a *Agent) askReload(act pressure.Action) {
 	}
 	a.log.Info("asking the hub to reload a resident", "model", act.Model, "free_mb", act.FreeMB)
 	a.sendLive(env, false)
+}
+
+// takeAsked ends a reload this node asked the hub for: the reason of the ask, if there was one.
+// A models.load for that model is then the hub's answer, not a person's manual load.
+func (a *Agent) takeAsked(model string) (string, bool) {
+	a.askedMu.Lock()
+	defer a.askedMu.Unlock()
+	reason, ok := a.asked[model]
+	delete(a.asked, model)
+	return reason, ok
 }
 
 // foreignUsage returns other programs' VRAM and utilization for a heartbeat.

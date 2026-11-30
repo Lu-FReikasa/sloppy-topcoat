@@ -252,6 +252,10 @@ func TestHubModeAsksInsteadOfReloading(t *testing.T) {
 	if names := loadedNames(t, h.world); len(names) != 1 || names[0] != "fake-llm-8b-q4" {
 		t.Fatalf("loaded %v", names)
 	}
+	// the hub's load answers the ask: model_loaded says why, as when the node reloads by itself
+	if loaded := hc.waitEvent(t, protocol.EventModelLoaded); loaded["reason"] != "resident" {
+		t.Fatalf("model_loaded %v", loaded)
+	}
 }
 
 // When the hub's load of a resident fails, the node waits as after a failed automatic load
