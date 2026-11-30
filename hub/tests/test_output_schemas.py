@@ -210,5 +210,7 @@ def test_the_search_terms_and_the_places_are_held_to_their_lists() -> None:
     places = Draft202012Validator(output_schemas.get("places"))
     assert places.is_valid([{"path": "hub/src/topcoat_hub/x.py", "lines": "120-199"}])
     assert not places.is_valid([{"path": "x.py", "lines": "near 120"}])
+    # lines count from 1: the node's repo.read refuses start_line 0
+    assert not places.is_valid([{"path": "x.py", "lines": "0-80"}])
     assert not places.is_valid([{"path": "x.py"}])
     assert output_schemas.response_format("places") is not None
