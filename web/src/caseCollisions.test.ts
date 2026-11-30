@@ -1,7 +1,8 @@
 // Windows and macOS file systems ignore case: `./Dashboard` there may resolve to `dashboard.ts` instead of
 // `Dashboard.tsx` (TypeScript tries `.ts` before `.tsx`). Linux CI would not notice, so this test does.
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // The last extension of a path: matches ".tsx" in "a/Dashboard.tsx", nothing in "a/README" or "a.b/c".
@@ -24,9 +25,13 @@ export function caseCollisions(paths: readonly string[]): string[][] {
   return [...byName.values()].filter((group) => new Set(group.map(stem)).size > 1);
 }
 
-function files(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+// The web folder, whatever directory vitest runs from (a string, not a URL: jsdom replaces the URL class).
+const WEB = dirname(dirname(fileURLToPath(import.meta.url)));
+
+/** Every file and folder under `rel` (relative to web/), joined with "/" on every platform. */
+function files(rel: string): string[] {
+  return readdirSync(`${WEB}/${rel}`, { withFileTypes: true }).flatMap((entry) => {
+    const path = `${rel}/${entry.name}`;
     return entry.isDirectory() ? [path, ...files(path)] : [path];
   });
 }
