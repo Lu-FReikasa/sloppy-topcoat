@@ -38,18 +38,20 @@ from topcoat_hub.blocks.engine import (
 from topcoat_hub.chat import hub_language
 from topcoat_hub.chat_tools import ToolCheck
 from topcoat_hub.config import Settings
-from topcoat_hub.gateway import CUT, Gateway, GatewayError
+from topcoat_hub.gateway import CUT, ROOM_CODES, Gateway, GatewayError
 from topcoat_hub.report_store import ReportError, ReportStore
 from topcoat_hub.tools import Caller, ToolError
 
 log = logging.getLogger(__name__)
+
 
 KEEP_FINISHED_SECONDS = 1800.0
 # an agent block whose start is refused because the person's agent runs are full waits and tries
 # again (agent_service: "too many tasks are running"); the limit only ends a wait that never ends
 BUSY = "too_many_tasks"  # ToolCheck.result.reason of that refusal
 AGENT_WAIT_SECONDS = 15.0
-AGENT_WAIT_LIMIT_SECONDS = 3 * 3600.0
+# the default of block_agent_wait_seconds (A2-03: it was 3 h, and a probe hung that long unseen)
+AGENT_WAIT_LIMIT_SECONDS = 900.0
 TOOL_WAIT_SECONDS = 5.0  # a tool block whose capability is not offered (yet) looks again
 # the events of a task that show what the agent does now: its start, its plan and calls (tool_step
 # carries the node), and the heartbeat while it waits
@@ -70,6 +72,13 @@ class BlockError(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+
+
+def failure_text(requested: str, exc: GatewayError) -> str:
+    """Why a block step failed, naming the model (and node, when pinned) and the gateway's code,
+    so the task's status line says it (#263)."""
+    text = f"{requested}: {exc.message}"
+    return text if exc.code in text else f"{text} ({exc.code})"
 
 
 def findings_text(findings: Any) -> str:
@@ -170,7 +179,34 @@ class HubBlockPorts:
         return None
 
     async def _call(self, requested: str, model: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """One request of a block step. A server that refuses the enforced form (400/422 while
+        """One request of a block step. No room for the model right now (``ROOM_CODES``) is a
+        bounded wait on the gateway's ``retry_after`` (``block_room_wait_seconds``), not a failed
+        run (#263); a pinned request waits in the gateway instead."""
+        # a pinned request (model@node) has waited in the gateway already (Gateway.forward)
+        bound = (
+            0.0
+            if "@" in requested
+            else float(getattr(self.settings, "block_room_wait_seconds", 0) or 0)
+        )
+        until = asyncio.get_running_loop().time() + bound
+        while True:
+            try:
+                return await self._call_once(requested, model, payload)
+            except GatewayError as exc:
+                left = until - asyncio.get_running_loop().time()
+                if exc.code not in ROOM_CODES or exc.status != 503 or left <= 0:
+                    raise
+                pause = min(float(exc.retry_after or 30), left)
+                log.info(
+                    "block step: no room for %s (%s: %s), waiting %.0f s", requested, exc.code,
+                    exc.message, pause,
+                )  # fmt: skip
+                await asyncio.sleep(pause)
+
+    async def _call_once(
+        self, requested: str, model: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """One request. A server that refuses the enforced form (400/422 while
         ``response_format`` is set) is asked again without it, and the model is remembered."""
         try:
             return await self.gateway.call_streamed(
@@ -223,7 +259,7 @@ class HubBlockPorts:
             data = await self._call(requested, model, payload)
         except GatewayError as exc:
             if exc.reason != CUT:
-                raise BlockFailure(exc.message) from exc
+                raise BlockFailure(failure_text(requested, exc)) from exc
             # the answer broke off on the node (live 2026-11-22: gpt-oss was unloaded on node-desk
             # and two documentation runs lost 45 and 55 finished paragraphs): once more on another
             # place, then the run ends as before (issue 2.18)
@@ -266,6 +302,9 @@ class HubBlockPorts:
         if application == research_profile.APPLICATION:
             prompt = f"{research_profile.depth_line(depth)}\n{prompt}"
         waited = 0.0
+        wait_limit = float(
+            getattr(self.settings, "block_agent_wait_seconds", AGENT_WAIT_LIMIT_SECONDS)
+        )
         while True:
             check = ToolCheck(
                 self.agents,
@@ -285,7 +324,13 @@ class HubBlockPorts:
                 if progress is not None and event in AGENT_PROGRESS:
                     progress({"what": event, "data": data})
             full = check.result.task is None and check.result.reason == BUSY
-            if not full or waited >= AGENT_WAIT_LIMIT_SECONDS:
+            if full and waited >= wait_limit:
+                # a visible end instead of a silent hour: the run says why it has no answer
+                return AgentOutcome(
+                    False,
+                    error=f"no_place: the person's agent runs stayed full for {int(waited)} s",
+                )
+            if not full:
                 break
             # the person's agent runs are all taken: wait for a free one instead of giving up
             # (a page of a documentation came out empty when its readings were refused)
@@ -442,6 +487,11 @@ class BlockService:
         )
         self._runs: dict[uuid.UUID, LiveBlockRun] = {}
 
+    def free_places(self, user_id: uuid.UUID) -> int:
+        """How many more runs the person may start now."""
+        active = sum(1 for r in self._runs.values() if r.user_id == user_id and not r.finished)
+        return max(0, self.places() - active)
+
     def places(self) -> int:
         """Runs one person may have at once: the live setting, else :data:`MAX_ACTIVE_PER_USER`."""
         return int(getattr(self.settings, "programs_max_active_per_user", MAX_ACTIVE_PER_USER))
@@ -489,7 +539,13 @@ class BlockService:
         ports = HubBlockPorts(
             self.gateway, self.agents, self.sessionmaker, self.settings, user, person_text
         )
-        engine = BlockEngine(ports, seed=uuid.uuid4().int & 0xFFFFFFFF)
+        engine = BlockEngine(
+            ports,
+            seed=uuid.uuid4().int & 0xFFFFFFFF,
+            # the hub's bounds of every program run (R3, D84): admin settings, no numbers in code
+            loop_ceiling=int(getattr(self.settings, "programs_loop_ceiling", 0) or 0),
+            budget_seconds=float(getattr(self.settings, "programs_time_budget_seconds", 0) or 0),
+        )
         run = LiveBlockRun(uuid.uuid4(), user.uuid, checked, engine, inputs=dict(inputs))
         self._runs[run.run_id] = run
 

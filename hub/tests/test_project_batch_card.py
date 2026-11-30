@@ -223,8 +223,8 @@ async def test_the_card_names_what_a_task_waits_for_before_and_after_the_click(
     args = {"project_id": str(project_id), "node_ids": ids, "max_runs": 2}
     out = await tools.run_tool(chat(), BATCH_TOOL, args)
     tasks = out["output"]["preview"]["fields"]["tasks"]
-    assert not tasks[0].endswith(")")
-    assert tasks[1].endswith(f"(wartet auf {first_node.number})")
+    assert out["output"]["preview"]["fields"]["task_waits"] == [[], [first_node.number]]
+    assert not any("wartet" in t for t in tasks)  # the GUI words the wait in the person's language
 
     async with client.app.state.sessionmaker() as db:
         db.add(

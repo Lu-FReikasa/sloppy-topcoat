@@ -1644,7 +1644,10 @@ export interface ApplicationRow {
 export interface RowPreview {
   model: string | null;
   node: string | null;
+  /** The hub's own sentence; the GUI words ``why`` instead when it knows the code. */
   reason: string;
+  why?: string;
+  why_args?: Record<string, string>;
 }
 
 /** GET /api/scheduling/applications. */
