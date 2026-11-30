@@ -30,7 +30,7 @@ var writePaths = []*regexp.Regexp{
 // NewDockerWriter connects to the write proxy, which must be a unix socket (D129): unlike the
 // read-only host, a loopback TCP port would let every local user and container restart containers.
 func NewDockerWriter(host string) (*DockerWriter, error) {
-	if !strings.HasPrefix(host, "unix:///") {
+	if !strings.HasPrefix(host, "unix:///") || host == "unix:///" {
 		return nil, fmt.Errorf("docker_write_host must be a unix socket (unix:///...), not %q", host)
 	}
 	return newDockerWriter(host)

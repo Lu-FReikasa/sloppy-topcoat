@@ -325,6 +325,12 @@ func (a *Agent) reloadModel(ctx context.Context, r runner.ModelRunner, act press
 	a.sendHeartbeat(ctx)
 }
 
+// reloadByHub reports whether the hub decides resident reloads (config.pressure.reload_by, D129).
+func (a *Agent) reloadByHub() bool {
+	cfg, _, _ := a.config()
+	return cfg != nil && cfg.EffectivePressure().ReloadByHub
+}
+
 // askReload tells the hub that a resident could be reloaded now (hub mode, D129): the hub
 // answers with models.load or not at all. Without a live session the question is dropped, not
 // queued: a node in hub mode reloads nothing while the hub is away, and after a reconnect the

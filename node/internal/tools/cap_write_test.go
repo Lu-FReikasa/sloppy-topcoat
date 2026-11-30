@@ -123,7 +123,7 @@ func TestTheDockerWriterCanDoNothingButRestart(t *testing.T) {
 		t.Fatal("a remote Docker write host was accepted")
 	}
 	// D129: the write proxy is a unix socket; a loopback port reaches every local user
-	for _, host := range []string{"tcp://127.0.0.1:2376", "tcp://localhost:2376", "unix://relative.sock"} {
+	for _, host := range []string{"tcp://127.0.0.1:2376", "tcp://localhost:2376", "unix://relative.sock", "unix:///", "UNIX:///run/x.sock"} {
 		if _, err := NewDockerWriter(host); err == nil {
 			t.Fatalf("the Docker write host %q was accepted", host)
 		}

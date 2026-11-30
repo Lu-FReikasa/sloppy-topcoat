@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -232,6 +233,44 @@ func TestUnmetDemandYieldsResident(t *testing.T) {
 // In hub mode (D129) the node loads no resident by itself: it tells the hub that one could be
 // loaded (reload_ready) and loads it when the hub sends models.load.
 func TestHubModeAsksInsteadOfReloading(t *testing.T) {
+	h, hc := startHubMode(t)
+	first := hc.waitEvent(t, protocol.EventReloadReady)
+	if first["model"] != "fake-llm-8b-q4" || first["since"] == nil || first["free_mb"] == nil {
+		t.Fatalf("reload_ready %v", first)
+	}
+	again := hc.waitEvent(t, protocol.EventReloadReady) // no answer: it asks again
+	if again["since"] != first["since"] {
+		t.Fatalf("since moved from %v to %v without a break", first["since"], again["since"])
+	}
+	if names := loadedNames(t, h.world); len(names) != 0 {
+		t.Fatalf("loaded without the hub: %v", names)
+	}
+
+	if res := hc.action(t, "models.load", `{"model":"fake-llm-8b-q4"}`); !res.OK {
+		t.Fatalf("models.load: %+v", res)
+	}
+	if names := loadedNames(t, h.world); len(names) != 1 || names[0] != "fake-llm-8b-q4" {
+		t.Fatalf("loaded %v", names)
+	}
+}
+
+// When the hub's load of a resident fails, the node waits as after a failed automatic load
+// (RetryAfterFailure) before it asks again, instead of every reload_after_seconds.
+func TestHubModeWaitsAfterAFailedLoad(t *testing.T) {
+	h, hc := startHubMode(t)
+	hc.waitEvent(t, protocol.EventReloadReady)
+	h.world.LoadFail = errors.New("out of memory")
+	if res := hc.action(t, "models.load", `{"model":"fake-llm-8b-q4"}`); res.OK {
+		t.Fatal("models.load should fail")
+	}
+	if n := countEvents(hc, protocol.EventReloadReady, 2500*time.Millisecond); n != 0 {
+		t.Fatalf("asked %d times right after a failed load (reload_after is 1 s)", n)
+	}
+}
+
+// startHubMode starts a node with a resident in hub mode and checks hello.features.
+func startHubMode(t *testing.T) (*harness, *hubConn) {
+	t.Helper()
 	hub := newFakeHub(t)
 	h := newHarness(t, hub.srv.URL, t.TempDir(), pressureProfile(), func(o *Options) {
 		o.PressurePoll = 50 * time.Millisecond
@@ -254,23 +293,5 @@ func TestHubModeAsksInsteadOfReloading(t *testing.T) {
 	if env := hc.next(t); env.Type != protocol.TypeInventory {
 		t.Fatalf("got %s, want inventory", env.Type)
 	}
-
-	first := hc.waitEvent(t, protocol.EventReloadReady)
-	if first["model"] != "fake-llm-8b-q4" || first["since"] == nil || first["free_mb"] == nil {
-		t.Fatalf("reload_ready %v", first)
-	}
-	again := hc.waitEvent(t, protocol.EventReloadReady) // no answer: it asks again
-	if again["since"] != first["since"] {
-		t.Fatalf("since moved from %v to %v without a break", first["since"], again["since"])
-	}
-	if names := loadedNames(t, h.world); len(names) != 0 {
-		t.Fatalf("loaded without the hub: %v", names)
-	}
-
-	if res := hc.action(t, "models.load", `{"model":"fake-llm-8b-q4"}`); !res.OK {
-		t.Fatalf("models.load: %+v", res)
-	}
-	if names := loadedNames(t, h.world); len(names) != 1 || names[0] != "fake-llm-8b-q4" {
-		t.Fatalf("loaded %v", names)
-	}
+	return h, hc
 }

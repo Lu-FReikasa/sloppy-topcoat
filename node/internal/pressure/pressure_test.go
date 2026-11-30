@@ -745,3 +745,19 @@ func TestReloadSinceSpansRepeatedAsks(t *testing.T) {
 		t.Fatalf("since after a break: %+v", a)
 	}
 }
+
+// A break that Step catches before the reload check (the node's own load or benchmark, memory
+// pressure, a yield) also ends the ready period: the next ask names the new start, not the old.
+func TestReloadSinceRestartsAfterSelfActivity(t *testing.T) {
+	r := newRig()
+	c := New(defaults(), []protocol.Resident{resident("a", 50, true)})
+	step(t, c, r, 0)
+	wantReload(t, step(t, c, r, 60*time.Second), "a", ReasonResident)
+	r.self = true // e.g. a benchmark runs
+	wantNone(t, step(t, c, r, 70*time.Second))
+	r.self = false
+	step(t, c, r, 80*time.Second)
+	if a := step(t, c, r, 140*time.Second); a == nil || !a.Since.Equal(t0.Add(80*time.Second)) {
+		t.Fatalf("since after the node's own activity: %+v", a)
+	}
+}

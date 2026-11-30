@@ -537,12 +537,21 @@ the reload conditions above have held for `reload_after_seconds`, it sends `relo
 free_mb, since}` (`since`: when this ready period began) instead, once, and again every
 `reload_after_seconds` while it stays ready and the model is not loaded. The hub answers with
 `models.load {model}` when no lease on the node holds another model, no pinned run waits for room
-and `auto_reload` is set; otherwise it sends nothing and the node asks again later. Yields, the flap
+and `auto_reload` is set; otherwise it sends nothing and the node asks again later. When that
+`models.load` fails, the node asks again only after the retry delay of a failed automatic load (5
+minutes). A break in the conditions (pressure, a yield, a load or benchmark of the node's own) starts a
+new ready period. Yields, the flap
 guard, watcher vetoes, yielding to local use and sleep work as above. While the hub is not
-connected a node in hub mode reloads nothing. The hub sets `reload_by: "hub"` only for a node whose
-`hello` lists `features: ["hub_reload"]`; `reload_by` absent means `node` (the behaviour above).
+connected a node in hub mode reloads nothing and does not queue `reload_ready` (a readiness from
+before the gap is stale); the hub ignores a `reload_ready` that arrives inside `queued_events` and
+decides from the next live one. The hub loads only the `model` of a `reload_ready` that is a
+resident with `auto_reload` in the node's config, never another name the event carries. The hub
+sets `reload_by: "hub"` only for a node whose `hello` lists `features: ["hub_reload"]`; `reload_by`
+absent means `node` (the behaviour above).
 The hub adds it only to the config it sends to that session (the `config_hash` is that config's); the
-stored config keeps no `reload_by` unless an admin set one, which then wins.
+stored config keeps no `reload_by` unless an admin set one, which then wins. After a lease ends the
+hub loads the model of the node's last `reload_ready` only when that was recent, the node is still
+`available` and `auto_reload_paused` has not paused the model since (a hub load lifts the flap guard).
 
 ### Yielding to local use (E2-05 B, ARCHITECTURE D24)
 Local programs and the person at the keyboard always come first. Three steps, configured per node
@@ -1293,8 +1302,12 @@ Additive changes in v1 (no version bump):
   counters, status `archived`; `POST /api/memory/{id}/feedback`, `/archive`, `/api/memory/care`;
   runs of kind `care`; agent task origin `care`.
 - D129 (R2 step 2): `hello.features` (`hub_reload`), `config.pressure.reload_by`, event `reload_ready`.
-  One tightening in the same change: `config.tools.docker_write_host` accepts only `unix:///…` (the
-  restart proxy listens on a Unix socket since #277; the node refuses a TCP address).
+  A hub without D129 refuses a `hello` that carries `features` (`additionalProperties: false`):
+  update the hub first. One tightening in the same change: `config.tools.docker_write_host` accepts
+  only `unix:///…` (the restart proxy listens on a Unix socket since #277; the node refuses a TCP
+  address). A stored config that still holds a `tcp://` value no longer validates, so the hub
+  refuses every later change to it (residents, house model): move it to the socket first
+  (INSTALL-NODE "Moving an older setup").
 - E3-01a fixes: `config.runner.n_parallel`, `config.runner.model_n_parallel`,
   `loaded[].n_parallel`, `models.load` argument `n_parallel`, hub error code `context_full`;
   `loaded[].context_length` is the context of one slot.

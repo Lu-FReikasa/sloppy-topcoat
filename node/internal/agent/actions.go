@@ -252,6 +252,11 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 		if err != nil {
 			perr := loadError(model, err)
 			a.reportLoadFailure(j, model, perr)
+			if perr.Code != protocol.ErrCanceled && a.reloadByHub() {
+				// In hub mode this is how a resident comes back: wait as after a failed
+				// automatic load, so the hub is not asked to load it again every reload_after.
+				a.press.ReloadFailed(model, a.opts.Now())
+			}
 			a.sendHeartbeat(bctx)
 			return lm, perr
 		}
