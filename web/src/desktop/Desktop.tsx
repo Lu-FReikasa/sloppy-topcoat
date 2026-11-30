@@ -64,6 +64,7 @@ import {
 } from "./dwindle";
 import { ShellFailure, ShellLoading } from "../components/ShellPage";
 import { FrameMeter } from "./FrameMeter";
+import { useThemeAssets } from "./themeAssets";
 import { clientCommand, clientConfig, installClientHandlers, installEscape, installOverlayMotion } from "./client";
 import { countRender } from "./frames";
 import { ProgramWindow, type TileInfo, type WindowHandlers } from "./ProgramWindow";
@@ -1057,6 +1058,9 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     return out;
   }, [programs, modules, ctx.isAdmin, t, change, onLogout, ui.boot, setPrefs, hasSettings, state.focus, toggleTalk, nestKeys, nestStep]);
 
+  // the theme's images, loaded with the token (D114); before the early returns: it is a hook
+  const css = useThemeAssets(api, safeCss(themeNow));
+
   if (ui.status === "loading" && !ui.boot) return <ShellLoading />;
   if (!ui.boot) return <ShellFailure unreachable={ui.unreachable} detail={ui.error} onRetry={ui.reload} />;
 
@@ -1125,8 +1129,6 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       });
     }
   }
-  const css = safeCss(theme);
-
   const taskbar = solo ? null : (
     <Taskbar
           programs={programs}

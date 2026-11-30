@@ -215,6 +215,25 @@ counts as `url(`. An unquoted `url(…)` may not hold a quote, a `(` or `/*` (wr
 drawn (`cssProblems`). The hub also names, before a theme is used, every class the desktop does not
 draw and every variable that is set nowhere (`theme_lint`).
 
+### Images of a theme (D114)
+
+A background or a sprite sheet is an **image of the theme**, stored by the hub, never a remote URL.
+An admin adds it with `POST /api/ui/assets`
+(`{"owner": {"theme": "<key>"}, "name": "…", "data": "<base64>"}`); the theme must exist first. The
+hub takes PNG, WebP and GIF (an animation keeps its frames), decodes the file and encodes a new one
+from its pixels alone, so no metadata comes along. The answer carries the image's reference:
+
+```css
+.dt-stage { background: url(asset:0123456789abcdef0123456789abcdef) center / cover; }
+```
+
+`url()` holds either an inline `data:image` or `asset:<id>` of one of **this** theme's images
+(nothing before or after the id); the hub refuses a theme whose sheet names another one. When it
+serves the theme, the hub writes the reference as its own address (`/api/ui/assets/<id>`), and the
+page loads that with the person's token. An image the sheet still uses cannot be removed; removing
+the theme removes its images. Limits: 8 MB per file as sent, 4096 px on each side, 240 frames, 4 MB
+per file once encoded again, 32 images and 16 MB per theme.
+
 ## The variables of the base
 
 The base and every page inside the programs draw with these variables, so setting them restyles
@@ -263,7 +282,7 @@ buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
 |---|---|
 | style sheet | 40 000 characters (the built-in ones are 7 000 to 10 000) |
 | custom themes | 50 per hub |
-| images | only inline `data:image/...` in `url()`; no web fonts, no files, no `@import` |
+| images | inline `data:image/...` or `asset:<id>` of the theme in `url()`; no web fonts, no other files, no `@import` |
 | layout | the six layout kinds and three engines above; no per-window positions |
 | code | none |
 

@@ -559,6 +559,9 @@ export function cssPlain(css: string): string {
 const LOADING_FUNCTIONS =
   /(?<![0-9A-Za-z_\u0080-\u{10FFFF}-])(?:-webkit-)?(?:image-set|image|cross-fade|src|element)\(/iu;
 const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/i;
+/** An image of the theme (D114): `asset:<id>` or the hub's address of it, and nothing after it. The
+ *  same as the hub's `_ASSET_URL`. */
+const ASSET_URL = /^\s*(['"]?)(?:asset:|\/api\/ui\/assets\/)[0-9a-f]{32}\1\s*\)/;
 
 /** Why a style sheet may not be used. A theme's CSS can restyle everything it can reach, but it
  *  cannot load anything, run anything or hide from the check (it looks at the sheet as the browser
@@ -572,9 +575,11 @@ export function cssProblems(css: string): string[] {
   if (/@import/i.test(flat)) out.push("css: @import is not allowed");
   if (/@charset|@namespace/i.test(flat)) out.push("css: @charset and @namespace are not allowed");
   for (const m of flat.matchAll(/(?<![0-9A-Za-z_\u0080-\u{10FFFF}-])url\(/giu)) {
-    const start = /^\s*(['"]?)\s*(data:[^'")\s]*)/i.exec(flat.slice((m.index ?? 0) + m[0].length));
+    const after = flat.slice((m.index ?? 0) + m[0].length);
+    if (!badUrl && ASSET_URL.test(after)) continue;
+    const start = /^\s*(['"]?)\s*(data:[^'")\s]*)/i.exec(after);
     if (badUrl || !start || !DATA_IMAGE.test(start[2] ?? "")) {
-      out.push("css: url() may only hold an inline data:image");
+      out.push("css: url() may only hold an inline data:image or an asset:<id>");
       break;
     }
   }

@@ -1318,6 +1318,49 @@ class UiTheme(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class UiAsset(Base):
+    """An image of a theme or a persona (D114): checked, decoded and encoded again when it is
+    stored (``ui/assets.py``), referenced as ``asset:<id>``. It belongs to exactly one theme or
+    persona and goes with it; ``version`` is the owner's version it was added at. ``user_id`` is
+    whose it is: the household for a theme and a household persona, the persona's user for a
+    personal one (D20)."""
+
+    __tablename__ = "ui_assets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    theme_key: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("ui_themes.key", ondelete="CASCADE", onupdate="CASCADE")
+    )
+    persona_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("personas.id", ondelete="CASCADE")
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    content_type: Mapped[str] = mapped_column(String(20))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    frames: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_ui_assets_theme", "theme_key"),
+        Index("ix_ui_assets_persona", "persona_id"),
+        Index("ix_ui_assets_user", "user_id"),
+        CheckConstraint(
+            "(theme_key IS NULL) <> (persona_id IS NULL)", name="ui_assets_one_owner_check"
+        ),
+    )
+
+
 class UiProfile(Base):
     """L1 (D60): a named set of grants (family, guest, ...). A person has one
     (``users.profile_id``);

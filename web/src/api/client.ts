@@ -1845,6 +1845,13 @@ export class ApiClient {
     return this.request("PUT", "/api/me/timezone", { timezone });
   }
 
+  /** An image of a theme or persona (`/api/ui/assets/<id>`, D114), loaded with the token: a style
+   *  sheet cannot send it. The caller revokes the object URL. */
+  async themeAsset(id: string): Promise<string> {
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new ApiError(0, "bad_path", "not an image of a theme");
+    return this.imageBlob(`/api/ui/assets/${id}`);
+  }
+
   /** A picture of a report (`/api/reports/images/<id>`), loaded with the token: an <img> cannot
    *  send it. The caller revokes the object URL. */
   async reportImage(path: string): Promise<string> {

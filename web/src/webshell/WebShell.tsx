@@ -19,6 +19,7 @@ import { workspaceHref } from "../route";
 import { LookContext, type LookControls } from "../settings/lookContext";
 import { SETTINGS } from "../settings/registry";
 import { setShellChoice } from "./shell";
+import { useThemeAssets } from "../desktop/themeAssets";
 import { ShellFailure, ShellLoading } from "../components/ShellPage";
 
 interface Props {
@@ -224,13 +225,15 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
     return out;
   }, [programs, modules, hasSettings, t, open, openSettings, onLogout]);
 
+  // the theme's images, loaded with the token (D114); before the early returns: it is a hook
+  const css = useThemeAssets(api, ui.boot ? safeCss(resolveTheme(ui.prefs?.look, ui.boot.themes ?? [])) : "");
+
   if (ui.status === "loading" && !ui.boot) return <ShellLoading />;
   if (!ui.boot) return <ShellFailure unreachable={ui.unreachable} detail={ui.error} onRetry={ui.reload} />;
 
   const customThemes = ui.boot.themes ?? [];
   const theme = resolveTheme(ui.prefs?.look, customThemes);
   const hue = ui.prefs?.hue ?? 140;
-  const css = safeCss(theme);
   const look: LookControls = {
     theme,
     themes: allThemes(customThemes),
