@@ -18,7 +18,6 @@ const APPLICATIONS = ["research", "dev", "project", "admin"] as const;
 const WRITING: ReadonlySet<string> = new Set(["dev", "admin"]);
 const COLUMN_SEPARATOR = "|";
 const LIST_SEPARATOR = ",";
-const PAIR = 2; // role=model: a role and a model
 
 const list = (text: string, separator: string): string[] =>
   text
@@ -53,9 +52,14 @@ export function fromDraft(draft: RunDraft): TaskRun | null {
   const result = list(draft.result, COLUMN_SEPARATOR);
   if (result.length > 0) run.result = result;
   if (draft.program.trim()) run.program = draft.program.trim();
-  const pairs = list(draft.models, LIST_SEPARATOR)
-    .map((pair) => pair.split("=").map((part) => part.trim()))
-    .filter((pair) => pair.length === PAIR && pair[0] && pair[1]);
+  // every typed entry is sent, also one the hub will refuse ("judge: small"): dropping it here
+  // would lose it without a word, while the hub names the key it does not take
+  const pairs = list(draft.models, LIST_SEPARATOR).map((pair) => {
+    const at = pair.indexOf("=");
+    return at < 0
+      ? [pair, ""]
+      : [pair.slice(0, at).trim(), pair.slice(at + 1).trim()];
+  });
   if (pairs.length > 0) run.models = Object.fromEntries(pairs);
   if (draft.area.trim()) run.area = draft.area.trim();
   const files = list(draft.files, LIST_SEPARATOR);

@@ -464,9 +464,11 @@ class ProjectStore(
             checked = self._fields(node.kind, fields or {})
             if body is not None and node.kind == "task":
                 # old setting lines in the new body go into the run column (task_run.py)
+                # (a run given with the same write is the newer word: the form shows the lines
+                # as the run, so they only leave the body)
                 before = checked.get("run", node.run)
                 body, after = task_run.lift(body, before)
-                if after != before:
+                if after != before and "run" not in checked:
                     checked["run"] = after
             old_title, old_body, old_status = node.title, node.body, node.status
             old_fields = {name: getattr(node, name) for name in checked}

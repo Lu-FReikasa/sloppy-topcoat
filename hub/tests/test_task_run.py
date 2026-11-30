@@ -120,6 +120,32 @@ def test_a_task_written_with_lines_keeps_its_text_and_shows_its_run(client: Test
     assert bad.status_code == 422 and "run.application" in bad.json()["detail"]["message"]
 
 
+def test_the_run_a_person_sends_wins_over_the_old_lines_of_the_same_write(
+    client: TestClient,
+) -> None:
+    # a task from before the column still has its lines in the body; the form shows them as its
+    # run, and a save that changes the run and the text together must keep the form's run
+    project = _project(client)
+    r = client.post(
+        f"/api/project/projects/{project}/nodes",
+        json={"kind": "task", "title": "Prüfen"},
+        headers=AUTH,
+    )
+    node = r.json()
+    r = client.patch(
+        f"/api/project/nodes/{node['id']}",
+        json={
+            "revision": node["revision"],
+            "body": "Zielanwendung: research\nErgebnisform: A | B\n\nText",
+            "run": {"application": "dev", "mode": "write", "result": ["A", "B"]},
+        },
+        headers=AUTH,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["body"] == "Text"
+    assert r.json()["run"] == {"application": "dev", "mode": "write", "result": ["A", "B"]}
+
+
 def test_a_topic_has_no_run(client: TestClient) -> None:
     project = _project(client)
     r = client.post(

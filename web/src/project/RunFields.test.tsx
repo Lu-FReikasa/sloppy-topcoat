@@ -35,6 +35,18 @@ describe("the run form", () => {
     expect(runChanged(draft, RUN)).toBe(false);
   });
 
+  it("sends a model entry the hub will refuse instead of dropping it", () => {
+    const draft = {
+      ...toDraft(null),
+      models: "judge: small, author=big@node-amd",
+    };
+    expect(fromDraft(draft)?.models).toEqual({
+      "judge: small": "",
+      author: "big@node-amd",
+    });
+    expect(runChanged(draft, null)).toBe(true);
+  });
+
   it("sends write only where a task may propose changes", () => {
     const draft = { ...toDraft(RUN), application: "research" };
     expect(fromDraft(draft)?.mode).toBeUndefined();
