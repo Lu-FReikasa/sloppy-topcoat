@@ -920,6 +920,19 @@
     "title": "FixBody",
     "type": "object"
    },
+   "FixRollout": {
+    "additionalProperties": false,
+    "properties": {
+     "diff_sha256": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Diff Sha256",
+      "type": "string"
+     }
+    },
+    "title": "FixRollout",
+    "type": "object"
+   },
    "FloorUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -3122,15 +3135,18 @@
       "title": "Offer Message Id"
      },
      "question": {
-      "maxLength": 2000,
-      "minLength": 3,
-      "title": "Question",
-      "type": "string"
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Question"
      }
     },
-    "required": [
-     "question"
-    ],
     "title": "ResearchInChat",
     "type": "object"
    },
@@ -3241,6 +3257,34 @@
      }
     },
     "title": "RolloutBody",
+    "type": "object"
+   },
+   "RunScope": {
+    "additionalProperties": false,
+    "description": "What the start card showed and the person confirmed (D83): the run changes the nodes of\nthis one project on its own, deletes nothing, and the scope ends with the run.",
+    "properties": {
+     "deletes": {
+      "const": false,
+      "default": false,
+      "title": "Deletes",
+      "type": "boolean"
+     },
+     "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+     },
+     "until": {
+      "const": "run_end",
+      "default": "run_end",
+      "title": "Until",
+      "type": "string"
+     }
+    },
+    "required": [
+     "project_id"
+    ],
+    "title": "RunScope",
     "type": "object"
    },
    "SaveBody": {
@@ -4941,10 +4985,14 @@
       "minLength": 1,
       "title": "Prompt",
       "type": "string"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/RunScope"
      }
     },
     "required": [
-     "prompt"
+     "prompt",
+     "scope"
     ],
     "title": "RunRequest",
     "type": "object"
@@ -14350,7 +14398,7 @@
   },
   "/api/project/fixes/{fix_id}/rollout": {
    "post": {
-    "description": "The second click (D104): a passed fix goes to the hub host's roll-out.",
+    "description": "The second click (D104): a passed fix goes to the hub host's roll-out. The click names\nthe diff it was shown (``diff_sha256``).",
     "operationId": "rollout_fix_api_project_fixes__fix_id__rollout_post",
     "parameters": [
      {
@@ -14364,6 +14412,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/FixRollout"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -17203,7 +17268,7 @@
   },
   "/api/project/projects/{project_id}/runs": {
    "post": {
-    "description": "Ask the project agent to work on one project. The run is a task of the agent with\napplication ``project``: it has the project tools and its own memory, and nothing else.",
+    "description": "Ask the project agent to work on one project. The run is a task of the agent with\napplication ``project``: it has the project tools and its own memory, and nothing else.\nIts writes are not prepared for a click each: the start is the click on a D83 scope, which\nthe card shows and the request repeats (this project, no deletes, until the run ends). The\nproject tools refuse every write outside it, on every call.",
     "operationId": "start_run_api_project_projects__project_id__runs_post",
     "parameters": [
      {
@@ -17558,6 +17623,49 @@
      }
     },
     "summary": "Remove Reminder"
+   }
+  },
+  "/api/project/runs/{run_id}": {
+   "get": {
+    "description": "One run as a script reads it (#264): state, outcome, the runs that followed it (retry,\nnext drafts), its own result or why there is none, the models and nodes that served it and\nthe seconds per kind of work. ``/iterate`` returns the run's id as ``run``.",
+    "operationId": "get_run_api_project_runs__run_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Run Api Project Runs  Run Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Run"
    }
   },
   "/api/project/templates": {

@@ -617,8 +617,8 @@ async def _answer(
                 # the running summary follows this answer (a new chat reads its key terms), and
                 # when the chat rests it is checked by a second model
                 request.app.state.digester.after_answer(user.uuid, turn.conversation_id)
-                # a second model reads this answer now; what it finds reaches the next one
-                # (unless the chat policy says otherwise at this effort)
+                # the hub checks this answer's citations now, without a model (chat_review,
+                # citation_check); the chat policy may turn it off at this effort
                 if turn.policy.wants_review(True):
                     request.app.state.reviewer.after_answer(
                         user.uuid,

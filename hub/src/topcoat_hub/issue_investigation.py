@@ -117,6 +117,20 @@ class Investigation:
     # the code already does what the issue asks (2026-11-29): the lead's summary with the places
     # that show it, each looked up in the live code; no plan then
     solved: bool = False
+    # how it ended, one of OUTCOMES: the status line of the issue says it (#262)
+    outcome: str = ""
+
+
+# how an investigation ends; the hub's status sentence for each is project_runs.OUTCOME_TEXT
+OUTCOMES = (
+    "solved_confirmed",  # "already solved", places in the live code, the second look agreed
+    "solved_unreviewed",  # "already solved", places in the live code, no second look ran
+    "plan_checked",  # the plan fits the code and the second look confirmed it
+    "plan_unreviewed",  # the plan fits the code; the second look gave no clear yes or ran out
+    "plan_refused",  # the last plan was refused (by the hub's check or the second look)
+    "outside",  # the plan lies outside what the pipeline changes (desktop/, node/)
+    "no_report",  # no report after all rounds
+)
 
 
 _EVIDENCE = re.compile(r"^`?((?:hub|proto|docs|web|node|desktop)/[\w./-]+?):(\d{1,5})\b`?")
@@ -515,6 +529,7 @@ async def _area_round(
 def _outside(out: Investigation, stop: tuple[str, list[str]], findings: list[str]) -> Investigation:
     part, files = stop
     out.failed = f"der Bereich liegt in {part}: außerhalb der Fix-Pipeline (Claude Code)"
+    out.outcome = "outside"
     out.text = OUTSIDE_TEXT.format(part=part, files=", ".join(f"`{f}`" for f in files))
     return out
 
@@ -602,6 +617,7 @@ async def investigate(
             evidence = said.get("evidence") if isinstance(said.get("evidence"), list) else []
             good, bad = await checked_evidence(read, evidence)
             summary = " ".join(str(said.get("summary") or "").split())[:600]
+            confirmed = False
             if good and not bad and summary and review and reviews < MAX_REVIEWS:
                 # live 1.19c (2.21, 3.2.1.2): the lead said "solved" with a summary of what is
                 # missing; another model checks the claim against the code around each place
@@ -617,7 +633,8 @@ async def investigate(
                     },
                 )
                 said_look = _json_object(verdict or "") or {}
-                if said_look.get("ok") is not True:
+                confirmed = said_look.get("ok") is True
+                if not confirmed:
                     found = [str(x) for x in said_look.get("problems") or [] if str(x).strip()]
                     bad = found[:6] or ["the second look did not confirm it"]
                     out.log.append(
@@ -626,6 +643,7 @@ async def investigate(
                     )
             if good and not bad and summary:
                 out.solved = True
+                out.outcome = "solved_confirmed" if confirmed else "solved_unreviewed"
                 out.text = SOLVED_TEXT.format(summary=summary, evidence="\n".join(good))
                 out.log.append(f"Runde {rnd} ({model or '?'}): schon gelöst")
                 return out
@@ -687,6 +705,7 @@ async def investigate(
                 # the places as the hub settled them (a symbol's name, a line of a block)
                 settled_into(raw.get("steps"), plan)
             who = "Plan abgelehnt"
+            looked = False  # the second look said yes
             if not problems and plan is not None and review and reviews < MAX_REVIEWS:
                 # the anchors stand in the code; whether the places serve the checks is the
                 # second look's question (another model, the code around each anchor)
@@ -705,6 +724,7 @@ async def investigate(
                 )
                 said = _json_object(verdict or "") or {}
                 found = [str(p) for p in said.get("problems") or [] if str(p).strip()]
+                looked = said.get("ok") is True
                 if said.get("ok") is False and found:
                     problems = found[:6]
                     who = f"Zweitcheck ({reviewer or '?'}) lehnt den Plan ab"
@@ -715,6 +735,7 @@ async def investigate(
                     )
             if not problems:
                 out.plan = raw
+                out.outcome = "plan_checked" if looked else "plan_unreviewed"
                 out.log.append(f"Runde {rnd} ({model or '?'}): Bericht und Plan")
                 break
             out.draft = raw  # the next investigation of the issue starts from it
@@ -790,8 +811,11 @@ async def investigate(
             must_report = True
     if report is None:
         out.failed = f"nach {MAX_ROUNDS} Runden kein Bericht"
+        out.outcome = "no_report"
         out.text = "**Untersuchung ohne Ergebnis.**\n\n" + _findings_text(findings)[-8000:]
         return out
+    if out.plan is None:
+        out.outcome = "plan_refused"
     out.text = report_text(report, out.plan, [] if out.plan else problems)
     out.title = " ".join(str(report.get("title") or "").split())
     out.checks = [str(c) for c in report.get("checks") or [] if isinstance(c, str) and c.strip()]
