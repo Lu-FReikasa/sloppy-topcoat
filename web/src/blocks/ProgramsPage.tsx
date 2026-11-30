@@ -201,6 +201,21 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
     }
   }
 
+  /** Run a saved copy for the chosen function, or ("") give it back the flow that ships. */
+  async function bind(copy: string) {
+    if (!current?.bindable) return;
+    try {
+      await api.bindBlockProgram(current.name, copy || null);
+      const text = copy
+        ? t("blocksPage.bound", { name: copy, function: current.name })
+        : t("blocksPage.unbound", { function: current.name });
+      await load(current.name);
+      setMessage({ kind: "ok", text });
+    } catch (err) {
+      fail(err);
+    }
+  }
+
   async function remove() {
     if (!current || current.builtin) return;
     try {
@@ -320,7 +335,11 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
               >
                 {blockProgramTitle(p, t)}
               </button>{" "}
-              <span className="muted small">{p.builtin ? t("blocksPage.shipped") : t("blocksPage.mine")}</span>
+              <span className="muted small">
+                {p.builtin ? t("blocksPage.shipped") : t("blocksPage.mine")}
+                {p.bound ? ` · ${t("blocksPage.boundTo", { name: p.bound })}` : ""}
+                {p.serves?.length ? ` · ${t("blocksPage.serves", { names: p.serves.join(", ") })}` : ""}
+              </span>
             </li>
           ))}
         </ul>
@@ -335,6 +354,25 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
             >
               {message.text}
             </p>
+          )}
+          {current.bindable && (
+            <div className="card" data-testid="program-binding">
+              <h2>{t("blocksPage.binding")}</h2>
+              <p className="muted small">{t("blocksPage.bindHint")}</p>
+              <label>
+                {t("blocksPage.runInstead")}{" "}
+                <select value={current.bound ?? ""} onChange={(e) => void bind(e.target.value)}>
+                  <option value="">{t("blocksPage.theBuiltin")}</option>
+                  {programs
+                    .filter((p) => !p.builtin)
+                    .map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {blockProgramTitle(p, t)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
           )}
           <div className="card">
             <h2>{t("blocksPage.picture")}</h2>

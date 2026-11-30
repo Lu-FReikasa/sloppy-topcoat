@@ -77,6 +77,29 @@ describe("ProgramsPage", () => {
     expect((mock.calls.find((c) => c.method === "PUT")?.body as { program: { name: string } }).program.name).toBe("my_copy");
   });
 
+  it("runs a saved copy for a function that may be bound, and names it in the list", async () => {
+    const quick = { ...PROGRAM, name: "quick", title: "Quick" };
+    const mock = mockFetch({
+      "GET /api/blocks/programs": [
+        { name: "research_report", title: "Research report", inputs: PROGRAM.inputs, program: PROGRAM,
+          builtin: true, bindable: true, bound: null },
+        { name: "quick", title: "Quick", inputs: PROGRAM.inputs, program: quick, builtin: false, serves: [] },
+      ],
+      "GET /api/blocks/catalogue": CATALOGUE,
+      "PUT /api/blocks/bindings/research_report": { bindings: { research_report: "quick" } },
+    });
+    render(<ProgramsPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    const card = await screen.findByTestId("program-binding");
+    fireEvent.change(within(card).getByRole("combobox"), { target: { value: "quick" } });
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
+    const put = mock.calls.find((c) => c.method === "PUT");
+    expect(put?.url).toContain("/api/blocks/bindings/research_report");
+    expect(put?.body).toEqual({ program: "quick" });
+    // a saved program has no binding of its own
+    fireEvent.click(screen.getByRole("button", { name: "Quick" }));
+    expect(screen.queryByTestId("program-binding")).toBeNull();
+  });
+
   it("says when the source is not valid JSON", async () => {
     const { api } = setup();
     render(<ProgramsPage api={api} />);

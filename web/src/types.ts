@@ -2163,6 +2163,12 @@ export interface BlockProgramInfo {
   program: Record<string, unknown>;
   /** ships with the hub: read only, copy it to change it */
   builtin: boolean;
+  /** a function an admin may bind to a saved copy (D115, X3) */
+  bindable?: boolean;
+  /** the saved copy that runs for this function instead of it */
+  bound?: string | null;
+  /** the functions this saved program runs for */
+  serves?: string[];
 }
 
 export interface BlockRunStep {
