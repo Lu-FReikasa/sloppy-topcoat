@@ -3160,6 +3160,7 @@
       "leitstand": "Leitstand",
       "schreibtisch": "Schreibtisch",
       "terminal-nest": "Terminal Nest",
+      "dashboard": "Dashboard",
       "terminal-single": "Terminal Single"
     },
     "signal": {
@@ -3169,7 +3170,13 @@
     "settings": "Einstellungen von {{program}}",
     "openSettings": "Einstellungen …",
     "start": "Start",
-    "startHint": "Start: alle Anwendungen, Posteingang und Chats (Strg+K: suchen)"
+    "startHint": "Start: alle Anwendungen, Posteingang und Chats (Strg+K: suchen)",
+    "dashboard": {
+      "label": "Dashboard",
+      "empty": "Dieses Theme zeigt hier keine Ansicht, die du öffnen kannst. Mit Strg+K öffnest du eine Anwendung.",
+      "open": "{{view}} in {{program}} öffnen",
+      "views": "Ansichten von {{region}}"
+    }
   },
   "shelf": {
     "heading": "Ablage",
@@ -3317,7 +3324,7 @@
     },
     "programs": {
       "research_report": "Recherchebericht mit Überarbeitung",
-      "theme_design": "Desktop-Theme mit Prüfung und Überarbeitung",
+      "theme_design": "Desktop-Theme aus einem Prompt: Recherche, Entwurf, Prüfung, Überarbeitung",
       "two_node_check": "Zwei Antworten, ein drittes Modell vergleicht",
       "wiki_check": "Eine Wiki-Seite gegen Code, Live-Zustand und topcoat.guide prüfen",
       "doc_section": "Einen Teil des Repositorys aus seinem Code dokumentieren",
@@ -4190,6 +4197,9 @@
     "strike": "Streichen: {{text}}",
     "addRequirement": "Vorgabe hinzufügen",
     "add": "Hinzufügen",
+    "rating": "Dein Urteil über diese Version",
+    "ratingUp": "Daumen hoch: die Richtung beibehalten",
+    "ratingDown": "Daumen runter: die Richtung ändern",
     "feedback": "Rückmeldung für die nächste Iteration",
     "feedbackPlaceholder": "Was soll sich ändern? z. B. dunklerer Hintergrund, Fenster sollen nicht wackeln",
     "continueFrom": "Weiter mit",
@@ -4503,6 +4513,21 @@
     }
   },
   "voice": {
+    "live": {
+      "label": "Live",
+      "start": "Live-Gespräch beginnen",
+      "startHint": "Live mit dem Sprachmodell reden: ihr könnt beide gleichzeitig sprechen",
+      "stop": "Live-Gespräch beenden",
+      "headphones": "Live: nimm wenn möglich Kopfhörer, das Modell hört auch deine Lautsprecher.",
+      "state": {
+        "connecting": "Das Live-Gespräch startet …",
+        "on": "Das Live-Gespräch läuft"
+      },
+      "agentAnswered": "Topcoat hat geantwortet, erstes Wort nach {{seconds}} s.",
+      "agentSilent": "Topcoat hat im Chat geantwortet.",
+      "agentFailed": "Topcoat konnte das gerade nicht beantworten.",
+      "agentCard": "Eine Karte wartet auf deinen Klick."
+    },
     "hold": "Gedrückt halten zum Sprechen",
     "holdHint": "Gedrückt halten zum Sprechen, loslassen zum Senden (oder Strg+Leertaste halten). Esc bricht ab.",
     "state": {
@@ -4511,6 +4536,7 @@
       "speaking": "Ich spreche …"
     },
     "problem": {
+      "busy": "Der Rechner für Live-Gespräche ist gerade belegt (pausiert, ein Spiel oder ein anderes Live-Gespräch). Versuch es später noch einmal.",
       "micDenied": "Das Mikrofon ist nicht erlaubt. Erlaube es für diese Seite im Browser (oder im Desktop-Client) und versuch es noch einmal.",
       "nothingHeard": "Es war nichts zu hören. Halte die Taste, während du sprichst.",
       "tooLong": "Das war zu lang für eine Nachricht. Bleib unter einer Minute.",

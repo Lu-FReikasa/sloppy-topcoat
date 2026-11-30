@@ -39,6 +39,7 @@ from topcoat_hub.job_log import job_context
 from topcoat_hub.live import EventBus
 from topcoat_hub.memory import parse_json_object
 from topcoat_hub.models import (
+    DOSSIER_KIND,
     AgentEvidence,
     AgentTask,
     Handover,
@@ -457,7 +458,9 @@ class HandoverService:
                 tool_scope=scope,
                 application=h.to_application,
             )
-            await store.add_message(conv.id, "user", dossier_text(h))
+            # the dossier opens the chat as the request, but the person did not write it: a later
+            # check in this chat must not take its URLs as the person's (finding 03)
+            await store.add_message(conv.id, "user", dossier_text(h), kind=DOSSIER_KIND)
             await db.commit()
             conv_id, text = conv.id, dossier_text(h)
         try:

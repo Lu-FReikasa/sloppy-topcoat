@@ -58,9 +58,24 @@ describe("iterations of a task", () => {
         based_on: "v3",
         feedback: "Hintergrund schwarz",
         keep: true,
+        rating: null,
       }),
     );
     expect(changed).toHaveBeenCalled();
+  });
+
+  it("sends the person's thumb with the next iteration, and a second press takes it back", async () => {
+    const { api } = setup(v3);
+    const down = await screen.findByRole("button", { name: /Daumen runter/ });
+    fireEvent.click(screen.getByRole("button", { name: /Daumen hoch/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Daumen hoch/ }));
+    expect(screen.getByRole("button", { name: /Daumen hoch/ }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(down);
+    expect(down.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /Nächste Iteration aus dieser Fassung/ }));
+    await waitFor(() =>
+      expect(api.iterateProjectNode).toHaveBeenCalledWith("t1", { based_on: "v3", feedback: "", keep: false, rating: "down" }),
+    );
   });
 
   it("strikes out a requirement with the task's revision", async () => {

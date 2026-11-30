@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -450,6 +451,11 @@ describe("visibleMessages", () => {
       msg(5, "assistant", "b", { kind: "say" }),
     ];
     expect(visibleMessages(messages).map((m) => m.id)).toEqual([1, 5]);
+  });
+
+  it("shows a hand-over's dossier like the person's message", () => {
+    const messages = [msg(1, "user", "Hand-over from chat.", { kind: "handover_dossier" })];
+    expect(visibleMessages(messages).map((m) => m.id)).toEqual([1]);
   });
 
   describe("background work", () => {
@@ -922,7 +928,7 @@ describe("push to talk (D127)", () => {
   const link = new FakeVoiceLink();
   const voiceDeps = () => ({ link, mic: new FakeMicrophone(), player: new FakePlayer() });
 
-  function talkSetup(voice: { transcribe: boolean; speak: boolean }, answer = "Es ist zehn Uhr. Schönen Abend!") {
+  function talkSetup(voice: { transcribe: boolean; speak: boolean; dialogue?: boolean }, answer = "Es ist zehn Uhr. Schönen Abend!") {
     const mock = mockFetch({
       "GET /api/conversations": [CONV],
       "GET /api/conversations/c1": {
@@ -977,6 +983,25 @@ describe("push to talk (D127)", () => {
       expect(link.spoken.map((s) => s.text)).toEqual(["Es ist zehn Uhr.", "Schönen Abend!"]),
     );
     expect(link.spoken[0]!.opts.conversationId).toBe("c1");
+  });
+
+  it("live mode is a switch with a headphones hint; the hub's transcript reloads the chat (#251)", async () => {
+    const mock = talkSetup({ transcribe: true, speak: true, dialogue: true });
+    const on = await screen.findByRole("button", { name: "Live-Gespräch beginnen" });
+    fireEvent.click(on);
+    expect(await screen.findByText(/nimm wenn möglich Kopfhörer/)).toBeTruthy();
+    const call = link.lives.at(-1)!;
+    expect(call.opts).toMatchObject({ conversationId: "c1", language: "de" });
+    const loads = () => mock.calls.filter((c) => c.url === "/api/conversations/c1").length;
+    const before = loads();
+    call.handlers.onSaid?.("person", "Wie spät ist es?");
+    await waitFor(() => expect(loads()).toBeGreaterThan(before));
+    act(() => link.agentAnswer({ firstWordMs: 1250, filler: false, card: true }));
+    expect(await screen.findByText(/erstes Wort nach 1\.3 s\. Eine Karte wartet auf deinen Klick\./)).toBeTruthy();
+    expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Live-Gespräch beenden" }));
+    await waitFor(() => expect(call.ended).toBe("hung up"));
+    await waitFor(() => expect(screen.queryByText(/nimm wenn möglich Kopfhörer/)).toBeNull());
   });
 
   it("Ctrl+Space works as the key too, even while typing", async () => {

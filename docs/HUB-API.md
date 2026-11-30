@@ -560,12 +560,12 @@ them in the tab in memory only (at most 12 per tab), answers with `asked` (the q
 ### Voice: push to talk (ARCHITECTURE D127, issues #54, #55)
 `GET /api/voice/ws` (WebSocket, over the person's TLS connection like every call) carries speech
 between a client and the node services `voice.transcribe` / `voice.speak` (docs/PROTOCOL.md, "Voice
-capabilities"). `GET /api/voice` → `{transcribe, speak}` says up front whether it can work for the
+capabilities"). `GET /api/voice` → `{transcribe, speak, dialogue}` says up front whether it can work for the
 caller (the client shows its key only then). A browser cannot set a header on a WebSocket, so the **first frame** is
 `{"type": "auth", "token": "<the GUI's bearer token or an API key>"}`, a text frame of at most 4 KiB
 sent within 10 seconds; a larger one closes the socket with `1009`, anything else (or nothing) with
 `4401`. No frame may exceed 8 MiB (the transport limit of every hub WebSocket, closed with `1009`).
-The hub answers `{"type": "ready", "transcribe": bool, "speak": bool}`: whether
+The hub answers `{"type": "ready", "transcribe": bool, "speak": bool, "dialogue": bool}`: whether
 a connected node offers that capability to this person (grants and node config as for every
 capability call). Then, in any order, each request with an `id` of the client's choosing:
 
@@ -593,10 +593,48 @@ person's message through the normal chat (`POST /api/conversations/{id}/messages
 tab), so it goes through every rule of the chat. A spoken "yes" is only text: it never confirms an
 action, approval cards stay click or key (D15, D83); the socket has no message that reaches one.
 
+#### Live dialogue (D127, #251)
+
+The same socket holds a **live dialogue** with a node's full-duplex speech model (`voice.dialogue`,
+docs/PROTOCOL.md "Live dialogue"): both talk at once, as people do. Push to talk stays next to it.
+
+| client → hub | hub → client |
+|---|---|
+| `{"type": "live", "id", "rate"?: 8000–48000 (16000), "language"?: "de" (default)…, "conversation_id"?, "incognito"?: bool}` | `{"type": "live_ready", "id", "rate"}` once the model listens (it loads in a few seconds); before that, or with `live_ended` and an `error`, nothing is heard |
+| then **binary frames**: the microphone, raw 16-bit LE mono samples at `rate`, as they come (while no `listen` recording is open) | per frame of the model `{"type": "live_audio", "id", "seq", "format": "wav", "text", "bytes"}` and right behind it one **binary frame** with that WAV (133 ms, the model's own rate); `text` is what it began to say in it |
+| | `{"type": "said", "id", "who": "person"\|"assistant", "text"}` per line of the transcript the hub wrote into the conversation |
+| `{"type": "live_end", "id"}` (hang up: the model answers what it heard) or `{"type": "cancel", "id"}` (at once) | `{"type": "live_ended", "id", "frames", "error"?: {"code", "message"}}`: `no_voice_node`, `busy` (one dialogue per conversation and socket; or the node is paused, gaming, yielded), `not_found`, `timeout`, `node_offline`, or the node's code |
+
+The role is the persona's (of `conversation_id`, else the default persona): `name`, `gender` (from
+`defaults.gender` when set), its text as `persona`, and `defaults.voice` as the name of a reference
+recording on the node (`voice-models/dialogue-voices/<voice>.wav`; one the node lacks is dropped and
+the model's own voice speaks). The language is fixed by `language` and by a sentence in `persona` and
+`situation` (the model is steered, not forced). **The transcript is written by the hub** here, unlike
+push to talk: what the model said becomes the assistant's message, what the person said is cut at
+pauses and read by `voice.transcribe` (when a node offers it) into the person's message, both in
+`conversation_id`. Nothing spoken confirms anything (D15, D83). Nothing of the audio is kept; with
+`incognito` nothing is written and nothing is read back.
+
+**Hand-over to the agent (#253).** A finished utterance of the person that needs knowledge, their data
+or a tool (a question or request that names a project, note, file, node, search …, or one that begins
+with "Topcoat") is not written as a transcript line: it becomes the person's message of a chat turn,
+answered by the agent of the chat with its tools and rules and stored like a typed one. Only with a
+`conversation_id` and without `incognito`. While the answer plays, the model's frames are dropped (it
+keeps listening); it takes over again once the answer has had time to play.
+
+| hub → client | |
+|---|---|
+| `{"type": "agent_audio", "id", "seq", "format": "wav", "text", "bytes"}` and one **binary frame** with that WAV | one sentence of the answer in the persona's voice (`voice.speak`), as it is written; a filler first when the first sentence takes over 1.5 s; at the end a line that names a card to confirm (by click, never by voice) |
+| `{"type": "agent_answer", "id", "first_word_ms", "filler", "card"?: true, "error"?}` | the answer is over: the time from the end of the utterance to its first spoken word (`null` if nothing of it was spoken) |
+
 ### Message kinds and the report card (E3-07 D3, ARCHITECTURE D41)
 
 Hub and GUI only. Migration `0025_message_kinds` adds `messages.kind` (`say` | `progress` | `report`,
 default `say`: every message that exists is a `say`) and `messages.report` (JSONB).
+Later kinds: `handoff` (0034), `reaction` (0036) and `handover_dossier` (`wf02_dossier_message_kind`):
+the first message of a conversation a hand-over opened. The GUI shows it like the person's message
+and the model reads it as one, but the sending side's model wrote it, so a check in that chat does
+not take its URLs as the person's (finding 03).
 
 A request that needs a finding (a server check runs: forced, detected or decided by the model) is
 answered in four steps, each a message of its own:

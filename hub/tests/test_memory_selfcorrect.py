@@ -485,6 +485,31 @@ def test_deleting_opponents_in_the_gui_heals_step_by_step(client: TestClient, co
     assert questions(client) == []
 
 
+def test_three_notes_in_a_dispute_are_linked_in_a_ring_whatever_the_listing_order(
+    client: TestClient, connect
+) -> None:
+    """Each note links to one other only. The third note used to point at whichever of the
+    first two the extraction listed first, an order the CI runner did not keep: with Hamburg
+    <-> Berlin and Musterstadt -> Hamburg, deleting Hamburg left Berlin without an opponent
+    (active) although Musterstadt still contradicts it. Now the three form a ring, oldest
+    first, so each one keeps a neighbour when any one of them goes."""
+    trio(client, connect)
+    items = {i["text"]: i["id"] for i in memory_items(client)}
+    links = client.portal.call(lambda: _links(client))
+    hamburg, berlin, muster = (items[f"Lebt in {c}"] for c in ("Hamburg", "Berlin", "Musterstadt"))
+    assert links == {hamburg: berlin, berlin: muster, muster: hamburg}
+
+
+async def _links(client: TestClient) -> dict[str, str]:
+    from sqlalchemy import select
+
+    from topcoat_hub.models import MemoryItem
+
+    async with client.app.state.sessionmaker() as db:
+        rows = await db.scalars(select(MemoryItem).where(MemoryItem.status == "disputed"))
+        return {str(r.id): str(r.disputed_with) for r in rows}
+
+
 def test_answering_a_question_leaves_no_orphaned_dispute(client: TestClient, connect) -> None:
     trio(client, connect)
     [q] = questions(client)

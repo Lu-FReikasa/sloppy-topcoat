@@ -27,8 +27,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.models import UiTemplate, UiTheme
+from topcoat_hub.ui.assets import AssetStore, resolve_css
 
-BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest", "terminal-single")
+BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single")
 MAX_CSS = 40_000
 MAX_THEMES = 50
 _DATA_IMAGE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml)[;,]", re.I)
@@ -72,6 +73,8 @@ _LOADING_FUNCTIONS = re.compile(
 )
 _URL_FUNCTION = re.compile(_AFTER_NAME + r"url\(", re.I)
 _DATA_URL_START = re.compile(r"""\s*(['"]?)\s*(data:[^'")\s]*)""", re.I)
+# an image of the theme (D114): ``asset:<id>`` or the hub's address of it, and nothing after it
+_ASSET_URL = re.compile(r"""\s*(['"]?)(?:asset:|/api/ui/assets/)[0-9a-f]{32}\1\s*\)""")
 _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 
 
@@ -191,9 +194,13 @@ def css_problems(css: str) -> list[str]:
     if re.search(r"@charset|@namespace", flat, re.I):
         out.append("css: @charset and @namespace are not allowed")
     for m in _URL_FUNCTION.finditer(flat):
+        if not bad_url and _ASSET_URL.match(flat, m.end()):
+            continue
         start = _DATA_URL_START.match(flat, m.end())
         if bad_url or start is None or not _DATA_IMAGE.match(start.group(2)):
-            out.append("css: url() may only hold an inline data:image")
+            out.append(
+                "css: url() may only hold an inline data:image or an asset:<id> of the theme"
+            )
             break
     if _LOADING_FUNCTIONS.search(flat):
         out.append("css: image-set(), image(), cross-fade(), src() and element() are not allowed")
@@ -592,7 +599,7 @@ def view(row: UiTheme) -> dict[str, Any]:
     if row.base:
         doc["base"] = row.base
     if row.css:
-        doc["css"] = row.css
+        doc["css"] = resolve_css(row.css)  # asset:<id> as the hub's address of the image (D114)
     return doc
 
 
@@ -607,6 +614,8 @@ class ThemeStore:
         """Create the theme or replace the one of this key; the row and whether it is new."""
         doc, _ = normalise(doc)
         problems = theme_problems(doc, await known_views(self.db))
+        if not problems and doc.get("css"):
+            problems = await AssetStore(self.db).theme_problems(doc["key"], doc["css"])
         if problems:
             raise ThemeError(problems)
         row = await self.db.get(UiTheme, doc["key"])

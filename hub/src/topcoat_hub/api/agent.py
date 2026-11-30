@@ -146,6 +146,7 @@ async def start_task(
             body.model,
             kind="coordinator" if body.coordinator else "single",
             application=body.application,
+            person_text=body.prompt,  # the task box: what the person typed
         )
     except AgentError as exc:
         raise _refused(exc) from exc

@@ -41,6 +41,15 @@ from topcoat_hub.project_base import (
 MAX_REQUIREMENTS = 30
 MAX_REQUIREMENT_CHARS = 400
 MAX_FEEDBACK_CHARS = 4000
+# the person's thumb on the version a run continues (#43: thumbs and a sentence): what it means
+# for the run, next to the sentence of feedback
+RATINGS = {
+    "up": "## The person's verdict on that version\nThumbs up: the person likes it. Keep its "
+    "direction and change only what the feedback and the requirements ask for.",
+    "down": "## The person's verdict on that version\nThumbs down: the person does not like it. "
+    "Change its direction where the feedback points (for a theme: palette, layout or motion), "
+    "and keep only the key, the name and the requirements.",
+}
 MAX_BASE_CHARS = 16000  # the version before, as the run gets it
 
 
@@ -109,6 +118,7 @@ def brief(
     feedback: str,
     requirements: Sequence[dict[str, Any]],
     evidence: bool = False,
+    rating: str | None = None,
 ) -> str:
     """What a run of iteration ``number`` gets besides its task: the version it continues, the
     feedback on that version and the requirements. Empty for a first run without requirements.
@@ -137,6 +147,8 @@ def brief(
             "ask for and keep everything else as it is (for a theme: the same key and name, the "
             "same base, every rule that is not concerned).\n\n" + base_text(base)
         )
+    if base is not None and rating in RATINGS:
+        parts.append(RATINGS[rating])
     if feedback.strip():
         parts.append(f"## Feedback of the person on that version\n{feedback.strip()}")
     if requirements:
@@ -185,6 +197,7 @@ class IterationStore(StoreBase):
         based_on: uuid.UUID | None,
         feedback: str,
         keep: bool,
+        rating: str | None = None,
     ) -> tuple[ProjectNode, dict[str, Any]]:
         """Prepare iteration N+1 of a task: check the result it continues (a result of this task;
         none given: the newest), keep the feedback as a requirement when asked, and note what the
@@ -220,6 +233,8 @@ class IterationStore(StoreBase):
                 "based_on": str(base.id) if base is not None else None,
                 "feedback": feedback,
             }
+            if rating in RATINGS:
+                note["rating"] = rating
             node.next_iteration = note
             bump(node)
             await self._record(
@@ -232,6 +247,7 @@ class IterationStore(StoreBase):
                     "iteration": number,
                     "based_on": base.number if base is not None else None,
                     "feedback": feedback[:300],
+                    "rating": note.get("rating"),
                     "kept": bool(keep and feedback),
                 },
             )
@@ -265,7 +281,12 @@ class IterationStore(StoreBase):
         base_id = note.get("based_on")
         base = next((r for r in results if str(r.id) == base_id), None) if base_id else None
         return brief(
-            number, base, str(note.get("feedback") or ""), node.requirements or [], evidence
+            number,
+            base,
+            str(note.get("feedback") or ""),
+            node.requirements or [],
+            evidence,
+            rating=note.get("rating"),
         )
 
     async def file(

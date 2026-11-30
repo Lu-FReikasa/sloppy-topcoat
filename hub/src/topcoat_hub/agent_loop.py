@@ -67,11 +67,6 @@ from topcoat_hub.steering import SteeringBoard
 from topcoat_hub.tools import URL_NOT_GIVEN, Caller, ToolError
 from topcoat_hub.topcoat_self import GUIDE_CAPABILITY, TOPCOAT_NODE
 
-# runs whose prompt the hub wrote from a model's text (a review of an answer, a planner's order,
-# a coordinator's sub-question, a care run): a URL in it is not the person's, so it is not fetched
-# without a search hit (finding 03)
-HUB_PROMPT_ORIGINS = frozenset({"review", "planner", "child", "care"})
-
 log = logging.getLogger(__name__)
 # the project tool a finish may name instead of calling it (_propose_sets)
 CHANGESET_PROPOSE = "project.changeset.propose"
@@ -770,6 +765,7 @@ class AgentLoop:
             application = task.application
             allowed = frozenset(task.capabilities) if task.capabilities is not None else None
             origin = task.origin
+            person_text = task.person_text or ""
             steps = list(await store.steps(task_id))
             evidence = list(await store.evidence(task_id))
         await self.tell(user_id, task_id, "started")
@@ -885,10 +881,10 @@ class AgentLoop:
             stop_at_usable=lim.stop_web_at_usable,
             max_attempts=lim.max_web_attempts,
         )
-        if origin not in HUB_PROMPT_ORIGINS:
-            # the URLs the person gave with the question may be fetched; the run finds the rest
-            # through its own searches (finding 03: no URL the model made up)
-            state.web.origins.of_person(prompt)
+        # the URLs the person wrote themselves may be fetched; the run finds the rest through its
+        # own searches (finding 03: no URL a model made up). Only the person's own text counts,
+        # not the prompt: that also carries model text (earlier answers, a dossier, a report)
+        state.web.origins.of_person(person_text)
         state.research_depth = research_depth
         state.progress_mark = state.informative
         mode = await self._tool_mode(model)

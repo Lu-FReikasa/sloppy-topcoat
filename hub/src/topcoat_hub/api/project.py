@@ -464,6 +464,8 @@ class IterateBody(BaseModel):
     based_on: uuid.UUID | None = None
     feedback: str = Field(default="", max_length=4000)
     keep: bool = True  # the feedback becomes a requirement of every further iteration
+    # the person's thumb on the version it continues (#43): up keeps its direction, down changes it
+    rating: Literal["up", "down"] | None = None
     model: str | None = Field(default=None, max_length=200)
     # an issue chooses its step: find the cause (issue_check), write the fix (issue_fix) or plan
     # it as steps, one fresh run per place (issue_steps)
@@ -482,7 +484,12 @@ async def iterate_node(
     iterations = _iterations(request)
     try:
         await iterations.begin(
-            user.uuid, node_id, based_on=body.based_on, feedback=body.feedback, keep=body.keep
+            user.uuid,
+            node_id,
+            based_on=body.based_on,
+            feedback=body.feedback,
+            keep=body.keep,
+            rating=body.rating,
         )
         task = await request.app.state.project_runs.start_node(
             user.uuid, node_id, model=body.model, iterate=True, program=body.program
@@ -859,7 +866,12 @@ async def start_run(
     prompt = f"[project {project.id}: {project.title}]\n{digest}\n\n{body.prompt.strip()}"
     try:
         task = await request.app.state.agents.start(
-            user, prompt, body.model, application=APPLICATION
+            # the person's own words, not the digest the hub built from the project's nodes
+            user,
+            prompt,
+            body.model,
+            application=APPLICATION,
+            person_text=body.prompt,
         )
     except AgentError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.message}) from exc

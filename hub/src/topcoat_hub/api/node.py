@@ -64,7 +64,14 @@ NODE_MESSAGE_TYPES = {
     "proxy_chunk",
     "proxy_end",
     "proxy_status",
+    # a live dialogue's frames and its end (D127, #251): routed like gateway streams
+    "dialogue_frame",
+    "dialogue_end",
 }
+
+
+# what goes to a stream of the session as it comes, with no DB write per message
+STREAM_MESSAGES = ("proxy_chunk", "proxy_end", "proxy_status", "dialogue_frame", "dialogue_end")
 
 
 def new_pairing_code() -> str:
@@ -391,7 +398,7 @@ async def _handle_message(session: NodeSession, raw: str) -> None:
         )
         return
 
-    if msg["type"] in ("proxy_chunk", "proxy_end", "proxy_status"):
+    if msg["type"] in STREAM_MESSAGES:
         # Gateway traffic is hot: no DB write per chunk (last_seen comes with heartbeats).
         session.deliver(msg)
         return

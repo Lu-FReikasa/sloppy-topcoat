@@ -777,7 +777,7 @@ export class ApiClient {
 
   /** Whether push to talk can work for this person now (D127): a node offers speech to text,
    *  and text to speech for the answers. */
-  voiceStatus(): Promise<{ transcribe: boolean; speak: boolean }> {
+  voiceStatus(): Promise<{ transcribe: boolean; speak: boolean; dialogue?: boolean }> {
     return this.request("GET", "/api/voice");
   }
 
@@ -1523,6 +1523,8 @@ export class ApiClient {
       based_on?: string | null;
       feedback: string;
       keep: boolean;
+      /** the person's thumb on the version it continues (#43) */
+      rating?: "up" | "down" | null;
       program?: "issue_check" | "issue_fix" | "issue_steps" | "issue_investigate" | "issue_plan";
     },
   ): Promise<{ task: string; run: string }> {
@@ -1841,6 +1843,13 @@ export class ApiClient {
   /** The person's own time zone (an IANA name), or null to follow the hub's again. */
   putMyTimezone(timezone: string | null): Promise<Me> {
     return this.request("PUT", "/api/me/timezone", { timezone });
+  }
+
+  /** An image of a theme or persona (`/api/ui/assets/<id>`, D114), loaded with the token: a style
+   *  sheet cannot send it. The caller revokes the object URL. */
+  async themeAsset(id: string): Promise<string> {
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new ApiError(0, "bad_path", "not an image of a theme");
+    return this.imageBlob(`/api/ui/assets/${id}`);
   }
 
   /** A picture of a report (`/api/reports/images/<id>`), loaded with the token: an <img> cannot

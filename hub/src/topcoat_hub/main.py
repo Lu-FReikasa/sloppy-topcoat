@@ -27,6 +27,7 @@ from topcoat_hub.agent_precheck import PreAnswerCheck
 from topcoat_hub.agent_service import AgentService, GatewayModel, ToolsAdapter
 from topcoat_hub.api import agent as agent_api
 from topcoat_hub.api import artifacts as artifacts_api
+from topcoat_hub.api import assets as assets_api
 from topcoat_hub.api import bench as bench_api
 from topcoat_hub.api import blocks as blocks_api
 from topcoat_hub.api import chat, core, dev_repos, gui, keys, memory, node, v1
@@ -338,6 +339,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.gateway, app.state.tools, app.state.sessionmaker, settings
         )
         app.state.voice = VoiceService(app.state.sessionmaker, app.state.tools)
+        # the live voice hands what needs knowledge or a tool to the agent of the chat (#253)
+        app.state.voice.answer = lambda user, conv, text: chat.voice_turn(app, user, conv, text)
         app.state.blocks = BlockService(
             app.state.gateway, app.state.agents, app.state.sessionmaker, settings
         )
@@ -544,6 +547,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(incognito_api.router)
     app.include_router(voice_api.router)
     app.include_router(handovers_api.router)
+    app.include_router(assets_api.router)
     app.include_router(ui_api.router)
     app.include_router(plugins_api.router)
     app.include_router(theme_workshop_api.router)

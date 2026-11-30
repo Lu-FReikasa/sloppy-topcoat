@@ -288,6 +288,11 @@ class Conversation(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+DOSSIER_KIND = "handover_dossier"
+# the kinds of message that are text in the conversation (a bubble), not a line or a card
+SAID_KINDS = frozenset({"say", DOSSIER_KIND})
+
+
 class Message(Base):
     """One chat message; carries ``user_id`` itself so it can be scoped without a join."""
 
@@ -332,7 +337,10 @@ class Message(Base):
     feedback: Mapped[int | None] = mapped_column(SmallInteger)
     # E3-07 D3: what the message is — ``say`` (a chat bubble), ``progress`` (the line that shows
     # which tool runs; it exists while a check runs and is deleted at the result) or ``report``
-    # (the card the hub builds from a check; ``report`` holds its structure, ``content`` its text)
+    # (the card the hub builds from a check; ``report`` holds its structure, ``content`` its text).
+    # A hand-over's dossier opens the receiving conversation as a ``user`` message of kind
+    # ``handover_dossier`` (DOSSIER_KIND): shown and replayed like one of the person's messages,
+    # but written by the sending side's model, so not the person's own text (finding 03)
     kind: Mapped[str] = mapped_column(String(16), default="say", server_default="say")
     report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # E7-01 (D56): what the hub did to produce this answer, in order — thoughts, plan lines, tool
@@ -734,6 +742,11 @@ class AgentTask(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     prompt: Mapped[str] = mapped_column(Text)
+    # what the person wrote themselves for this run (the task box, their chat messages, a
+    # revision note and comments): only URLs in it may be fetched without a search hit. The
+    # prompt also carries model text (a hand-over dossier, earlier answers, a report body), so it
+    # is never read for that (finding 03, residual 1). None: no URL is the person's.
+    person_text: Mapped[str | None] = mapped_column(Text)
     title: Mapped[str] = mapped_column(String(200))
     model: Mapped[str | None] = mapped_column(String(255))  # requested model, None = the default
     # gui | api: where the task was started. A task started with an API key never runs with the
@@ -1303,6 +1316,49 @@ class UiTheme(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UiAsset(Base):
+    """An image of a theme or a persona (D114): checked, decoded and encoded again when it is
+    stored (``ui/assets.py``), referenced as ``asset:<id>``. It belongs to exactly one theme or
+    persona and goes with it; ``version`` is the owner's version it was added at. ``user_id`` is
+    whose it is: the household for a theme and a household persona, the persona's user for a
+    personal one (D20)."""
+
+    __tablename__ = "ui_assets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    theme_key: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("ui_themes.key", ondelete="CASCADE", onupdate="CASCADE")
+    )
+    persona_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("personas.id", ondelete="CASCADE")
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    content_type: Mapped[str] = mapped_column(String(20))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    frames: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_ui_assets_theme", "theme_key"),
+        Index("ix_ui_assets_persona", "persona_id"),
+        Index("ix_ui_assets_user", "user_id"),
+        CheckConstraint(
+            "(theme_key IS NULL) <> (persona_id IS NULL)", name="ui_assets_one_owner_check"
+        ),
+    )
 
 
 class UiProfile(Base):

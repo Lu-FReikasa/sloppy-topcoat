@@ -52,6 +52,9 @@ def test_streaming_answer(client: TestClient, connect) -> None:
 def test_loads_on_demand_once_for_concurrent_requests(client: TestClient, connect) -> None:
     node = online_node(client, connect, "node-a")
     node.load_delay = 0.3
+    # the heartbeat that shows the model comes late (CI under load): the requests that waited
+    # for their place still must not load it again
+    node.heartbeat_after_load_delay = 0.5
     results: list[int] = []
 
     def ask() -> None:

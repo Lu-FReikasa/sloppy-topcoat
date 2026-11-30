@@ -159,6 +159,63 @@
     "title": "ApplyBody",
     "type": "object"
    },
+   "AssetCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "maxLength": 11184876,
+      "minLength": 1,
+      "title": "Data",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "maxLength": 80,
+      "title": "Name",
+      "type": "string"
+     },
+     "owner": {
+      "$ref": "#/components/schemas/AssetOwner"
+     }
+    },
+    "required": [
+     "owner",
+     "data"
+    ],
+    "title": "AssetCreate",
+    "type": "object"
+   },
+   "AssetOwner": {
+    "additionalProperties": false,
+    "properties": {
+     "persona": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona"
+     },
+     "theme": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Theme"
+     }
+    },
+    "title": "AssetOwner",
+    "type": "object"
+   },
    "BatchBody": {
     "additionalProperties": false,
     "properties": {
@@ -1316,6 +1373,21 @@
        }
       ],
       "title": "Program"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "enum": [
+         "up",
+         "down"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
      }
     },
     "title": "IterateBody",
@@ -20320,6 +20392,184 @@
      }
     },
     "summary": "Tool Calls"
+   }
+  },
+  "/api/ui/assets": {
+   "get": {
+    "description": "The images of one theme or persona.",
+    "operationId": "list_assets_api_ui_assets_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "theme",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Theme"
+      }
+     },
+     {
+      "in": "query",
+      "name": "persona",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Persona"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response List Assets Api Ui Assets Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Assets"
+   },
+   "post": {
+    "description": "Store one image of a theme or a persona, checked and encoded again.",
+    "operationId": "add_asset_api_ui_assets_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssetCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Add Asset Api Ui Assets Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Asset"
+   }
+  },
+  "/api/ui/assets/{asset_id}": {
+   "delete": {
+    "description": "Remove one image. A theme's image its style sheet still names stays (409).",
+    "operationId": "remove_asset_api_ui_assets__asset_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "asset_id",
+      "required": true,
+      "schema": {
+       "title": "Asset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Asset"
+   },
+   "get": {
+    "description": "The file of one image, as the hub encoded it.",
+    "operationId": "load_asset_api_ui_assets__asset_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "asset_id",
+      "required": true,
+      "schema": {
+       "title": "Asset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Load Asset Api Ui Assets  Asset Id  Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Load Asset"
    }
   },
   "/api/ui/bootstrap": {

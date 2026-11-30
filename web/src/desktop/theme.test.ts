@@ -76,7 +76,7 @@ describe("the layout engines", () => {
 
 describe("themes", () => {
   it("come with five built-in ones that pass their own check", () => {
-    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "terminal-single"]);
+    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single"]);
     for (const t of BUILTIN_THEMES) expect(themeProblems(t), t.key).toEqual([]);
   });
 
@@ -121,6 +121,7 @@ describe("themes", () => {
       "leitstand",
       "schreibtisch",
       "terminal-nest",
+      "dashboard",
       "terminal-single",
       "wall",
     ]);
@@ -309,6 +310,15 @@ describe("Theme v2 (D113)", () => {
     expect(placedViews(board, "dev", "main")).toEqual(["dev:page.workshop"]);
     expect(placedViews(board, "research", "main")).toEqual(["research:page.research"]);
     expect(placedViews(board, "research", "side")).toEqual([]);
+  });
+
+  it("refuses more programs and regions in views than the schema allows (maxProperties 50 and 24)", () => {
+    const many = (n: number, of: (i: number) => [string, unknown]) => Object.fromEntries(Array.from({ length: n }, (_, i) => of(i)));
+    const programs = many(51, (i) => [`p-${i}`, { main: ["dev:page.workshop"] }]);
+    expect(themeProblems({ ...board, views: programs }).join()).toContain("views: at most 50 programs");
+    expect(themeProblems({ ...board, views: many(50, (i) => [`p-${i}`, { main: ["dev:page.workshop"] }]) })).toEqual([]);
+    const regions = many(25, (i) => [`r${String.fromCharCode(97 + i)}`, ["dev:page.workshop"]]);
+    expect(themeProblems({ ...board, views: { "*": regions } }).join()).toContain("views.*: at most 24 regions");
   });
 
   it("refuses version 2 fields in a version 1 theme, an unknown engine and a grid that is none", () => {

@@ -1,7 +1,7 @@
 """Pictures of a theme (2026-11-15): after ``theme_design`` wrote a theme that passes the hub's
-check, the dev node's workshop browser (E6-02) draws the window desktop in it, once wide and once
-narrow, and the pictures go into the task's result. The theme is data in a container without
-network; the node checks its size and key, the hub checked the rest before.
+check, the dev node's workshop browser (E6-02) draws the window desktop in it, wide, narrow and as
+the overlay of the desktop client, and the pictures go into the task's result. The theme is data in
+a container without network; the node checks its size and key, the hub checked the rest before.
 
 Nothing here decides anything: a node without the browser, a busy browser or a failed shot leaves
 the result without pictures and says why in a note."""
@@ -24,10 +24,15 @@ from topcoat_hub.tools import Caller, ToolError
 log = logging.getLogger(__name__)
 
 OPEN, SHOT, VIEWPORT, CLOSE = "browser.open", "browser.shot", "browser.viewport", "browser.close"
-# what is drawn: the desktop as on a monitor, then as on a phone (the same theme, a narrow stage)
-VIEWS: tuple[tuple[str, dict[str, Any] | None, float], ...] = (
-    ("Desktop, 1280 x 800", None, 0.6),
-    ("Schmal, 390 x 844", {"width": 390, "height": 844}, 0.8),
+# what is drawn, with the faked hub's data and three programs open (chat, Development, memory: the
+# key views the helper opens): the desktop as on a monitor, as on a phone, and the overlay of the
+# desktop client (#43). A view with a page of its own opens the browser again on that page (one
+# session per node); a new session starts at 1280 x 800.
+DESKTOP_PAGE, OVERLAY_PAGE = "/", "/?overlay=1"
+VIEWS: tuple[tuple[str, dict[str, Any] | None, float, str], ...] = (
+    ("Desktop, 1280 x 800", None, 0.6, DESKTOP_PAGE),
+    ("Schmal, 390 x 844", {"width": 390, "height": 844}, 0.8, DESKTOP_PAGE),
+    ("Overlay, 1280 x 800", None, 0.6, OVERLAY_PAGE),
 )
 
 
@@ -104,12 +109,23 @@ async def take(tools: Any, sm: Any, caller: Caller, theme: dict[str, Any]) -> Pr
     repo = await last_repo(sm, caller.user_id, node_id)
     if repo is None:
         return Preview(note="no workshop repository known on the browser's node: no pictures")
+    page = DESKTOP_PAGE
     opened = await _call(tools, caller, node_id, OPEN, {"repo": repo, "theme": theme})
     if not opened.get("ok", True):
         return Preview(note=f"the browser did not open: {_error(opened)}")
     out = Preview()
+    is_open = True
     try:
-        for caption, viewport, scale in VIEWS:
+        for caption, viewport, scale, wanted in VIEWS:
+            if wanted != page:
+                await _close(tools, caller, node_id)
+                is_open = False
+                given = {"repo": repo, "theme": theme, "path": wanted}
+                opened = await _call(tools, caller, node_id, OPEN, given)
+                if not opened.get("ok", True):
+                    out.note = f"{caption}: the browser did not open: {_error(opened)}"
+                    break
+                is_open, page = True, wanted
             if viewport is not None:
                 res = await _call(tools, caller, node_id, VIEWPORT, viewport)
                 if not res.get("ok", True):
@@ -128,7 +144,12 @@ async def take(tools: Any, sm: Any, caller: Caller, theme: dict[str, Any]) -> Pr
             else:
                 out.note = f"{caption}: the node sent no picture"
     finally:
-        closed = await _call(tools, caller, node_id, CLOSE, {})
-        if not closed.get("ok", True):  # the idle limit ends it anyway
-            log.warning("browser.close after the theme pictures: %s", _error(closed))
+        if is_open:
+            await _close(tools, caller, node_id)
     return out
+
+
+async def _close(tools: Any, caller: Caller, node_id: uuid.UUID) -> None:
+    closed = await _call(tools, caller, node_id, CLOSE, {})
+    if not closed.get("ok", True):  # the idle limit ends it anyway
+        log.warning("browser.close after the theme pictures: %s", _error(closed))
