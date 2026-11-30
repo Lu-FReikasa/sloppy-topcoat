@@ -167,6 +167,10 @@ THEME_REFERENCE = (
     "(Alt+Down/Alt+Up/Alt+0, Esc steps out; a program too small is drawn scaled down: "
     ".dt-scaled, one outside the zoomed group: .dt-unframed). motion is only how a window "
     "appears; for nest, ms is also the length of a zoom.\n"
+    'Only when asked for a different arrangement than windows: "version": 2 with "engine": '
+    '"desktop"|"single"|"dashboard" (single = one program at a time, dashboard = a grid of '
+    'views), "regions": {"areas": ["nav main"]} (CSS grid areas) and "views": {"*": {"main": '
+    '["chat:page.inbox"]}} (registered views as plug-in:view); leave all four out otherwise.\n'
     "css is a string. Every declaration ends with ; and every rule is on its own line (write \\n "
     "inside the json string); a line without ; swallows the next one. Colours are variables, "
     "written as bare declarations at the top, not inside :root: --bg (desktop and page "
