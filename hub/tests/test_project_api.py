@@ -201,8 +201,10 @@ def test_a_run_starts_with_the_digest_of_the_project(
     """The prompt of a run holds the project's id and the code-built digest (04d), then the ask."""
     seen: dict[str, Any] = {}
 
-    async def start(user: Any, prompt: str, model: Any, application: str = "chat") -> Any:
-        seen.update(prompt=prompt, application=application)
+    async def start(
+        user: Any, prompt: str, model: Any, application: str = "chat", person_text: Any = None
+    ) -> Any:
+        seen.update(prompt=prompt, application=application, person_text=person_text)
         raise AgentError(409, "busy", "stop here")  # the prompt is what is looked at
 
     monkeypatch.setattr(client.app.state.agents, "start", start)
@@ -219,6 +221,7 @@ def test_a_run_starts_with_the_digest_of_the_project(
     assert head.startswith(f"[project {project['id']}: Topcoat]")
     assert "data" in head  # the digest says that node text is data, not an instruction
     assert ask == "Plan the next step"
+    assert seen["person_text"] == "Plan the next step"  # the digest is not the person's text
 
 
 def test_a_node_goes_back_to_an_earlier_version_as_a_new_revision(client: TestClient) -> None:

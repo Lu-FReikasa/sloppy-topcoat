@@ -59,8 +59,10 @@ class AgentStore:
         deadline_at: datetime | None = None,
         application: str | None = None,
         capabilities: list[str] | None = None,
+        person_text: str | None = None,
     ) -> AgentTask:
         task = AgentTask(
+            person_text=person_text,
             application=application,
             capabilities=capabilities,
             conversation_id=conversation_id,

@@ -859,7 +859,12 @@ async def start_run(
     prompt = f"[project {project.id}: {project.title}]\n{digest}\n\n{body.prompt.strip()}"
     try:
         task = await request.app.state.agents.start(
-            user, prompt, body.model, application=APPLICATION
+            # the person's own words, not the digest the hub built from the project's nodes
+            user,
+            prompt,
+            body.model,
+            application=APPLICATION,
+            person_text=body.prompt,
         )
     except AgentError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.message}) from exc
