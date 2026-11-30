@@ -80,5 +80,8 @@ privacy of the repo stay strict; everything else is a default you may bend when 
   checks that guard the action run on every attempt and are never part of what an approval can
   waive. Never implement blanket approvals ("approve all future changes") or AI self-confirmation:
   an agent may propose an action and ask for a retry; it never creates, widens or confirms an approval.
+- Data leaves the network only through the `web.*` tools under the provenance rule (#220, #257: no
+  private data in a query or URL, and a page is fetched only when the person wrote its URL or a search
+  of the same run returned it). Every new outbound path needs a decision first.
 - The hub makes no calls to external LLM APIs (the escalation was removed, ARCHITECTURE D33).
   A new one needs a decision first and must go through the redaction layer (`hub/src/topcoat_hub/redaction.py`).

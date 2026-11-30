@@ -1128,9 +1128,40 @@ async def stop_conversation_answer(
 class ResearchInChat(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    question: str = Field(min_length=3, max_length=2000)
-    # the message that offered it: marked as taken, so its button does not start a second one
+    # what the button shows; the hub does not take it (S6): the question is the one the offer
+    # stored, written from the person's own message when the chat made the offer
+    question: str | None = Field(default=None, max_length=2000)
+    # the message that offered it: marked as taken, so its button does not start a second one;
+    # without it the newest offer of the conversation that was not taken yet
     offer_message_id: int | None = None
+
+
+async def _open_offer(
+    store: ChatStore, conversation_id: uuid.UUID, message_id: int | None
+) -> tuple[Message | None, str]:
+    """The offer a click starts, and why there is none: ``no_offer`` or ``offer_taken``."""
+    rows = await store.db.scalars(
+        select(Message)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.user_id == store.user_id,
+            Message.role == "assistant",
+            *([Message.id == message_id] if message_id is not None else []),
+        )
+        .order_by(Message.id.desc())
+    )
+    taken = False
+    for row in rows:
+        offer = (row.report or {}).get("research_offer")
+        if not isinstance(offer, dict) or not str(offer.get("question") or "").strip():
+            continue
+        if offer.get("started"):
+            taken = True
+            if message_id is None:
+                continue
+            return None, "offer_taken"
+        return row, ""
+    return None, "offer_taken" if taken else "no_offer"
 
 
 @router.post("/conversations/{conversation_id}/research", status_code=202)
@@ -1147,29 +1178,34 @@ async def start_research_in_chat(
 
     state = request.app.state
     await _may_research(request, user)
-    question = body.question.strip()
-    language = hub_language("", question)
     async with state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         if await store.get_conversation(conversation_id) is None:
             return _error(404, "not_found", "no such conversation")
+        offer, why = await _open_offer(store, conversation_id, body.offer_message_id)
+    if offer is None:
+        if why == "offer_taken":
+            return _error(409, why, "this offer was started already")
+        return _error(404, why, "no research offer in this conversation")
+    # the question the offer stored (the person's own message), not the client's copy (S6)
+    question = str(offer.report["research_offer"]["question"]).strip()[:2000]
+    language = hub_language("", question)
     try:
         run = state.blocks.start(
             user,
             blocks_builtin.PROGRAMS[research_chat.PROGRAM],
             {"question": question},
-            person_text=question,  # the person's own words (the button's question)
+            person_text=question,  # the person's own words, as the hub stored them
         )
     except BlockError as exc:
         return _error(exc.status, exc.code, exc.message)
     async with state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
-        if body.offer_message_id is not None:
-            await store.update_message(
-                conversation_id,
-                body.offer_message_id,
-                report={"research_offer": {"question": question, "started": str(run.run_id)}},
-            )
+        await store.update_message(
+            conversation_id,
+            offer.id,
+            report={"research_offer": {"question": question, "started": str(run.run_id)}},
+        )
         msg = await store.add_message(
             conversation_id, "assistant", _RESEARCH_LINE[language], status="running"
         )
