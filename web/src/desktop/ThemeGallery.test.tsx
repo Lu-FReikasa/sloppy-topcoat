@@ -34,8 +34,10 @@ describe("the gallery of themes (#42)", () => {
     const api = { themeAsset: vi.fn(async () => "blob:x") };
     render(<ThemeGallery api={api} themes={BUILTIN_THEMES} current="leitstand" onPick={onPick} />);
     const buttons = screen.getAllByRole("button");
-    expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false", "false"]);
-    fireEvent.click(buttons[2]!);
+    // one card per built-in theme, only the one in use pressed
+    const inUse = BUILTIN_THEMES.map((th) => String(th.key === "leitstand"));
+    expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(inUse);
+    fireEvent.click(buttons[BUILTIN_THEMES.findIndex((th) => th.key === "schreibtisch")]!);
     expect(onPick).toHaveBeenCalledWith("schreibtisch");
   });
 
