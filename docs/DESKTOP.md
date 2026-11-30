@@ -39,9 +39,12 @@ it. The admin may still copy and change programs.
 | `Ctrl+Enter` | the conversation of the focused program (its chat, in its context) |
 | `Alt+1` … `Alt+9` | the n-th program of the taskbar: open, or bring forward |
 | `Escape` | close the palette; in a `nest` theme zoomed in (wide screen): out one level; otherwise minimise the focused program |
-| `Alt+↓` / `Alt+↑` / `Alt+0` | `nest` themes only: zoom in one level towards the focused program / out one level / the overview of all |
+| `Alt+↑` / `Alt+↓` / `Alt+0` | `nest` themes only: zoom in one level towards the focused program / out one level / the overview of all; `Alt`+wheel and a touchpad pinch zoom too |
+| `Ctrl+←` `Ctrl+→` `Ctrl+↑` `Ctrl+↓` | the focus goes to the neighbouring window in that direction (the nearest window on screen whose row or column overlaps comes first); at the edge nothing happens. The focused window is marked `aria-current` and gets the keyboard focus, so a screen reader follows |
 
-A key does nothing while the person types in a field, except `Ctrl+K` and `Escape`.
+A key does nothing while the person types in a field, except `Ctrl+K` and `Escape`. That includes
+`Ctrl+arrow`, which moves by word or paragraph in a field; an extra modifier is no way out, since
+`Ctrl+Alt` is `AltGr` on Windows and types characters. `Tab` or `Esc` leaves the field first.
 
 **The `nest` layout** (a theme's `layout.kind`, `nest.ts`): programs sit in splits that nest to any
 depth; each split is a level, and the view frames one of them (the overview frames the whole tree).
@@ -51,7 +54,7 @@ reduced motion). A program smaller than its minimum size (`MIN_TILE`) is laid ou
 drawn scaled down; its content takes no input then, and a click on it zooms to the first level where
 it has its full size and brings it forward. Bringing a program forward from outside the frame (taskbar,
 `Alt+n`) zooms out just far enough to show it. In the overlay `Escape` stays the client's key (it
-hides the overlay), so `Alt+↑` steps out there, and nest windows are not moved or sized by hand; a
+hides the overlay), so `Alt+↓` steps out there, and nest windows are not moved or sized by hand; a
 solo window shows its one program whole and keeps no nest. On a narrow screen, which shows the program in
 front alone, the zoom keys do nothing and `Escape` minimises. The zoom commands are also in the palette.
 

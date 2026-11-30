@@ -798,7 +798,8 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   outside the roots and says `files_released: false`), `connectors_file` (an absolute path; only
   the path — the credentials are in the file, see "Connectors" below), `timeout_seconds` (1–300,
   default 20); for confirmed restarts (E3-01b): `docker_write_host` (a **second** proxy (`topcoat-node docker-restart-proxy`) that
-  allows only `POST /containers/{id}/restart`, same address rules as `docker_host`),
+  allows only `POST /containers/{id}/restart` for the containers on its own list; it listens on a
+  Unix socket only, so this is `unix:///run/topcoat-docker-restart.sock` or similar),
   `restart_containers` and `restart_units` (glob lists of what may be restarted; **empty or missing =
   nothing: default deny** — without them `docker.restart` / `service.restart` are not offered).
 - **`capability.invoke {capability, input}`** → `result: {capability, output, bytes, duration_ms,

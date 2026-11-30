@@ -1199,7 +1199,6 @@
       "memory": "Memory",
       "inventory": "Inventory",
       "knowledge": "Knowledge",
-      "flows": "Flows",
       "research": "Research"
     },
     "text": {
@@ -1264,11 +1263,7 @@
       "memory_halflife_operational_days": "Days after which an operational note is half as reliable.",
       "inventory_interval_seconds": "How often the hub reads the machines (0 = off).",
       "knowledge_reindex_seconds": "How often the knowledge base is read again (0 = off).",
-      "knowledge_hit_chars": "Characters of one knowledge hit the model reads.",
-      "flows_enabled": "Flows can be started.",
-      "flow_max_parallel": "Nodes of one run that work at the same time.",
-      "flow_max_active_per_user": "Runs one person may have going at once.",
-      "flow_run_max_seconds": "A run that takes longer is ended."
+      "knowledge_hit_chars": "Characters of one knowledge hit the model reads."
     }
   },
   "serverScope": {
@@ -2717,6 +2712,7 @@
     "decline": "Decline",
     "ask": "Ask the project agent",
     "askPlaceholder": "What should the agent plan, check or look at?",
+    "runScope": "The agent may change the entries of “{{project}}” on its own, until this run ends. Nothing outside this project, nothing is deleted, and every change shows in the Akte.",
     "send": "Send to the agent",
     "started": "The project agent has started a run. Its answer appears in the Tasks page.",
     "conflict": "This changed meanwhile. The page was reloaded; check it and try again.",
@@ -3160,9 +3156,9 @@
     "program": "application",
     "action": "action",
     "nest": {
-      "zoomIn": "Zoom in (towards the program in front)",
-      "zoomOut": "Zoom out one level",
-      "overview": "Overview of all programs"
+      "zoomIn": "Zoom in (Alt+↑, towards the program in front)",
+      "zoomOut": "Zoom out one level (Alt+↓)",
+      "overview": "Overview of all programs (Alt+0)"
     },
     "views": "Views of {{program}}",
     "minimise": "Minimise {{program}}",
@@ -4311,6 +4307,7 @@
     "rollout": "Roll-out",
     "apply": "Apply and test",
     "rolloutButton": "Roll out to the hub",
+    "securityCore": "This fix changes the hub's security core ({{paths}}). It is not rolled out from here: it goes through the maintainer's checkout and a pull request.",
     "discard": "Discard",
     "confirmQuestion": "The fix runs on the hub. Does it work?",
     "works": "It works",

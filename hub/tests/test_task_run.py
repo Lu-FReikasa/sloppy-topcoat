@@ -160,7 +160,7 @@ def test_the_migration_reads_the_lines_of_tasks_that_exist(migrated_db: str) -> 
     cfg = alembic_config()
     engine = create_engine(TEST_DB_URL)
     project_id, task_id, topic_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    command.downgrade(cfg, "ta01_ui_assets")
+    command.downgrade(cfg, "rr01_run_record")
     try:
         with engine.begin() as conn:
             conn.execute(

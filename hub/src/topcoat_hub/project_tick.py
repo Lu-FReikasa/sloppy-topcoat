@@ -16,8 +16,6 @@ place that is not scoped by ``user_id``, every action after it is.
 The inbox kinds ``project_reminder`` and ``project_digest`` are deliberately **not** in
 ``inbox.AUTO_RESOLVED``: ``inbox.sync`` resolves the kinds listed there when the thing they are
 about is gone, and nothing here is "open" in that sense; the person reads the item and it is filed.
-
-When PLATFORM P3 (``TriggerService``) exists the tick moves onto it.
 """
 
 import asyncio
