@@ -58,8 +58,9 @@ project). The admin may bind each of them to a **saved** program (`PUT /api/bloc
 (`program_bindings`). The callers then run the copy, and the hub finishes its result exactly as it finishes the built-in's:
 the post-processing belongs to the function, not to the program's name (`blocks/bindings.py`, `BlockService.program_for`).
 
-- A copy **fits** a function when it takes the same inputs (names and types) and writes its result to the text variable
-  `draft`. Only a fitting copy is bound (`422 does_not_fit`); a bound copy is not saved into something that no longer fits
+- A copy **fits** a function when it takes the same inputs (names and types), writes its result to the text variable
+  `draft`, and its `agent` and `tool` blocks work only for the applications the built-in's blocks work for (a research
+  copy starts no Development task; `issue_plan` calls no tools). Only a fitting copy is bound (`422 does_not_fit`); a bound copy is not saved into something that no longer fits
   nor deleted (`409 bound`, naming the function).
 - A binding that cannot be used at the start (the copy is gone or no longer fits) runs the built-in, and the run's first
   note says why.
