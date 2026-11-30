@@ -175,7 +175,7 @@ type Hello struct {
 	Features []string `json:"features,omitempty"`
 }
 
-// FeatureHubReload: this node can leave resident reloads to the hub (config.pressure.reload_by).
+// FeatureHubReload means this node can leave resident reloads to the hub (config.pressure.reload_by).
 const FeatureHubReload = "hub_reload"
 
 // ConfigBody is sent by the hub after hello.

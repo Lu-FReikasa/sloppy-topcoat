@@ -537,7 +537,10 @@ the reload conditions above have held for `reload_after_seconds`, it sends `relo
 free_mb, since}` (`since`: when this ready period began) instead, once, and again every
 `reload_after_seconds` while it stays ready and the model is not loaded. The hub answers with
 `models.load {model}` when no lease on the node holds another model, no pinned run waits for room
-and `auto_reload` is set; otherwise it sends nothing and the node asks again later. Yields, the flap
+and `auto_reload` is set; otherwise it sends nothing and the node asks again later. When that
+`models.load` fails, the node asks again only after the retry delay of a failed automatic load (5
+minutes). A break in the conditions (pressure, a yield, a load or benchmark of the node's own) starts a
+new ready period. Yields, the flap
 guard, watcher vetoes, yielding to local use and sleep work as above. While the hub is not
 connected a node in hub mode reloads nothing. The hub sets `reload_by: "hub"` only for a node whose
 `hello` lists `features: ["hub_reload"]`; `reload_by` absent means `node` (the behaviour above).

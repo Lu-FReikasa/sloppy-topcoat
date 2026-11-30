@@ -394,7 +394,7 @@ func (c *Controller) Step(s Sample) *Action {
 	c.observe(s)
 	if s.SelfActivity {
 		c.vramSince, c.ramSince = time.Time{}, time.Time{}
-		c.resetCond()
+		c.notReady()
 		return nil
 	}
 
@@ -417,7 +417,7 @@ func (c *Controller) Step(s Sample) *Action {
 		return a
 	}
 	if vramP || ramP || c.vramEpisode || c.ramEpisode {
-		c.resetCond() // no reloads while memory is short
+		c.notReady() // no reloads while memory is short
 		return nil
 	}
 	return c.reloadStep(s)
@@ -447,12 +447,19 @@ func (c *Controller) yieldFor(s Sample, trig, below bool, episode *bool, cpu boo
 		return nil
 	}
 	*episode = true
-	c.resetCond()
+	c.notReady()
 	return &Action{Kind: Yield, Model: m.Name, Reason: reason, FreeMB: free}
 }
 
 func (c *Controller) resetCond() {
 	c.condModel, c.condSince = "", time.Time{}
+}
+
+// notReady ends a ready period: the reload conditions broke (memory short, a yield, the node's
+// own load or benchmark, no candidate, or the candidate cannot be loaded now).
+func (c *Controller) notReady() {
+	c.resetCond()
+	c.readyModel, c.readySince = "", time.Time{}
 }
 
 // reloadCandidates returns residents that should be loaded, best first.
@@ -538,14 +545,12 @@ func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
 func (c *Controller) reloadStep(s Sample) *Action {
 	cands := c.reloadCandidates(s)
 	if len(cands) == 0 {
-		c.resetCond()
-		c.readyModel = ""
+		c.notReady()
 		return nil
 	}
 	top := cands[0]
 	if !c.canReload(s, top) {
-		c.resetCond()
-		c.readyModel = ""
+		c.notReady()
 		return nil
 	}
 	if c.condModel != top.Model || c.condSince.IsZero() {
@@ -618,7 +623,7 @@ func (c *Controller) ReloadFailed(model string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.retry[model] = now.Add(RetryAfterFailure)
-	c.resetCond()
+	c.notReady()
 }
 
 // ManualLoad lifts a flap-guard pause and retry delay (the user wants the model).
@@ -637,7 +642,7 @@ func (c *Controller) ManualUnload(model string) {
 	defer c.mu.Unlock()
 	delete(c.yielded, model)
 	delete(c.evicted, model)
-	c.resetCond()
+	c.notReady()
 }
 
 // GameUnloaded records that a watcher rule unloaded everything (min-off time). The models it
@@ -651,7 +656,7 @@ func (c *Controller) GameUnloaded(now time.Time, models ...string) {
 			c.evicted[m] = now
 		}
 	}
-	c.resetCond()
+	c.notReady()
 }
 
 // Active reports whether the node is in state "yielded": an episode is running
