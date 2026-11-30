@@ -27,7 +27,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
@@ -49,6 +49,7 @@ from topcoat_hub.models import (
     AgentEvidence,
     AgentStep,
     AgentTask,
+    JobRecord,
     Project,
     ProjectBatch,
     ProjectEvent,
@@ -639,9 +640,12 @@ class RunService:
         model: str | None = None,
         iterate: bool = False,
         program: str | None = None,
+        parent_run: uuid.UUID | None = None,
     ) -> AgentTask:
-        """Start the task. ``retry``: the run before gave no table; the node stays in progress and
-        the new run is asked for the table once more (it does not count as a further batch run).
+        """Start the task. ``parent_run``: the run this one follows (a retry, a fix's next draft),
+        kept on the new run (#264). ``retry``: the run before gave no table; the node stays in
+        progress and the new run is asked for the table once more (it does not count as a further
+        batch run).
         ``iterate``: a further iteration (project_iterations.py, prepared by ``begin``); a task
         that is done or in review may then run again."""
         node, _project = await self._store.load(user_id, node_id)
@@ -713,6 +717,12 @@ class RunService:
                     target,
                 ),
             )
+        if parent_run is not None:
+            async with self._sessionmaker() as db:
+                row = await db.get(AgentTask, task.id)
+                if row is not None and row.user_id == user_id:
+                    row.parent_run_id = parent_run
+                    await db.commit()
         await self._store.set_run(
             user_id,
             node.id,
@@ -2189,7 +2199,11 @@ class RunService:
             # the run ended without its table: ask once more; a second miss blocks the node
             try:
                 await self.start_node(
-                    user_id, node.id, retry=True, model=await self._model_of(user_id, task_id)
+                    user_id,
+                    node.id,
+                    retry=True,
+                    model=await self._model_of(user_id, task_id),
+                    parent_run=task_id,
                 )
                 return None
             except Exception as exc:
@@ -2227,15 +2241,22 @@ class RunService:
                 if task is None or task.user_id != user_id:
                     return
                 filed = await db.scalar(
-                    select(ProjectNode.id).where(
+                    select(ProjectNode.id)
+                    .where(
                         ProjectNode.parent_id == node.id,
                         ProjectNode.kind == "report",
                         ProjectNode.user_id == user_id,
                         ProjectNode.created_at >= task.created_at,
+                        # not the result of another run (#264: an older run's result was read
+                        # as this run's own)
+                        or_(ProjectNode.run_id.is_(None), ProjectNode.run_id == task_id),
                     )
+                    .order_by(ProjectNode.created_at)
+                    .limit(1)
                 )
             iterations = IterationStore(self._sessionmaker, self._store.actor)
             if filed is not None:  # filed by the program itself: it is the iteration all the same
+                await self._name_run(user_id, filed, task_id)
                 await iterations.file(user_id, node.id, filed)
                 return
             report = (task.diagnosis or {}).get("report")
@@ -2253,7 +2274,14 @@ class RunService:
                     [(e.ref, dict(e.source or {}), e.excerpt or "") for e in kept],
                 )
             if not body:
-                return
+                # a run without a result files one all the same, saying why (#264): "the newest
+                # result of the node" must never silently be an older run's
+                why = " ".join(str(task.error or "").split())[:600]
+                body = (
+                    f"**Stand:** {reason}\n\nDer Lauf endete ohne Ergebnis"
+                    + (f": {why}" if why else ".")
+                    + f"\n\n_Lauf: {task_id}_"
+                )
             report = await ProjectStore(self._sessionmaker, self._store.actor).create_node(
                 user_id,
                 node.project_id,
@@ -2263,9 +2291,108 @@ class RunService:
                 parent_id=node.id,
                 report_kind="document",
             )
+            await self._name_run(user_id, report.id, task_id)
             await iterations.file(user_id, node.id, report.id)
         except Exception:
             log.exception("the result of run %s was not filed below its task", task_id)
+
+    async def run_record(self, user_id: uuid.UUID, run_id: uuid.UUID) -> dict[str, Any]:
+        """What a script needs to know about one run (#264): its state and outcome, the runs that
+        followed it (a retry, a fix's next drafts), its result (or why there is none), the
+        models and nodes that served it (with its agent sub-runs: probes, reviewers) and the
+        seconds per kind of work."""
+        async with self._sessionmaker() as db:
+            run = await db.get(AgentTask, run_id)
+            if run is None or run.user_id != user_id:
+                raise RunError("no such run")
+            chain: list[AgentTask] = [run]
+            seen = {run.id}
+            frontier = [run.id]
+            while frontier and len(chain) < 50:  # the follow-up runs, breadth first
+                rows = list(
+                    await db.scalars(
+                        select(AgentTask)
+                        .where(AgentTask.parent_run_id.in_(frontier), AgentTask.user_id == user_id)
+                        .order_by(AgentTask.created_at)
+                    )
+                )
+                rows = [r for r in rows if r.id not in seen]
+                seen.update(r.id for r in rows)
+                chain.extend(rows)
+                frontier = [r.id for r in rows]
+            ids = [r.id for r in chain]
+            subs = list(
+                await db.scalars(
+                    select(AgentTask.id).where(
+                        AgentTask.parent_id.in_(ids), AgentTask.user_id == user_id
+                    )
+                )
+            )
+            results = {
+                n.run_id: n
+                for n in await db.scalars(
+                    select(ProjectNode).where(
+                        ProjectNode.run_id.in_(ids), ProjectNode.user_id == user_id
+                    )
+                )
+            }
+            jobs = list(
+                await db.scalars(
+                    select(JobRecord)
+                    .where(JobRecord.task_id.in_([*ids, *subs]), JobRecord.user_id == user_id)
+                    .order_by(JobRecord.created_at)
+                )
+            )
+
+        def one(task: AgentTask) -> dict[str, Any]:
+            diagnosis = task.diagnosis or {}
+            report = diagnosis.get("report") if isinstance(diagnosis.get("report"), dict) else {}
+            result = results.get(task.id)
+            return {
+                "id": str(task.id),
+                "parent_run_id": str(task.parent_run_id) if task.parent_run_id else None,
+                "status": task.status,
+                "program": diagnosis.get("program"),
+                "outcome": report.get("outcome"),
+                "stop_reason": task.stop_reason,
+                "error": task.error,
+                "model": task.model,
+                "created_at": task.created_at.isoformat() if task.created_at else None,
+                "finished_at": task.finished_at.isoformat() if task.finished_at else None,
+                "result": {"id": str(result.id), "number": result.number, "title": result.title}
+                if result is not None
+                else None,
+                "no_result": None
+                if result is not None
+                else ("the run is still going" if task.status in ("queued", "running") else
+                      "no result was filed for this run"),
+            }  # fmt: skip
+
+        used: dict[tuple[str, str, str], dict[str, Any]] = {}
+        seconds: dict[str, float] = {}
+        for j in jobs:
+            key = (j.work or "", j.chosen_model or j.requested or "", j.chosen_node or "")
+            entry = used.setdefault(
+                key, {"work": key[0], "model": key[1], "node": key[2], "requests": 0}
+            )
+            entry["requests"] += 1
+            if j.started_at and j.finished_at:
+                took = (j.finished_at - j.started_at).total_seconds()
+                seconds[key[0]] = round(seconds.get(key[0], 0.0) + max(took, 0.0), 1)
+        return {
+            **one(run),
+            "chain": [one(t) for t in chain[1:]],
+            "used": list(used.values()),
+            "seconds_by_work": seconds,
+        }
+
+    async def _name_run(self, user_id: uuid.UUID, result_id: uuid.UUID, task_id: uuid.UUID) -> None:
+        """The result names the run that produced it (#264)."""
+        async with self._sessionmaker() as db:
+            row = await db.get(ProjectNode, result_id)
+            if row is not None and row.user_id == user_id and row.run_id is None:
+                row.run_id = task_id
+                await db.commit()
 
     async def _result_class(self, user_id: uuid.UUID, task_id: uuid.UUID) -> str | None:
         """The class of a run's result table (report_class.py), read from the run itself."""

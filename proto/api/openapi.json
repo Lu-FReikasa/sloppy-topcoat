@@ -17560,6 +17560,49 @@
     "summary": "Remove Reminder"
    }
   },
+  "/api/project/runs/{run_id}": {
+   "get": {
+    "description": "One run as a script reads it (#264): state, outcome, the runs that followed it (retry,\nnext drafts), its own result or why there is none, the models and nodes that served it and\nthe seconds per kind of work. ``/iterate`` returns the run's id as ``run``.",
+    "operationId": "get_run_api_project_runs__run_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Run Api Project Runs  Run Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Run"
+   }
+  },
   "/api/project/templates": {
    "get": {
     "operationId": "list_templates_api_project_templates_get",

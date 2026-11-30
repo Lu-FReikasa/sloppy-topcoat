@@ -937,6 +937,7 @@ class FixService:
                 iterate=True,
                 program=program,
                 model=await self.model_of(fix),  # a pinned run's repair stays pinned (#262)
+                parent_run=fix.run_id,  # the run chain (#264)
             )
         except Exception as exc:  # the person can still start it by hand
             log.info("fix %s: the next iteration did not start (%s)", fix.id, exc)
