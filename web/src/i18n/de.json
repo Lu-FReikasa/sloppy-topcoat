@@ -860,7 +860,8 @@
       "nothing_found": "ich in deiner Nachricht keine Aussage gefunden habe, die ich festhalten kann",
       "memory_off": "das Gedächtnis für dich ausgeschaltet ist (Einstellungen)",
       "pending": "das Speichern noch läuft — schau gleich im Gedächtnis nach",
-      "failed": "beim Speichern ein Fehler aufgetreten ist (siehe Hub-Log)"
+      "failed": "beim Speichern ein Fehler aufgetreten ist (siehe Hub-Log)",
+      "on_request": "ich nur notiere, worum du mich bittest (zum Beispiel „notiere das“)"
     },
     "reviews": {
       "heading": "Nachprüfung kürzlicher Chats",

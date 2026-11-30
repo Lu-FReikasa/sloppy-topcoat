@@ -5,6 +5,7 @@ and the tags an assistant gives a note when it writes one."""
 import uuid
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
@@ -205,6 +206,7 @@ def test_the_tree_is_personal(client: TestClient, clean_db: str) -> None:
     assert "garden" in tree(client)
 
 
+@pytest.mark.usefixtures("notes_from_every_answer")  # drives the extraction (off since D1)
 def test_the_assistant_tags_what_it_writes_from_the_tag_list(client: TestClient, connect) -> None:
     node = setup_node(client, connect)
     seen: list[str] = []
