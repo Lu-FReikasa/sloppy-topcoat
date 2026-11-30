@@ -68,8 +68,10 @@ privacy of the repo stay strict; everything else is a default you may bend when 
 ## Security baseline (non-negotiable)
 - Nodes never expose a generic remote shell. They execute only named, schema-validated
   actions from a whitelist that the hub assigns per node.
-- Nodes connect **outbound** to the hub; nodes open no listening port (the one exception is the single-use socket of a model transfer, ARCHITECTURE D51). Model servers
-  (`llama-server`) bind to loopback (`127.0.0.1`) only; the hub reaches them through the
+- Nodes connect **outbound** to the hub; nodes open no network-reachable port (the one exception is the single-use socket of a model transfer, ARCHITECTURE D51).
+  A local listener (a helper, a proxy, a bus) is a Unix socket protected by file permissions (on Windows a named pipe
+  with an ACL), or it authenticates every request: loopback alone is no protection, every local user, container and web page reaches it. Model servers
+  (`llama-server`) bind to loopback (`127.0.0.1`) only and require their key file; the hub reaches them through the
   node session, never directly.
 - All hub traffic is encrypted (TLS, D11). Plain HTTP exists only for automated tests and
   local development and needs an explicit opt-in flag on both sides.
