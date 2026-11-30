@@ -45,7 +45,10 @@ CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "agent": (("prompt", "out"), ("app", "depth", "pick", "hooks", "on_fail", "role")),
     "check": (("in", "out"), ("question", "pick", "think", "lint", "decides", "max_tokens")),
-    "revise": (("draft", "out"), ("issues", "instruction", "pick", "think", "max_tokens")),
+    "revise": (
+        ("draft", "out"),
+        ("issues", "instruction", "pick", "think", "max_tokens", "schema"),
+    ),
     "set": (("out", "value"), ()),
     "if": (("cond", "then"), ("else",)),
     "repeat_until": (("cond", "stack"), ("guard", "max")),

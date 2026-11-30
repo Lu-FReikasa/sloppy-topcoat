@@ -748,6 +748,10 @@ class RunService:
                 inputs[key] = report_question(node.title, node.body) + extra
                 if name == programs.THEME_PROGRAM:
                     inputs[key] += await self._theme_context(user.uuid, node)
+            elif key == "continued":  # a theme: a version before it, so no new research (#43)
+                inputs[key] = any(
+                    n.kind == "report" for n in await self._children(user.uuid, node.id)
+                )
             elif key == "form":
                 inputs[key] = " | ".join(with_evidence(columns))
             elif key == "focus":

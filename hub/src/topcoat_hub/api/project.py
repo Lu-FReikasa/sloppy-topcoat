@@ -464,6 +464,8 @@ class IterateBody(BaseModel):
     based_on: uuid.UUID | None = None
     feedback: str = Field(default="", max_length=4000)
     keep: bool = True  # the feedback becomes a requirement of every further iteration
+    # the person's thumb on the version it continues (#43): up keeps its direction, down changes it
+    rating: Literal["up", "down"] | None = None
     model: str | None = Field(default=None, max_length=200)
     # an issue chooses its step: find the cause (issue_check), write the fix (issue_fix) or plan
     # it as steps, one fresh run per place (issue_steps)
@@ -482,7 +484,12 @@ async def iterate_node(
     iterations = _iterations(request)
     try:
         await iterations.begin(
-            user.uuid, node_id, based_on=body.based_on, feedback=body.feedback, keep=body.keep
+            user.uuid,
+            node_id,
+            based_on=body.based_on,
+            feedback=body.feedback,
+            keep=body.keep,
+            rating=body.rating,
         )
         task = await request.app.state.project_runs.start_node(
             user.uuid, node_id, model=body.model, iterate=True, program=body.program
