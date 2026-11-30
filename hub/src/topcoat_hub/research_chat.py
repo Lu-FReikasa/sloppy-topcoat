@@ -6,6 +6,7 @@ the conversation with the report as its ground. This module holds the wording an
 the run; the wiring is in ``chat_engine/answer.py``.
 """
 
+import re
 from typing import Any
 
 PROGRAM = "research_report"  # the shipped block program of a thorough research (blocks/builtin.py)
@@ -49,6 +50,43 @@ SUMMARY_NOTE = {
 }
 
 
+# the blocks a progress line names, in the person's language (G02: "Now: agent" on a German page)
+BLOCK_NAMES = {
+    "de": {
+        "agent": "Recherche",
+        "ask": "Frage an ein Modell",
+        "check": "Prüfung",
+        "revise": "Überarbeitung",
+        "file_report": "Bericht ablegen",
+        "repeat_until": "Überarbeitungsschleife",
+        "tool": "Werkzeug",
+    },
+    "en": {
+        "agent": "research",
+        "ask": "a question to a model",
+        "check": "check",
+        "revise": "revision",
+        "file_report": "filing the report",
+        "repeat_until": "revision loop",
+        "tool": "tool",
+    },
+}
+# why a run failed, as a code and values the GUI words in the person's language (G02); the hub's
+# own sentence stays the fallback for any other reason
+_FAILURES = (
+    (re.compile(r"no valid action from the model (\d+) times in a row"), "no_valid_action"),
+    (re.compile(r"answer was cut off at the output limit (\d+) times in a row"), "cut_off"),
+)
+
+
+def failure_code(error: str | None) -> tuple[str, dict[str, str]] | None:
+    """``(code, values)`` for a failure the GUI words itself, else ``None``."""
+    for pattern, code in _FAILURES:
+        if error and (m := pattern.search(error)):
+            return code, {"n": m.group(1)}
+    return None
+
+
 def _lang(language: str) -> str:
     return language if language in DONE else "en"
 
@@ -69,7 +107,8 @@ def progress_line(run: Any, language: str) -> str:
     for s in reversed(steps):  # the block that started last and has not ended
         if s.get("event") == "step" and s.get("state") == "start":
             path = s.get("path", "")
-            label = str(s.get("b", ""))
+            kind = str(s.get("b", ""))
+            label = BLOCK_NAMES[_lang(language)].get(kind, kind)
             node = model = ""
             for t in steps:  # the latest pick or call of that very block
                 if t.get("path") == path and t.get("event") in ("pick", "call"):

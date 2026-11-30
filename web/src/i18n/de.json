@@ -1268,7 +1268,11 @@
       "flows_enabled": "Abläufe können gestartet werden.",
       "flow_max_parallel": "Knoten eines Laufs, die gleichzeitig arbeiten.",
       "flow_max_active_per_user": "Läufe, die eine Person gleichzeitig laufen lassen darf.",
-      "flow_run_max_seconds": "Ein Lauf, der länger dauert, wird beendet."
+      "flow_run_max_seconds": "Ein Lauf, der länger dauert, wird beendet.",
+      "agent_staged": "Eine Prüfung im Chat in Schritten planen, jeder Schritt mit frischem Kontext.",
+      "agent_stage_calls": "Werkzeugaufrufe eines Arbeitsschritts einer Prüfung in Schritten.",
+      "issue_project": "Das Projekt (nach Titel), in dem Issues aus dem laufenden System abgelegt werden.",
+      "memory_halflife_dev_days": "Tage, nach denen eine Notiz der Anwendung Development nur noch halb so verlässlich ist."
     }
   },
   "serverScope": {
@@ -2177,7 +2181,17 @@
       "systemHint": "Leer folgt sie der Antwort: dasselbe Modell, auf einer Maschine, die frei ist."
     },
     "rulesHeading": "Regeln",
-    "saveRules": "Einbettungsmodell speichern"
+    "saveRules": "Einbettungsmodell speichern",
+    "why": {
+      "person": "von der Person gewählt",
+      "first_free": "der erste Eintrag der Zeile {{row}}, der jetzt frei ist ({{node}})",
+      "first_free_house": "das erste Hausmodell, das jetzt frei ist ({{node}})",
+      "first_listed": "kein Node der Zeile {{row}} ist jetzt frei: der erste",
+      "first_listed_house": "kein Hausmodell ist jetzt frei: das erste",
+      "default": "keine Zeile entscheidet für {{role}}: das Standardmodell des Hubs",
+      "api": "Anfragen über das /v1-Gateway nennen ihr Modell selbst",
+      "unknown": "gerade nicht bekannt"
+    }
   },
   "talk": {
     "reference": "Referenz kopieren",
@@ -4144,7 +4158,11 @@
     "failed": "Nicht fertig geworden: {{why}}",
     "openReport": "Bericht öffnen",
     "stop": "Abbrechen",
-    "shelfHint": "Alle Berichte stehen unter Ablage › Recherchen."
+    "shelfHint": "Alle Berichte stehen unter Ablage › Recherchen.",
+    "why": {
+      "no_valid_action": "das Modell hat {{n}}-mal hintereinander keine brauchbare Antwort gegeben",
+      "cut_off": "die Antwort des Modells wurde {{n}}-mal hintereinander an der Längengrenze abgeschnitten"
+    }
   },
   "home": {
     "title": "Anwendungen",

@@ -76,6 +76,22 @@ const CLIENT = {
   screens: 2,
 };
 
+// the programs an admin sees besides the fake hub's three, with their real (long) titles
+const EXTRA_PROGRAMS = [
+  ["library", "Library"],
+  ["research", "Research"],
+  ["projects", "Projects"],
+  ["incognito", "Incognito"],
+  ["admin", "Administration"],
+  ["settings", "Settings"],
+].map(([key, title], i) => ({
+  ...JSON_ROUTES["/api/ui/bootstrap"].workspaces[2],
+  key,
+  title,
+  modules: ["page.library"],
+  position: 40 + i * 10,
+}));
+
 const desk = (open, extra = {}) => ({
   open,
   minimised: [],
@@ -137,6 +153,8 @@ try {
               body = {
                 ...body,
                 prefs: { ...body.prefs, look, desktop: scene.desk },
+                // as many programs as an admin has (audit G01: nine did not fit at 1280-1536 px)
+                workspaces: [...body.workspaces, ...EXTRA_PROGRAMS],
               };
             return route.fulfill({
               status: body === undefined ? 404 : 200,

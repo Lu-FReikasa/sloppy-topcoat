@@ -64,6 +64,19 @@ export function overlayAudit() {
     const r = box(bar);
     if (r.bottom > vh + 0.5 || r.left < -0.5 || r.right > vw + 0.5)
       problems.push("the taskbar leaves the screen");
+    // every program button stays in sight: the strip has no scroll bar (audit G01, 1280-1536 px
+    // hid Administration and Settings)
+    const strip = bar.querySelector(".dt-tasks");
+    if (strip) {
+      const sr = box(strip);
+      for (const task of strip.querySelectorAll(".dt-task")) {
+        const tr = box(task);
+        if (tr.left < sr.left - 0.5 || tr.right > sr.right + 0.5 || tr.bottom > sr.bottom + 0.5)
+          problems.push(
+            `the taskbar hides ${task.getAttribute("aria-label") ?? "a program"}`,
+          );
+      }
+    }
   }
 
   const windows = [...document.querySelectorAll(".dt-program")].filter(visible);

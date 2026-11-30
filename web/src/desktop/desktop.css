@@ -401,10 +401,12 @@
 }
 
 .dt-task {
-  /* one width for every button (2026-11-13): a document's long title is cut, the tooltip has it */
-  flex: 0 0 auto;
-  width: 9.5rem;
-  min-width: 0;
+  /* one width for every button (2026-11-13): a document's long title is cut, the tooltip has it.
+     When the bar is full they all shrink alike, down to the sign alone (audit G01: at 1280-1536 px
+     the last programs were scrolled out of sight with no way to see them) */
+  flex: 0 1 11rem;
+  width: auto;
+  min-width: 2.4rem;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -691,6 +693,10 @@
 .dt-root.dt-bar-right .dt-tasks {
   flex-direction: column;
   overflow-x: visible;
+}
+.dt-root.dt-bar-left .dt-task,
+.dt-root.dt-bar-right .dt-task {
+  flex: 0 0 auto; /* a column: the basis above is a width, not a height */
 }
 .dt-root.dt-bar-left .dt-stage,
 .dt-root.dt-bar-right .dt-stage {
