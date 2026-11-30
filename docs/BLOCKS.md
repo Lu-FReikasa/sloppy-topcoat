@@ -25,7 +25,7 @@ After an `if`, only what both branches define exists.
 
 | block | does | writes |
 |---|---|---|
-| `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`, `think`; `as: texts` asks for a JSON list, `schema` names an output form in `proto/agents/outputs/`, or `row` / `verdict_row`: one result row with exactly the run's `form` columns, `verdict_row` with the verdict column held to `current`, `outdated`, `wrong`, `unclear`) | text / texts |
+| `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`, `think`; `as: texts` asks for a JSON list, `schema` names an output form in `proto/agents/outputs/`, or a form built per run from its `form` columns: `row`, one result row with exactly those columns; `verdict_row`, the same with the verdict column held to `current`, `outdated`, `wrong`, `unclear`; `doc_rows`, a list of such rows each with `about_reading`) | text / texts |
 | `agent` | a task of an application (`app`, `depth`) under the person's rights and the application's tool ceiling (D69, D116) | text |
 | `check` | a model reads `in` (against `question`) and answers `ok` + `issues`; `ok` with issues is not ok. `lint` (e.g. `theme`) adds the hub's own rule check; `decides: lint` lets that check alone decide | verdict |
 | `revise` | a model rewrites `draft` with the `issues`; default pick: the author's model | text |

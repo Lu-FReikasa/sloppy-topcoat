@@ -93,3 +93,39 @@ def test_a_page_shows_section_labels_in_order_for_new_keys_and_old_names() -> No
     assert page.index("## Überblick") < page.index("## Zweck") < page.index("## Ablauf")
     assert page.count("## Zweck") == 1 and "## purpose" not in page and "## flow" not in page
     assert programs.section_label("interplay", "en") == "Interplay"
+
+
+def test_a_paragraph_the_writer_marks_as_about_the_reading_goes_and_the_regex_is_only_the_net() -> (
+    None
+):
+    """X2 step 2: the form doc_rows carries about_reading per paragraph; the hub drops a marked
+    one and keeps an unmarked one whole (the German pattern does not touch it). A paragraph
+    without the flag, from a server that refused the form, still goes through the pattern."""
+    from jsonschema import Draft202012Validator
+
+    from topcoat_hub import output_schemas
+    from topcoat_hub.blocks import builtin
+
+    table = [
+        {"Abschnitt": "purpose", "Text": "Die Zeilen zeigen nicht alles.", "Beleg": "E1",
+         "about_reading": True},
+        {"Abschnitt": "flow", "Text": "`x` ist nicht dokumentiert. Dann y.", "Beleg": "E1",
+         "about_reading": False},
+        {"Abschnitt": "limits", "Text": "`MAX` ist 6. Die Werte sind nicht ersichtlich.",
+         "Beleg": "E2"},
+    ]  # fmt: skip
+    kept, removed = programs.tidy_doc_rows(table)
+    assert [r["Text"] for r in kept] == ["`x` ist nicht dokumentiert. Dann y.", "`MAX` ist 6."]
+    assert all("about_reading" not in r for r in kept)
+    assert [r["Aussage"] for r in removed] == [
+        "Die Zeilen zeigen nicht alles.",
+        "Die Werte sind nicht ersichtlich.",
+    ]
+    form = output_schemas.per_run("doc_rows", "Abschnitt | Text | Beleg")
+    assert form is not None
+    rows = Draft202012Validator(form)
+    assert rows.is_valid([{**table[0]}, {**table[1]}])
+    assert not rows.is_valid([table[2]])  # the flag is required
+    import json
+
+    assert '"schema": "doc_rows"' in json.dumps(builtin.DOC_SECTION)

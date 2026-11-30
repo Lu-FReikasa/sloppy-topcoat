@@ -502,8 +502,12 @@ DOC_SECTION: dict[str, Any] = {
                                 + _DOC_RULES
                                 + " Text: two to five German sentences, concrete, naming the file "
                                 "and its functions and settings in backticks. Beleg: {{src}}. "
+                                "Each object also has about_reading: false, or true for a "
+                                "paragraph that speaks about the reading (what the lines do or "
+                                "do not show) instead of the code; such a paragraph is dropped. "
                                 "An empty list [] when there is no code above."
                             ),
+                            "schema": "doc_rows",  # the columns and about_reading (X2 step 2)
                             "out": "part",
                         },
                     ],

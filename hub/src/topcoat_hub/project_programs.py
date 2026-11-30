@@ -23,6 +23,7 @@ from typing import Any
 
 from topcoat_hub.agent_store import PROGRAM_KIND
 from topcoat_hub.json_repair import repair_json_object
+from topcoat_hub.output_schemas import ABOUT_READING
 from topcoat_hub.result_columns import is_evidence
 
 _PROGRAM = re.compile(r"^\s*Programm:\s*([a-z][a-z0-9_]{0,60})\s*$", re.MULTILINE)
@@ -315,7 +316,9 @@ _SECTION_KEYS = {key: key for key in DOC_ORDER} | {
 _CITE = re.compile(r"\bE\d+\b")
 # a sentence about the writer's reading, not about the code (first run, 2026-11-12: "die
 # vollständige Implementierung ist nicht einsehbar"); the second look confirms such a sentence,
-# since the notes do lack it, so it is sorted out here, without a model
+# since the notes do lack it, so it is sorted out here, without a model. Since X2 step 2 the
+# writer marks such a paragraph itself (the form doc_rows, ``about_reading``); this German pattern
+# is only the net for an answer without the form
 _META = re.compile(
     r"nicht (?:näher |direkt |vollständig |genau |im Detail )?"
     r"(?:einsehbar|ersichtlich|erfasst|gelesen|erkennbar|dokumentiert|beschrieben|angegeben)"
@@ -489,9 +492,17 @@ def tidy_doc_rows(
     removed: list[dict[str, str]] = []
     for row in table:
         row = {**row}
+        flag = row.pop(ABOUT_READING, None)
         if "Abschnitt" in row:
             row["Abschnitt"] = section_name(row["Abschnitt"])
         text = str(row.get("Text") or "").strip()
+        if isinstance(flag, bool):  # the form doc_rows: the writer marked it (X2 step 2)
+            if flag:
+                removed.append({"Aussage": text, "Grund": META_REASON})
+            else:
+                kept.append(row)
+            continue
+        # an answer without the form (a server that refused it): the German regex as the net
         parts = [s for s in _SENTENCE.split(text) if s.strip()]
         meta = [s for s in parts if _META.search(s)]
         removed += [{"Aussage": s, "Grund": META_REASON} for s in meta]

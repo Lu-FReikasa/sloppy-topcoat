@@ -32,6 +32,7 @@ NAMES = (
     "issue_report",
     "terms",
     "places",
+    "doc_rows",
 )
 # the form built per run, not read from a file: one result row with exactly the task's columns
 # (the program's text variable ``form``, "Datei | Befund | Beleg"); the column names are the
@@ -40,7 +41,12 @@ ROW = "row"
 # the same row where the verdict column (result_columns: "Befund", "Verdict") holds one of the
 # four verdict values (result_columns.VERDICTS); the other columns stay the person's prose
 VERDICT_ROW = "verdict_row"
-PER_RUN = (ROW, VERDICT_ROW)
+# the paragraphs of a documentation part: a list of such rows, each with the flag ABOUT_READING
+# (a paragraph about the writer's reading, not the code, which the hub drops; it replaced the
+# German regex project_programs._META, X2 step 2)
+DOC_ROWS = "doc_rows"
+ABOUT_READING = "about_reading"
+PER_RUN = (ROW, VERDICT_ROW, DOC_ROWS)
 ROW_COLUMNS = "form"
 COLUMN_SEPARATOR = "|"
 # a form that is a document of its own elsewhere in the protocol: a theme is the theme format the
@@ -100,6 +106,26 @@ def _column(name: str, verdicts: bool) -> dict[str, Any]:
     if verdicts and result_columns.role_of(name) == result_columns.VERDICT:
         return {"type": "string", "enum": list(result_columns.VERDICTS)}
     return {"type": "string"}
+
+
+def doc_rows(form: str) -> dict[str, Any] | None:
+    """The form of a list of paragraphs with the columns of ``form``, each with ABOUT_READING."""
+    one = row(form)
+    if one is None:
+        return None
+    item = {
+        **one,
+        "properties": {**one["properties"], ABOUT_READING: {"type": "boolean"}},
+        "required": [*one["required"], ABOUT_READING],
+    }
+    return {"type": "array", "items": item}
+
+
+def per_run(name: str, form: str) -> dict[str, Any] | None:
+    """The per-run form ``name`` (one of PER_RUN) for the columns ``form``."""
+    if name == DOC_ROWS:
+        return doc_rows(form)
+    return row(form, verdicts=name == VERDICT_ROW)
 
 
 def response_format(name: str) -> dict[str, Any] | None:

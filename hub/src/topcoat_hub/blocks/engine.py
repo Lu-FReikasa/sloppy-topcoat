@@ -396,7 +396,7 @@ class BlockEngine:
         name = schema or block.get("schema") or ""
         if name in output_schemas.PER_RUN:  # one result row with the task's columns (X2 step 2)
             columns = str(self._var(output_schemas.ROW_COLUMNS) or "")
-            form = output_schemas.row(columns, verdicts=name == output_schemas.VERDICT_ROW)
+            form = output_schemas.per_run(name, columns)
         else:
             form = output_schemas.get(name)
         extra = {"schema": form} if form is not None else {}
