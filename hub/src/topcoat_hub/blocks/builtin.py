@@ -555,6 +555,7 @@ def _find_and_read(prefix: str) -> list[dict[str, Any]]:
                 "hub, maximum, error): each term should hit few places. Answer with ONE JSON list "
                 "of strings."
             ),
+            "schema": "terms",  # the server enforces the list (X2 step 2)
             "out": f"{prefix}terms",
         },
         {
@@ -591,6 +592,7 @@ def _find_and_read(prefix: str) -> list[dict[str, Any]]:
                 f"window of about {WINDOW} lines around the hit. Answer with ONE JSON list of "
                 'objects {"path": "<path as found>", "lines": "<first>-<last>"}.'
             ),
+            "schema": "places",  # the server enforces the list (X2 step 2)
             "out": f"{prefix}places",
         },
         {

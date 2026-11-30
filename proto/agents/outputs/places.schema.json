@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "topcoat:agents/outputs/places",
+  "title": "The places in the code worth reading: at most 4, each a path and a window of lines",
+  "type": "array",
+  "maxItems": 4,
+  "items": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1
+      },
+      "lines": {
+        "type": "string",
+        "pattern": "^[0-9]{1,6}-[0-9]{1,6}$"
+      }
+    },
+    "required": ["path", "lines"],
+    "additionalProperties": false
+  }
+}

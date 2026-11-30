@@ -52,7 +52,9 @@ def test_the_plan_programs_name_their_forms_and_an_unknown_form_is_refused() -> 
     def forms(program: dict[str, Any]) -> list[str]:
         return [b["schema"] for b in program["stack"] if isinstance(b, dict) and "schema" in b]
 
-    assert forms(builtin.ISSUE_STEPS) == ["plan_v2"]
+    # every issue program finds its places with the two list forms first (X2 step 2)
+    assert forms(builtin.ISSUE_STEPS) == ["terms", "places", "plan_v2"]
+    assert forms(builtin.ISSUE_CHECK) == ["terms", "places", "issue_report"]
     assert forms(builtin.INVESTIGATE_ROUND) == ["investigate"]
     assert forms(builtin.REVIEW_PLAN) == ["verdict"]
     bad = {"name": "x", "title": "x", "inputs": {"question": "text"},
@@ -198,3 +200,15 @@ def test_a_verdict_row_holds_one_of_the_four_verdicts_in_its_verdict_column() ->
         assert not rows.is_valid({first: "x", verdict: "veraltet", columns.split(" | ")[2]: "F3"})
     free = Draft202012Validator(output_schemas.row("Aussage | Befund | Beleg"))
     assert free.is_valid({"Aussage": "x", "Befund": "Bild-Code liegt in images/", "Beleg": "E1"})
+
+
+def test_the_search_terms_and_the_places_are_held_to_their_lists() -> None:
+    """X2 step 2: the lists the issue programs search and read with are forms of their own."""
+    terms = Draft202012Validator(output_schemas.get("terms"))
+    assert terms.is_valid(["_start_program", "no JSON list"])
+    assert not terms.is_valid([]) and not terms.is_valid(["a", "bb", "cc", "dd", "ee"])
+    places = Draft202012Validator(output_schemas.get("places"))
+    assert places.is_valid([{"path": "hub/src/topcoat_hub/x.py", "lines": "120-199"}])
+    assert not places.is_valid([{"path": "x.py", "lines": "near 120"}])
+    assert not places.is_valid([{"path": "x.py"}])
+    assert output_schemas.response_format("places") is not None
