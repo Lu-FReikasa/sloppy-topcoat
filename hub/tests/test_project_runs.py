@@ -22,6 +22,7 @@ from topcoat_hub.models import AgentEvidence, AgentTask, ProjectNode
 from topcoat_hub.node_policy import AppRow, NodePolicy
 from topcoat_hub.project_check import SecondLookResult
 from topcoat_hub.project_runs import (
+    OUTCOME_TEXT,
     RunError,
     batch_places,
     check_right,
@@ -840,3 +841,34 @@ async def test_a_run_names_its_result_its_follow_ups_and_what_served_it(
     assert used == {("agent", "m", "node-amd"), ("block", "r", "node-nvidia")}
     assert got["seconds_by_work"] == {"agent": 4.0, "block": 2.0}
     assert client.get(f"/api/project/runs/{uuid.uuid4()}", headers=AUTH).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("text", "outcome", "said"),
+    [
+        ("## Ursache\nx\n\n## Belege\n- `hub/a.py:1`: y", "diagnosis", "diagnosis written"),
+        ("## Gelesen\nhub/a.py\n\n## Rückfrage\nWelches Fenster?", "question_for_person",
+         "the report asks you a question"),
+    ],
+)  # fmt: skip
+async def test_an_issue_check_files_its_outcome_and_the_status_line_says_it(
+    client: TestClient, text: str, outcome: str, said: str
+) -> None:
+    """#262 end to end: the program's draft goes through _finish_report, which writes the outcome
+    the status line then reads (no check block, so ``checked`` stays false)."""
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(AgentTask(id=task_id, user_id=USER, prompt="p", title="t", status="running",
+                         diagnosis={"program": "issue_check"}))  # fmt: skip
+        await db.commit()
+    runs = client.app.state.project_runs
+    result = SimpleNamespace(
+        vars={"draft": text}, notes=[], status="ok", error=None, filed=[], authors={}
+    )
+    await runs._finish_report(USER, task_id, "issue_check", result)
+    async with client.app.state.sessionmaker() as db:
+        task = await db.get(AgentTask, task_id)
+    report = task.diagnosis["report"]
+    assert task.status == "done" and report["outcome"] == outcome and not report["checked"]
+    got = await runs._verdict(USER, SimpleNamespace(body=""), task_id, "done")
+    assert got == ("in_review", OUTCOME_TEXT[outcome]) and said in got[1]
