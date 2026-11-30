@@ -42,10 +42,15 @@ pub fn route(hub: &Url, own: &str, to: &Url) -> Route {
 pub const SIGN_IN_ARMED_SECS: u64 = 30;
 
 /// The issuer of the hub's OIDC sign-in (D130), learned from the hub's own redirect: a page goes to
-/// `<hub>/api/auth/login`, the hub sends it to the issuer, and that origin (only that one) then
-/// loads inside the window, for the sign-in and later for the sign-out. The client needs no
-/// setting and no HTTP of its own for it. The hub's pages have no IPC, so the issuer's get none
+/// `<hub>/api/auth/login`, the hub sends it straight on to the issuer, and that origin (only that
+/// one) then loads inside the window, for the sign-in and later for the sign-out. The client needs
+/// no setting and no HTTP of its own for it. The hub's pages have no IPC, so the issuer's get none
 /// either (capabilities/default.json).
+///
+/// Only the very next navigation after the login can teach the issuer, and only when it looks like
+/// the hub's authorization request (`response_type=code`, `redirect_uri` back to the hub's
+/// callback): a login that ends on the hub (OIDC off, an error) or any other page in between spends
+/// the arming. Popups never go through here (`on_new_window` uses the usual rules only).
 #[derive(Debug, Default)]
 pub struct SignIn {
     /// when the page last went to the hub's login (seconds on the caller's clock)
@@ -61,6 +66,8 @@ impl SignIn {
     /// `Some(true)`: the address belongs to the sign-in and stays in the window; `None`: the
     /// sign-in has nothing to say, the usual rules decide. `now` is in seconds.
     pub fn route(&mut self, hub: &Url, to: &Url, now: u64) -> Option<bool> {
+        // whatever comes next, an arming is good for one navigation only
+        let armed_at = self.armed_at.take();
         if to.origin() == hub.origin() {
             if to.path() == "/api/auth/login" {
                 self.armed_at = Some(now);
@@ -73,14 +80,32 @@ impl SignIn {
         if self.issuer.as_ref() == Some(&to.origin()) {
             return Some(true);
         }
-        match self.armed_at.take() {
-            Some(at) if now.saturating_sub(at) <= SIGN_IN_ARMED_SECS => {
+        match armed_at {
+            Some(at) if now.saturating_sub(at) <= SIGN_IN_ARMED_SECS && is_authorization_request(hub, to) => {
                 self.issuer = Some(to.origin());
                 Some(true)
             }
             _ => None,
         }
     }
+}
+
+/// Whether `to` is the hub's OIDC authorization request: a code flow that comes back to the hub's
+/// own callback (oidc.py `Issuer.start`).
+fn is_authorization_request(hub: &Url, to: &Url) -> bool {
+    let (mut code, mut back) = (false, false);
+    for (k, v) in to.query_pairs() {
+        match k.as_ref() {
+            "response_type" => code = v == "code",
+            "redirect_uri" => {
+                back = Url::parse(&v)
+                    .map(|r| r.origin() == hub.origin() && r.path() == "/api/auth/callback")
+                    .unwrap_or(false)
+            }
+            _ => {}
+        }
+    }
+    code && back
 }
 
 /// The address of the overlay's desktop on one screen: the hub's whole web desktop on a
@@ -357,7 +382,7 @@ mod tests {
     #[test]
     fn the_issuer_loads_in_the_window_only_after_the_hubs_login_sent_it_there() {
         let hub = u("https://hub.example.lan/");
-        let issuer = u("https://auth.example.lan/realms/topcoat/protocol/openid-connect/auth?x=1");
+        let issuer = u(AUTH);
         let mut sign_in = SignIn::new();
         // before any sign-in the issuer is just another site
         assert_eq!(sign_in.route(&hub, &issuer, 100), None);
@@ -371,14 +396,56 @@ mod tests {
         assert_eq!(sign_in.route(&hub, &u("http://auth.example.lan/realms/topcoat"), 152), None);
     }
 
+    /// The hub's authorization request as oidc.py builds it (placeholders only).
+    const AUTH: &str = "https://auth.example.lan/realms/topcoat/protocol/openid-connect/auth?response_type=code&client_id=topcoat&redirect_uri=https%3A%2F%2Fhub.example.lan%2Fapi%2Fauth%2Fcallback&state=s&code_challenge_method=S256";
+
     #[test]
     fn a_login_long_ago_or_used_once_learns_nothing() {
         let hub = u("https://hub.example.lan/");
         let mut sign_in = SignIn::new();
         sign_in.route(&hub, &u("https://hub.example.lan/api/auth/login"), 100);
-        assert_eq!(sign_in.route(&hub, &u("https://example.org/a"), 100 + SIGN_IN_ARMED_SECS + 1), None);
+        assert_eq!(sign_in.route(&hub, &u(AUTH), 100 + SIGN_IN_ARMED_SECS + 1), None);
         // the arming is spent: a later outside page is not the issuer either
-        assert_eq!(sign_in.route(&hub, &u("https://example.org/a"), 200), None);
+        assert_eq!(sign_in.route(&hub, &u(AUTH), 200), None);
+    }
+
+    #[test]
+    fn only_the_next_page_after_the_login_and_only_an_authorization_request_teaches_the_issuer() {
+        let hub = u("https://hub.example.lan/");
+        let login = u("https://hub.example.lan/api/auth/login?next=%2F");
+        let mut sign_in = SignIn::new();
+        // the login ends on the hub (OIDC off, an error page): the arming is spent
+        sign_in.route(&hub, &login, 100);
+        assert_eq!(sign_in.route(&hub, &u("https://hub.example.lan/?signin_error=busy"), 100), None);
+        assert_eq!(sign_in.route(&hub, &u(AUTH), 101), None);
+        // an outside page that is not the hub's authorization request: not learned, arming spent
+        for other in [
+            "https://example.org/a",
+            "https://example.org/a?response_type=code",
+            "https://example.org/a?response_type=code&redirect_uri=https%3A%2F%2Fexample.org%2Fapi%2Fauth%2Fcallback",
+            "https://example.org/a?response_type=code&redirect_uri=https%3A%2F%2Fhub.example.lan%3A8443%2Fapi%2Fauth%2Fcallback",
+            "https://example.org/a?response_type=token&redirect_uri=https%3A%2F%2Fhub.example.lan%2Fapi%2Fauth%2Fcallback",
+        ] {
+            sign_in.route(&hub, &login, 102);
+            assert_eq!(sign_in.route(&hub, &u(other), 102), None, "{other}");
+            assert_eq!(sign_in.route(&hub, &u(AUTH), 102), None, "{other} must spend the arming");
+        }
+        // a plain-http page in between spends it too
+        sign_in.route(&hub, &login, 103);
+        assert_eq!(sign_in.route(&hub, &u("http://auth.example.lan/x"), 103), None);
+        assert_eq!(sign_in.route(&hub, &u(AUTH), 103), None);
+        // the real thing
+        sign_in.route(&hub, &login, 104);
+        assert_eq!(sign_in.route(&hub, &u(AUTH), 104), Some(true));
+        // the issuer is exactly that origin: no subdomain, no other port, no look-alike
+        for other in [
+            "https://x.auth.example.lan/realms/topcoat",
+            "https://auth.example.lan:8443/realms/topcoat",
+            "https://auth.example.lan.example.org/realms/topcoat",
+            "https://auth.example.lan@example.org/realms/topcoat",
+        ] {
+            assert_eq!(sign_in.route(&hub, &u(other), 105), None, "{other}");
+        }
     }
 
     #[test]

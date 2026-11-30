@@ -265,7 +265,7 @@ fn show_program(
         .title(format!("Topcoat · {key}"))
         .inner_size(1100.0, 780.0)
         .focused(focus)
-        .on_navigation(move |to| follow(&nav_app, &nav_hub, &nav_own, to))
+        .on_navigation(move |to| sign_in_stays(&nav_hub, to) || follow(&nav_app, &nav_hub, &nav_own, to))
         .on_new_window(move |to, _features| {
             if follow(&pop_app, &pop_hub, &pop_own, &to) {
                 NewWindowResponse::Allow // a page of the hub itself (a file), with the same sign-in
@@ -300,10 +300,9 @@ pub(crate) fn sign_in_stays(hub: &Url, to: &Url) -> bool {
 }
 
 /// What a program window does with an address its page goes to: true lets the page go there.
+/// Popups (`on_new_window`) come here directly, never through the sign-in: an allowed popup has
+/// no navigation guard of its own.
 fn follow(app: &AppHandle, hub: &Url, own: &str, to: &Url) -> bool {
-    if sign_in_stays(hub, to) {
-        return true;
-    }
     match nav::route(hub, own, to) {
         Route::Stay => true,
         Route::Program(key) => {

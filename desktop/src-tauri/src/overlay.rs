@@ -524,7 +524,7 @@ fn guard<'a>(
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let (nav_app, nav_hub, nav_label) = (app.clone(), hub.clone(), label.to_string());
     let (pop_app, pop_hub, pop_label) = (app.clone(), hub.clone(), label.to_string());
-    w.on_navigation(move |to| follow(&nav_app, &nav_hub, &nav_label, to))
+    w.on_navigation(move |to| sign_in_stays(&nav_hub, to) || follow(&nav_app, &nav_hub, &nav_label, to))
         .on_new_window(move |to, _features| {
             if follow(&pop_app, &pop_hub, &pop_label, &to) {
                 NewWindowResponse::Allow // a file of the hub, with the same sign-in
@@ -534,10 +534,8 @@ fn guard<'a>(
         })
 }
 
+/// Popups come here directly, never through the sign-in (see `crate::follow`).
 fn follow(app: &AppHandle, hub: &url::Url, label: &str, to: &url::Url) -> bool {
-    if sign_in_stays(hub, to) {
-        return true;
-    }
     match nav::overlay_route(hub, to) {
         nav::OverlayRoute::Stay => true,
         nav::OverlayRoute::Client(cmd) => {
