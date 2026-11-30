@@ -4,6 +4,7 @@ runs the shipped program research_report; it is listed while the hub holds it.""
 import time
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
@@ -126,3 +127,61 @@ def test_a_research_without_an_offer_is_not_started(client: TestClient) -> None:
     assert r.status_code == 202, r.text
     runs = client.get("/api/research/runs", headers=AUTH).json()["runs"]
     assert runs[0]["question"] == "Die Frage der Person"
+
+
+def test_an_offer_whose_run_cannot_start_stays_open(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from topcoat_hub.blocks.service import BlockError
+
+    conv = client.post("/api/conversations", headers=AUTH, json={"application": "research"}).json()
+    offer = _offer(client, conv["id"], "Was kostet ein Heimserver?")
+    blocks = client.app.state.blocks
+    real_start = blocks.start
+
+    def busy(*args: object, **kwargs: object) -> object:
+        raise BlockError(429, "busy", "too many runs")
+
+    monkeypatch.setattr(blocks, "start", busy)
+    r = client.post(
+        f"/api/conversations/{conv['id']}/research", headers=AUTH, json={"offer_message_id": offer}
+    )
+    assert r.status_code == 429
+    # the claim made before the start is released, so the next click starts it
+    monkeypatch.setattr(blocks, "start", real_start)
+    r = client.post(
+        f"/api/conversations/{conv['id']}/research", headers=AUTH, json={"offer_message_id": offer}
+    )
+    assert r.status_code == 202, r.text
+
+
+def test_two_clicks_at_once_claim_the_offer_once(client: TestClient) -> None:
+    import asyncio
+    import uuid
+
+    from topcoat_hub.api.chat import _open_offer
+    from topcoat_hub.chat_store import ChatStore
+    from topcoat_hub.models import DEV_ADMIN_ID
+
+    conv = client.post("/api/conversations", headers=AUTH, json={"application": "research"}).json()
+    offer = _offer(client, conv["id"], "Frage")
+    conv_id = uuid.UUID(conv["id"])
+
+    async def click() -> str:
+        # what the endpoint does before the run starts: find the open offer, claim it
+        async with client.app.state.sessionmaker() as db:
+            store = ChatStore(db, DEV_ADMIN_ID)
+            found, why = await _open_offer(store, conv_id, offer)
+            await asyncio.sleep(0.2)  # the other click reads in between
+            if found is None:
+                return why
+            await store.update_message(
+                conv_id, found.id, report={"research_offer": {"question": "Frage", "started": "s"}}
+            )
+            await db.commit()
+            return "claimed"
+
+    async def both() -> list[str]:
+        return list(await asyncio.gather(click(), click()))
+
+    assert sorted(client.portal.call(both)) == ["claimed", "offer_taken"]

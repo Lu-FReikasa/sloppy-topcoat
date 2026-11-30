@@ -1149,6 +1149,8 @@ async def _open_offer(
             *([Message.id == message_id] if message_id is not None else []),
         )
         .order_by(Message.id.desc())
+        # two clicks at once: the second waits here until the first has claimed the offer
+        .with_for_update()
     )
     taken = False
     for row in rows:
@@ -1183,12 +1185,19 @@ async def start_research_in_chat(
         if await store.get_conversation(conversation_id) is None:
             return _error(404, "not_found", "no such conversation")
         offer, why = await _open_offer(store, conversation_id, body.offer_message_id)
-    if offer is None:
-        if why == "offer_taken":
-            return _error(409, why, "this offer was started already")
-        return _error(404, why, "no research offer in this conversation")
-    # the question the offer stored (the person's own message), not the client's copy (S6)
-    question = str(offer.report["research_offer"]["question"]).strip()[:2000]
+        if offer is None:
+            if why == "offer_taken":
+                return _error(409, why, "this offer was started already")
+            return _error(404, why, "no research offer in this conversation")
+        # the question the offer stored (the person's own message), not the client's copy (S6)
+        question = str(offer.report["research_offer"]["question"]).strip()[:2000]
+        # claimed before the run starts, so a second click gets 409 instead of a second run
+        await store.update_message(
+            conversation_id,
+            offer.id,
+            report={"research_offer": {"question": question, "started": "starting"}},
+        )
+        await db.commit()
     language = hub_language("", question)
     try:
         run = state.blocks.start(
@@ -1198,6 +1207,11 @@ async def start_research_in_chat(
             person_text=question,  # the person's own words, as the hub stored them
         )
     except BlockError as exc:
+        async with state.sessionmaker() as db:  # the offer stays open for another click
+            await ChatStore(db, user.uuid).update_message(
+                conversation_id, offer.id, report={"research_offer": {"question": question}}
+            )
+            await db.commit()
         return _error(exc.status, exc.code, exc.message)
     async with state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
