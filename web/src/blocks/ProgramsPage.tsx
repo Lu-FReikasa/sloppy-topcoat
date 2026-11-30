@@ -140,6 +140,12 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
   const stack = Array.isArray(parsed.program?.stack) ? (parsed.program?.stack as Block[]) : [];
   const inputNames = Object.keys((parsed.program?.inputs as Record<string, string>) ?? {});
 
+  /** A program's title as the list shows it, for a name the hub gives (a binding). */
+  const titleOf = (name: string) => {
+    const p = programs.find((q) => q.name === name);
+    return p ? blockProgramTitle(p, t) : name;
+  };
+
   function choose(p: BlockProgramInfo) {
     setSelected(p.name);
     setText(JSON.stringify(p.program, null, 2));
@@ -207,9 +213,10 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
     try {
       await api.bindBlockProgram(current.name, copy || null);
       const text = copy
-        ? t("blocksPage.bound", { name: copy, function: current.name })
-        : t("blocksPage.unbound", { function: current.name });
-      await load(current.name);
+        ? t("blocksPage.bound", { name: titleOf(copy), function: titleOf(current.name) })
+        : t("blocksPage.unbound", { function: titleOf(current.name) });
+      // only the list changes: the editor keeps its text and its Undo history
+      setPrograms(await api.getBlockPrograms());
       setMessage({ kind: "ok", text });
     } catch (err) {
       fail(err);
@@ -337,8 +344,8 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
               </button>{" "}
               <span className="muted small">
                 {p.builtin ? t("blocksPage.shipped") : t("blocksPage.mine")}
-                {p.bound ? ` · ${t("blocksPage.boundTo", { name: p.bound })}` : ""}
-                {p.serves?.length ? ` · ${t("blocksPage.serves", { names: p.serves.join(", ") })}` : ""}
+                {p.bound ? ` · ${t("blocksPage.boundTo", { name: titleOf(p.bound) })}` : ""}
+                {p.serves?.length ? ` · ${t("blocksPage.serves", { names: p.serves.map(titleOf).join(", ") })}` : ""}
               </span>
             </li>
           ))}
