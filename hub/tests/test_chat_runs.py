@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
@@ -301,6 +302,7 @@ def test_stop_before_the_first_word_leaves_no_empty_answer(
 # --- extraction and checks keep running -----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("notes_from_every_answer")  # drives the extraction (off since D1)
 def test_the_note_is_still_written_when_the_tab_is_gone(client: TestClient, connect: Any) -> None:
     node = online_node(client, connect, "node-a", loaded=["small"])
     use_model(client)
@@ -360,6 +362,38 @@ def test_a_message_left_running_by_a_killed_hub_is_interrupted_at_the_next_start
     assert answer is not None and answer["status"] == "interrupted"
     assert answer["content"] == "Halbe Antwort"  # what was saved is kept
     assert client.portal.call(sweep_interrupted, client.app.state.sessionmaker) == 0
+
+
+@pytest.mark.parametrize(
+    ("line", "cut"),
+    [
+        ("Research running: 1 of 4 blocks done. Now: agent", "cut by a restart of the hub"),
+        ("Recherche gestartet, sie läuft jetzt. Das dauert meist einige Minuten.", "Neustart"),
+    ],
+)
+def test_a_research_left_running_by_a_restart_is_cut_not_continuable(
+    client: TestClient, connect: Any, clean_db: str, line: str, cut: str
+) -> None:
+    """X1: the run of a research lived in the hub's memory; its message ends as "cut by a
+    restart" (complete, no "Continue"), not as an interrupted answer."""
+    online_node(client, connect, "node-a", loaded=["small"])
+    conv = new_conv(client)
+    engine = create_engine(clean_db)
+    with engine.begin() as conn:
+        user = conn.execute(
+            text("SELECT user_id FROM conversations WHERE id = :c"), {"c": conv}
+        ).scalar()
+        conn.execute(
+            text(
+                "INSERT INTO messages (conversation_id, user_id, role, content, status) "
+                "VALUES (:c, :u, 'assistant', :t, 'running')"
+            ),
+            {"c": conv, "u": user, "t": line},
+        )
+    engine.dispose()
+    assert client.portal.call(sweep_interrupted, client.app.state.sessionmaker) == 0
+    answer = answer_of(client, conv)
+    assert answer is not None and answer["status"] == "complete" and cut in answer["content"]
 
 
 _: Callable[..., Any] | None = None

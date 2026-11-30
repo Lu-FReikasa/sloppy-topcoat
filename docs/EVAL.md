@@ -133,7 +133,7 @@ memory page, `DELETE /api/memory/{id}`). Expectations of a step:
   were forgotten before, their ids must also be absent from the answer's `memory_refs`
   (`deleted_note_not_used`).
 
-The hub extracts notes in the background, so after every step the runner re-reads the notes and
+The hub notes what a step asks it to note ("note this") in the background, so after every step the runner re-reads the notes and
 the open questions until all expectations hold or `--settle` seconds (default 25) have passed.
 Notes are found through the run id in their text and through the scenario's chats
 (`/api/conversations/{id}/memory`), because the extraction may paraphrase.

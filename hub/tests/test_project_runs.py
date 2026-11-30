@@ -750,6 +750,24 @@ async def test_the_status_line_follows_the_programs_own_outcome(
 
 
 @pytest.mark.asyncio
+async def test_a_failed_run_says_why_in_the_status_line(client: TestClient) -> None:
+    # #263: "the run ended without a result (failed)" named neither model, node nor state
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            AgentTask(
+                id=task_id, user_id=USER, prompt="p", title="t", status="failed",
+                error="m@node-amd: model 'm' is not on any node (model_not_found)",
+            )
+        )  # fmt: skip
+        await db.commit()
+    got = await client.app.state.project_runs._verdict(
+        USER, SimpleNamespace(body=""), task_id, "failed"
+    )
+    assert got[0] == "blocked" and "m@node-amd" in got[1] and "model_not_found" in got[1]
+
+
+@pytest.mark.asyncio
 async def test_a_run_names_its_result_its_follow_ups_and_what_served_it(
     client: TestClient, world: ProjectStore
 ) -> None:
