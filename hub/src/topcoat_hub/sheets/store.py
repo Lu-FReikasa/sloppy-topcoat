@@ -7,15 +7,16 @@ list can show key and capo without parsing. A plain "chords over lyrics" text is
 ChordPro first.
 """
 
+import re
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub.models import SheetRow
+from topcoat_hub.models import SetlistItemRow, SheetRow
 from topcoat_hub.sheets import chordpro, compare, plaintext, rules
 from topcoat_hub.sheets.chordpro import Sheet
 from topcoat_hub.sheets.render import INSTRUMENTS, sounding_key
@@ -62,6 +63,12 @@ def _check_instrument(instrument: str) -> None:
 
 def _source_sheet(source: dict[str, Any]) -> Sheet:
     return chordpro.parse(str(source.get("chordpro") or ""))
+
+
+def song_key(title: str, artist: str) -> str:
+    """The song a sheet is a version of: its plain title and artist, as the web groups them
+    (``web/src/sheets/group.ts`` ``plain``)."""
+    return "|".join(re.sub(r"[\W_]+", " ", t.lower()).strip() for t in (title, artist))
 
 
 class SheetStore:
@@ -163,7 +170,21 @@ class SheetStore:
         return row
 
     async def delete(self, sheet_id: uuid.UUID) -> None:
+        """Delete a sheet. A setlist that names it plays the song's version in use (#159), so its
+        items move to the newest other version of the same song before the row goes; only the
+        last version of a song takes it out of the setlists (audit S1)."""
         row = await self.get(sheet_id)
+        key = song_key(row.title, row.artist)
+        others = [
+            s for s in await self.sheets() if s.id != row.id and song_key(s.title, s.artist) == key
+        ]
+        if others:
+            newest = max(others, key=lambda s: (s.created_at, str(s.id)))
+            await self.db.execute(
+                update(SetlistItemRow)
+                .where(SetlistItemRow.user_id == self.user_id, SetlistItemRow.sheet_id == row.id)
+                .values(sheet_id=newest.id)
+            )
         await self.db.delete(row)
         await self.db.flush()
 

@@ -73,12 +73,35 @@ def test_a_setlist_is_renamed_reordered_and_deleted(client: TestClient) -> None:
     assert client.get(f"/api/sheets/{a}", headers=AUTH).status_code == 200
 
 
-def test_deleting_a_sheet_takes_it_out_of_its_setlists(client: TestClient) -> None:
+def test_deleting_the_last_version_of_a_song_takes_it_out_of_its_setlists(
+    client: TestClient,
+) -> None:
     a, b = _sheet(client, "Song A"), _sheet(client, "Song B")
     sid = _setlist(client, name="Gig", items=[{"sheet_id": a}, {"sheet_id": b}])["id"]
     assert client.delete(f"/api/sheets/{a}", headers=AUTH).status_code == 204
     items = client.get(f"/api/sheets/setlists/{sid}", headers=AUTH).json()["items"]
     assert items == [{"sheet_id": b, "newest": False}]
+
+
+def test_deleting_an_old_version_keeps_the_song_in_its_setlists(client: TestClient) -> None:
+    """Audit S1: the setlist plays the song's version in use; deleting the version it was added
+    with moves the item to the newest other version instead of dropping the song."""
+    v1 = _sheet(client, "Song A")
+    v2 = _sheet(client, "song  a!")  # the same song as the web groups it (plain title)
+    other = _sheet(client, "Song B")
+    sid = _setlist(client, name="Gig", items=[{"sheet_id": v1}, {"sheet_id": other}])["id"]
+    assert client.delete(f"/api/sheets/{v1}", headers=AUTH).status_code == 204
+    items = client.get(f"/api/sheets/setlists/{sid}", headers=AUTH).json()["items"]
+    assert [i["sheet_id"] for i in items] == [v2, other]
+
+
+def test_the_song_key_is_the_plain_title_and_artist() -> None:
+    from topcoat_hub.sheets.store import song_key
+
+    assert song_key("Über den Wolken!", "Reinhard  Mey") == song_key(
+        "über den wolken", "reinhard mey"
+    )
+    assert song_key("Song A", "") != song_key("Song B", "")
 
 
 def test_a_setlist_refuses_unknown_sheets_and_empty_names(client: TestClient) -> None:

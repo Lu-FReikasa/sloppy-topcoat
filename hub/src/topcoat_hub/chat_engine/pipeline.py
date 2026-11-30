@@ -19,7 +19,7 @@ from topcoat_hub.chat_engine import answer as steps
 from topcoat_hub.chat_engine.common import (
     _error,
 )
-from topcoat_hub.chat_engine.turn import Turn
+from topcoat_hub.chat_engine.turn import Turn, replace_old_answer
 from topcoat_hub.gateway import CONTEXT_FULL_MESSAGE, GatewayError, Upstream, is_context_full
 from topcoat_hub.job_log import set_job_context
 from topcoat_hub.memory import Recalled, is_followup
@@ -90,6 +90,7 @@ async def pipeline_events(
     state = request.app.state
     emoji = await steps._reaction_for(request, turn)
     if emoji is not None:
+        await replace_old_answer(state, user, turn)
         outcome.set_result(None)
         async with contextlib.aclosing(
             steps._reaction_events(request, user, turn, emoji)
@@ -101,6 +102,7 @@ async def pipeline_events(
     if issue is not None:
         # "Problem: …" files an issue (the person's own command, no model); a complaint in
         # Projekte gets a card that files it on a click (project_issues.py)
+        await replace_old_answer(state, user, turn)
         outcome.set_result(None)
         async with contextlib.aclosing(steps._issue_events(request, user, turn, *issue)) as events:
             async for chunk in events:
@@ -113,6 +115,8 @@ async def pipeline_events(
     )  # the record of the model requests of this answer (SCH-03 step 3); the row of the table
     try:
         turn.placement = await reserve(state, turn)
+        # the new answer has its place: a regenerate's old answer goes now, not before (C1)
+        await replace_old_answer(state, user, turn)
         route = turn.placement.route
         context_length = turn.placement.context_length or state.settings.chat_default_context_tokens
         budget = chat.prompt_budget(context_length)
