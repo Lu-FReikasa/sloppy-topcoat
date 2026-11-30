@@ -172,3 +172,30 @@ def test_the_migration_reads_the_lines_of_tasks_that_exist(migrated_db: str) -> 
             conn.execute(text("DELETE FROM projects WHERE id = :p"), {"p": project_id})
         command.upgrade(cfg, "head")
         engine.dispose()
+
+
+def test_a_template_and_the_project_made_from_it_keep_the_run(client: TestClient) -> None:
+    # the lines left the body when the task was written, so the template must carry the column
+    project = _project(client)
+    r = client.post(
+        f"/api/project/projects/{project}/nodes",
+        json={"kind": "task", "title": "Prüfen", "body": OLD_BODY},
+        headers=AUTH,
+    )
+    assert r.status_code == 201, r.text
+    saved = client.post(
+        "/api/project/templates",
+        json={"project_id": project, "name": f"Run kit {uuid.uuid4().hex[:8]}"},
+        headers=AUTH,
+    )
+    assert saved.status_code == 201, saved.text
+    made = client.post(
+        f"/api/project/templates/{saved.json()['id']}/projects",
+        json={"title": f"From kit {uuid.uuid4().hex[:8]}"},
+        headers=AUTH,
+    )
+    assert made.status_code == 201, made.text
+    tree = client.get(f"/api/project/projects/{made.json()['id']}", headers=AUTH)
+    assert tree.status_code == 200, tree.text
+    (task,) = [n for n in tree.json()["nodes"] if n["kind"] == "task"]
+    assert task["run"] == r.json()["run"]
