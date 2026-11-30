@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import AUTH
 from topcoat_hub import issue_fixes as fx
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_store import ProjectStore
@@ -691,3 +692,32 @@ async def test_a_passed_fix_into_the_security_core_is_not_rolled_out(
     assert refused.value.code == "security_core"
     assert not (tmp_path / "request" / str(fix.id)).exists()
     assert (await service.get(USER, fix.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_the_rollout_endpoint_needs_the_print_of_the_diff(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """The route passes the click's print on: no body or another print is refused, the right one
+    queues the fix (the GUI sends the admin token, so the caller is the GUI admin)."""
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    digest = fx.fix_view(await service.get(USER, fix.id))["diff_sha256"]
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        url = f"/api/project/fixes/{fix.id}/rollout"
+        for body in (None, {}, {"diff_sha256": "0" * 64}):
+            refused = client.post(url, headers=AUTH, json=body)
+            assert refused.status_code == 409
+            assert refused.json()["detail"]["code"] == "diff_changed"
+        extra = client.post(url, headers=AUTH, json={"diff_sha256": digest, "force": True})
+        assert extra.status_code == 422
+        done = client.post(url, headers=AUTH, json={"diff_sha256": digest})
+        assert done.status_code == 200 and done.json()["state"] == "queued"
+    finally:
+        client.app.state.fixes = before
