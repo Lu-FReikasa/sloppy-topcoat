@@ -309,6 +309,10 @@ class Settings(BaseSettings):
     # that is not pinned waits in the block port up to the second. A refusal no waiting ends
     # (model not on the node, node kept free by the node policy) is answered at once.
     gateway_pinned_wait_seconds: float = 900.0
+    # A running agent run leases the model on the node it works on: between its turns (a tool
+    # call, a workshop test) the model is not unloaded for another load (A2-06). A lease lapses
+    # this long after the run's last request (a run the hub lost track of).
+    gateway_lease_seconds: float = 1800.0
     block_room_wait_seconds: float = 600.0
 
     # Chat (E2-01). The default model is the default of the pool (PRG-00 R2): the admin picks

@@ -105,9 +105,9 @@ class GatewayModel:
         # models that refused tool_choice "required" / cannot do native calls at all
         self._no_required: set[str] = set()
         self._json_models: set[str] = set()
-        # One generation at a time per model: several long answers on one model share its
-        # window and its speed (a chat on the same model keeps its turn in between).
-        self._turns: dict[str, asyncio.Lock] = {}
+        # No lock per model name any more (A2-01, R1): the gateway gives out places per node from
+        # its reported n_parallel slots, so a one-slot node still serves one answer at a time and
+        # a second slot or node is used when there is one. UNVERIFIED on real hardware.
 
     async def _model(self, requested: str | None) -> str:
         if requested:
@@ -179,8 +179,7 @@ class GatewayModel:
             # that answers 400/422 is asked again without it.
             payload["response_format"] = {"type": "json_object"}
         try:
-            async with self._turns.setdefault(name, asyncio.Lock()):
-                data = await self._call(name, payload, tools is not None)
+            data = await self._call(name, payload, tools is not None)
             context_length, node = await self._loaded_context(name)
         except GatewayError as exc:
             # 503 (no node right now, context_full) and 504 are worth asking again later
@@ -228,7 +227,10 @@ class GatewayModel:
             return None, None
         if not route.candidates:
             return None, None
-        best = route.candidates[0]
+        # the node that served this run's last request (its lease, A2-04), not merely the first
+        # of the list: the next prompt is fitted to the context of that node
+        served = self.gateway.lease_node(split_model(name)[0])
+        best = next((c for c in route.candidates if c.name == served), route.candidates[0])
         return best.context_length, best.name
 
     def _gateway_call(self, name: str, payload: dict[str, Any]) -> Any:
@@ -671,6 +673,7 @@ class AgentService:
             self._running.pop(task_id, None)
             self._limits.pop(task_id, None)
             self._hooks.pop(task_id, None)
+            self.gateway.release_lease(task_id)  # its model may be unloaded again (A2-06)
 
 
 def _resumable(task: AgentTask) -> bool:

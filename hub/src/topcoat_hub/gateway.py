@@ -658,6 +658,12 @@ class Gateway:
         self._last_used: dict[
             tuple[str, str], float
         ] = {}  # (node, model) -> monotonic end of the last request
+        # a running agent run's lease on the place it works on (A2-06, R2 step 1): task id ->
+        # (node, model, monotonic time of its last request). ``_make_room`` does not unload a
+        # leased model between two turns of the run (a tool call, a workshop test); the run's
+        # next request prefers that node (A2-04). Released when the run ends (release_lease),
+        # and it lapses after gateway_lease_seconds without a request (a run that was lost).
+        self._leases: dict[uuid.UUID, tuple[str, str, float]] = {}
         # nodes that refused ``min_context_length`` (older than consolidation step 2): they get
         # the explicit ``context_length`` the hub always sent
         self._legacy_nodes: set[uuid.UUID] = set()
@@ -828,7 +834,39 @@ class Gateway:
     def _untrack(self, key: int) -> None:
         entry = self._busy.pop(key, None)
         if entry is not None and entry.get("kind") != "load":
-            self._last_used[(entry["node"], entry["model"])] = time.monotonic()
+            now = time.monotonic()
+            self._last_used[(entry["node"], entry["model"])] = now
+            task = entry.get("task_id")
+            if task:
+                with contextlib.suppress(ValueError):
+                    self._leases[uuid.UUID(task)] = (entry["node"], entry["model"], now)
+
+    # --- leases of running agent runs (A2-06) ------------------------------------------------
+
+    def release_lease(self, task_id: uuid.UUID) -> None:
+        """The run ended: its model may be unloaded again like any idle one."""
+        self._leases.pop(task_id, None)
+
+    def _live_leases(self) -> list[tuple[uuid.UUID, str, str]]:
+        """``(task, node, model)`` of the leases that have not lapsed."""
+        ttl = float(getattr(self.settings, "gateway_lease_seconds", 0) or 0)
+        now = time.monotonic()
+        for task, (_n, _m, at) in list(self._leases.items()):
+            if now - at > ttl:
+                self._leases.pop(task, None)
+        return [(t, n, m) for t, (n, m, _at) in self._leases.items()]
+
+    def leased(self, node: str, model: str) -> bool:
+        return any(n == node and m == model for _t, n, m in self._live_leases())
+
+    def lease_node(self, model: str) -> str | None:
+        """The node the current agent run (job context) last used for ``model``, if leased."""
+        task = job_context().task_id
+        if task is None:
+            return None
+        live = {t: (n, m) for t, n, m in self._live_leases()}
+        node, leased_model = live.get(task, (None, None))
+        return node if leased_model == model else None
 
     def waiting(self, node_id: uuid.UUID) -> dict[str, int]:
         """The requests that wait for a free place on this node, by place in its queue."""
@@ -1425,6 +1463,8 @@ class Gateway:
                 for b in self._busy.values()
             ):
                 return False
+            if self.leased(cand.name, m):  # a running agent run's model, between its turns
+                return False
             return now - self._last_used.get((cand.name, m), -1e9) >= keep_for
 
         victims: list[str] = []
@@ -1889,6 +1929,11 @@ class Gateway:
         listed_at = time.monotonic()  # what the candidates say is true from here on
         route = await self.candidates(model, pin)
         order = route.candidates
+        stay = self.lease_node(model) if placement is None else None
+        if stay is not None:
+            # an agent run stays on the node it works on: its prompt cache lies there and its
+            # prompt was fitted to that node's context (A2-04); others only when it has no place
+            order = sorted(order, key=lambda c: c.name != stay)
         if placement is not None:
             first = next((c for c in order if c.node_id == placement.cand.node_id), None)
             if first is not None:
