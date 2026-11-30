@@ -55,7 +55,8 @@ TEMPLATE_KINDS = ("topic", "task")  # reports are what happened, not structure
 RELATION_KINDS = ("blocked_by", "related", "precedes")
 DATES = ("start_at", "due_at", "end_at")
 # the task fields a template keeps (the dates are kept as offsets)
-KEPT_FIELDS = ("priority", "color", "estimate_minutes", "is_milestone", "favorite")
+# and how the task is run (task_run.py): its setting lines left the body when it was written
+KEPT_FIELDS = ("priority", "color", "estimate_minutes", "is_milestone", "favorite", "run")
 
 
 class TemplateError(ProjectError):

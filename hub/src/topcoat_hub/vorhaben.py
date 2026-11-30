@@ -107,8 +107,9 @@ def run_for(sub: dc.Subtask) -> dict[str, Any]:
 
 
 def body_of(sub: dc.Subtask, large_number: str, *, replanned: str = "") -> str:
-    """The text of a sub-task's node: what a run of the issue pipeline needs (application,
-    program, form), the goal, a readable list and the spec the hub reads back (:func:`spec_of`)."""
+    """The text of a sub-task's node: the hub's markers (an issue, its large task and layer), the
+    goal, a readable list and the spec the hub reads back (:func:`spec_of`); how it is run is
+    :func:`run_for`."""
     head = [] if sub.layer == "research" or sub.layer in PERSON_LAYERS else ["Art: issue"]
     lines = [*head, f"Vorhaben: {large_number}", f"Ebene: {sub.layer}"]
     if replanned:
