@@ -27,6 +27,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import research_chat
 from topcoat_hub.gateway import spawn
 
 log = logging.getLogger(__name__)
@@ -253,8 +254,19 @@ async def sweep_interrupted(sessionmaker: async_sessionmaker[AsyncSession]) -> i
     """At startup: an answer that was running when the hub died is ``interrupted`` (its text so
     far is kept; "Continue" can go on with it). The progress line of a check that was running
     (E3-07 D3) becomes the interrupted bubble of that check: nothing may show a tool as running
-    that no longer is."""
+    that no longer is. A research job's message is not an answer to continue: its run lived in the
+    hub's memory and is gone, so it ends as "cut by a restart" without "Continue" (X1)."""
     async with sessionmaker() as db:
+        running = await db.execute(
+            text("SELECT id, content FROM messages WHERE role = 'assistant' AND status = 'running'")
+        )
+        for message_id, content in running.all():
+            language = research_chat.running_language(content or "")
+            if language is not None:
+                await db.execute(
+                    text("UPDATE messages SET status = 'complete', content = :c WHERE id = :i"),
+                    {"c": research_chat.cut_line(language), "i": message_id},
+                )
         await db.execute(
             text(
                 "UPDATE messages SET kind = 'say', status = 'interrupted', content = '' "

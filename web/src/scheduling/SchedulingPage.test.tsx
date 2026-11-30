@@ -70,9 +70,11 @@ const TABLE: ApplicationsView = {
       model: "gemma-12b",
       node: "node-amd",
       reason: "the first of the row research of the table that can take it now",
+      why: "first_free",
+      why_args: { row: "research", node: "node-amd" },
     },
     check: { model: null, node: null, reason: "" },
-    api: { model: null, node: null, reason: "requests name their model" },
+    api: { model: null, node: null, reason: "requests name their model", why: "made_up" },
   },
 };
 
@@ -106,6 +108,14 @@ async function shown(a: ApiClient) {
 }
 
 describe("the table of programs", () => {
+  it("words the hub's reason in the person's language, the hub's sentence for an unknown code", async () => {
+    await shown(api());
+    expect(screen.getByTestId("row-research-now").textContent).toContain(
+      "der erste Eintrag der Zeile research, der jetzt frei ist (node-amd)",
+    );
+    expect(screen.getByTestId("row-api").textContent).toContain("requests name their model");
+  });
+
   it("shows a row for every program and system row with what it comes to now", async () => {
     await shown(api());
     for (const key of TABLE.keys) screen.getByTestId(`row-${key}`);

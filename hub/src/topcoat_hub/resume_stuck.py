@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub.agent_service import AgentError, AgentService
+from topcoat_hub.agent_service import ORIGIN_BLOCK, AgentError, AgentService
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
@@ -111,6 +111,9 @@ class StuckTaskResumer:
                 AgentTask.stop_reason.in_(STUCK_REASONS),
                 AgentTask.finished_at >= since,
                 AgentTask.runs < self.settings.resume_stuck_attempts,
+                # a step of a block program is the program's to continue, and the program lives
+                # in the hub's memory only: never an orphan run on its own (X1)
+                AgentTask.origin != ORIGIN_BLOCK,
             )
             .order_by(AgentTask.finished_at)
         )

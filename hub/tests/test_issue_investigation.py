@@ -2,6 +2,7 @@
 Verwaltung until it writes a report; a plan that misses the code goes back to it as a round; the
 settled plan is what "Plan umsetzen" carries out."""
 
+import asyncio
 import json
 import uuid
 from types import SimpleNamespace
@@ -713,3 +714,48 @@ async def test_solved_needs_the_second_looks_yes() -> None:
     )
     inv = await ii.investigate(yes, read, "Leere Texte", "### start\ncode", review=True)
     assert inv.solved and inv.plan is None and inv.outcome == "solved_confirmed"
+
+
+@pytest.mark.asyncio
+async def test_an_investigation_past_its_time_budget_ends_before_the_next_round() -> None:
+    """R3: the time budget is checked before every round; the run ends with what it found."""
+
+    class SlowAsker(Asker):
+        async def __call__(self, name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+            await asyncio.sleep(0.1)
+            return await super().__call__(name, inputs)
+
+    asker = SlowAsker({"investigate_round": distinct(3), "probe_dev": ["?"] * 3})
+    inv = await ii.investigate(asker, read, "Frage", "", budget_seconds=0.05)
+    assert inv.failed.startswith("time_budget")
+    assert len([c for c in asker.calls if c[0] == "investigate_round"]) == 1
+    assert "Zeitbudget" in inv.text
+
+
+@pytest.mark.asyncio
+async def test_a_round_asks_only_as_many_probes_as_there_are_places_and_the_rest_wait() -> None:
+    """A2-03: three questions, one free place: one is asked now, the other two first thing in the
+    next round; a probe that found no place is not an answer, it is asked again."""
+    three = json.dumps({"questions": [{"to": "dev", "question": q} for q in QUESTIONS[:3]]})
+    no_place_once = {"n": 0}
+
+    class PlaceAsker(Asker):
+        async def __call__(self, name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+            if name == "probe_dev" and inputs["question"] == QUESTIONS[1]:
+                no_place_once["n"] += 1
+                if no_place_once["n"] == 1:
+                    self.calls.append((name, inputs))
+                    return ii.NO_PLACE, ""
+            return await super().__call__(name, inputs)
+
+    asker = PlaceAsker(
+        {"investigate_round": [three] + [json.dumps({"questions": []})] * 3 + [report()],
+         "probe_dev": ["a1", "a3", "a2"]}
+    )  # fmt: skip
+    inv = await ii.investigate(asker, read, "Frage", "", places=lambda: 1)
+    probes = [c[1]["question"] for c in asker.calls if c[0] == "probe_dev"]
+    # round 1: the first; round 2: the second (no place), round 3: the second again, then the third
+    assert probes[0] == QUESTIONS[0]
+    assert probes.count(QUESTIONS[1]) == 2 and QUESTIONS[2] in probes
+    assert not any("(keine Antwort)" in a for a in inv.answers)
+    assert any("kein freier Platz" in line for line in inv.log)

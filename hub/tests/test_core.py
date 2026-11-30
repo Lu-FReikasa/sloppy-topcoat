@@ -25,6 +25,9 @@ from topcoat_hub.memory_store import (
 )
 from topcoat_hub.models import HOUSEHOLD_ID, SYSTEM_ID
 
+# these tests learn facts from what the person says in a chat (memory_notes_from_every_answer)
+pytestmark = pytest.mark.usefixtures("notes_from_every_answer")
+
 A_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")  # the dev admin
 
 

@@ -248,6 +248,16 @@ class GatewayError(Exception):
         self.reason = reason
 
 
+# refusals that mean "no room right now", which a wait can end (#263); a pinned request waits on
+# them (Gateway.forward), the rest is answered at once
+ROOM_CODES = frozenset(
+    {"model_unavailable", "node_memory_full", "node_holds_other_model", "queue_full"}
+)
+# the labels of the hub's own runs (agent turns, block steps) whose pinned requests wait for room;
+# the other users of call/call_streamed (a chat answer's revision, incognito, the theme workshop,
+# reviews) run inside a person's request and hear 503 at once (#263)
+WAIT_PINNED_LABELS = frozenset({"agent", "block"})
+
 # the context a load gets when neither the request nor the node's config says (the runner's)
 DEFAULT_NODE_CONTEXT = 8192
 # a loaded model that has less context than a request needs is reloaded with more at most this
@@ -652,6 +662,12 @@ class Gateway:
         self._last_used: dict[
             tuple[str, str], float
         ] = {}  # (node, model) -> monotonic end of the last request
+        # a running agent run's lease on the place it works on (A2-06, R2 step 1): task id ->
+        # (node, model, monotonic time of its last request). ``_make_room`` does not unload a
+        # leased model between two turns of the run (a tool call, a workshop test); the run's
+        # next request prefers that node (A2-04). Released when the run ends (release_lease),
+        # and it lapses after gateway_lease_seconds without a request (a run that was lost).
+        self._leases: dict[uuid.UUID, tuple[str, str, float]] = {}
         # nodes that refused ``min_context_length`` (older than consolidation step 2): they get
         # the explicit ``context_length`` the hub always sent
         self._legacy_nodes: set[uuid.UUID] = set()
@@ -822,7 +838,46 @@ class Gateway:
     def _untrack(self, key: int) -> None:
         entry = self._busy.pop(key, None)
         if entry is not None and entry.get("kind") != "load":
-            self._last_used[(entry["node"], entry["model"])] = time.monotonic()
+            now = time.monotonic()
+            self._last_used[(entry["node"], entry["model"])] = now
+            task = entry.get("task_id")
+            # only the agent loop's own turns lease: an embedding, memory or other side request
+            # made inside the run must not move the lease off its model, and work spawned from a
+            # run's context (a block program a freed place kicked off) carries a task id that is
+            # not its own and must not bring back a released lease
+            if task and entry.get("kind") == "agent":
+                with contextlib.suppress(ValueError):
+                    self._leases[uuid.UUID(task)] = (entry["node"], entry["model"], now)
+
+    # --- leases of running agent runs (A2-06) ------------------------------------------------
+
+    def release_lease(self, task_id: uuid.UUID) -> None:
+        """The run ended: its model may be unloaded again like any idle one."""
+        self._leases.pop(task_id, None)
+
+    def _live_leases(self) -> list[tuple[uuid.UUID, str, str]]:
+        """``(task, node, model)`` of the leases that have not lapsed."""
+        ttl = float(getattr(self.settings, "gateway_lease_seconds", 0) or 0)
+        now = time.monotonic()
+        for task, (_n, _m, at) in list(self._leases.items()):
+            if now - at > ttl:
+                self._leases.pop(task, None)
+        return [(t, n, m) for t, (n, m, _at) in self._leases.items()]
+
+    def leased(self, node: str, model: str) -> bool:
+        """``model`` on ``node`` is held by a running agent run other than the current one (a
+        run that itself needs another model there may let its own go)."""
+        own = job_context().task_id
+        return any(t != own and n == node and m == model for t, n, m in self._live_leases())
+
+    def lease_node(self, model: str) -> str | None:
+        """The node the current agent run (job context) last used for ``model``, if leased."""
+        task = job_context().task_id
+        if task is None:
+            return None
+        live = {t: (n, m) for t, n, m in self._live_leases()}
+        node, leased_model = live.get(task, (None, None))
+        return node if leased_model == model else None
 
     def waiting(self, node_id: uuid.UUID) -> dict[str, int]:
         """The requests that wait for a free place on this node, by place in its queue."""
@@ -1419,6 +1474,8 @@ class Gateway:
                 for b in self._busy.values()
             ):
                 return False
+            if self.leased(cand.name, m):  # a running agent run's model, between its turns
+                return False
             return now - self._last_used.get((cand.name, m), -1e9) >= keep_for
 
         victims: list[str] = []
@@ -1825,9 +1882,48 @@ class Gateway:
         accept: str = "",
         min_context: int = 0,
         placement: Placement | None = None,
+        wait_pinned: bool = False,
     ) -> Upstream:
         """Route a request for ``requested`` (``model`` or ``model@node``) and start it. With a
-        ``placement`` (:meth:`reserve`) the node it names is tried first."""
+        ``placement`` (:meth:`reserve`) the node it names is tried first.
+
+        With ``wait_pinned`` (the hub's own runs through :meth:`call`: agent turns and block steps,
+        ``WAIT_PINNED_LABELS``; not a chat answer, the other calls made inside a person's request or
+        a /v1 client, which hear 503 at once and retry themselves), a request
+        pinned to a node (``model@node``) that finds no room there right now
+        (``ROOM_CODES``: the node is busy, yielded or paused, holds another model, its memory or
+        queue is full) waits on ``retry_after`` and asks again, up to
+        ``gateway_pinned_wait_seconds`` (#263: a pinned run failed within 30 s). A refusal no
+        waiting ends (the model is not there, the node policy keeps the node free) is answered at
+        once."""
+        _model, pin = split_model(requested)
+        bound = float(getattr(self.settings, "gateway_pinned_wait_seconds", 0) or 0)
+        until = time.monotonic() + (bound if pin and wait_pinned else 0)
+        while True:
+            try:
+                return await self._forward_once(
+                    requested, method, path, payload, accept, min_context, placement
+                )
+            except GatewayError as exc:
+                left = until - time.monotonic()
+                if exc.code not in ROOM_CODES or exc.status != 503 or left <= 0:
+                    raise
+                pause = min(
+                    float(exc.retry_after or self.settings.gateway_retry_after_seconds), left
+                )
+                log.info("pinned %s: no room (%s), waiting %.0f s", requested, exc.message, pause)
+                await asyncio.sleep(max(pause, 0.0))
+
+    async def _forward_once(
+        self,
+        requested: str,
+        method: str,
+        path: str,
+        payload: dict[str, Any] | None,
+        accept: str,
+        min_context: int,
+        placement: Placement | None,
+    ) -> Upstream:
         model, pin = split_model(requested)
         if path == "/v1/chat/completions":  # embeddings and the like keep their own model
             model = self.background_model(model, pin)
@@ -1848,6 +1944,11 @@ class Gateway:
         listed_at = time.monotonic()  # what the candidates say is true from here on
         route = await self.candidates(model, pin)
         order = route.candidates
+        stay = self.lease_node(model) if placement is None else None
+        if stay is not None:
+            # an agent run stays on the node it works on: its prompt cache lies there and its
+            # prompt was fitted to that node's context (A2-04); others only when it has no place
+            order = sorted(order, key=lambda c: c.name != stay)
         if placement is not None:
             first = next((c for c in order if c.node_id == placement.cand.node_id), None)
             if first is not None:
@@ -2023,7 +2124,13 @@ class Gateway:
         payload = chore_payload(payload, label, path)
         with work(label) if label and _WORK_LABEL.get() is None else contextlib.nullcontext():
             upstream = await self.forward(
-                requested, "POST", path, payload, accept=accept, min_context=min_context
+                requested,
+                "POST",
+                path,
+                payload,
+                accept=accept,
+                min_context=min_context,
+                wait_pinned=label in WAIT_PINNED_LABELS,
             )
         try:
             raw = b"".join([chunk async for chunk in upstream.body])
@@ -2072,7 +2179,13 @@ class Gateway:
         }
         with work(label) if label and _WORK_LABEL.get() is None else contextlib.nullcontext():
             upstream = await self.forward(
-                requested, "POST", path, body, accept="text/event-stream", min_context=min_context
+                requested,
+                "POST",
+                path,
+                body,
+                accept="text/event-stream",
+                min_context=min_context,
+                wait_pinned=label in WAIT_PINNED_LABELS,
             )
         assembler = StreamAssembler()
         raw = b""
