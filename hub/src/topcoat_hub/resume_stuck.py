@@ -1,4 +1,4 @@
-"""A node comes online: what stopped for lack of it goes on (docs/PLATFORM.md, section 4).
+"""A node comes online: what stopped for lack of it goes on (D64).
 
 A task that ended because no tool node was reachable (``no_tools``, ``tools_missing``) used to stay
 ended until somebody pressed "continue". When a node that was offline comes online, those tasks are
@@ -7,8 +7,8 @@ it in the inbox. Nothing here is new power: continuing a task is what the person
 does, with the same limits (the number of active tasks), on a task the person started, and a task
 is only taken up again a few times so one that keeps failing does not loop.
 
-The first use of the triggers of the platform plan; the trigger itself (a node's state changes from
-offline to online, read from ``node_updated``) is meant to move into the flow editor as a node."""
+The trigger (a node's state changes from offline to online, read from ``node_updated``) stays code:
+the flows and their triggers were dropped (docs/PLATFORM.md, section 4)."""
 
 import asyncio
 import logging

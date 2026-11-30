@@ -1199,7 +1199,6 @@
       "memory": "Memory",
       "inventory": "Inventory",
       "knowledge": "Knowledge",
-      "flows": "Flows",
       "research": "Research"
     },
     "text": {
@@ -1264,11 +1263,7 @@
       "memory_halflife_operational_days": "Days after which an operational note is half as reliable.",
       "inventory_interval_seconds": "How often the hub reads the machines (0 = off).",
       "knowledge_reindex_seconds": "How often the knowledge base is read again (0 = off).",
-      "knowledge_hit_chars": "Characters of one knowledge hit the model reads.",
-      "flows_enabled": "Flows can be started.",
-      "flow_max_parallel": "Nodes of one run that work at the same time.",
-      "flow_max_active_per_user": "Runs one person may have going at once.",
-      "flow_run_max_seconds": "A run that takes longer is ended."
+      "knowledge_hit_chars": "Characters of one knowledge hit the model reads."
     }
   },
   "serverScope": {
