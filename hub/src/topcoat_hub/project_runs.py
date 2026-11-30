@@ -1358,7 +1358,10 @@ class RunService:
                         raise
                     await asyncio.sleep(STEP_WAIT_SECONDS)
             else:
-                return "", ""
+                from topcoat_hub.issue_investigation import NO_PLACE, PROBES
+
+                # not asked: a probe's round sees it as such and asks again (A2-03), not as text
+                return (NO_PLACE if name in PROBES.values() else ""), ""
             try:
                 await run.task
             except Exception:  # the block service keeps the crash on the result
@@ -1436,7 +1439,15 @@ class RunService:
             getattr(getattr(self.blocks, "settings", None), "programs_time_budget_seconds", 0) or 0
         )
         inv = await issue_investigation.investigate(
-            ask, read, question, start, try_run, review=True, outline=outline, budget_seconds=budget
+            ask,
+            read,
+            question,
+            start,
+            try_run,
+            review=True,
+            outline=outline,
+            budget_seconds=budget,
+            places=lambda: self.blocks.free_places(user_id),
         )
         if inv.title or inv.checks:
             await self._brief_issue(user_id, node.id, inv.title, inv.checks)

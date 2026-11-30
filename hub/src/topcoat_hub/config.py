@@ -261,6 +261,9 @@ class Settings(BaseSettings):
     # own max above it included) and a time budget per run (0 = none); admin settings
     programs_loop_ceiling: int = 20
     programs_time_budget_seconds: int = 2700
+    # an agent block waits this long for a free agent run of the person, then fails visibly
+    # with no_place (A2-03; it was 3 h without a word)
+    block_agent_wait_seconds: float = 900.0
     # E3-01b: the agent may propose state-changing actions (restart a container or a unit) that run
     # only after the owner's click. Off by default: nothing changes until an admin switches it on
     # (and a node's config lists what may be restarted).

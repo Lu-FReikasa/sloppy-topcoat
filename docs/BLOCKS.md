@@ -50,7 +50,10 @@ status, variables, authors, notes, and the steps (`step` start/done/end, `pick`,
 At most 3 runs per person at once; runs are kept in memory for 30 minutes. A run lives in the hub's memory only: a hub restart cuts it. Its agent steps then end as "cut by a
 restart" (stop reason `hub_restart`) and are not started again, a research message in the chat says so
 without "Continue", and a project task's program run goes back to the queue marked the same way
-(`scripts/dev/deploy-overlay.sh` warns before it restarts a hub with active runs).
+(`scripts/dev/deploy-overlay.sh` warns before it restarts a hub with active runs). An agent block waits for
+a free agent run of the person at most `block_agent_wait_seconds` (default 15 min) and then fails with
+`no_place`. An issue investigation sends a round only as many probes as the person has free program
+places; the other questions, and a probe that found no place, are asked first thing in the next round.
 
 Not yet (R4/R5): the editor, saving programs per function of an application, hooks in the agent run.
 
