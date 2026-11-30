@@ -1263,7 +1263,9 @@
       "memory_halflife_operational_days": "Tage, nach denen eine betriebliche Notiz nur noch halb so verlässlich ist.",
       "inventory_interval_seconds": "Wie oft der Hub die Maschinen ausliest (0 = aus).",
       "knowledge_reindex_seconds": "Wie oft die Wissensbasis neu gelesen wird (0 = aus).",
-      "knowledge_hit_chars": "Zeichen eines Wissenstreffers, die das Modell liest."
+      "knowledge_hit_chars": "Zeichen eines Wissenstreffers, die das Modell liest.",
+      "programs_loop_ceiling": "Höchstens so viele Runden läuft eine Schleife eines Blockprogramms, auch wenn sie selbst mehr nennt (0 = keine Obergrenze).",
+      "programs_time_budget_seconds": "Sekunden, die ein Lauf eines Blockprogramms höchstens dauern darf, Untersuchungsrunden eingeschlossen (0 = keine Grenze)."
     }
   },
   "serverScope": {

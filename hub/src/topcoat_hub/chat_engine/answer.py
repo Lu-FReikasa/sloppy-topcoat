@@ -2107,10 +2107,7 @@ async def _closing_fallback(
 
 
 # the one line a research run shows while it works (its steps are not shown in the chat)
-_RESEARCH_LINE = {
-    "de": "Recherche gestartet, sie läuft jetzt. Das dauert meist einige Minuten.",
-    "en": "Research started and running. It usually takes a few minutes.",
-}
+_RESEARCH_LINE = research_chat.STARTED
 # the chat's pointer to the report a research run filed in the Ablage (the document is the answer)
 _RESEARCH_POINTER = {
     "de": "Der Bericht [„{title}“](#/library/report%3A{id}) liegt in der Ablage.",

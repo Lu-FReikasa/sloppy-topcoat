@@ -2,6 +2,7 @@
 Verwaltung until it writes a report; a plan that misses the code goes back to it as a round; the
 settled plan is what "Plan umsetzen" carries out."""
 
+import asyncio
 import json
 import uuid
 from types import SimpleNamespace
@@ -713,3 +714,19 @@ async def test_solved_needs_the_second_looks_yes() -> None:
     )
     inv = await ii.investigate(yes, read, "Leere Texte", "### start\ncode", review=True)
     assert inv.solved and inv.plan is None and inv.outcome == "solved_confirmed"
+
+
+@pytest.mark.asyncio
+async def test_an_investigation_past_its_time_budget_ends_before_the_next_round() -> None:
+    """R3: the time budget is checked before every round; the run ends with what it found."""
+
+    class SlowAsker(Asker):
+        async def __call__(self, name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+            await asyncio.sleep(0.1)
+            return await super().__call__(name, inputs)
+
+    asker = SlowAsker({"investigate_round": distinct(3), "probe_dev": ["?"] * 3})
+    inv = await ii.investigate(asker, read, "Frage", "", budget_seconds=0.05)
+    assert inv.failed.startswith("time_budget")
+    assert len([c for c in asker.calls if c[0] == "investigate_round"]) == 1
+    assert "Zeitbudget" in inv.text

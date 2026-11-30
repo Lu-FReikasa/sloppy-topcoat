@@ -18,6 +18,7 @@ import asyncio
 import difflib
 import json
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -541,6 +542,7 @@ async def investigate(
     try_run: Try | None = None,
     review: bool = False,
     outline: Outline | None = None,
+    budget_seconds: float = 0.0,
 ) -> Investigation:
     """The rounds of an issue's investigation; ``start`` is what ``issue_investigate`` read.
     ``review``: a plan that fits the code gets the second look (``review_plan``) before it is
@@ -571,9 +573,23 @@ async def investigate(
     rnd = 0
     repairs = 0
     reviews = 0
+    # the time budget of the program run (R3, programs_time_budget_seconds; 0 = none): checked
+    # before every round, the run ends with what it found and the round it reached
+    deadline = time.monotonic() + budget_seconds if budget_seconds else None
     must_report = False  # questions are over: only a report is taken
     while True:
         rnd += 1
+        if deadline is not None and time.monotonic() > deadline:
+            out.failed = (
+                f"time_budget: die Untersuchung hat ihre {int(budget_seconds)} s vor Runde "
+                f"{rnd} aufgebraucht"
+            )
+            out.log.append(f"Runde {rnd}: Zeitbudget aufgebraucht")
+            out.text = (
+                "**Untersuchung nach dem Zeitbudget beendet.**\n\n"
+                + _findings_text(findings)[-8000:]
+            )
+            return out
         if rnd > MAX_ROUNDS:
             # only a refused plan, or no report at all, earns more rounds, and only a few
             if not (problems or report is None) or repairs >= MAX_REPAIRS:

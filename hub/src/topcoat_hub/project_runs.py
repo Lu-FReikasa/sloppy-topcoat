@@ -40,7 +40,7 @@ from topcoat_hub import (
 )
 from topcoat_hub import project_programs as programs
 from topcoat_hub import project_revise as revise
-from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.agent_store import RESTART_TEXT, AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.blocks.program import roles, with_roles
 from topcoat_hub.chat import question_language
@@ -1471,8 +1471,11 @@ class RunService:
             async def try_run(n: int, content: str) -> str:
                 return await runner.run(user_id, node.project_id, node.number, n, content)
 
+        budget = float(
+            getattr(getattr(self.blocks, "settings", None), "programs_time_budget_seconds", 0) or 0
+        )
         inv = await issue_investigation.investigate(
-            ask, read, question, start, try_run, review=True, outline=outline
+            ask, read, question, start, try_run, review=True, outline=outline, budget_seconds=budget
         )
         if inv.title or inv.checks:
             await self._brief_issue(user_id, node.id, inv.title, inv.checks)
@@ -2418,6 +2421,8 @@ class RunService:
     ) -> tuple[str, str]:
         if event != "done":
             if event == "failed" and await self._node_failed(user_id, task_id):
+                if await self._cut_by_restart(user_id, task_id):
+                    return "todo", f"{RESTART_TEXT}: back in the queue"
                 return "todo", "the node did not run it: back in the queue"
             return "blocked", f"the run ended without a result ({event})"
         async with self._sessionmaker() as db:
@@ -2595,7 +2600,7 @@ class RunService:
         ):
             # a program run of a process that is gone (a hub restart): it goes back into the queue
             await self._end_program(
-                user_id, task_id, "failed", "the hub restarted during the run", None,
+                user_id, task_id, "failed", RESTART_TEXT, None,
                 stop_reason=programs.RESTART,
             )  # fmt: skip
             return "failed"
@@ -2620,6 +2625,35 @@ class RunService:
         async with self._sessionmaker() as db:
             batch = await self._batch(db, user_id, batch_id)
             return batch.runs or 0
+
+    async def _cut_by_restart(self, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
+        async with self._sessionmaker() as db:
+            reason = await db.scalar(
+                select(AgentTask.stop_reason).where(
+                    AgentTask.id == task_id, AgentTask.user_id == user_id
+                )
+            )
+        return reason == programs.RESTART
+
+    async def settle_cut_runs(self) -> int:
+        """At startup: every program run that was running is over, the restart cut it (X1). Its
+        task takes the end now, a single run as well as one of a batch (before, only a batch's
+        next dispatch saw it, and a single run stood "in progress" for good). The task goes back
+        to the queue marked "cut by a restart"; nothing starts it again by itself, a batch's next
+        dispatch or the person does. Returns how many."""
+        async with self._sessionmaker() as db:
+            rows = (
+                await db.execute(
+                    select(AgentTask.id, AgentTask.user_id).where(
+                        AgentTask.kind == programs.KIND, AgentTask.status == "running"
+                    )
+                )
+            ).all()
+        for task_id, user_id in rows:
+            ended = await self._ended_run(user_id, task_id)
+            if ended is not None:
+                await self._settle_end(user_id, task_id, ended)
+        return len(rows)
 
     async def _node_failed(self, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
         """Did the run end because its node could not run it (not because of the task)?"""
