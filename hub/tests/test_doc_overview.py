@@ -136,3 +136,48 @@ def test_a_paragraph_the_writer_marks_as_about_the_reading_goes_and_the_regex_is
     kept, removed = programs.tidy_doc_rows([r for r in rows if r is not None])
     assert [r["Text"] for r in kept] == ["`x` ist nicht dokumentiert. Dann y."]
     assert [r["Aussage"] for r in removed] == ["Die Zeilen zeigen nicht alles."]
+    # the flag works the same with the person's English column names
+    english = [
+        {"Section": "Purpose", "Text": "Nicht ersichtlich.", "Evidence": "E1",
+         "about_reading": True},
+        {"Section": "flow", "Text": "`x` ist nicht dokumentiert.", "Evidence": "E1",
+         "about_reading": False},
+    ]  # fmt: skip
+    kept, removed = programs.tidy_doc_rows(english)
+    assert kept == [{"Section": "flow", "Text": "`x` ist nicht dokumentiert.", "Evidence": "E1"}]
+    assert [r["Aussage"] for r in removed] == ["Nicht ersichtlich."]
+
+
+def test_a_form_with_english_column_names_is_read_by_role() -> None:
+    """A doc task whose form is "Section | Text | Evidence" (the person's words) goes through the
+    same steps as "Abschnitt | Text | Beleg": no step reads a column by its German name."""
+    table = [
+        {"Section": "Purpose", "Text": "a.py speichert.", "Evidence": "E1"},
+        {"Section": "purpose", "Text": "Später `run` tut x.", "Evidence": "E2"},
+        {"Section": "Section: flow", "Text": "`go` läuft. `gibtsnicht` auch.", "Evidence": "E1"},
+    ]
+    kept, removed = programs.tidy_doc_rows(table)
+    assert [r["Section"] for r in kept] == ["purpose", "purpose", "flow"]
+    kept = programs.purpose_from_start(kept, [src("E1", 1), src("E2", 151)])
+    assert [r["Section"] for r in kept] == ["purpose", "flow", "flow"]
+    assert all(set(r) == {"Section", "Text", "Evidence"} for r in kept)
+    kept, removed = programs.check_names(kept, {"E1": "def go(): pass", "E2": "def run(): ..."})
+    assert kept[2]["Text"] == "`go` läuft." and "gibtsnicht" in removed[0]["Grund"]
+    page = programs.render_document("t", kept, [src("E1", 1), src("E2", 151)], [], "b1", "heute")
+    assert page.index("## Zweck") < page.index("## Ablauf")
+    assert "a.py speichert. [E1]" in page and "`go` läuft. [E1]" in page
+    flows = [r for r in kept if programs.section_of(r) == programs.FLOW]
+    answer = json.dumps(
+        {"paragraphs": [{"Text": "Später `run` tut x, und `go` läuft.", "Aus": [1, 2]}]}
+    )
+    ((row, idx),) = project_revise.parse_edit(answer, flows, programs.FLOW) or []
+    assert idx == [0, 1]
+    assert row == {
+        "Section": "flow",
+        "Text": "Später `run` tut x, und `go` läuft.",
+        "Evidence": "E2, E1",
+    }
+    intro = project_revise.parse_overview(
+        json.dumps({"Text": "Der Teil speichert.", "Aus": [1]}), kept[:1], programs.OVERVIEW
+    )
+    assert intro == {"Section": "overview", "Text": "Der Teil speichert.", "Evidence": "E1"}

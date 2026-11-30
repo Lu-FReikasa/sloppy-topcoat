@@ -394,10 +394,11 @@ _DOC_RULES = (
     "flow: what happens, step by step, with the functions in order. settings: a setting or "
     "constant with its value and what it changes. interplay: what the file gets from or hands "
     "to another module and why, not a list of imports. limits: limits the code itself sets or "
-    "names. Abschnitt is the bare key, such as purpose. A value is written as the code writes it "
-    "(60 * 24 * 366 * 5, not a number worked out from it). A condition followed by return, raise "
-    "or continue says when the function stops early: describe it as the case in which it does "
-    "nothing, and the work after it as what happens otherwise."
+    "names. The section column (Abschnitt) holds the bare key, such as purpose. A value is "
+    "written as the code writes it (60 * 24 * 366 * 5, not a number worked out from it). A "
+    "condition followed by return, raise or continue says when the function stops early: "
+    "describe it as the case in which it does nothing, and the work after it as what happens "
+    "otherwise."
 )
 DOC_SECTION: dict[str, Any] = {
     "name": "doc_section",
@@ -496,12 +497,13 @@ DOC_SECTION: dict[str, Any] = {
                                 "The file: {{file}}, lines {{lines}} (the source {{src}}):"
                                 "\n\n<<<\n{{code}}\n>>>\n\nWrite the paragraphs for these lines "
                                 "as ONE JSON list of objects with exactly the keys: {{form}}. "
-                                "Abschnitt is one of "
+                                "The section column (Abschnitt) holds one of "
                                 + ", ".join(DOC_SECTIONS)
                                 + ". "
                                 + _DOC_RULES
-                                + " Text: two to five German sentences, concrete, naming the file "
-                                "and its functions and settings in backticks. Beleg: {{src}}. "
+                                + " The text column (Text): two to five German sentences, "
+                                "concrete, naming the file and its functions and settings in "
+                                "backticks. The evidence column (Beleg): {{src}}. "
                                 "Each object also has about_reading: false, or true for a "
                                 "paragraph that speaks about the reading (what the lines do or "
                                 "do not show) instead of the code; such a paragraph is dropped. "

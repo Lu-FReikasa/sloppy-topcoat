@@ -54,10 +54,9 @@ def _one_line(value: Any) -> str:
 
 
 def _object(text: str) -> dict[str, Any] | None:
-    stripped = text.strip()
-    if not stripped.startswith(("{", "```")):  # Markdown of the old form: no object to look for
-        return None
-    obj = repair_json_object(stripped)
+    # the first object anywhere: a model without the form may write a line before it or fence it;
+    # Markdown of the old form has none with these keys (a quoted ``{...}`` is no report)
+    obj = repair_json_object(text)
     if not isinstance(obj, dict):
         return None
     if isinstance(obj.get(DIAGNOSIS), dict) or isinstance(obj.get(QUESTION), dict):

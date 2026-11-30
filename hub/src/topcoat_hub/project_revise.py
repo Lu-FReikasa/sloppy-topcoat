@@ -17,7 +17,7 @@ from typing import Any
 from topcoat_hub.gateway import Gateway, GatewayError
 from topcoat_hub.memory import _answer_text, parse_json_object
 from topcoat_hub.project_check import row_lines
-from topcoat_hub.result_columns import EVIDENCE, cells
+from topcoat_hub.result_columns import EVIDENCE, SECTION, TEXT, cells, column
 
 log = logging.getLogger(__name__)
 
@@ -126,7 +126,7 @@ class Reviser:
         explanation of how the parts work together. Each new paragraph comes with the given
         paragraphs it replaces (0-based); None when the answer is no usable text."""
         listed = "\n".join(
-            f"{n}. {str(row.get('Text') or '').strip()}" for n, row in enumerate(rows, start=1)
+            f"{n}. {cells(row, TEXT).strip()}" for n, row in enumerate(rows, start=1)
         )
         user = f"Document: {title[:200]}\nSection: {section}\n\nThe paragraphs:\n{listed}"
         payload = {
@@ -153,7 +153,7 @@ class Reviser:
         """The page's introduction from its confirmed Zweck paragraphs (2026-11-13: the pages read
         as file-by-file references, too dense for a newcomer). None when no usable text came."""
         listed = "\n".join(
-            f"{n}. {str(row.get('Text') or '').strip()}" for n, row in enumerate(rows, start=1)
+            f"{n}. {cells(row, TEXT).strip()}" for n, row in enumerate(rows, start=1)
         )
         payload = {
             "model": model,
@@ -206,10 +206,20 @@ def parse_overview(text: str, rows: list[dict[str, Any]], section: str) -> dict[
     )
     if not body or not idx:
         return None
-    refs = [r for i in idx for r in _REF.findall(str(rows[i].get("Beleg") or ""))]
-    keys = list(rows[0].keys()) if rows else ["Abschnitt", "Text", "Beleg"]
-    row = {k: "" for k in keys}
-    row.update({"Abschnitt": section, "Text": body, "Beleg": ", ".join(dict.fromkeys(refs))})
+    refs = [r for i in idx for r in _REF.findall(cells(rows[i], EVIDENCE))]
+    return _doc_row(rows, section, body, refs)
+
+
+def _doc_row(
+    rows: list[dict[str, Any]], section: str, body: str, refs: list[str]
+) -> dict[str, Any]:
+    """A new paragraph with the columns of the given rows, whatever the form calls them (Abschnitt
+    or Section, Beleg or Evidence)."""
+    first = rows[0] if rows else {}
+    row = {k: "" for k in first}
+    row[column(first, SECTION, "Abschnitt")] = section
+    row[column(first, TEXT, "Text")] = body
+    row[column(first, EVIDENCE, "Beleg")] = ", ".join(dict.fromkeys(refs))
     return row
 
 
@@ -239,7 +249,6 @@ def parse_edit(
     items = obj.get("paragraphs") if isinstance(obj, dict) else None
     if not isinstance(items, list):
         return None
-    keys = list(rows[0].keys()) if rows else ["Abschnitt", "Text", "Beleg"]
     taken: set[int] = set()
     out: list[tuple[dict[str, Any], list[int]]] = []
     for item in items:
@@ -254,14 +263,12 @@ def parse_edit(
             i = n - 1 if isinstance(n, int) and not isinstance(n, bool) else -1
             if 0 <= i < len(rows) and i not in taken and i not in idx:
                 idx.append(i)
-        joined = sum(len(str(rows[i].get("Text") or "")) for i in idx)
+        joined = sum(len(cells(rows[i], TEXT)) for i in idx)
         if not body or not idx or len(body) < EDIT_MIN_SHARE * joined:
             continue
         taken.update(idx)
-        refs = [r for i in idx for r in _REF.findall(str(rows[i].get("Beleg") or ""))]
-        row = {k: "" for k in keys}
-        row.update({"Abschnitt": section, "Text": body, "Beleg": ", ".join(dict.fromkeys(refs))})
-        out.append((row, idx))
+        refs = [r for i in idx for r in _REF.findall(cells(rows[i], EVIDENCE))]
+        out.append((_doc_row(rows, section, body, refs), idx))
     return out or None
 
 
