@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import "./clipper.css";
-import { labelOf, lineOf, queueLineOf, type FigureData, type FigureLayer, type Mood } from "./figures";
+import { labelOf, lineOf, queueLineOf, type FigureData, type FigureLayer, type FigureSprite, type Mood } from "./figures";
 
 export { moodOf, ticketNumber, type Mood, type MoodInput } from "./figures";
 
@@ -34,6 +34,27 @@ function layersOf(layers: readonly FigureLayer[]): ReactElement[] {
     ) : (
       path(run.layers[0] as FigureLayer, `${i}`)
     ),
+  );
+}
+
+/** A figure from a sprite sheet (#38): the row of the mood, its frames played in steps. Until the
+ *  image is loaded the place stays empty. */
+function SpriteSheet({ figure, sprite, mood }: { figure: FigureData; sprite: FigureSprite; mood: Mood }) {
+  const { row, count } = sprite.moods[mood];
+  const style = {
+    width: figure.width,
+    height: figure.height,
+    backgroundImage: sprite.url ? `url("${sprite.url}")` : "none",
+    ["--sprite-w" as string]: `${figure.width}px`,
+    ["--sprite-y" as string]: `${-row * figure.height}px`,
+    ["--sprite-frames" as string]: String(count),
+    ["--sprite-ms" as string]: `${Math.round((count * 1000) / sprite.fps)}ms`,
+  } as CSSProperties;
+  // the body moves per mood (a shrug, a rock) around the frames, which play on their own
+  return (
+    <span className="clip-body clip-sprite-body" aria-hidden="true">
+      <span className="clip-sprite" data-row={row} style={style} />
+    </span>
   );
 }
 
@@ -91,15 +112,19 @@ export function Figure({
           {prop}
         </span>
       )}
-      <svg
-        viewBox={`0 0 ${figure.width} ${figure.height}`}
-        width={figure.width}
-        height={figure.height}
-        shapeRendering="crispEdges"
-        aria-hidden="true"
-      >
-        <g className="clip-body">{layersOf(figure.layers)}</g>
-      </svg>
+      {figure.sprite ? (
+        <SpriteSheet figure={figure} sprite={figure.sprite} mood={mood} />
+      ) : (
+        <svg
+          viewBox={`0 0 ${figure.width} ${figure.height}`}
+          width={figure.width}
+          height={figure.height}
+          shapeRendering="crispEdges"
+          aria-hidden="true"
+        >
+          <g className="clip-body">{layersOf(figure.layers)}</g>
+        </svg>
+      )}
     </figure>
   );
 }

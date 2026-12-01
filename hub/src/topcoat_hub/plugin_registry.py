@@ -35,7 +35,16 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import agent_contract, personas, plugins, tool_groups
-from topcoat_hub.models import Plugin, PluginChange, PluginVersion, UiTemplate, User
+from topcoat_hub.models import (
+    HOUSEHOLD_ID,
+    Persona,
+    Plugin,
+    PluginChange,
+    PluginVersion,
+    UiAsset,
+    UiTemplate,
+    User,
+)
 
 log = logging.getLogger(__name__)
 
@@ -264,7 +273,29 @@ class Registry:
                 f"never add: {', '.join(beyond)}"
             )
         found.extend(persona_problems(manifest))
+        found.extend(await self._sprite_problems(manifest))
         return found
+
+    async def _sprite_problems(self, manifest: dict[str, Any]) -> list[str]:
+        """A sprite sheet is an image of the persona's household template (D114): it must be
+        stored there first, so it is checked, re-encoded and goes with the persona."""
+        persona = manifest.get("persona")
+        figure = persona.get("figure") if isinstance(persona, dict) else None
+        sprite = figure.get("sprite") if isinstance(figure, dict) else None
+        if not isinstance(sprite, dict):
+            return []
+        asset_id = uuid.UUID(hex=str(sprite["asset"]))
+        owner = await self.db.scalar(
+            select(Persona.key)
+            .join(UiAsset, UiAsset.persona_id == Persona.id)
+            .where(UiAsset.id == asset_id, Persona.user_id == HOUSEHOLD_ID)
+        )
+        if owner != persona.get("key"):
+            return [
+                "persona.figure.sprite.asset: not an image of the household persona "
+                f"{persona.get('key')!r} (store it there first, /api/ui/assets)"
+            ]
+        return []
 
     async def _checked(self, manifest: Any, builtin: bool) -> dict[str, Any]:
         found = await self.check(manifest, builtin)

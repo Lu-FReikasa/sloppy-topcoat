@@ -91,7 +91,7 @@
     "model_role": {"enum": ["general", "coder", "reviewer", "worker"]},
     "think": {"type": ["boolean", "null"]},
     "persona": {
-      "description": "Its default persona: the key of a shipped template in hub/src/topcoat_hub/persona_data/personas.json (D38). A conversation with this employee starts with it when the person has chosen no default of their own.",
+      "description": "Its default persona: the key of a shipped persona template, a persona plug-in in hub/src/topcoat_hub/plugin_data (D38, #38). A conversation with this employee starts with it when the person has chosen no default of their own.",
       "type": "string",
       "pattern": "^[a-z_]+$"
     },

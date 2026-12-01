@@ -5,6 +5,7 @@
   "persona": {
     "key": "clipper",
     "name": "Clipper",
+    "position": 40,
     "label": {
       "en": "Clipper, the assistant",
       "de": "Clipper, der Assistent"

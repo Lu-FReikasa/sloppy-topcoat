@@ -29,7 +29,17 @@ export interface FigureLayer {
   group?: string;
 }
 
-/** One figure a plug-in brings, as the client draws it. */
+/** A sprite sheet (#38, D114): frames of the figure's size in rows, one row per mood. */
+export interface FigureSprite {
+  /** The id of the persona's image (`/api/ui/assets/<id>`). */
+  asset: string;
+  fps: number;
+  moods: Record<Mood, { row: number; count: number }>;
+  /** The image loaded with the token (`blob:`), once it is there. */
+  url?: string;
+}
+
+/** One figure a plug-in brings, as the client draws it: pixel layers or a sprite sheet. */
 export interface FigureData {
   /** The plug-in it comes with. */
   plugin: string;
@@ -40,6 +50,7 @@ export interface FigureData {
   width: number;
   height: number;
   layers: FigureLayer[];
+  sprite?: FigureSprite;
   lines: Record<Mood, Lines>;
   queueLines?: Lines;
   props: Record<string, string>;
@@ -50,15 +61,24 @@ function isLines(v: unknown): v is Lines {
   return !!l && Array.isArray(l.en) && Array.isArray(l.de);
 }
 
+/** An asset id as the hub writes it: matches "0123456789abcdef0123456789abcdef", rejects "../x". */
+const ASSET_ID = /^[0-9a-f]{32}$/;
+
+function isSprite(v: unknown): v is FigureSprite {
+  const sp = v as FigureSprite | null;
+  return !!sp && typeof sp.asset === "string" && ASSET_ID.test(sp.asset) && typeof sp.fps === "number" && !!sp.moods && MOODS.every((m) => typeof sp.moods[m]?.row === "number" && typeof sp.moods[m]?.count === "number");
+}
+
 /** The figures in the manifests a person is offered (`GET /api/ui/plugins`); a manifest without a
  *  complete figure brings none. */
 export function figuresOf(manifests: readonly unknown[]): FigureData[] {
   return manifests.flatMap((raw): FigureData[] => {
     const m = raw as { id?: unknown; persona?: Record<string, unknown> } | null;
     const p = m?.persona;
-    const fig = p?.figure as { width?: unknown; height?: unknown; layers?: unknown } | undefined;
+    const fig = p?.figure as { width?: unknown; height?: unknown; layers?: unknown; sprite?: unknown } | undefined;
     const lines = p?.lines as Record<string, unknown> | undefined;
-    if (typeof m?.id !== "string" || !p || !fig || !Array.isArray(fig.layers)) return [];
+    const sprite = isSprite(fig?.sprite) ? { ...fig.sprite } : undefined;
+    if (typeof m?.id !== "string" || !p || !fig || (!Array.isArray(fig.layers) && !sprite)) return [];
     if (typeof fig.width !== "number" || typeof fig.height !== "number") return [];
     if (!lines || !MOODS.every((mood) => isLines(lines[mood]))) return [];
     return [
@@ -69,7 +89,8 @@ export function figuresOf(manifests: readonly unknown[]): FigureData[] {
         label: p.label as Texts | undefined,
         width: fig.width,
         height: fig.height,
-        layers: fig.layers as FigureLayer[],
+        layers: Array.isArray(fig.layers) ? (fig.layers as FigureLayer[]) : [],
+        sprite,
         lines: lines as Record<Mood, Lines>,
         queueLines: isLines(p.queue_lines) ? p.queue_lines : undefined,
         props: (p.props as Record<string, string> | undefined) ?? {},
@@ -83,13 +104,33 @@ export function figuresOf(manifests: readonly unknown[]): FigureData[] {
 export function useFigures(api: ApiClient, events?: HubEvents): FigureData[] | undefined {
   const res = useResource(
     "figures",
-    async () => figuresOf((await api.offeredPlugins()).plugins),
+    async () => withSprites(api, figuresOf((await api.offeredPlugins()).plugins)),
     { live: { events: [PLUGINS_EVENT] }, events },
   );
   return res.data ?? (res.error ? NONE : undefined);
 }
 
 const NONE: FigureData[] = [];
+
+/** The sprite sheets loaded with the token, by asset id. An image never changes (a new one has a
+ *  new id), so each is loaded once per page and its URL kept. */
+const SPRITES = new Map<string, Promise<string | undefined>>();
+
+/** The figures with their sprite sheets loaded; a sheet that does not load leaves the figure
+ *  without one (it is not drawn). */
+export async function withSprites(api: Pick<ApiClient, "themeAsset">, figures: FigureData[]): Promise<FigureData[]> {
+  return Promise.all(
+    figures.map(async (f) => {
+      if (!f.sprite) return f;
+      const id = f.sprite.asset;
+      const load = SPRITES.get(id) ?? api.themeAsset(id).catch(() => undefined);
+      SPRITES.set(id, load);
+      const url = await load;
+      if (!url) SPRITES.delete(id);
+      return { ...f, sprite: { ...f.sprite, url } };
+    }),
+  );
+}
 
 /** The key of the person's default persona (null: none chosen, or not loaded yet). `enabled`
  *  false asks nothing (a page that would not show a figure anyway). */
