@@ -141,6 +141,8 @@ def persona_problems(manifest: dict[str, Any]) -> list[str]:
     if not isinstance(persona, dict):
         return []
     found = []
+    if persona.get("key") in {t["key"] for t in personas.library()["templates"]}:
+        found.append(f"persona.key: {persona['key']!r} is a persona the hub ships itself")
     try:
         if "components" in persona:
             personas.clean_components(persona["components"])
@@ -264,7 +266,26 @@ class Registry:
                 f"never add: {', '.join(beyond)}"
             )
         found.extend(persona_problems(manifest))
+        found.extend(await self._persona_taken(manifest))
         return found
+
+    async def _persona_taken(self, manifest: dict[str, Any]) -> list[str]:
+        """One persona template follows one plug-in: a persona key another plug-in carries (in
+        any of its versions) is refused, or the two would overwrite the template in turn."""
+        persona = manifest.get("persona")
+        if not isinstance(persona, dict) or not isinstance(persona.get("key"), str):
+            return []
+        other = await self.db.scalar(
+            select(PluginVersion.plugin_key)
+            .where(
+                PluginVersion.plugin_key != manifest["id"],
+                PluginVersion.manifest["persona"]["key"].astext == persona["key"],
+            )
+            .limit(1)
+        )
+        if other is None:
+            return []
+        return [f"persona.key: the persona {persona['key']!r} comes with the plug-in {other!r}"]
 
     async def _checked(self, manifest: Any, builtin: bool) -> dict[str, Any]:
         found = await self.check(manifest, builtin)

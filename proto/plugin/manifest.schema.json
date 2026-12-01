@@ -85,7 +85,7 @@
       "required": ["key", "name"],
       "additionalProperties": false,
       "properties": {
-        "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "the key of the household persona template it describes" },
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "the key of the household persona template it describes; one plug-in per persona, never a persona the hub ships in persona_data" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
         "label": { "$ref": "#/$defs/texts", "description": "what a screen reader says for the figure" },
         "components": { "type": "object", "maxProperties": 12, "description": "the persona's building blocks (D38), checked like a persona stored in the GUI" },
