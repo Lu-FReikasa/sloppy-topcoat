@@ -119,6 +119,18 @@ def test_the_security_core_is_found_on_every_header_line() -> None:
     )
 
 
+def test_every_security_core_path_exists() -> None:
+    # a renamed or misspelt entry would silently stop guarding its file
+    root = Path(__file__).resolve().parents[2]
+    missing = [c for c in fx.SECURITY_CORE if not (root / c).exists()]
+    assert missing == []
+    for c in fx.SECURITY_CORE:
+        inside = [f"{c}x"] if c.endswith("/") else []  # a directory guards what is in it
+        assert fx.core_paths(f"diff --git a/{c}x b/{c}x\n") == inside
+        if not c.endswith("/"):
+            assert fx.core_paths(f"diff --git a/{c} b/{c}\n") == [c]
+
+
 # --- the service with a workshop that only answers ------------------------------------------------
 
 
