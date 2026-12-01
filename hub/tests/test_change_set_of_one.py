@@ -133,7 +133,7 @@ async def test_the_migration_copies_waiting_and_recent_single_changes(client: Te
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.down_revision == "rr01_run_record"
+    assert module.down_revision == "cn01_card_nonces"
 
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(DEV_ADMIN_ID, title=f"Old {uuid.uuid4().hex[:8]}")
