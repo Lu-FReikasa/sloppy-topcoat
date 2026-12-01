@@ -13,7 +13,10 @@ the hub or the GUI. What a manifest changes today:
 
 The built-in programs are registered as version ``1.0.0`` at start, derived from their rows in
 ``ui_templates``; that version belongs to the code and follows it. An admin's versions are never
-edited. The admin API is in ``api/plugins.py``; every change is published as ``ui_plugins``.
+edited. The plug-ins the hub ships that are no program (``plugin_data/*.json``, Clipper first,
+#20) are installed once like an admin's: they can be disabled, updated, rolled back and removed,
+and a removed one stays removed. The admin API is in ``api/plugins.py``; every change is published
+as ``ui_plugins``.
 """
 
 from __future__ import annotations
@@ -25,17 +28,19 @@ import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import agent_contract, plugins, tool_groups
+from topcoat_hub import agent_contract, personas, plugins, tool_groups
 from topcoat_hub.models import Plugin, PluginChange, PluginVersion, UiTemplate, User
 
 log = logging.getLogger(__name__)
 
 BUILTIN_VERSION = "1.0.0"
+SHIPPED = Path(__file__).parent / "plugin_data"
 INTERNET = plugins.INTERNET
 EVENT = "ui_plugins"
 
@@ -127,6 +132,22 @@ def diff(old: dict[str, Any] | None, new: dict[str, Any] | None, a: str, b: str)
         return [] if m is None else json.dumps(m, indent=2, sort_keys=True).splitlines()
 
     return list(difflib.unified_diff(lines(old), lines(new), a, b, lineterm="", n=2))
+
+
+def persona_problems(manifest: dict[str, Any]) -> list[str]:
+    """A persona's building blocks are checked as a persona stored in the GUI is (D38): known
+    blocks and values only, texts through the secret filter."""
+    persona = manifest.get("persona")
+    if not isinstance(persona, dict):
+        return []
+    found = []
+    try:
+        if "components" in persona:
+            personas.clean_components(persona["components"])
+        personas.clean_example(persona.get("example"))
+    except personas.PersonaError as exc:
+        found.append(f"persona: {exc}")
+    return found
 
 
 async def program_agent(db: AsyncSession, template: UiTemplate) -> dict[str, Any]:
@@ -242,6 +263,7 @@ class Registry:
                 "agent.tools_ceiling: a plug-in may only narrow the tools of its program, "
                 f"never add: {', '.join(beyond)}"
             )
+        found.extend(persona_problems(manifest))
         return found
 
     async def _checked(self, manifest: Any, builtin: bool) -> dict[str, Any]:
@@ -453,6 +475,67 @@ async def ensure_builtin(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
         if gone:
             await db.execute(delete(Plugin).where(Plugin.key.in_(gone)))
             written += len(gone)
+        await db.commit()
+    return written
+
+
+# --- the plug-ins the hub ships ------------------------------------------------------------------
+
+
+def shipped() -> list[dict[str, Any]]:
+    """The manifests of the plug-ins the hub ships that are no program (``plugin_data``)."""
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(SHIPPED.glob("*.json"))]
+
+
+async def ensure_shipped(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    manifests: Sequence[dict[str, Any]] | None = None,
+) -> int:
+    """Install the shipped plug-ins (#20): installed by default, then the admin's like any other.
+    One that was ever registered and is gone now was removed by an admin and stays gone. A newer
+    shipped version is stored; it comes into force only while a shipped version is in force (an
+    admin's own version or rollback stays). Returns how many rows were written."""
+    written = 0
+    async with sessionmaker() as db:
+        reg = Registry(db)
+        for manifest in shipped() if manifests is None else manifests:
+            found = await reg.check(manifest)
+            if found:
+                log.warning(
+                    "plug-ins: the shipped plug-in %r is invalid: %s", manifest.get("id"), found
+                )
+                continue
+            clean = {**manifest, "builtin": False}
+            key, version, digest = clean["id"], clean["version"], sha256(clean)
+            row = await reg.get(key)
+            if row is None:
+                ever = await db.scalar(
+                    select(func.count())
+                    .select_from(PluginChange)
+                    .where(PluginChange.plugin_key == key)
+                )
+                if ever:
+                    continue
+                db.add(Plugin(key=key, version=version, enabled=True, builtin=False))
+                await db.flush()
+                db.add(
+                    PluginVersion(plugin_key=key, version=version, manifest=clean, sha256=digest)
+                )
+                reg._audit(key, "install", None, None, version, digest)
+                written += 1
+                continue
+            if await reg.version(key, version) is not None:
+                continue
+            current = await reg.version(key, row.version)
+            db.add(PluginVersion(plugin_key=key, version=version, manifest=clean, sha256=digest))
+            written += 1
+            if (
+                current is not None
+                and current.installed_by is None
+                and version_key(version) > version_key(row.version)
+            ):
+                old, row.version, row.updated_at = row.version, version, func.now()
+                reg._audit(key, "update", None, old, version, digest)
         await db.commit()
     return written
 

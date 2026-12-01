@@ -8,6 +8,8 @@ import { bootstrap, setNarrow, workspace } from "../test/layoutFixtures";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import { sseResponse } from "../test/sse";
 import { library, persona } from "../instructions/fixtures";
+import { hubEvents } from "../data/hubEvents";
+import { CLIPPER_MANIFEST, offersClipper } from "../test/figureFixtures";
 import { setTileNew } from "./dwindle";
 import { matches } from "./CommandPalette";
 import { Desktop } from "./Desktop";
@@ -26,6 +28,7 @@ function hub(boot: UiBootstrap, counts = { unread: 0, urgent: 0, applications: {
     },
     "GET /api/keys": [],
     "GET /api/artifacts": { artifacts: [] },
+    ...offersClipper,
     ...extra,
   });
   return { mock, api: new ApiClient({ token: "t", fetchImpl: mock.fetch }), prefs: () => prefs };
@@ -126,6 +129,43 @@ describe("Desktop", () => {
     // the same key takes him away again
     fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true, altKey: true });
     await waitFor(() => expect(screen.queryByTestId("clipper-dock")).toBeNull());
+  });
+
+  it("without an assistant plug-in shows no figure, and AltGr+C says that none is installed", async () => {
+    const h = hub(desk(["settings", "archive"]), undefined, { "GET /api/ui/plugins": { plugins: [] } });
+    render(
+      <Desktop api={h.api} ctx={ctx(h.api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+    );
+    await screen.findByRole("region", { name: "Archive" });
+    await waitFor(() => expect(h.mock.calls.some((c) => c.url === "/api/ui/plugins")).toBe(true));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true, altKey: true });
+    expect((await screen.findByTestId("no-figure")).textContent).toContain("keine Assistenten-Figur");
+    expect(screen.queryByTestId("clipper-dock")).toBeNull();
+    expect(screen.queryByRole("figure")).toBeNull();
+  });
+
+  it("follows the registry live: disabled he leaves the window, enabled or rolled back he comes back", async () => {
+    let offered: unknown[] = [CLIPPER_MANIFEST];
+    const h = hub(desk(["settings", "archive"]), undefined, { "GET /api/ui/plugins": () => jsonResponse({ plugins: offered }) });
+    render(
+      <Desktop api={h.api} ctx={ctx(h.api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+    );
+    await screen.findByRole("region", { name: "Archive" });
+    fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true, altKey: true });
+    await screen.findByTestId("clipper-dock");
+    // an admin switches him off: the open page loses him without a reload
+    offered = [];
+    act(() => hubEvents.publish({ event: "ui_plugins", data: JSON.stringify({ key: "clipper" }) }));
+    await waitFor(() => expect(screen.queryByTestId("clipper-dock")).toBeNull());
+    // switched on again (or rolled back to a version with other lines): he is back at the window
+    const persona = CLIPPER_MANIFEST.persona as { name: string };
+    offered = [{ ...CLIPPER_MANIFEST, version: "1.1.0", persona: { ...persona, name: "Klammer" } }];
+    act(() => hubEvents.publish({ event: "ui_plugins", data: JSON.stringify({ key: "clipper" }) }));
+    const dock = await screen.findByTestId("clipper-dock");
+    expect(dock.getAttribute("aria-label")).toBe("Klammer an Archive");
   });
 
   it("hears AltGr+C as soon as the window in front is on screen, not only a moment later (#73)", async () => {

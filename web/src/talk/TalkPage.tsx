@@ -40,7 +40,8 @@ import type {
 } from "../types";
 import { EvidenceMark } from "./EvidenceMark";
 import { IdleArt } from "./IdleArt";
-import { Clipper, moodOf, useClipperActive } from "../persona/Clipper";
+import { Figure, moodOf } from "../persona/Figure";
+import { figureOfPersona, useDefaultPersonaKey, useFigures } from "../persona/figures";
 import { MessageLine } from "./MessageLine";
 import { wakeTimeoutNodes } from "../errors";
 import type { StreamError } from "../chat/state";
@@ -155,9 +156,10 @@ export function TalkPage({
 }: Props) {
   const { t, i18n } = useTranslation();
   const chat = useChat(api, newChatScope, application);
-  const clipper = useClipperActive(api); // the persona "clipper" stands in the corner
-  // in the overlay Clipper stands in the corner of the screen already, not twice
+  // the person's persona stands in the corner when a plug-in brings its figure (Clipper, #20);
+  // in the overlay it stands at the windows already, not twice
   const inOverlay = overlayOf(window.location.search);
+  const personaFigure = figureOfPersona(useFigures(api), useDefaultPersonaKey(api, !inOverlay));
   const {
     state,
     open,
@@ -851,8 +853,9 @@ export function TalkPage({
             </button>
           )}
       </div>
-      {clipper && detail && !inOverlay && (
-        <Clipper
+      {personaFigure && detail && !inOverlay && (
+        <Figure
+          figure={personaFigure}
           mood={moodOf({
             running,
             checking: (stream?.activity?.length ?? 0) > 0,

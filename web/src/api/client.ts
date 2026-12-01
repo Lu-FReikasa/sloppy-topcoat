@@ -2881,6 +2881,11 @@ export class ApiClient {
   }
 
   /** The registry of data plug-ins (D105, admin in the GUI only). */
+  /** The manifests of the plug-ins the person is offered (D105), with the figures they bring. */
+  offeredPlugins(): Promise<{ plugins: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/ui/plugins");
+  }
+
   plugins(): Promise<{ plugins: import("../plugins/types").PluginRow[] }> {
     return this.request("GET", "/api/plugins");
   }

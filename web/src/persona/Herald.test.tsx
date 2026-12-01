@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
+import { ApiClient } from "../api/client";
+import { offersClipper } from "../test/figureFixtures";
+import { mockFetch } from "../test/mockFetch";
 import { Herald, SHOW_MS } from "./Herald";
 import { noticeOf, signalTask } from "./heraldNews";
 
@@ -34,7 +37,8 @@ describe("Herald", () => {
     (window as unknown as Global).topcoatClient = { config: { key: "ctrl+alt+Space" } };
     const assign = vi.fn();
     vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
-    render(<Herald />);
+    const api = new ApiClient({ token: "t", fetchImpl: mockFetch({ ...offersClipper }).fetch });
+    render(<Herald api={api} />);
     expect(screen.queryByTestId("herald")).toBeNull();
     // a page that starts sends a herald the page before it left open away
     expect(assign).toHaveBeenCalledWith("?client=herald-hide");

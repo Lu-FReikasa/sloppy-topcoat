@@ -3985,67 +3985,26 @@
     "confirm": "Rename “{{from}}” to “{{to}}”? The node stays connected.",
     "done": "Renamed: {{from}} → {{to}}."
   },
-  "clipper": {
-    "label": "Clipper, the assistant",
-    "idle": [
-      "Still here. Unfortunately.",
-      "Ask. Or don't. I'll wait.",
-      "Another day in the office.",
-      "I'm not asleep. I'm conserving energy."
-    ],
-    "thinking": [
-      "Hm. Let me think. Briefly.",
-      "One drag, then I know.",
-      "Thinking. Don't rush me.",
-      "Give me a second. Or three."
-    ],
-    "working": [
-      "Looking. Again.",
-      "Reading files so you don't have to.",
-      "Checking. It's what I do.",
-      "Still looking. Patience."
-    ],
-    "done": [
-      "There. Done.",
-      "Was that everything?",
-      "Found it. As usual.",
-      "That's it. You're welcome."
-    ],
-    "error": [
-      "That went wrong. Details below.",
-      "Something failed; see the message.",
-      "No result. The reason is below.",
-      "It broke. Look at the error."
-    ],
-    "waiting": [
-      "The button is waiting for you.",
-      "Your click. Not mine.",
-      "I prepared it. You decide.",
-      "Go on, decide."
-    ],
+  "figure": {
+    "ticket": "No. {{n}}",
+    "ahead": "{{count}} ahead of you",
     "dock": {
-      "label": "Clipper at {{program}}",
+      "label": "{{name}} at {{program}}",
       "about": "about: {{place}}",
       "openChat": "Open as chat",
-      "close": "Detach Clipper",
-      "placeholder": "Ask Clipper …",
+      "close": "Detach {{name}}",
+      "placeholder": "Ask {{name}} …",
       "send": "Send",
       "stop": "Stop",
       "unfold": "Fold out",
       "fold": "Fold in",
       "hide": "Hide the bubble",
       "more": "more …",
-      "call": "Call Clipper to this window (AltGr+C)",
+      "call": "Call the assistant to this window (AltGr+C)",
       "changesWaiting": "Confirm {{count}} prepared change(s)",
-      "handoverWaiting": "See and send the hand-over"
-    },
-    "queue": [
-      "No. {{n}}. Of course.",
-      "The ones ahead take their time.",
-      "I'll have one while I wait."
-    ],
-    "ticket": "No. {{n}}",
-    "ahead": "{{count}} ahead of you"
+      "handoverWaiting": "See and send the hand-over",
+      "none": "No assistant figure is installed. An admin can install or enable one under Administration › Plug-ins."
+    }
   },
   "commands": {
     "newChat": "New chat"
@@ -4120,7 +4079,7 @@
       "meter": "Ctrl+Shift+F shows the frame meter (frames per second, graphics card).",
       "tileNew": "Tile windows",
       "tileHint": "Every window on a screen gets its share of it, new ones too; off, the windows float where they were.",
-      "clipperKey": "Key for Clipper at a window",
+      "clipperKey": "Key for the assistant at a window",
       "keyClipperSaved": "Saved. The new key works at once."
     }
   },
@@ -4214,7 +4173,7 @@
   "home": {
     "title": "Applications",
     "heading": "Applications",
-    "intro": "Everything Topcoat does, in one place. A click opens the application; at every window AltGr+C calls Clipper.",
+    "intro": "Everything Topcoat does, in one place. A click opens the application; at every window AltGr+C calls the assistant.",
     "paletteHint": "Faster: Ctrl+K finds every application, view and setting by name.",
     "purpose": {
       "research": "Have questions researched thoroughly; reports and sources in the shelf.",

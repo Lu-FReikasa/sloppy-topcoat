@@ -7,13 +7,16 @@ import { Markdown } from "../chat/Markdown";
 import { PreparedChanges } from "../chat/PreparedChanges";
 import { requestOpen } from "../layout/intent";
 import type { PropValue } from "../layout/types";
-import { Clipper, ticketNumber } from "./Clipper";
+import { Figure, ticketNumber } from "./Figure";
+import type { FigureData } from "./figures";
 import { TASK_EVENT, type TaskSignal } from "./heraldNews";
 import { applicationFor, dockMood, dockReduce, EMPTY_DOCK, shortText } from "./dock";
 import "./clipper.css";
 
 interface Props {
   api: ApiClient;
+  /** The figure that talks here (a data plug-in's, Clipper first, #20). */
+  figure: FigureData;
   /** The window Clipper is attached to: its program, title and the view it shows. */
   program: string;
   programTitle: string;
@@ -41,6 +44,7 @@ interface Props {
  *  is in Chat. */
 export function ClipperDock({
   api,
+  figure,
   program,
   programTitle,
   module,
@@ -213,7 +217,7 @@ export function ClipperDock({
       )}
       {changesFor && pending > 0 && (
         <button type="button" className="primary small" onClick={() => onExpand(true)}>
-          {t("clipper.dock.changesWaiting", { count: pending })}
+          {t("figure.dock.changesWaiting", { count: pending })}
         </button>
       )}
       {s.handoverId && (
@@ -222,7 +226,7 @@ export function ClipperDock({
           className="primary small"
           onClick={() => requestOpen({ module: "page.handovers", props: { id: s.handoverId as string } })}
         >
-          {t("clipper.dock.handoverWaiting")}
+          {t("figure.dock.handoverWaiting")}
         </button>
       )}
     </span>
@@ -246,8 +250,8 @@ export function ClipperDock({
         ref={input}
         rows={expanded ? 2 : 1}
         value={text}
-        placeholder={t("clipper.dock.placeholder")}
-        aria-label={t("clipper.dock.placeholder")}
+        placeholder={t("figure.dock.placeholder", { name: figure.name })}
+        aria-label={t("figure.dock.placeholder", { name: figure.name })}
         data-esc-first=""
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -263,11 +267,11 @@ export function ClipperDock({
       />
       {s.running ? (
         <button type="button" onClick={() => stop.current?.abort()}>
-          {t("clipper.dock.stop")}
+          {t("figure.dock.stop")}
         </button>
       ) : (
         <button type="submit" className="primary" disabled={!text.trim()}>
-          {t("clipper.dock.send")}
+          {t("figure.dock.send")}
         </button>
       )}
     </form>
@@ -277,7 +281,7 @@ export function ClipperDock({
     <aside
       className={`clipper-talk ${expanded ? "is-column" : "is-perch"}${atTop ? " at-top" : ""}`}
       style={style}
-      aria-label={t("clipper.dock.label", { program: programTitle })}
+      aria-label={t("figure.dock.label", { name: figure.name, program: programTitle })}
       data-testid="clipper-dock"
       // the window's drag moves him in the same frame (Desktop.tsx, grab)
       data-dock-for={program}
@@ -287,14 +291,15 @@ export function ClipperDock({
         type="button"
         className="clipper-talk-figure"
         aria-expanded={expanded}
-        title={expanded ? t("clipper.dock.fold") : t("clipper.dock.unfold")}
-        aria-label={expanded ? t("clipper.dock.fold") : t("clipper.dock.unfold")}
+        title={expanded ? t("figure.dock.fold") : t("figure.dock.unfold")}
+        aria-label={expanded ? t("figure.dock.fold") : t("figure.dock.unfold")}
         onClick={() => {
           setQuiet(false);
           onExpand(!expanded);
         }}
       >
-        <Clipper
+        <Figure
+          figure={figure}
           mood={dockMood(s)}
           seed={s.bubbles.length}
           app={program}
@@ -313,7 +318,7 @@ export function ClipperDock({
               type="button"
               className={`clipper-comic${s.running && !s.answer ? " is-busy" : ""}`}
               data-testid="clipper-bubble"
-              title={t("clipper.dock.unfold")}
+              title={t("figure.dock.unfold")}
               onClick={() => onExpand(true)}
             >
               {short ? (
@@ -331,8 +336,8 @@ export function ClipperDock({
               ref={miniInput}
               rows={1}
               value={text}
-              placeholder={t("clipper.dock.placeholder")}
-              aria-label={t("clipper.dock.placeholder")}
+              placeholder={t("figure.dock.placeholder", { name: figure.name })}
+              aria-label={t("figure.dock.placeholder", { name: figure.name })}
               data-esc-first=""
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
@@ -345,11 +350,11 @@ export function ClipperDock({
             />
             {s.running ? (
               <button type="button" onClick={() => stop.current?.abort()}>
-                {t("clipper.dock.stop")}
+                {t("figure.dock.stop")}
               </button>
             ) : (
               <button type="submit" disabled={!text.trim()}>
-                {t("clipper.dock.send")}
+                {t("figure.dock.send")}
               </button>
             )}
           </form>
@@ -359,20 +364,20 @@ export function ClipperDock({
       {expanded && (
         <div className="clipper-column">
           <header className="clipper-column-head">
-            <span className="muted small">{t("clipper.dock.about", { place: viewTitle })}</span>
+            <span className="muted small">{t("figure.dock.about", { place: viewTitle })}</span>
             {s.conversationId && (
               <button
                 type="button"
                 className="linklike small"
                 onClick={() => requestOpen({ module: "page.chat", props: { id: s.conversationId as string } })}
               >
-                {t("clipper.dock.openChat")}
+                {t("figure.dock.openChat")}
               </button>
             )}
             <button type="button" className="linklike small" onClick={() => onExpand(false)}>
-              {t("clipper.dock.fold")}
+              {t("figure.dock.fold")}
             </button>
-            <button type="button" className="linklike small" onClick={onClose} aria-label={t("clipper.dock.close")}>
+            <button type="button" className="linklike small" onClick={onClose} aria-label={t("figure.dock.close", { name: figure.name })}>
               ×
             </button>
           </header>
@@ -395,7 +400,7 @@ export function ClipperDock({
                 className="primary small"
                 onClick={() => requestOpen({ module: "page.handovers", props: { id: s.handoverId as string } })}
               >
-                {t("clipper.dock.handoverWaiting")}
+                {t("figure.dock.handoverWaiting")}
               </button>
             </p>
           )}

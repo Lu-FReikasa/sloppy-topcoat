@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import IntegrityError
 
+from topcoat_hub import persona_plugins
 from topcoat_hub import plugin_registry as registry
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.models import Plugin
@@ -147,6 +148,7 @@ async def install_plugin(
     try:
         async with request.app.state.sessionmaker() as db:
             row = await registry.Registry(db).install(manifest, admin.uuid)
+            await persona_plugins.sync(db)  # a persona it carries follows (#20)
             await db.commit()
             view = _row(row, manifest)
     except registry.RegistryError as exc:
@@ -167,6 +169,7 @@ async def update_plugin(
     try:
         async with request.app.state.sessionmaker() as db:
             row = await registry.Registry(db).update(key, manifest, admin.uuid)
+            await persona_plugins.sync(db)  # a persona it carries follows (#20)
             await db.commit()
             await db.refresh(row)
             view = _row(row, manifest)
@@ -185,6 +188,7 @@ async def rollback_plugin(
     try:
         async with request.app.state.sessionmaker() as db:
             row = await registry.Registry(db).rollback(key, body.version, admin.uuid)
+            await persona_plugins.sync(db)  # a persona it carries follows (#20)
             await db.commit()
             await db.refresh(row)
             view = _row(row)
@@ -201,6 +205,7 @@ async def enable_plugin(
     try:
         async with request.app.state.sessionmaker() as db:
             row = await registry.Registry(db).set_enabled(key, body.enabled, admin.uuid)
+            await persona_plugins.sync(db)  # a persona it carries follows (#20)
             await db.commit()
             await db.refresh(row)
             view = _row(row)

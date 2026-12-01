@@ -236,8 +236,8 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
     ],
   );
 
-  // the desktop client's corner window: only Clipper with the news of finished tasks
-  if (heraldOf(window.location.search)) return <Herald />;
+  // the desktop client's corner window: only the assistant figure with the news of finished tasks
+  if (heraldOf(window.location.search)) return <Herald api={api} />;
   if (nav)
     return (
       <WebShell
