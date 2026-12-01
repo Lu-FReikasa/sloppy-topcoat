@@ -156,3 +156,15 @@ def test_a_figure_is_layers_or_a_sprite_never_both(client: TestClient) -> None:
     clipper["persona"]["figure"]["sprite"] = sprite_figure("a" * 32)["sprite"]
     r = client.post("/api/plugins/clipper/versions", headers=AUTH, json=clipper)
     assert r.status_code == 422
+
+
+def test_a_shipped_persona_key_stays_with_its_own_plugin() -> None:
+    # the key of a shipped persona is refused for any other plug-in, also once the shipped one
+    # was removed (no row would tell); the shipped plug-in itself passes
+    from topcoat_hub.plugin_registry import persona_problems
+
+    def manifest(plugin_id: str) -> dict[str, Any]:
+        return {"id": plugin_id, "persona": {"key": "friend", "name": "Freund"}}
+
+    assert any(p.startswith("persona.key:") for p in persona_problems(manifest("friend-twin")))
+    assert persona_problems(manifest("friend")) == []

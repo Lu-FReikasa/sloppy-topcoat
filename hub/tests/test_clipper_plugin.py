@@ -140,6 +140,23 @@ def test_a_persona_with_unknown_blocks_is_refused(client: TestClient) -> None:
     assert r.status_code == 422
 
 
+def test_a_persona_belongs_to_one_plugin(client: TestClient) -> None:
+    # a second plug-in with Clipper's persona, or one with a persona the hub ships itself, would
+    # overwrite that template in turn with its owner: refused at install
+    for key in ("clipper", "butler"):
+        other = copy.deepcopy(shipped_clipper())
+        other["id"] = "clipper-twin"
+        other["persona"]["key"] = key
+        r = client.post("/api/plugins", headers=AUTH, json=other)
+        assert r.status_code == 422, r.text
+        assert any(p.startswith("persona.key:") for p in r.json()["detail"]["problems"])
+    before = template()
+    assert before is not None and before["name"] == "Clipper"
+    butler = template("butler")
+    # Butler is a shipped plug-in itself since #38: its template still follows Butler only
+    assert butler is not None and butler["defaults"]["_plugin"] == "butler@1.0.0"
+
+
 def test_a_removed_clipper_stays_removed_and_a_new_shipped_version_follows_only_a_shipped_one(
     client: TestClient,
 ) -> None:

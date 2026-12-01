@@ -150,6 +150,13 @@ def persona_problems(manifest: dict[str, Any]) -> list[str]:
     if not isinstance(persona, dict):
         return []
     found = []
+    # the personas the hub ships are plug-ins too (#38): their keys stay theirs, also while one
+    # of them is removed (a later start would not bring it back, but an update of the hub might)
+    owner = shipped_personas().get(persona.get("key"))
+    if owner is not None and owner != manifest.get("id"):
+        found.append(
+            f"persona.key: {persona['key']!r} is a persona the hub ships itself (plug-in {owner!r})"
+        )
     try:
         if "components" in persona:
             personas.clean_components(persona["components"])
@@ -274,6 +281,7 @@ class Registry:
             )
         found.extend(persona_problems(manifest))
         found.extend(await self._sprite_problems(manifest))
+        found.extend(await self._persona_taken(manifest))
         return found
 
     async def _sprite_problems(self, manifest: dict[str, Any]) -> list[str]:
@@ -296,6 +304,24 @@ class Registry:
                 f"{persona.get('key')!r} (store it there first, /api/ui/assets)"
             ]
         return []
+
+    async def _persona_taken(self, manifest: dict[str, Any]) -> list[str]:
+        """One persona template follows one plug-in: a persona key another plug-in carries (in
+        any of its versions) is refused, or the two would overwrite the template in turn."""
+        persona = manifest.get("persona")
+        if not isinstance(persona, dict) or not isinstance(persona.get("key"), str):
+            return []
+        other = await self.db.scalar(
+            select(PluginVersion.plugin_key)
+            .where(
+                PluginVersion.plugin_key != manifest["id"],
+                PluginVersion.manifest["persona"]["key"].astext == persona["key"],
+            )
+            .limit(1)
+        )
+        if other is None:
+            return []
+        return [f"persona.key: the persona {persona['key']!r} comes with the plug-in {other!r}"]
 
     async def _checked(self, manifest: Any, builtin: bool) -> dict[str, Any]:
         found = await self.check(manifest, builtin)
@@ -511,6 +537,11 @@ async def ensure_builtin(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
 
 
 # --- the plug-ins the hub ships ------------------------------------------------------------------
+
+
+def shipped_personas() -> dict[str, str]:
+    """The persona keys of the shipped plug-ins, each with the id of the plug-in it belongs to."""
+    return {m["persona"]["key"]: m["id"] for m in shipped() if isinstance(m.get("persona"), dict)}
 
 
 def shipped() -> list[dict[str, Any]]:

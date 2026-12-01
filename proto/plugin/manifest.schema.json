@@ -85,7 +85,7 @@
       "required": ["key", "name"],
       "additionalProperties": false,
       "properties": {
-        "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "the key of the household persona template it describes" },
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "the key of the household persona template it describes; one plug-in per persona, never the persona of another plug-in the hub ships (plugin_data)" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
         "position": { "type": "integer", "minimum": 0, "maximum": 999, "description": "where its template stands among the household's templates (lower first)" },
         "voice": {
