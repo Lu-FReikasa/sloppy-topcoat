@@ -24,6 +24,16 @@ from typing import Any
 from topcoat_hub import task_run
 from topcoat_hub.agent_store import PROGRAM_KIND
 from topcoat_hub.json_repair import repair_json_object
+from topcoat_hub.output_schemas import ABOUT_READING
+from topcoat_hub.result_columns import (
+    EVIDENCE,
+    SECTION,
+    TEXT,
+    cells,
+    column,
+    is_evidence,
+    role_of,
+)
 
 _REF = re.compile(r"\b([EF])(\d+)\b")
 _TRAILING_COMMA = re.compile(r",\s*([}\]])")
@@ -32,7 +42,6 @@ VIA = "program"
 ROWS = "rows"  # the program's list of rows (for_each ... into: rows): the result table
 RESTART = "hub_restart"  # why a program run ended that a restart cut off (it is requeued)
 SOURCE_EXCERPT = 12000  # what a tool source keeps for the second look (the whole fact)
-EVIDENCE_COLUMN = "beleg"
 UNKNOWN = "(Quelle unbekannt)"  # what an unknown reference becomes: it names no source
 
 
@@ -156,13 +165,8 @@ def number_sources(
             # a reference this row's reads do not have must not land on another source's number
             return (tool_map if m.group(1) == "F" else local).get(m.group(0), UNKNOWN)
 
-        out = {
-            k: _REF.sub(renumber, str(v)) if k.strip().casefold().startswith(EVIDENCE_COLUMN) else v
-            for k, v in row.items()
-        }
-        cited = " ".join(
-            str(v) for k, v in out.items() if k.strip().casefold().startswith(EVIDENCE_COLUMN)
-        )
+        out = {k: _REF.sub(renumber, str(v)) if is_evidence(k) else v for k, v in row.items()}
+        cited = " ".join(str(v) for k, v in out.items() if is_evidence(k))
         if _REF.search(cited):
             table.append(out)
     return table, sources
@@ -229,13 +233,47 @@ def default_program(target: str, title: str, body: str, *, writes: bool = False)
     )  # programs whose confirmed rows become a document of the project
 
 
-# "Überblick": the page's introduction, written from the confirmed Zweck paragraphs (2026-11-13)
-OVERVIEW = "Überblick"
-DOC_ORDER = (OVERVIEW, "Zweck", "Begriffe", "Ablauf", "Einstellungen", "Zusammenspiel", "Grenzen")
+# The sections of a documentation page, by key (X2 step 2): a row's Abschnitt holds the key, the
+# page shows the hub's label. "overview" is the page's introduction, written from the confirmed
+# purpose paragraphs (2026-11-13). Rows written before hold the German names; section_name reads
+# them as the same keys.
+OVERVIEW = "overview"
+PURPOSE = "purpose"
+FLOW = "flow"
+DOC_ORDER = (OVERVIEW, PURPOSE, "terms", FLOW, "settings", "interplay", "limits")
+SECTION_LABELS: dict[str, dict[str, str]] = {
+    "de": dict(
+        zip(
+            DOC_ORDER,
+            (
+                "Überblick",
+                "Zweck",
+                "Begriffe",
+                "Ablauf",
+                "Einstellungen",
+                "Zusammenspiel",
+                "Grenzen",
+            ),
+            strict=True,
+        )
+    ),
+    "en": dict(
+        zip(
+            DOC_ORDER,
+            ("Overview", "Purpose", "Terms", "Flow", "Settings", "Interplay", "Limits"),
+            strict=True,
+        )
+    ),
+}
+_SECTION_KEYS = {key: key for key in DOC_ORDER} | {
+    label.casefold(): key for labels in SECTION_LABELS.values() for key, label in labels.items()
+}
 _CITE = re.compile(r"\bE\d+\b")
 # a sentence about the writer's reading, not about the code (first run, 2026-11-12: "die
 # vollständige Implementierung ist nicht einsehbar"); the second look confirms such a sentence,
-# since the notes do lack it, so it is sorted out here, without a model
+# since the notes do lack it, so it is sorted out here, without a model. Since X2 step 2 the
+# writer marks such a paragraph itself (the form doc_rows, ``about_reading``); this German pattern
+# is only the net for an answer without the form
 _META = re.compile(
     r"nicht (?:näher |direkt |vollständig |genau |im Detail )?"
     r"(?:einsehbar|ersichtlich|erfasst|gelesen|erkennbar|dokumentiert|beschrieben|angegeben)"
@@ -246,12 +284,14 @@ _META = re.compile(
     re.IGNORECASE,
 )
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ`„\"(])")
-_SECTION_PREFIX = re.compile(r"^[#\s]*(?:Abschnitt\s*[:\-\u2013]\s*)?", re.IGNORECASE)
+_SECTION_PREFIX = re.compile(r"^[#\s]*(?:(?:Abschnitt|Section)\s*[:\-\u2013]\s*)?", re.IGNORECASE)
 META_REASON = "Satz über das Lesen, nicht über den Code"
 
 
 _ROW_DUMP = re.compile(
-    r"^\s*(?:\d+\.\s*)?(?:Abschnitt:\s*[^;]*;\s*)?(?:Text:\s*)?(.*?)(?:\s*Beleg:.*)?$", re.DOTALL
+    r"^\s*(?:\d+\.\s*)?(?:(?:Abschnitt|Section):\s*[^;]*;\s*)?(?:Text:\s*)?(.*?)"
+    r"(?:\s*(?:Beleg|Evidence):.*)?$",
+    re.DOTALL,
 )
 
 
@@ -263,12 +303,21 @@ def statement(raw: Any) -> str:
 
 
 def section_name(raw: Any) -> str:
-    """The bare name of a section: ``Abschnitt: Zweck`` and ``zweck`` are ``Zweck``."""
+    """The key of a section: ``purpose``, ``Abschnitt: Zweck`` and ``Purpose`` are ``purpose``;
+    a name the hub does not know stays as it was written."""
     name = _SECTION_PREFIX.sub("", str(raw or "")).strip().rstrip(":").strip()
-    for known in DOC_ORDER:
-        if name.casefold() == known.casefold():
-            return known
-    return name
+    return _SECTION_KEYS.get(name.casefold(), name)
+
+
+def section_of(row: dict[str, Any]) -> str:
+    """The section key of a documentation row, whatever its form calls the column (Abschnitt,
+    Section)."""
+    return section_name(cells(row, SECTION))
+
+
+def section_label(name: str, language: str = "de") -> str:
+    """The heading of a section on the page (the pages are German for now)."""
+    return SECTION_LABELS.get(language, SECTION_LABELS["en"]).get(name, name)
 
 
 _TICKED = re.compile(r"`([^`\n]{1,120})`")
@@ -296,12 +345,12 @@ def check_names(
     kept: list[dict[str, Any]] = []
     removed: list[dict[str, str]] = []
     for row in table:
-        cited = "\n".join(excerpts.get(r, "") for r in _CITE.findall(str(row.get("Beleg", ""))))
+        cited = "\n".join(excerpts.get(r, "") for r in _CITE.findall(cells(row, EVIDENCE)))
         if not cited:
             kept.append(row)
             continue
         rest = []
-        for sentence in _SENTENCE.split(str(row.get("Text") or "").strip()):
+        for sentence in _SENTENCE.split(cells(row, TEXT).strip()):
             names = unknown_names(sentence, cited)
             if names:
                 why = f"{NAME_REASON}: {', '.join(names)}"
@@ -309,7 +358,7 @@ def check_names(
             elif sentence.strip():
                 rest.append(sentence)
         if rest:
-            kept.append({**row, "Text": " ".join(rest)})
+            kept.append({**row, column(row, TEXT, "Text"): " ".join(rest)})
     return kept, removed
 
 
@@ -357,12 +406,12 @@ def check_values(
     kept: list[dict[str, Any]] = []
     removed: list[dict[str, str]] = []
     for row in table:
-        cited = "\n".join(excerpts.get(r, "") for r in _CITE.findall(str(row.get("Beleg", ""))))
+        cited = "\n".join(excerpts.get(r, "") for r in _CITE.findall(cells(row, EVIDENCE)))
         if not cited:
             kept.append(row)
             continue
         rest = []
-        for sentence in _SENTENCE.split(str(row.get("Text") or "").strip()):
+        for sentence in _SENTENCE.split(cells(row, TEXT).strip()):
             values = unknown_values(sentence, cited)
             if values:
                 removed.append(
@@ -371,7 +420,7 @@ def check_values(
             elif sentence.strip():
                 rest.append(sentence)
         if rest:
-            kept.append({**row, "Text": " ".join(rest)})
+            kept.append({**row, column(row, TEXT, "Text"): " ".join(rest)})
     return kept, removed
 
 
@@ -389,10 +438,10 @@ def purpose_from_start(table: list[dict[str, Any]], sources: list[Source]) -> li
             first[s.ref] = 1
     out: list[dict[str, Any]] = []
     for row in table:
-        if section_name(row.get("Abschnitt")) == "Zweck":
-            refs = _CITE.findall(str(row.get("Beleg") or ""))
+        if section_of(row) == PURPOSE:
+            refs = _CITE.findall(cells(row, EVIDENCE))
             if refs and all(first.get(r, 1) > 1 for r in refs):
-                row = {**row, "Abschnitt": "Ablauf"}
+                row = {**row, column(row, SECTION, "Abschnitt"): FLOW}
         out.append(row)
     return out
 
@@ -406,9 +455,18 @@ def tidy_doc_rows(
     removed: list[dict[str, str]] = []
     for row in table:
         row = {**row}
-        if "Abschnitt" in row:
-            row["Abschnitt"] = section_name(row["Abschnitt"])
-        text = str(row.get("Text") or "").strip()
+        flag = row.pop(ABOUT_READING, None)
+        for key in [k for k in row if role_of(k) == SECTION]:
+            row[key] = section_name(row[key])
+        text = cells(row, TEXT).strip()
+        if isinstance(flag, bool):  # the form doc_rows: the writer marked it (X2 step 2)
+            if flag:
+                if text:
+                    removed.append({"Aussage": text, "Grund": META_REASON})
+            else:
+                kept.append(row)
+            continue
+        # an answer without the form (a server that refused it): the German regex as the net
         parts = [s for s in _SENTENCE.split(text) if s.strip()]
         meta = [s for s in parts if _META.search(s)]
         removed += [{"Aussage": s, "Grund": META_REASON} for s in meta]
@@ -416,7 +474,7 @@ def tidy_doc_rows(
         if meta and not rest:
             continue
         if meta:
-            row["Text"] = " ".join(rest)
+            row[column(row, TEXT, "Text")] = " ".join(rest)
         kept.append(row)
     return kept, removed
 
@@ -451,16 +509,16 @@ def render_document(
     out = [f"# {title}", "", note, ""]
     sections: dict[str, list[dict[str, Any]]] = {}
     for row in table:
-        sections.setdefault(section_name(row.get("Abschnitt")) or "Weiteres", []).append(row)
+        sections.setdefault(section_of(row) or "Weiteres", []).append(row)
     order = [s for s in DOC_ORDER if s in sections] + [s for s in sections if s not in DOC_ORDER]
     cited: list[str] = []
     for name in order:
-        out += [f"## {name}", ""]
+        out += [f"## {section_label(name)}", ""]
         for row in sections[name]:
-            refs = [r for r in _CITE.findall(str(row.get("Beleg", ""))) if r not in ("",)]
+            refs = [r for r in _CITE.findall(cells(row, EVIDENCE)) if r not in ("",)]
             cited += [r for r in refs if r not in cited]
             out += [
-                f"{str(row.get('Text', '')).strip()} {' '.join(f'[{r}]' for r in refs)}".strip(),
+                f"{cells(row, TEXT).strip()} {' '.join(f'[{r}]' for r in refs)}".strip(),
                 "",
             ]
     by_ref = {s.ref: s for s in sources}
