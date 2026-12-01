@@ -1170,6 +1170,9 @@
         "transcribe": "Macht aus einer kurzen Aufnahme Text, mit whisper.cpp auf diesem Rechner; die Aufnahme wird nicht behalten.",
         "speak": "Liest einen Text mit einer Piper-Stimme auf diesem Rechner vor und gibt den Klang zurück.",
         "dialogue": "Führt ein Live-Gespräch mit einem Sprachmodell (Haru) auf der GPU dieses Rechners; das Audio wird nicht gespeichert."
+      },
+      "github": {
+        "read": "GitHub: Pull Requests, Issues, Dateien, Commits und Branches eines eingerichteten Repositorys, nur lesend (das GitHub-Plug-in)."
       }
     }
   },
