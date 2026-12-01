@@ -236,6 +236,12 @@ func Install(o InstallOptions) error {
 	if err := installInputHelper(exe, w); err != nil {
 		fmt.Fprintf(w, "could not set up the input helper (the node then cannot see keyboard/mouse input): %v\n", err)
 	}
+	// The desktop helper (D131) is a separate program; its task is set up only where it is installed.
+	if helper := filepath.Join(filepath.Dir(exe), DesktopHelperExe); fileExists(helper) {
+		if err := installTask(DesktopHelperTask, DesktopHelperTaskXML(helper, AccountSID(Name)), "the desktop helper", w); err != nil {
+			fmt.Fprintf(w, "could not set up the desktop helper (desktop.* then answers that no helper runs): %v\n", err)
+		}
+	}
 	return nil
 }
 
@@ -305,7 +311,8 @@ func NewHost() update.Host {
 			if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
 				return err
 			}
-			_, _ = schtasks("/Run", "/TN", InputHelperTask) // the helper was ended with the old program
+			_, _ = schtasks("/Run", "/TN", InputHelperTask)   // the helper was ended with the old program
+			_, _ = schtasks("/Run", "/TN", DesktopHelperTask) // a task that does not exist is fine
 			return nil
 		},
 	}
@@ -334,41 +341,56 @@ func netsh(args ...string) ([]byte, error) {
 // logon in the session of the user (interactive token: only while logged on, no stored password)
 // and starts it once for the users who are logged on already.
 func installInputHelper(exe string, w io.Writer) error {
-	f, err := os.CreateTemp("", "topcoat-input-*.xml")
+	return installTask(InputHelperTask, InputHelperTaskXML(exe), "the input helper", w)
+}
+
+// installTask registers one helper task from its XML and starts it for the sessions that exist.
+func installTask(task, def, what string, w io.Writer) error {
+	f, err := os.CreateTemp("", task+"-*.xml")
 	if err != nil {
 		return err
 	}
-	_, werr := f.Write(utf16LEWithBOM(InputHelperTaskXML(exe)))
+	_, werr := f.Write(utf16LEWithBOM(def))
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
 	}
 	if werr != nil {
 		return werr
 	}
-	if out, err := schtasks("/Create", "/TN", InputHelperTask, "/XML", f.Name(), "/F"); err != nil {
+	if out, err := schtasks("/Create", "/TN", task, "/XML", f.Name(), "/F"); err != nil {
 		// schtasks names only its first complaint about the XML: keep the file so it can be tried
-		// by hand (`schtasks /Create /TN topcoat-node-input /XML <file> /F`) and the next one reported
+		// by hand (`schtasks /Create /TN <task> /XML <file> /F`) and the next one reported
 		return fmt.Errorf("schtasks /Create: %w: %s (the task definition is kept in %s)", err, strings.TrimSpace(string(out)), f.Name())
 	}
 	_ = os.Remove(f.Name()) //nolint:errcheck // best effort
-	fmt.Fprintf(w, "scheduled task %s starts the input helper when a user logs on\n", InputHelperTask)
+	fmt.Fprintf(w, "scheduled task %s starts %s when a user logs on\n", task, what)
 	// best effort: for the sessions that exist now; otherwise it starts at the next logon
-	if out, err := schtasks("/Run", "/TN", InputHelperTask); err != nil {
-		fmt.Fprintf(w, "the input helper starts at the next logon (starting it now failed: %v: %s)\n", err, out)
+	if out, err := schtasks("/Run", "/TN", task); err != nil {
+		fmt.Fprintf(w, "%s starts at the next logon (starting it now failed: %v: %s)\n", what, err, out)
 	}
 	return nil
 }
 
-// stopInputHelper ends the running helpers (the task's instances); nothing running is fine.
-func stopInputHelper() { _, _ = schtasks("/End", "/TN", InputHelperTask) }
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode().IsRegular()
+}
 
-// removeInputHelper ends the helpers and deletes the task; a task that does not exist is fine.
+// stopInputHelper ends the running helpers (the tasks' instances); nothing running is fine.
+func stopInputHelper() {
+	_, _ = schtasks("/End", "/TN", InputHelperTask)
+	_, _ = schtasks("/End", "/TN", DesktopHelperTask)
+}
+
+// removeInputHelper ends the helpers and deletes their tasks; a task that does not exist is fine.
 func removeInputHelper(w io.Writer) {
 	stopInputHelper()
-	if out, err := schtasks("/Delete", "/TN", InputHelperTask, "/F"); err == nil {
-		fmt.Fprintf(w, "removed scheduled task %s\n", InputHelperTask)
-	} else if _, statErr := schtasks("/Query", "/TN", InputHelperTask); statErr == nil {
-		fmt.Fprintf(w, "could not remove scheduled task %s: %v: %s\n", InputHelperTask, err, out)
+	for _, task := range []string{InputHelperTask, DesktopHelperTask} {
+		if out, err := schtasks("/Delete", "/TN", task, "/F"); err == nil {
+			fmt.Fprintf(w, "removed scheduled task %s\n", task)
+		} else if _, statErr := schtasks("/Query", "/TN", task); statErr == nil {
+			fmt.Fprintf(w, "could not remove scheduled task %s: %v: %s\n", task, err, out)
+		}
 	}
 }
 

@@ -252,6 +252,12 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 		if err != nil {
 			perr := loadError(model, err)
 			a.reportLoadFailure(j, model, perr)
+			_, _ = a.takeAsked(model)
+			if perr.Code != protocol.ErrCanceled && a.reloadByHub() {
+				// In hub mode this is how a resident comes back: wait as after a failed
+				// automatic load, so the hub is not asked to load it again every reload_after.
+				a.press.ReloadFailed(model, a.opts.Now())
+			}
 			a.sendHeartbeat(bctx)
 			return lm, perr
 		}
@@ -267,8 +273,15 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 		}
 		a.touch(model)
 		a.setTTL(model, opts.TTL)
-		a.press.ManualLoad(model)
 		data := map[string]any{"model": lm.Name}
+		if reason, asked := a.takeAsked(model); asked {
+			// the hub's answer to this node's reload_ready (D129): an automatic reload, which
+			// keeps the flap guard's pause and reports why, as a reload by the node itself does
+			a.press.Reloaded(model, lm.VRAMUsedMB, lm.RAMUsedMB)
+			data["reason"] = reason
+		} else {
+			a.press.ManualLoad(model)
+		}
 		if lm.VRAMUsedMB > 0 {
 			data["vram_used_mb"] = lm.VRAMUsedMB
 		}

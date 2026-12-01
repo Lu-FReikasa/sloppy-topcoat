@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import (
     build_info,
     clock,
+    issue_report,
     model_facts,
     model_profiles,
     report_class,
@@ -42,6 +43,7 @@ from topcoat_hub import project_programs as programs
 from topcoat_hub import project_revise as revise
 from topcoat_hub.agent_store import RESTART_TEXT, AgentStore
 from topcoat_hub.auth import CurrentUser
+from topcoat_hub.blocks.bindings import BINDABLE
 from topcoat_hub.blocks.program import roles, with_roles
 from topcoat_hub.chat import question_language
 from topcoat_hub.knowledge_store import KnowledgeStore
@@ -67,6 +69,7 @@ from topcoat_hub.project_base import (
 from topcoat_hub.project_events import Actor
 from topcoat_hub.project_iterations import IterationStore, last_result, results_of
 from topcoat_hub.project_progress import checklist
+from topcoat_hub.result_columns import SECTION, VERDICT, is_evidence, role_of, verdict_label
 from topcoat_hub.task_run import from_lines, run_of
 from topcoat_hub.ui import themes
 
@@ -172,8 +175,8 @@ _RUN_REF = re.compile(r"_Lauf: ([0-9a-f-]{36})_\s*$")
 
 
 def _is_evidence(key: str) -> bool:
-    """A column that names the reads of a row: "Beleg", "Beleg (Pfad/Zeile)", "Beleg Pfad" ..."""
-    return key.startswith(_key(EVIDENCE))
+    """A column that names the reads of a row: "Beleg", "Beleg (Pfad/Zeile)", "Evidence" ..."""
+    return is_evidence(key)
 
 
 def with_evidence(columns: list[str]) -> list[str]:
@@ -286,6 +289,18 @@ def _cell(value: Any) -> str:
     return " ".join(str(value if value is not None else "").split()).replace("|", "\\|")
 
 
+def _shown(column: str, value: Any, language: str) -> str:
+    """A cell as the report shows it: a verdict as the hub's label, an old German one too; a
+    documentation section as its heading (``purpose`` and ``Zweck`` show as Zweck in German)."""
+    if role_of(column) == VERDICT:
+        label = verdict_label(value, language)
+        if label is not None:
+            return label
+    if role_of(column) == SECTION:
+        return _cell(programs.section_label(programs.section_name(value), language))
+    return _cell(value)
+
+
 def result_document(
     diagnosis: dict[str, Any],
     status: str,
@@ -293,11 +308,13 @@ def result_document(
     task_id: str,
     form: Iterable[str] = (),
     sources: Iterable[tuple[str, dict[str, Any], str]] = (),
+    language: str = "de",
 ) -> str:
     """The result of a run as the text of a report: the verdict, the summary, the result table
     (its columns in the order of the task's ``Ergebnisform``), what stayed an assumption, where
     each cited read was made (``sources``: the run's kept reads, ref, source, excerpt) and which
-    run it came from. Empty when the run left nothing."""
+    run it came from. A verdict shows as the hub's label in ``language`` (the report's other
+    words are German). Empty when the run left nothing."""
     summary = str(diagnosis.get("summary") or "").strip()
     table = diagnosis.get("table") if isinstance(diagnosis.get("table"), list) else []
     rows = [r for r in table if isinstance(r, dict)]
@@ -313,7 +330,10 @@ def result_document(
         lines = [
             "| " + " | ".join(_cell(c) for c in columns) + " |",
             "|" + "---|" * len(columns),
-            *("| " + " | ".join(_cell(r.get(c)) for c in columns) + " |" for r in rows),
+            *(
+                "| " + " | ".join(_shown(c, r.get(c), language) for c in columns) + " |"
+                for r in rows
+            ),
         ]
         parts.append("\n".join(lines))
     findings = [f for f in diagnosis.get("findings") or [] if isinstance(f, dict)]
@@ -339,7 +359,7 @@ def source_lines(
         ref
         for r in rows
         for k, v in r.items()
-        if str(k).strip().casefold().startswith(programs.EVIDENCE_COLUMN)
+        if is_evidence(k)
         for ref in _CITED_REF.findall(str(v))
     }
     out: list[tuple[int, str]] = []
@@ -434,7 +454,7 @@ def look_portions(
         cited = {
             r
             for k, v in row.items()
-            if str(k).casefold().startswith("beleg")
+            if is_evidence(k)
             for r in _CITED_REF.findall(str(v))
             if r in excerpts
         }
@@ -718,6 +738,28 @@ class RunService:
 
     # --- a task that names a block program (project_programs.py) --------------------------------
 
+    async def _program(self, name: str) -> tuple[dict[str, Any] | None, str | None]:
+        """The program a task's run uses for ``name``: the copy the admin bound to that function
+        (D115, X3; :mod:`topcoat_hub.blocks.bindings`) or the built-in; and why a binding could
+        not be used. The result is finished by ``name`` either way."""
+        program_for = getattr(self.blocks, "program_for", None)
+        if program_for is not None and name in BINDABLE:
+            found: tuple[dict[str, Any], str | None] = await program_for(name)
+            return found
+        return self.blocks.programs().get(name), None
+
+    def _start_run(
+        self,
+        user: CurrentUser,
+        name: str,
+        program: dict[str, Any],
+        inputs: dict[str, Any],
+        note: str | None,
+    ) -> Any:
+        if name not in BINDABLE or not hasattr(self.blocks, "program_for"):
+            return self.blocks.start(user, program, inputs)  # a service without bindings
+        return self.blocks.start(user, program, inputs, function=name, note=note)
+
     async def _start_program(
         self,
         user: CurrentUser,
@@ -732,7 +774,7 @@ class RunService:
     ) -> AgentTask:
         if self.blocks is None:
             raise RunError("block programs are not set up on this hub")
-        program = self.blocks.programs().get(name)
+        program, note = await self._program(name)
         if program is None:
             raise RunError(f"there is no program {name!r}")
         has_room = getattr(self.blocks, "has_room", None)
@@ -813,7 +855,7 @@ class RunService:
             await db.commit()
             await db.refresh(task)
         try:
-            run = self.blocks.start(user, program, inputs)
+            run = self._start_run(user, name, program, inputs, note)
         except Exception as exc:  # BlockError: the program or the queue of runs refused it
             busy = getattr(exc, "code", "") == "too_many_runs"
             await self._end_program(
@@ -1145,10 +1187,7 @@ class RunService:
         if row is None:
             return "the run found nothing that makes a row", True, ""
         cited = {
-            ref
-            for k, v in row.items()
-            if str(k).strip().casefold().startswith(programs.EVIDENCE_COLUMN)
-            for ref in _CITED_REF.findall(str(v))
+            ref for k, v in row.items() if is_evidence(k) for ref in _CITED_REF.findall(str(v))
         }
         if len(cited) > ITEM_REFS:
             # a row that cites everything it read shows nothing in particular (live 2026-11-18:
@@ -1270,7 +1309,12 @@ class RunService:
         elif name in programs.FIX_PROGRAMS and text:
             outcome = "fix_refused" if problems else "fix_drafted"
         elif name == programs.ISSUE_CHECK_PROGRAM and text:
-            outcome = "question_for_person" if "## Rückfrage" in text else "diagnosis"
+            shown = issue_report.render(text)
+            if shown is not None:  # the form (X2 step 2); else the Markdown of a model without it
+                text, asks = shown
+            else:
+                asks = "## Rückfrage" in text
+            outcome = "question_for_person" if asks else "diagnosis"
         ok = result.status == "ok" and bool(text)
         if name == programs.INVESTIGATE_PROGRAM:
             # the start read is a start only (live 2026-11-19: its model answered with nothing,
@@ -1369,11 +1413,13 @@ class RunService:
         from topcoat_hub.issue_investigation import NO_PLACE, PROBES
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
-            program = self.blocks.programs()[name]
+            program, note = await self._program(name)
+            if program is None:
+                raise RunError(f"there is no program {name!r}")
             program = with_roles(program, asked_roles(program, named, model))
             for _ in range(STEP_WAITS):  # the person's places may all be taken for a while
                 try:
-                    run = self.blocks.start(user, program, inputs)
+                    run = self._start_run(user, name, program, inputs, note)
                     break
                 except Exception as exc:
                     if getattr(exc, "code", "") != "too_many_runs":
@@ -1839,7 +1885,7 @@ class RunService:
         reviewer = models.get("reviewer")
         sections: dict[str, list[dict[str, Any]]] = {}
         for row in table:
-            sections.setdefault(str(row.get("Abschnitt") or "").strip(), []).append(row)
+            sections.setdefault(programs.section_of(row), []).append(row)
         out: list[dict[str, Any]] = []
         done: list[str] = []
         for section, rows in sections.items():
@@ -1874,7 +1920,7 @@ class RunService:
         looked at like every paragraph; it stands on top only when confirmed, and adds to the page
         (the Zweck paragraphs stay)."""
         write = getattr(self.reviser, "overview", None)
-        purposes = [r for r in table if r.get("Abschnitt") == "Zweck"]
+        purposes = [r for r in table if programs.section_of(r) == programs.PURPOSE]
         # one Zweck paragraph is enough: the edit may have joined those of every file into one
         if write is None or not purposes:
             return table, False

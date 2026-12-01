@@ -7,7 +7,11 @@
     "tokenLabel": "Dev token",
     "submit": "Sign in",
     "hint": "The token is stored in this browser only.",
-    "invalid": "Token invalid or expired. Please sign in again."
+    "invalid": "Token invalid or expired. Please sign in again.",
+    "signIn": "Sign in",
+    "tokenSection": "Token (scripts, development)",
+    "noRole": "This account has no access to Topcoat yet. The admin gives the role.",
+    "signInFailed": "The sign-in did not work ({{code}}). Please try again."
   },
   "header": {
     "overview": "Machines",
@@ -1092,6 +1096,10 @@
         "images": "Search for pictures through the operator's own search engine (SearXNG).",
         "image": "Fetch one public picture so the hub can keep it with a report."
       },
+      "desktop": {
+        "windows": "The windows open on your screen (title, program, position, which one has the focus); password managers, sign-in prompts and private browser windows are never listed.",
+        "focus": "The element that has the keyboard focus on your screen and its parents; never the value of a field."
+      },
       "windows": {
         "system": "Windows version and build, uptime, model, RAM, CPU, BIOS, time zone and the newest updates.",
         "services": "Windows services with display name, state and start type.",
@@ -1572,6 +1580,7 @@
       "topcoat": "Topcoat itself",
       "github": "GitHub (read only)",
       "shell": "Read-only shell",
+      "screen": "Your screen (read only)",
       "workshop": "Dev workshop",
       "trace": "How an answer was handled",
       "project": "Projects",
@@ -3261,6 +3270,14 @@
     "list": "Flows",
     "shipped": "ships with the hub",
     "mine": "saved here",
+    "boundTo": "runs {{name}} instead",
+    "serves": "runs for {{names}}",
+    "binding": "Function",
+    "bindHint": "The hub runs this flow for one of its functions. A saved copy with the same inputs that writes its result to draft and uses agents and tools only for the applications this flow uses can run instead; the hub finishes its result the same way.",
+    "runInstead": "Runs",
+    "theBuiltin": "this flow (ships with the hub)",
+    "bound": "{{name}} now runs for {{function}}.",
+    "unbound": "{{function}} runs the flow that ships again.",
     "picture": "What happens",
     "source": "Source",
     "validate": "Check",

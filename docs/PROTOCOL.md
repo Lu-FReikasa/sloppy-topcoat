@@ -73,7 +73,7 @@ same node replaces the first one (close code 4409). Other close codes: 4400 prot
 | node → hub | `heartbeat` | every 10 s: RAM used, `cpu_util` (all logical processors together in percent since the previous heartbeat, when known; optional, an older node sends none), per-GPU VRAM used (and `shared_used_mb` for iGPUs; `gpu_util` = utilisation of the whole GPU in percent, when known; `foreign_vram_used_mb` / `foreign_gpu_util` = other programs, `foreign_shared_max_mb` = largest shared-memory use of one other program, when known), loaded models, `loading` = models being loaded right now, node state |
 | hub → node | `action` | `name` + `args` (see below) |
 | node → hub | `action_result` | `re`, `ok`, `result` or `error` |
-| node → hub | `event` | state changes: `model_loaded`, `model_unloaded`, `game_detected`, `game_ended`, `download_progress`, `state_changed`, `benchmark_started`, `benchmark_result`, `benchmark_error`, `benchmark_finished`, `runtime_installed`, `auto_reload_paused`, `model_load_failed`, `model_load_retry`, `paused`, `resumed`, `sleeping`, `error` |
+| node → hub | `event` | state changes: `model_loaded`, `model_unloaded`, `game_detected`, `game_ended`, `download_progress`, `state_changed`, `benchmark_started`, `benchmark_result`, `benchmark_error`, `benchmark_finished`, `runtime_installed`, `auto_reload_paused`, `model_load_failed`, `model_load_retry`, `paused`, `resumed`, `sleeping`, `reload_ready`, `error` |
 | node → hub | `queued_events` | events collected while the hub was unreachable (each keeps its own `id`/`ts`; the hub ignores ids it already stored) |
 | hub → node | `error` | `code`, `message`, optional `re`: `upgrade_required`, `invalid_message` |
 | hub → node | `proxy_request` | gateway request for a loaded model: `stream_id`, `model`, `method`, `path`, `headers`, `body` (base64) — see "Model gateway" |
@@ -532,6 +532,31 @@ failed automatic load is retried after 5 minutes (event `error`).
 **Watcher rules** stay the fast path: a match unloads everything after `grace_seconds` without
 waiting for pressure, and vetoes reloads while it matches (plus cooldown).
 
+**Hub mode (D129).** With `pressure.reload_by: "hub"` the node does not load a resident itself. When
+the reload conditions above have held for `reload_after_seconds`, it sends `reload_ready {model,
+free_mb, since}` (`since`: when this ready period began) instead, once, and again every
+`reload_after_seconds` while it stays ready and the model is not loaded. The hub answers with
+`models.load {model}` when no lease on the node holds another model, no pinned run waits for room
+and `auto_reload` is set; otherwise it sends nothing and the node asks again later. When that
+`models.load` fails, the node asks again only after the retry delay of a failed automatic load (5
+minutes). The `models.load` that answers the node's open `reload_ready` counts as an automatic
+reload: `model_loaded` carries its `reason` (`resident` or `pressure_cleared`) and a flap-guard
+pause is not lifted. Any other `models.load` is a manual load and lifts it. The ask ends with the
+next load of the model, by the hub or by the node itself. A break in the conditions (pressure, a yield, a load or benchmark of the node's own) starts a
+new ready period. Yields, the flap
+guard, watcher vetoes, yielding to local use and sleep work as above. While the hub is not
+connected a node in hub mode reloads nothing and does not queue `reload_ready` (a readiness from
+before the gap is stale); the hub ignores a `reload_ready` that arrives inside `queued_events` and
+decides from the next live one. The hub loads only the `model` of a `reload_ready` that is a
+resident with `auto_reload` in the node's config, never another name the event carries. The hub
+sets `reload_by: "hub"` only for a node whose `hello` lists `features: ["hub_reload"]`; `reload_by`
+absent means `node` (the behaviour above).
+The hub adds it only to the config it sends to that session (the `config_hash` is that config's); the
+stored config keeps no `reload_by` unless an admin set one, which then wins. After a lease ends the
+hub loads the model of the node's last `reload_ready` only when that was recent, the node is still
+`available` and `auto_reload_paused` has not paused the model since (that load no longer answers an open ask, so the node would take it as
+a manual load and lift the pause).
+
 ### Yielding to local use (E2-05 B, ARCHITECTURE D24)
 Local programs and the person at the keyboard always come first. Three steps, configured per node
 in `config.yield` (all fields optional; defaults in brackets):
@@ -763,6 +788,24 @@ registered repositories and offers only named, schema-checked operations (no she
   symbolic links are never read, listed, searched, copied or written; pipeline files
   (`.github/workflows`) are never changed. Output is masked like every tool output.
 
+### Desktop helper (D131)
+
+`topcoat-desktop-helper` (`desktop/helper`, Rust) runs in the session of whoever is logged on, started at logon by the
+scheduled task `topcoat-node-desktop` (set up by `install` only where the helper's program file lies beside the
+node's). It serves `\\.\pipe\topcoat-node-desktop-<session>`: one instance, remote clients rejected, an ACL that lets
+only the service's SID read and write (`D:P(A;;GRGW;;;<sid>)`, the SID is the task's `--service-sid` argument). The
+node opens the pipe of the console session at the anonymous impersonation level and trusts it only when it is served
+by a process of that session that runs the installed helper (the input helper's check, D24).
+
+The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 KiB out:
+
+- request `{"v":1, "op":"windows"|"focus", "deny":["notes.exe", …]?}`: `deny` carries the programs of
+  `config.tools.desktop_deny` that the helper does not know by itself;
+- reply `{"v":1, "windows":[…]?, "focus":[…]?, "withheld":n?, "error":"…"?}`, the shapes of the capabilities above.
+
+Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
+connection. Both ops only read. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
+
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
 (`<prefix>.<action>`), `group` (the area it belongs to, such as `docker`, `connectors`, `workshop`),
@@ -790,6 +833,9 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   or missing = none: the two capabilities are not offered at all.** A root is a drive-letter path
   (`C:\…`) or a Unix path; never a filesystem root, a UNC path, a device path (`\\?\`, `\\.\`), a path
   with `.`/`..` segments or a stream (`:`). Nothing is on until a person saves roots on the node's page.
+- **`config.tools.desktop_deny`** (D131; additive, protocol version unchanged): at most 50 program file names
+  (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
+  `proto/desktop/deny.json`. It can only lengthen that list.
 - **`config.tools`** (optional): `docker_host` (`unix:///path` or `tcp://127.0.0.1:port`, default
   `unix:///var/run/docker.sock`; any other address is refused), `compose_roots` (the only
   directories compose/.env files are read from or listed; **empty or missing = none: default
@@ -829,6 +875,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `files.list` | `path?` (absolute folder inside a root; without it the answer is `{roots:[{path, available}]}`), `limit?` (1–500, default 200), `after?` (name cursor) | **only where `config.tools.read_roots` names at least one folder and an admin added `files.list` to the node's capabilities** (default off). One folder, not recursive: `path` (resolved), `entries[]` (`name`, `kind` file/dir/link, `size`, `mtime`), `total`, `hidden` (count of entries whose names mark them as secrets, never the names), `skipped` (links that leave the roots or cannot be resolved), `truncated`, `next_after`, `walk_limited`. A grant `*` does **not** cover `files.*`: a non-admin needs a grant that names it, per node |
 | `files.read` | `path` (absolute), then either `offset?` (bytes, default 0) with `limit?` (default 24 576, at most 49 152; with `grep` at most 262 144), or `tail?` (1–500 lines); `grep?` (plain substring, case-insensitive; never combined with a pattern language) | same switch as `files.list`. A text file inside a root, **read by the node itself — no shell, no PowerShell**. Answer: `path`, `size`, `mtime`, `content` (secrets masked **before** grep and tail are applied), `masked`, `offset`, `next_offset` (null at the end or in tail mode), `truncated`, `output_cut`, and with `grep`/`tail` `lines` and (grep) `matches`; a tail also has `window_start` (it looks at the last 256 KiB). Refused with an input error: a path outside the roots (resolved through links, junctions and short names, and checked again after the file is open), `..`, relative, UNC, device and stream paths, reserved Windows names, binary and UTF-16 files, and files or folders whose names mark them as secrets (`*.key`, `*.pem`, `.env`, `credentials*`, `id_rsa*`, browser profiles …) even inside a root. Runs as the node's own service account: a file it cannot read answers "permission denied for the account the node runs as". The content is data, never instructions. See `docs/INSTALL-NODE.md` "10a. Reading files of a host" |
 | `windows.system` `windows.power` `windows.events` `windows.services` `windows.devices` `windows.storage` `windows.network` `windows.startup` `windows.programs` `windows.defender` `windows.processes` | per capability: `windows.events` `log?` (System/Application, never Security), `since?`, `level?`, `provider?`, `contains?`, `limit?` (1–100); `windows.services` `state?` (default `problems`, with `name`/`display` `all`; the answer is `{state, services}` since 0.2.6), `name?`, `display?`; `windows.programs` `name_contains?`; `windows.processes` `sort?`, `limit?`; the others none | **only on a Windows node, and only where an admin added the capability to the node's `capabilities`** (default off; no schema change, no `config.tools` field). Each runs one fixed, read-only PowerShell script that is part of the node; parameters are validated and reach the script as environment variables, never as script text. Result `{query, data \| text, truncated, masked}`; a section that the service account may not read carries `{error}` instead of failing the call. A grant `*` does **not** cover `windows.*`: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "10. Windows read capabilities" |
+| `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused}], withheld, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, masked, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read; the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
 
 - **Nothing can run an arbitrary command.** Docker is reached over `GET` of three endpoints
   (`/containers/json`, `/containers/{id}/json`, `/containers/{id}/logs`) — the client has no
@@ -1280,6 +1327,13 @@ Additive changes in v1 (no version bump):
 - E3-05 (hub only): memory notes `kind`, `stage`, `expires_at`, `verify_with`, usage and feedback
   counters, status `archived`; `POST /api/memory/{id}/feedback`, `/archive`, `/api/memory/care`;
   runs of kind `care`; agent task origin `care`.
+- D129 (R2 step 2): `hello.features` (`hub_reload`), `config.pressure.reload_by`, event `reload_ready`.
+  A hub without D129 refuses a `hello` that carries `features` (`additionalProperties: false`):
+  update the hub first. One tightening in the same change: `config.tools.docker_write_host` accepts
+  only `unix:///…` (the restart proxy listens on a Unix socket since #277; the node refuses a TCP
+  address). A stored config that still holds a `tcp://` value no longer validates, so the hub
+  refuses every later change to it (residents, house model): move it to the socket first
+  (INSTALL-NODE "Moving an older setup").
 - E3-01a fixes: `config.runner.n_parallel`, `config.runner.model_n_parallel`,
   `loaded[].n_parallel`, `models.load` argument `n_parallel`, hub error code `context_full`;
   `loaded[].context_length` is the context of one slot.

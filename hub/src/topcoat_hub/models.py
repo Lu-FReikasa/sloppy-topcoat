@@ -98,6 +98,8 @@ class User(Base):
     # the hub clamps every value (``topcoat_hub.ui.prefs``).
     ui_prefs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # D130: who signs in as this row through OIDC ("<iss> <sub>"); None = not linked
+    oidc_subject: Mapped[str | None] = mapped_column(String(400), unique=True)
 
 
 class Node(Base):
@@ -220,6 +222,42 @@ class PairingCode(Base):
         UUID(as_uuid=True), ForeignKey("nodes.id", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SignInSession(Base):
+    """A browser's sign-in through OIDC (D130). The cookie holds a random value; only its SHA-256
+    is stored. Ends after ``session_idle_hours`` without a request or at ``expires_at``."""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 of the cookie value
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    user_agent: Mapped[str] = mapped_column(String(200), default="")
+
+
+class CardNonce(Base):
+    """A one-time nonce of an approval card (D130): only its SHA-256, bound to the user, the
+    sign-in session and the card (kind and target); used once, until ``expires_at``."""
+
+    __tablename__ = "card_nonces"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("sessions.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(40))
+    target: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ApiKey(Base):
@@ -1607,9 +1645,11 @@ class Order(Base):
 
 
 class ProjectChange(Base):
-    """A change the Projekte chat prepared and the person has not decided yet
-    (``project_changes.py``): the exact call, immutable (``content_hash``), applied or refused by
-    one click of the owner. ``status``: pending | running | applied | refused | failed."""
+    """No longer written (X4): a single change is a change set of one ``call``; the rows were
+    copied into ``project_change_sets`` (migration ``xs01``), and the table goes in the release
+    after. Was: a change the Projekte chat prepared, the exact call, immutable
+    (``content_hash``), applied or refused by one click of the owner. ``status``: pending |
+    running | applied | refused | failed."""
 
     __tablename__ = "project_changes"
 
@@ -2119,7 +2159,8 @@ class ProjectView(Base):
 class ProjectChangeSet(Base):
     """Up to 100 operations the project agent composed, applied by one click of the person
     (``project_changesets.py``). Immutable: ``content_hash`` covers the project and the operations;
-    only the state, the applied items, the result and the decision time change."""
+    only the state, the applied items, the result and the decision time change. A single change the
+    chat prepared is a set of one ``call`` operation (X4)."""
 
     __tablename__ = "project_change_sets"
 
@@ -2128,7 +2169,8 @@ class ProjectChangeSet(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     application: Mapped[str] = mapped_column(String(40), default="project")
-    project_id: Mapped[uuid.UUID] = mapped_column(
+    # empty only for a single change that names no project or node (a set of one ``call``, X4)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
     task_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)

@@ -38,7 +38,8 @@ export const PROJECT_GRANTS: Record<string, readonly string[]> = {
   project: ["decompose"],
 };
 
-/** A change the Projekte chat prepared (it waits for the person's click). */
+/** A change the Projekte chat prepared (it waits for the person's click), as its card shows it. Since X4 the hub keeps it as a change set of one
+ *  `call` operation (`project/singleChange.ts` reads it). */
 export interface ProjectChange {
   id: string;
   task_id: string | null;
@@ -461,7 +462,8 @@ export type ProjectPurgeMode = "keep_timeline" | "remove_everything";
 
 export interface ProjectChangeSet {
   id: string;
-  project_id: string;
+  /** Empty only for a single change outside a project (a set of one `call`, X4). */
+  project_id: string | null;
   task_id: string | null;
   title: string;
   summary: string;
@@ -476,6 +478,9 @@ export interface ProjectChangeSet {
     /** On an existing node: field (title, body, status) -> [before, after]; empty = no change. */
     change?: Record<string, [unknown, unknown]>;
     lines: { kind: string; node: string | null; payload: Record<string, unknown> | null }[];
+    /** A set of one `call` (a single change, X4): the tool and what its card shows. */
+    capability?: string;
+    call?: ProjectChange["preview"];
   }[];
   /** Operation index -> the indexes that need what it creates. */
   dependants: Record<string, number[]>;

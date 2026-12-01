@@ -668,6 +668,12 @@ class Gateway:
         # next request prefers that node (A2-04). Released when the run ends (release_lease),
         # and it lapses after gateway_lease_seconds without a request (a run that was lost).
         self._leases: dict[uuid.UUID, tuple[str, str, float]] = {}
+        # node name -> pinned requests of the hub's own runs that wait for room there right now
+        # (#263); a resident is not reloaded into that room (D129)
+        self._pinned_waits: dict[str, int] = {}
+        # the hub's word on residents of nodes in hub mode (resident_keeper.py, D129); None = no
+        # keeper (tests, tools): a lease that ends then loads nothing
+        self.residents: Any = None
         # nodes that refused ``min_context_length`` (older than consolidation step 2): they get
         # the explicit ``context_length`` the hub always sent
         self._legacy_nodes: set[uuid.UUID] = set()
@@ -852,8 +858,87 @@ class Gateway:
     # --- leases of running agent runs (A2-06) ------------------------------------------------
 
     def release_lease(self, task_id: uuid.UUID) -> None:
-        """The run ended: its model may be unloaded again like any idle one."""
-        self._leases.pop(task_id, None)
+        """The run ended: its model may be unloaded again like any idle one, and the node's
+        resident may come back if the node said it fits (D129)."""
+        lease = self._leases.pop(task_id, None)
+        if lease is not None and getattr(self, "residents", None) is not None:
+            spawn(self._after_lease(lease[0]))
+
+    async def _after_lease(self, node: str) -> None:
+        try:
+            await self.residents.on_lease_end(node)
+        except Exception:  # a failed reload must not reach the run that ended
+            log.exception("resident reload after the lease on %s", node)
+
+    def resident_blocked(self, node: str, model: str) -> str:
+        """Why a resident ``model`` may not be loaded on ``node`` now (D129), or "": a live lease
+        holds another model there, the hub is loading another model there, or a pinned run waits
+        for room there."""
+        if any(n == node and m != model for _t, n, m in self._live_leases()):
+            return "a running agent run holds the node"
+        if any(
+            b["node"] == node and b.get("kind") == "load" and b["model"] != model
+            for b in self._busy.values()
+        ):
+            # the hub is placing another model there (a run's first load comes before its lease)
+            return "another model is being loaded there"
+        if self._pinned_waits.get(node):
+            return "a pinned run waits for room"
+        return ""
+
+    async def load_resident(self, node_id: uuid.UUID, node: str, model: str) -> bool:
+        """Load a resident the node said fits (D129): no room is made for it, the node sizes the
+        context from its own config. One load per node and model, like :meth:`ensure_loaded`.
+        Returns True when the node loaded it."""
+        key = (node_id, model)
+        if key in self._loads:
+            return False  # somebody is loading it already
+        future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._loads[key] = future
+        tracked = self._track(node, model, "load")
+        try:
+            result = await self.sessions.dispatch(
+                node_id,
+                "models.load",
+                {"model": model},
+                self.settings.gateway_load_timeout_seconds,
+            )
+        except (NodeOffline, NodeReadOnly, ActionTimeout) as exc:
+            log.info("resident %s on %s not loaded: %s", model, node, type(exc).__name__)
+            self._end_load(key, future, tracked, "load_failed", type(exc).__name__)
+            return False
+        except BaseException:
+            self._end_load(key, future, tracked, "load_failed", "the load was cut off")
+            raise
+        if not result.get("ok"):
+            err = result.get("error") or {}
+            log.info("resident %s on %s not loaded: %s", model, node, err)
+            self._end_load(
+                key, future, tracked, err.get("code", "load_failed"), err.get("message", "")
+            )
+            return False
+        self._load_done[key] = time.monotonic()
+        self._end_load(key, future, tracked)
+        log.info("resident %s loaded on %s (the node said it fits)", model, node)
+        return True
+
+    def _end_load(
+        self,
+        key: tuple[uuid.UUID, str],
+        future: asyncio.Future[None],
+        tracked: int,
+        code: str = "",
+        message: str = "",
+    ) -> None:
+        """End a resident load: a request that waited for it in :meth:`ensure_loaded` hears the
+        failure instead of going on as if the model were there."""
+        self._untrack(tracked)
+        self._loads.pop(key, None)
+        if not code:
+            future.set_result(None)
+            return
+        future.set_exception(GatewayError(503, code, message or "load failed"))
+        future.exception()  # consumed: nobody may be waiting
 
     def _live_leases(self) -> list[tuple[uuid.UUID, str, str]]:
         """``(task, node, model)`` of the leases that have not lapsed."""
@@ -1912,7 +1997,18 @@ class Gateway:
                     float(exc.retry_after or self.settings.gateway_retry_after_seconds), left
                 )
                 log.info("pinned %s: no room (%s), waiting %.0f s", requested, exc.message, pause)
-                await asyncio.sleep(max(pause, 0.0))
+                names = (pin or "").split(",")
+                for name in names:
+                    self._pinned_waits[name] = self._pinned_waits.get(name, 0) + 1
+                try:
+                    await asyncio.sleep(max(pause, 0.0))
+                finally:
+                    for name in names:
+                        left_waits = self._pinned_waits.get(name, 0) - 1
+                        if left_waits > 0:
+                            self._pinned_waits[name] = left_waits
+                        else:
+                            self._pinned_waits.pop(name, None)
 
     async def _forward_once(
         self,

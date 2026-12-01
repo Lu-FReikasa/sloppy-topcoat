@@ -42,7 +42,7 @@ describe("App", () => {
     const mock = mockFetch(hub({ id: "u1", name: "Admin", role: "admin" }));
     vi.stubGlobal("fetch", mock.fetch);
     render(<App />);
-    fireEvent.change(screen.getByLabelText("Dev-Token"), { target: { value: "dev-token" } });
+    fireEvent.change(await screen.findByLabelText("Dev-Token"), { target: { value: "dev-token" } });
     fireEvent.click(screen.getByRole("button", { name: "Anmelden" }));
     expect(await screen.findByRole("region", { name: "Settings" })).toBeTruthy();
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("dev-token");
@@ -50,6 +50,37 @@ describe("App", () => {
     const stream = mock.calls.find((c) => c.url === "/api/stream");
     expect(stream?.headers.authorization).toBe("Bearer dev-token");
     await waitFor(() => expect(window.location.hash).toBe("#/w/settings"));
+  });
+
+  it("offers the hub's sign-in when it has OIDC, the token only behind it", async () => {
+    const mock = mockFetch({ "GET /api/auth/config": { oidc: true } });
+    vi.stubGlobal("fetch", mock.fetch);
+    render(<App />);
+    const link = await screen.findByRole("link", { name: "Anmelden" });
+    expect(link.getAttribute("href")).toBe("/api/auth/login?next=%2F%23%2F");
+    expect(screen.getByText("Token (Skripte, Entwicklung)")).toBeTruthy();
+  });
+
+  it("uses an existing sign-in session without a token or an Authorization header", async () => {
+    const mock = mockFetch(hub({ id: "u1", name: "Ada", role: "user" }, { "GET /api/auth/config": { oidc: true } }));
+    vi.stubGlobal("fetch", mock.fetch);
+    render(<App />);
+    expect(await screen.findByRole("region", { name: "Settings" })).toBeTruthy();
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+    const stream = await waitFor(() => {
+      const call = mock.calls.find((c) => c.url === "/api/stream");
+      expect(call).toBeTruthy();
+      return call;
+    });
+    expect(stream?.headers.authorization).toBeUndefined();
+  });
+
+  it("names why the sign-in at the issuer failed", async () => {
+    window.history.replaceState(null, "", "/?signin_error=no_role#/");
+    vi.stubGlobal("fetch", mockFetch({ "GET /api/auth/config": { oidc: true } }).fetch);
+    render(<App />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(window.location.search).toBe("");
   });
 
   it("keeps the desktop while an address that is not a program moves to it (no flicker)", async () => {

@@ -16,13 +16,21 @@ the rest with **one click**, all or nothing.
 
 Operations name nodes by id or, for something the set creates itself, by a local name (``n1``) that
 must be created earlier in the same set. Text inside operations is data from the agent.
+
+**A single change is a set of one** (X4, D83 over D43): a writing call a chat prepares
+(``project_tools._stage``, a batch card) is kept as a set with one ``call`` operation, the exact
+capability and input. It is applied by one click like any set, through the same tool as before
+(:meth:`ChangeSetStore.apply_call`), and only alone: a ``call`` is never one item among others,
+since it does not run inside the set's transaction. ``project_id`` is empty for a call that names
+no project or node (``project.create``, ``project.relation.end``, ``project.reminder.cancel``);
+the tool checks the owner again when it runs.
 """
 
 import hashlib
 import json
 import re
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -1068,10 +1076,34 @@ def _touched(operations: list[dict[str, Any]]) -> set[str]:
     return out
 
 
+CALL = "call"
+
+
+def call_op(capability: str, tool_input: dict[str, Any]) -> dict[str, Any]:
+    return {"op": CALL, "capability": capability, "input": tool_input}
+
+
+def is_call(row: Any) -> bool:
+    """A set of one prepared call (a single change), not a set of operations."""
+    ops = getattr(row, "operations", None) or []
+    return len(ops) == 1 and isinstance(ops[0], dict) and ops[0].get("op") == CALL
+
+
+def call_of(row: ProjectChangeSet) -> tuple[str, dict[str, Any]]:
+    op = row.operations[0]
+    return str(op["capability"]), dict(op.get("input") or {})
+
+
+def call_preview(row: ProjectChangeSet) -> dict[str, Any]:
+    """The card data of a prepared call (its target and the fields it sets)."""
+    first = (row.preview or [{}])[0]
+    return dict(first.get("call") or {})
+
+
 def view(row: ProjectChangeSet) -> dict[str, Any]:
     return {
         "id": str(row.id),
-        "project_id": str(row.project_id),
+        "project_id": str(row.project_id) if row.project_id else None,
         "task_id": str(row.task_id) if row.task_id else None,
         "title": row.title,
         "summary": row.summary,
@@ -1090,6 +1122,15 @@ class ChangeSetError(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+
+
+class CallRefused(Exception):
+    """The tool refused a prepared call when it was applied (a stale revision, a missing node):
+    the set of one is marked failed with this code and message."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code, self.message = code, message
 
 
 class ChangeSetStore:
@@ -1173,6 +1214,62 @@ class ChangeSetStore:
             await db.commit()
             row.unchanged = unchanged  # type: ignore[attr-defined]  # for the tool's answer only
             return row
+
+    async def stage_call(
+        self,
+        user_id: uuid.UUID,
+        task_id: uuid.UUID | None,
+        project_id: uuid.UUID | None,
+        capability: str,
+        tool_input: dict[str, Any],
+        preview: dict[str, Any],
+    ) -> ProjectChangeSet:
+        """Keep one prepared call as a set of one, immutable like any set. The caller checked it
+        as far as it can be without writing (``project_tools._stage``); it is not tried here, it
+        runs through its tool when the person clicks."""
+        ops = [call_op(capability, tool_input)]
+        async with self.sm() as db:
+            if project_id is not None:
+                await get_project(db, user_id, project_id)  # the person's own
+            row = ProjectChangeSet(
+                id=uuid.uuid4(), user_id=user_id, application="project", project_id=project_id,
+                task_id=task_id, title="", summary="", operations=ops,
+                preview=[{"index": 0, "op": CALL, "capability": capability, "call": preview}],
+                content_hash=content_hash(str(project_id), ops), status=PENDING, applied=[],
+            )  # fmt: skip
+            db.add(row)
+            await db.commit()
+            await db.refresh(row)
+            return row
+
+    async def apply_call(
+        self,
+        user_id: uuid.UUID,
+        set_id: uuid.UUID,
+        run: Callable[[str, dict[str, Any], uuid.UUID | None], Awaitable[dict[str, Any]]],
+    ) -> ProjectChangeSet:
+        """The person's click on a set of one call: claimed once (a second click finds it
+        decided, a changed row fails its hash), then run through ``run`` (the tool, with the
+        click as its caller). ``run`` returns the tool's output or raises; a refusal of the tool
+        marks the set failed with its code and message."""
+        row = await self.get(user_id, set_id)
+        if not is_call(row):
+            raise ChangeSetError(422, "not_a_call", "this change set is not a single change")
+        await self._claim(user_id, row)
+        capability, tool_input = call_of(row)
+        try:
+            output = await run(capability, tool_input, row.task_id)
+        except CallRefused as exc:
+            await self._finish(
+                user_id, row, FAILED, {"error": exc.code, "message": exc.message}, ""
+            )
+            return await self.get(user_id, set_id)
+        except Exception:
+            # the click must not leave the set "running" for ever: it failed, and why is logged
+            await self._finish(user_id, row, FAILED, {"error": "failed"}, "")
+            raise
+        await self._finish(user_id, row, APPLIED, output, "", applied=[0])
+        return await self.get(user_id, set_id)
 
     async def _try(
         self, user_id: uuid.UUID, project_id: uuid.UUID, ops: list[dict[str, Any]], actor: Actor
@@ -1267,6 +1364,8 @@ class ChangeSetStore:
         """Apply the ticked operations (all when ``selection`` is None) in one transaction, all or
         nothing. An item that needs a name created by an unticked item is dropped and said so."""
         row = await self.get(user_id, set_id)
+        if is_call(row):
+            raise ChangeSetError(422, "single_change", "a single change is applied as a call")
         ops = row.operations
         wanted = set(range(len(ops))) if selection is None else set(selection)
         if not wanted or any(i < 0 or i >= len(ops) for i in wanted):
@@ -1322,7 +1421,7 @@ class ChangeSetStore:
     async def refuse(self, user_id: uuid.UUID, set_id: uuid.UUID) -> ProjectChangeSet:
         row = await self.get(user_id, set_id)
         await self._claim(user_id, row)
-        await self._finish(user_id, row, REFUSED, {}, "changeset.refused")
+        await self._finish(user_id, row, REFUSED, {}, "" if is_call(row) else "changeset.refused")
         return await self.get(user_id, set_id)
 
     async def _finish(
@@ -1332,16 +1431,23 @@ class ChangeSetStore:
         status: str,
         result: dict[str, Any],
         kind: str,
+        applied: list[int] | None = None,
     ) -> None:
+        """Record the decision. ``kind`` is the line in the Akte, empty for a set of one call:
+        the tool that ran writes its own lines, and a refused call wrote none before (D43)."""
+        values: dict[str, Any] = {"status": status, "result": result}
+        if applied is not None:
+            values["applied"] = applied
         async with self.sm() as db:
-            project = await get_project(db, user_id, row.project_id, lock=True)
-            await EventLog.record(
-                db, user_id, project, kind, actor=Actor("person", change_set_id=row.id),
-                payload={"change_set": str(row.id), **result},
-            )  # fmt: skip
+            if kind and row.project_id is not None:
+                project = await get_project(db, user_id, row.project_id, lock=True)
+                await EventLog.record(
+                    db, user_id, project, kind, actor=Actor("person", change_set_id=row.id),
+                    payload={"change_set": str(row.id), **result},
+                )  # fmt: skip
             await db.execute(
                 update(ProjectChangeSet)
-                .where(ProjectChangeSet.id == row.id)
-                .values(status=status, result=result, decided_at=clock.hub_now())
+                .where(ProjectChangeSet.id == row.id, ProjectChangeSet.user_id == user_id)
+                .values(**values, decided_at=clock.hub_now())
             )
             await db.commit()

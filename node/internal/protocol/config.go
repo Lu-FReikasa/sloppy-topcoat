@@ -142,6 +142,9 @@ func absolutePath(f string) bool {
 	return strings.HasPrefix(f, "/") || (len(f) > 2 && f[1] == ':' && (f[2] == '\\' || f[2] == '/'))
 }
 
+// desktopDenyRe is one program file name of tools.desktop_deny: no path, ends in .exe.
+var desktopDenyRe = regexp.MustCompile(`^(?i)[A-Za-z0-9 ._()+\-]{1,96}\.exe$`)
+
 // ValidReadRoot says whether r may be a tools.read_roots entry: an absolute path of either OS that
 // is not a filesystem root, not a UNC path and not a device path (\\?\, \\.\), without NUL or
 // ".." segments. The node checks it again, on the resolved path, at every call.
@@ -402,6 +405,9 @@ type ToolsConfig struct {
 	// person names them per node on the hub. Empty or missing releases none and the two
 	// capabilities are not offered. A root is never a filesystem root, a UNC or a device path.
 	ReadRoots []string `json:"read_roots,omitempty"`
+	// DesktopDeny names programs (image names such as notes.exe) whose windows desktop.* never
+	// reads, beyond the fixed list of proto/desktop/deny.json (D131). It only lengthens that list.
+	DesktopDeny []string `json:"desktop_deny,omitempty"`
 	// ConnectorsFile is the file with the credentials of the systems the connector capabilities
 	// ask (Uptime Kuma, Omada; E2-04c). Only its PATH is configured here: the credentials are in
 	// the file, created on the tool node by the maintainer, and never pass the hub. Empty = the
@@ -588,6 +594,7 @@ func (t *ToolsConfig) Equal(o *ToolsConfig) bool {
 		a.SearxngURL != b.SearxngURL || a.WebFetch != b.WebFetch || !sameStrings(a.PrivateNames, b.PrivateNames) ||
 		!sameStrings(a.ComposeRoots, b.ComposeRoots) || !sameStrings(a.DocsRoots, b.DocsRoots) ||
 		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
+		!sameStrings(a.DesktopDeny, b.DesktopDeny) ||
 		!sameStrings(a.CertTargets, b.CertTargets) || !sameNetTargets(a.NetTargets, b.NetTargets) ||
 		!reflect.DeepEqual(a.Workshop, b.Workshop) || !reflect.DeepEqual(a.Voice, b.Voice) {
 		return false
@@ -662,12 +669,14 @@ func (c *NodeConfig) Resident(model string) (Resident, bool) {
 // PressureConfig mirrors config.pressure; nil fields take the defaults
 // (docs/PROTOCOL.md "VRAM pressure and resident models").
 type PressureConfig struct {
-	Enabled                 *bool              `json:"enabled,omitempty"`
-	PollSeconds             *int               `json:"poll_seconds,omitempty"`
-	SustainSeconds          *int               `json:"sustain_seconds,omitempty"`
-	UnloadBelowFreeMB       *int64             `json:"unload_below_free_mb,omitempty"`
-	MarginMB                *int64             `json:"margin_mb,omitempty"`
-	ReloadAfterSeconds      *int               `json:"reload_after_seconds,omitempty"`
+	Enabled            *bool  `json:"enabled,omitempty"`
+	PollSeconds        *int   `json:"poll_seconds,omitempty"`
+	SustainSeconds     *int   `json:"sustain_seconds,omitempty"`
+	UnloadBelowFreeMB  *int64 `json:"unload_below_free_mb,omitempty"`
+	MarginMB           *int64 `json:"margin_mb,omitempty"`
+	ReloadAfterSeconds *int   `json:"reload_after_seconds,omitempty"`
+	// ReloadBy is who decides a reload (D129): "node" (absent) or "hub".
+	ReloadBy                *string            `json:"reload_by,omitempty"`
 	ReloadHeadroomMB        *int64             `json:"reload_headroom_mb,omitempty"`
 	ReloadMaxForeignGPUUtil *float64           `json:"reload_max_foreign_gpu_util,omitempty"`
 	MinOffSeconds           *int               `json:"min_off_seconds,omitempty"`
@@ -687,12 +696,14 @@ type RAMPressureConfig struct {
 // Pressure is the effective pressure configuration (defaults applied).
 type Pressure struct {
 	// Enabled is GPU VRAM pressure handling.
-	Enabled                bool
-	Poll                   time.Duration
-	Sustain                time.Duration
-	UnloadBelowFreeMB      int64
-	MarginMB               int64
-	ReloadAfter            time.Duration
+	Enabled           bool
+	Poll              time.Duration
+	Sustain           time.Duration
+	UnloadBelowFreeMB int64
+	MarginMB          int64
+	ReloadAfter       time.Duration
+	// ReloadByHub: the node asks with event reload_ready instead of loading a resident (D129).
+	ReloadByHub            bool
 	ReloadHeadroomMB       int64
 	ReloadMaxForeignUtil   float64
 	MinOff                 time.Duration
@@ -705,6 +716,9 @@ type Pressure struct {
 	RAMMarginMB            int64
 	RAMReloadHeadroomMB    int64
 }
+
+// ReloadByHub is the config.pressure.reload_by value of hub mode (D129).
+const ReloadByHub = "hub"
 
 // Pressure defaults (docs/PROTOCOL.md).
 const (
@@ -772,6 +786,7 @@ func (c *NodeConfig) EffectivePressureFor(dedicatedGPU bool) Pressure {
 		UnloadBelowFreeMB:      orInt64(p.UnloadBelowFreeMB, DefaultPressureUnloadBelowFreeMB),
 		MarginMB:               orInt64(p.MarginMB, DefaultPressureMarginMB),
 		ReloadAfter:            time.Duration(orInt(p.ReloadAfterSeconds, DefaultPressureReloadAfterSeconds)) * time.Second,
+		ReloadByHub:            p.ReloadBy != nil && *p.ReloadBy == ReloadByHub,
 		ReloadHeadroomMB:       orInt64(p.ReloadHeadroomMB, DefaultPressureReloadHeadroomMB),
 		ReloadMaxForeignUtil:   util,
 		MinOff:                 time.Duration(orInt(p.MinOffSeconds, DefaultPressureMinOffSeconds)) * time.Second,
@@ -989,6 +1004,14 @@ func (c *NodeConfig) Validate() error {
 		for _, r := range c.Tools.ReadRoots {
 			if err := ValidReadRoot(r); err != nil {
 				return fmt.Errorf("config: tools.read_roots: %w", err)
+			}
+		}
+		if len(c.Tools.DesktopDeny) > 50 {
+			return fmt.Errorf("config: tools.desktop_deny has at most 50 entries")
+		}
+		for _, p := range c.Tools.DesktopDeny {
+			if !desktopDenyRe.MatchString(p) {
+				return fmt.Errorf("config: tools.desktop_deny holds program file names such as notes.exe, not %q", p)
 			}
 		}
 		for _, g := range c.Tools.DocsExclude {

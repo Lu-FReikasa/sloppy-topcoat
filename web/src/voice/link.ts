@@ -6,6 +6,8 @@
  * everything can be cancelled at once (barge-in).
  */
 
+import { SESSION } from "../auth";
+
 export interface Transcript {
   text: string;
   language: string;
@@ -163,7 +165,10 @@ export class WsVoiceLink implements VoiceLink {
     ws.binaryType = "arraybuffer";
     this.socket = ws;
     this.ready = false;
-    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: this.token }));
+    // a sign-in session's cookie came with the upgrade (D130): then there is no sign-in frame
+    ws.onopen = () => {
+      if (this.token !== SESSION) ws.send(JSON.stringify({ type: "auth", token: this.token }));
+    };
     ws.onmessage = (ev) => this.receive(ev.data);
     ws.onerror = () => undefined; // onclose follows and says what is lost
     ws.onclose = (ev) => {

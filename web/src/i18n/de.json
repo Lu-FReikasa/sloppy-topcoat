@@ -7,7 +7,11 @@
     "tokenLabel": "Dev-Token",
     "submit": "Anmelden",
     "hint": "Das Token wird nur in diesem Browser gespeichert.",
-    "invalid": "Token ungültig oder abgelaufen. Bitte erneut anmelden."
+    "invalid": "Token ungültig oder abgelaufen. Bitte erneut anmelden.",
+    "signIn": "Anmelden",
+    "tokenSection": "Token (Skripte, Entwicklung)",
+    "noRole": "Dieses Konto hat noch keinen Zugang zu Topcoat. Die Rolle vergibt die Admin-Person.",
+    "signInFailed": "Die Anmeldung hat nicht geklappt ({{code}}). Bitte noch einmal versuchen."
   },
   "header": {
     "overview": "Maschinen",
@@ -1092,6 +1096,10 @@
         "images": "Bilder über die eigene Suchmaschine des Betreibers (SearXNG) suchen.",
         "image": "Ein öffentliches Bild holen, damit der Hub es bei einem Bericht ablegen kann."
       },
+      "desktop": {
+        "windows": "Die Fenster auf deinem Bildschirm (Titel, Programm, Lage, welches den Fokus hat); Passwortmanager, Anmeldefenster und private Browserfenster werden nie aufgeführt.",
+        "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds."
+      },
       "windows": {
         "system": "Windows-Version und Build, Laufzeit, Modell, RAM, CPU, BIOS, Zeitzone und die neuesten Updates.",
         "services": "Windows-Dienste mit Anzeigename, Zustand und Starttyp.",
@@ -1572,6 +1580,7 @@
       "topcoat": "Topcoat selbst",
       "github": "GitHub (nur lesen)",
       "shell": "Lese-Shell",
+      "screen": "Dein Bildschirm (nur lesen)",
       "workshop": "Dev-Werkstatt",
       "trace": "Wie eine Antwort bearbeitet wurde",
       "project": "Projekte",
@@ -3261,6 +3270,14 @@
     "list": "Flows",
     "shipped": "kommt mit dem Hub",
     "mine": "hier gespeichert",
+    "boundTo": "stattdessen läuft {{name}}",
+    "serves": "läuft für {{names}}",
+    "binding": "Funktion",
+    "bindHint": "Der Hub führt diesen Flow für eine seiner Funktionen aus. Eine gespeicherte Kopie mit denselben Eingaben, die ihr Ergebnis nach draft schreibt und Agenten und Werkzeuge nur für die Anwendungen dieses Flows nutzt, kann stattdessen laufen; der Hub verarbeitet ihr Ergebnis genauso weiter.",
+    "runInstead": "Es läuft",
+    "theBuiltin": "dieser Flow (kommt mit dem Hub)",
+    "bound": "{{name}} läuft jetzt für {{function}}.",
+    "unbound": "{{function}} führt wieder den mitgelieferten Flow aus.",
     "picture": "Was passiert",
     "source": "Quelltext",
     "validate": "Prüfen",

@@ -17,6 +17,7 @@ from topcoat_hub import views
 from topcoat_hub.live import EventBus, NodeSessions
 from topcoat_hub.models import Node, NodeBenchmark, NodeEvent, NodeInventory
 from topcoat_hub.protocol import config_hash, envelope
+from topcoat_hub.resident_keeper import session_config
 from topcoat_hub.updates import UpdateStore, node_channel
 
 if TYPE_CHECKING:
@@ -196,9 +197,12 @@ class NodeService:
         session = self.sessions.get(node_id)
         if session is None or session.read_only:
             return  # the node gets the stored config with its next hello
+        config, sent_hash = session_config(config, session.features)  # hub mode (D129)
         # A socket closing concurrently is fine: the next hello delivers the config.
         with contextlib.suppress(RuntimeError, OSError):
-            await session.send(envelope("config", {"config_hash": hash_, "config": config}))
+            await session.send(
+                envelope("config", {"config_hash": sent_hash or hash_, "config": config})
+            )
 
     async def apply_recommended_threads(self, node_id: uuid.UUID, threads: Any) -> bool:
         """Store a benchmark's ``recommended_threads`` as ``config.runner.threads``.

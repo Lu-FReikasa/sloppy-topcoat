@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import core_rules, memory_scope
+from topcoat_hub import card_nonce, core_rules, memory_scope
 from topcoat_hub.api.memory import item_view
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.chat_store import ChatStore
@@ -435,6 +435,7 @@ async def accept_proposal(
 ) -> Any:
     """One click: the proposal takes effect as a version (undo it with ``revert`` / ``restore``);
     with ``text`` / ``example`` the user edited it first. Not with an API key (auth.person_user)."""
+    await card_nonce.require(request, user, "memory_proposal", proposal_id)
     store = MemoryStore(db, user.uuid)
     body = body or AcceptBody()
     try:

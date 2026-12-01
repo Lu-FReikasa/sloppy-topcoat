@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
-from topcoat_hub import messages
+from topcoat_hub import card_nonce, messages
 from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
@@ -130,10 +130,11 @@ async def decide_proposal(
 ) -> dict[str, Any]:
     """The person's click on the card of a proposal an application made on its own: accept makes a
     task of it, decline closes it. A key (a program) cannot click."""
-    if user.via_key:
+    if not user.is_person:
         raise HTTPException(
             403, {"error": "person_only", "message": "only the signed-in person decides"}
         )
+    await card_nonce.require(request, user, "message_proposal", node_id)
     store = _store(request)
     try:
         node = await MessageService(store, request.app.state.agents).decide_proposal(

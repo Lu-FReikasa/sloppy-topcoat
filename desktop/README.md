@@ -14,7 +14,10 @@ desktop (`web/src/desktop/state.ts`, `soloOf`, `soloStep`).
 When a page opens another program (a handover, a link), the solo window goes to `?solo=<other>&view=<view>`. The client
 watches every navigation of its windows (`src/nav.rs`): another program opens in its own window (or an open one comes
 forward on that view), a page outside the hub opens in the system browser, other schemes go nowhere. The page itself never
-calls the client.
+calls the client. One exception for the hub's OIDC sign-in (D130): when a page goes to the hub's `/api/auth/login`, the
+origin the hub sends it to within 30 seconds is taken as the issuer and its pages load inside the window (sign-in and
+sign-out), shared by every window like the cookie store. The client needs no setting for it. UNVERIFIED on Windows
+(WebView2) until the maintainer runs it.
 
 Windows are built only in `async` commands or spawned tasks: a web view built on the main thread (a synchronous command,
 a navigation callback) waits for that same thread on Windows and stays white.

@@ -243,6 +243,27 @@
     "title": "BatchBody",
     "type": "object"
    },
+   "BindRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "program": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Program"
+     }
+    },
+    "required": [
+     "program"
+    ],
+    "title": "BindRequest",
+    "type": "object"
+   },
    "BranchStep": {
     "additionalProperties": false,
     "properties": {
@@ -4164,7 +4185,8 @@
           "workshop",
           "trace",
           "project",
-          "wiki"
+          "wiki",
+          "screen"
          ],
          "type": "string"
         },
@@ -5963,6 +5985,275 @@
     "summary": "Mark Read"
    }
   },
+  "/api/auth/callback": {
+   "get": {
+    "operationId": "callback_api_auth_callback_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "state",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "State"
+      }
+     },
+     {
+      "in": "query",
+      "name": "code",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Code"
+      }
+     },
+     {
+      "in": "query",
+      "name": "error",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Callback",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/auth/cards/{kind}/{target}/nonce": {
+   "post": {
+    "description": "A one-time nonce for the approval card ``kind``/``target`` (D130); ``nonce`` is null when the\ncaller has no sign-in session (then the click needs none).",
+    "operationId": "card_nonce_for_api_auth_cards__kind___target__nonce_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "target",
+      "required": true,
+      "schema": {
+       "title": "Target",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Card Nonce For Api Auth Cards  Kind   Target  Nonce Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Card Nonce For",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/auth/config": {
+   "get": {
+    "description": "What the sign-in page offers: OIDC (a \"Sign in\" button) or only the token field.",
+    "operationId": "config_api_auth_config_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Config Api Auth Config Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Config",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/auth/login": {
+   "get": {
+    "operationId": "login_api_auth_login_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "next",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Next"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Login",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/auth/logout": {
+   "post": {
+    "description": "Ends this browser's session, and says where the issuer ends its own sign-in too.",
+    "operationId": "logout_api_auth_logout_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Logout",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/auth/sessions": {
+   "delete": {
+    "description": "Ends every sign-in of the person, this browser's too.",
+    "operationId": "sign_out_everywhere_api_auth_sessions_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sign Out Everywhere",
+    "tags": [
+     "auth"
+    ]
+   },
+   "get": {
+    "description": "The person's own sign-ins (newest use first); ``current`` marks this browser's.",
+    "operationId": "sessions_api_auth_sessions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Sessions Api Auth Sessions Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sessions",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
   "/api/bench/ratings": {
    "get": {
     "description": "The newest rating of every model, node and suite.",
@@ -6170,6 +6461,75 @@
     "summary": "List Variants"
    }
   },
+  "/api/blocks/bindings": {
+   "get": {
+    "description": "Which saved program each function runs (D115, X3); a function not named runs its\nbuilt-in.",
+    "operationId": "get_bindings_api_blocks_bindings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Get Bindings Api Blocks Bindings Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Bindings"
+   }
+  },
+  "/api/blocks/bindings/{function}": {
+   "put": {
+    "description": "Bind a function to a saved program that fits it, or (``program: null``) give it back its\nbuilt-in.",
+    "operationId": "bind_api_blocks_bindings__function__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "function",
+      "required": true,
+      "schema": {
+       "title": "Function",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BindRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bind Api Blocks Bindings  Function  Put"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bind"
+   }
+  },
   "/api/blocks/catalogue": {
    "get": {
     "operationId": "get_catalogue_api_blocks_catalogue_get",
@@ -6190,7 +6550,7 @@
   },
   "/api/blocks/programs": {
    "get": {
-    "description": "The programs that ship (read only: copy one to change it) and the ones saved here.",
+    "description": "The programs that ship (read only: copy one to change it) and the ones saved here; a\nfunction that ships names the saved copy bound to it, a saved one the functions it serves.",
     "operationId": "list_programs_api_blocks_programs_get",
     "responses": {
      "200": {
@@ -13959,7 +14319,8 @@
   },
   "/api/project/changes": {
    "get": {
-    "description": "What the Projekte chat prepared in one check, with the state of each (pending, applied …).",
+    "deprecated": true,
+    "description": "What the Projekte chat prepared in one check, with the state of each (pending, applied …).\nDeprecated (X4): the single changes are change sets of one; read ``/changesets``.",
     "operationId": "list_changes_api_project_changes_get",
     "parameters": [
      {
@@ -14005,7 +14366,8 @@
   },
   "/api/project/changes/{change_id}/apply": {
    "post": {
-    "description": "The person's click on one prepared change (D15): only the signed-in owner, never a key.",
+    "deprecated": true,
+    "description": "The person's click on one prepared change (D15): only the signed-in owner, never a key.\nDeprecated (X4): ``/changesets/{id}/apply`` applies the same set.",
     "operationId": "apply_change_api_project_changes__change_id__apply_post",
     "parameters": [
      {
@@ -14048,6 +14410,8 @@
   },
   "/api/project/changes/{change_id}/refuse": {
    "post": {
+    "deprecated": true,
+    "description": "Deprecated (X4): ``/changesets/{id}/refuse`` refuses the same set.",
     "operationId": "refuse_change_api_project_changes__change_id__refuse_post",
     "parameters": [
      {

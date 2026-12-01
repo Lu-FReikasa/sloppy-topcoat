@@ -1,0 +1,30 @@
+{
+  "$comment": "What the desktop helper never reads and never acts in (D131). The helper (desktop/helper) compiles this file in; the node (node/internal/deskhelper) holds the same lists and a test keeps them equal. Process names are compared case-insensitively; a title marker anywhere in a window title (case-insensitive) withholds the window. A person adds programs per node with config.tools.desktop_deny; nobody can shorten these lists.",
+  "processes": [
+    "keepass.exe",
+    "keepassxc.exe",
+    "1password.exe",
+    "bitwarden.exe",
+    "dashlane.exe",
+    "enpass.exe",
+    "credentialuibroker.exe",
+    "consent.exe",
+    "lockapp.exe",
+    "logonui.exe",
+    "sechealthui.exe",
+    "securityhealthsystray.exe"
+  ],
+  "own": [
+    "topcoat-desktop.exe",
+    "topcoat.exe",
+    "topcoat-desktop-helper.exe",
+    "topcoat-node.exe"
+  ],
+  "private_title_markers": [
+    "InPrivate",
+    "Private Browsing",
+    "Privates Surfen",
+    "Incognito",
+    "Inkognito"
+  ]
+}

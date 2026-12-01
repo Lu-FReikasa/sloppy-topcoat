@@ -1,0 +1,151 @@
+package deskhelper
+
+import (
+	"bufio"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fakeHelper answers one request on the other end of a pipe with what reply returns.
+func fakeHelper(t *testing.T, reply func(Request) string) net.Conn {
+	t.Helper()
+	client, server := net.Pipe()
+	go func() {
+		defer server.Close()
+		line, err := bufio.NewReader(server).ReadString('\n')
+		if err != nil {
+			return
+		}
+		var req Request
+		if err := json.Unmarshal([]byte(line), &req); err != nil {
+			t.Errorf("the request is not JSON: %q", line)
+			return
+		}
+		_, _ = server.Write([]byte(reply(req) + "\n"))
+	}()
+	t.Cleanup(func() { client.Close() })
+	return client
+}
+
+func TestAskSendsAVersionedRequestAndReadsTheReply(t *testing.T) {
+	var got Request
+	conn := fakeHelper(t, func(r Request) string {
+		got = r
+		return `{"v":1,"windows":[{"handle":"0x10","title":"Settings","process":"SystemSettings.exe","pid":4,"bounds":{"x":0,"y":0,"w":800,"h":600},"monitor":1,"focused":true}],"withheld":2}`
+	})
+	rep, err := Ask(conn, Request{Op: OpWindows, Deny: []string{"notes.exe"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.V != Version || got.Op != OpWindows || !slices.Equal(got.Deny, []string{"notes.exe"}) {
+		t.Fatalf("request %+v", got)
+	}
+	if len(rep.Windows) != 1 || rep.Windows[0].Title != "Settings" || !rep.Windows[0].Focused || rep.Withheld != 2 {
+		t.Fatalf("reply %+v", rep)
+	}
+}
+
+func TestAskRefusesAnotherVersionAnErrorAndAnEndlessLine(t *testing.T) {
+	for name, tc := range map[string]struct{ reply, want string }{
+		"version": {`{"v":2}`, "speaks version 2"},
+		"error":   {`{"v":1,"error":"UI Automation is not available"}`, "desktop helper: UI Automation"},
+		"garbage": {`not json`, "not understood"},
+		"long":    {`{"v":1,"error":"` + strings.Repeat("x", maxReply) + `"}`, "too long"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Ask(fakeHelper(t, func(Request) string { return tc.reply }), Request{Op: OpFocus})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestFilterWindowsWithholdsDeniedOwnAndPrivateWindows(t *testing.T) {
+	r := NewRules([]string{"Notes.EXE"})
+	in := []Window{
+		{Title: "Inbox - Mail", Process: "olk.exe"},
+		{Title: "Database.kdbx - KeePass", Process: `C:\Program Files\KeePass\KeePass.exe`},
+		{Title: "Topcoat", Process: "topcoat-desktop.exe"},
+		{Title: "New InPrivate tab - Microsoft Edge", Process: "msedge.exe"},
+		{Title: "Diary", Process: "notes.exe"},
+		{Title: "no process"},
+		{Title: strings.Repeat("ä", MaxText+5), Process: "editor.exe"},
+	}
+	out, withheld := r.FilterWindows(in)
+	if withheld != 5 || len(out) != 2 || out[0].Process != "olk.exe" {
+		t.Fatalf("%d withheld, kept %+v", withheld, out)
+	}
+	if n := len([]rune(out[1].Title)); n != MaxText+1 { // the cut and its ellipsis
+		t.Fatalf("title of %d characters", n)
+	}
+}
+
+func TestFilterWindowsCapsTheList(t *testing.T) {
+	in := make([]Window, MaxWindows+10)
+	for i := range in {
+		in[i] = Window{Title: "w", Process: "app.exe"}
+	}
+	out, withheld := NewRules(nil).FilterWindows(in)
+	if len(out) != MaxWindows || withheld != 0 {
+		t.Fatalf("%d kept, %d withheld", len(out), withheld)
+	}
+}
+
+func TestFilterFocusWithholdsTheChainOfADeniedProgramAndBlanksPasswordNames(t *testing.T) {
+	r := NewRules(nil)
+	if out, withheld := r.FilterFocus([]Element{
+		{ControlType: "Edit", Name: "Master password", IsPassword: true},
+		{ControlType: "Window", Name: "Open database", Process: "KeePassXC.exe"},
+	}); !withheld || out != nil {
+		t.Fatalf("a password manager's chain was read: %+v", out)
+	}
+	out, withheld := r.FilterFocus([]Element{
+		{ControlType: "Edit", Name: "Password", IsPassword: true, Process: "app.exe"},
+		{ControlType: "Window", Name: "Sign in", Process: "app.exe"},
+	})
+	if withheld || len(out) != 2 || out[0].Name != "" || !out[0].IsPassword || out[1].Name != "Sign in" {
+		t.Fatalf("%v %+v", withheld, out)
+	}
+}
+
+func TestFilterFocusWithholdsAChainWithAnUnnamedProgram(t *testing.T) {
+	// the helper names no elevated process: such an element cannot be checked
+	if out, withheld := NewRules(nil).FilterFocus([]Element{
+		{ControlType: "Edit", Name: "Search"},
+		{ControlType: "Window", Name: "Registry Editor", Process: "app.exe"},
+	}); !withheld || out != nil {
+		t.Fatalf("an unnamed program's chain was read: %+v", out)
+	}
+}
+
+func TestExtraIsOnlyWhatTheHelperDoesNotKnow(t *testing.T) {
+	got := Extra([]string{" Notes.exe ", "keepass.exe", "notes.exe", "", "topcoat-node.exe"})
+	if !slices.Equal(got, []string{"notes.exe"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestTheListsAreTheProtoFile(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "proto", "desktop", "deny.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Processes           []string `json:"processes"`
+		Own                 []string `json:"own"`
+		PrivateTitleMarkers []string `json:"private_title_markers"`
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.Processes, DefaultProcesses) || !slices.Equal(f.Own, OwnProcesses) ||
+		!slices.Equal(f.PrivateTitleMarkers, PrivateTitleMarkers) {
+		t.Fatal("node/internal/deskhelper and proto/desktop/deny.json differ")
+	}
+}

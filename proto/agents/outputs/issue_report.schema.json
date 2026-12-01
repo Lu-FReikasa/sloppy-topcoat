@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "topcoat:agents/outputs/issue_report",
+  "title": "The diagnosis of an issue in the code read, or what was read and the question for the person",
+  "type": "object",
+  "properties": {
+    "diagnosis": {
+      "type": "object",
+      "properties": {
+        "cause": {"type": "string"},
+        "evidence": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "place": {"type": "string"},
+              "quote": {"type": "string"}
+            },
+            "required": ["place", "quote"],
+            "additionalProperties": false
+          }
+        },
+        "affected": {"type": "string"},
+        "confidence": {"enum": ["high", "medium", "low"]},
+        "confidence_why": {"type": "string"},
+        "fix_sketch": {"type": "string"},
+        "test": {"type": "string"}
+      },
+      "required": ["cause", "evidence", "affected", "confidence", "confidence_why", "fix_sketch", "test"],
+      "additionalProperties": false
+    },
+    "question": {
+      "type": "object",
+      "properties": {
+        "read": {"type": "string"},
+        "ask": {"type": "string"}
+      },
+      "required": ["read", "ask"],
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

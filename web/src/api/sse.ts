@@ -4,6 +4,8 @@
  * ourselves (subset of the WHATWG spec: event, data, id; comments ignored).
  */
 
+import { authHeaders } from "../auth";
+
 export interface SseEvent {
   event: string;
   data: string;
@@ -164,7 +166,7 @@ export function connectStream(opts: StreamOptions): () => void {
         armIdle();
         const res = await doFetch(opts.url, {
           headers: {
-            Authorization: `Bearer ${opts.token}`,
+            ...authHeaders(opts.token),
             Accept: "text/event-stream",
           },
           cache: "no-store",

@@ -86,7 +86,7 @@ def clean_db(migrated_db: str) -> Iterator[str]:
                 "project_events, project_node_versions, project_views, project_labels, "
                 "project_change_sets, project_changes, project_templates, "
                 "project_nodes, "
-                "model_ratings, setlist_items, setlists, "
+                "model_ratings, setlist_items, setlists, card_nonces, sessions, "
                 "projects CASCADE"
             )
         )
@@ -95,7 +95,12 @@ def clean_db(migrated_db: str) -> Iterator[str]:
         conn.execute(text("DELETE FROM ui_profiles"))
         conn.execute(text("DELETE FROM users WHERE id <> :admin"), {"admin": str(DEV_ADMIN_ID)})
         # the dev admin stays: its own choices (the desktop, the language) start fresh
-        conn.execute(text("UPDATE users SET ui_prefs = '{}', language = NULL, profile_id = NULL"))
+        conn.execute(
+            text(
+                "UPDATE users SET ui_prefs = '{}', language = NULL, profile_id = NULL,"
+                " oidc_subject = NULL"
+            )
+        )
         conn.execute(
             text(
                 "UPDATE users SET project_quiet_start = NULL, project_quiet_end = NULL,"

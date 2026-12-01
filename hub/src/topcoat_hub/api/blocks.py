@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.auth import CurrentUser, require_admin
+from topcoat_hub.blocks import bindings
 from topcoat_hub.blocks import program as prog
 from topcoat_hub.blocks.service import BlockError, BlockService, LiveBlockRun
 from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
@@ -16,13 +17,20 @@ from topcoat_hub.db import get_db
 
 router = APIRouter(prefix="/api/blocks")
 
-CUSTOM_KEY = "block_programs"  # hub_settings: {name: program}
+CUSTOM_KEY = bindings.CUSTOM_KEY  # hub_settings: {name: program}
 MAX_CUSTOM = 50
 
 
 async def _custom(db: AsyncSession) -> dict[str, dict[str, Any]]:
     stored = await get_hub_setting(db, CUSTOM_KEY)
     return stored if isinstance(stored, dict) else {}
+
+
+async def _bindings(db: AsyncSession) -> dict[str, str]:
+    stored = await get_hub_setting(db, bindings.BINDINGS_KEY)
+    if not isinstance(stored, dict):
+        return {}
+    return {f: n for f, n in stored.items() if f in bindings.BINDABLE and isinstance(n, str)}
 
 
 class SaveRequest(BaseModel):
@@ -37,6 +45,12 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 
 def _service(request: Request) -> BlockService:
     return request.app.state.blocks  # type: ignore[no-any-return]
+
+
+class BindRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    program: str | None  # a saved program's name; none gives the function its built-in back
 
 
 class ValidateRequest(BaseModel):
@@ -86,7 +100,9 @@ async def list_programs(
     db: AsyncSession = Depends(get_db),
     _user: CurrentUser = Depends(require_admin),
 ) -> Any:
-    """The programs that ship (read only: copy one to change it) and the ones saved here."""
+    """The programs that ship (read only: copy one to change it) and the ones saved here; a
+    function that ships names the saved copy bound to it, a saved one the functions it serves."""
+    bound = await _bindings(db)
     shipped = [
         {
             "name": n,
@@ -94,6 +110,8 @@ async def list_programs(
             "inputs": p["inputs"],
             "program": p,
             "builtin": True,
+            "bindable": n in bindings.BINDABLE,
+            "bound": bound.get(n),
         }
         for n, p in _service(request).programs().items()
     ]
@@ -104,6 +122,7 @@ async def list_programs(
             "inputs": p["inputs"],
             "program": p,
             "builtin": False,
+            "serves": bindings.bound_to(n, bound),
         }
         for n, p in sorted((await _custom(db)).items())
     ]
@@ -130,6 +149,11 @@ async def save_program(
         return _error(
             422, "invalid_program", "the name in the program must be the name in the path"
         )
+    for function in bindings.bound_to(name, await _bindings(db)):
+        try:
+            bindings.check_fits(function, checked)
+        except prog.ProgramError as exc:
+            return _error(409, "bound", f"{name} is bound to {function}: {exc}")
     custom = await _custom(db)
     if name not in custom and len(custom) >= MAX_CUSTOM:
         return _error(409, "too_many", f"at most {MAX_CUSTOM} saved programs")
@@ -147,10 +171,54 @@ async def delete_program(
     custom = await _custom(db)
     if name not in custom:
         return _error(404, "no_program", f"there is no saved program {name!r}")
+    serves = bindings.bound_to(name, await _bindings(db))
+    if serves:
+        return _error(
+            409, "bound", f"{name} is bound to {', '.join(serves)}: give it the built-in back first"
+        )
     del custom[name]
     await set_hub_setting(db, CUSTOM_KEY, custom or None)
     await db.commit()
     return {"deleted": name}
+
+
+@router.get("/bindings")
+async def get_bindings(
+    db: AsyncSession = Depends(get_db), _user: CurrentUser = Depends(require_admin)
+) -> Any:
+    """Which saved program each function runs (D115, X3); a function not named runs its
+    built-in."""
+    return {"bindable": list(bindings.BINDABLE), "bindings": await _bindings(db)}
+
+
+@router.put("/bindings/{function}")
+async def bind(
+    function: str,
+    body: BindRequest,
+    db: AsyncSession = Depends(get_db),
+    _user: CurrentUser = Depends(require_admin),
+) -> Any:
+    """Bind a function to a saved program that fits it, or (``program: null``) give it back its
+    built-in."""
+    if function not in bindings.BINDABLE:
+        return _error(
+            404, "not_bindable", f"{function!r} cannot be bound: {', '.join(bindings.BINDABLE)}"
+        )
+    current = await _bindings(db)
+    if body.program is None:
+        current.pop(function, None)
+    else:
+        program = (await _custom(db)).get(body.program)
+        if program is None:
+            return _error(404, "no_program", f"there is no saved program {body.program!r}")
+        try:
+            bindings.check_fits(function, program)
+        except prog.ProgramError as exc:
+            return _error(422, "does_not_fit", str(exc))
+        current[function] = body.program
+    await set_hub_setting(db, bindings.BINDINGS_KEY, current or None)
+    await db.commit()
+    return {"bindable": list(bindings.BINDABLE), "bindings": current}
 
 
 @router.post("/validate")

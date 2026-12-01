@@ -65,6 +65,8 @@ NOT_RUNTIME = ("hub/tests/", "docs/")
 # so a fix cannot loosen this check.
 SECURITY_CORE = (
     "hub/src/topcoat_hub/auth.py",
+    "hub/src/topcoat_hub/oidc.py",
+    "hub/src/topcoat_hub/api/signin.py",
     "hub/src/topcoat_hub/tools.py",
     "hub/src/topcoat_hub/web_access.py",
     "hub/src/topcoat_hub/security_headers.py",

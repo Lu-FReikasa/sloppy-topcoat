@@ -46,6 +46,16 @@
             }
           ],
           "description": "hash of the cached config, null if none"
+        },
+        "features": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "description": "optional abilities this node build has beyond its protocol version (additive, D129): hub_reload = it can leave resident reloads to the hub (config.pressure.reload_by)"
         }
       }
     }

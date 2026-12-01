@@ -169,11 +169,11 @@ class _Walker:
         env = dict(env)
         self.think(b, where)
         if "schema" in b:
-            from topcoat_hub.output_schemas import NAMES, ROW, ROW_COLUMNS
+            from topcoat_hub.output_schemas import NAMES, PER_RUN, ROW_COLUMNS
 
             if b["schema"] not in NAMES:  # the forms in proto/agents/outputs (1.12)
                 raise ProgramError(f"{where}.schema: one of {', '.join(NAMES)}")
-            if b["schema"] == ROW:  # its columns are the text variable form (X2 step 2)
+            if b["schema"] in PER_RUN:  # its columns are the text variable form (X2 step 2)
                 self.want(env, ROW_COLUMNS, ("text",), f"{where}.schema")
         if "role" in b:
             _name(b["role"], f"{where}.role")  # a short name such as judge or author
@@ -471,6 +471,14 @@ def validate(program: Any) -> dict[str, Any]:
         raise ProgramError("a program needs at least one block")
     _Walker().stack(prog["stack"], env, "stack", 0)
     return prog
+
+
+def variables(program: Any) -> dict[str, str]:
+    """The variables a valid program holds after its stack (name -> type), inputs included; a
+    :class:`ProgramError` when it is not valid."""
+    checked = validate(program)
+    env = {str(k): str(v) for k, v in checked["inputs"].items()}
+    return _Walker().stack(checked["stack"], env, "stack", 0)
 
 
 def catalogue() -> dict[str, Any]:

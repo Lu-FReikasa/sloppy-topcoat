@@ -175,6 +175,11 @@ type Agent struct {
 
 	cfgChanged chan struct{}
 	bg         sync.WaitGroup
+
+	// askedMu guards asked: the residents this node asked the hub to reload (hub mode, D129),
+	// with the reason of the ask, until the hub's models.load for them ends.
+	askedMu sync.Mutex
+	asked   map[string]string
 }
 
 // New validates options and creates an Agent.

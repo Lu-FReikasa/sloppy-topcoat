@@ -65,7 +65,11 @@ func (a *Agent) pressureStep(ctx context.Context) {
 			case pressure.Yield:
 				a.yieldModel(ctx, r, *act)
 			case pressure.Reload:
-				a.reloadModel(ctx, r, *act, p)
+				if p.ReloadByHub {
+					a.askReload(*act)
+				} else {
+					a.reloadModel(ctx, r, *act, p)
+				}
 			}
 		}
 	}
@@ -300,6 +304,9 @@ func (a *Agent) reloadModel(ctx context.Context, r runner.ModelRunner, act press
 			return lm, errorf(protocol.ErrBusy, "a game started while loading %s; it was unloaded again", act.Model)
 		}
 		a.touch(act.Model)
+		// an ask left from hub mode is answered by this reload: a later models.load of the model
+		// is a person's again and lifts the flap guard's pause (D129)
+		_, _ = a.takeAsked(act.Model)
 		a.press.Reloaded(act.Model, lm.VRAMUsedMB, lm.RAMUsedMB)
 		data := map[string]any{"model": lm.Name, "reason": act.Reason}
 		if lm.VRAMUsedMB > 0 {
@@ -319,6 +326,47 @@ func (a *Agent) reloadModel(ctx context.Context, r runner.ModelRunner, act press
 	}
 	a.syncPressureState(ctx)
 	a.sendHeartbeat(ctx)
+}
+
+// reloadByHub reports whether the hub decides resident reloads (config.pressure.reload_by, D129).
+func (a *Agent) reloadByHub() bool {
+	cfg, _, _ := a.config()
+	return cfg != nil && cfg.EffectivePressure().ReloadByHub
+}
+
+// askReload tells the hub that a resident could be reloaded now (hub mode, D129): the hub
+// answers with models.load or not at all. Without a live session the question is dropped, not
+// queued: a node in hub mode reloads nothing while the hub is away, and after a reconnect the
+// next question is about the memory then. The controller asks again every reload_after_seconds
+// while the conditions hold. UNVERIFIED on real hardware.
+func (a *Agent) askReload(act pressure.Action) {
+	a.askedMu.Lock()
+	if a.asked == nil {
+		a.asked = map[string]string{}
+	}
+	a.asked[act.Model] = act.Reason
+	a.askedMu.Unlock()
+	data := map[string]any{"model": act.Model, "free_mb": act.FreeMB}
+	if !act.Since.IsZero() {
+		data["since"] = act.Since.UTC().Format(time.RFC3339)
+	}
+	env, err := protocol.New(protocol.TypeEvent, protocol.Event{Kind: protocol.EventReloadReady, Data: data}, a.opts.Now())
+	if err != nil {
+		a.log.Error("build event", "err", err)
+		return
+	}
+	a.log.Info("asking the hub to reload a resident", "model", act.Model, "free_mb", act.FreeMB)
+	a.sendLive(env, false)
+}
+
+// takeAsked ends a reload this node asked the hub for: the reason of the ask, if there was one.
+// A models.load for that model is then the hub's answer, not a person's manual load.
+func (a *Agent) takeAsked(model string) (string, bool) {
+	a.askedMu.Lock()
+	defer a.askedMu.Unlock()
+	reason, ok := a.asked[model]
+	delete(a.asked, model)
+	return reason, ok
 }
 
 // foreignUsage returns other programs' VRAM and utilization for a heartbeat.

@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub import card_nonce
 from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
@@ -31,7 +32,7 @@ class ReleaseBody(BaseModel):
 
 
 def _person(user: CurrentUser) -> None:
-    if user.via_key or not user.is_admin:
+    if not user.is_person or not user.is_admin:
         raise HTTPException(
             403, {"error": "person_only", "message": "only the signed-in admin gives a mandate"}
         )
@@ -46,6 +47,7 @@ async def release_order(
 ) -> dict[str, Any]:
     """Release an order that waits and give the mandate for its repository and branch."""
     _person(user)
+    await card_nonce.require(request, user, "mandate", order_id)
     store = _store(request)
     service = MessageService(store, request.app.state.agents, request.app.state.proposals)
     try:
@@ -73,6 +75,7 @@ async def allow_probes(
     from topcoat_hub.issue_probes import ACTION, DAYS, probe_branch, probe_scope
 
     _person(user)
+    await card_nonce.require(request, user, "probe_mandate", issue_id)
     store = _store(request)
     try:
         issue = await store.get_node(user.uuid, issue_id)

@@ -921,6 +921,12 @@ async def test_a_run_that_left_nothing_does_not_hide_the_last_real_result(
         ("## Ursache\nx\n\n## Belege\n- `hub/a.py:1`: y", "diagnosis", "diagnosis written"),
         ("## Gelesen\nhub/a.py\n\n## Rückfrage\nWelches Fenster?", "question_for_person",
          "the report asks you a question"),
+        # the form issue_report (X2 step 2): the hub renders it and reads the outcome from it
+        ('{"diagnosis": {"cause": "x", "evidence": [{"place": "hub/a.py:1", "quote": "y"}], '
+         '"affected": "a", "confidence": "high", "confidence_why": "w", "fix_sketch": "f", '
+         '"test": "t"}}', "diagnosis", "diagnosis written"),
+        ('{"question": {"read": "hub/a.py", "ask": "Welches Fenster?"}}', "question_for_person",
+         "the report asks you a question"),
     ],
 )  # fmt: skip
 async def test_an_issue_check_files_its_outcome_and_the_status_line_says_it(
@@ -942,5 +948,6 @@ async def test_an_issue_check_files_its_outcome_and_the_status_line_says_it(
         task = await db.get(AgentTask, task_id)
     report = task.diagnosis["report"]
     assert task.status == "done" and report["outcome"] == outcome and not report["checked"]
+    assert report["text"].startswith(("## Ursache", "## Gelesen"))  # Markdown, not the object
     got = await runs._verdict(USER, SimpleNamespace(body=""), task_id, "done")
     assert got == ("in_review", OUTCOME_TEXT[outcome]) and said in got[1]

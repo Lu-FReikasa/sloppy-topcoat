@@ -163,8 +163,9 @@ export function ClipperDock({
   useEffect(() => {
     if (!changesFor || s.running) return;
     let alive = true;
-    api.projectChanges(changesFor).then(
-      (all) => alive && setPending(all.filter((c) => c.status === "pending").length),
+    // single changes and sets alike: since X4 a single change is a change set of one
+    api.projectChangeSets({ taskId: changesFor }).then(
+      (r) => alive && setPending(r.change_sets.filter((c) => c.status === "pending").length),
       () => undefined,
     );
     return () => {

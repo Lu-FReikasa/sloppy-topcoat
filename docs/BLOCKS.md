@@ -25,7 +25,7 @@ After an `if`, only what both branches define exists.
 
 | block | does | writes |
 |---|---|---|
-| `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`, `think`; `as: texts` asks for a JSON list, `schema` names an output form in `proto/agents/outputs/`) | text / texts |
+| `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`, `think`; `as: texts` asks for a JSON list, `schema` names an output form in `proto/agents/outputs/`, or a form built per run from its `form` columns: `row`, one result row with exactly those columns; `verdict_row`, the same with the verdict column held to `current`, `outdated`, `wrong`, `unclear`; `doc_rows`, a list of such rows each with `about_reading`) | text / texts |
 | `agent` | a task of an application (`app`, `depth`) under the person's rights and the application's tool ceiling (D69, D116) | text |
 | `check` | a model reads `in` (against `question`) and answers `ok` + `issues`; `ok` with issues is not ok. `lint` (e.g. `theme`) adds the hub's own rule check; `decides: lint` lets that check alone decide | verdict |
 | `revise` | a model rewrites `draft` with the `issues`; default pick: the author's model | text |
@@ -76,6 +76,28 @@ Older tasks held German lines (`Zielanwendung:`, `Ergebnisform:`, `Modus:`, `Pro
 `Dateien:`, `Seite:`): migration `tr01_task_run` read them into the column, the hub still reads such a line for a key the
 column lacks, and a text written with such lines has them moved into `run`. Reading such lines is removed one release after
 the release that ships this column (maintainer, 2026-11-30).
+
+## Functions bound to saved programs (D115, X3)
+
+A *function* is the name of the built-in program the hub runs for it: `research_report` (a research from the chat, the
+Research application and a Research task), `issue_check`, `issue_investigate` and `issue_plan` (the issue rounds of a
+project). The admin may bind each of them to a **saved** program (`PUT /api/blocks/bindings/{function} {"program": name}`,
+`{"program": null}` gives the built-in back; `GET /api/blocks/bindings`); the binding is one hub setting
+(`program_bindings`). The callers then run the copy, and the hub finishes its result exactly as it finishes the built-in's:
+the post-processing belongs to the function, not to the program's name (`blocks/bindings.py`, `BlockService.program_for`).
+
+- A copy **fits** a function when it takes the same inputs (names and types), writes its result to the text variable
+  `draft`, and its `agent` and `tool` blocks work only for the applications the built-in's blocks work for (a research
+  copy starts no Development task; `issue_plan` calls no tools). Only a fitting copy is bound (`422 does_not_fit`); a bound copy is not saved into something that no longer fits
+  nor deleted (`409 bound`, naming the function).
+- A binding that cannot be used at the start (the copy is gone or no longer fits) runs the built-in, and the run's first
+  note says why.
+- A binding changes how a result is made, never what may be done with it: the copy runs for the same person under the same
+  ceiling, picks and pool, and what it proposes goes through the same click (D15, D83).
+- `GET /api/blocks/programs` names the copy bound to each built-in (`bound`) and the functions a saved program serves
+  (`serves`).
+- Not yet: `issue_fix` and `issue_steps` (their results are parsed for structure until the output schemas of X2 step 2),
+  a task naming a saved program by its own name, the `programs` field of a plug-in manifest.
 
 ## Hooks of the agent block (R5)
 

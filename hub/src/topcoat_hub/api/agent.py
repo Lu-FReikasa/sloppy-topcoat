@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import research_profile
+from topcoat_hub import card_nonce, research_profile
 from topcoat_hub.agent_prompts import TOOL_MODES
 from topcoat_hub.agent_service import TOOL_MODES_KEY, AgentError, AgentService
 from topcoat_hub.agent_store import AgentStore
@@ -213,7 +213,7 @@ async def continue_task(
 def _signed_in(user: CurrentUser) -> None:
     """Only the signed-in user confirms or refuses a proposal. An API key — an admin's included —
     never does (D15): the click is a person's."""
-    if user.via_key:
+    if not user.is_person:
         raise _error(403, "gui_only", "only the signed-in user confirms or refuses a proposal")
 
 
@@ -267,6 +267,7 @@ async def execute_proposal(
     proposal_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     _signed_in(user)
+    await card_nonce.require(request, user, "proposal", proposal_id)
     try:
         return await _proposals(request).execute(Caller.of(user), proposal_id)
     except ProposalError as exc:

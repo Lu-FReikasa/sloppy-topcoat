@@ -1,3 +1,4 @@
+import { authHeaders, SESSION } from "../auth";
 import type {
   Instrument,
   Setlist,
@@ -26,7 +27,6 @@ import type {
 } from "../layout/types";
 import { SseParser } from "./sse";
 import type {
-  ProjectChange,
   ProjectChangeSet,
   ProjectCompleted,
   ProjectDetail,
@@ -274,14 +274,27 @@ export class ApiClient {
     this.fetchImpl = opts.fetchImpl;
   }
 
+  /** The one-time nonce of an approval card (D130) as a header, asked for right before the click;
+   *  without a sign-in session (a token) there is none and the click needs none. */
+  private async card(kind: string, target: string): Promise<Record<string, string>> {
+    if (this.token !== SESSION) return {};
+    const { nonce } = await this.request<{ nonce: string | null }>(
+      "POST",
+      `/api/auth/cards/${encodeURIComponent(kind)}/${encodeURIComponent(target)}/nonce`,
+    );
+    return nonce ? { "X-Card-Nonce": nonce } : {};
+  }
+
   private async request<T>(
     method: string,
     path: string,
     body?: unknown,
+    extra?: Record<string, string>,
   ): Promise<T> {
     const headers: Record<string, string> = {
-      Authorization: `Bearer ${this.token}`,
+      ...authHeaders(this.token),
       Accept: "application/json",
+      ...extra,
     };
     const init: RequestInit = { method, headers };
     if (body !== undefined) {
@@ -876,7 +889,7 @@ export class ApiClient {
     return this.request<CoreProposal[]>("GET", "/api/core/proposals");
   }
 
-  acceptProposal(
+  async acceptProposal(
     id: string,
     edit?: { text?: string; example?: string | null },
   ): Promise<{ proposal: CoreProposal; item: CoreItem | null }> {
@@ -884,6 +897,7 @@ export class ApiClient {
       "POST",
       `/api/core/proposals/${encodeURIComponent(id)}/accept`,
       edit ?? undefined,
+      await this.card("memory_proposal", id),
     );
   }
 
@@ -1244,7 +1258,7 @@ export class ApiClient {
   private async imageBlob(path: string): Promise<string> {
     const doFetch = this.fetchImpl ?? globalThis.fetch;
     const res = await doFetch(`${this.baseUrl}${path}`, {
-      headers: { Authorization: `Bearer ${this.token}` },
+      headers: authHeaders(this.token),
     });
     if (res.status === 401) {
       this.onUnauthorized?.();
@@ -1386,9 +1400,9 @@ export class ApiClient {
 
   /** Sending binds to the dossier the person saw; a dossier that holds a secret needs the
    *  explicit approval of this click (approveCritical). */
-  sendHandover(id: string, hash: string, approveCritical = false): Promise<Handover> {
+  async sendHandover(id: string, hash: string, approveCritical = false): Promise<Handover> {
     const body = approveCritical ? { hash, approve_critical: true } : { hash };
-    return this.request("POST", `/api/handovers/${encodeURIComponent(id)}/send`, body);
+    return this.request("POST", `/api/handovers/${encodeURIComponent(id)}/send`, body, await this.card("handover", id));
   }
 
   /** The machines the nodes run on, with the nodes on each. */
@@ -1414,17 +1428,8 @@ export class ApiClient {
 
   // --- the project application (brief PPH-01-planning-app) -------------------------------
 
-  projectChanges(taskId: string): Promise<ProjectChange[]> {
-    return this.request("GET", `/api/project/changes?task_id=${encodeURIComponent(taskId)}`);
-  }
-
-  applyProjectChange(id: string): Promise<ProjectChange> {
-    return this.request("POST", `/api/project/changes/${encodeURIComponent(id)}/apply`);
-  }
-
-  refuseProjectChange(id: string): Promise<ProjectChange> {
-    return this.request("POST", `/api/project/changes/${encodeURIComponent(id)}/refuse`);
-  }
+  // the single changes of a check are change sets of one call since X4: projectChangeSets reads
+  // them (project/singleChange.ts); /api/project/changes is a deprecated view for older clients
 
   projectProjects(): Promise<{ projects: Project[] }> {
     return this.request("GET", "/api/project/projects");
@@ -1458,8 +1463,8 @@ export class ApiClient {
     return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/answer`, { answer });
   }
 
-  decideProjectRequest(id: string, confirm: boolean): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/decide`, { confirm });
+  async decideProjectRequest(id: string, confirm: boolean): Promise<ProjectNode> {
+    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/decide`, { confirm }, await this.card("request", id));
   }
 
   projectChains(projectId: string): Promise<{ chains: ProjectChain[] }> {
@@ -1475,24 +1480,34 @@ export class ApiClient {
   }
 
   /** The click on an order that waits: release it and give the mandate for its branch. */
-  releaseProjectOrder(
+  async releaseProjectOrder(
     id: string,
     body: OrderRelease,
   ): Promise<{ order: ProjectNode; mandate: ProjectMandate; queue_note: string }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/mandate`, body);
+    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/mandate`, body, await this.card("mandate", id));
   }
 
   /** The click on the card of an issue: the probe mandate of its investigation (hub issue_probes.py, D83). */
-  allowProbes(issueId: string): Promise<{ mandate: ProjectMandate }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(issueId)}/probe-mandate`, {});
+  async allowProbes(issueId: string): Promise<{ mandate: ProjectMandate }> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(issueId)}/probe-mandate`,
+      {},
+      await this.card("probe_mandate", issueId),
+    );
   }
 
   revokeProjectMandate(id: string): Promise<{ mandate: ProjectMandate }> {
     return this.request("POST", `/api/project/mandates/${encodeURIComponent(id)}/revoke`, {});
   }
 
-  decideProjectProposal(id: string, accept: boolean): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/proposal`, { accept });
+  async decideProjectProposal(id: string, accept: boolean): Promise<ProjectNode> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/proposal`,
+      { accept },
+      await this.card("message_proposal", id),
+    );
   }
 
   setProjectScope(
@@ -1502,7 +1517,7 @@ export class ApiClient {
     return this.request("PUT", `/api/project/projects/${encodeURIComponent(projectId)}/scope`, body);
   }
 
-  startProjectRun(
+  async startProjectRun(
     projectId: string,
     body: { prompt: string; model?: string | null; scope: { project_id: string } },
   ): Promise<{ id: string; title: string }> {
@@ -1510,6 +1525,7 @@ export class ApiClient {
       "POST",
       `/api/project/projects/${encodeURIComponent(projectId)}/runs`,
       body,
+      await this.card("run_scope", projectId),
     );
   }
 
@@ -1577,9 +1593,14 @@ export class ApiClient {
   /** The admin's click on the card of a large task's workshop scope (D110): the hub sets branch,
    *  actions and duration, the request names nothing but the large task and the language the card
    *  was shown in (the hub stores its card text in that language, #190). */
-  giveWorkshopScope(nodeId: string, language?: "en" | "de"): Promise<{ mandate: ProjectMandate }> {
+  async giveWorkshopScope(nodeId: string, language?: "en" | "de"): Promise<{ mandate: ProjectMandate }> {
     const query = language ? `?language=${language}` : "";
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(nodeId)}/workshop-scope${query}`, {});
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/workshop-scope${query}`,
+      {},
+      await this.card("workshop_scope", nodeId),
+    );
   }
 
   /** One step of a large task's run: replan a stopped branch, start what is ready. */
@@ -1607,18 +1628,21 @@ export class ApiClient {
   }
 
   /** The roll-out click names the print of the diff the card showed (`diff_sha256`). */
-  rolloutFix(id: string, diffSha256: string): Promise<import("../project/types").IssueFix> {
-    return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/rollout`, {
-      diff_sha256: diffSha256,
-    });
+  async rolloutFix(id: string, diffSha256: string): Promise<import("../project/types").IssueFix> {
+    return this.request(
+      "POST",
+      `/api/project/fixes/${encodeURIComponent(id)}/rollout`,
+      { diff_sha256: diffSha256 },
+      await this.card("rollout", id),
+    );
   }
 
   discardFix(id: string): Promise<import("../project/types").IssueFix> {
     return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/discard`);
   }
 
-  confirmIssue(id: string, body: { works: boolean; feedback?: string }): Promise<{ task: ProjectNode; run: string | null }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/confirm`, body);
+  async confirmIssue(id: string, body: { works: boolean; feedback?: string }): Promise<{ task: ProjectNode; run: string | null }> {
+    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/confirm`, body, await this.card("issue_confirm", id));
   }
 
   projectIterations(id: string): Promise<import("../project/types").ProjectIterations> {
@@ -1826,10 +1850,13 @@ export class ApiClient {
     return this.request("GET", `/api/project/changesets?${q}`);
   }
 
-  applyProjectChangeSet(id: string, selection?: number[]): Promise<ProjectChangeSet> {
-    return this.request("POST", `/api/project/changesets/${encodeURIComponent(id)}/apply`, {
-      selection: selection ?? null,
-    });
+  async applyProjectChangeSet(id: string, selection?: number[]): Promise<ProjectChangeSet> {
+    return this.request(
+      "POST",
+      `/api/project/changesets/${encodeURIComponent(id)}/apply`,
+      { selection: selection ?? null },
+      await this.card("change_set", id),
+    );
   }
 
   refuseProjectChangeSet(id: string): Promise<ProjectChangeSet> {
@@ -1863,7 +1890,7 @@ export class ApiClient {
   async reportImage(path: string): Promise<string> {
     if (!/^\/api\/reports\/images\/[0-9a-f-]{36}$/.test(path)) throw new ApiError(0, "bad_path", "not a report picture");
     const doFetch = this.fetchImpl ?? globalThis.fetch;
-    const res = await doFetch(`${this.baseUrl}${path}`, { headers: { Authorization: `Bearer ${this.token}` } });
+    const res = await doFetch(`${this.baseUrl}${path}`, { headers: authHeaders(this.token) });
     if (res.status === 401) {
       this.onUnauthorized?.();
       throw new UnauthorizedError();
@@ -1882,7 +1909,7 @@ export class ApiClient {
     try {
       res = await doFetch(
         `${this.baseUrl}/api/project/projects/${encodeURIComponent(projectId)}/export?format=${format}`,
-        { headers: { Authorization: `Bearer ${this.token}` } },
+        { headers: authHeaders(this.token) },
       );
     } catch (err) {
       throw new ApiError(0, "network", err instanceof Error ? err.message : String(err));
@@ -2016,7 +2043,7 @@ export class ApiClient {
         method: body === undefined ? "GET" : "POST",
         signal,
         headers: {
-          Authorization: `Bearer ${this.token}`,
+          ...authHeaders(this.token),
           Accept: "text/event-stream",
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
@@ -2220,6 +2247,11 @@ export class ApiClient {
 
   saveBlockProgram(name: string, program: Record<string, unknown>): Promise<unknown> {
     return this.request("PUT", `/api/blocks/programs/${encodeURIComponent(name)}`, { program });
+  }
+
+  /** Run a saved program for a function (D115, X3), or (null) give the function its built-in back. */
+  bindBlockProgram(func: string, program: string | null): Promise<unknown> {
+    return this.request("PUT", `/api/blocks/bindings/${encodeURIComponent(func)}`, { program });
   }
 
   deleteBlockProgram(name: string): Promise<unknown> {
@@ -2540,10 +2572,12 @@ export class ApiClient {
   }
 
   /** The one click (E3-01b): runs this proposal, once. Never an API key's job. */
-  executeProposal(id: string): Promise<AgentProposal> {
+  async executeProposal(id: string): Promise<AgentProposal> {
     return this.request<AgentProposal>(
       "POST",
       `/api/agent/proposals/${encodeURIComponent(id)}/execute`,
+      undefined,
+      await this.card("proposal", id),
     );
   }
 

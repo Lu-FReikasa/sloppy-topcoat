@@ -215,6 +215,7 @@ func (a *Agent) runSession(ctx context.Context) (established bool, err error) {
 		NodeID:          a.opts.Identity.NodeID,
 		AgentVersion:    a.opts.AgentVersion,
 		ProtocolVersion: version.ProtocolVersion,
+		Features:        []string{protocol.FeatureHubReload},
 	}
 	if hash != "" {
 		hello.ConfigHash = &hash

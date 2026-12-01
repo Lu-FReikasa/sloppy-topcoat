@@ -32,7 +32,6 @@ from topcoat_hub import (
     tool_groups,
 )
 from topcoat_hub.auth import CurrentUser, api_user
-from topcoat_hub.blocks import builtin as blocks_builtin
 from topcoat_hub.blocks.service import BlockError
 from topcoat_hub.chat_engine import pipeline
 from topcoat_hub.chat_engine import turn as turn_prep
@@ -100,6 +99,7 @@ GroupKey = Literal[
     "trace",
     "project",
     "wiki",
+    "screen",
 ]
 
 
@@ -1200,9 +1200,9 @@ async def start_research_in_chat(
         await db.commit()
     language = hub_language("", question)
     try:
-        run = state.blocks.start(
+        run = await state.blocks.start_function(
             user,
-            blocks_builtin.PROGRAMS[research_chat.PROGRAM],
+            research_chat.PROGRAM,
             {"question": question},
             person_text=question,  # the person's own words, as the hub stored them
         )

@@ -15,7 +15,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub import research_chat, research_profile
 from topcoat_hub.auth import CurrentUser, api_user
-from topcoat_hub.blocks import builtin as blocks_builtin
 from topcoat_hub.blocks.service import BlockError, LiveBlockRun
 from topcoat_hub.chat import hub_language
 from topcoat_hub.models import User
@@ -85,9 +84,9 @@ def _view(run: LiveBlockRun, language: str = "") -> dict[str, Any]:
 async def start(body: StartBody, request: Request, user: CurrentUser = Depends(api_user)) -> Any:
     await _may_research(request, user)
     try:
-        run = _service(request).start(
+        run = await _service(request).start_function(
             user,
-            blocks_builtin.PROGRAMS[research_chat.PROGRAM],
+            research_chat.PROGRAM,
             {"question": body.question.strip()},
         )
     except BlockError as exc:
