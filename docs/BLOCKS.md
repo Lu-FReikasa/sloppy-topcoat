@@ -74,7 +74,8 @@ result table), `program` (a program name or `free`), `models` (role → model or
 `POST`/`PATCH /api/project/.../nodes` take `run` (a PATCH replaces the whole object); the node view shows it.
 Older tasks held German lines (`Zielanwendung:`, `Ergebnisform:`, `Modus:`, `Programm:`, `Modelle:`, `Bereich:`,
 `Dateien:`, `Seite:`): migration `tr01_task_run` read them into the column, the hub still reads such a line for a key the
-column lacks, and a text written with such lines has them moved into `run`.
+column lacks, and a text written with such lines has them moved into `run`. Reading such lines is removed one release after
+the release that ships this column (maintainer, 2026-11-30).
 
 ## Hooks of the agent block (R5)
 
