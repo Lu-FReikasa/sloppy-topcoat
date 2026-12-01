@@ -3174,7 +3174,8 @@
       "leitstand": "Leitstand",
       "schreibtisch": "Schreibtisch",
       "terminal-nest": "Terminal Nest",
-      "dashboard": "Dashboard"
+      "dashboard": "Dashboard",
+      "terminal-single": "Terminal Single"
     },
     "signal": {
       "amber": "etwas zu lesen",

@@ -1083,3 +1083,109 @@ html.tc-dragging .dt-program {
     grid-area: auto !important;
   }
 }
+
+/* ---------- the single engine (D113, #40): one program at a time, full size ----------
+   The navigation stands where the theme puts its bar: a sidebar (left, right), a row of tabs
+   (top, bottom) or only a search line (hidden). The program fills the rest; in the overlay of the
+   desktop client all of it stands on the primary screen. */
+.dt-root.dt-engine-single {
+  flex-direction: column;
+}
+.dt-single {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "main";
+}
+.dt-root.dt-overlay .dt-single {
+  position: absolute;
+}
+.dt-single > .dt-stage {
+  grid-area: main;
+}
+.dt-root.dt-engine-single .dt-stage {
+  position: relative;
+  inset: auto;
+}
+.dt-single > .dt-taskbar,
+.dt-single > .dt-single-find {
+  grid-area: nav;
+}
+.dt-root.dt-bar-left .dt-single {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "nav main";
+}
+.dt-root.dt-bar-right .dt-single {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "main nav";
+}
+.dt-root.dt-bar-top .dt-single,
+.dt-single.dt-single-palette {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "nav" "main";
+}
+.dt-root.dt-bar-bottom .dt-single {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "main" "nav";
+}
+/* the program has no window to move: no frame of its own, no shadow, it opens without moving */
+.dt-root.dt-engine-single .dt-program {
+  border: 0;
+  box-shadow: none;
+  transition: none;
+}
+/* a sidebar: the start button and the programs as a list of pages */
+.dt-root.dt-engine-single .dt-single-sidebar .dt-task {
+  width: auto;
+  max-width: none;
+  justify-content: flex-start;
+}
+.dt-root.dt-engine-single .dt-taskbar [aria-current="page"] {
+  background: hsl(var(--pg-hue, var(--ws-hue)) 45% 20%);
+  color: var(--text);
+}
+.dt-single-find {
+  display: flex;
+  padding: 0.3rem 0.6rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.dt-single-find button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: min(28rem, 100%);
+  color: var(--muted);
+  text-align: left;
+}
+.dt-single-find kbd {
+  margin-left: auto;
+}
+/* a narrow screen: the sidebar becomes a row of tabs above the program */
+@media (max-width: 759px) {
+  .dt-root.dt-bar-left .dt-single,
+  .dt-root.dt-bar-right .dt-single {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "nav" "main";
+  }
+  .dt-root.dt-engine-single.dt-bar-left .dt-taskbar,
+  .dt-root.dt-engine-single.dt-bar-right .dt-taskbar {
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .dt-root.dt-engine-single.dt-bar-left .dt-tasks,
+  .dt-root.dt-engine-single.dt-bar-right .dt-tasks {
+    flex-direction: row;
+  }
+}
+.dt-root.dt-engine-single .dt-task {
+  color: var(--text);
+}

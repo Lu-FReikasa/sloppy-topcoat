@@ -7,7 +7,9 @@ import {
   gridProblems,
   placedViews,
   regionNames,
+  singleNav,
   themeEngine,
+  type BarPosition,
   layoutRects,
   leaveMs,
   resolveTheme,
@@ -74,7 +76,7 @@ describe("the layout engines", () => {
 
 describe("themes", () => {
   it("come with five built-in ones that pass their own check", () => {
-    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard"]);
+    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single"]);
     for (const t of BUILTIN_THEMES) expect(themeProblems(t), t.key).toEqual([]);
   });
 
@@ -90,6 +92,24 @@ describe("themes", () => {
     expect(themeProblems({ ...nest, key: "mine", base: "terminal-nest" })).toEqual(["base: one of terminal, leitstand, schreibtisch"]);
   });
 
+  it("include Terminal Single: a version 2 theme on the single engine with a sidebar", () => {
+    const single = resolveTheme("terminal-single");
+    expect(single).toMatchObject({ version: 2, engine: "single", base: "terminal" });
+    expect(themeEngine(single)).toBe("single");
+    expect(singleNav(single)).toBe("sidebar");
+  });
+
+  it("take the single engine's navigation from where the bar stands", () => {
+    const at = (position: BarPosition) => singleNav({ bar: { position, items: [] } });
+    expect([at("left"), at("right"), at("top"), at("bottom"), at("hidden")]).toEqual([
+      "sidebar",
+      "sidebar",
+      "tabs",
+      "tabs",
+      "palette",
+    ]);
+  });
+
   it("resolve to a custom theme, a built-in one, or the terminal", () => {
     expect(resolveTheme("wall", [CUSTOM])).toBe(CUSTOM);
     expect(resolveTheme("leitstand", [CUSTOM]).key).toBe("leitstand");
@@ -102,6 +122,7 @@ describe("themes", () => {
       "schreibtisch",
       "terminal-nest",
       "dashboard",
+      "terminal-single",
       "wall",
     ]);
   });
@@ -226,7 +247,7 @@ describe("hints for a style sheet that is valid but probably not what was meant"
     const used = new Set(
       [...css.matchAll(/\.(dt-[a-z0-9-]+)/g)]
         .map((m) => m[1]!)
-        .filter((c) => !/^dt-(look|theme|bar)-|^dt-ms$/.test(c)),
+        .filter((c) => !/^dt-(look|theme|bar|engine)-|^dt-ms$/.test(c)),
     );
     expect([...used].filter((c) => !DT_CLASSES.includes(c))).toEqual([]);
   });

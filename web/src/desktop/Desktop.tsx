@@ -99,7 +99,7 @@ import {
 } from "./state";
 import { Taskbar, type Signal } from "./Taskbar";
 import { usePreviewTheme } from "./preview";
-import { allThemes, layoutRects, leaveMs, resolveTheme, safeCss, themeEngine } from "./theme";
+import { allThemes, layoutRects, leaveMs, resolveTheme, safeCss, singleChrome, singleNav, themeEngine } from "./theme";
 import { Dashboard } from "./Dashboard";
 import { MIN_TILE, fits, inTiles, pct } from "./tiling";
 import {
@@ -264,25 +264,6 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const screenArea = useRef<HTMLDivElement>(null);
   const [barRoom, setBarRoom] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
   const ownScreenOnly = overlay && screens.length === 1;
-  useLayoutEffect(() => {
-    const area = screenArea.current;
-    if (!ownScreenOnly || !area) return;
-    const measure = () => {
-      const bar = area.querySelector<HTMLElement>(".dt-taskbar");
-      const shown = bar && bar.offsetParent !== null ? bar.getBoundingClientRect() : null;
-      const next = barInset(shown, area.getBoundingClientRect());
-      setBarRoom((was) =>
-        was.top === next.top && was.right === next.right && was.bottom === next.bottom && was.left === next.left ? was : next,
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(measure);
-    watch.observe(area);
-    const bar = area.querySelector<HTMLElement>(".dt-taskbar");
-    if (bar) watch.observe(bar);
-    return () => watch.disconnect();
-  }, [ownScreenOnly, ui.boot]);
   // the overlay's windows float: each has its own box (moved and sized by the person)
   const [boxes, setBoxes] = useState<Record<string, Box>>(() =>
     overlay ? Object.fromEntries(Object.entries(loadBoxes()).map(([k, b]) => [k, onScreens(b, screens)])) : {},
@@ -675,7 +656,32 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   // The nest layout (nest.ts, #14): a tree of the shown programs and the part of it that is framed;
   // the rest lies outside the stage and keeps running. One tree per screen: the browser has one, and
   // the overlay has one window per screen, each with its own storage.
-  const nesting = themeNow.layout.kind === "nest";
+  // the `single` engine (D113, #40): one program at a time, full size, with a navigation; the
+  // desktop's state stays the same (the program shown is the one in front), only the drawing differs
+  const single = themeEngine(themeNow) === "single";
+  const nesting = !single && themeNow.layout.kind === "nest";
+  // its title bar has the program's name and settings, no window buttons (there is no window)
+  const chrome = single ? singleChrome(themeNow.chrome) : themeNow.chrome;
+  // measured again when the engine changes: the single engine draws no taskbar in `.dt-screen`
+  useLayoutEffect(() => {
+    const area = screenArea.current;
+    if (!ownScreenOnly || !area) return;
+    const measure = () => {
+      const bar = area.querySelector<HTMLElement>(".dt-taskbar");
+      const shown = bar && bar.offsetParent !== null ? bar.getBoundingClientRect() : null;
+      const next = barInset(shown, area.getBoundingClientRect());
+      setBarRoom((was) =>
+        was.top === next.top && was.right === next.right && was.bottom === next.bottom && was.left === next.left ? was : next,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(area);
+    const bar = area.querySelector<HTMLElement>(".dt-taskbar");
+    if (bar) watch.observe(bar);
+    return () => watch.disconnect();
+  }, [ownScreenOnly, single, ui.boot]);
   const [nest, setNest] = useState<NestState>(() => loadNests(() => true)[0] ?? { tree: null, zoom: [] });
   // a solo window shows one program and keeps no nest: it shares this storage with the overlay in
   // the desktop client, and its one-program tree would replace the overlay's
@@ -801,7 +807,8 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const [tiling, setTiling] = useState(tileNew);
   useEffect(() => (overlay ? onTileNew(setTiling) : undefined), [overlay]);
   useEffect(() => {
-    if (!overlay) return;
+    // the single engine draws one program over the screen: the overlay's tiles stay as they were
+    if (!overlay || single) return;
     const shown = visible(state);
     if (tiling) {
       const loose = shown.filter((k) => !tileOf(tileGroups, k));
@@ -832,7 +839,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       setBoxes((b) => ({ ...b, ...kept }));
       saveBoxes({ ...boxesNow.current, ...kept });
     }
-  }, [overlay, tiling, state, tileGroups, screens, putTiles]);
+  }, [overlay, single, tiling, state, tileGroups, screens, putTiles]);
 
   // The order the windows lie in, the one in front last: a window brought forward goes on top
   // and the others keep their order beneath it (only the one in front was raised before, so
@@ -983,11 +990,13 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         return;
       }
       // in the overlay Esc hides the overlay (the client's key), it does not minimise; a page that
-      // took Esc for itself (Sheets: back to the list, #148) keeps its window
+      // took Esc for itself (Sheets: back to the list, #148) keeps its window; the single engine
+      // has nothing to minimise to (it would leave an empty page)
       if (
         e.key === "Escape" &&
         !e.defaultPrevented &&
         !overlay &&
+        !single &&
         state.focus &&
         !typing(e.target) &&
         !document.querySelector("[aria-modal='true']")
@@ -998,7 +1007,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [palette, state.focus, programs, change, focusChat, overlay, toggleTalk, nestKeys, nestStep, nestZoom.length]);
+  }, [palette, state.focus, programs, change, focusChat, overlay, single, toggleTalk, nestKeys, nestStep, nestZoom.length]);
 
   // Alt+wheel and a touchpad pinch (a wheel event with ctrlKey) zoom the nest: up or apart in, down
   // or together out. A plain wheel stays the programs' scrolling. One gesture is one level: events
@@ -1118,7 +1127,11 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const maxi = state.maximised && shown.includes(state.maximised) ? state.maximised : null;
   // the nest draws every shown program (too small ones scaled), so none waits for room
   const tiles = overlay || nesting ? shown : inTiles(shown, state.focus, fits(size.w, size.h));
-  const drawn = only
+  const drawn = single
+    ? state.focus && shown.includes(state.focus)
+      ? [state.focus]
+      : []
+    : only
     ? shown.filter((k) => k === only)
     : // free windows lie over each other, none waits for room; tiles keep their place under a
       // maximised window, so it goes back there when it is restored
@@ -1184,7 +1197,10 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           me={ctx.me}
           theme={theme}
           signals={signals}
+          nav={single}
           onProgram={(key) => {
+            // the single engine's navigation shows the program; nothing is minimised there
+            if (single) return change((s) => openProgram(s, key));
             // a click on the program in front minimises it: that plays the leaving too
             const next = (s: DesktopState) => taskbarClick(s, key);
             const goes = next(state).minimised.includes(key) && !state.minimised.includes(key);
@@ -1214,10 +1230,154 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     </p>
   ) : null;
 
+  // where the primary screen lies in the overlay's window (the taskbar, the hint, the single engine)
+  const onPrimary: CSSProperties = { left: pct(primary.x), top: pct(primary.y), width: pct(primary.w), height: pct(primary.h) };
+  const nav = singleNav(theme);
+  const stageEl = (
+  <main
+    className="dt-stage"
+    ref={stage}
+    // the single engine's navigation has its own place in `.dt-single`: no room kept for a taskbar
+    style={ownScreenOnly && !single ? barRoom : undefined}
+  >
+    {board && (
+      <Dashboard
+        theme={theme}
+        programs={programs}
+        modules={modules}
+        ctx={ctx}
+        boot={ui.boot}
+        covered={!overlay && drawn.length > 0}
+        onOpen={(v) => change((s) => setView(s, v.program, { module: v.module, props: {} }))}
+        // in the overlay the grid lies on the primary screen, clear of its taskbar
+        style={
+          overlay
+            ? {
+                left: pct(primary.x),
+                top: pct(primary.y),
+                width: pct(primary.w),
+                height: pct(primary.h),
+                // its own gap (desktop.css) plus the room of the taskbar on that side
+                ...(ownScreenOnly
+                  ? {
+                      paddingTop: `calc(0.5rem + ${barRoom.top}px)`,
+                      paddingRight: `calc(0.5rem + ${barRoom.right}px)`,
+                      paddingBottom: `calc(0.5rem + ${barRoom.bottom}px)`,
+                      paddingLeft: `calc(0.5rem + ${barRoom.left}px)`,
+                    }
+                  : {}),
+              }
+            : undefined
+        }
+      />
+    )}
+    {drawn.map((key, i) => {
+      const program = programs.find((p) => p.key === key);
+      const info = infos.find((p) => p.key === key);
+      const own = overlay ? (boxes[key] ?? firstBox(i, primary)) : null;
+      const big = key === maxi && !only;
+      // the overlay maximises a program on the screen it stands on, not over all of them
+      const tiledHere = placed.get(key);
+      const nestHere = big ? undefined : nestPlaced.get(key);
+      const r = single
+        ? WHOLE
+        : big
+          ? own
+            ? screenOf(own, screens)
+            : WHOLE
+          : (nestHere?.rect ?? tiledHere?.box ?? own ?? rects[i]);
+      if (!program || !info || !r) return null;
+      // a program smaller than its minimum is laid out at that size and drawn scaled down
+      const scale = nestHere ? Math.max(0.001, Math.round(nestHere.scale * 1000) / 1000) : 1;
+      const style: CSSProperties = {
+        left: pct(r.x),
+        top: pct(r.y),
+        width: pct(r.w / scale),
+        height: pct(r.h / scale),
+        // scaled from its top left corner, where its place starts; the others keep the look's origin
+        ...(scale < 1 ? { transformOrigin: "0 0", scale: String(scale) } : {}),
+        // the order they lie in; a maximised window lies above the rest
+        zIndex: 1 + Math.max(0, stack.indexOf(key)) + (big ? stack.length + 1 : 0),
+      };
+      const h = handlers.get(key);
+      if (!h) return null;
+      const view = viewOf(state, info);
+      const talk = talks[key];
+      // the folded-out talk takes the right part of the window's frame, below its title bar
+      if (talk?.open) (style as Record<string, string | number>)["--talk-share"] = TALK_SHARE;
+      return (
+        <Fragment key={key}>
+        <ProgramWindow
+          program={program}
+          view={view}
+          focused={state.focus === key}
+          maximised={big || single}
+          closing={closing.has(key)}
+          modules={modules}
+          ctx={ctx}
+          boot={ui.boot}
+          chrome={chrome}
+          style={style}
+          onFocus={h.onFocus}
+          onView={h.onView}
+          onMinimise={h.onMinimise}
+          onMaximise={h.onMaximise}
+          onClose={h.onClose}
+          onSettings={h.onSettings}
+          // the single engine's program is not moved or sized, but it can be pinned or sent on
+          free={overlay && !nesting ? h.free : undefined}
+          scaled={scale < 1}
+          unframed={nestHere ? !nestHere.framed : false}
+          onZoom={h.onZoom}
+          tile={tiledHere?.info}
+        />
+        {talk && (
+          <ClipperDock
+            api={api}
+            program={key}
+            programTitle={programTitle(program, t)}
+            module={view.module}
+            props={view.props}
+            viewTitle={viewTitle(view.module, t)}
+            expanded={talk.open}
+            // no room above the title bar at the screen's top edge (maximised, upper tiles)
+            atTop={r.y < 0.08}
+            conversationId={talk.conversationId}
+            onConversation={(id) => changeTalk(key, { conversationId: id })}
+            onExpand={(open) => changeTalk(key, { open })}
+            style={{
+              ...talkPlace(r, talk.open),
+              zIndex: Number(style.zIndex) + 1,
+              ["--pg-hue" as string]: String(programHue(key)),
+            }}
+            onClose={() => toggleTalk(key)}
+          />
+        )}
+        </Fragment>
+      );
+    })}
+    {snapPreview && (
+      <div
+        className="dt-snap-preview"
+        aria-hidden="true"
+        style={{ left: pct(snapPreview.x), top: pct(snapPreview.y), width: pct(snapPreview.w), height: pct(snapPreview.h) }}
+      />
+    )}
+    {drawn.length === 0 && !board && (
+      <div className="dt-empty">
+        <p>{t("desktop.empty")}</p>
+        <button type="button" className="primary" onClick={() => setPalette(true)}>
+          {t("desktop.palette")}
+        </button>
+      </div>
+    )}
+  </main>
+  );
+
   return (
     <LookContext.Provider value={look}>
     <div
-      className={`dt-root dt-look-${theme.base ?? "terminal"} dt-theme-${theme.key} dt-bar-${theme.bar.position}${board ? " dt-engine-dashboard" : ""}${solo ? " dt-solo" : ""}${overlay ? " dt-overlay" : ""}${overlayMark ? ` dt-${overlayMark}` : ""}`}
+      className={`dt-root dt-look-${theme.base ?? "terminal"} dt-theme-${theme.key} dt-engine-${board ? "dashboard" : single ? "single" : "desktop"} dt-bar-${theme.bar.position}${solo ? " dt-solo" : ""}${overlay ? " dt-overlay" : ""}${overlayMark ? ` dt-${overlayMark}` : ""}`}
       data-motion={theme.motion.style}
       data-close={theme.motion.close ?? "none"}
       data-overlay-motion={theme.motion.overlay ?? "none"}
@@ -1230,148 +1390,40 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       {css && <style data-testid="theme-css">{css}</style>}
       {!overlay && banner}
       {!overlay && <PersonaPrompt api={api} quiet />}
-      <main
-        className="dt-stage"
-        ref={stage}
-        style={ownScreenOnly ? barRoom : undefined}
-      >
-        {board && (
-          <Dashboard
-            theme={theme}
-            programs={programs}
-            modules={modules}
-            ctx={ctx}
-            boot={ui.boot}
-            covered={!overlay && drawn.length > 0}
-            onOpen={(v) => change((s) => setView(s, v.program, { module: v.module, props: {} }))}
-            // in the overlay the grid lies on the primary screen, clear of its taskbar
-            style={
-              overlay
-                ? {
-                    left: pct(primary.x),
-                    top: pct(primary.y),
-                    width: pct(primary.w),
-                    height: pct(primary.h),
-                    // its own gap (desktop.css) plus the room of the taskbar on that side
-                    ...(ownScreenOnly
-                      ? {
-                          paddingTop: `calc(0.5rem + ${barRoom.top}px)`,
-                          paddingRight: `calc(0.5rem + ${barRoom.right}px)`,
-                          paddingBottom: `calc(0.5rem + ${barRoom.bottom}px)`,
-                          paddingLeft: `calc(0.5rem + ${barRoom.left}px)`,
-                        }
-                      : {}),
-                  }
-                : undefined
-            }
-          />
-        )}
-        {drawn.map((key, i) => {
-          const program = programs.find((p) => p.key === key);
-          const info = infos.find((p) => p.key === key);
-          const own = overlay ? (boxes[key] ?? firstBox(i, primary)) : null;
-          const big = key === maxi && !only;
-          // the overlay maximises a program on the screen it stands on, not over all of them
-          const tiledHere = placed.get(key);
-          const nestHere = big ? undefined : nestPlaced.get(key);
-          const r = big ? (own ? screenOf(own, screens) : WHOLE) : (nestHere?.rect ?? tiledHere?.box ?? own ?? rects[i]);
-          if (!program || !info || !r) return null;
-          // a program smaller than its minimum is laid out at that size and drawn scaled down
-          const scale = nestHere ? Math.max(0.001, Math.round(nestHere.scale * 1000) / 1000) : 1;
-          const style: CSSProperties = {
-            left: pct(r.x),
-            top: pct(r.y),
-            width: pct(r.w / scale),
-            height: pct(r.h / scale),
-            // scaled from its top left corner, where its place starts; the others keep the look's origin
-            ...(scale < 1 ? { transformOrigin: "0 0", scale: String(scale) } : {}),
-            // the order they lie in; a maximised window lies above the rest
-            zIndex: 1 + Math.max(0, stack.indexOf(key)) + (big ? stack.length + 1 : 0),
-          };
-          const h = handlers.get(key);
-          if (!h) return null;
-          const view = viewOf(state, info);
-          const talk = talks[key];
-          // the folded-out talk takes the right part of the window's frame, below its title bar
-          if (talk?.open) (style as Record<string, string | number>)["--talk-share"] = TALK_SHARE;
-          return (
-            <Fragment key={key}>
-            <ProgramWindow
-              program={program}
-              view={view}
-              focused={state.focus === key}
-              maximised={big}
-              closing={closing.has(key)}
-              modules={modules}
-              ctx={ctx}
-              boot={ui.boot}
-              chrome={theme.chrome}
-              style={style}
-              onFocus={h.onFocus}
-              onView={h.onView}
-              onMinimise={h.onMinimise}
-              onMaximise={h.onMaximise}
-              onClose={h.onClose}
-              onSettings={h.onSettings}
-              free={overlay && !nesting ? h.free : undefined}
-              scaled={scale < 1}
-              unframed={nestHere ? !nestHere.framed : false}
-              onZoom={h.onZoom}
-              tile={tiledHere?.info}
-            />
-            {talk && (
-              <ClipperDock
-                api={api}
-                program={key}
-                programTitle={programTitle(program, t)}
-                module={view.module}
-                props={view.props}
-                viewTitle={viewTitle(view.module, t)}
-                expanded={talk.open}
-                // no room above the title bar at the screen's top edge (maximised, upper tiles)
-                atTop={r.y < 0.08}
-                conversationId={talk.conversationId}
-                onConversation={(id) => changeTalk(key, { conversationId: id })}
-                onExpand={(open) => changeTalk(key, { open })}
-                style={{
-                  ...talkPlace(r, talk.open),
-                  zIndex: Number(style.zIndex) + 1,
-                  ["--pg-hue" as string]: String(programHue(key)),
-                }}
-                onClose={() => toggleTalk(key)}
-              />
+      {single ? (
+        <>
+          {overlay && (
+            <div className="dt-screen" style={onPrimary}>
+              {banner}
+              <PersonaPrompt api={api} quiet />
+            </div>
+          )}
+          <div className={`dt-single dt-single-${nav}`} style={overlay ? onPrimary : undefined}>
+            {nav === "palette" && !solo && (
+              <div className="dt-single-find">
+                <button type="button" aria-label={t("desktop.paletteSearch")} onClick={() => setPalette(true)}>
+                  <span aria-hidden="true">⌕</span> <span className="dt-label">{t("desktop.paletteSearch")}</span>{" "}
+                  <kbd aria-hidden="true">Ctrl+K</kbd>
+                </button>
+              </div>
             )}
-            </Fragment>
-          );
-        })}
-        {snapPreview && (
-          <div
-            className="dt-snap-preview"
-            aria-hidden="true"
-            style={{ left: pct(snapPreview.x), top: pct(snapPreview.y), width: pct(snapPreview.w), height: pct(snapPreview.h) }}
-          />
-        )}
-        {drawn.length === 0 && !board && (
-          <div className="dt-empty">
-            <p>{t("desktop.empty")}</p>
-            <button type="button" className="primary" onClick={() => setPalette(true)}>
-              {t("desktop.palette")}
-            </button>
+            {stageEl}
+            {nav !== "palette" && taskbar}
           </div>
-        )}
-      </main>
-      {overlay ? (
-        <div
-          className="dt-screen"
-          ref={screenArea}
-          style={{ left: pct(primary.x), top: pct(primary.y), width: pct(primary.w), height: pct(primary.h) }}
-        >
-          {banner}
-          <PersonaPrompt api={api} quiet />
-          {taskbar}
-        </div>
+        </>
       ) : (
-        taskbar
+        <>
+          {stageEl}
+          {overlay ? (
+            <div className="dt-screen" ref={screenArea} style={onPrimary}>
+              {banner}
+              <PersonaPrompt api={api} quiet />
+              {taskbar}
+            </div>
+          ) : (
+            taskbar
+          )}
+        </>
       )}
       <FrameMeter />
       {palette && <CommandPalette entries={entries} onClose={() => setPalette(false)} />}
