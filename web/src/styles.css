@@ -4544,3 +4544,88 @@ button.tag-chip {
   border-radius: var(--radius);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
 }
+
+/* ---------- the gallery of themes (#42, D113): Settings › Appearance and Administration › Themes */
+.theme-gallery {
+  list-style: none;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 16rem));
+  gap: 0.75rem;
+}
+.tg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.tg-card-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.tg-card-pick { cursor: pointer; }
+button.tg-card-pick:hover { border-color: var(--accent); }
+button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tg-card.chosen .tg-card-pick { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tg-card-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; min-width: 0; }
+.tg-card-caption strong { overflow-wrap: anywhere; }
+.tg-card-current {
+  margin-left: auto;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text, #fff);
+  font-size: 0.8rem;
+}
+.tg-card-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.theme-sketch {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--sk-bg);
+}
+.theme-sketch-window {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid var(--sk-border);
+  border-radius: 2px;
+  background: var(--sk-surface);
+}
+.theme-sketch-window.front { border-color: var(--sk-accent); }
+.theme-sketch-title { display: block; height: 14%; min-height: 3px; background: var(--sk-border); }
+.theme-sketch-window.front .theme-sketch-title { background: var(--sk-accent); }
+.theme-sketch-bar { position: absolute; background: var(--sk-surface); border: 0 solid var(--sk-border); }
+.theme-sketch-bar.at-bottom { left: 0; right: 0; bottom: 0; height: 9%; border-top-width: 1px; }
+.theme-sketch-bar.at-top { left: 0; right: 0; top: 0; height: 9%; border-bottom-width: 1px; }
+.theme-sketch-bar.at-left { top: 0; bottom: 0; left: 0; width: 9%; border-right-width: 1px; }
+.theme-sketch-bar.at-right { top: 0; bottom: 0; right: 0; width: 9%; border-left-width: 1px; }
+.theme-previews {
+  display: grid;
+  grid-template-columns: 3fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 0.25rem;
+  aspect-ratio: 16 / 10;
+}
+.theme-preview-wide { grid-row: 1 / 3; }
+.theme-previews > img,
+.theme-preview-wait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--track, rgba(127, 127, 127, 0.2));
+}
+.theme-previews:not(:has(.theme-preview-small)) { grid-template-columns: 1fr; }

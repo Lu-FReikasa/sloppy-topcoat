@@ -211,6 +211,36 @@ def test_limits_per_owner(client: TestClient, monkeypatch: pytest.MonkeyPatch) -
     assert r.status_code == 409 and r.json()["detail"]["code"] == "assets_too_large"
 
 
+def test_a_theme_has_one_preview_per_kind_and_the_gallery_sees_them(client: TestClient) -> None:
+    """The gallery (#42): images named preview:wide|narrow|overlay come with the theme's view; a
+    new one of a kind replaces the old; a preview belongs to a theme, never to a persona."""
+    client.put("/api/ui/themes/wall", headers=AUTH, json=WALL)
+    first = client.post(
+        "/api/ui/assets",
+        headers=AUTH,
+        json={"owner": {"theme": "wall"}, "name": "preview:wide", "data": _b64(_png())},
+    ).json()
+    second = client.post(
+        "/api/ui/assets",
+        headers=AUTH,
+        json={"owner": {"theme": "wall"}, "name": "preview:wide", "data": _b64(_png((9, 9)))},
+    ).json()
+    assert client.get(first["url"], headers=AUTH).status_code == 404  # replaced
+    listed = client.get("/api/ui/themes", headers=AUTH).json()
+    assert listed[0]["previews"] == {"wide": second["url"]}
+    boot = client.get("/api/ui/bootstrap", headers=AUTH).json()
+    assert boot["themes"][0]["previews"] == {"wide": second["url"]}
+    # the served document goes back into the editor: its previews are no field of the theme
+    again = client.put("/api/ui/themes/wall", headers=AUTH, json=listed[0])
+    assert again.status_code == 200, again.text
+    bad = client.post(
+        "/api/ui/assets",
+        headers=AUTH,
+        json={"owner": {"theme": "wall"}, "name": "preview:poster", "data": _b64(_png())},
+    )
+    assert bad.status_code == 400 and bad.json()["detail"]["code"] == "bad_preview"
+
+
 def test_serving_a_sheet_does_not_change_how_the_browser_reads_it() -> None:
     """``asset:<id>`` becomes the hub's address only inside ``url(``: after a ``*`` its ``/`` would
     end a comment, and what the check saw as a comment would reach the browser as rules."""

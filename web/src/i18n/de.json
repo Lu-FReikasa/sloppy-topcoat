@@ -3643,7 +3643,17 @@
     "live": "Beim Bearbeiten auf dem Desktop zeigen",
     "save": "Theme speichern",
     "close": "Schließen",
-    "saved": "Gespeichert: {{name}}"
+    "saved": "Gespeichert: {{name}}",
+    "gallery": {
+      "label": "Themes",
+      "current": "aktiv",
+      "preview": "Vorschau von {{name}}: {{kind}}",
+      "kinds": {
+        "wide": "breiter Bildschirm",
+        "narrow": "schmaler Bildschirm",
+        "overlay": "Overlay"
+      }
+    }
   },
   "changes": {
     "title": "Vorbereitete Änderungen",

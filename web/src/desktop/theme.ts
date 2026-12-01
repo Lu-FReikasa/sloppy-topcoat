@@ -60,6 +60,9 @@ export interface ThemeManifest {
   motion: { style: MotionStyle; ms: number; close?: MotionStyle; overlay?: MotionStyle };
   /** Extra style sheet of this theme (custom themes; checked by `safeCss`). */
   css?: string;
+  /** Its pictures in the gallery (#42), the hub's addresses of images of the theme; the hub adds
+   *  them when it serves a theme, they are no field of the theme itself. */
+  previews?: Partial<Record<"wide" | "narrow" | "overlay", string>>;
   /** 2 for a Theme v2 document (D113); left out it is version 1, which has none of the fields below. */
   version?: 2;
   engine?: ThemeEngine;
