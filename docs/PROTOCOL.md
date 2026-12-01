@@ -73,7 +73,7 @@ same node replaces the first one (close code 4409). Other close codes: 4400 prot
 | node → hub | `heartbeat` | every 10 s: RAM used, `cpu_util` (all logical processors together in percent since the previous heartbeat, when known; optional, an older node sends none), per-GPU VRAM used (and `shared_used_mb` for iGPUs; `gpu_util` = utilisation of the whole GPU in percent, when known; `foreign_vram_used_mb` / `foreign_gpu_util` = other programs, `foreign_shared_max_mb` = largest shared-memory use of one other program, when known), loaded models, `loading` = models being loaded right now, node state |
 | hub → node | `action` | `name` + `args` (see below) |
 | node → hub | `action_result` | `re`, `ok`, `result` or `error` |
-| node → hub | `event` | state changes: `model_loaded`, `model_unloaded`, `game_detected`, `game_ended`, `download_progress`, `state_changed`, `benchmark_started`, `benchmark_result`, `benchmark_error`, `benchmark_finished`, `runtime_installed`, `auto_reload_paused`, `model_load_failed`, `model_load_retry`, `paused`, `resumed`, `sleeping`, `error` |
+| node → hub | `event` | state changes: `model_loaded`, `model_unloaded`, `game_detected`, `game_ended`, `download_progress`, `state_changed`, `benchmark_started`, `benchmark_result`, `benchmark_error`, `benchmark_finished`, `runtime_installed`, `auto_reload_paused`, `model_load_failed`, `model_load_retry`, `paused`, `resumed`, `sleeping`, `reload_ready`, `error` |
 | node → hub | `queued_events` | events collected while the hub was unreachable (each keeps its own `id`/`ts`; the hub ignores ids it already stored) |
 | hub → node | `error` | `code`, `message`, optional `re`: `upgrade_required`, `invalid_message` |
 | hub → node | `proxy_request` | gateway request for a loaded model: `stream_id`, `model`, `method`, `path`, `headers`, `body` (base64) — see "Model gateway" |
@@ -531,6 +531,31 @@ failed automatic load is retried after 5 minutes (event `error`).
 
 **Watcher rules** stay the fast path: a match unloads everything after `grace_seconds` without
 waiting for pressure, and vetoes reloads while it matches (plus cooldown).
+
+**Hub mode (D129).** With `pressure.reload_by: "hub"` the node does not load a resident itself. When
+the reload conditions above have held for `reload_after_seconds`, it sends `reload_ready {model,
+free_mb, since}` (`since`: when this ready period began) instead, once, and again every
+`reload_after_seconds` while it stays ready and the model is not loaded. The hub answers with
+`models.load {model}` when no lease on the node holds another model, no pinned run waits for room
+and `auto_reload` is set; otherwise it sends nothing and the node asks again later. When that
+`models.load` fails, the node asks again only after the retry delay of a failed automatic load (5
+minutes). The `models.load` that answers the node's open `reload_ready` counts as an automatic
+reload: `model_loaded` carries its `reason` (`resident` or `pressure_cleared`) and a flap-guard
+pause is not lifted. Any other `models.load` is a manual load and lifts it. The ask ends with the
+next load of the model, by the hub or by the node itself. A break in the conditions (pressure, a yield, a load or benchmark of the node's own) starts a
+new ready period. Yields, the flap
+guard, watcher vetoes, yielding to local use and sleep work as above. While the hub is not
+connected a node in hub mode reloads nothing and does not queue `reload_ready` (a readiness from
+before the gap is stale); the hub ignores a `reload_ready` that arrives inside `queued_events` and
+decides from the next live one. The hub loads only the `model` of a `reload_ready` that is a
+resident with `auto_reload` in the node's config, never another name the event carries. The hub
+sets `reload_by: "hub"` only for a node whose `hello` lists `features: ["hub_reload"]`; `reload_by`
+absent means `node` (the behaviour above).
+The hub adds it only to the config it sends to that session (the `config_hash` is that config's); the
+stored config keeps no `reload_by` unless an admin set one, which then wins. After a lease ends the
+hub loads the model of the node's last `reload_ready` only when that was recent, the node is still
+`available` and `auto_reload_paused` has not paused the model since (that load no longer answers an open ask, so the node would take it as
+a manual load and lift the pause).
 
 ### Yielding to local use (E2-05 B, ARCHITECTURE D24)
 Local programs and the person at the keyboard always come first. Three steps, configured per node
@@ -1280,6 +1305,13 @@ Additive changes in v1 (no version bump):
 - E3-05 (hub only): memory notes `kind`, `stage`, `expires_at`, `verify_with`, usage and feedback
   counters, status `archived`; `POST /api/memory/{id}/feedback`, `/archive`, `/api/memory/care`;
   runs of kind `care`; agent task origin `care`.
+- D129 (R2 step 2): `hello.features` (`hub_reload`), `config.pressure.reload_by`, event `reload_ready`.
+  A hub without D129 refuses a `hello` that carries `features` (`additionalProperties: false`):
+  update the hub first. One tightening in the same change: `config.tools.docker_write_host` accepts
+  only `unix:///…` (the restart proxy listens on a Unix socket since #277; the node refuses a TCP
+  address). A stored config that still holds a `tcp://` value no longer validates, so the hub
+  refuses every later change to it (residents, house model): move it to the socket first
+  (INSTALL-NODE "Moving an older setup").
 - E3-01a fixes: `config.runner.n_parallel`, `config.runner.model_n_parallel`,
   `loaded[].n_parallel`, `models.load` argument `n_parallel`, hub error code `context_full`;
   `loaded[].context_length` is the context of one slot.

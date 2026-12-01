@@ -40,7 +40,7 @@ func newFakeWriteProxy(t *testing.T) *fakeWriteProxy {
 }
 
 func (f *fakeWriteProxy) writer(t *testing.T) *DockerWriter {
-	w, err := NewDockerWriter("tcp://" + strings.TrimPrefix(f.srv.URL, "http://"))
+	w, err := newDockerWriter("tcp://" + strings.TrimPrefix(f.srv.URL, "http://"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +121,15 @@ func TestTheDockerWriterCanDoNothingButRestart(t *testing.T) {
 	}
 	if _, err := NewDockerWriter("tcp://10.0.0.5:2375"); err == nil {
 		t.Fatal("a remote Docker write host was accepted")
+	}
+	// D129: the write proxy is a unix socket; a loopback port reaches every local user
+	for _, host := range []string{"tcp://127.0.0.1:2376", "tcp://localhost:2376", "unix://relative.sock", "unix:///", "UNIX:///run/x.sock"} {
+		if _, err := NewDockerWriter(host); err == nil {
+			t.Fatalf("the Docker write host %q was accepted", host)
+		}
+	}
+	if _, err := NewDockerWriter("unix:///run/topcoat-docker-restart.sock"); err != nil {
+		t.Fatalf("a unix socket was refused: %v", err)
 	}
 }
 

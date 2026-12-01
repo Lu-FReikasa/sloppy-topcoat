@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 )
 
 // DockerWriteAPI is the one write path to the Docker daemon: restart a container. It is a type of
@@ -26,8 +27,18 @@ var writePaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/containers/[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}/restart$`),
 }
 
-// NewDockerWriter connects to host with the same rules as NewDocker (unix socket or loopback).
+// NewDockerWriter connects to the write proxy, which must be a unix socket (D129): unlike the
+// read-only host, a loopback TCP port would let every local user and container restart containers.
 func NewDockerWriter(host string) (*DockerWriter, error) {
+	if !strings.HasPrefix(host, "unix:///") || host == "unix:///" {
+		return nil, fmt.Errorf("docker_write_host must be a unix socket (unix:///...), not %q", host)
+	}
+	return newDockerWriter(host)
+}
+
+// newDockerWriter is NewDockerWriter without the unix-only rule: the tests talk to an httptest
+// server on the loopback.
+func newDockerWriter(host string) (*DockerWriter, error) {
 	d, err := NewDocker(host)
 	if err != nil {
 		return nil, err

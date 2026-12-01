@@ -351,6 +351,12 @@ func TestRAMPressureDefaultDependsOnTheGPU(t *testing.T) {
 	if !on.EffectivePressureFor(true).RAMEnabled {
 		t.Fatal("an explicit true must stay on")
 	}
+	if open.EffectivePressureFor(true).ReloadByHub {
+		t.Fatal("reload_by defaults to the node")
+	}
+	if hub := parse(`{"reload_by":"hub"}`); !hub.EffectivePressureFor(true).ReloadByHub {
+		t.Fatal("reload_by hub must reach the controller settings")
+	}
 	none, _ := protocol.ParseNodeConfig([]byte(`{"runner":{"type":"fake"}}`))
 	if none.EffectivePressureFor(false).RAMEnabled {
 		t.Fatal("without a pressure object nothing is watched")

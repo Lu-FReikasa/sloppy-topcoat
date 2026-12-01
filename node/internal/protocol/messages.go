@@ -81,9 +81,11 @@ const (
 	EventBenchmarkDone      = "benchmark_finished"
 	EventRuntimeInstalled   = "runtime_installed"
 	EventAutoReloadPaused   = "auto_reload_paused"
-	EventPaused             = "paused"
-	EventResumed            = "resumed"
-	EventSleeping           = "sleeping"
+	// EventReloadReady: in hub mode a resident could be reloaded now; the hub decides (D129).
+	EventReloadReady = "reload_ready"
+	EventPaused      = "paused"
+	EventResumed     = "resumed"
+	EventSleeping    = "sleeping"
 	// Update channel (E2-06, D50).
 	EventUpdateStaging = "update_staging"
 	EventUpdateStaged  = "update_staged"
@@ -169,7 +171,12 @@ type Hello struct {
 	AgentVersion    string  `json:"agent_version"`
 	ProtocolVersion int     `json:"protocol_version"`
 	ConfigHash      *string `json:"config_hash"`
+	// Features are abilities of this build beyond its protocol version (D129).
+	Features []string `json:"features,omitempty"`
 }
+
+// FeatureHubReload means this node can leave resident reloads to the hub (config.pressure.reload_by).
+const FeatureHubReload = "hub_reload"
 
 // ConfigBody is sent by the hub after hello.
 type ConfigBody struct {

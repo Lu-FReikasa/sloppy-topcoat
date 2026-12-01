@@ -70,7 +70,7 @@ func newRestartRecorder(t *testing.T, fail ...string) *restartRecorder {
 }
 
 func (r *restartRecorder) writer(t *testing.T) *DockerWriter {
-	w, err := NewDockerWriter("tcp://" + strings.TrimPrefix(r.srv.URL, "http://"))
+	w, err := newDockerWriter("tcp://" + strings.TrimPrefix(r.srv.URL, "http://"))
 	if err != nil {
 		t.Fatal(err)
 	}

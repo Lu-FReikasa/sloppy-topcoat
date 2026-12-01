@@ -719,3 +719,45 @@ func TestManualUnloadForgetsEvicted(t *testing.T) {
 		t.Fatal("the user does not want a back")
 	}
 }
+
+// In hub mode the node asks again every ReloadAfter while nothing is loaded; Since stays the
+// start of the unbroken wait, so the hub sees how long the model has been ready (D129).
+func TestReloadSinceSpansRepeatedAsks(t *testing.T) {
+	r := newRig()
+	c := New(defaults(), []protocol.Resident{resident("a", 50, true)})
+	step(t, c, r, 0)
+	first := step(t, c, r, 60*time.Second)
+	wantReload(t, first, "a", ReasonResident)
+	if !first.Since.Equal(t0) {
+		t.Fatalf("since %v, want %v", first.Since, t0)
+	}
+	step(t, c, r, 61*time.Second) // not applied: the hub did not answer
+	again := step(t, c, r, 121*time.Second)
+	wantReload(t, again, "a", ReasonResident)
+	if !again.Since.Equal(t0) {
+		t.Fatalf("since %v after a repeated ask, want %v", again.Since, t0)
+	}
+	r.util, r.utilKnown = 80, true // a break: the wait starts anew
+	wantNone(t, step(t, c, r, 130*time.Second))
+	r.util = 10
+	step(t, c, r, 140*time.Second)
+	if a := step(t, c, r, 200*time.Second); a == nil || !a.Since.Equal(t0.Add(140*time.Second)) {
+		t.Fatalf("since after a break: %+v", a)
+	}
+}
+
+// A break that Step catches before the reload check (the node's own load or benchmark, memory
+// pressure, a yield) also ends the ready period: the next ask names the new start, not the old.
+func TestReloadSinceRestartsAfterSelfActivity(t *testing.T) {
+	r := newRig()
+	c := New(defaults(), []protocol.Resident{resident("a", 50, true)})
+	step(t, c, r, 0)
+	wantReload(t, step(t, c, r, 60*time.Second), "a", ReasonResident)
+	r.self = true // e.g. a benchmark runs
+	wantNone(t, step(t, c, r, 70*time.Second))
+	r.self = false
+	step(t, c, r, 80*time.Second)
+	if a := step(t, c, r, 140*time.Second); a == nil || !a.Since.Equal(t0.Add(80*time.Second)) {
+		t.Fatalf("since after the node's own activity: %+v", a)
+	}
+}

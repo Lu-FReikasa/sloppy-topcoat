@@ -34,6 +34,7 @@ from topcoat_hub.protocol import (
     parse_ts,
 )
 from topcoat_hub.ratelimit import AddressLimiter
+from topcoat_hub.resident_keeper import EVENT_RELOAD_PAUSED, EVENT_RELOAD_READY, session_config
 from topcoat_hub.service import NodeService, utcnow
 
 log = logging.getLogger(__name__)
@@ -284,6 +285,7 @@ async def node_ws(ws: WebSocket) -> None:
                 raise ProtocolError("first message must be hello")
             if hello["body"]["node_id"] != str(node.id):
                 raise ProtocolError("node_id does not match the authenticated node")
+            session.features = frozenset(hello["body"].get("features") or [])
         except ProtocolError as exc:
             await _send_error(ws, "invalid_message", str(exc), None, session.version)
             await ws.close(code=CLOSE_PROTOCOL)
@@ -321,7 +323,10 @@ async def node_ws(ws: WebSocket) -> None:
 
     try:
         if not session.read_only:
-            await session.send(envelope("config", {"config_hash": config_hash_, "config": config}))
+            config, sent_hash = session_config(config, session.features)  # hub mode (D129)
+            await session.send(
+                envelope("config", {"config_hash": sent_hash or config_hash_, "config": config})
+            )
         await service.publish_node(node.id)
         while True:
             try:
@@ -361,6 +366,9 @@ async def _on_disconnect(session: NodeSession) -> None:
     state = session.websocket.app.state
     if state.sessions.remove(session):
         state.metrics.forget(session.node_id)
+        keeper = _keeper(state)
+        if keeper is not None:
+            keeper.forget(session.node_id)
         service: NodeService = state.nodes
         await service.update_node(session.node_id, state="offline")
         await service.record_event(session.node_id, "disconnected", {})
@@ -425,23 +433,48 @@ async def _handle_message(session: NodeSession, raw: str) -> None:
                         "action_late_result",
                         {"name": name, "ok": body["ok"], "error": body.get("error")},
                     )
+        case "event" if body["kind"] == EVENT_RELOAD_READY:
+            # a question to the hub, asked again while it holds: no row in the node's events
+            keeper = _keeper(state)
+            if keeper is not None:
+                spawn(_answer_reload(keeper, node_id, body["data"]))
         case "event":
-            await _store_event(service, node_id, msg)
+            await _store_event(service, node_id, msg, _keeper(state))
         case "queued_events":
             for event in body["events"]:
-                await _store_event(service, node_id, event)
+                await _store_event(service, node_id, event, _keeper(state))
     await service.update_node(node_id, **values)
     if changed:
         await service.publish_node(node_id)
 
 
-async def _store_event(service: NodeService, node_id: uuid.UUID, msg: dict[str, Any]) -> None:
+def _keeper(state: Any) -> Any:
+    """The hub's resident keeper (D129), or None (tests without a gateway)."""
+    return getattr(getattr(state, "gateway", None), "residents", None)
+
+
+async def _answer_reload(keeper: Any, node_id: uuid.UUID, data: dict[str, Any]) -> None:
+    """The hub's word on a resident the node could load (D129); a load takes minutes, so it does
+    not hold up the node's other messages."""
+    try:
+        await keeper.on_ready(node_id, data)
+    except Exception:
+        log.exception("reload_ready from node %s", node_id)
+
+
+async def _store_event(
+    service: NodeService, node_id: uuid.UUID, msg: dict[str, Any], keeper: Any = None
+) -> None:
     body = msg["body"]
     kind, data = body["kind"], body["data"]
+    if kind == EVENT_RELOAD_READY:
+        return  # a question that held when it was asked; a queued one is stale (D129)
     is_new = await service.record_event(
         node_id, kind, data, ts=parse_ts(msg["ts"]), message_id=msg["id"]
     )
     # Side effects only for the first delivery; replays of queued events are no-ops.
+    if is_new and kind == EVENT_RELOAD_PAUSED and keeper is not None:
+        keeper.on_paused(node_id, data)  # the hub does not lift the node's flap guard (D129)
     if is_new and kind in ("transfer_ready", "transfer_progress") and service.transfers:
         await service.transfers.on_event(node_id, kind, data)  # model transfers (E2-07, D51)
         return

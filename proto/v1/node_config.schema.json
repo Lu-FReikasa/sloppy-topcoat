@@ -328,6 +328,11 @@
           "maximum": 86400,
           "description": "reload conditions must hold this long continuously (default 60)"
         },
+        "reload_by": {
+          "type": "string",
+          "enum": ["node", "hub"],
+          "description": "who decides a reload (D129): node (default) loads a resident on its own once the reload conditions hold; hub sends event reload_ready instead and loads only on the hub's models.load. The hub sets hub only for a node whose hello lists the feature hub_reload"
+        },
         "reload_headroom_mb": {
           "type": "integer",
           "minimum": 0,
@@ -454,8 +459,8 @@
         },
         "docker_write_host": {
           "type": "string",
-          "pattern": "^(unix:///.+|tcp://(127\\.0\\.0\\.1|localhost|\\[::1\\]):[0-9]{1,5})$",
-          "description": "a second Docker socket proxy that allows only POST /containers/{id}/restart (E3-01b); empty or missing = docker.restart is not offered"
+          "pattern": "^unix:///.+$",
+          "description": "a second Docker socket proxy that allows only POST /containers/{id}/restart (E3-01b), as a unix socket protected by file permissions (D129: a loopback TCP port reaches every local user); empty or missing = docker.restart is not offered"
         },
         "shell_socket": {
           "type": "string",
