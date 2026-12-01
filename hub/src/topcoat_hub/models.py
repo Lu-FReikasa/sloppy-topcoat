@@ -240,6 +240,26 @@ class SignInSession(Base):
     user_agent: Mapped[str] = mapped_column(String(200), default="")
 
 
+class CardNonce(Base):
+    """A one-time nonce of an approval card (D130): only its SHA-256, bound to the user, the
+    sign-in session and the card (kind and target); used once, until ``expires_at``."""
+
+    __tablename__ = "card_nonces"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("sessions.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(40))
+    target: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class ApiKey(Base):
     """Bearer keys for the OpenAI-compatible gateway (/v1, E1-05). Only a SHA-256 of the key
     is stored; the key itself is shown once when it is created."""

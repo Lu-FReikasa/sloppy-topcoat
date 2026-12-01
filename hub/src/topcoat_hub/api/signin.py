@@ -233,3 +233,23 @@ async def sign_out_everywhere(
     response = Response(status_code=204)
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
     return response
+
+
+@router.post("/cards/{kind}/{target}/nonce")
+async def card_nonce_for(
+    kind: str,
+    target: str,
+    user: CurrentUser = Depends(api_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """A one-time nonce for the approval card ``kind``/``target`` (D130); ``nonce`` is null when the
+    caller has no sign-in session (then the click needs none)."""
+    from topcoat_hub import card_nonce
+
+    if kind not in card_nonce.KINDS or not target or len(target) > 100:
+        raise HTTPException(404, {"code": "unknown_card", "message": "no such card"})
+    issued = await card_nonce.issue(db, user, kind, target)
+    if issued is None:
+        return {"nonce": None, "expires_at": None}
+    value, expires = issued
+    return {"nonce": value, "expires_at": expires.isoformat()}

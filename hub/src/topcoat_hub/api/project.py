@@ -14,6 +14,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub import card_nonce
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.api.agent import task_view as agent_task_view
 from topcoat_hub.auth import CurrentUser, api_user, person_user
@@ -771,6 +772,7 @@ async def decide_request(
 ) -> dict[str, Any]:
     """The person confirms (``confirm: true``) or declines a request the project agent made under
     a ``confirm`` grant."""
+    await card_nonce.require(request, user, "request", node_id)
     store = _store(request)
     service = MessageService(store, request.app.state.agents)
     try:
@@ -847,6 +849,7 @@ async def apply_change(
     """The person's click on one prepared change (D15): only the signed-in owner, never a key."""
     if not user.is_person:
         raise HTTPException(403, {"error": "forbidden", "message": "only a click applies a change"})
+    await card_nonce.require(request, user, "change", change_id)
     store = _changes(request)
     try:
         row = await store.claim(user.uuid, change_id)
@@ -887,6 +890,7 @@ async def start_run(
     Its writes are not prepared for a click each: the start is the click on a D83 scope, which
     the card shows and the request repeats (this project, no deletes, until the run ends). The
     project tools refuse every write outside it, on every call."""
+    await card_nonce.require(request, user, "run_scope", project_id)
     if body.scope.project_id != project_id:
         raise HTTPException(
             422,
@@ -1590,6 +1594,7 @@ async def apply_change_set(
         raise HTTPException(
             403, {"error": "forbidden", "message": "only a click applies a change set"}
         )
+    await card_nonce.require(request, user, "change_set", set_id)
     try:
         return changeset_view(await _sets(request).apply(user.uuid, set_id, body.selection))
     except ChangeSetError as exc:
@@ -1702,6 +1707,7 @@ async def rollout_fix(
 ) -> dict[str, Any]:
     """The second click (D104): a passed fix goes to the hub host's roll-out. The click names
     the diff it was shown (``diff_sha256``)."""
+    await card_nonce.require(request, user, "rollout", fix_id)
     from topcoat_hub.issue_fixes import FixError, fix_view
     from topcoat_hub.tools import Caller
 
@@ -1742,6 +1748,7 @@ async def confirm_issue(
 ) -> dict[str, Any]:
     """After a fix runs: "it works" closes the issue; "it does not" starts the next fix iteration
     with what still fails. The person's click, not an API key (auth.person_user)."""
+    await card_nonce.require(request, user, "issue_confirm", node_id)
     store = _store(request)
     try:
         node = await store.get_node(user.uuid, node_id)

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub import card_nonce
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.handover import HandoverError, HandoverService, view
 
@@ -100,6 +101,7 @@ async def send(
 ) -> dict[str, Any]:
     """The person's click: the dossier goes to the other application (with ``approve_critical``
     also one that holds something critical). Not with an API key (auth.person_user)."""
+    await card_nonce.require(request, user, "handover", handover_id)
     try:
         sent = await _service(request).send(
             user, handover_id, body.hash, approved_critical=body.approve_critical

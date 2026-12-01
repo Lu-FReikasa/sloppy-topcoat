@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
-from topcoat_hub import messages
+from topcoat_hub import card_nonce, messages
 from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
@@ -134,6 +134,7 @@ async def decide_proposal(
         raise HTTPException(
             403, {"error": "person_only", "message": "only the signed-in person decides"}
         )
+    await card_nonce.require(request, user, "message_proposal", node_id)
     store = _store(request)
     try:
         node = await MessageService(store, request.app.state.agents).decide_proposal(
