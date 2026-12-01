@@ -53,8 +53,10 @@ var (
 	ghRef  = regexp.MustCompile(`^[A-Za-z0-9_./-]{0,200}$`)
 	ghPath = regexp.MustCompile(`^[^\x00-\x1f\\]{0,300}$`)
 	ghSHA  = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
-	// search qualifiers that would widen a code search beyond the one repository
-	ghScope = regexp.MustCompile(`(?i)(^|[\s(])-?(repo|org|user)\s*:`)
+	// search qualifiers that would widen a code search beyond the one repository: after anything
+	// that is not part of a word (GitHub's own word breaks are not documented: \v, a no-break
+	// space, a quote or a comma must not slip one through), with any kind of space before the colon
+	ghScope = regexp.MustCompile(`(?i)(^|[^\pL\pN_])-?(repo|org|user)[\s\v\pZ]*:`)
 )
 
 // githubSchema is the input schema of the hub's tool (github_access.SCHEMA), unchanged.

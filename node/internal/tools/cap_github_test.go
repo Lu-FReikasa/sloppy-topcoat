@@ -298,6 +298,12 @@ func TestGitHubReadBadInputIsRefusedBeforeAnythingIsSent(t *testing.T) {
 		`{"what":"search_code"}`,
 		`{"what":"search_code","query":"secret repo:someone/else"}`,
 		`{"what":"search_code","query":"x org:acme"}`,
+		`{"what":"search_code","query":"x\u000brepo:someone/else"}`,
+		`{"what":"search_code","query":"x\u00a0repo:someone/else"}`,
+		`{"what":"search_code","query":"x\u3000user:someone"}`,
+		`{"what":"search_code","query":"\"x\"repo:someone/else"}`,
+		`{"what":"search_code","query":"x,org:acme"}`,
+		`{"what":"search_code","query":"x repo\u00a0:someone/else"}`,
 		`{"what":"prs","repo":"other/repo"}`,
 		`{"what":"prs","page":0}`,
 		`{"what":"prs","url":"https://evil.example"}`,
@@ -421,5 +427,14 @@ func TestGitHubSectionOfTheConnectorsFile(t *testing.T) {
 	ghe := `{"github": {"api_url": "https://ghe.example.lan/api/v3/", "repositories": [{"name": "a", "repo": "o/n", "token": "t"}]}}`
 	if c, err := LoadConnectors(writeConnectors(t, ghe, 0o600)); err != nil || c.GitHub.api() != "https://ghe.example.lan/api/v3" {
 		t.Errorf("an Enterprise address: %v", err)
+	}
+}
+
+func TestGitHubSearchKeepsWordsThatOnlyEndInAQualifierName(t *testing.T) {
+	for _, q := range []string{"myrepo: x", "userId:", "superuser:", "repository: x"} {
+		raw, _ := json.Marshal(map[string]any{"what": "search_code", "query": q})
+		if _, err := checkGitHubInput(raw); err != nil {
+			t.Errorf("%q: refused: %v", q, err)
+		}
 	}
 }
