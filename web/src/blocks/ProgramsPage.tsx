@@ -140,6 +140,12 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
   const stack = Array.isArray(parsed.program?.stack) ? (parsed.program?.stack as Block[]) : [];
   const inputNames = Object.keys((parsed.program?.inputs as Record<string, string>) ?? {});
 
+  /** A program's title as the list shows it, for a name the hub gives (a binding). */
+  const titleOf = (name: string) => {
+    const p = programs.find((q) => q.name === name);
+    return p ? blockProgramTitle(p, t) : name;
+  };
+
   function choose(p: BlockProgramInfo) {
     setSelected(p.name);
     setText(JSON.stringify(p.program, null, 2));
@@ -196,6 +202,22 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
       await api.saveBlockProgram(name, { ...parsed.program, name });
       setMessage({ kind: "ok", text: t("blocksPage.saved", { name }) });
       await load(name);
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  /** Run a saved copy for the chosen function, or ("") give it back the flow that ships. */
+  async function bind(copy: string) {
+    if (!current?.bindable) return;
+    try {
+      await api.bindBlockProgram(current.name, copy || null);
+      const text = copy
+        ? t("blocksPage.bound", { name: titleOf(copy), function: titleOf(current.name) })
+        : t("blocksPage.unbound", { function: titleOf(current.name) });
+      // only the list changes: the editor keeps its text and its Undo history
+      setPrograms(await api.getBlockPrograms());
+      setMessage({ kind: "ok", text });
     } catch (err) {
       fail(err);
     }
@@ -320,7 +342,11 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
               >
                 {blockProgramTitle(p, t)}
               </button>{" "}
-              <span className="muted small">{p.builtin ? t("blocksPage.shipped") : t("blocksPage.mine")}</span>
+              <span className="muted small">
+                {p.builtin ? t("blocksPage.shipped") : t("blocksPage.mine")}
+                {p.bound ? ` · ${t("blocksPage.boundTo", { name: titleOf(p.bound) })}` : ""}
+                {p.serves?.length ? ` · ${t("blocksPage.serves", { names: p.serves.map(titleOf).join(", ") })}` : ""}
+              </span>
             </li>
           ))}
         </ul>
@@ -335,6 +361,25 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
             >
               {message.text}
             </p>
+          )}
+          {current.bindable && (
+            <div className="card" data-testid="program-binding">
+              <h2>{t("blocksPage.binding")}</h2>
+              <p className="muted small">{t("blocksPage.bindHint")}</p>
+              <label>
+                {t("blocksPage.runInstead")}{" "}
+                <select value={current.bound ?? ""} onChange={(e) => void bind(e.target.value)}>
+                  <option value="">{t("blocksPage.theBuiltin")}</option>
+                  {programs
+                    .filter((p) => !p.builtin)
+                    .map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {blockProgramTitle(p, t)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
           )}
           <div className="card">
             <h2>{t("blocksPage.picture")}</h2>

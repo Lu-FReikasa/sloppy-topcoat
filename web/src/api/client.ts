@@ -2222,6 +2222,11 @@ export class ApiClient {
     return this.request("PUT", `/api/blocks/programs/${encodeURIComponent(name)}`, { program });
   }
 
+  /** Run a saved program for a function (D115, X3), or (null) give the function its built-in back. */
+  bindBlockProgram(func: string, program: string | null): Promise<unknown> {
+    return this.request("PUT", `/api/blocks/bindings/${encodeURIComponent(func)}`, { program });
+  }
+
   deleteBlockProgram(name: string): Promise<unknown> {
     return this.request("DELETE", `/api/blocks/programs/${encodeURIComponent(name)}`);
   }
