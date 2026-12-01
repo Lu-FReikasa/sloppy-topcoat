@@ -120,6 +120,7 @@ export function useChat(
     (
       id: string,
       events: (signal: AbortSignal, track: StreamTrack) => AsyncGenerator<ChatEvent>,
+      onFailed?: () => void,
     ) => {
       const ctrl = new AbortController();
       controllers.current.set(id, ctrl);
@@ -162,6 +163,7 @@ export function useChat(
               id,
               error: toStreamError(failure ?? new ApiError(0, "network", "the connection ended")),
             });
+            onFailed?.();
             break;
           }
           await new Promise((resolve) => setTimeout(resolve, REATTACH_DELAY_MS * (attempt + 1)));
@@ -205,9 +207,15 @@ export function useChat(
     (id: string, tools: ToolsMode = "auto") => {
       dispatch({ type: "drop_last_answer", id });
       dispatch({ type: "stream_start", id, userMessage: null });
-      run(id, (signal, track) => api.regenerate(id, signal, tools, track));
+      // a regenerate the hub refused (no node free) keeps the old answer there (A3 C1): show it
+      // again instead of the gap this page left for the new one
+      run(
+        id,
+        (signal, track) => api.regenerate(id, signal, tools, track),
+        () => open(id),
+      );
     },
-    [api, run],
+    [api, run, open],
   );
 
   const continueAnswer = useCallback(
