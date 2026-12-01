@@ -204,6 +204,10 @@ def node_markdown(doc: dict[str, Any], node: dict[str, Any]) -> str:
     out += _line("Estimate (minutes)", node["estimate_minutes"])
     out += _line("Milestone", node["is_milestone"])
     out += _line("Repeats", node["repeat_rule"])
+    run = node.get("run") or {}  # how a task is run (task_run.py), no longer lines of its body
+    out += _line(
+        "Run", ", ".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in run.items())
+    )
     out += _line("Labels", ", ".join(lb["title"] for lb in node.get("labels", [])))
     out += _line("In the trash since", node["trashed_at"])
     out += _line("Answer", node["answer"])

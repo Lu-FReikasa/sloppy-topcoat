@@ -850,7 +850,9 @@ async def _one(store, user_id, project_id, op, i, ident, fresh, names, result): 
     name = op["op"]
     if name == "create_node":
         parent = ident(op["parent"], i) if op.get("parent") else None
-        fields = {k: op[k] for k in (*FIELD_NAMES, "as_of", "origin_app") if k in op}
+        # "run" is not in the operations' schema yet (models still write lines, X2 step 2); a
+        # template's create_node carries the task's run column (project_templates.KEPT_FIELDS)
+        fields = {k: op[k] for k in (*FIELD_NAMES, "as_of", "origin_app", "run") if k in op}
         node = await store.create_node(
             user_id, project_id, kind=op["kind"], title=op["title"], body=op.get("body", ""),
             parent_id=parent, depends_on=[ident(d, i) for d in op.get("depends_on", [])],

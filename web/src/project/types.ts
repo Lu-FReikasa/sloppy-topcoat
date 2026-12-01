@@ -104,6 +104,19 @@ export interface ProjectBatchState extends ProjectBatch {
   }[];
 }
 
+/** How a task is run (X2): where, whether it may propose changes, the result's columns, the
+ *  program, the model per role, and for a repository task its part, files and wiki page. */
+export interface TaskRun {
+  application?: "research" | "dev" | "project" | "admin";
+  mode?: "read" | "write";
+  result?: string[];
+  program?: string;
+  models?: Record<string, string>;
+  area?: string;
+  files?: string[];
+  page?: string;
+}
+
 export interface ProjectNode {
   id: string;
   project_id: string;
@@ -115,9 +128,11 @@ export interface ProjectNode {
   title: string;
   body: string;
   status: ProjectTaskStatus | null;
-  /** a task's application (research, dev, project, admin) and its mode (lesen, schreiben) */
+  /** a task's application (research, dev, project, admin) and its mode (read, write) */
   application?: string | null;
   mode?: string | null;
+  /** how a task is run (the hub's task_run.py): only the keys the task sets */
+  run?: TaskRun;
   depends_on: string[];
   // PPH-04 04b: dates carry an offset (ISO 8601); the page does not show them yet
   start_at?: string | null;
@@ -368,6 +383,8 @@ export interface ProjectNodeFields {
   repeat_rule?: ProjectRepeatRule | null;
   is_milestone?: boolean;
   favorite?: boolean;
+  /** a task: the whole run object (it replaces the one before) */
+  run?: TaskRun | null;
 }
 
 export interface ProjectRepeatRule {

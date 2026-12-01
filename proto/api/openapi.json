@@ -1931,6 +1931,18 @@
       ],
       "title": "Report Kind"
      },
+     "run": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Run"
+     },
      "start_at": {
       "anyOf": [
        {
@@ -2149,6 +2161,18 @@
      "revision": {
       "title": "Revision",
       "type": "integer"
+     },
+     "run": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Run"
      },
      "start_at": {
       "anyOf": [

@@ -246,7 +246,7 @@ async def test_a_failed_start_leaves_no_iteration_waiting(client: TestClient) ->
     runs._agents = fake
     async with client.app.state.sessionmaker() as db:  # no result form: the run is refused
         node = await db.get(ProjectNode, task)
-        node.body = "Zielanwendung: dev\n"
+        node.body, node.run = "", {"application": "dev"}
         await db.commit()
     r = client.post(f"/api/project/nodes/{task}/iterate", json={"feedback": "x"}, headers=AUTH)
     assert r.status_code == 409
@@ -337,6 +337,7 @@ def test_in_projekte_a_new_version_is_a_card_and_the_task_stays(
         return task
 
     task = client.portal.call(setup)
+    before = client.portal.call(lambda: store.get_node(USER, task.id))
     conv = new_conv(client, application="project")
     text = f"Bitte mach in {title} eine v3 aus 1.2, der Hintergrund soll schwarz sein"
     status, events, _ = ask_with(client, conv, text)
@@ -349,4 +350,4 @@ def test_in_projekte_a_new_version_is_a_card_and_the_task_stays(
     done = next(d for e, d in events if e == "done")["message"]["content"]
     assert "Iteration 3" in done and "Klick" in done
     after = client.portal.call(lambda: store.get_node(USER, task.id))
-    assert after.body == FORM_BODY and after.next_iteration is None  # nothing before the click
+    assert after.body == before.body and after.next_iteration is None  # nothing before the click

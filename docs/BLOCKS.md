@@ -65,6 +65,17 @@ saves an admin's own programs in the hub (`hub_settings.block_programs`); the bu
 `research_report` the hub ships the programs of Development (the issue programs, see [PIPELINE.md](PIPELINE.md)),
 Administration's probes, the theme designer and others; `GET /api/blocks/programs` lists them.
 
+## A task's run settings (`run`, X2)
+
+A project task says how it is run in its `run` object (`project_nodes.run`, `hub/src/topcoat_hub/task_run.py`), not in
+lines of its text: `application` (research | dev | project | admin), `mode` (read | write), `result` (the columns of its
+result table), `program` (a program name or `free`), `models` (role → model or model@node), and for a repository task
+`area`, `files` and `page`. The hub checks every value and refuses an unknown key or value with the key named (422).
+`POST`/`PATCH /api/project/.../nodes` take `run` (a PATCH replaces the whole object); the node view shows it.
+Older tasks held German lines (`Zielanwendung:`, `Ergebnisform:`, `Modus:`, `Programm:`, `Modelle:`, `Bereich:`,
+`Dateien:`, `Seite:`): migration `tr01_task_run` read them into the column, the hub still reads such a line for a key the
+column lacks, and a text written with such lines has them moved into `run`.
+
 ## Hooks of the agent block (R5)
 
 The `agent` block takes `hooks` (`agent_hooks.py`) that switch the fixed checks of one agent run on top of the application's frame: `step_check` (a small model looks at every tool result; **off by default**, the setting `step_check_enabled` is now off too), `claims` (rules on the answer: a claim about passing tests, a branch or an announced step needs backing), `second_reader` (a second model reads the draft against the tool results), `repeat_guard` (1 to 20 equal calls), `stall_guard` (0 to 50 model turns without new evidence). A hook that is not named keeps what the frame gives. The tool ceiling, the rights of the person and the node whitelist are not hooks. The chat's own functions (answer pick, tool decision, reactions, second look) are **not** block programs yet; they need parity tests against the old path first.

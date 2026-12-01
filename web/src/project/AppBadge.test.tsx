@@ -6,7 +6,7 @@ afterEach(cleanup);
 
 describe("AppBadge", () => {
   it("shows the application and whether the task only reads", () => {
-    render(<AppBadge application="research" mode="lesen" />);
+    render(<AppBadge application="research" mode="read" />);
     const badge = screen.getByTestId("app-badge");
     expect(badge.getAttribute("data-app")).toBe("research");
     expect(badge.getAttribute("data-mode")).toBe("lesen");
@@ -16,7 +16,7 @@ describe("AppBadge", () => {
   });
 
   it("marks an administration task that may write as running with admin rights", () => {
-    render(<AppBadge application="admin" mode="schreiben" />);
+    render(<AppBadge application="admin" mode="write" />);
     const badge = screen.getByTestId("app-badge");
     expect(badge.className).toContain("is-write");
     expect(badge.textContent).toContain("Verwaltung");
