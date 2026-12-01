@@ -14318,7 +14318,8 @@
   },
   "/api/project/changes": {
    "get": {
-    "description": "What the Projekte chat prepared in one check, with the state of each (pending, applied …).",
+    "deprecated": true,
+    "description": "What the Projekte chat prepared in one check, with the state of each (pending, applied …).\nDeprecated (X4): the single changes are change sets of one; read ``/changesets``.",
     "operationId": "list_changes_api_project_changes_get",
     "parameters": [
      {
@@ -14364,7 +14365,8 @@
   },
   "/api/project/changes/{change_id}/apply": {
    "post": {
-    "description": "The person's click on one prepared change (D15): only the signed-in owner, never a key.",
+    "deprecated": true,
+    "description": "The person's click on one prepared change (D15): only the signed-in owner, never a key.\nDeprecated (X4): ``/changesets/{id}/apply`` applies the same set.",
     "operationId": "apply_change_api_project_changes__change_id__apply_post",
     "parameters": [
      {
@@ -14407,6 +14409,8 @@
   },
   "/api/project/changes/{change_id}/refuse": {
    "post": {
+    "deprecated": true,
+    "description": "Deprecated (X4): ``/changesets/{id}/refuse`` refuses the same set.",
     "operationId": "refuse_change_api_project_changes__change_id__refuse_post",
     "parameters": [
      {

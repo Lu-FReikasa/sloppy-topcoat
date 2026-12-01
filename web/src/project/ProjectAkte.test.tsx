@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { PreparedChanges } from "../chat/PreparedChanges";
+import { setOfChange } from "../test/changeSets";
 import {
   chooseProjectAction,
   fakeApi,
@@ -497,10 +498,62 @@ describe("change sets", () => {
   });
 });
 
+describe("a single change a chat prepared (a change set of one, X4)", () => {
+  it("shows on the project's page as its compact card and is applied as a set", async () => {
+    const single: ProjectChange = {
+      id: "c9",
+      task_id: "t",
+      capability: "project.node.update",
+      input: { node_id: "n", revision: 1, status: "done" },
+      preview: { target: "Topcoat 1.4", fields: { status: "done" } },
+      status: "pending",
+      result: null,
+      created_at: null,
+      decided_at: null,
+    };
+    const api = fakeApi({ project: project(), nodes: [] });
+    api.projectChangeSets.mockResolvedValue({ change_sets: [setOfChange(single)] });
+    api.applyProjectChangeSet.mockResolvedValue(setOfChange({ ...single, status: "applied" }));
+    await open(api);
+    fireEvent.click(await screen.findByRole("tab", { name: "Change sets (1)" }));
+    expect(await screen.findByText("Change an entry")).toBeTruthy();
+    expect(screen.queryAllByRole("article")).toHaveLength(0); // not a set of operations
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(api.applyProjectChangeSet).toHaveBeenCalledWith("c9"));
+  });
+
+  it("lists single changes in the order the chat prepared them, though the hub lists newest first", async () => {
+    const make = (id: string, title: string, at: string): ProjectChange => ({
+      id,
+      task_id: "t",
+      capability: "project.node.create",
+      input: { project_id: "p", kind: "task", title },
+      preview: { target: "Topcoat", fields: { kind: "task", title, body: "x" } },
+      status: "pending",
+      result: null,
+      created_at: at,
+      decided_at: null,
+    });
+    const api = fakeApi({ project: project(), nodes: [] });
+    api.projectChangeSets.mockResolvedValue({
+      change_sets: [
+        setOfChange(make("c2", "Second step", "2026-11-30T10:00:02+00:00")),
+        setOfChange(make("c1", "First step", "2026-11-30T10:00:01+00:00")),
+      ],
+    });
+    await open(api);
+    fireEvent.click(await screen.findByRole("tab", { name: "Change sets (2)" }));
+    await screen.findByText("First step");
+    expect(screen.getAllByTestId("change-title").map((e) => e.textContent)).toEqual([
+      "First step",
+      "Second step",
+    ]);
+  });
+});
+
 describe("the chat card shows the change sets of its check", () => {
   it("shows a waiting set with what it writes, so there is something to click", async () => {
     const api = {
-      projectChanges: vi.fn(async () => []),
       projectChangeSets: vi.fn(async () => ({
         change_sets: [
           {
@@ -544,8 +597,7 @@ describe("the chat card for single changes", () => {
       decided_at: null,
     };
     const api = {
-      projectChanges: vi.fn(async () => [change]),
-      projectChangeSets: vi.fn(async () => ({ change_sets: [] })),
+      projectChangeSets: vi.fn(async () => ({ change_sets: [setOfChange(change)] })),
     };
     render(<PreparedChanges api={api as unknown as ApiClient} taskId="t" />);
     expect(await screen.findByText("Start working on a task")).toBeTruthy();
