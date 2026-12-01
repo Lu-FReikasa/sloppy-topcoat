@@ -118,6 +118,9 @@ class Turn:
     # a thorough research started as a job: its watcher writes the progress and the end, so the
     # run must not settle the message (it would show "error" in between)
     research_job: bool = False
+    # a regenerate: the answer rows it replaces; they are deleted only once the new answer has its
+    # place (replace_old_answer), so a refusal (no node, queue full) leaves the old answer (C1)
+    replaces: list[int] = field(default_factory=list)
     # the question a "ja bitte" accepted (the offer first, the request before it as context)
     accepted_question: str = ""
     # a "ja bitte" to an offer to explain: answered without a check, told what the yes agreed to
@@ -169,6 +172,7 @@ async def prepare(
         messages = await store.messages(conversation_id)
         new_user_message = None
         continues: Message | None = None
+        replaces: list[int] = []
         if continue_last:
             if (
                 not messages
@@ -195,8 +199,7 @@ async def prepare(
                 raise _http(409, "nothing_to_answer", "the conversation is empty")
         else:  # regenerate: everything the last question got — bubbles, progress line, report card
             while messages and messages[-1].role == "assistant":
-                await store.delete_message(conversation_id, messages[-1].id)
-                messages.pop()
+                replaces.append(messages.pop().id)
             if not messages or messages[-1].role != "user":
                 raise _http(409, "nothing_to_answer", "the conversation has no message to answer")
         pictures = await chat_images.ChatImageStore(db, user.uuid).of_messages(
@@ -299,6 +302,7 @@ async def prepare(
     if second_look:
         verify_model = model
     turn = Turn(
+        replaces=replaces,
         conversation_id=conversation_id,
         requested=requested,
         model=model,
@@ -348,3 +352,15 @@ def capabilities(_request: Request, memory_enabled: bool) -> chat.Capabilities:
     memory is on for this user. Later stages (knowledge and web search, tools) switch their
     entries on here, per user."""
     return chat.Capabilities(memory=memory_enabled)
+
+
+async def replace_old_answer(state: Any, user: CurrentUser, turn: Turn) -> None:
+    """A regenerate's new answer starts: now the old one goes (C1, not before the place)."""
+    if not turn.replaces:
+        return
+    async with state.sessionmaker() as db:
+        store = ChatStore(db, user.uuid)
+        for message_id in turn.replaces:
+            await store.delete_message(turn.conversation_id, message_id)
+        await db.commit()
+    turn.replaces = []

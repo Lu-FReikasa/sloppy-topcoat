@@ -59,11 +59,12 @@ async def test_a_chat_run_prepares_a_change_and_writes_nothing(
     assert [(r.capability, r.status) for r in rows] == [("project.node.create", "pending")]
     assert rows[0].preview == {
         "target": "Trial",
-        # a task the chat prepares gets the lines a run needs, as in a set (plan_checked)
+        # a task the chat prepares gets the settings a run needs, as in a set (plan_checked)
         "fields": {
             "kind": "task",
             "title": "Tidy up",
-            "body": "Zielanwendung: research\nErgebnisform: Ergebnis | Beleg\n- [ ] Tidy up",
+            "body": "- [ ] Tidy up",
+            "run": {"application": "research", "result": ["Ergebnis", "Beleg"]},
         },
     }
     assert rows[0].content_hash == content_hash(rows[0].capability, rows[0].input)
@@ -214,7 +215,7 @@ async def test_a_single_task_of_the_chat_passes_the_checks_of_a_plan(
     project = await store.create_project(DEV_ADMIN_ID, title="Machines")
     body = f"Zielanwendung: research\nErgebnisform: Frage | Antwort\n- [ ] Modelle auf {name}?"
     args = {"project_id": str(project.id), "kind": "task", "title": "Modelle", "body": body}
-    with pytest.raises(ToolError, match="Zielanwendung: admin"):
+    with pytest.raises(ToolError, match=r"run\.application 'admin'"):
         await tools.run_tool(chat_run(), "project.node.create", args)
     ok = {**args, "body": body.replace("research", "admin")}
     out = await tools.run_tool(chat_run(), "project.node.create", ok)

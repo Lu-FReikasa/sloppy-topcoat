@@ -11,11 +11,11 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
-from topcoat_hub import clock, project_repeat
+from topcoat_hub import clock, project_repeat, task_run
 
 TASK_FIELDS = (
     "start_at", "due_at", "end_at", "priority", "percent_done", "color", "estimate_minutes",
-    "repeat_rule", "is_milestone", "favorite",
+    "repeat_rule", "is_milestone", "favorite", "run",
 )  # fmt: skip
 TOPIC_FIELDS = ("color", "favorite")
 REPORT_FIELDS = ("as_of", "origin_app", "color", "favorite")
@@ -92,6 +92,11 @@ def normalize(kind: str, fields: Mapping[str, Any]) -> dict[str, Any]:
             out[name] = _flag(name, value)
         elif name == "color":
             out[name] = _color(value)
+        elif name == "run":
+            try:
+                out[name] = task_run.check(value)
+            except task_run.RunError as exc:
+                raise FieldError(str(exc)) from exc
         elif name == "origin_app":
             if value is not None and (not isinstance(value, str) or not 1 <= len(value) <= 40):
                 raise FieldError("origin_app must be a short text")

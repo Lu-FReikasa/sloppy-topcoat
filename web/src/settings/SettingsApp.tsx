@@ -8,7 +8,7 @@ import { ClientSettings } from "../desktop/ClientSettings";
 import { clientConfig } from "../desktop/client";
 import { ProgramSettings } from "../desktop/ProgramSettings";
 import { programTitle } from "../desktop/programs";
-import { isBuiltin } from "../desktop/theme";
+import { ThemeGallery } from "../desktop/ThemeGallery";
 import { InstructionsPage } from "../instructions/InstructionsPage";
 import type { Workspace } from "../layout/types";
 import { MemoryPage } from "../memory/MemoryPage";
@@ -200,16 +200,16 @@ function General({ api }: { api: ApiClient }) {
       {look && (
         <section className="card form">
           <h2>{t("settingsApp.appearance")}</h2>
-          <label data-setting="look">
+          <div data-setting="look">
             <span>{t("desktop.look")}</span>
-            <select value={look.theme.key} onChange={(e) => look.onTheme(e.target.value)}>
-              {look.themes.map((th) => (
-                <option key={th.key} value={th.key}>
-                  {isBuiltin(th.key) ? t(`desktop.looks.${th.key}`) : th.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <ThemeGallery
+              api={api}
+              themes={look.themes}
+              current={look.theme.key}
+              onPick={look.onTheme}
+              testId="look-gallery"
+            />
+          </div>
           <label data-setting="hue">
             <span>{t("desktop.hue")}</span>
             <input

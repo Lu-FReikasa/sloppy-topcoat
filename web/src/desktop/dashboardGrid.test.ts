@@ -1,7 +1,7 @@
 // What the dashboard engine (#41) places where: views per region for this person, and the grid.
 import { describe, expect, it } from "vitest";
 import { moduleInfo, workspace } from "../test/layoutFixtures";
-import { boardGrid, boardRegions, parseView } from "./dashboard";
+import { boardGrid, boardRegions, parseView } from "./dashboardGrid";
 import { resolveTheme, themeProblems, type ThemeManifest } from "./theme";
 
 const BOARD: ThemeManifest = {

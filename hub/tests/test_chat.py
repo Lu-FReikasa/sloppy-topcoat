@@ -275,6 +275,23 @@ def test_regenerate_replaces_the_last_answer(client: TestClient, connect) -> Non
     assert client.post(f"/api/conversations/{empty}/regenerate", headers=AUTH).status_code == 409
 
 
+def test_a_regenerate_that_finds_no_node_keeps_the_old_answer(client: TestClient, connect) -> None:
+    """C1: the old answer goes only once the new one has a place; a refusal leaves it."""
+    node = online_node(client, connect, "node-a", loaded=["small"])
+    use_model(client)
+    conv = new_conv(client)
+    _, events, _ = ask(client, conv, "Hallo")
+    first_id = events[-1][1]["message"]["id"]
+    node.state = "busy_gaming"
+    node.heartbeat()
+    eventually(lambda: _state(client, "node-a", "busy_gaming"))
+    r = client.post(f"/api/conversations/{conv}/regenerate", headers=AUTH)
+    assert r.status_code == 503
+    msgs = client.get(f"/api/conversations/{conv}", headers=AUTH).json()["messages"]
+    assert [(m["role"], m["id"]) for m in msgs][1] == ("assistant", first_id)
+    assert len(msgs) == 2
+
+
 def test_unavailable_model_is_a_clear_503_and_the_message_is_kept(
     client: TestClient, connect
 ) -> None:

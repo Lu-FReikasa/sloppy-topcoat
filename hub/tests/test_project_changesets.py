@@ -723,7 +723,7 @@ async def test_a_set_says_its_values_so_the_answer_need_not_guess(
         ],
     )
     text = summary_of(row)
-    assert "«Modelle der Nodes» (Zielanwendung admin)" in text
+    assert "«Modelle der Nodes» (application admin)" in text
     assert "1: status todo → dropped" in text
 
 

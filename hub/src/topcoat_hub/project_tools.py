@@ -18,7 +18,7 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import project_refs
+from topcoat_hub import project_refs, task_run
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.models import ProjectNode, ProjectRelation, ProjectReminder, User
 from topcoat_hub.project_base import user_zone
@@ -46,8 +46,6 @@ from topcoat_hub.project_runs import (
     RunError,
     batch_view,
     check_right,
-    mode_of,
-    target_of,
     unfinished_blockers,
 )
 from topcoat_hub.project_store import Conflict, Invalid, NotFound, ProjectError, ProjectStore
@@ -55,6 +53,7 @@ from topcoat_hub.project_views import node_view, project_view
 from topcoat_hub.project_write_tools import WRITE_NAMES, WRITE_SPECS, run_write
 from topcoat_hub.project_write_tools import preview as write_preview
 from topcoat_hub.research_profile import DEPTH_GUIDE
+from topcoat_hub.task_run import run_of
 from topcoat_hub.tools import Caller, ToolError
 
 APPLICATION = "project"
@@ -95,6 +94,7 @@ _TASK_FIELDS = {
     "repeat_rule": {"type": ["object", "null"]},
     "is_milestone": {"type": "boolean"},
     "favorite": {"type": "boolean"},
+    "run": task_run.SCHEMA,
 }
 FIELD_NAMES = (*_TASK_FIELDS, "as_of", "origin_app")
 _DEPENDS = {"type": "array", "items": _UUID, "maxItems": 100}
@@ -166,7 +166,8 @@ SPECS: dict[str, dict[str, Any]] = {
     "project.node.update": {
         "description": "Change a node's title, body, status (tasks only), dependencies, dates "
         "(ISO 8601 with an offset), priority 0-5, percent done, colour, estimate in minutes, "
-        "repeat rule or milestone flag. Only the fields you give change. Set a task's status to "
+        "repeat rule, milestone flag or run (how a task is run; the whole object). Only the fields "
+        "you give change. Set a task's status to "
         "'in_review' when the work is finished: the person closes it. Set it to 'dropped' to "
         "archive it. Needs the revision you read.",
         "schema": _schema(
@@ -650,8 +651,9 @@ class ProjectTools:
         return out
 
     async def _plan_checked_single(self, capability: str, args: dict[str, Any]) -> dict[str, Any]:
-        """``args`` of a single task create or rewrite after the checks of a plan, with the lines
-        a run needs completed in its body; refused like a set that fails them."""
+        """``args`` of a single task create or rewrite after the checks of a plan, with the
+        settings a run needs completed (``run``, the checklist line); refused like a set that fails
+        them."""
         if capability == "project.node.create" and args.get("kind", "task") == "task":
             op = {"op": "create_node", "kind": "task", "title": args.get("title", "")}
             op["body"] = args.get("body") or ""
@@ -659,11 +661,16 @@ class ProjectTools:
             op = {"op": "update_node", "body": args["body"]}
         else:
             return args
+        if isinstance(args.get("run"), dict):
+            op["run"] = args["run"]
         try:
             [checked] = await plan_checked(self.sm, [op])
         except SetError as exc:
             raise ToolError(422, "invalid_input", str(exc).replace("operation 1: ", "")) from exc
-        return {**args, "body": checked["body"]}
+        out = {**args, "body": checked["body"]}
+        if checked.get("run"):
+            out["run"] = checked["run"]
+        return out
 
     async def _stage(
         self, store: ProjectStore, caller: Caller, capability: str, args: dict[str, Any]
@@ -710,9 +717,7 @@ class ProjectTools:
             titles.append(f"{node_view(node, project.title)['ref']} {node.title}")
             # the card names what the task waits for, before the click, in the person's language
             task_waits.append([w["number"] for w in waits[str(nid)]])
-            apps.append(
-                {"application": target_of(node.body or ""), "mode": mode_of(node.body or "")}
-            )
+            apps.append({"application": run_of(node).application, "mode": run_of(node).mode})
         if problems:
             raise ToolError(422, "invalid_input", "; ".join(problems))
         if caller.via == "gui" and not caller.stage_writes:

@@ -65,6 +65,18 @@ saves an admin's own programs in the hub (`hub_settings.block_programs`); the bu
 `research_report` the hub ships the programs of Development (the issue programs, see [PIPELINE.md](PIPELINE.md)),
 Administration's probes, the theme designer and others; `GET /api/blocks/programs` lists them.
 
+## A task's run settings (`run`, X2)
+
+A project task says how it is run in its `run` object (`project_nodes.run`, `hub/src/topcoat_hub/task_run.py`), not in
+lines of its text: `application` (research | dev | project | admin), `mode` (read | write), `result` (the columns of its
+result table), `program` (a program name or `free`), `models` (role → model or model@node), and for a repository task
+`area`, `files` and `page`. The hub checks every value and refuses an unknown key or value with the key named (422).
+`POST`/`PATCH /api/project/.../nodes` take `run` (a PATCH replaces the whole object); the node view shows it.
+Older tasks held German lines (`Zielanwendung:`, `Ergebnisform:`, `Modus:`, `Programm:`, `Modelle:`, `Bereich:`,
+`Dateien:`, `Seite:`): migration `tr01_task_run` read them into the column, the hub still reads such a line for a key the
+column lacks, and a text written with such lines has them moved into `run`. Reading such lines is removed one release after
+the release that ships this column (maintainer, 2026-11-30).
+
 ## Functions bound to saved programs (D115, X3)
 
 A *function* is the name of the built-in program the hub runs for it: `research_report` (a research from the chat, the

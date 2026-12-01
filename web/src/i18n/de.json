@@ -3116,6 +3116,25 @@
     "side": {
       "back": "← Zurück zum Baum",
       "close": "Details schließen"
+    },
+    "run": {
+      "legend": "Ausführung",
+      "application": "Anwendung",
+      "none": "(nicht gesetzt)",
+      "write": "Darf Änderungen vorschlagen (nur Entwicklung und Verwaltung)",
+      "result": "Ergebnisspalten",
+      "resultHint": "Befund | Beleg",
+      "program": "Programm",
+      "programHint": "z. B. wiki_check, oder free",
+      "more": "Mehr",
+      "models": "Modell je Rolle",
+      "modelsHint": "judge=modell@node, author=modell",
+      "area": "Bereich des Repositorys",
+      "areaHint": "hub/src/topcoat_hub",
+      "files": "Dateien",
+      "filesHint": "main.py, config.py, bench/",
+      "page": "Wiki-Seite",
+      "pageHint": "Hub Aufbau~abc.md"
     }
   },
   "incognito": {
@@ -3174,7 +3193,8 @@
       "leitstand": "Leitstand",
       "schreibtisch": "Schreibtisch",
       "terminal-nest": "Terminal Nest",
-      "dashboard": "Dashboard"
+      "dashboard": "Dashboard",
+      "terminal-single": "Terminal Single"
     },
     "signal": {
       "amber": "etwas zu lesen",
@@ -3642,7 +3662,17 @@
     "live": "Beim Bearbeiten auf dem Desktop zeigen",
     "save": "Theme speichern",
     "close": "Schließen",
-    "saved": "Gespeichert: {{name}}"
+    "saved": "Gespeichert: {{name}}",
+    "gallery": {
+      "label": "Themes",
+      "current": "aktiv",
+      "preview": "Vorschau von {{name}}: {{kind}}",
+      "kinds": {
+        "wide": "breiter Bildschirm",
+        "narrow": "schmaler Bildschirm",
+        "overlay": "Overlay"
+      }
+    }
   },
   "changes": {
     "title": "Vorbereitete Änderungen",

@@ -22,7 +22,7 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -31,11 +31,10 @@ import jsonschema
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import clock
+from topcoat_hub import clock, task_run
 from topcoat_hub.models import Node, ProjectChangeSet, ProjectEvent
 from topcoat_hub.project_base import Invalid, ProjectError, get_project, owned
 from topcoat_hub.project_events import Actor, EventLog
-from topcoat_hub.project_runs import form_of, target_of
 from topcoat_hub.project_store import ProjectStore
 
 MAX_OPERATIONS = 100
@@ -61,6 +60,7 @@ _FIELDS = {
     "repeat_rule": {"type": ["object", "null"]},
     "is_milestone": {"type": "boolean"},
     "favorite": {"type": "boolean"},
+    "run": task_run.SCHEMA,
 }
 FIELD_NAMES = tuple(_FIELDS)
 _STATUS = {"enum": ["todo", "in_progress", "in_review", "blocked", "done", "dropped"]}
@@ -510,14 +510,26 @@ _ADMIN_HINT = re.compile(
 )
 _DEV_HINT = re.compile(r"\[entwicklung\]|\bcode\b|\brepo\w*|\bimplement\w*|\bdatei\w*", re.I)
 _PROJECT_HINT = re.compile(r"\[projekt\]", re.I)
+_NAMED_APP = re.compile(r"^\s*Zielanwendung:\s*(.+?)\s*$", re.MULTILINE)
+
+
+def settings_of(op: Mapping[str, Any]) -> dict[str, Any]:
+    """How an operation's task will be run once it is written: its ``run`` object with the old
+    lines of its body that the store lifts into it (a model may still write
+    ``Zielanwendung: dev``). A readable line wins over ``run``, as in ``task_run.lift``, so the
+    checks see what the store keeps."""
+    run = op.get("run")
+    return (
+        task_run.lift(str(op.get("body") or ""), run if isinstance(run, Mapping) else None)[1] or {}
+    )
 
 
 def complete_task_form(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """A task of an agent plan that lacks the lines a run needs gets them, instead of a refusal
-    (live 2026-11-08..10: 14 refusals, each a lost model turn): the application from the title
-    and body ("[Projekt]" → project; Verwaltung, admin, nodes, VRAM → admin; "[Entwicklung]",
-    code, repository → dev; else research), the result
-    form "Ergebnis | Beleg" and one checklist line with the title. A line the model wrote is never
+    """A task of an agent plan that lacks the settings a run needs gets them, instead of a
+    refusal (live 2026-11-08..10: 14 refusals, each a lost model turn): run.application from the
+    title and body ("[Projekt]" → project; Verwaltung, admin, nodes, VRAM → admin;
+    "[Entwicklung]", code, repository → dev; else research), run.result "Ergebnis | Beleg" and
+    one checklist line with the title. What the model gave (in ``run`` or as an old line) is never
     replaced, and an application that is named but unknown is still refused by the check."""
     out = []
     for op in operations:
@@ -528,10 +540,11 @@ def complete_task_form(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
             continue
         body = str(op.get("body") or "")
         title = str(op.get("title") or "")
-        add: list[str] = []
-        if not re.search(r"^\s*Zielanwendung:", body, re.MULTILINE):
+        have = settings_of(op)
+        run = dict(op["run"]) if isinstance(op.get("run"), Mapping) else {}
+        if "application" not in have and not _NAMED_APP.search(body):
             text = f"{title}\n{body}"
-            app = (
+            run["application"] = (
                 "project"
                 if _PROJECT_HINT.search(text)
                 else "admin"
@@ -540,13 +553,13 @@ def complete_task_form(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
                 if _DEV_HINT.search(text)
                 else "research"
             )
-            add.append(f"Zielanwendung: {app}")
-        if not form_of(body):
-            add.append("Ergebnisform: Ergebnis | Beleg")
+        if not have.get("result"):
+            run["result"] = ["Ergebnis", "Beleg"]
+        if run != op.get("run"):
+            op = {**op, "run": run}
         if "- [ ]" not in body:
-            add.append(f"- [ ] {title or 'erledigt'}")
-        if add:
-            op = {**op, "body": "\n".join([*add, body] if body.strip() else add)}
+            item = f"- [ ] {title or 'erledigt'}"
+            op = {**op, "body": f"{item}\n{body}" if body.strip() else item}
         out.append(op)
     return out
 
@@ -571,7 +584,8 @@ def check_machine_points(operations: list[dict[str, Any]], machines: Iterable[st
         if op.get("op") not in ("create_node", "update_node"):
             continue
         body = op.get("body")
-        if not isinstance(body, str) or target_of(body) in MACHINE_APPS or target_of(body) is None:
+        target = settings_of(op).get("application")
+        if not isinstance(body, str) or target in MACHINE_APPS or target is None:
             continue
         for item in _ITEM.findall(body):
             if found := pattern.search(item):
@@ -580,7 +594,7 @@ def check_machine_points(operations: list[dict[str, Any]], machines: Iterable[st
                     f"point '{item[:120]}' asks about the machine "
                     f"'{canonical.get(found.group(1).lower(), found.group(1))}': only "
                     "Verwaltung sees the machines and their models. Put this point into its own "
-                    "task with 'Zielanwendung: admin' and let the task that needs its answer "
+                    "task with run.application 'admin' and let the task that needs its answer "
                     "depend on it (depends_on)",
                 )
 
@@ -608,28 +622,31 @@ def check_task_form(operations: list[dict[str, Any]]) -> None:
         if op.get("op") != "create_node" or op.get("kind") != "task":
             continue
         body = op.get("body") or ""
-        if target_of(body) is not None and form_of(body) and "- [ ]" in body:
+        have = settings_of(op)
+        if have.get("application") and have.get("result") and "- [ ]" in body:
             continue
-        named = re.search(r"^\s*Zielanwendung:\s*(.+?)\s*$", body, re.MULTILINE)
-        if named is not None and target_of(body) is None:
+        named = _NAMED_APP.search(body)
+        if named is not None and "application" not in have:
             raise SetError(
                 i,
-                f"'Zielanwendung: {named.group(1)}' is not an application: write exactly one of "
-                "research, dev, admin or project (the application that does the task, not a node "
-                "name), on a line of its own",
+                f"'Zielanwendung: {named.group(1)}' is not an application: set run.application "
+                "to exactly one of research, dev, admin or project (the application that does "
+                "the task, not a node name)",
             )
-        # the refusal carries a ready body to copy: a model that copies it passes at once
+        # the refusal carries a ready operation part to copy: a model that copies it passes
         ready = json.dumps(
-            "Zielanwendung: research\nErgebnisform: Ergebnis | Beleg\n- [ ] erster Prüfpunkt",
+            {
+                "run": {"application": "research", "result": ["Ergebnis", "Beleg"]},
+                "body": "- [ ] erster Prüfpunkt",
+            },
             ensure_ascii=False,
         )
         raise SetError(
             i,
-            f"the task {op.get('title')!r} needs three lines in its body: "
-            "'Zielanwendung: research' (or dev, admin or project: where it is done), "
-            "'Ergebnisform: <column> | <column>' (the columns of its result table) and one "
-            "checklist line '- [ ] <item>' per thing to check. "
-            f"Put this body into it, with its items: {ready}",
+            f"the task {op.get('title')!r} needs run.application (research, dev, admin or "
+            "project: where it is done), run.result (the columns of its result table) and one "
+            "checklist line '- [ ] <item>' per thing to check in its body. "
+            f"Use this, with its items: {ready}",
         )
 
 
@@ -850,7 +867,9 @@ async def _one(store, user_id, project_id, op, i, ident, fresh, names, result): 
     name = op["op"]
     if name == "create_node":
         parent = ident(op["parent"], i) if op.get("parent") else None
-        fields = {k: op[k] for k in (*FIELD_NAMES, "as_of", "origin_app") if k in op}
+        # "run" is not in the operations' schema yet (models still write lines, X2 step 2); a
+        # template's create_node carries the task's run column (project_templates.KEPT_FIELDS)
+        fields = {k: op[k] for k in (*FIELD_NAMES, "as_of", "origin_app", "run") if k in op}
         node = await store.create_node(
             user_id, project_id, kind=op["kind"], title=op["title"], body=op.get("body", ""),
             parent_id=parent, depends_on=[ident(d, i) for d in op.get("depends_on", [])],
@@ -947,7 +966,7 @@ async def _labels(
 
 def summary_of(row: Any) -> str:
     """What a set changes, per node, with the values, in a line the answer and the person can
-    check: ``1.5: title «Neu», body; 1.6: status todo → dropped; new 1.7 «Title» (Zielanwendung
+    check: ``1.5: title «Neu», body; 1.6: status todo → dropped; new 1.7 «Title» (application
     admin)``. Read from the trial (``preview``) and the operations. Live 2026-11-18: with only the
     field names the closing answer guessed the values ("all development", "in_review", a title
     the set did not have)."""
@@ -958,10 +977,8 @@ def summary_of(row: Any) -> str:
         if p.get("op") == "create_node":
             title = op.get("title") or p.get("target") or "?"
             number = f" {ref}" if p.get("ref") else ""
-            target = target_of(str(op.get("body") or ""))
-            parts.append(
-                f"new{number} «{title}»" + (f" (Zielanwendung {target})" if target else "")
-            )
+            target = settings_of(op).get("application")
+            parts.append(f"new{number} «{title}»" + (f" (application {target})" if target else ""))
             continue
         change = p.get("change") or {}
         fields = [_field_value(k, change[k]) for k in sorted(change)] or [p.get("op") or "?"]

@@ -20,19 +20,15 @@ from topcoat_hub.project_check import SecondLookResult
 from topcoat_hub.project_programs import (
     UNKNOWN,
     Source,
-    area_of,
     expand_rows,
-    files_of,
     gathered_rows,
-    models_of,
     number_sources,
-    page_of,
     parse_rows,
-    program_of,
     render_document,
 )
 from topcoat_hub.project_revise import UNCONFIRMED, parse_revision, unknown_refs
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.task_run import TaskRun, run_of
 
 
 @pytest.fixture(autouse=True)
@@ -49,6 +45,31 @@ BODY = (
     "Zielanwendung: dev\nProgramm: wiki_check\nSeite: Hub Aufbau~abc.md\n"
     "Ergebnisform: Aussage | Befund | Beleg\n"
 )
+
+
+def _run(body: str) -> TaskRun:
+    """How a task with this body (and no run column yet) is run: its old setting lines."""
+    return run_of(SimpleNamespace(body=body, run=None))
+
+
+def program_of(body: str) -> str | None:
+    return _run(body).program
+
+
+def page_of(body: str) -> str | None:
+    return _run(body).page
+
+
+def models_of(body: str) -> dict[str, str]:
+    return _run(body).models
+
+
+def area_of(body: str) -> str | None:
+    return _run(body).area
+
+
+def files_of(body: str) -> list[str]:
+    return _run(body).paths()
 
 
 def test_a_task_names_its_program_and_its_page() -> None:
@@ -174,7 +195,9 @@ async def test_a_program_task_runs_the_program_and_its_rows_are_judged_like_any_
 
     inputs = runs.blocks.started[0]
     assert inputs["page"] == "the text of Hub Aufbau~abc.md"
-    assert inputs["form"] == "Aussage | Befund | Beleg" and "Programm: wiki_check" in inputs["task"]
+    assert inputs["form"] == "Aussage | Befund | Beleg"
+    # the setting lines went into the run column: the program's task text is only the text
+    assert "Programm:" not in inputs["task"] and node.run["program"] == "wiki_check"
     async with client.app.state.sessionmaker() as db:
         done = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
         task = await db.get(AgentTask, done.task_id)
@@ -445,14 +468,14 @@ def test_a_task_names_its_files_relative_to_its_part_and_cannot_leave_the_reposi
         "Bereich: hub/src/topcoat_hub\n"
         "Dateien: main.py, `config.py`, bench/, ../../docs/DEVELOPMENT.md\n"
     )
-    assert files_of(body, area_of(body)) == [
+    assert files_of(body) == [
         "hub/src/topcoat_hub/main.py",
         "hub/src/topcoat_hub/config.py",
         "hub/src/topcoat_hub/bench/",
         "hub/docs/DEVELOPMENT.md",
     ]
-    assert files_of("Bereich: deploy\nDateien: ../../etc/passwd\n", "deploy") == []
-    assert files_of("Bereich: x\n", "x") == []
+    assert files_of("Bereich: deploy\nDateien: ../../etc/passwd\n") == []
+    assert files_of("Bereich: x\n") == []
 
 
 @pytest.mark.asyncio

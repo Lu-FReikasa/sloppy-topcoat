@@ -130,7 +130,14 @@ def test_branch_scope_text_and_the_spec_in_the_body() -> None:
     assert vh.spec_of("x", "no spec here") is None
     assert vh.large_of("Ein freies Issue.\nVorhaben: 3.2\n") is None  # no spec, no sub-task
     research = vh.body_of(dc.Subtask("r", "R", "g", "research"), "1")
-    assert "Zielanwendung: research" in research and "Art: issue" not in research
+    assert vh.run_for(dc.Subtask("r", "R", "g", "research"))["application"] == "research"
+    assert "Art: issue" not in research
+    assert vh.run_for(s) == {
+        "application": "dev",
+        "program": "issue_investigate",
+        "result": ["Diagnose"],
+        "files": ["hub/a.py"],
+    }
 
 
 @pytest.mark.parametrize(

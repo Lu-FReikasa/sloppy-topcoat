@@ -43,6 +43,9 @@ MAX_STORED_BYTES = 4 * 1024 * 1024  # one file after re-encoding
 MAX_PER_OWNER = 32
 MAX_OWNER_BYTES = 16 * 1024 * 1024
 NAME_MAX = 80
+# the preview pictures of a theme in the gallery (#42): images named "preview:<kind>", one per kind
+PREVIEW_KINDS = ("wide", "narrow", "overlay")
+PREVIEW_PREFIX = "preview:"
 
 # ``asset:<id>`` in a style sheet, and the hub's address it becomes (both are accepted in a sheet)
 ASSET_REF = re.compile(r"asset:([0-9a-f]{32})")
@@ -247,9 +250,24 @@ class AssetStore:
         return list((await self.db.scalars(query)).all())
 
     async def add(self, owner: Owner, raw: bytes, name: str, by: uuid.UUID) -> UiAsset:
+        """Store one image. A preview of a theme (``preview:<kind>``) replaces the one before it."""
+        name = name.strip()[:NAME_MAX]
+        replaced: list[UiAsset] = []
+        if name.startswith(PREVIEW_PREFIX) and (
+            owner.theme is None or name.removeprefix(PREVIEW_PREFIX) not in PREVIEW_KINDS
+        ):
+            raise AssetError(
+                400,
+                "bad_preview",
+                "a preview belongs to a theme and is one of "
+                + ", ".join(PREVIEW_PREFIX + k for k in PREVIEW_KINDS),
+            )
         # decoding and encoding take seconds for a large animation: not on the event loop
         encoded = await asyncio.to_thread(reencode, raw)
         held = await self.of(owner)
+        if name.startswith(PREVIEW_PREFIX):
+            replaced = [a for a in held if a.name == name]
+            held = [a for a in held if a.name != name]
         if len(held) >= MAX_PER_OWNER:
             raise AssetError(409, "too_many_assets", f"at most {MAX_PER_OWNER} images per owner")
         if sum(a.size for a in held) + len(encoded.data) > MAX_OWNER_BYTES:
@@ -262,7 +280,7 @@ class AssetStore:
             theme_key=owner.theme.key if owner.theme else None,
             persona_id=owner.persona.id if owner.persona else None,
             version=owner.version,
-            name=name.strip()[:NAME_MAX],
+            name=name,
             content_type=encoded.content_type,
             width=encoded.width,
             height=encoded.height,
@@ -273,9 +291,27 @@ class AssetStore:
             created_by=by,
         )
         self.db.add(row)
+        for old in replaced:
+            await self.db.delete(old)
         await self.db.flush()
         await self.db.refresh(row)
         return row
+
+    async def previews(self) -> dict[str, dict[str, str]]:
+        """The preview pictures of every theme, by theme key and kind: the hub's address of each."""
+        rows = (
+            await self.db.execute(
+                select(UiAsset.theme_key, UiAsset.name, UiAsset.id).where(
+                    UiAsset.theme_key.is_not(None), UiAsset.name.startswith(PREVIEW_PREFIX)
+                )
+            )
+        ).all()
+        out: dict[str, dict[str, str]] = {}
+        for key, name, asset_id in rows:
+            kind = str(name).removeprefix(PREVIEW_PREFIX)
+            if kind in PREVIEW_KINDS:
+                out.setdefault(str(key), {})[kind] = ASSET_PATH + asset_id.hex
+        return out
 
     async def get(self, asset_id: uuid.UUID) -> UiAsset | None:
         return await self.db.get(UiAsset, asset_id)

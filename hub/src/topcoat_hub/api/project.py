@@ -108,6 +108,8 @@ class NodeCreate(BaseModel):
     favorite: bool | None = None
     as_of: datetime | None = None
     origin_app: str | None = Field(default=None, max_length=40)
+    # a task: how it is run (application, mode, result, program ...; task_run.py, X2)
+    run: dict[str, Any] | None = None
 
 
 class NodePatch(BaseModel):
@@ -132,11 +134,13 @@ class NodePatch(BaseModel):
     favorite: bool | None = None
     as_of: datetime | None = None
     origin_app: str | None = Field(default=None, max_length=40)
+    # a task: how it is run (application, mode, result, program ...; task_run.py, X2)
+    run: dict[str, Any] | None = None
 
 
 FIELD_NAMES = (
     "start_at", "due_at", "end_at", "priority", "percent_done", "color", "estimate_minutes",
-    "repeat_rule", "is_milestone", "favorite", "as_of", "origin_app",
+    "repeat_rule", "is_milestone", "favorite", "as_of", "origin_app", "run",
 )  # fmt: skip
 
 

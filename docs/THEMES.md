@@ -90,8 +90,28 @@ with several views shows one at a time and a row to switch. The ↗ in a region'
 view's program; it lies over the whole grid until it is minimised or closed (Esc). In the overlay of
 the desktop client the grid lies on the primary screen and the programs float over it; a solo window
 shows its one program. Below 760 px the regions stand one below the other. The built-in theme
-`dashboard` uses it. The engine `single` is drawn by the web build too; until it is, a version 2 theme
-with that engine is drawn by the desktop engine.
+`dashboard` uses it.
+
+### The `single` engine: one program at a time
+
+`single` shows the program in front alone, at the full size of the screen, like a classic web app. The
+desktop's state is the same as with windows (which programs are open, which is in front, the view of
+each), so a person can change the theme and find everything where it was. The program keeps its title
+bar (`chrome.titlebar`) with its name and its settings but no window buttons (`chrome.buttons` is not
+read: there is no window to minimise, maximise or close), and its own rail of views; Start's rail lists
+the open conversations as it does in a window. `layout`, `regions` and `views` are not read by this
+engine yet.
+
+The **navigation** comes from where the bar stands, so it needs no field of its own: `left` or `right`
+a sidebar, `top` or `bottom` a row of tabs (both with the bar's `items`; a click shows a program and
+minimises nothing), `hidden` only the palette (a search line above the program, and Ctrl+K). A narrow
+screen turns the sidebar into tabs. In the overlay of the desktop client the navigation and the program
+stand on the primary screen (the program can still be pinned or sent to the next screen); a solo window
+shows its one program without a navigation. Esc does not minimise here. Its parts for a style sheet:
+`.dt-root.dt-engine-single`, `.dt-single` (the navigation and the program; `.dt-single-sidebar`,
+`.dt-single-tabs` or `.dt-single-palette` on it), `.dt-single-nav` (the bar as navigation, also a
+`.dt-taskbar`) and `.dt-single-find` (the search line). The built-in **Terminal Single**
+(`terminal-single`) uses it with a sidebar.
 
 ### The `nest` layout: levels and zoom
 
@@ -263,7 +283,7 @@ for it matches nothing (`proto/ui/theme-surface.json` holds the full list):
 
 | class | what it is |
 |---|---|
-| `.dt-root` | the whole desktop (the root, see above); `.dt-bar-top`, `.dt-bar-bottom`, `.dt-bar-left`, `.dt-bar-right`, `.dt-bar-hidden` stand on it and say where the bar is |
+| `.dt-root` | the whole desktop (the root, see above); `.dt-bar-top`, `.dt-bar-bottom`, `.dt-bar-left`, `.dt-bar-right`, `.dt-bar-hidden` stand on it and say where the bar is; `.dt-engine-desktop`, `.dt-engine-single`, `.dt-engine-dashboard` say which engine draws |
 | `.dt-stage` | the area that holds the windows: the desktop's background belongs here (`leitstand` and `schreibtisch` paint it, over the root's background) |
 | `.dt-program` | a window; `.dt-program.dt-focused` the one in focus, `.dt-program.dt-maxi` a maximised one; with `nest`, `.dt-program.dt-scaled` one drawn scaled down and `.dt-program.dt-unframed` one outside the zoomed group |
 | `.dt-titlebar` | the title bar of a window; inside it `.dt-title` (with `.dt-icon`) and `.dt-titlebar-buttons` |
@@ -274,6 +294,7 @@ for it matches nothing (`proto/ui/theme-surface.json` holds the full list):
 | `.dt-signal`, `.dt-lamp` | the status dot of an entry (`.dt-signal-red`, `-amber`, `-green` on the entry); the lamp in a title bar |
 | `.dt-palette`, `.dt-palette-backdrop`, `.dt-pal-current` | the command palette (Ctrl+K) |
 | `.dt-dashboard` | the grid of the `dashboard` engine (on a root with `.dt-engine-dashboard`); `.dt-dashboard-stacked` when its regions make no grid. Each region is a `.dt-program.dt-pane` (title bar, `.dt-nav` for several views, `.dt-view`), with `.dt-pane-program` the program's name in its title and `.dt-pane-open` the ↗ that opens it |
+| `.dt-single`, `.dt-single-nav`, `.dt-single-find` | the `single` engine: the navigation with the program (`.dt-single-sidebar`, `-tabs`, `-palette` on it), the bar as its navigation, the search line |
 
 Careful: `.dt-min` and `.dt-maxi` are states (a minimised taskbar entry, a maximised window), not
 buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
@@ -295,6 +316,12 @@ buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
   page *Administration → Themes*, and chosen per person (`ui_prefs.look` holds the key). An open page
   gets a changed theme as an event; no web build is needed. The agent may only *propose* a theme
   change; the person applies it with one click (D15).
+* the gallery (*Settings › General › Appearance*, and *Administration › Themes* with each theme's
+  actions under it): every theme as a picture. A custom theme shows its preview pictures, images of
+  the theme named `preview:wide`, `preview:narrow` and `preview:overlay`; `npm run theme-previews`
+  (in `web/`, with `HUB` and an admin's `TOPCOAT_TOKEN`) draws each theme with fake data in a
+  browser and stores them, a new one of a kind replacing the old. A theme without previews (the
+  built-in ones) is drawn as a sketch from its data: bar, layout, title bars and its colours.
 * the theme workshop (*Administration → Themes → Open in the workshop*, or from a theme result of a
   project task): a conversation with the house model that changes the theme by small patches
   (`hub/src/topcoat_hub/ui/theme_patch.py`) while the desktop draws the draft; colours and motion have
