@@ -60,8 +60,8 @@ export function Taskbar({
     const away = (e: Event) => {
       if (menuRoot.current && !menuRoot.current.contains(e.target as Node)) setMenu(false);
     };
-    // this Esc is the menu's: the desktop then does not minimise the window in front, and a page
-    // (Sheets) does not take it either
+    // this Esc is the menu's: the desktop then does not minimise the window in front (a page that
+    // listens earlier, Sheets in the capture phase, leaves it alone while this menu is open)
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
