@@ -5,7 +5,15 @@ import { useTranslation } from "react-i18next";
 import { ApiClient, UnauthorizedError } from "./api/client";
 import { connectStream, LOST_AFTER_MS, type StreamStatus } from "./api/sse";
 import { hubEvents } from "./data/hubEvents";
-import { clearToken, loadToken, saveToken } from "./auth";
+import {
+  clearToken,
+  endSession,
+  loadToken,
+  probeSession,
+  saveToken,
+  SESSION,
+  takeSignInError,
+} from "./auth";
 import { announceHubMessage, parseHubMessage } from "./chat/hubMessage";
 import { announceProjectChanged, projectOfEvent } from "./project/liveProject";
 import { Login } from "./components/Login";
@@ -24,6 +32,23 @@ import type { Me } from "./types";
 export function App() {
   const [token, setToken] = useState<string | null>(() => loadToken());
   const [invalid, setInvalid] = useState(false);
+  // the hub's sign-in (D130): with OIDC a session cookie may already be there
+  const [oidc, setOidc] = useState(false);
+  const [probing, setProbing] = useState(() => loadToken() === null);
+  const [signInError] = useState(() => takeSignInError());
+
+  useEffect(() => {
+    let live = true;
+    void probeSession().then(({ oidc: on, signedIn }) => {
+      if (!live) return;
+      setOidc(on);
+      if (signedIn) setToken((current) => current ?? SESSION);
+      setProbing(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const login = useCallback((tok: string) => {
     saveToken(tok);
@@ -32,9 +57,10 @@ export function App() {
   }, []);
 
   const logout = useCallback(() => {
+    if (token === SESSION) void endSession();
     clearToken();
     setToken(null);
-  }, []);
+  }, [token]);
 
   const unauthorized = useCallback(() => {
     clearToken();
@@ -43,7 +69,10 @@ export function App() {
   }, []);
 
   // the herald of the desktop client never asks for a sign-in: without one it just stays hidden
-  if (!token) return heraldOf(window.location.search) ? null : <Login onLogin={login} invalid={invalid} />;
+  if (!token) {
+    if (probing || heraldOf(window.location.search)) return null;
+    return <Login onLogin={login} invalid={invalid} oidc={oidc} signInError={signInError} />;
+  }
   // Keyed by token so all session state resets on re-login.
   return (
     <AuthedApp

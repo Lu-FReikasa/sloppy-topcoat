@@ -7,7 +7,11 @@
     "tokenLabel": "Dev-Token",
     "submit": "Anmelden",
     "hint": "Das Token wird nur in diesem Browser gespeichert.",
-    "invalid": "Token ungültig oder abgelaufen. Bitte erneut anmelden."
+    "invalid": "Token ungültig oder abgelaufen. Bitte erneut anmelden.",
+    "signIn": "Anmelden",
+    "tokenSection": "Token (Skripte, Entwicklung)",
+    "noRole": "Dieses Konto hat noch keinen Zugang zu Topcoat. Die Rolle vergibt die Admin-Person.",
+    "signInFailed": "Die Anmeldung hat nicht geklappt ({{code}}). Bitte noch einmal versuchen."
   },
   "header": {
     "overview": "Maschinen",

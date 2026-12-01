@@ -987,6 +987,32 @@ td.resident input.priority {
   align-self: flex-start;
 }
 
+/* the OIDC "Sign in" is a link to the hub's login (D130) but looks like the page's main button */
+.login a.button.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login details {
+  margin-top: 0.75rem;
+}
+
+.login summary {
+  /* a finger-sized row; display stays list-item so the open/closed marker remains */
+  padding: 0.7rem 0;
+  cursor: pointer;
+}
+
 /* API access (E1-05) */
 
 .code-sample {

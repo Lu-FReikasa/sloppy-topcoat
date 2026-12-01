@@ -1,22 +1,25 @@
 """Authentication.
 
-Dev only: a static bearer token (``TOPCOAT_DEV_ADMIN_TOKEN``) maps to the seeded dev admin.
-Everything that needs "who is calling" depends on :func:`api_user`, so OIDC can replace
-this module later without touching the endpoints.
+Three ways in (D130): a browser's sign-in session (OIDC, a cookie), an API key (``tc_…``) and the
+admin token (``TOPCOAT_DEV_ADMIN_TOKEN``, the seeded admin row; for scripts once OIDC is on).
+Everything that needs "who is calling" depends on :func:`api_user`.
 """
 
 import hashlib
 import hmac
+import urllib.parse
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.db import get_db
-from topcoat_hub.models import DEV_ADMIN_ID, ApiKey, User
+from topcoat_hub.models import DEV_ADMIN_ID, ApiKey, SignInSession, User
 from topcoat_hub.ratelimit import AddressLimiter
 
 API_KEY_PREFIX = "tc_"
@@ -28,6 +31,13 @@ EXAMPLE_TOKENS = frozenset({"change-me", "change-me-too", "changeme", "secret", 
 
 # Failed sign-ins per client address before the hub answers 429 for a while.
 FAILED_SIGN_INS_PER_MINUTE = 30
+
+# the browser's sign-in (D130): HttpOnly, Secure, SameSite=Strict, Path=/ (the __Host- prefix)
+SESSION_COOKIE = "__Host-topcoat_session"
+# a session's last use is written at most this often (not on every request)
+SEEN_EVERY = timedelta(minutes=1)
+# requests that change nothing; every other one that comes with the cookie needs the hub's Origin
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 def dev_token_problem(token: str) -> str | None:
@@ -58,10 +68,28 @@ class CurrentUser:
     role: str
     # True when the caller used an API key (a program acting for the user), not the dev token.
     via_key: bool = False
+    # True when the caller is a browser's sign-in session (OIDC, D130)
+    via_session: bool = False
+    # OIDC is configured: then the admin token is a script's, not the person's click
+    oidc: bool = False
+    # the SHA-256 of the session's cookie (only with via_session)
+    session_id: str | None = None
 
     @property
     def is_admin(self) -> bool:
         return self.role == "admin"
+
+    @property
+    def via(self) -> str:
+        return "key" if self.via_key else "session" if self.via_session else "token"
+
+    @property
+    def is_person(self) -> bool:
+        """The caller stands for the person's own click (D15, D83): never an API key, and once OIDC
+        is configured only a sign-in session (the admin token is then a script's)."""
+        if self.via_key:
+            return False
+        return self.via_session or not self.oidc
 
     @property
     def uuid(self) -> uuid.UUID:
@@ -81,6 +109,18 @@ async def api_user(request: Request, db: AsyncSession = Depends(get_db)) -> Curr
     any user; revoked keys are rejected. Everything that needs "who is calling" depends on
     this, so OIDC can replace it later without touching the endpoints (stage 5). Until then
     other users exist for isolation (D20) and authenticate with API keys."""
+    settings = request.app.state.settings
+    cookie = request.cookies.get(SESSION_COOKIE)
+    if cookie and settings.oidc_issuer:
+        session_user = await user_of_session(db, cookie, settings)
+        if session_user is not None:
+            # a cookie goes along with a request another page makes: a change needs our own Origin
+            if request.method not in SAFE_METHODS and not origin_ok(request.headers, settings):
+                raise HTTPException(
+                    status.HTTP_403_FORBIDDEN,
+                    detail={"code": "bad_origin", "message": "the request comes from another site"},
+                )
+            return session_user
     token = bearer_token(request.headers)
     if token is None:
         raise _unauthorized()
@@ -88,7 +128,7 @@ async def api_user(request: Request, db: AsyncSession = Depends(get_db)) -> Curr
     address = client_address(request.client)
     if limiter is not None and limiter.blocked(address):
         raise _too_many(limiter.retry_after(address))
-    user = await user_of_token(db, token, request.app.state.settings.dev_admin_token)
+    user = await user_of_token(db, token, settings.dev_admin_token, oidc=bool(settings.oidc_issuer))
     if user is None:
         if limiter is not None:
             limiter.record(address)
@@ -107,7 +147,9 @@ def _too_many(retry_after: int) -> HTTPException:
     )
 
 
-async def user_of_token(db: AsyncSession, token: str, expected: str | None) -> CurrentUser | None:
+async def user_of_token(
+    db: AsyncSession, token: str, expected: str | None, *, oidc: bool = False
+) -> CurrentUser | None:
     """The user a bearer token stands for, or ``None``. Shared by :func:`api_user` and the
     WebSockets a browser opens (it cannot set a header there: the token is their first frame)."""
     if token.startswith(API_KEY_PREFIX):
@@ -131,7 +173,68 @@ async def user_of_token(db: AsyncSession, token: str, expected: str | None) -> C
         raise HTTPException(
             status.HTTP_500_INTERNAL_SERVER_ERROR, "dev admin missing, run migrations"
         )
-    return CurrentUser(id=str(user.id), name=user.name, role=user.role)
+    return CurrentUser(id=str(user.id), name=user.name, role=user.role, oidc=oidc)
+
+
+def session_hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+async def user_of_session(db: AsyncSession, value: str, settings: Any) -> CurrentUser | None:
+    """The user of a sign-in session's cookie, or ``None`` (unknown, idle too long or past its
+    end; an ended session is deleted)."""
+    sid = session_hash(value)
+    row = (
+        await db.execute(
+            select(SignInSession, User)
+            .join(User, User.id == SignInSession.user_id)
+            .where(SignInSession.id == sid)
+        )
+    ).first()
+    if row is None:
+        return None
+    session, user = row
+    now = datetime.now(UTC)
+    idle = timedelta(hours=settings.session_idle_hours)
+    if now >= session.expires_at or now - session.last_seen_at >= idle:
+        await db.execute(delete(SignInSession).where(SignInSession.id == sid))
+        await db.commit()
+        return None
+    if now - session.last_seen_at >= SEEN_EVERY:
+        session.last_seen_at = now
+        await db.commit()
+    return CurrentUser(
+        id=str(user.id),
+        name=user.name,
+        role=user.role,
+        via_session=True,
+        oidc=True,
+        session_id=sid,
+    )
+
+
+def hub_origin(settings: Any) -> str | None:
+    """``scheme://host[:port]`` of the hub's public URL, or None when it is not set."""
+    parts = urllib.parse.urlsplit(settings.public_url or "")
+    if parts.scheme not in ("https", "http") or not parts.hostname:
+        return None
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    host = parts.hostname.lower()
+    if ":" in host:  # an IPv6 literal keeps its brackets
+        host = f"[{host}]"
+    # the browser leaves the scheme's default port out of Origin
+    default = 443 if parts.scheme == "https" else 80
+    return f"{parts.scheme}://{host}" + (f":{port}" if port and port != default else "")
+
+
+def origin_ok(headers: Mapping[str, str], settings: Any) -> bool:
+    """The request names the hub's own origin (``Origin``; a request without one is refused)."""
+    expected = hub_origin(settings)
+    origin = (headers.get("origin") or "").strip().lower()
+    return expected is not None and origin == expected
 
 
 # The OpenAI-compatible gateway accepts the same callers.
@@ -148,8 +251,8 @@ async def require_admin(user: CurrentUser = Depends(api_user)) -> CurrentUser:
 
 async def person_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:
     """Endpoints that stand for the person's own click (D15, D83): not an API key, which an agent
-    or a script could hold."""
-    if user.via_key:
+    or a script could hold, and with OIDC only a sign-in session (:attr:`CurrentUser.is_person`)."""
+    if not user.is_person:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             detail={"code": "person_only", "message": "only the signed-in person can do this"},

@@ -31,7 +31,7 @@ class ReleaseBody(BaseModel):
 
 
 def _person(user: CurrentUser) -> None:
-    if user.via_key or not user.is_admin:
+    if not user.is_person or not user.is_admin:
         raise HTTPException(
             403, {"error": "person_only", "message": "only the signed-in admin gives a mandate"}
         )

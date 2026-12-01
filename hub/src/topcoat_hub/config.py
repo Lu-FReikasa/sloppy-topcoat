@@ -42,6 +42,25 @@ class Settings(BaseSettings):
     # URL shown in pairing commands (e.g. the reverse proxy's https URL). Empty: the GUI
     # uses the address it was opened with.
     public_url: str = ""
+    # Sign-in with OIDC (D130): the hub is a confidential client of this issuer (e.g. a Keycloak
+    # realm, https://auth.example.lan/realms/topcoat). Empty: no OIDC, the token sign-in stays.
+    # With an issuer, public_url must be the https address the browser uses (redirect URI, Origin).
+    oidc_issuer: str = ""
+    oidc_client_id: str = "topcoat-hub"
+    # the client secret, read from this file (never the value itself in the environment)
+    oidc_client_secret_file: Path | None = None
+    # a CA bundle for the issuer's certificate (a LAN CA); empty: the system's
+    oidc_ca_file: Path | None = None
+    # client roles in the ID token: the admin role makes an admin, the user role a person; a token
+    # with neither is refused (403)
+    oidc_admin_role: str = "topcoat-admin"
+    oidc_user_role: str = "topcoat-user"
+    # The issuer's `sub` of the person who owns the existing admin row (or "<iss> <sub>"), by hand.
+    # Only this subject is linked to it; without the setting an admin sign-in gets a new row.
+    oidc_admin_subject: str = ""
+    # how long a sign-in lasts: hours without a request, and days at most
+    session_idle_hours: float = 12.0
+    session_max_days: float = 7.0
     # Listen address of `python -m topcoat_hub.serve`.
     host: str = "0.0.0.0"  # noqa: S104 - the hub is meant to be reached from the LAN
     port: int = 8443
@@ -434,7 +453,15 @@ class Settings(BaseSettings):
     # pseudonymises on top of the private top-level names (.lan, .local, ...).
     redact_domains: str = ""
 
-    @field_validator("tls_cert_file", "tls_key_file", "tls_ca_file", "secret_dir", mode="before")
+    @field_validator(
+        "tls_cert_file",
+        "tls_key_file",
+        "tls_ca_file",
+        "secret_dir",
+        "oidc_client_secret_file",
+        "oidc_ca_file",
+        mode="before",
+    )
     @classmethod
     def _empty_path_is_none(cls, value: object) -> object:
         # Compose passes unset optional variables as "".

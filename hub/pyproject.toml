@@ -13,6 +13,7 @@ dependencies = [
     "pydantic-settings>=2.4",
     "jsonschema>=4.23",
     "cryptography>=44",
+    "PyJWT[crypto]>=2.9",  # OIDC: ID-token and JWKS checks (D-record S1)
     "pillow>=11",
 ]
 
