@@ -238,13 +238,20 @@ def test_status_changes_reach_the_gui_stream_for_the_owner_only(world: World) ->
     laptop.progress(row["id"], "receive", "done")
     world.wait_status(row["id"], "done")
 
-    events = []
-    while not queue.empty():
-        name, data = queue.get_nowait()
-        if name == "model_transfer":
-            events.append(
-                {**data["transfer"], **{k: v for k, v in data.items() if k != "transfer"}}
-            )
+    # the hub stores the status first and publishes it after, so the last event may still be
+    # on its way when the row already says done: collect until it arrives
+    events: list[dict[str, Any]] = []
+
+    def drained() -> None:
+        while not queue.empty():
+            name, data = queue.get_nowait()
+            if name == "model_transfer":
+                events.append(
+                    {**data["transfer"], **{k: v for k, v in data.items() if k != "transfer"}}
+                )
+        assert events and events[-1]["status"] == "done"
+
+    eventually(drained)
     bus.unsubscribe(queue)
     assert next(e["status"] for e in events if e["id"] == row["id"]) == "pending"
     assert events[-1]["status"] == "done"
