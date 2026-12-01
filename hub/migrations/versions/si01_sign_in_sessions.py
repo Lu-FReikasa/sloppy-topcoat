@@ -1,7 +1,7 @@
 """sign-in sessions and the OIDC subject of a user (D130)
 
 Revision ID: si01_sign_in_sessions
-Revises: rr01_run_record
+Revises: tr01_task_run
 Create Date: 2026-11-30
 
 Adds ``sessions`` (a browser's sign-in through OIDC: the SHA-256 of the cookie value, the user,
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "si01_sign_in_sessions"
-down_revision: str | None = "rr01_run_record"
+down_revision: str | None = "tr01_task_run"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

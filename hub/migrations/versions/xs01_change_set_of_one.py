@@ -1,7 +1,7 @@
 """a single change is a change set of one call (X4)
 
 Revision ID: xs01_change_set_of_one
-Revises: rr01_run_record
+Revises: cn01_card_nonces
 Create Date: 2026-11-30
 
 ``project_change_sets.project_id`` may be empty (a call outside a project, ``project.create``).
@@ -24,7 +24,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "xs01_change_set_of_one"
-down_revision: str | None = "rr01_run_record"
+down_revision: str | None = "cn01_card_nonces"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
