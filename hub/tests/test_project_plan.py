@@ -51,10 +51,12 @@ def test_a_plan_that_fits_becomes_a_checked_change_set() -> None:
 
 def test_the_hub_writes_the_body_from_the_fields() -> None:
     ops, _ = compile_plan(plan())
-    assert ops[1]["body"] == (
-        "Zielanwendung: research\nModus: lesen\nErgebnisform: Aussage | Beleg\n"
-        "- [ ] Registrierung in look.ts prüfen"
-    )
+    assert ops[1]["body"] == "- [ ] Registrierung in look.ts prüfen"
+    assert ops[1]["run"] == {
+        "application": "research",
+        "mode": "read",
+        "result": ["Aussage", "Beleg"],
+    }
 
 
 def test_a_field_cannot_break_the_body_layout() -> None:
@@ -62,9 +64,8 @@ def test_a_field_cannot_break_the_body_layout() -> None:
     bad["tasks"][0]["result"] = ["Aussage|Beleg"]
     bad["tasks"][0]["checklist"] = ["zwei\nZeilen"]
     ops, _ = compile_plan(bad)
-    assert ops[1]["body"] == (
-        "Zielanwendung: research\nModus: lesen\nErgebnisform: Aussage/Beleg\n- [ ] zwei Zeilen"
-    )
+    assert ops[1]["body"] == "- [ ] zwei Zeilen"
+    assert ops[1]["run"]["result"] == ["Aussage/Beleg"]
 
 
 def test_every_schema_problem_is_reported_at_once() -> None:
@@ -112,8 +113,8 @@ def test_a_task_says_its_mode_and_only_dev_or_admin_may_write() -> None:
 
     ops, problems = compile_plan(plan("research", None))
     assert problems == []
-    assert "Modus: lesen" in ops[1]["body"]  # reading is the default and is written down
+    assert ops[1]["run"]["mode"] == "read"  # reading is the default and is written down
     _, problems = compile_plan(plan("research", "schreiben"))
     assert problems and "only in dev or admin" in problems[0]
     ops, problems = compile_plan(plan("admin", "schreiben"))
-    assert problems == [] and "Modus: schreiben" in ops[1]["body"]
+    assert problems == [] and ops[1]["run"]["mode"] == "write"

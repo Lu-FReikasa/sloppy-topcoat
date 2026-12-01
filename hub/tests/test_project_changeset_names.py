@@ -217,14 +217,11 @@ def test_a_plans_task_gets_the_missing_lines_instead_of_a_refusal() -> None:
         {"op": "create_node", "kind": "topic", "title": "Thema"},
     ]
     done = complete_task_form(ops)
-    assert done[0]["body"].splitlines() == [
-        "Zielanwendung: dev",
-        "Ergebnisform: Ergebnis | Beleg",
-        "- [ ] [Entwicklung] Code für Themes",
-    ]
-    assert done[1]["body"].startswith(
-        "Zielanwendung: research\n- [ ] Wiki prüfen\nErgebnisform: A | B"
-    )
+    assert done[0]["run"] == {"application": "dev", "result": ["Ergebnis", "Beleg"]}
+    assert done[0]["body"] == "- [ ] [Entwicklung] Code für Themes"
+    # a line the model wrote stays (the store lifts it); only what is missing is added
+    assert done[1]["run"] == {"application": "research"}
+    assert done[1]["body"] == "- [ ] Wiki prüfen\nErgebnisform: A | B"
     assert done[2] == ops[2]
     check_task_form(done)
 
@@ -287,7 +284,7 @@ def test_a_task_for_the_administration_is_guessed_as_admin() -> None:
             "body": "Punkt 2 an Verwaltung delegieren.",
         }
     ]
-    assert complete_task_form(ops)[0]["body"].startswith("Zielanwendung: admin\n")
+    assert complete_task_form(ops)[0]["run"]["application"] == "admin"
 
 
 def test_an_application_named_by_another_word_is_its_key() -> None:
@@ -317,10 +314,33 @@ def test_a_point_about_a_machine_belongs_to_the_administration() -> None:
         return {"op": "create_node", "kind": "task", "title": "x", "body": body}
 
     machines = ["node-amd", "node-nvidia"]
-    with pytest.raises(SetError, match="Zielanwendung: admin"):
+    with pytest.raises(SetError, match=r"run\.application 'admin'"):
         check_machine_points([task("research", "Welche Modelle laufen auf node-amd?")], machines)
     with pytest.raises(SetError, match="node-nvidia"):
         check_machine_points([task("dev", "VRAM von node-nvidia?")], machines)
     check_machine_points([task("admin", "Welche Modelle laufen auf node-amd?")], machines)
     check_machine_points([task("research", "Wie arbeitet node-amdx?")], machines)  # no whole word
     check_machine_points([task("research", "Wie nimmt llama-server Bilder an?")], machines)
+
+
+def test_the_checks_read_a_tasks_lines_as_the_store_keeps_them() -> None:
+    """PR #295 review: the store lifts a readable line of the body over ``run`` (task_run.lift),
+    so the checks must too; else run.application admin with the line research passed the machine
+    check and was kept as research."""
+    import pytest
+
+    from topcoat_hub.project_changesets import SetError, check_machine_points, settings_of
+
+    body = "Zielanwendung: research\nErgebnisform: Frage | Antwort\n- [ ] Modelle auf node-amd?"
+    op = {"op": "create_node", "kind": "task", "title": "x", "body": body}
+    op["run"] = {"application": "admin", "mode": "read"}
+    assert settings_of(op) == {
+        "application": "research",
+        "mode": "read",
+        "result": ["Frage", "Antwort"],
+    }
+    with pytest.raises(SetError, match=r"run\.application 'admin'"):
+        check_machine_points([op], ["node-amd"])
+    # a line the store cannot read stays in the body and leaves run as it is
+    odd = {**op, "body": "Zielanwendung: vm-a\n- [ ] Modelle auf node-amd?"}
+    assert settings_of(odd) == {"application": "admin", "mode": "read"}

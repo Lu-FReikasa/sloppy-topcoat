@@ -18,7 +18,7 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import project_refs
+from topcoat_hub import project_refs, task_run
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.models import ProjectNode, ProjectRelation, ProjectReminder, User
 from topcoat_hub.project_base import user_zone
@@ -94,6 +94,7 @@ _TASK_FIELDS = {
     "repeat_rule": {"type": ["object", "null"]},
     "is_milestone": {"type": "boolean"},
     "favorite": {"type": "boolean"},
+    "run": task_run.SCHEMA,
 }
 FIELD_NAMES = (*_TASK_FIELDS, "as_of", "origin_app")
 _DEPENDS = {"type": "array", "items": _UUID, "maxItems": 100}
@@ -165,7 +166,8 @@ SPECS: dict[str, dict[str, Any]] = {
     "project.node.update": {
         "description": "Change a node's title, body, status (tasks only), dependencies, dates "
         "(ISO 8601 with an offset), priority 0-5, percent done, colour, estimate in minutes, "
-        "repeat rule or milestone flag. Only the fields you give change. Set a task's status to "
+        "repeat rule, milestone flag or run (how a task is run; the whole object). Only the fields "
+        "you give change. Set a task's status to "
         "'in_review' when the work is finished: the person closes it. Set it to 'dropped' to "
         "archive it. Needs the revision you read.",
         "schema": _schema(
@@ -649,8 +651,9 @@ class ProjectTools:
         return out
 
     async def _plan_checked_single(self, capability: str, args: dict[str, Any]) -> dict[str, Any]:
-        """``args`` of a single task create or rewrite after the checks of a plan, with the lines
-        a run needs completed in its body; refused like a set that fails them."""
+        """``args`` of a single task create or rewrite after the checks of a plan, with the
+        settings a run needs completed (``run``, the checklist line); refused like a set that fails
+        them."""
         if capability == "project.node.create" and args.get("kind", "task") == "task":
             op = {"op": "create_node", "kind": "task", "title": args.get("title", "")}
             op["body"] = args.get("body") or ""
@@ -658,11 +661,16 @@ class ProjectTools:
             op = {"op": "update_node", "body": args["body"]}
         else:
             return args
+        if isinstance(args.get("run"), dict):
+            op["run"] = args["run"]
         try:
             [checked] = await plan_checked(self.sm, [op])
         except SetError as exc:
             raise ToolError(422, "invalid_input", str(exc).replace("operation 1: ", "")) from exc
-        return {**args, "body": checked["body"]}
+        out = {**args, "body": checked["body"]}
+        if checked.get("run"):
+            out["run"] = checked["run"]
+        return out
 
     async def _stage(
         self, store: ProjectStore, caller: Caller, capability: str, args: dict[str, Any]

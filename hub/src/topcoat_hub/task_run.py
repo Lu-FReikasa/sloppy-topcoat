@@ -49,6 +49,37 @@ MAX_FILES = 50
 MAX_TEXT = 200
 
 
+# the JSON schema of ``run`` for tools that write a task (project_tools, project_changesets);
+# ``check`` holds the same rules and names the key it refuses
+SCHEMA: dict[str, Any] = {
+    "type": ["object", "null"],
+    "description": "How the task is run: application (where it is done), mode (write: it may "
+    "propose changes, dev and admin only), result (the columns of its result table), program "
+    "(a block program, or free), models (role -> model or model@node), and for a repository task "
+    "area (a path), files and page (a wiki page). Give the whole object; it replaces the one "
+    "before.",
+    "properties": {
+        "application": {"enum": list(APPLICATIONS)},
+        "mode": {"enum": list(MODES)},
+        "result": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": MAX_TEXT},
+            "maxItems": MAX_COLUMNS,
+        },
+        "program": {"type": "string", "maxLength": 61},
+        "models": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 120}},
+        "area": {"type": "string", "maxLength": 200},
+        "files": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": MAX_TEXT},
+            "maxItems": MAX_FILES,
+        },
+        "page": {"type": "string", "maxLength": MAX_TEXT},
+    },
+    "additionalProperties": False,
+}
+
+
 class RunError(ValueError):
     """A ``run`` value the hub does not take; the message names the key."""
 

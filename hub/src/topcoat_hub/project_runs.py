@@ -1,10 +1,10 @@
 """Runs of project tasks in the applications, and batches of them (PPH-04, plan of 2026-11-08).
 
-A task node says where its work is done (``Zielanwendung: dev``) and what its result must look like
-(``Ergebnisform: Artikel | Aussage | Befund``). Starting it starts an agent task in that application
-with the node's text as the request; the node shows ``in_progress`` and points at the task
-(``task_id``). When the task ends, the hub checks the result table the finish named against the form
-and the checklist of the node: a fitting result sets ``in_review``, anything else
+A task node says where its work is done (``run.application``: dev) and what its result must look
+like (``run.result``: Artikel, Aussage, Befund; task_run.py). Starting it starts an agent task in
+that application with the node's text as the request; the node shows ``in_progress`` and points
+at the task (``task_id``). When the task ends, the hub checks the result table the finish named
+against the form and the checklist of the node: a fitting result sets ``in_review``, anything else
 ``blocked`` with the
 reason. The check is code, never the model's own opinion.
 
@@ -638,12 +638,12 @@ class RunService:
         run = run_of(node)
         target = run.application
         if target is None:
-            raise RunError("the task names no application (Zielanwendung)")
+            raise RunError("the task names no application (run.application)")
         user = await self._user(user_id)
         check_right(target, user.is_admin)
         columns = run.result
         if not columns:
-            raise RunError("the task names no result form (Ergebnisform)")
+            raise RunError("the task names no result form (run.result)")
         items = checklist(node.body)[1]
         prompt = run_prompt(node.title, node.body, columns, items, target)
         if retry:
@@ -776,7 +776,7 @@ class RunService:
             elif key == "area":
                 area = run_of(node).area
                 if area is None:
-                    raise RunError("the task names no part of the repository (Bereich: <path>)")
+                    raise RunError("the task names no part of the repository (run.area)")
                 inputs[key] = area
             elif key == "plan":  # "Plan umsetzen": the plan the investigation settled
                 settled = await self.issue_plan(user.uuid, node.id)
@@ -786,7 +786,7 @@ class RunService:
             elif key == "page":
                 path = run_of(node).page
                 if path is None:
-                    raise RunError("the task names no page of the knowledge base (Seite: <path>)")
+                    raise RunError("the task names no page of the knowledge base (run.page)")
                 text = await self._page_text(user.uuid, path)
                 if not text:
                     raise RunError(f"the knowledge base has no document {path!r} for this person")

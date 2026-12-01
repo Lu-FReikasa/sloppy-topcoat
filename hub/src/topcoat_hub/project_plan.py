@@ -193,12 +193,7 @@ def compile_plan(args: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]
                 f"tasks/{i - 1}: {title!r} may write only in dev or admin, not in "
                 f"{task['application']}"
             )
-        lines = [
-            f"Zielanwendung: {task['application']}",
-            f"Modus: {mode}",
-            "Ergebnisform: " + " | ".join(_text(c) for c in task["result"]),
-            *[f"- [ ] {_text(item)}" for item in task["checklist"]],
-        ]
+        lines = [f"- [ ] {_text(item)}" for item in task["checklist"]]
         if task.get("notes"):
             lines.append(_text(task["notes"]))
         local = f"t{i}"
@@ -209,6 +204,11 @@ def compile_plan(args: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]
             "title": title,
             "parent": TOPIC_LOCAL,
             "body": "\n".join(lines),
+            "run": {
+                "application": task["application"],
+                "mode": "write" if mode == "schreiben" else "read",
+                "result": [_text(c) for c in task["result"]],
+            },
         }
         if deps:
             op["depends_on"] = deps

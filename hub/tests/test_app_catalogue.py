@@ -31,7 +31,7 @@ async def test_the_catalogue_is_read_from_the_programs_that_bind_the_runs(
     assert "topcoat (" in lines["admin"] and "models" in lines["admin"]
     assert "NOT use: topcoat" in lines["research"] and "wiki (" in lines["research"]
     part = app_catalogue.section(text)
-    assert "Zielanwendung" in part and "depends_on" in part and "Chat is no application" in part
+    assert "run.application" in part and "depends_on" in part and "Chat is no application" in part
 
 
 def test_the_project_role_and_its_catalogue_go_together() -> None:
