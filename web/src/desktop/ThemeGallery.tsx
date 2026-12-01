@@ -6,7 +6,7 @@
 // Themes puts its actions under each card.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { boardGrid } from "./dashboard";
+import { boardGrid } from "./dashboardGrid";
 import { cssPlain, cssProblems, isBuiltin, layoutRects, regionNames, themeEngine, type ThemeManifest } from "./theme";
 import type { Rect } from "./tiling";
 
