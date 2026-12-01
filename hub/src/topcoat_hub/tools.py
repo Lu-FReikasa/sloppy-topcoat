@@ -46,7 +46,8 @@ ALL = "*"  # a grant for every read-only capability the node enables
 # programs and the like of a personal PC are not something "*" should hand out.
 # files.list / files.read (HOST-01) are named-only as well: the folders are released per node by a
 # person, and which user may look into them is decided per node, never by a blanket "*".
-NAMED_ONLY_PREFIXES = ("shell.", "windows.", "repo.", "files.")
+# desktop.* (D131) reads what is open on a person's own screen: named per node, never by "*".
+NAMED_ONLY_PREFIXES = ("shell.", "windows.", "repo.", "files.", "desktop.")
 
 
 def granted(caller: "Caller", grants: set[str], capability: str) -> bool:

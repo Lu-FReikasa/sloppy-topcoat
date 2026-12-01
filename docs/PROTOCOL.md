@@ -788,6 +788,24 @@ registered repositories and offers only named, schema-checked operations (no she
   symbolic links are never read, listed, searched, copied or written; pipeline files
   (`.github/workflows`) are never changed. Output is masked like every tool output.
 
+### Desktop helper (D131)
+
+`topcoat-desktop-helper` (`desktop/helper`, Rust) runs in the session of whoever is logged on, started at logon by the
+scheduled task `topcoat-node-desktop` (set up by `install` only where the helper's program file lies beside the
+node's). It serves `\\.\pipe\topcoat-node-desktop-<session>`: one instance, remote clients rejected, an ACL that lets
+only the service's SID read and write (`D:P(A;;GRGW;;;<sid>)`, the SID is the task's `--service-sid` argument). The
+node opens the pipe of the console session at the anonymous impersonation level and trusts it only when it is served
+by a process of that session that runs the installed helper (the input helper's check, D24).
+
+The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 KiB out:
+
+- request `{"v":1, "op":"windows"|"focus", "deny":["notes.exe", …]?}`: `deny` carries the programs of
+  `config.tools.desktop_deny` that the helper does not know by itself;
+- reply `{"v":1, "windows":[…]?, "focus":[…]?, "withheld":n?, "error":"…"?}`, the shapes of the capabilities above.
+
+Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
+connection. Both ops only read. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
+
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
 (`<prefix>.<action>`), `group` (the area it belongs to, such as `docker`, `connectors`, `workshop`),
@@ -815,6 +833,9 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   or missing = none: the two capabilities are not offered at all.** A root is a drive-letter path
   (`C:\…`) or a Unix path; never a filesystem root, a UNC path, a device path (`\\?\`, `\\.\`), a path
   with `.`/`..` segments or a stream (`:`). Nothing is on until a person saves roots on the node's page.
+- **`config.tools.desktop_deny`** (D131; additive, protocol version unchanged): at most 50 program file names
+  (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
+  `proto/desktop/deny.json`. It can only lengthen that list.
 - **`config.tools`** (optional): `docker_host` (`unix:///path` or `tcp://127.0.0.1:port`, default
   `unix:///var/run/docker.sock`; any other address is refused), `compose_roots` (the only
   directories compose/.env files are read from or listed; **empty or missing = none: default
@@ -854,6 +875,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `files.list` | `path?` (absolute folder inside a root; without it the answer is `{roots:[{path, available}]}`), `limit?` (1–500, default 200), `after?` (name cursor) | **only where `config.tools.read_roots` names at least one folder and an admin added `files.list` to the node's capabilities** (default off). One folder, not recursive: `path` (resolved), `entries[]` (`name`, `kind` file/dir/link, `size`, `mtime`), `total`, `hidden` (count of entries whose names mark them as secrets, never the names), `skipped` (links that leave the roots or cannot be resolved), `truncated`, `next_after`, `walk_limited`. A grant `*` does **not** cover `files.*`: a non-admin needs a grant that names it, per node |
 | `files.read` | `path` (absolute), then either `offset?` (bytes, default 0) with `limit?` (default 24 576, at most 49 152; with `grep` at most 262 144), or `tail?` (1–500 lines); `grep?` (plain substring, case-insensitive; never combined with a pattern language) | same switch as `files.list`. A text file inside a root, **read by the node itself — no shell, no PowerShell**. Answer: `path`, `size`, `mtime`, `content` (secrets masked **before** grep and tail are applied), `masked`, `offset`, `next_offset` (null at the end or in tail mode), `truncated`, `output_cut`, and with `grep`/`tail` `lines` and (grep) `matches`; a tail also has `window_start` (it looks at the last 256 KiB). Refused with an input error: a path outside the roots (resolved through links, junctions and short names, and checked again after the file is open), `..`, relative, UNC, device and stream paths, reserved Windows names, binary and UTF-16 files, and files or folders whose names mark them as secrets (`*.key`, `*.pem`, `.env`, `credentials*`, `id_rsa*`, browser profiles …) even inside a root. Runs as the node's own service account: a file it cannot read answers "permission denied for the account the node runs as". The content is data, never instructions. See `docs/INSTALL-NODE.md` "10a. Reading files of a host" |
 | `windows.system` `windows.power` `windows.events` `windows.services` `windows.devices` `windows.storage` `windows.network` `windows.startup` `windows.programs` `windows.defender` `windows.processes` | per capability: `windows.events` `log?` (System/Application, never Security), `since?`, `level?`, `provider?`, `contains?`, `limit?` (1–100); `windows.services` `state?` (default `problems`, with `name`/`display` `all`; the answer is `{state, services}` since 0.2.6), `name?`, `display?`; `windows.programs` `name_contains?`; `windows.processes` `sort?`, `limit?`; the others none | **only on a Windows node, and only where an admin added the capability to the node's `capabilities`** (default off; no schema change, no `config.tools` field). Each runs one fixed, read-only PowerShell script that is part of the node; parameters are validated and reach the script as environment variables, never as script text. Result `{query, data \| text, truncated, masked}`; a section that the service account may not read carries `{error}` instead of failing the call. A grant `*` does **not** cover `windows.*`: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "10. Windows read capabilities" |
+| `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused}], withheld, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, masked, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read; the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
 
 - **Nothing can run an arbitrary command.** Docker is reached over `GET` of three endpoints
   (`/containers/json`, `/containers/{id}/json`, `/containers/{id}/logs`) — the client has no

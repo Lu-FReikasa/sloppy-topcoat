@@ -158,14 +158,13 @@ func installedImage() string {
 // queryTimeout bounds one question to the helper.
 const queryTimeout = 2 * time.Second
 
-// IdleFromHelper asks the helper of a session (the one at the console) for the time since the last
-// input. ErrNoHelper means nothing serves that session. The pipe must be served by a process of
-// that session that runs the installed program file (verifyServer) — nobody else can pose as the
-// console user's helper.
-func IdleFromHelper(session uint32) (time.Duration, error) {
-	name, err := windows.UTF16PtrFromString(PipeName(session))
+// Dial opens the pipe of a session helper and checks who serves it: a process of that session
+// that runs the program file image (verifyServer). ErrNoHelper means nothing serves the pipe. The
+// desktop helper (D131) is reached the same way as the input helper.
+func Dial(pipe string, session uint32, image string) (io.ReadWriteCloser, error) {
+	name, err := windows.UTF16PtrFromString(pipe)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	var h windows.Handle
 	for range 10 {
@@ -177,36 +176,60 @@ func IdleFromHelper(session uint32) (time.Duration, error) {
 		}
 		switch {
 		case errors.Is(err, windows.ERROR_FILE_NOT_FOUND), errors.Is(err, windows.ERROR_PATH_NOT_FOUND):
-			return 0, ErrNoHelper
+			return nil, ErrNoHelper
 		case errors.Is(err, windows.ERROR_PIPE_BUSY):
 			time.Sleep(100 * time.Millisecond)
 			continue
 		case errors.Is(err, windows.ERROR_ACCESS_DENIED):
-			return 0, fmt.Errorf("the input helper's pipe refuses this account: %w", err)
+			return nil, fmt.Errorf("the helper's pipe refuses this account: %w", err)
 		}
-		return 0, err
+		return nil, err
 	}
 	if err != nil {
-		return 0, fmt.Errorf("the input helper is busy: %w", err)
+		return nil, fmt.Errorf("the helper is busy: %w", err)
 	}
-	defer windows.CloseHandle(h) //nolint:errcheck // best effort
-	if err := verifyServer(pipeProbe(h), session, installedImage()); err != nil {
+	if err := verifyServer(pipeProbe(h), session, image); err != nil {
+		_ = windows.CloseHandle(h)
+		return nil, err
+	}
+	return pipeConn{h}, nil
+}
+
+// pipeConn is an opened client end. Cancel ends a blocked read (CancelIoEx); call it and wait for
+// the reader before Close.
+type pipeConn struct{ h windows.Handle }
+
+func (p pipeConn) Cancel() { _ = windows.CancelIoEx(p.h, nil) }
+
+func (p pipeConn) Read(b []byte) (int, error)  { return handleRW(p).Read(b) }
+func (p pipeConn) Write(b []byte) (int, error) { return handleRW(p).Write(b) }
+func (p pipeConn) Close() error                { return windows.CloseHandle(p.h) }
+
+// IdleFromHelper asks the helper of a session (the one at the console) for the time since the last
+// input. ErrNoHelper means nothing serves that session. The pipe must be served by a process of
+// that session that runs the installed program file (verifyServer) — nobody else can pose as the
+// console user's helper.
+func IdleFromHelper(session uint32) (time.Duration, error) {
+	conn, err := Dial(PipeName(session), session, installedImage())
+	if err != nil {
 		return 0, err
 	}
+	pc := conn.(pipeConn)
+	defer windows.CloseHandle(pc.h) //nolint:errcheck // best effort
 	type result struct {
 		d   time.Duration
 		err error
 	}
 	done := make(chan result, 1)
 	go func() {
-		d, err := Query(handleRW{h})
+		d, err := Query(conn)
 		done <- result{d, err}
 	}()
 	select {
 	case r := <-done:
 		return r.d, r.err
 	case <-time.After(queryTimeout):
-		_ = windows.CancelIoEx(h, nil) // ends the blocked read
+		_ = windows.CancelIoEx(pc.h, nil) // ends the blocked read
 		<-done
 		return 0, errors.New("the input helper did not answer in time")
 	}

@@ -1096,6 +1096,10 @@
         "images": "Bilder über die eigene Suchmaschine des Betreibers (SearXNG) suchen.",
         "image": "Ein öffentliches Bild holen, damit der Hub es bei einem Bericht ablegen kann."
       },
+      "desktop": {
+        "windows": "Die Fenster auf deinem Bildschirm (Titel, Programm, Lage, welches den Fokus hat); Passwortmanager, Anmeldefenster und private Browserfenster werden nie aufgeführt.",
+        "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds."
+      },
       "windows": {
         "system": "Windows-Version und Build, Laufzeit, Modell, RAM, CPU, BIOS, Zeitzone und die neuesten Updates.",
         "services": "Windows-Dienste mit Anzeigename, Zustand und Starttyp.",
@@ -1576,6 +1580,7 @@
       "topcoat": "Topcoat selbst",
       "github": "GitHub (nur lesen)",
       "shell": "Lese-Shell",
+      "screen": "Dein Bildschirm (nur lesen)",
       "workshop": "Dev-Werkstatt",
       "trace": "Wie eine Antwort bearbeitet wurde",
       "project": "Projekte",

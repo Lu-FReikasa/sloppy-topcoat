@@ -4185,7 +4185,8 @@
           "workshop",
           "trace",
           "project",
-          "wiki"
+          "wiki",
+          "screen"
          ],
          "type": "string"
         },

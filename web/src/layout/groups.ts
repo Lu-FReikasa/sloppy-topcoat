@@ -15,6 +15,7 @@ export const TOOL_GROUPS = [
   "github",
   "shell",
   "workshop",
+  "screen",
 ] as const;
 
 /** Groups a workspace may already name although no tool exists yet (the office, music and image

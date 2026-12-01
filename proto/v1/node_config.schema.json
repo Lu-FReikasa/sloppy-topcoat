@@ -562,6 +562,16 @@
           "uniqueItems": true,
           "description": "the only directories files.list and files.read look into (HOST-01, D89); empty or missing releases none and the capabilities are not offered (default deny). Not a filesystem root, no UNC or device path. Files whose names mark them as secrets are refused even inside a root"
         },
+        "desktop_deny": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9 ._()+\\-]{1,96}\\.[eE][xX][eE]$"
+          },
+          "uniqueItems": true,
+          "description": "program file names (such as notes.exe) whose windows desktop.windows and desktop.focus never read, beyond the fixed list of proto/desktop/deny.json (D131); it only lengthens that list"
+        },
         "docs_exclude": {
           "type": "array",
           "items": {

@@ -53,6 +53,11 @@ type Options struct {
 	// Windows runs the fixed PowerShell scripts of the windows.* capabilities; nil = they are not
 	// offered (set on Windows nodes; they run only where config.capabilities lists them).
 	Windows PowerShellAPI
+	// Desktop asks the desktop helper in the person's session (D131); nil = desktop.* is not
+	// offered (set on Windows nodes; it runs only where config.capabilities lists it).
+	// DesktopDeny are the programs a person added to the fixed list of what is never read.
+	Desktop     DesktopAPI
+	DesktopDeny []string
 	// Web switches the web capabilities on (web.search needs the SearXNG URL, web.fetch an explicit
 	// opt-in): they are not offered otherwise.
 	Web WebOptions
@@ -174,6 +179,12 @@ func NewRegistry(o Options) *capability.Registry {
 	// the Windows read capabilities exist only on Windows nodes
 	if o.Windows != nil {
 		for _, cp := range windowsCaps(o) {
+			mustRegister(r, cp)
+		}
+	}
+	// the desktop read capabilities exist only where a desktop helper can be asked (Windows)
+	if o.Desktop != nil {
+		for _, cp := range desktopCaps(o) {
 			mustRegister(r, cp)
 		}
 	}
