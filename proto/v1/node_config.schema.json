@@ -455,7 +455,7 @@
         "docker_host": {
           "type": "string",
           "pattern": "^(unix:///.+|tcp://(127\\.0\\.0\\.1|localhost|\\[::1\\]):[0-9]{1,5})$",
-          "description": "Docker API: a unix socket or a read-only socket proxy on the loopback (default unix:///var/run/docker.sock)"
+          "description": "Docker API for the read-only docker.* capabilities: the unix socket of the read proxy (topcoat-node docker-read-proxy, protected by file permissions); a tcp:// loopback address is still accepted for one release, with a warning, and then refused (#341). Default unix:///var/run/docker.sock"
         },
         "docker_write_host": {
           "type": "string",

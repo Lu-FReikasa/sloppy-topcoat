@@ -17,8 +17,9 @@ import (
 // Docker is the client of the Docker Engine API. It can do exactly one thing: GET a handful of
 // read-only endpoints. There is no method for POST/PUT/DELETE in this type, and Get refuses every
 // path outside dockerPaths, so a bug in a capability cannot reach "create container", "exec" or
-// "restart". Together with a read-only socket proxy in front of the real socket (docs/INSTALL-NODE
-// "Docker host"), the node has no way to change anything on the Docker host.
+// "restart". Together with the read proxy in front of the real socket (`topcoat-node
+// docker-read-proxy`, docs/INSTALL-NODE section 4), the node has no way to change anything on the
+// Docker host.
 type Docker struct {
 	client *http.Client
 	base   string
@@ -37,9 +38,10 @@ var dockerPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/containers/[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}/logs$`),
 }
 
-// NewDocker connects to host: "unix:///path/to.sock" or "tcp://127.0.0.1:2375" (a socket proxy
-// on the loopback). Anything else, in particular a remote TCP address, is refused: the API has no
-// authentication of its own and is not sent over a network.
+// NewDocker connects to host: "unix:///path/to.sock" (the read proxy, `topcoat-node
+// docker-read-proxy`) or, one release longer, "tcp://127.0.0.1:2375" (a socket proxy on the
+// loopback, see DockerHostIsTCP). Anything else, in particular a remote TCP address, is refused:
+// the API has no authentication of its own and is not sent over a network.
 func NewDocker(host string) (*Docker, error) {
 	if host == "" {
 		host = DefaultDockerHost
@@ -70,6 +72,12 @@ func NewDocker(host string) (*Docker, error) {
 		return &Docker{client: &http.Client{Transport: &http.Transport{MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second}}, base: "http://" + u.Host}, nil
 	}
 	return nil, fmt.Errorf("docker_host %q: use unix:///path or tcp://127.0.0.1:port", host)
+}
+
+// DockerHostIsTCP reports a docker_host on a loopback TCP port: still accepted for one release
+// (#341), with a warning; the read proxy on a unix socket replaces it.
+func DockerHostIsTCP(host string) bool {
+	return strings.HasPrefix(host, "tcp://")
 }
 
 // Get reads one allowed endpoint. It returns the body (at most maxDockerBody bytes) and whether

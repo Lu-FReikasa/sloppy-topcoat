@@ -836,8 +836,11 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 - **`config.tools.desktop_deny`** (D131; additive, protocol version unchanged): at most 50 program file names
   (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
   `proto/desktop/deny.json`. It can only lengthen that list.
-- **`config.tools`** (optional): `docker_host` (`unix:///path` or `tcp://127.0.0.1:port`, default
-  `unix:///var/run/docker.sock`; any other address is refused), `compose_roots` (the only
+- **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
+  `topcoat-node docker-read-proxy`, which forwards only the three reads below and drops the
+  container's environment from the inspect answer; default `unix:///var/run/docker.sock`;
+  `tcp://127.0.0.1:port` is still accepted for one release with a warning in the node's log, then
+  refused (#341); any other address is refused), `compose_roots` (the only
   directories compose/.env files are read from or listed; **empty or missing = none: default
   deny** — `compose.file` is refused with "no directories are released …", `compose.projects`
   still shows names, services and state but omits `working_dir`/`config_files` of every project
