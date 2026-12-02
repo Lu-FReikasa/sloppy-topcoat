@@ -170,8 +170,7 @@ interface Badge {
 /** The fills of the status badges (ok, warn, off): light in the dark looks, dark inks on paper. */
 const SIGNAL_FILLS = ["var(--ok)", "var(--warn)", "var(--off)"];
 /** The badges on the accent fill take the accent's own text colour, like a primary button. The
- *  terminal's accent follows the person's hue, and around blue (220-260) it stays under 4.5:1 with
- *  any text colour: a matter of the accent, so these are measured at the default hue only. */
+ *  terminal's accent follows the person's hue, so they are measured at every hue. */
 const ACCENT_FILL = "var(--accent)";
 /** Every badge rule of `styles.css` on one of these fills, found by its background so a new badge is
  *  measured without being listed here; its text is its own colour or the one `.badge` gives. */
@@ -205,7 +204,7 @@ describe.each(["terminal", "leitstand", "schreibtisch"] as const)("the %s look o
   it("puts readable text on every status badge", () => {
     const pairs = HUES.flatMap((hue) => {
       const vars = looksVars(look, hue);
-      return [...(hue === ANY_HUE ? BADGES : SIGNAL_BADGES), urgentCount()].map((b) => ({
+      return [...BADGES, urgentCount()].map((b) => ({
         what: `${b.name} hue ${hue}`,
         fg: colour(b.text, vars),
         bg: colour(b.fill, vars),
@@ -216,6 +215,21 @@ describe.each(["terminal", "leitstand", "schreibtisch"] as const)("the %s look o
 
   it("puts readable text on a task's filled application badge", () => {
     expect(worst(writeBadges(looksVars(look, ANY_HUE), look))).toEqual([]);
+  });
+
+  it("writes the names and signs in a program's hue readable on the dark grounds, whatever the hue", () => {
+    const inks = [".chat-origin-app", ".open-chats-app", ".home-icon"].map((sel) => [sel, decls("styles.css", sel).color!] as const);
+    const pairs = ALL_HUES.flatMap((hue) => {
+      const vars = { ...looksVars(look, ANY_HUE), "--pg-hue": String(hue) };
+      return inks.flatMap(([sel, ink]) =>
+        ["--surface", "--bg", "--track"].map((ground) => ({
+          what: `${sel} hue ${hue} on ${ground}`,
+          fg: colour(ink, vars),
+          bg: colour(`var(${ground})`, vars),
+        })),
+      );
+    });
+    expect(worst(pairs)).toEqual([]);
   });
 
   it("shows every application tag readable on the surface and the ground", () => {
