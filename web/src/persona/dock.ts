@@ -3,7 +3,7 @@
 import type { ChatEvent } from "../api/client";
 import type { ActivityItem, ChatMessage } from "../types";
 import { APPLICATIONS, DEFAULT_APPLICATION } from "../chat/applications";
-import type { Mood } from "./Clipper";
+import type { Mood } from "./figures";
 
 export interface Bubble {
   id: string;

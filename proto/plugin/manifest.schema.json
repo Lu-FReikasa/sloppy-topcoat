@@ -79,11 +79,92 @@
         "context": { "type": "array", "items": { "type": "string" }, "maxItems": 20 }
       }
     },
+    "persona": {
+      "type": "object",
+      "description": "A persona (D38) as data, with an optional figure the client draws with its one generic renderer (#20, D105 step 3). Its mood comes from the chat's state, never from a model; its character changes the tone, never the content.",
+      "required": ["key", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "the key of the household persona template it describes; one plug-in per persona, never a persona the hub ships in persona_data" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "label": { "$ref": "#/$defs/texts", "description": "what a screen reader says for the figure" },
+        "components": { "type": "object", "maxProperties": 12, "description": "the persona's building blocks (D38), checked like a persona stored in the GUI" },
+        "example": { "$ref": "#/$defs/texts" },
+        "figure": {
+          "type": "object",
+          "description": "Pixel layers as SVG paths, drawn in order. The renderer moves layers by their id per mood (lid, shut = closed lids shown when blinking, pupil, brow, ember, smoke, paper); the layers of a group (cig: what the figure holds in its mouth) move as one.",
+          "required": ["width", "height", "layers"],
+          "additionalProperties": false,
+          "properties": {
+            "width": { "type": "integer", "minimum": 8, "maximum": 512 },
+            "height": { "type": "integer", "minimum": 8, "maximum": 512 },
+            "layers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 40,
+              "items": {
+                "type": "object",
+                "required": ["id", "d", "fill"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" },
+                  "d": { "type": "string", "pattern": "^[MmHhVvLlZz0-9 .,-]*$", "maxLength": 40000 },
+                  "fill": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                  "group": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }
+                }
+              }
+            }
+          }
+        },
+        "lines": {
+          "type": "object",
+          "description": "what the figure says per mood; a seed picks the line (the same seed, the same line)",
+          "required": ["idle", "thinking", "working", "done", "error", "waiting"],
+          "additionalProperties": false,
+          "properties": {
+            "idle": { "$ref": "#/$defs/lines" },
+            "thinking": { "$ref": "#/$defs/lines" },
+            "working": { "$ref": "#/$defs/lines" },
+            "done": { "$ref": "#/$defs/lines" },
+            "error": { "$ref": "#/$defs/lines" },
+            "waiting": { "$ref": "#/$defs/lines" }
+          }
+        },
+        "queue_lines": { "$ref": "#/$defs/lines", "description": "what it says while its task waits in the queue; {{n}} is its ticket number" },
+        "props": {
+          "type": "object",
+          "description": "what the figure holds per application (program key): a short text such as an emoji",
+          "maxProperties": 20,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 8 }
+        }
+      }
+    },
     "settings_schema": { "type": "object" },
     "i18n": {
       "type": "object",
       "additionalProperties": false,
       "properties": { "en": { "type": "object" }, "de": { "type": "object" } }
+    }
+  },
+  "$defs": {
+    "texts": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "de": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "en": { "type": "string", "minLength": 1, "maxLength": 400 }
+      }
+    },
+    "lines": {
+      "type": "object",
+      "required": ["en", "de"],
+      "additionalProperties": false,
+      "properties": {
+        "en": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+        "de": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
+      }
     }
   }
 }

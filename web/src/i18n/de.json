@@ -3569,6 +3569,9 @@
       "enable": "eingeschaltet",
       "disable": "abgeschaltet",
       "remove": "entfernt bei {{from}}"
+    },
+    "clipper": {
+      "title": "Clipper"
     }
   },
   "modelSwitches": {
@@ -3988,67 +3991,26 @@
     "confirm": "„{{from}}“ in „{{to}}“ umbenennen? Der Node bleibt verbunden.",
     "done": "Umbenannt: {{from}} → {{to}}."
   },
-  "clipper": {
-    "label": "Clipper, der Assistent",
-    "idle": [
-      "Bin noch da. Leider.",
-      "Frag. Oder lass es. Ich warte.",
-      "Wieder ein Tag im Büro.",
-      "Ich schlafe nicht. Ich spare Energie."
-    ],
-    "thinking": [
-      "Hm. Moment. Kurz nachdenken.",
-      "Ein Zug, dann weiß ich's.",
-      "Denke nach. Nicht drängeln.",
-      "Gib mir eine Sekunde. Oder drei."
-    ],
-    "working": [
-      "Schau nach. Mal wieder.",
-      "Lese Dateien, damit du's nicht musst.",
-      "Prüfe. Ist ja mein Job.",
-      "Suche noch. Geduld."
-    ],
-    "done": [
-      "So. Fertig.",
-      "War's das?",
-      "Gefunden. Wie immer.",
-      "Das war's. Gern geschehen."
-    ],
-    "error": [
-      "Das ging schief. Details unten.",
-      "Etwas ist fehlgeschlagen, siehe Meldung.",
-      "Kein Ergebnis. Der Grund steht unten.",
-      "Kaputt. Schau dir den Fehler an."
-    ],
-    "waiting": [
-      "Der Knopf wartet auf dich.",
-      "Dein Klick. Nicht meiner.",
-      "Hab's vorbereitet. Du entscheidest.",
-      "Na los, entscheide."
-    ],
+  "figure": {
+    "ticket": "Nr. {{n}}",
+    "ahead": "noch {{count}} vor dir",
     "dock": {
-      "label": "Clipper an {{program}}",
+      "label": "{{name}} an {{program}}",
       "about": "zu: {{place}}",
       "openChat": "Als Chat öffnen",
-      "close": "Clipper lösen",
-      "placeholder": "Frag Clipper …",
+      "close": "{{name}} lösen",
+      "placeholder": "Frag {{name}} …",
       "send": "Senden",
       "stop": "Stopp",
       "unfold": "Ausklappen",
       "fold": "Einklappen",
       "hide": "Sprechblase ausblenden",
       "more": "weiter …",
-      "call": "Clipper an dieses Fenster holen (AltGr+C)",
+      "call": "Assistenten an dieses Fenster holen (AltGr+C)",
       "changesWaiting": "{{count}} vorbereitete Änderung(en) bestätigen",
-      "handoverWaiting": "Übergabe ansehen und abschicken"
-    },
-    "queue": [
-      "Nr. {{n}}. Natürlich.",
-      "Die vor mir lassen sich Zeit.",
-      "Ich zieh schon mal eine."
-    ],
-    "ticket": "Nr. {{n}}",
-    "ahead": "noch {{count}} vor dir"
+      "handoverWaiting": "Übergabe ansehen und abschicken",
+      "none": "Es ist keine Assistenten-Figur installiert. Ein Admin kann eine unter Verwaltung › Plug-ins installieren oder einschalten."
+    }
   },
   "commands": {
     "newChat": "Neuer Chat"
@@ -4123,7 +4085,7 @@
       "meter": "Strg+Umschalt+F zeigt den Bildmesser (Bilder pro Sekunde, Grafikkarte).",
       "tileNew": "Fenster kacheln",
       "tileHint": "Jedes Fenster bekommt seinen Teil des Bildschirms, neue auch; aus, schweben die Fenster dort, wo sie waren.",
-      "clipperKey": "Taste für Clipper am Fenster",
+      "clipperKey": "Taste für den Assistenten am Fenster",
       "keyClipperSaved": "Gespeichert. AltGr+C und Co. gelten sofort."
     }
   },
@@ -4217,7 +4179,7 @@
   "home": {
     "title": "Anwendungen",
     "heading": "Anwendungen",
-    "intro": "Alles, was Topcoat kann, an einem Ort. Ein Klick öffnet die Anwendung; an jedem Fenster holst du Clipper mit AltGr+C.",
+    "intro": "Alles, was Topcoat kann, an einem Ort. Ein Klick öffnet die Anwendung; an jedem Fenster holst du den Assistenten mit AltGr+C.",
     "paletteHint": "Schneller: Strg+K findet jede Anwendung, Ansicht und Einstellung beim Namen.",
     "purpose": {
       "research": "Fragen gründlich recherchieren lassen; Berichte und Quellen in der Ablage.",

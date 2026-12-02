@@ -16,6 +16,7 @@ import { AddNodeDialog } from "../components/AddNodeDialog";
 import type { Language } from "../i18n";
 import { PersonaPrompt } from "../instructions/PersonaPrompt";
 import { ClipperDock } from "../persona/ClipperDock";
+import { assistantFigure, useDefaultPersonaKey, useFigures } from "../persona/figures";
 import { TALK_SHARE, talkPlace } from "./talkPlace";
 import { INTENT_EVENT, requestOpen, takeIntent } from "../layout/intent";
 import { DOC_MODULE, docKey, docPrograms } from "./docs";
@@ -142,6 +143,8 @@ interface Props {
 const NEST_KEYS: Readonly<Record<string, "in" | "out" | "all">> = { ArrowUp: "in", ArrowDown: "out", "0": "all" };
 // wheel events closer together than this are one gesture, so one flick zooms one level
 const WHEEL_GESTURE_MS = 250;
+/** How long the line "no assistant figure is installed" stays (AltGr+C without a figure, #20). */
+const NO_FIGURE_MS = 4000;
 
 /** The program windows on screen as boxes, for the Ctrl+arrow focus (inert and hidden ones left out). */
 function windowBoxes(): WindowBox[] {
@@ -190,6 +193,42 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         return { ...all, [key]: { open: false, conversationId: null } };
       }),
     [],
+  );
+  // the assistant figure comes with a data plug-in (Clipper first, #20): without one the desktop
+  // works, shows no figure, and AltGr+C says so
+  // (a talk kept while the figure is switched off comes back with it)
+  const figures = useFigures(api);
+  const personaKey = useDefaultPersonaKey(api);
+  const figure = assistantFigure(figures, personaKey);
+  const figureNow = useRef({ figure, loaded: figures !== undefined });
+  // talks called before the figures were known: taken back if none comes
+  const calledEarly = useRef<string[]>([]);
+  const [noFigure, setNoFigure] = useState(false);
+  useEffect(() => {
+    figureNow.current = { figure, loaded: figures !== undefined };
+    if (figures === undefined || calledEarly.current.length === 0) return;
+    const early = calledEarly.current;
+    calledEarly.current = [];
+    if (figure) return;
+    setTalks((all) => Object.fromEntries(Object.entries(all).filter(([k]) => !early.includes(k))));
+    setNoFigure(true);
+  }, [figure, figures]);
+  useEffect(() => {
+    if (!noFigure) return;
+    const gone = window.setTimeout(() => setNoFigure(false), NO_FIGURE_MS);
+    return () => window.clearTimeout(gone);
+  }, [noFigure]);
+  const callTalk = useCallback(
+    (key: string) => {
+      const { figure: now, loaded } = figureNow.current;
+      if (!now && loaded && !talksNow.current[key]) {
+        setNoFigure(true);
+        return;
+      }
+      if (!loaded && !talksNow.current[key]) calledEarly.current.push(key);
+      toggleTalk(key);
+    },
+    [toggleTalk],
   );
   const changeTalk = useCallback(
     (key: string, over: Partial<Talk>) => setTalks((all) => (all[key] ? { ...all, [key]: { ...all[key], ...over } } : all)),
@@ -433,12 +472,12 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         ? installClientHandlers(
             () => {
               const key = prefsNow()?.desktop?.focus;
-              if (key) toggleTalk(key);
+              if (key) callTalk(key);
             },
             (o) => requestOpen({ module: o.module, props: o.props }),
           )
         : undefined,
-    [overlay, prefsNow, toggleTalk],
+    [overlay, prefsNow, callTalk],
   );
   useEffect(() => {
     if (!overlay) return;
@@ -936,7 +975,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       // AltGr+C (on Windows Ctrl+Alt): Clipper comes to the window in front, or leaves it
       if (e.ctrlKey && e.altKey && !e.metaKey && e.code === "KeyC" && state.focus) {
         e.preventDefault();
-        toggleTalk(state.focus);
+        callTalk(state.focus);
         return;
       }
       if (mod && e.key === "Enter" && state.focus) {
@@ -1007,7 +1046,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [palette, state.focus, programs, change, focusChat, overlay, single, toggleTalk, nestKeys, nestStep, nestZoom.length]);
+  }, [palette, state.focus, programs, change, focusChat, overlay, single, toggleTalk, nestKeys, nestStep, nestZoom.length, callTalk]);
 
   // Alt+wheel and a touchpad pinch (a wheel event with ctrlKey) zoom the nest: up or apart in, down
   // or together out. A plain wheel stays the programs' scrolling. One gesture is one level: events
@@ -1088,15 +1127,16 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         hint: t("desktop.action"),
         run: () => setAddNode(true),
       });
-    // Clipper to the window in front (AltGr+C), for whoever does not know the key
+    // the assistant to the window in front (AltGr+C), for whoever does not know the key
     if (state.focus) {
       const front = state.focus;
+      // eslint-disable-next-line react-hooks/refs -- handler: it reads whether a figure is there when it runs
       out.push({
         id: "a-clipper",
-        label: t("clipper.dock.call"),
+        label: t("figure.dock.call"),
         hint: t("desktop.action"),
-        words: "clipper chat fragen ask altgr",
-        run: () => toggleTalk(front),
+        words: "clipper assistent assistant figur figure chat fragen ask altgr",
+        run: () => callTalk(front),
       });
     }
     if (nestKeys) {
@@ -1112,7 +1152,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       run: onLogout,
     });
     return out;
-  }, [programs, modules, ctx.isAdmin, t, change, onLogout, ui.boot, setPrefs, hasSettings, state.focus, toggleTalk, nestKeys, nestStep]);
+  }, [programs, modules, ctx.isAdmin, t, change, onLogout, ui.boot, setPrefs, hasSettings, state.focus, callTalk, nestKeys, nestStep]);
 
   // the theme's images, loaded with the token (D114); before the early returns: it is a hook
   const css = useThemeAssets(api, safeCss(themeNow));
@@ -1228,6 +1268,10 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     <p className="bad dt-banner" role="alert">
       {ui.error}
     </p>
+  ) : noFigure ? (
+    <p className="dt-banner" role="status" data-testid="no-figure">
+      {t("figure.dock.none")}
+    </p>
   ) : null;
 
   // where the primary screen lies in the overlay's window (the taskbar, the hint, the single engine)
@@ -1331,9 +1375,10 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           onZoom={h.onZoom}
           tile={tiledHere?.info}
         />
-        {talk && (
+        {talk && figure && (
           <ClipperDock
             api={api}
+            figure={figure}
             program={key}
             programTitle={programTitle(program, t)}
             module={view.module}

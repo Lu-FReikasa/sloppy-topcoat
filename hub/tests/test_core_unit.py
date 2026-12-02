@@ -9,7 +9,15 @@ from typing import Any
 
 import pytest
 
-from topcoat_hub import core_mirror, core_review, core_rules, memory_care, personas
+from topcoat_hub import (
+    core_mirror,
+    core_review,
+    core_rules,
+    memory_care,
+    persona_plugins,
+    personas,
+    plugin_registry,
+)
 
 NOW = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
 
@@ -226,9 +234,13 @@ def template(key: str) -> dict[str, Any]:
 
 def test_all_templates_render_in_german_and_english_within_400_tokens() -> None:
     keys = [t["key"] for t in personas.library()["templates"]]
-    assert keys == ["butler", "friend", "copilot", "neutral", "clipper"]
-    for key in keys:
-        t = template(key)
+    assert keys == ["butler", "friend", "copilot", "neutral"]
+    # Clipper's text comes with his plug-in (#20)
+    [shipped] = [m for m in plugin_registry.shipped() if m["id"] == "clipper"]
+    clipper = persona_plugins.template_of(shipped)
+    assert clipper is not None and clipper["key"] == "clipper"
+    for t in [*(template(k) for k in keys), clipper]:
+        key = t["key"]
         for lang in ("de", "en"):
             r = personas.render(t["components"], t["example"], lang)
             assert r.text and r.tokens <= personas.MAX_TOKENS and not r.truncated, (key, lang)
