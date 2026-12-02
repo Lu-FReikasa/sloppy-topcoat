@@ -122,6 +122,24 @@ describe("IncognitoPage", () => {
     );
   });
 
+  it("keeps working where scrollIntoView returns a Promise (newer Chromium)", async () => {
+    // an effect that returned the Promise made React call it as a cleanup: "destroy is not a function"
+    const scroll = vi.fn(() => Promise.resolve());
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scroll });
+    try {
+      const { api } = hub([tab("t1")]);
+      render(<IncognitoPage api={api} />);
+      fireEvent.click(await screen.findByRole("tab"));
+      const box = await screen.findByLabelText("Schreib etwas, das niemand behält …");
+      fireEvent.change(box, { target: { value: "Hauptstadt?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Senden" }));
+      expect(await screen.findByText("Berlin.")).toBeTruthy();
+      expect(scroll).toHaveBeenCalled();
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("switches the web off for one tab", async () => {
     const { api, mock } = hub([tab("t1")]);
     render(<IncognitoPage api={api} />);
