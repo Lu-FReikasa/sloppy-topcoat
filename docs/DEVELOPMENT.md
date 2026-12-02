@@ -276,8 +276,9 @@ CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, migrations up/check/do
 against a `pgvector/pgvector:pg16` service), node (vet, `go test -race`, golangci-lint,
 cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, tsc,
 vitest, build, and the layout checks `shell-layout` and `sheets-layout` in Chromium, see "Layout
-checks in CI") and the integration test. Each job also checks its packages for known advisories
-(`npm audit --omit=dev --audit-level=high`, `pip-audit` on the exported hub lock, `govulncheck`), and
+checks in CI") and the integration test. A job of its own (`advisories`) checks the packages for known
+advisories (`npm audit --omit=dev --audit-level=high`, `pip-audit` on the exported hub lock, `govulncheck`), so a
+new advisory turns only that job red and the test jobs still report; and
 `.github/dependabot.yml` opens weekly update pull requests (minor and patch grouped per ecosystem). The overlay checks (`overlay-layout`, `overlay-capture`) are
 not part of CI.
 
