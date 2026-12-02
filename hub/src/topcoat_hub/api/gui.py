@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -21,7 +23,7 @@ from topcoat_hub.config import Settings
 from topcoat_hub.db import get_db
 from topcoat_hub.gateway import split_model
 from topcoat_hub.live import ActionTimeout, EventBus, NodeOffline, NodeReadOnly
-from topcoat_hub.models import Node, NodeInventory, User
+from topcoat_hub.models import Node, NodeInventory, SignInSession, User
 from topcoat_hub.protocol import DEFAULT_RESIDENT_PRIORITY, ProtocolError
 from topcoat_hub.service import NodeService
 from topcoat_hub.views import node_summary
@@ -569,14 +571,23 @@ async def sse_stream(
     is_disconnected: Callable[[], Awaitable[bool]],
     keepalive_seconds: float,
     user_id: str | None = None,
+    signed_in: Callable[[], Awaitable[bool]] | None = None,
+    recheck_seconds: float = 30.0,
 ) -> AsyncIterator[str]:
     """Yield SSE frames from the bus until the client goes away. An event that belongs to one
     user (``_user`` in its data: the agent's task events, D20) goes to that user's streams only,
-    and ``_user`` is not sent."""
+    and ``_user`` is not sent. A stream opened by a sign-in session ends within
+    ``recheck_seconds`` once ``signed_in`` says the session has ended (signed out, ended by the
+    admin, #343): the browser's reconnect then meets the sign-in check again."""
     queue = bus.subscribe()
+    next_check = time.monotonic() + recheck_seconds
     try:
         yield "retry: 3000\n: connected\n\n"
         while not await is_disconnected():
+            if signed_in is not None and time.monotonic() >= next_check:
+                if not await signed_in():
+                    return
+                next_check = time.monotonic() + recheck_seconds
             try:
                 event, data = await asyncio.wait_for(queue.get(), keepalive_seconds)
             except TimeoutError:
@@ -595,9 +606,24 @@ async def sse_stream(
 @router.get("/stream")
 async def stream(request: Request, user: CurrentUser = Depends(require_admin)) -> StreamingResponse:
     state = request.app.state
+    signed_in = None
+    if user.via_session and user.session_id:
+        session_id = user.session_id
+
+        async def signed_in() -> bool:
+            async with state.sessionmaker() as db:
+                end = await db.scalar(
+                    select(SignInSession.expires_at).where(SignInSession.id == session_id)
+                )
+            return end is not None and end > datetime.now(UTC)
+
     return StreamingResponse(
         sse_stream(
-            state.bus, request.is_disconnected, state.settings.sse_keepalive_seconds, user.id
+            state.bus,
+            request.is_disconnected,
+            state.settings.sse_keepalive_seconds,
+            user.id,
+            signed_in,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
