@@ -84,6 +84,17 @@ HUB_VIEWS = ("topcoat", "github", "knowledge", "trace", "messages", "wiki")
 SELECTABLE = tuple(k for k in KEYS if k != WEB)
 
 
+def is_github(tool: dict[str, Any]) -> bool:
+    """A ``github.*`` entry, wherever it runs: the GitHub plug-in node (D105 step 4) stands in for
+    the hub's own GitHub view, so it is no server to pick or to ask like a machine."""
+    return group_of(str(tool.get("capability") or "")) == "github"
+
+
+def hub_view(tool: dict[str, Any]) -> bool:
+    """Is this entry one of the hub's own views rather than a server the picker lists?"""
+    return tool.get("node") in HUB_VIEWS or is_github(tool)
+
+
 def group_of(capability: str) -> str | None:
     for key, _label, prefixes in GROUPS:
         if capability.startswith(prefixes):
@@ -265,8 +276,9 @@ def apply_scope(
         if scope["nodes"] is not None:
             nodes = set(scope["nodes"])
             # Topcoat itself and GitHub are the hub's own views, not servers the picker lists: a
-            # node choice never takes them away (the group switch still does)
-            servers = [t for t in servers if t["node"] in nodes or t["node"] in HUB_VIEWS]
+            # node choice never takes them away (the group switch still does); this holds for the
+            # GitHub plug-in node too (D105 step 4), which replaces the hub's virtual GitHub tool
+            servers = [t for t in servers if t["node"] in nodes or hub_view(t)]
         # the hub's own message and report tools belong to no group (a group is a kind of
         # machine); they exist only for the run or application they were made for, so a choice of
         # groups never takes them away - a report run without its section tool cannot write

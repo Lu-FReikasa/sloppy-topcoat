@@ -1,5 +1,6 @@
-/* Clipper (persona "clipper"), pixel art: 30x40 cells of 4 units; every move is a whole cell and
-   every animation runs in steps, so nothing is ever drawn between two pixels. */
+/* The assistant figure (Figure.tsx, the figure of a data plug-in, Clipper first): pixel art in cells
+   of 4 units; every move is a whole cell and every animation runs in steps, so nothing is ever
+   drawn between two pixels. Layers are moved by their role (clip-<layer id>), never by figure. */
 .clipper {
   position: absolute;
   right: 12px;
@@ -24,19 +25,44 @@
   image-rendering: pixelated;
 }
 .clipper svg { overflow: visible; image-rendering: pixelated; }
-.clip-outline { fill: #1f262f; }
-.clip-wire { fill: #c3ccd6; }
-.clip-eyeline { fill: #1f262f; }
-.clip-eye { fill: #f7f7f2; }
-.clip-pupil { fill: #10141a; }
-.clip-lid { fill: #9aa6b3; }
-.clip-shut { fill: #9aa6b3; opacity: 0; }
-.clip-brow { fill: #1f262f; }
-.clip-mouth { fill: #1f262f; }
-.clip-paper { fill: #f1ece0; }
-.clip-filter { fill: #d0832f; }
-.clip-ember { fill: #ff5a14; }
-.clip-smoke { fill: #8e98a3; opacity: 0; }
+/* the colours come with the figure's data (Figure.tsx); the stylesheet moves its layers by role */
+.clip-shut { opacity: 0; }
+.clip-smoke { opacity: 0; }
+
+/* a figure from a sprite sheet (#38): the mood's row, its frames in steps, never between pixels.
+   A place that gives the figure a box (--fig-box-w/-h in px, no unit: the dock, the talk) scales
+   the frames into it, as the SVG's viewBox does for pixel layers; whole frames, centred */
+.clip-sprite-body {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.clipper-dock .clipper { --fig-box-w: 72; --fig-box-h: 96; }
+.clipper-talk .clipper { --fig-box-w: 60; --fig-box-h: 80; }
+.clipper-talk.is-column .clipper { --fig-box-w: 36; --fig-box-h: 48; }
+.clipper-dock .clip-sprite-body,
+.clipper-talk .clip-sprite-body {
+  width: calc(var(--fig-box-w) * 1px);
+  height: calc(var(--fig-box-h) * 1px);
+}
+.clip-sprite {
+  display: block;
+  flex: none;
+  transform: scale(
+    min(
+      var(--fig-box-w, var(--sprite-wn, 1)) / var(--sprite-wn, 1),
+      var(--fig-box-h, var(--sprite-hn, 1)) / var(--sprite-hn, 1)
+    )
+  );
+  background-repeat: no-repeat;
+  background-position: 0 var(--sprite-y, 0);
+  image-rendering: pixelated;
+  animation: clip-sprite var(--sprite-ms, 1s) steps(var(--sprite-frames, 1)) infinite;
+}
+@keyframes clip-sprite {
+  from { background-position: 0 var(--sprite-y, 0); }
+  to { background-position: calc(-1 * var(--sprite-frames, 1) * var(--sprite-w, 0px)) var(--sprite-y, 0); }
+}
 
 /* always: the smoke rises a pixel at a time, the eyes blink now and then */
 .clipper .clip-smoke { animation: clip-smoke 2.4s steps(4, end) infinite; }
@@ -293,8 +319,8 @@ html.tc-herald body {
 /* the cigarette is the progress bar (6.3a): the paper burns down from the ember's side, the ember
    follows; at the end only the stub is left */
 .clip-burning .clip-paper {
-  transform-box: view-box;
-  transform-origin: 72px 90px;
+  transform-box: fill-box;
+  transform-origin: 0 50%;
   transform: scaleX(calc(1 - 0.8 * var(--burn, 0)));
   transition: transform 0.6s steps(4, end);
 }

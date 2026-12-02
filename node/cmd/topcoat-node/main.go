@@ -664,7 +664,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 		switch conns, err := tools.LoadConnectors(connectorsFile); {
 		case err == nil:
 			o.Connectors = conns
-			logger.Info("connectors configured", "uptime_kuma", conns.Kuma != nil, "omada", conns.Omada != nil)
+			logger.Info("connectors configured", "uptime_kuma", conns.Kuma != nil, "omada", conns.Omada != nil, "keycloak", conns.Keycloak != nil, "github", conns.GitHub != nil)
 		case errors.Is(err, tools.ErrNoConnectorsFile):
 		default:
 			logger.Warn("connector capabilities are off", "err", err) // the message holds no secret

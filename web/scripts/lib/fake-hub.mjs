@@ -4,6 +4,7 @@
 // `sheets-check.mjs`, `overlay-check.mjs`) and the helper of
 // the browser container (`deploy/workshop/browser`) use the same data.
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 
@@ -215,8 +216,14 @@ const BOOTSTRAP = {
   ],
 };
 
+// the figure the hub ships as a data plug-in (Clipper, #20), as `GET /api/ui/plugins` offers it
+const CLIPPER = JSON.parse(
+  readFileSync(new URL("../../../hub/src/topcoat_hub/plugin_data/clipper.json", import.meta.url), "utf8"),
+);
+
 export const JSON_ROUTES = {
   "/api/ui/bootstrap": BOOTSTRAP,
+  "/api/ui/plugins": { plugins: [CLIPPER] },
   "/api/ui/workspaces/chat/agent": AGENT,
   "/api/ui/workspaces/dev/agent": AGENT,
   "/api/ui/workspaces/memory/agent": AGENT,

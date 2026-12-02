@@ -331,6 +331,11 @@ func (w *Workshop) capRead() capability.Capability {
 			lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 			start := max(in.StartLine, 1)
 			end := in.EndLine
+			// a reversed range would slice lines[high:low] and panic the whole node; a model can be
+			// steered into one by issue text ("lines 120-100"), so it is refused like any bad input
+			if end != 0 && end < start {
+				return nil, inputErr("end_line %d comes before start_line %d", end, start)
+			}
 			if end == 0 || end > start+readLines-1 {
 				end = start + readLines - 1
 			}

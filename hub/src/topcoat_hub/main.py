@@ -18,6 +18,7 @@ from topcoat_hub import (
     node_rename,
     oidc,
     output_schemas,
+    persona_plugins,
     plugin_registry,
     project_events,
     tls,
@@ -467,6 +468,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # the built-in programs as plug-ins of the registry (D105), after their rows are written
         if registered := await plugin_registry.ensure_builtin(app.state.sessionmaker):
             log.info("plug-ins: %d built-in program(s) registered or refreshed", registered)
+        # the plug-ins the hub ships that are no program (Clipper, #20), and their personas
+        if shipped := await plugin_registry.ensure_shipped(app.state.sessionmaker):
+            log.info("plug-ins: %d shipped plug-in version(s) stored", shipped)
+        if synced := await persona_plugins.ensure(app.state.sessionmaker):
+            log.info("personas: %d template(s) of plug-ins written", synced)
         # earlier names of renamed nodes still reach them (node_rename.py)
         if aliases := await node_rename.load_aliases(app.state.sessionmaker):
             log.info("nodes: %d earlier name(s) lead to renamed nodes", aliases)

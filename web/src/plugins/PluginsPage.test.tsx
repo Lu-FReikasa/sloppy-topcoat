@@ -158,7 +158,8 @@ describe("PluginsPage", () => {
     const mock = setup(() => [chat, row("board", { version: "1.1.0" })], { "GET /api/plugins/board": board });
     fireEvent.click(await screen.findByRole("button", { name: "board" }));
     const heading = await screen.findByRole("heading", { name: /board/ });
-    expect(document.activeElement).toBe(heading);
+    // focus and scroll run in an effect after the heading renders: wait for them (raced on slow CI)
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(scroll.mock.contexts).toContain(heading);
     // a live reload of the same plug-in does not pull the page back again
     const calls = scroll.mock.calls.length;

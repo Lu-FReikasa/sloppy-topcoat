@@ -48,6 +48,7 @@ func everyCapability(t *testing.T) []string {
 			Kuma:     &tools.KumaConfig{URL: "http://kuma.example.lan", APIKey: "k"},
 			Omada:    &tools.OmadaConfig{URL: "http://omada.example.lan", OmadaID: "o", ClientID: "c", ClientSecret: "s"},
 			Keycloak: &tools.KeycloakConfig{URL: "http://id.example.lan", Realm: "r", ClientID: "c", ClientSecret: "s"},
+			GitHub:   &tools.GitHubConfig{Repositories: []tools.GitHubRepo{{Name: "r", Repo: "o/r", Token: "t"}}},
 		},
 	})
 	w, err := workshop.New(workshop.Options{

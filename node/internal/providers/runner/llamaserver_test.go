@@ -119,7 +119,10 @@ func (fs *fakeStarter) start(_ context.Context, bin string, args []string, _ str
 		f.key = strings.TrimSpace(string(b))
 	}
 	f.srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health" || fs.neverUp || polls.Add(1) < 3 {
+		fs.mu.Lock()
+		down := fs.neverUp // a test may flip it while this handler still answers polls
+		fs.mu.Unlock()
+		if r.URL.Path != "/health" || down || polls.Add(1) < 3 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -1300,7 +1303,9 @@ func TestACanceledLoadReturnsQuicklyEvenIfTheSystemStillTearsTheProcessDown(t *t
 		t.Fatal("a canceled load must not wait for the operating system")
 	}
 	// the next load waits for the dying server before it starts another one
+	fs.mu.Lock()
 	fs.neverUp = false
+	fs.mu.Unlock()
 	next := make(chan error, 1)
 	go func() { _, err := l.Load(context.Background(), "m", LoadOptions{}); next <- err }()
 	select {

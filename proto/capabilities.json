@@ -25,6 +25,7 @@
     {"name": "omada.firmware", "group": "connectors", "roles": ["tools"], "note": "offered only where the connectors file has the omada section"},
     {"name": "keycloak.snapshot", "group": "connectors", "roles": ["tools"], "note": "offered only where the connectors file has the keycloak section"},
     {"name": "keycloak.user", "group": "connectors", "roles": ["tools"], "note": "offered only where the connectors file has the keycloak section"},
+    {"name": "github.read", "group": "connectors", "roles": ["tools"], "note": "the GitHub reader as a tool plug-in (D105, #21): offered only where the connectors file has the github section"},
     {"name": "web.search", "group": "web", "roles": ["tools"], "note": "offered only where tools.searxng_url is set"},
     {"name": "web.fetch", "group": "web", "roles": ["tools"], "note": "offered only where tools.web_fetch is on"},
     {"name": "web.images", "group": "web", "roles": ["tools"], "note": "offered only where tools.searxng_url is set"},

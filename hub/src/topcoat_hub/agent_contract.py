@@ -82,7 +82,7 @@ class Contract:
 
     @property
     def persona(self) -> str:
-        """The key of its default persona template (``persona_data/personas.json``, D38)."""
+        """The key of its default persona template (a shipped persona plug-in, D38)."""
         return str(self.raw["persona"])
 
     @property
