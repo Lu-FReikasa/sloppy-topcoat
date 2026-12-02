@@ -87,7 +87,7 @@
       "properties": {
         "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "the key of the household persona template it describes; one plug-in per persona, never the persona of another plug-in the hub ships (plugin_data)" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "position": { "type": "integer", "minimum": 0, "maximum": 999, "description": "where its template stands among the household's templates (lower first)" },
+        "position": { "type": "integer", "minimum": 0, "maximum": 999, "description": "where its template stands among the household's templates when it is created (lower first); a template that exists keeps its place" },
         "voice": {
           "type": "object",
           "description": "how it speaks in a live dialogue and when read aloud (D127): the name of a voice of the node (voice.speak, the dialogue's reference recordings) and the gender the speech model is steered to. Not part of the persona's text.",

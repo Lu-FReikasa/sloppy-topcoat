@@ -3566,6 +3566,18 @@
       "enable": "switched on",
       "disable": "switched off",
       "remove": "removed at {{from}}"
+    },
+    "butler": {
+      "title": "Butler"
+    },
+    "friend": {
+      "title": "Friend"
+    },
+    "copilot": {
+      "title": "Co-pilot"
+    },
+    "neutral": {
+      "title": "Factual"
     }
   },
   "modelSwitches": {

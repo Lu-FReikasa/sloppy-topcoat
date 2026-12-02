@@ -3566,6 +3566,18 @@
       "enable": "eingeschaltet",
       "disable": "abgeschaltet",
       "remove": "entfernt bei {{from}}"
+    },
+    "butler": {
+      "title": "Butler"
+    },
+    "friend": {
+      "title": "Freund"
+    },
+    "copilot": {
+      "title": "Co-Pilot"
+    },
+    "neutral": {
+      "title": "Sachlich"
     }
   },
   "modelSwitches": {
