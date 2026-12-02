@@ -3566,6 +3566,9 @@
       "enable": "switched on",
       "disable": "switched off",
       "remove": "removed at {{from}}"
+    },
+    "clipper": {
+      "title": "Clipper"
     }
   },
   "modelSwitches": {
