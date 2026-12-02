@@ -1,0 +1,33 @@
+{
+  "$comment": "Cases for the private-window rules of proto/desktop/deny.json (D131, #344). The helper's tests (desktop/helper/src/rules.rs) and the node's (node/internal/deskhelper) both run the window and focus cases, so both sides decide alike; the command lines are the helper's alone (the node cannot read them). `withheld` is the expected answer of the window filter, or of the focus filter for a chain.",
+  "windows": [
+    {"why": "a program that is no browser needs no second check", "window": {"title": "Inbox - Mail", "process": "olk.exe", "class": "Olk_Main"}, "withheld": false},
+    {"why": "a browser window whose second check came back clear", "window": {"title": "News - Google Chrome", "process": "chrome.exe", "class": "Chrome_WidgetWin_1", "private_check": "clear"}, "withheld": false},
+    {"why": "a Chrome incognito window without a marker in its title, found by the second check", "window": {"title": "Bank - Google Chrome", "process": "chrome.exe", "class": "Chrome_WidgetWin_1", "private_check": "private"}, "withheld": true},
+    {"why": "a browser window the second check could not decide", "window": {"title": "Bank - Microsoft Edge", "process": "msedge.exe", "class": "Chrome_WidgetWin_1", "private_check": "unknown"}, "withheld": true},
+    {"why": "a browser window from a helper that does not run the second check", "window": {"title": "Bank - Mozilla Firefox", "process": "firefox.exe", "class": "MozillaWindowClass"}, "withheld": true},
+    {"why": "a renamed browser is known by its window class", "window": {"title": "Bank", "process": "portable-browser.exe", "class": "MozillaWindowClass"}, "withheld": true},
+    {"why": "an Electron program has Chromium's window class: read after a clear check", "window": {"title": "notes.md - Editor", "process": "code.exe", "class": "Chrome_WidgetWin_1", "private_check": "clear"}, "withheld": false},
+    {"why": "Firefox gives a private window its own AppUserModelID", "window": {"title": "Bank - Mozilla Firefox", "process": "firefox.exe", "class": "MozillaWindowClass", "app_id": "308046B0AF4A39CB;PrivateBrowsingAUMID", "private_check": "clear"}, "withheld": true},
+    {"why": "a private second check withholds any program", "window": {"title": "Viewer", "process": "viewer.exe", "private_check": "private"}, "withheld": true},
+    {"why": "the title marker still counts on its own", "window": {"title": "New InPrivate tab - Microsoft Edge", "process": "msedge.exe", "class": "Chrome_WidgetWin_1", "private_check": "clear"}, "withheld": true},
+    {"why": "the process is compared by image name and case-insensitively", "window": {"title": "Bank", "process": "C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE"}, "withheld": true}
+  ],
+  "focus": [
+    {"why": "a field in a page of a browser window that came back clear", "chain": [{"control_type": "Edit", "name": "Search", "process": "chrome.exe"}, {"control_type": "Document", "name": "News", "process": "chrome.exe"}, {"control_type": "Window", "name": "News - Google Chrome", "class": "Chrome_WidgetWin_1", "process": "chrome.exe", "private_check": "clear"}], "withheld": false},
+    {"why": "a field in a page of an incognito window: the top-level window answers for the chain", "chain": [{"control_type": "Edit", "name": "Search", "process": "chrome.exe"}, {"control_type": "Window", "name": "Bank - Google Chrome", "class": "Chrome_WidgetWin_1", "process": "chrome.exe", "private_check": "private"}], "withheld": true},
+    {"why": "a browser chain whose top-level window was not checked", "chain": [{"control_type": "Edit", "name": "Search", "process": "msedge.exe"}, {"control_type": "Window", "name": "Bank - Microsoft Edge", "process": "msedge.exe"}], "withheld": true},
+    {"why": "a check on an element that is not the top-level window does not count", "chain": [{"control_type": "Edit", "name": "Search", "process": "firefox.exe", "private_check": "clear"}, {"control_type": "Window", "name": "Bank - Mozilla Firefox", "process": "firefox.exe"}], "withheld": true},
+    {"why": "a private AppUserModelID on the top-level window", "chain": [{"control_type": "Edit", "name": "Search", "process": "firefox.exe"}, {"control_type": "Window", "name": "Bank", "process": "firefox.exe", "app_id": "308046B0AF4A39CB;PrivateBrowsingAUMID", "private_check": "clear"}], "withheld": true},
+    {"why": "a chain in a program that is no browser needs no check", "chain": [{"control_type": "Edit", "name": "Name", "process": "app.exe"}, {"control_type": "Window", "name": "Form", "process": "app.exe"}], "withheld": false}
+  ],
+  "command_lines": [
+    {"line": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --incognito", "private": true},
+    {"line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --InPrivate https://example.org", "private": true},
+    {"line": "\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" -private-window https://example.org", "private": true},
+    {"line": "firefox.exe --private-window=https://example.org", "private": true},
+    {"line": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --profile-directory=Default", "private": false},
+    {"line": "chrome.exe --incognito-extension-flag --private-key-file=x", "private": false},
+    {"line": "\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\"", "private": false}
+  ]
+}

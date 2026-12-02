@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 
-use crate::protocol::{Element, Window};
+use crate::protocol::{Element, Window, CLEAR, PRIVATE};
 
 const DENY_JSON: &str = include_str!("../../../proto/desktop/deny.json");
 pub const MAX_WINDOWS: usize = 100;
@@ -16,11 +16,32 @@ struct DenyFile {
     processes: Vec<String>,
     own: Vec<String>,
     private_title_markers: Vec<String>,
+    browsers: Vec<String>,
+    browser_classes: Vec<String>,
+    private_app_id_markers: Vec<String>,
+    private_args: Vec<String>,
 }
 
 pub struct Rules {
     processes: Vec<String>,
     title_markers: Vec<String>,
+    browsers: Vec<String>,
+    browser_classes: Vec<String>,
+    app_id_markers: Vec<String>,
+    private_args: Vec<String>,
+}
+
+fn lower(list: &[String]) -> Vec<String> {
+    list.iter().map(|m| m.to_lowercase()).collect()
+}
+
+/// The image name of a process path (`C:\…\chrome.exe` → `chrome.exe`), lower case.
+fn image(p: &str) -> String {
+    p.rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(p)
+        .trim()
+        .to_lowercase()
 }
 
 impl Rules {
@@ -34,30 +55,64 @@ impl Rules {
                 processes.push(p);
             }
         }
-        let title_markers = f
-            .private_title_markers
-            .iter()
-            .map(|m| m.to_lowercase())
-            .collect();
         Rules {
             processes,
-            title_markers,
+            title_markers: lower(&f.private_title_markers),
+            browsers: lower(&f.browsers),
+            browser_classes: lower(&f.browser_classes),
+            app_id_markers: lower(&f.private_app_id_markers),
+            private_args: lower(&f.private_args),
         }
     }
 
     fn denied_process(&self, p: &str) -> bool {
-        let name = p
-            .rsplit(['\\', '/'])
-            .next()
-            .unwrap_or(p)
-            .trim()
-            .to_lowercase();
-        self.processes.contains(&name)
+        self.processes.contains(&image(p))
     }
 
-    fn private_title(&self, t: &str) -> bool {
+    /// Does a title (or the name of a browser's own control) mark a private window?
+    pub fn private_title(&self, t: &str) -> bool {
         let t = t.to_lowercase();
         self.title_markers.iter().any(|m| t.contains(m.as_str()))
+    }
+
+    /// A browser's window (by program, or by window class for a renamed or unlisted one) is read
+    /// only after the second check said "clear": a private window's title need not say so.
+    pub fn needs_private_check(&self, process: &str, class: &str) -> bool {
+        self.browsers.contains(&image(process))
+            || (!class.is_empty() && self.browser_classes.contains(&class.to_lowercase()))
+    }
+
+    fn private_app_id(&self, app_id: &str) -> bool {
+        let a = app_id.to_lowercase();
+        !a.is_empty() && self.app_id_markers.iter().any(|m| a.contains(m.as_str()))
+    }
+
+    /// Was a program started for private browsing (`chrome.exe --incognito`, `firefox.exe
+    /// -private-window`)? Every argument is compared whole, or up to a `=`.
+    pub fn private_command_line(&self, line: &str) -> bool {
+        line.split_whitespace()
+            .map(|a| a.trim_matches('"').to_lowercase())
+            .any(|a| {
+                self.private_args.iter().any(|p| {
+                    a == *p || (a.starts_with(p.as_str()) && a[p.len()..].starts_with('='))
+                })
+            })
+    }
+
+    /// Withheld whatever else it shows: a private title, AppUserModelID or second check, or a
+    /// browser whose second check did not come back clear.
+    fn private_window(
+        &self,
+        title: &str,
+        process: &str,
+        class: &str,
+        app_id: &str,
+        check: &str,
+    ) -> bool {
+        self.private_title(title)
+            || self.private_app_id(app_id)
+            || check == PRIVATE
+            || (self.needs_private_check(process, class) && check != CLEAR)
     }
 
     /// Drops withheld windows (a window without a process name cannot be checked and is
@@ -68,7 +123,7 @@ impl Rules {
         for mut w in all {
             if w.process.is_empty()
                 || self.denied_process(&w.process)
-                || self.private_title(&w.title)
+                || self.private_window(&w.title, &w.process, &w.class, &w.app_id, &w.private_check)
             {
                 withheld += 1;
                 continue;
@@ -78,6 +133,7 @@ impl Rules {
             }
             w.title = cut(&w.title);
             w.process = cut(&w.process);
+            w.class = cut(&w.class);
             kept.push(w);
         }
         (kept, withheld)
@@ -85,14 +141,23 @@ impl Rules {
 
     /// The chain, or None when any element of it belongs to a withheld program or window, or to
     /// a program that cannot be named (it cannot be checked; an elevated one is never named). A
-    /// password field keeps no name. All elements are checked before the chain is cut.
+    /// chain inside a browser is read only when its top-level window (the last element) passed
+    /// the second check. A password field keeps no name. All elements are checked before the
+    /// chain is cut.
     pub fn filter_focus(&self, chain: Vec<Element>) -> Option<Vec<Element>> {
+        let top_check = chain.last().map(|e| e.private_check.as_str()).unwrap_or("");
         for e in &chain {
             if e.process.is_empty() || self.denied_process(&e.process) {
                 return None;
             }
             if (e.control_type == "Window" || e.control_type == "Pane")
                 && self.private_title(&e.name)
+            {
+                return None;
+            }
+            if self.private_app_id(&e.app_id)
+                || e.private_check == PRIVATE
+                || (self.needs_private_check(&e.process, &e.class) && top_check != CLEAR)
             {
                 return None;
             }
@@ -169,13 +234,13 @@ mod tests {
         let mut chain: Vec<Element> = (0..MAX_CHAIN + 5)
             .map(|i| el("Group", &format!("g{i}"), "msedge.exe"))
             .collect();
-        chain.push(el(
-            "Window",
-            "Bank - InPrivate - Microsoft Edge",
-            "msedge.exe",
-        ));
+        // even a top-level window whose second check came back clear: the title still counts
+        let mut top = el("Window", "Bank - InPrivate - Microsoft Edge", "msedge.exe");
+        top.private_check = CLEAR.into();
+        chain.push(top.clone());
         assert!(r.filter_focus(chain.clone()).is_none());
-        chain.pop();
+        top.name = "Bank - Microsoft Edge".into();
+        *chain.last_mut().unwrap() = top;
         assert_eq!(r.filter_focus(chain).unwrap().len(), MAX_CHAIN);
     }
 
@@ -184,6 +249,49 @@ mod tests {
         let r = Rules::new(&[]);
         let chain = vec![el("Edit", "Search", ""), el("Window", "Admin", "app.exe")];
         assert!(r.filter_focus(chain).is_none());
+    }
+
+    #[derive(Deserialize)]
+    struct Cases {
+        windows: Vec<WindowCase>,
+        focus: Vec<FocusCase>,
+        command_lines: Vec<LineCase>,
+    }
+    #[derive(Deserialize)]
+    struct WindowCase {
+        why: String,
+        window: Window,
+        withheld: bool,
+    }
+    #[derive(Deserialize)]
+    struct FocusCase {
+        why: String,
+        chain: Vec<Element>,
+        withheld: bool,
+    }
+    #[derive(Deserialize)]
+    struct LineCase {
+        line: String,
+        private: bool,
+    }
+
+    /// The cases the node's tests run too (node/internal/deskhelper): both sides decide alike.
+    #[test]
+    fn the_shared_private_window_cases() {
+        let cases: Cases =
+            serde_json::from_str(include_str!("../../../proto/desktop/private-cases.json"))
+                .unwrap();
+        let r = Rules::new(&[]);
+        for c in cases.windows {
+            let (_, withheld) = r.filter_windows(vec![c.window]);
+            assert_eq!(withheld == 1, c.withheld, "{}", c.why);
+        }
+        for c in cases.focus {
+            assert_eq!(r.filter_focus(c.chain).is_none(), c.withheld, "{}", c.why);
+        }
+        for c in cases.command_lines {
+            assert_eq!(r.private_command_line(&c.line), c.private, "{}", c.line);
+        }
     }
 
     #[test]

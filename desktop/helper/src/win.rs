@@ -4,12 +4,18 @@
 //! (`cargo check --target x86_64-pc-windows-gnu`) without a Windows machine. In particular: that the
 //! service's SID may open the pipe with this ACL, that the window filter matches what Alt+Tab
 //! shows, and that UI Automation answers from this helper's process for every focused element.
+//! The second check for private windows (#344) is UNVERIFIED as well: that Chrome, Edge and Brave
+//! name their private-mode toolbar button with a title marker within the walk's bounds, that
+//! Firefox gives a private window an AppUserModelID with `PrivateBrowsing` in it, and that
+//! `NtQueryInformationProcess` gives this unelevated helper a browser's command line.
 
 use std::io::{BufReader, Read, Write};
 
 use windows::core::{BOOL, PCWSTR, PWSTR};
+use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
 use windows::Win32::Foundation::{
-    CloseHandle, LocalFree, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, HWND, LPARAM, RECT,
+    CloseHandle, LocalFree, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, HWND, LPARAM, PROPERTYKEY, RECT,
+    UNICODE_STRING,
 };
 use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
@@ -27,8 +33,9 @@ use windows::Win32::Security::{
 use windows::Win32::Storage::FileSystem::{
     ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
 };
+use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
@@ -39,17 +46,34 @@ use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
     PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
-use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationElement};
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTreeWalker,
+};
+use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GW_OWNER,
-    WS_EX_TOOLWINDOW,
+    EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, GA_ROOT,
+    GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
 };
 
-use crate::protocol::{serve, Bounds, Desktop, Element, Window};
+use crate::protocol::{serve, Bounds, Desktop, Element, Window, CLEAR, PRIVATE, UNKNOWN};
+use crate::rules::Rules;
 
 /// The most parents walked from the focused element to the root (D131: all of them are checked).
 const MAX_WALK: usize = 512;
+/// The bounds of the walk through a browser window's own controls in the second check for
+/// private windows: a window that is not looked at whole within them is not read.
+const MAX_CONTROLS: usize = 1500;
+const MAX_DEPTH: usize = 24;
+/// UIA_DocumentControlTypeId (a web page: its text is the page's, not the browser's) and
+/// UIA_TabItemControlTypeId (a tab's title is the page's too).
+const DOCUMENT: i32 = 50030;
+const TAB_ITEM: i32 = 50019;
+/// PKEY_AppUserModel_ID ({9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}, 5).
+const PKEY_APP_USER_MODEL_ID: PROPERTYKEY = PROPERTYKEY {
+    fmtid: windows::core::GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+    pid: 5,
+};
 
 fn pipe_name(session: u32) -> String {
     format!(r"\\.\pipe\topcoat-node-desktop-{session}")
@@ -152,6 +176,8 @@ pub fn run(service_sid: &str) -> Result<(), String> {
 
 struct Uia {
     automation: IUIAutomation,
+    /// the fixed lists, for the second check (the request's own additions name programs only)
+    rules: Rules,
 }
 
 impl Uia {
@@ -159,8 +185,110 @@ impl Uia {
         let automation: IUIAutomation =
             unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
                 .map_err(|e| format!("UI Automation: {e}"))?;
-        Ok(Uia { automation })
+        Ok(Uia {
+            automation,
+            rules: Rules::new(&[]),
+        })
     }
+
+    /// Walks the window's own controls, not the page in it and not the tab titles, for one
+    /// named with a private-window marker (Chrome's and Brave's "Incognito", Edge's "InPrivate"
+    /// toolbar button). `Some(true)` found one, `Some(false)` looked at the whole window and found
+    /// none, `None` could not look at all of it.
+    unsafe fn private_control(&self, hwnd: HWND) -> Option<bool> {
+        let walker = self.automation.ControlViewWalker().ok()?;
+        let top = self.automation.ElementFromHandle(hwnd).ok()?;
+        let mut seen = 0usize;
+        self.walk(&walker, &top, 0, &mut seen)
+    }
+
+    unsafe fn walk(
+        &self,
+        walker: &IUIAutomationTreeWalker,
+        e: &IUIAutomationElement,
+        depth: usize,
+        seen: &mut usize,
+    ) -> Option<bool> {
+        *seen += 1;
+        if *seen > MAX_CONTROLS || depth > MAX_DEPTH {
+            return None;
+        }
+        let kind = e.CurrentControlType().ok()?.0;
+        if kind == DOCUMENT || kind == TAB_ITEM {
+            return Some(false);
+        }
+        let name = e.CurrentName().map(|s| s.to_string()).unwrap_or_default();
+        if self.rules.private_title(&name) {
+            return Some(true);
+        }
+        // a walker answers "no child" and "no sibling" with an error or a null element
+        let mut child = walker.GetFirstChildElement(e).ok();
+        while let Some(c) = child {
+            if self.walk(walker, &c, depth + 1, seen)? {
+                return Some(true);
+            }
+            child = walker.GetNextSiblingElement(&c).ok();
+        }
+        Some(false)
+    }
+}
+
+/// The window behind a handle as the helper writes it (`0x1a2b`).
+fn parse_handle(handle: &str) -> Option<HWND> {
+    let n = usize::from_str_radix(handle.strip_prefix("0x")?, 16).ok()?;
+    (n != 0).then_some(HWND(n as *mut _))
+}
+
+/// The window class (`Chrome_WidgetWin_1`), or "".
+unsafe fn class_name(hwnd: HWND) -> String {
+    let mut buf = [0u16; 256];
+    let n = GetClassNameW(hwnd, &mut buf);
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
+/// The window's AppUserModelID, or "" when it has none of its own.
+unsafe fn app_id(hwnd: HWND) -> String {
+    let Ok(store) = SHGetPropertyStoreForWindow::<IPropertyStore>(hwnd) else {
+        return String::new();
+    };
+    let Ok(mut value) = store.GetValue(&PKEY_APP_USER_MODEL_ID) else {
+        return String::new();
+    };
+    let out = match PropVariantToStringAlloc(&value) {
+        Ok(p) if !p.is_null() => {
+            let s = p.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(p.0 as *const _));
+            s
+        }
+        _ => String::new(),
+    };
+    let _ = PropVariantClear(&mut value);
+    out
+}
+
+/// The command line a process was started with, or None when it cannot be read.
+unsafe fn command_line(pid: u32) -> Option<String> {
+    let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+    // a UNICODE_STRING followed by its text; 64 KiB holds the longest command line
+    let mut buf = vec![0u64; (64 << 10) / 8];
+    let mut len = 0u32;
+    let status = NtQueryInformationProcess(
+        h,
+        ProcessCommandLineInformation,
+        buf.as_mut_ptr() as *mut _,
+        (buf.len() * 8) as u32,
+        &mut len,
+    );
+    let _ = CloseHandle(h);
+    if status.is_err() {
+        return None;
+    }
+    let us = &*(buf.as_ptr() as *const UNICODE_STRING);
+    if us.Buffer.is_null() {
+        return Some(String::new());
+    }
+    let text = std::slice::from_raw_parts(us.Buffer.0, us.Length as usize / 2);
+    Some(String::from_utf16_lossy(text))
 }
 
 /// The image name of a process (`notepad.exe`), or "" when it cannot be read or the process runs
@@ -305,6 +433,9 @@ impl Desktop for Uia {
                     },
                     monitor,
                     focused: hwnd == foreground,
+                    class: class_name(hwnd),
+                    app_id: app_id(hwnd),
+                    private_check: String::new(),
                 });
             }
         }
@@ -329,7 +460,8 @@ impl Desktop for Uia {
             // the rules must see the top-level window (a private browser window is known by its
             // title) also when the focused element sits deep inside a web page. A chain that does
             // not reach the root within MAX_WALK cannot be checked and is not answered.
-            let mut chain = Vec::new();
+            let mut chain: Vec<Element> = Vec::new();
+            let mut last_hwnd = HWND::default();
             for _ in 0..MAX_WALK {
                 if self
                     .automation
@@ -337,7 +469,21 @@ impl Desktop for Uia {
                     .map(|b| b.as_bool())
                     .unwrap_or(false)
                 {
+                    // the last element is the top-level window: its handle for the second
+                    // check, its AppUserModelID for the rules
+                    if let Some(top) = chain.last_mut() {
+                        let hwnd = GetAncestor(last_hwnd, GA_ROOT);
+                        if !hwnd.is_invalid() {
+                            top.handle = format!("{:#x}", hwnd.0 as usize);
+                            top.app_id = app_id(hwnd);
+                        }
+                    }
                     return Ok(chain);
+                }
+                if let Ok(h) = current.CurrentNativeWindowHandle() {
+                    if !h.is_invalid() {
+                        last_hwnd = h;
+                    }
                 }
                 chain.push(element(&current));
                 match walker.GetParentElement(&current) {
@@ -347,6 +493,31 @@ impl Desktop for Uia {
                 }
             }
             Err("the focus chain is too deep to be checked".into())
+        }
+    }
+
+    fn private_check(&self, handle: &str) -> String {
+        let Some(hwnd) = parse_handle(handle) else {
+            return UNKNOWN.into();
+        };
+        unsafe {
+            let hwnd = GetAncestor(hwnd, GA_ROOT);
+            if hwnd.is_invalid() {
+                return UNKNOWN.into();
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            // a browser started for private browsing opens no other windows of that process
+            match command_line(pid) {
+                None => return UNKNOWN.into(),
+                Some(line) if self.rules.private_command_line(&line) => return PRIVATE.into(),
+                Some(_) => {}
+            }
+            match self.private_control(hwnd) {
+                Some(true) => PRIVATE.into(),
+                Some(false) => CLEAR.into(),
+                None => UNKNOWN.into(),
+            }
         }
     }
 }
@@ -375,6 +546,7 @@ unsafe fn element(e: &IUIAutomationElement) -> Element {
             .map(|p| process_name(p as u32))
             .unwrap_or_default(),
         is_password,
+        ..Element::default()
     }
 }
 

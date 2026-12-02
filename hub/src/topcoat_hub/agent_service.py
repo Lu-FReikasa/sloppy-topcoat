@@ -16,7 +16,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import app_scope, chat, tool_groups
+from topcoat_hub import app_scope, chat, screen_reads, tool_groups
 from topcoat_hub.agent_events import task_event
 from topcoat_hub.agent_loop import (
     AgentLoop,
@@ -509,6 +509,7 @@ class AgentService:
         hooks: dict[str, Any] | None = None,
         person_text: str | None = None,
         project_scope: uuid.UUID | None = None,
+        screen_read: bool = False,
     ) -> AgentTask:
         """Queue a task. ``origin="chat"``: a check that a chat answer is based on (kept out of the
         Tasks list); ``limits``: this task's own limits (a chat check is short); ``scope``: the
@@ -516,7 +517,9 @@ class AgentService:
         what the person wrote themselves (the URLs in it may be fetched without a search hit;
         never text a model wrote, such as earlier answers or a dossier); ``project_scope``: the
         one project a run started from its page may change (the scope its start card showed,
-        D83), kept with the task as ``scope["project"]``."""
+        D83), kept with the task as ``scope["project"]``; ``screen_read``: the block program that
+        starts it has read the person's screen, so the task makes no web call (D131, kept as
+        ``scope["screen_read"]``, screen_reads.py)."""
         if not self.settings.agent_enabled:
             raise AgentError(503, "agent_disabled", "the agent is switched off on this hub")
         if kind == "coordinator" and not self.settings.coordinator_enabled:
@@ -546,6 +549,8 @@ class AgentService:
             stored = tool_groups.clean_scope(scope)
             if project_scope is not None:
                 stored = {**(stored or {}), "project": str(project_scope)}
+            if screen_read:
+                stored = {**(stored or {}), screen_reads.SCOPE_KEY: True}
             task = await store.create_task(
                 prompt,
                 model,

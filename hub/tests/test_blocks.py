@@ -940,7 +940,11 @@ async def _agent_without_reports(ports: Any, monkeypatch: Any) -> Any:
 
     from topcoat_hub.blocks import service
 
+    async def no_screen(*a: Any) -> bool:
+        return False
+
     monkeypatch.setattr(service, "ReportStore", NoReports)
+    monkeypatch.setattr(service.screen_reads, "read_in_run", no_screen)
     ports.sessionmaker = lambda: DB()
     return await ports.agent("read x", "dev", "default", None)
 

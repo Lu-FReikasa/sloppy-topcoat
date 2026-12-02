@@ -53,6 +53,7 @@ func desktopCaps(o Options) []capability.Capability {
 				masked := 0
 				for i := range windows {
 					var n int
+					windows[i] = windows[i].Public()
 					windows[i].Title, n = Mask(windows[i].Title)
 					masked += n
 				}
@@ -79,6 +80,7 @@ func desktopCaps(o Options) []capability.Capability {
 				masked := 0
 				for i := range chain {
 					var n int
+					chain[i] = chain[i].Public()
 					chain[i].Name, n = Mask(chain[i].Name)
 					masked += n
 				}
