@@ -1,0 +1,49 @@
+# Weekly update pull requests for every package manager in the repo (tech debt review 1,
+# finding 01). Minor and patch updates of one ecosystem come as one grouped PR; major
+# updates come one PR each, so a breaking release can be judged on its own.
+# Known advisories are checked on every CI run (npm audit, pip-audit, govulncheck, cargo audit).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      web-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: uv
+    directory: /hub
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      hub-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: gomod
+    directory: /node
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      node-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directories: [/desktop/src-tauri, /desktop/helper]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      desktop-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]

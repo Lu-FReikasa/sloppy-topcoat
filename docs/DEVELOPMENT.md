@@ -243,6 +243,7 @@ scripts/dev/deploy-overlay.sh off               # back to the code inside the im
 ```sh
 make test        # hub (pytest), node (go test), web (vitest)
 make lint        # ruff, go vet + golangci-lint, eslint + tsc
+make audit       # known advisories: npm audit (runtime packages), pip-audit (hub lock), govulncheck
 make e2e         # builds the node, starts a real hub + two `run --fake` nodes, loads/unloads
                  # a model via REST, checks the SSE stream, restarts the hub
 ```
@@ -275,7 +276,9 @@ CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, migrations up/check/do
 against a `pgvector/pgvector:pg16` service), node (vet, `go test -race`, golangci-lint,
 cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, tsc,
 vitest, build, and the layout checks `shell-layout` and `sheets-layout` in Chromium, see "Layout
-checks in CI") and the integration test. The overlay checks (`overlay-layout`, `overlay-capture`) are
+checks in CI") and the integration test. Each job also checks its packages for known advisories
+(`npm audit --omit=dev --audit-level=high`, `pip-audit` on the exported hub lock, `govulncheck`), and
+`.github/dependabot.yml` opens weekly update pull requests (minor and patch grouped per ecosystem). The overlay checks (`overlay-layout`, `overlay-capture`) are
 not part of CI.
 
 ### Flaky hub tests
