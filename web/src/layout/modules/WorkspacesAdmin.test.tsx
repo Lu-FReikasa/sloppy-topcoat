@@ -197,7 +197,7 @@ describe("WorkspacesAdmin", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
-    it("says what the hub refused", async () => {
+  it("says what the hub refused", async () => {
     setup({ "PUT /api/ui/templates/office": () => jsonResponse({ detail: { code: "modules", message: "unknown module page.nope" } }, 422) });
     fireEvent.click(await screen.findByRole("button", { name: "Neue Anwendung" }));
     const form = screen.getByRole("form", { name: "Neue Anwendung" });
