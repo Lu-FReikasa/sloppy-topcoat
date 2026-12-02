@@ -233,7 +233,8 @@ def test_a_url_only_in_the_dossier_is_not_the_persons_in_the_receiving_chat(
     assert any(planted in c for _, c in turn.history)
     assert web_access.urls_in(turn.person_text) == {mine}
 
-    # the hub's own hidden note (speak_up) reaches the model as a user turn, but is not the person's
+    # the hub's own hidden note (the summary after a research run) reaches the model as a user
+    # turn, but is not the person's
     noted = "https://example.org/from-the-hub"
 
     async def hub_note() -> Any:

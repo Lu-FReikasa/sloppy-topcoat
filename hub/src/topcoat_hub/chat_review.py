@@ -452,10 +452,9 @@ class ChatReviewer:
         message_id: int,
         model: str | None,
         node: str | None,
-        may_speak: bool = True,
     ) -> None:
         """An answer was just given: the hub checks its citations at once, without a model
-        (citation_check.py). ``may_speak`` is kept for the callers; nothing speaks up any more."""
+        (citation_check.py)."""
         if not self._step().on:
             return
         row = SimpleNamespace(
