@@ -426,8 +426,8 @@ async def run_node(
     model: str | None = Query(default=None, max_length=200),
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
-    """Start one task node in its application (Zielanwendung). The node shows in progress until
-    the run ends; the result is checked against its form (project_runs.py)."""
+    """Start one task node in its application (``run.application``). The node shows in progress
+    until the run ends; the result is checked against its form (project_runs.py)."""
     try:
         task = await request.app.state.project_runs.start_node(user.uuid, node_id, model=model)
     except ProgramsBusy as exc:

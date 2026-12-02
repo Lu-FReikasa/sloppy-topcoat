@@ -16421,7 +16421,7 @@
   },
   "/api/project/nodes/{node_id}/run": {
    "post": {
-    "description": "Start one task node in its application (Zielanwendung). The node shows in progress until\nthe run ends; the result is checked against its form (project_runs.py).",
+    "description": "Start one task node in its application (``run.application``). The node shows in progress\nuntil the run ends; the result is checked against its form (project_runs.py).",
     "operationId": "run_node_api_project_nodes__node_id__run_post",
     "parameters": [
      {
