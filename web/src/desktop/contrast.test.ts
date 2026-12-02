@@ -343,7 +343,10 @@ describe("the desk's paper", () => {
   });
 
   it("writes an application's name in its hue as an ink readable on every paper, whatever the hue", () => {
-    const name = decls(sheet, ".dt-look-schreibtisch .dt-program .open-chats-app, .dt-look-schreibtisch .dt-program .chat-origin-app");
+    const name = decls(
+      sheet,
+      ".dt-look-schreibtisch .dt-program .open-chats-app, .dt-look-schreibtisch .dt-program .chat-origin-app, .dt-look-schreibtisch .dt-program .home-icon",
+    );
     const pairs = ALL_HUES.flatMap((hue) =>
       papers.map(([paper, bg]) => ({
         what: `hue ${hue} on ${paper}`,

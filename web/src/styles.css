@@ -2756,7 +2756,7 @@ table.models td.capability-state {
   white-space: normal;
 }
 table.models td.capability-description {
-  min-width: 12rem;
+  min-width: 10rem;
 }
 table.models td.capability-state {
   min-width: 7rem;

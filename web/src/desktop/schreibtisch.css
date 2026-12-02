@@ -85,13 +85,14 @@
 }
 
 /* on paper, a link in a chat window's header is the look's red ink (the application's light accent
-   is not readable there), and an application's name is its hue as a dark ink (#75) */
+   is not readable there), and an application's name and its sign on Start are its hue as a dark ink (#75) */
 .dt-look-schreibtisch .dt-program .chat-window[data-app] .talk-head-actions .linklike {
   color: var(--accent);
 }
 
 .dt-look-schreibtisch .dt-program .open-chats-app,
-.dt-look-schreibtisch .dt-program .chat-origin-app {
+.dt-look-schreibtisch .dt-program .chat-origin-app,
+.dt-look-schreibtisch .dt-program .home-icon {
   color: hsl(var(--pg-hue, 140) 60% 24%);
 }
 
