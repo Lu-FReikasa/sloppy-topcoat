@@ -1644,30 +1644,6 @@ class Order(Base):
     )
 
 
-class ProjectChange(Base):
-    """No longer written (X4): a single change is a change set of one ``call``; the rows were
-    copied into ``project_change_sets`` (migration ``xs01``), and the table goes in the release
-    after. Was: a change the Projekte chat prepared, the exact call, immutable
-    (``content_hash``), applied or refused by one click of the owner. ``status``: pending |
-    running | applied | refused | failed."""
-
-    __tablename__ = "project_changes"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
-    )
-    task_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
-    capability: Mapped[str] = mapped_column(String(60))
-    input: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    preview: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    content_hash: Mapped[str] = mapped_column(String(64))
-    status: Mapped[str] = mapped_column(String(10), default="pending")
-    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-
 class Project(Base):
     """A project of the Projekte application. Personal (``user_id``) and scoped to the
     application (``application`` = ``project``); only ``topcoat_hub.project_store`` reads or

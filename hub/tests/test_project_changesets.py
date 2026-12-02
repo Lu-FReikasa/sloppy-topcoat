@@ -44,7 +44,8 @@ def sets(client) -> ChangeSetStore:  # type: ignore[no-untyped-def]
 
 
 # a plan's task names its place and its result form
-FORM = "Zielanwendung: project\nErgebnisform: Schritt | Stand\n- [ ] Schritt prüfen"
+FORM = "- [ ] Schritt prüfen"
+RUN = {"application": "project", "result": ["Schritt", "Stand"]}
 
 TREE = [
     {"op": "create_node", "local": "area", "kind": "topic", "title": "Launch"},
@@ -55,6 +56,7 @@ TREE = [
         "title": "Write the plan",
         "parent": "area",
         "body": FORM,
+        "run": RUN,
         "priority": 3,
         "labels": ["plan"],
     },
@@ -66,6 +68,7 @@ TREE = [
         "parent": "area",
         "depends_on": ["a"],
         "body": FORM,
+        "run": RUN,
     },
     {"op": "relate", "node": "b", "other": "a", "kind": "related"},
 ]  # fmt: skip
@@ -717,7 +720,8 @@ async def test_a_set_says_its_values_so_the_answer_need_not_guess(
                 "op": "create_node",
                 "kind": "task",
                 "title": "Modelle der Nodes",
-                "body": "Zielanwendung: admin\nErgebnisform: A | B\n- [ ] x",
+                "body": "- [ ] x",
+                "run": {"application": "admin", "result": ["A", "B"]},
             },
             {"op": "set_status", "node": str(a.id), "status": "dropped"},
         ],
@@ -744,7 +748,8 @@ async def test_the_hub_lists_what_a_set_would_write_under_the_answer(
                 "op": "create_node",
                 "kind": "task",
                 "title": "Baum-Ansicht einklappen",
-                "body": "Zielanwendung: dev\n- [ ] ab 3 Unterpunkten eingeklappt\n- [ ] Zähler",
+                "body": "- [ ] ab 3 Unterpunkten eingeklappt\n- [ ] Zähler",
+                "run": {"application": "dev"},
             },
             {"op": "set_status", "node": str(a.id), "status": "dropped"},
         ],

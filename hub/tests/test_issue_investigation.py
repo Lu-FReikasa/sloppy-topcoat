@@ -181,8 +181,13 @@ async def test_the_settled_plan_is_the_one_of_the_newest_result(client: TestClie
     sm = client.app.state.sessionmaker
     store = ProjectStore(sm)
     project = await store.create_project(USER, title=f"Plan {uuid.uuid4().hex[:6]}")
-    body = "Zielanwendung: dev\nErgebnisform: Diagnose\n"
-    issue = await store.create_node(USER, project.id, kind="task", title="Leer", body=body)
+    issue = await store.create_node(
+        USER,
+        project.id,
+        kind="task",
+        title="Leer",
+        fields={"run": {"application": "dev", "result": ["Diagnose"]}},
+    )
     runs = RunService(sm, SimpleNamespace(), PERSON)
     assert await runs.issue_plan(USER, issue.id) is None
     plan = {"summary": "s", "steps": [], "test": {"path": "hub/tests/t.py", "do": "d"}}
@@ -366,8 +371,16 @@ async def test_the_person_gives_the_plan_and_plan_umsetzen_carries_it(client: Te
     sm = client.app.state.sessionmaker
     store = ProjectStore(sm)
     project = await store.create_project(USER, title=f"Gegeben {uuid.uuid4().hex[:6]}")
-    body = "Zielanwendung: dev\nProgramm: issue_investigate\nErgebnisform: Diagnose\nArt: issue\n"
-    issue = await store.create_node(USER, project.id, kind="task", title="Leer", body=body)
+    issue = await store.create_node(
+        USER,
+        project.id,
+        kind="task",
+        title="Leer",
+        body="Art: issue\n",
+        fields={
+            "run": {"application": "dev", "program": "issue_investigate", "result": ["Diagnose"]}
+        },
+    )
     plain = await store.create_node(USER, project.id, kind="task", title="Kein Issue", body="x")
     runs = client.app.state.project_runs
 

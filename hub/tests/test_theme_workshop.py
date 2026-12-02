@@ -98,7 +98,11 @@ def test_saving_stores_the_theme_and_files_the_next_iteration(client: TestClient
     async def setup() -> Any:
         project = await store.create_project(USER, title=f"WS {uuid.uuid4().hex[:6]}")
         return await store.create_node(
-            USER, project.id, kind="task", title="Theme", body="Zielanwendung: dev\n"
+            USER,
+            project.id,
+            kind="task",
+            title="Theme",
+            fields={"run": {"application": "dev"}},
         )
 
     task = client.portal.call(setup)

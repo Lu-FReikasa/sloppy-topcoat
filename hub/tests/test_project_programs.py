@@ -28,7 +28,7 @@ from topcoat_hub.project_programs import (
 )
 from topcoat_hub.project_revise import UNCONFIRMED, parse_revision, unknown_refs
 from topcoat_hub.project_store import ProjectStore
-from topcoat_hub.task_run import TaskRun, run_of
+from topcoat_hub.task_run import RunError, TaskRun, check, run_of
 
 
 @pytest.fixture(autouse=True)
@@ -41,41 +41,25 @@ def places(client: TestClient) -> None:
     client.app.state.project_runs.places = two
 
 
-BODY = (
-    "Zielanwendung: dev\nProgramm: wiki_check\nSeite: Hub Aufbau~abc.md\n"
-    "Ergebnisform: Aussage | Befund | Beleg\n"
-)
+BODY = ""
+RUN = {
+    "application": "dev",
+    "program": "wiki_check",
+    "page": "Hub Aufbau~abc.md",
+    "result": ["Aussage", "Befund", "Beleg"],
+}
 
 
-def _run(body: str) -> TaskRun:
-    """How a task with this body (and no run column yet) is run: its old setting lines."""
-    return run_of(SimpleNamespace(body=body, run=None))
-
-
-def program_of(body: str) -> str | None:
-    return _run(body).program
-
-
-def page_of(body: str) -> str | None:
-    return _run(body).page
-
-
-def models_of(body: str) -> dict[str, str]:
-    return _run(body).models
-
-
-def area_of(body: str) -> str | None:
-    return _run(body).area
-
-
-def files_of(body: str) -> list[str]:
-    return _run(body).paths()
+def _run(run: dict[str, Any]) -> TaskRun:
+    """How a task with this ``run`` is run, after the checks a write makes."""
+    return run_of(SimpleNamespace(body="", run=check(run)))
 
 
 def test_a_task_names_its_program_and_its_page() -> None:
-    assert program_of(BODY) == "wiki_check" and page_of(BODY) == "Hub Aufbau~abc.md"
-    assert program_of("Zielanwendung: dev\n") is None and page_of("") is None
-    assert program_of("Programm: Wiki Check\n") is None  # not a program name
+    assert _run(RUN).program == "wiki_check" and _run(RUN).page == "Hub Aufbau~abc.md"
+    assert _run({"application": "dev"}).program is None and _run({}).page is None
+    with pytest.raises(RunError, match=r"run\.program"):
+        check({"program": "Wiki Check"})  # not a program name
 
 
 def test_rows_are_read_as_objects_and_a_round_without_one_is_none() -> None:
@@ -189,15 +173,16 @@ async def test_a_program_task_runs_the_program_and_its_rows_are_judged_like_any_
     runs._page_text = page
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
-    node = await store.create_node(USER, project.id, kind="task", title="Hub Aufbau", body=BODY)
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Hub Aufbau", body=BODY, fields={"run": RUN}
+    )
     await runs.create_batch(USER, project.id, [node.id], max_runs=1)
     await _settle(runs)
 
     inputs = runs.blocks.started[0]
     assert inputs["page"] == "the text of Hub Aufbau~abc.md"
     assert inputs["form"] == "Aussage | Befund | Beleg"
-    # the setting lines went into the run column: the program's task text is only the text
-    assert "Programm:" not in inputs["task"] and node.run["program"] == "wiki_check"
+    assert node.run["program"] == "wiki_check"
     async with client.app.state.sessionmaker() as db:
         done = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
         task = await db.get(AgentTask, done.task_id)
@@ -227,7 +212,9 @@ async def test_a_program_cut_off_by_a_restart_goes_back_into_the_queue(client: T
     runs._page_text = page
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
-    node = await store.create_node(USER, project.id, kind="task", title="Seite", body=BODY)
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Seite", body=BODY, fields={"run": RUN}
+    )
     await runs.create_batch(USER, project.id, [node.id], max_runs=3)
     # a new process: it knows nothing of the run that was going
     runs._programs.clear()
@@ -269,7 +256,9 @@ async def test_a_single_program_run_cut_by_a_restart_is_settled_at_the_next_star
     runs._page_text = page
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
-    node = await store.create_node(USER, project.id, kind="task", title="Seite", body=BODY)
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Seite", body=BODY, fields={"run": RUN}
+    )
     task = await runs.start_node(USER, node.id)
     runs._programs.clear()  # a new process
     for w in list(runs._watchers):
@@ -300,8 +289,10 @@ async def test_a_program_the_hub_does_not_have_stops_the_batch_with_the_reason(
     runs.blocks = FakeBlocks(RunResult())
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
-    body = BODY.replace("wiki_check", "no_such_program")
-    node = await store.create_node(USER, project.id, kind="task", title="Seite", body=body)
+    run = {**RUN, "program": "no_such_program"}
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Seite", body=BODY, fields={"run": run}
+    )
     await runs.create_batch(USER, project.id, [node.id], max_runs=1)
     batch = (await runs.batches(USER, project.id))[0]
     assert batch.status == "stopped" and "no_such_program" in (batch.stop_reason or "")
@@ -311,16 +302,15 @@ async def test_a_program_the_hub_does_not_have_stops_the_batch_with_the_reason(
 
 
 def test_a_task_names_a_model_per_role() -> None:
-    body = (
-        BODY
-        + "Modelle: judge=Qwen3.5-4B-Q4_K_M@node-amd, author=gemma-4-26B, reviewer=x@node-nvidia\n"
-    )
-    assert models_of(body) == {
+    models = {
         "judge": "Qwen3.5-4B-Q4_K_M@node-amd",
         "author": "gemma-4-26B",
         "reviewer": "x@node-nvidia",
     }
-    assert models_of(BODY) == {}
+    assert _run({**RUN, "models": models}).models == models
+    assert _run(RUN).models == {}
+    with pytest.raises(RunError, match=r"run\.models"):
+        check({"models": {"judge": "a b"}})
 
 
 def test_a_revision_keeps_whole_rows_and_its_reasons_and_may_not_invent_a_source() -> None:
@@ -401,8 +391,10 @@ async def test_what_stays_unconfirmed_is_removed_with_the_reviewers_reason(
 
 
 def test_a_task_names_the_part_of_the_repository_it_documents() -> None:
-    assert area_of("Bereich: hub/src/topcoat_hub/blocks/\n") == "hub/src/topcoat_hub/blocks"
-    assert area_of("Bereich: ../etc\n") is None and area_of("") is None
+    assert _run({"area": "hub/src/topcoat_hub/blocks/"}).area == "hub/src/topcoat_hub/blocks"
+    assert _run({}).area is None
+    with pytest.raises(RunError, match=r"run\.area"):
+        check({"area": "../etc"})
 
 
 def test_rows_written_in_one_go_are_backed_by_the_runs_agent_and_share_its_numbers() -> None:
@@ -464,18 +456,18 @@ def test_a_round_that_wrote_a_list_of_paragraphs_gives_each_its_own_row() -> Non
 
 
 def test_a_task_names_its_files_relative_to_its_part_and_cannot_leave_the_repository() -> None:
-    body = (
-        "Bereich: hub/src/topcoat_hub\n"
-        "Dateien: main.py, `config.py`, bench/, ../../docs/DEVELOPMENT.md\n"
-    )
-    assert files_of(body) == [
+    run = {
+        "area": "hub/src/topcoat_hub",
+        "files": ["main.py", "`config.py`", "bench/", "../../docs/DEVELOPMENT.md"],
+    }
+    assert _run(run).paths() == [
         "hub/src/topcoat_hub/main.py",
         "hub/src/topcoat_hub/config.py",
         "hub/src/topcoat_hub/bench/",
         "hub/docs/DEVELOPMENT.md",
     ]
-    assert files_of("Bereich: deploy\nDateien: ../../etc/passwd\n") == []
-    assert files_of("Bereich: x\n") == []
+    assert _run({"area": "deploy", "files": ["../../etc/passwd"]}).paths() == []
+    assert _run({"area": "x"}).paths() == []
 
 
 @pytest.mark.asyncio
@@ -499,7 +491,9 @@ async def test_a_program_without_a_free_place_waits_and_the_batch_goes_on(
     runs._page_text = page
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
-    node = await store.create_node(USER, project.id, kind="task", title="Seite", body=BODY)
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Seite", body=BODY, fields={"run": RUN}
+    )
     batch = await runs.create_batch(USER, project.id, [node.id], max_runs=2)
     assert batch.status == "active" and batch.runs == 0  # waiting, not stopped
     blocks.has_room = lambda user_id: False  # type: ignore[attr-defined]
@@ -528,7 +522,9 @@ async def test_a_program_the_hub_stops_on_shutdown_is_not_judged_as_failed(
     runs._page_text = page
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
-    node = await store.create_node(USER, project.id, kind="task", title="Seite", body=BODY)
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Seite", body=BODY, fields={"run": RUN}
+    )
     await runs.create_batch(USER, project.id, [node.id], max_runs=2)
     await _settle(runs)
     async with client.app.state.sessionmaker() as db:
@@ -635,13 +631,18 @@ async def test_a_doc_task_passes_its_files_and_the_page_is_tidied_edited_and_fil
         or SimpleNamespace(result=result, task=asyncio.ensure_future(asyncio.sleep(0.2)))
     )
     runs.blocks = blocks
-    body = (
-        "Zielanwendung: dev\nProgramm: doc_section\nBereich: hub/src/topcoat_hub/blocks\n"
-        "Dateien: engine.py, program.py\nErgebnisform: Abschnitt | Text | Beleg\n"
-    )
+    run = {
+        "application": "dev",
+        "program": "doc_section",
+        "area": "hub/src/topcoat_hub/blocks",
+        "files": ["engine.py", "program.py"],
+        "result": ["Abschnitt", "Text", "Beleg"],
+    }
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Doku {uuid.uuid4().hex[:8]}")
-    node = await store.create_node(USER, project.id, kind="task", title="Blöcke", body=body)
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Blöcke", body="", fields={"run": run}
+    )
     await runs.create_batch(USER, project.id, [node.id], max_runs=1)
     await _settle(runs)
 
@@ -777,17 +778,16 @@ async def test_a_research_task_is_a_research_report_and_the_report_is_its_result
     runs.blocks = FakeReportBlocks(result)
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"XP {uuid.uuid4().hex[:8]}")
-    body = (
-        "Zielanwendung: research\nErgebnisform: Ergebnis | Beleg\n"
-        "- [ ] Farben der Taskleiste\n- [ ] Startmenü"
-    )
-    node = await store.create_node(USER, project.id, kind="task", title="XP-Design", body=body)
+    body = "- [ ] Farben der Taskleiste\n- [ ] Startmenü"
+    node = await store.create_node(
+        USER, project.id, kind="task", title="XP-Design", body=body,
+        fields={"run": {"application": "research", "result": ["Ergebnis", "Beleg"]}},
+    )  # fmt: skip
     await runs.create_batch(USER, project.id, [node.id], max_runs=1)
     await _settle(runs)
 
     question = runs.blocks.started[0]["question"]
     assert question.startswith("XP-Design") and "- Farben der Taskleiste" in question
-    assert "Zielanwendung" not in question and "Ergebnisform" not in question
     async with client.app.state.sessionmaker() as db:
         done = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
         filed = list(
@@ -858,10 +858,10 @@ async def test_a_theme_is_written_from_the_earlier_results_and_lands_below_its_t
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Themes {uuid.uuid4().hex[:8]}")
     topic = await store.create_node(USER, project.id, kind="topic", title="Themes")
-    form = "Ergebnisform: Ergebnis | Beleg\n- [ ] erledigen"
+    form = "- [ ] erledigen"
     design = await store.create_node(
-        USER, project.id, kind="task", title="XP-Design",
-        body=f"Zielanwendung: research\n{form}", parent_id=topic.id,
+        USER, project.id, kind="task", title="XP-Design", body=form, parent_id=topic.id,
+        fields={"run": {"application": "research", "result": ["Ergebnis", "Beleg"]}},
     )  # fmt: skip
     await store.create_node(
         USER, project.id, kind="report", title="Ergebnis: XP-Design",
@@ -871,7 +871,8 @@ async def test_a_theme_is_written_from_the_earlier_results_and_lands_below_its_t
     await store.update_node(USER, design.id, revision=design.revision, status="in_review")
     build = await store.create_node(
         USER, project.id, kind="task", title="Entwicklung: XP Theme",
-        body=f"Zielanwendung: dev\n{form}", parent_id=topic.id,
+        body=form, parent_id=topic.id,
+        fields={"run": {"application": "dev", "result": ["Ergebnis", "Beleg"]}},
     )  # fmt: skip
     await runs.create_batch(USER, project.id, [build.id], max_runs=1)
     await _settle(runs)
@@ -945,7 +946,8 @@ async def _theme_task(client: TestClient, tools: FakeBrowserTools, monkeypatch: 
     project = await store.create_project(USER, title=f"Themes {uuid.uuid4().hex[:8]}")
     task = await store.create_node(
         USER, project.id, kind="task", title="Entwicklung: XP Theme",
-        body="Zielanwendung: dev\nErgebnisform: Ergebnis | Beleg\n- [ ] erledigen",
+        body="- [ ] erledigen",
+        fields={"run": {"application": "dev", "result": ["Ergebnis", "Beleg"]}},
     )  # fmt: skip
     await runs.create_batch(USER, project.id, [task.id], max_runs=1)
     await _settle(runs)

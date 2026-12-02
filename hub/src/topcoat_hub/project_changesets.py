@@ -424,7 +424,7 @@ def normalize_operations(operations: Any, project_id: uuid.UUID | str | None = N
             del fixed["parent"]  # no parent is the top level
         if "op" not in fixed and (guessed := guess_op(fixed)):
             fixed = {"op": guessed, **fixed}
-        fixed = known_target(_target_into_body(_real_newlines(fixed)))
+        fixed = known_target(_target_into_run(_real_newlines(fixed)))
         status = fixed.get("status") if fixed.get("op") == "update_node" else None
         if isinstance(status, str) and isinstance(fixed.get("node"), str):
             # a status belongs to set_status (live 2026-11-18: refused, and the run gave up)
@@ -456,27 +456,24 @@ def _real_newlines(op: dict[str, Any]) -> dict[str, Any]:
 
 
 _TARGET_KEYS = ("application", "zielanwendung", "target", "target_application")
-_TARGET_LINE = re.compile(r"^\s*Zielanwendung:.*$", re.MULTILINE | re.IGNORECASE)
 
 
-def _target_into_body(op: dict[str, Any]) -> dict[str, Any]:
+def _target_into_run(op: dict[str, Any]) -> dict[str, Any]:
     """An application given as a field of a task (live 2026-11-18: ``"application": "research"``
-    on update_node; the proposal was refused and the run gave up) is the task's line
-    ``Zielanwendung:`` of the body that the operation writes. Without a body to write it stays as
-    it is and is refused with the field named."""
+    on update_node; the proposal was refused and the run gave up) is the task's
+    ``run.application``. On update_node the run named is the whole new run (it replaces the one
+    before), so there the field moves only into a run the operation gives."""
     if op.get("op") not in ("create_node", "update_node"):
         return op
     key = next((k for k in op if k.casefold() in _TARGET_KEYS), None)
     if key is None or not isinstance(op[key], str) or not op[key].strip():
         return op
-    if op.get("op") == "update_node" and not isinstance(op.get("body"), str):
+    run = op.get("run")
+    if op.get("op") == "update_node" and not isinstance(run, Mapping):
         return op
-    line = f"Zielanwendung: {op[key].strip()}"
-    body = str(op.get("body") or "")
-    body = _TARGET_LINE.sub(line, body, count=1) if _TARGET_LINE.search(body) else (
-        f"{line}\n{body}" if body.strip() else line
-    )  # fmt: skip
-    return {**{k: v for k, v in op.items() if k != key}, "body": body}
+    run = dict(run) if isinstance(run, Mapping) else {}
+    run.setdefault("application", op[key].strip())
+    return {**{k: v for k, v in op.items() if k != key}, "run": run}
 
 
 # the names a model writes for an application instead of its key (live 2026-11-18: "Zielanwendung:
@@ -493,22 +490,17 @@ TARGET_SYNONYMS = {
     "projekt": "project",
     "projects": "project",
 }
-_TARGET_NAME = re.compile(r"^(\s*Zielanwendung:\s*)([A-Za-zÄÖÜäöü]+)(\s*)$", re.M | re.I)
 
 
 def known_target(op: dict[str, Any]) -> dict[str, Any]:
-    """A task's ``Zielanwendung:`` that names an application by another word (development,
+    """A task's ``run.application`` that names an application by another word (development,
     Verwaltung) names it by its key; an unknown name stays and is refused by the check."""
-    body = op.get("body")
-    if not isinstance(body, str):
+    run = op.get("run")
+    if not isinstance(run, Mapping) or not isinstance(run.get("application"), str):
         return op
-
-    def key(m: re.Match[str]) -> str:
-        name = TARGET_SYNONYMS.get(m.group(2).casefold(), m.group(2))
-        return f"{m.group(1)}{name}{m.group(3)}"
-
-    fixed = _TARGET_NAME.sub(key, body, count=1)
-    return op if fixed == body else {**op, "body": fixed}
+    name = run["application"].strip()
+    key = TARGET_SYNONYMS.get(name.casefold(), name.lower() if name.isalpha() else name)
+    return op if key == run["application"] else {**op, "run": {**run, "application": key}}
 
 
 # Verwaltung has the machines, their models and Topcoat's settings (app_catalogue.RULES). Live
@@ -518,18 +510,12 @@ _ADMIN_HINT = re.compile(
 )
 _DEV_HINT = re.compile(r"\[entwicklung\]|\bcode\b|\brepo\w*|\bimplement\w*|\bdatei\w*", re.I)
 _PROJECT_HINT = re.compile(r"\[projekt\]", re.I)
-_NAMED_APP = re.compile(r"^\s*Zielanwendung:\s*(.+?)\s*$", re.MULTILINE)
 
 
 def settings_of(op: Mapping[str, Any]) -> dict[str, Any]:
-    """How an operation's task will be run once it is written: its ``run`` object with the old
-    lines of its body that the store lifts into it (a model may still write
-    ``Zielanwendung: dev``). A readable line wins over ``run``, as in ``task_run.lift``, so the
-    checks see what the store keeps."""
+    """How an operation's task will be run once it is written: its ``run`` object."""
     run = op.get("run")
-    return (
-        task_run.lift(str(op.get("body") or ""), run if isinstance(run, Mapping) else None)[1] or {}
-    )
+    return dict(run) if isinstance(run, Mapping) else {}
 
 
 def complete_task_form(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -537,7 +523,7 @@ def complete_task_form(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
     refusal (live 2026-11-08..10: 14 refusals, each a lost model turn): run.application from the
     title and body ("[Projekt]" → project; Verwaltung, admin, nodes, VRAM → admin;
     "[Entwicklung]", code, repository → dev; else research), run.result "Ergebnis | Beleg" and
-    one checklist line with the title. What the model gave (in ``run`` or as an old line) is never
+    one checklist line with the title. What the model gave in ``run`` is never
     replaced, and an application that is named but unknown is still refused by the check."""
     out = []
     for op in operations:
@@ -550,7 +536,7 @@ def complete_task_form(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
         title = str(op.get("title") or "")
         have = settings_of(op)
         run = dict(op["run"]) if isinstance(op.get("run"), Mapping) else {}
-        if "application" not in have and not _NAMED_APP.search(body):
+        if "application" not in have:
             text = f"{title}\n{body}"
             run["application"] = (
                 "project"
@@ -633,14 +619,6 @@ def check_task_form(operations: list[dict[str, Any]]) -> None:
         have = settings_of(op)
         if have.get("application") and have.get("result") and "- [ ]" in body:
             continue
-        named = _NAMED_APP.search(body)
-        if named is not None and "application" not in have:
-            raise SetError(
-                i,
-                f"'Zielanwendung: {named.group(1)}' is not an application: set run.application "
-                "to exactly one of research, dev, admin or project (the application that does "
-                "the task, not a node name)",
-            )
         # the refusal carries a ready operation part to copy: a model that copies it passes
         ready = json.dumps(
             {

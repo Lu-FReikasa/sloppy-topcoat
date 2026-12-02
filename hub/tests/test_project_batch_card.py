@@ -116,7 +116,7 @@ async def test_a_chat_prepares_the_card_and_starts_nothing(
         project2.id,
         kind="task",
         title="Dev",
-        body="Zielanwendung: dev\nErgebnisform: A | B\n",
+        fields={"run": {"application": "dev", "result": ["A", "B"]}},
     )
     args2 = {"project_id": str(project2.id), "node_ids": [str(dev.id)], "max_runs": 1}
     out2 = await tools.run_tool(chat(), BATCH_TOOL, args2)
