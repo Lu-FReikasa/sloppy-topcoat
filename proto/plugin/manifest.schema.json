@@ -85,15 +85,27 @@
       "required": ["key", "name"],
       "additionalProperties": false,
       "properties": {
-        "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "the key of the household persona template it describes; one plug-in per persona, never a persona the hub ships in persona_data" },
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "the key of the household persona template it describes; one plug-in per persona, never the persona of another plug-in the hub ships (plugin_data)" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "position": { "type": "integer", "minimum": 0, "maximum": 999, "description": "where its template stands among the household's templates when it is created (lower first); a template that exists keeps its place" },
+        "voice": {
+          "type": "object",
+          "description": "how it speaks in a live dialogue and when read aloud (D127): the name of a voice of the node (voice.speak, the dialogue's reference recordings) and the gender the speech model is steered to. Not part of the persona's text.",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+            "gender": { "enum": ["female", "male"] }
+          }
+        },
         "label": { "$ref": "#/$defs/texts", "description": "what a screen reader says for the figure" },
         "components": { "type": "object", "maxProperties": 12, "description": "the persona's building blocks (D38), checked like a persona stored in the GUI" },
         "example": { "$ref": "#/$defs/texts" },
         "figure": {
           "type": "object",
-          "description": "Pixel layers as SVG paths, drawn in order. The renderer moves layers by their id per mood (lid, shut = closed lids shown when blinking, pupil, brow, ember, smoke, paper); the layers of a group (cig: what the figure holds in its mouth) move as one.",
-          "required": ["width", "height", "layers"],
+          "description": "Either pixel layers as SVG paths, drawn in order (the renderer moves layers by their id per mood: lid, shut = closed lids shown when blinking, pupil, brow, ember, smoke, paper; the layers of a group, cig = what the figure holds in its mouth, move as one), or a sprite sheet: an image the hub stores as an asset of the persona's household template (D114), one row of frames per mood.",
+          "required": ["width", "height"],
+          "oneOf": [{ "required": ["layers"] }, { "required": ["sprite"] }],
           "additionalProperties": false,
           "properties": {
             "width": { "type": "integer", "minimum": 8, "maximum": 512 },
@@ -111,6 +123,29 @@
                   "d": { "type": "string", "pattern": "^[MmHhVvLlZz0-9 .,-]*$", "maxLength": 40000 },
                   "fill": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
                   "group": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }
+                }
+              }
+            },
+            "sprite": {
+              "type": "object",
+              "description": "frames of width x height in rows; a mood plays `count` frames of its row at `fps`",
+              "required": ["asset", "moods"],
+              "additionalProperties": false,
+              "properties": {
+                "asset": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "the id of an image of the persona's household template (/api/ui/assets)" },
+                "fps": { "type": "integer", "minimum": 1, "maximum": 24 },
+                "moods": {
+                  "type": "object",
+                  "required": ["idle", "thinking", "working", "done", "error", "waiting"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "idle": { "$ref": "#/$defs/frames" },
+                    "thinking": { "$ref": "#/$defs/frames" },
+                    "working": { "$ref": "#/$defs/frames" },
+                    "done": { "$ref": "#/$defs/frames" },
+                    "error": { "$ref": "#/$defs/frames" },
+                    "waiting": { "$ref": "#/$defs/frames" }
+                  }
                 }
               }
             }
@@ -148,6 +183,15 @@
     }
   },
   "$defs": {
+    "frames": {
+      "type": "object",
+      "required": ["row", "count"],
+      "additionalProperties": false,
+      "properties": {
+        "row": { "type": "integer", "minimum": 0, "maximum": 63 },
+        "count": { "type": "integer", "minimum": 1, "maximum": 32 }
+      }
+    },
     "texts": {
       "type": "object",
       "minProperties": 1,

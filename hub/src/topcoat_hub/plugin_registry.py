@@ -35,7 +35,16 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import agent_contract, personas, plugins, tool_groups
-from topcoat_hub.models import Plugin, PluginChange, PluginVersion, UiTemplate, User
+from topcoat_hub.models import (
+    HOUSEHOLD_ID,
+    Persona,
+    Plugin,
+    PluginChange,
+    PluginVersion,
+    UiAsset,
+    UiTemplate,
+    User,
+)
 
 log = logging.getLogger(__name__)
 
@@ -141,8 +150,13 @@ def persona_problems(manifest: dict[str, Any]) -> list[str]:
     if not isinstance(persona, dict):
         return []
     found = []
-    if persona.get("key") in {t["key"] for t in personas.library()["templates"]}:
-        found.append(f"persona.key: {persona['key']!r} is a persona the hub ships itself")
+    # the personas the hub ships are plug-ins too (#38): their keys stay theirs, also while one
+    # of them is removed (a later start would not bring it back, but an update of the hub might)
+    owner = shipped_personas().get(persona.get("key"))
+    if owner is not None and owner != manifest.get("id"):
+        found.append(
+            f"persona.key: {persona['key']!r} is a persona the hub ships itself (plug-in {owner!r})"
+        )
     try:
         if "components" in persona:
             personas.clean_components(persona["components"])
@@ -266,8 +280,30 @@ class Registry:
                 f"never add: {', '.join(beyond)}"
             )
         found.extend(persona_problems(manifest))
+        found.extend(await self._sprite_problems(manifest))
         found.extend(await self._persona_taken(manifest))
         return found
+
+    async def _sprite_problems(self, manifest: dict[str, Any]) -> list[str]:
+        """A sprite sheet is an image of the persona's household template (D114): it must be
+        stored there first, so it is checked, re-encoded and goes with the persona."""
+        persona = manifest.get("persona")
+        figure = persona.get("figure") if isinstance(persona, dict) else None
+        sprite = figure.get("sprite") if isinstance(figure, dict) else None
+        if not isinstance(sprite, dict):
+            return []
+        asset_id = uuid.UUID(hex=str(sprite["asset"]))
+        owner = await self.db.scalar(
+            select(Persona.key)
+            .join(UiAsset, UiAsset.persona_id == Persona.id)
+            .where(UiAsset.id == asset_id, Persona.user_id == HOUSEHOLD_ID)
+        )
+        if owner != persona.get("key"):
+            return [
+                "persona.figure.sprite.asset: not an image of the household persona "
+                f"{persona.get('key')!r} (store it there first, /api/ui/assets)"
+            ]
+        return []
 
     async def _persona_taken(self, manifest: dict[str, Any]) -> list[str]:
         """One persona template follows one plug-in: a persona key another plug-in carries (in
@@ -501,6 +537,11 @@ async def ensure_builtin(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
 
 
 # --- the plug-ins the hub ships ------------------------------------------------------------------
+
+
+def shipped_personas() -> dict[str, str]:
+    """The persona keys of the shipped plug-ins, each with the id of the plug-in it belongs to."""
+    return {m["persona"]["key"]: m["id"] for m in shipped() if isinstance(m.get("persona"), dict)}
 
 
 def shipped() -> list[dict[str, Any]]:

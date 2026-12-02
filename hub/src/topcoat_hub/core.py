@@ -20,7 +20,6 @@ system).
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -104,40 +103,7 @@ class CoreService:
                         actor="seed",
                         text_=text,
                     )
-            await self._seed_templates(db)
             await db.commit()
-
-    async def _seed_templates(self, db: AsyncSession) -> None:
-        """The shipped persona templates (``persona_data/personas.json``) in the household: new
-        ones are created, one nobody edited follows the file when the file's version grew."""
-        lib = personas.library()
-        existing = {p.key: p for p in await personas.PersonaStore(db, HOUSEHOLD_ID).templates(True)}
-        now = datetime.now(UTC)
-        for n, t in enumerate(lib["templates"]):
-            defaults = {**lib["defaults"], "_seed": lib["version"], "_edited": False}
-            row = existing.get(t["key"])
-            if row is None:
-                db.add(
-                    Persona(
-                        user_id=HOUSEHOLD_ID,
-                        scope="household",
-                        key=t["key"],
-                        name=t["name"],
-                        version=1,
-                        components=t["components"],
-                        example=t["example"],
-                        defaults=defaults,
-                        # the order of the file (one transaction has one "now")
-                        created_at=now + timedelta(milliseconds=n),
-                    )
-                )
-            elif (
-                not (row.defaults or {}).get("_edited")
-                and (row.defaults or {}).get("_seed", 0) < lib["version"]
-            ):
-                row.name, row.components, row.example = t["name"], t["components"], t["example"]
-                row.defaults = defaults
-                row.version += 1
 
     # --- what the old chat settings said ---------------------------------------------------------
 

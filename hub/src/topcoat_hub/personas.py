@@ -2,9 +2,11 @@
 
 A persona is **built from blocks**, not generated: a role, a form of address, humor (0 off, 1 dry,
 2 playful — always off for errors and risk), length, transparency, how to ask back, emojis and one
-fixed example sentence. The blocks and the shipped templates (Butler, Freund, Co-Pilot, Sachlich)
-are data in ``persona_data/personas.json``; the first-start questionnaire is data in
-``persona_data/questionnaire.json``. Same answers, same text — nothing here asks a model.
+fixed example sentence. The blocks are data in ``persona_data/personas.json``; the shipped
+templates (Butler, Freund, Co-Pilot, Sachlich, Clipper) are persona plug-ins
+(``plugin_data/*.json``, #38, kept in the household by :mod:`persona_plugins`); the first-start
+questionnaire is data in ``persona_data/questionnaire.json``. Same answers, same text — nothing
+here asks a model.
 
 The rendered text stands in the core (:mod:`topcoat_hub.core_rules`) and may take 400 tokens of its
 budget at most (:data:`MAX_TOKENS`): when it is longer the example goes first, then the smaller
@@ -211,10 +213,19 @@ def clean_example(raw: Any) -> dict[str, str]:
 
 
 def _template_data(key: str) -> dict[str, Any]:
-    for t in library()["templates"]:
-        if t["key"] == key:
-            return t
+    """A shipped template as its plug-in describes it (the questionnaire's roles, #38)."""
+    from topcoat_hub.plugin_registry import shipped  # the registry checks personas with this module
+
+    for m in shipped():
+        persona = m.get("persona") or {}
+        if persona.get("key") == key and isinstance(persona.get("components"), dict):
+            return {"key": key, "name": persona["name"], **persona_text(persona)}
     raise PersonaError(404, "unknown_template", key)
+
+
+def persona_text(persona: dict[str, Any]) -> dict[str, Any]:
+    """The building blocks and the example of a persona plug-in (as given, not yet cleaned)."""
+    return {"components": persona["components"], "example": dict(persona.get("example") or {})}
 
 
 def role_of(scenes: dict[str, str]) -> str:

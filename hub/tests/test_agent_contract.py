@@ -254,9 +254,10 @@ def test_what_can_you_do_is_answered_in_the_persons_language(client, connect) ->
 
 
 def test_every_contract_names_a_shipped_persona() -> None:
-    from topcoat_hub import personas
+    from topcoat_hub import plugin_registry
 
-    shipped = {t["key"] for t in personas.library()["templates"]}
+    # the shipped templates are persona plug-ins (#38)
+    shipped = {m["persona"]["key"] for m in plugin_registry.shipped() if "persona" in m}
     for key, contract in agent_contract.all_contracts().items():
         assert contract.persona in shipped, key
     assert agent_contract.get("assistant").persona == "butler"

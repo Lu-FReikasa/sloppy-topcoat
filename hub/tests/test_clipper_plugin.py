@@ -153,7 +153,8 @@ def test_a_persona_belongs_to_one_plugin(client: TestClient) -> None:
     before = template()
     assert before is not None and before["name"] == "Clipper"
     butler = template("butler")
-    assert butler is not None and "_plugin" not in butler["defaults"]
+    # Butler is a shipped plug-in itself since #38: its template still follows Butler only
+    assert butler is not None and butler["defaults"]["_plugin"] == "butler@1.0.0"
 
 
 def test_a_removed_clipper_stays_removed_and_a_new_shipped_version_follows_only_a_shipped_one(

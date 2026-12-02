@@ -13,7 +13,7 @@ from tests.prompts import assert_system
 from tests.test_chat import ask, new_conv, sent_messages, use_model
 from tests.test_memory import chat_once
 from tests.users import make_user
-from topcoat_hub import personas
+from topcoat_hub import personas, plugin_registry
 
 
 @pytest.fixture
@@ -476,9 +476,11 @@ def test_the_count_per_persona_is_the_users_own_answers_and_verdicts(
 
 
 def test_every_template_text_is_a_function_of_its_blocks_only() -> None:
-    # nothing in the rendered text of a template comes from anywhere but the data file
-    lib = personas.library()
-    for t in lib["templates"]:
+    # nothing in the rendered text of a template comes from anywhere but the data files (the
+    # blocks and the persona plug-ins, #38)
+    shipped = [m["persona"] for m in plugin_registry.shipped() if "persona" in m]
+    assert len(shipped) == 5
+    for t in shipped:
         for lang in ("de", "en"):
             text_ = personas.render(t["components"], t["example"], lang).text
             parts = personas.parts_of(t["components"], t["example"][lang], lang)
