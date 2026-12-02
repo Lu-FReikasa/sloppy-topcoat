@@ -453,7 +453,20 @@ only these roles of the `realm-management` client: `view-users`, `query-users`, 
 "client_secret": "…"}` (a Keycloak behind a path such as `/auth` needs it in the URL). Restart the
 node; it offers `keycloak.snapshot` and `keycloak.user`, read-only.
 
-Then open the node's page, switch the new capabilities on (`kuma.monitors`, `omada.*`, `keycloak.*`; new tool
+**GitHub reader (tool plug-in, D105 step 4):** the assistant's read-only `github.read` can run on a
+tool node instead of in the hub, so the token never reaches the hub. Make a fine-grained personal
+access token per repository with read rights only (*Contents*, *Pull requests*, *Issues*,
+*Metadata*, as for the hub's own tool) and add the section
+`"github": {"repositories": [{"name": "topcoat", "repo": "owner/name", "token": "github_pat_…"}]}`
+(`name` is what the assistant passes as `repo=` when there are several; a GitHub Enterprise server
+adds `"api_url": "https://ghe.example.lan/api/v3"`). Restart the node; it offers `github.read`. While
+that node is connected and `github.read` is switched on, the assistant's GitHub calls go to it;
+when it stops, the hub's own GitHub tool answers again. A node of its own for it (for example a
+small container next to the hub, paired with `--role tools`, with only this section and only
+`github.read` switched on) can be replaced at any time: the hub sees the node leave and come back.
+Users other than the admin need a grant that names `github.read` on that node (`*` does not cover it).
+
+Then open the node's page, switch the new capabilities on (`kuma.monitors`, `omada.*`, `keycloak.*`, `github.read`; new tool
 nodes have them on) and grant them to the users who may use them (*Wer was nutzen darf*). The file
 can hold a different path via *Konfiguration bearbeiten*: `"tools": {"connectors_file": "/path"}`.
 

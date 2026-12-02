@@ -106,6 +106,7 @@ class Coordinator:
                 for t in available
                 if t.get("node") not in (KNOWLEDGE_NODE, INVENTORY_NODE, TOPCOAT_NODE, GITHUB_NODE)
                 and not web_access.is_web(str(t["capability"]))
+                and not tool_groups.is_github(t)  # the GitHub plug-in node is no machine to ask
             }
         )
 

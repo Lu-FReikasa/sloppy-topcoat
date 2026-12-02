@@ -462,3 +462,17 @@ def test_a_choice_of_groups_keeps_the_report_tools_of_the_run() -> None:
     ]
     kept = apply_scope(available, {"groups": ["notes"], "internet": False})
     assert {t["capability"] for t in kept} == {"research.report.section", "knowledge.search"}
+
+
+def test_a_node_choice_keeps_the_github_plug_in_like_the_hub_view() -> None:
+    """The GitHub plug-in node (D105 step 4) replaces the hub's virtual GitHub tool, which no node
+    choice takes away: while the plug-in is connected the hub's tool is not offered, so a choice
+    of other servers must not drop GitHub altogether (PR #330 review)."""
+    with_plugin = [*AVAILABLE, {"node": "gh-plugin", "capability": "github.read"}]
+    kept = tool_groups.apply_scope(with_plugin, {"nodes": ["node-b"], "groups": None})
+    assert {t["node"] for t in kept} == {"node-b", "gh-plugin", "knowledge"}
+    # the group switch still takes it away
+    only_docker = tool_groups.apply_scope(
+        with_plugin, {"nodes": None, "groups": ["docker"], "internet": False}
+    )
+    assert "github.read" not in {t["capability"] for t in only_docker}

@@ -741,7 +741,7 @@ async def chat_tools_overview(
             GITHUB_NODE,
             KNOWLEDGE_NODE,
             IDENTITY_NODE,
-        )
+        ) or tool_groups.is_github(t)  # the GitHub plug-in node stands in for the hub's view
         sources.setdefault(group, set()).add("hub" if own else "node")
         if own:  # the hub's own view, not a server to pick
             continue

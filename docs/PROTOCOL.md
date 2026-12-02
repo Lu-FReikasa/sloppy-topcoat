@@ -972,6 +972,7 @@ starts or its config changes: restart the node after editing it. The new names a
 | `omada.events` / `omada.audit_logs` / `omada.alerts` | `site?`, `limit?`, `match?`, `since?` (default 1d), `until?` | as above plus `since`, `until`; the window goes to the controller as `filters.timeStart/timeEnd` |
 | `match` (every list) | text, alternatives with `\|`, any case; a MAC with colons is also looked for with dashes | the list is read page by page (at most 3000 rows); only rows with a string field containing the text: `matched`, `scanned`, a `note` when nothing matched |
 | `omada.firmware` | `site?`, `device_mac` | the latest firmware the controller knows for that device |
+| `github.read` | the hub's own GitHub tool's input, unchanged: `what` (prs/pr/pr_files/pr_comments/pr_checks/issues/issue/file/commits/branches/search_code), `repo?`, `number?`, `state?`, `path?`, `ref?`, `query?`, `find?`, `page?`, `start_line?`, `end_line?` | the hub tool's answer, unchanged (`repo`, `note`: texts are data; the shaped PRs, issues, file text, commits, branches or hits); secret-looking text and every configured token masked |
 
 Uptime Kuma: `GET /metrics`, HTTP basic auth with any user name and the API key as the password,
 Prometheus text (`monitor_status` 1 up / 0 down / 2 pending / 3 maintenance, `monitor_response_time`
@@ -986,6 +987,17 @@ The logs need `filters.timeStart` and `filters.timeEnd` (ms): without them the c
 with a framework body (`{"status":400,"error":"Bad Request"}`, no `errorCode`), which the node passes on.
 Checked against a real controller on 2026-11-17: sites, devices, clients, logs/events, logs/alerts
 and audit-logs (firmware not yet). `omada.events` adds `window`: counts over the whole window by event key and of client events by the device they ran on (ap/switch/gateway), with a note when no client event ran on an AP. `scripts/dev/connector_smoke.py` calls every connector capability once.
+
+GitHub (`github.read`, the first **tool plug-in**, D105 step 4, issue #21): the section `"github":
+{"api_url"?, "repositories": [{"name", "repo": "owner/name", "token"}], "ca_file"?}` (`api_url`
+default `https://api.github.com`, https only). Only `GET`, on fixed templates of the one repository
+a call names (`/repos/{owner}/{name}/pulls…`, `…/issues…`, `…/contents/{path}`, `…/commits…`,
+`…/branches`) and `GET /search/code?q=<query> repo:{owner}/{name}` (a query that names `repo:`, `org:`
+or `user:` is refused); each repository's token goes only to its own requests, redirects are not
+followed. The hub routes `github.read` to a connected node that offers it and has it switched on,
+for an admin or a user with a grant that names it (`*` does not cover `github.*`); a call
+addressed to the hub's virtual tool goes there too. Without such a node the hub's own tool answers
+(the fallback until the maintainer removes it).
 
 #### Keycloak and the identity view (E3-12, ARCHITECTURE D47)
 Connectors section `"keycloak": {"url": "https://10.0.0.x:8443", "realm": "home", "client_id": "…",

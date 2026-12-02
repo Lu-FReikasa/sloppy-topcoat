@@ -211,6 +211,10 @@ func NewRegistry(o Options) *capability.Registry {
 			mustRegister(r, cp)
 		}
 	}
+	// the GitHub reader (D105 step 4): a tool plug-in is a node with this one section
+	if o.Connectors != nil && o.Connectors.GitHub != nil {
+		mustRegister(r, githubRead(o))
+	}
 	return r
 }
 

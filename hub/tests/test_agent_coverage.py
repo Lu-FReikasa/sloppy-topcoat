@@ -36,3 +36,10 @@ def test_a_question_answered_from_the_notes_names_no_node() -> None:
         [],
         [],
     )
+
+
+def test_the_github_plug_in_is_no_machine() -> None:
+    """The GitHub plug-in node (D105 step 4) stands in for the hub's GitHub view: a GitHub read on
+    it names no machine as asked or as not checked, as the hub's own tool did (PR #330 review)."""
+    tools = [*TOOLS, {"node": "gh-plugin", "capability": "github.read"}]
+    assert coverage(tools, [live("gh-plugin", "github.read")]) == ([], [])

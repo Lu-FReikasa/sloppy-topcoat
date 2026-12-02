@@ -28,7 +28,8 @@ import (
 //	  "omada": {"url": "https://10.0.0.x:8043", "omada_id": "…", "client_id": "…",
 //	            "client_secret": "…", "site": "Default"},
 //	  "keycloak": {"url": "https://10.0.0.x:8443", "realm": "home", "client_id": "…",
-//	               "client_secret": "…"}
+//	               "client_secret": "…"},
+//	  "github": {"repositories": [{"name": "topcoat", "repo": "owner/name", "token": "github_pat_…"}]}
 //	}
 //
 // Either section may be missing; a missing one switches its capabilities off (they are not offered
@@ -66,6 +67,24 @@ type KeycloakConfig struct {
 	TLS
 }
 
+// GitHubConfig is the "github" section: the read-only GitHub reader as a tool plug-in (D105 step 4,
+// issue #21). Every repository has its own fine-grained token with read rights only; the tokens
+// never travel through the hub. APIURL is optional (default https://api.github.com; a GitHub
+// Enterprise server has its own) and must be https: the token goes with every request.
+type GitHubConfig struct {
+	APIURL       string       `json:"api_url"`
+	Repositories []GitHubRepo `json:"repositories"`
+	TLS
+}
+
+// GitHubRepo is one repository the reader may look at: the name the model passes in repo=, the
+// owner/name on GitHub and its token.
+type GitHubRepo struct {
+	Name  string `json:"name"`
+	Repo  string `json:"repo"`
+	Token string `json:"token"`
+}
+
 // TLS is how a connector checks the certificate of the other system. The default is the system's
 // trust store; a controller with a self-made certificate needs its CA file (preferred) or, as the
 // maintainer's explicit decision, insecure_skip_verify.
@@ -82,6 +101,7 @@ type Connectors struct {
 	Kuma     *KumaConfig     `json:"uptime_kuma"`
 	Omada    *OmadaConfig    `json:"omada"`
 	Keycloak *KeycloakConfig `json:"keycloak"`
+	GitHub   *GitHubConfig   `json:"github"`
 }
 
 // DefaultConnectorsFile is where the node looks for the file when config.tools names none.
@@ -148,6 +168,11 @@ func LoadConnectors(path string) (*Connectors, error) {
 			return nil, errors.New("connectors file: keycloak needs realm, client_id and client_secret")
 		}
 	}
+	if c.GitHub != nil {
+		if err := checkGitHub(c.GitHub); err != nil {
+			return nil, err
+		}
+	}
 	return &c, nil
 }
 
@@ -176,6 +201,11 @@ func (c *Connectors) secrets() []string {
 	}
 	if c.Keycloak != nil {
 		out = append(out, c.Keycloak.ClientSecret, c.Keycloak.ClientID)
+	}
+	if c.GitHub != nil {
+		for _, r := range c.GitHub.Repositories {
+			out = append(out, r.Token)
+		}
 	}
 	return out
 }

@@ -111,15 +111,20 @@ LOG_CAPABILITIES = (
 
 def _virtual(tool: dict[str, Any]) -> bool:
     """The notes and the web are tools of the hub, not machines: they are never "not asked"."""
-    return tool.get("node") in (
-        KNOWLEDGE_NODE,
-        INVENTORY_NODE,
-        IDENTITY_NODE,
-        TOPCOAT_NODE,
-        GITHUB_NODE,
-        PROJECT_NODE,
-        MESSAGES_NODE,
-    ) or web_access.is_web(str(tool.get("capability")))
+    return (
+        tool.get("node")
+        in (
+            KNOWLEDGE_NODE,
+            INVENTORY_NODE,
+            IDENTITY_NODE,
+            TOPCOAT_NODE,
+            GITHUB_NODE,
+            PROJECT_NODE,
+            MESSAGES_NODE,
+        )
+        or web_access.is_web(str(tool.get("capability")))
+        or tool_groups.is_github(tool)
+    )
 
 
 def coverage(

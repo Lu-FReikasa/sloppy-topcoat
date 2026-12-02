@@ -34,6 +34,7 @@ from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_store import get_hub_setting
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import Gateway, GatewayError, background_work, split_model
+from topcoat_hub.github_access import CAPABILITY as GITHUB_READ
 from topcoat_hub.github_access import GITHUB_NODE_ID, GitHubService
 from topcoat_hub.identity import IDENTITY_NODE_ID, IdentityService
 from topcoat_hub.inventory import INVENTORY_NODE_ID, InventoryService
@@ -338,7 +339,9 @@ class ToolsAdapter:
             usable = [*usable, *await self.identity.offer(caller)]
         if self.topcoat is not None:  # Topcoat explains itself even with no node connected
             usable = [*usable, *await self.topcoat.offer(caller)]
-        if self.github is not None:  # read-only GitHub, admin and configured only
+        if self.github is not None and not github_plugins(usable):
+            # read-only GitHub, admin and configured only; the fallback while no GitHub plug-in
+            # node (D105 step 4, #21) is connected and switched on for this caller
             usable = [*usable, *await self.github.offer(caller)]
         if self.project is not None:  # the project agent's own tools, only for its runs
             usable = [*usable, *await self.project.offer(caller)]
@@ -409,7 +412,22 @@ class ToolsAdapter:
         if node_id == TOPCOAT_NODE_ID and self.topcoat is not None:
             return await self.topcoat.run_tool(caller, capability, tool_input)
         if node_id == GITHUB_NODE_ID and self.github is not None:
-            return await self.github.run_tool(caller, capability, tool_input)
+            # a call of the hub's own tool goes to the plug-in once one is there (D105 step 4)
+            plugin = await self._github_plugin(caller) if capability == GITHUB_READ else None
+            if plugin is None:
+                return await self.github.run_tool(caller, capability, tool_input)
+            node_id = plugin
+        elif (
+            capability == GITHUB_READ
+            and self.github is not None
+            and self.tools.sessions.get(node_id) is None
+        ):
+            # the plug-in left during the run (stopped, being replaced): another plug-in, else
+            # the hub's own tool answers, with its own checks (admin, registered repositories)
+            plugin = await self._github_plugin(caller)
+            if plugin is None:
+                return await self.github.run_tool(caller, capability, tool_input)
+            node_id = plugin
         if node_id == PROJECT_NODE_ID and self.project is not None:
             return await self.project.run_tool(caller, capability, tool_input)
         if node_id == MESSAGES_NODE_ID and self.messages is not None:
@@ -425,6 +443,21 @@ class ToolsAdapter:
             person_url=person_url,
             url_refusal=url_refusal,
         )
+
+    async def _github_plugin(self, caller: Caller) -> uuid.UUID | None:
+        """The connected GitHub plug-in node this caller may use, if there is one."""
+        plugins = github_plugins(await self.tools.usable_tools(caller))
+        return uuid.UUID(plugins[0]["node_id"]) if plugins else None
+
+
+def github_plugins(usable: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The ``github.read`` entries of machines: tool plug-in nodes (D105 step 4, issue #21) that
+    replace the hub's virtual GitHub tool while they are connected and switched on."""
+    return [
+        t
+        for t in usable
+        if t.get("capability") == GITHUB_READ and t.get("node_id") != str(GITHUB_NODE_ID)
+    ]
 
 
 # the programs that have a template with a tool ceiling (ui/seeds.py)
