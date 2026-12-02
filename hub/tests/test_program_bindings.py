@@ -36,7 +36,13 @@ def test_every_bindable_built_in_fits_its_own_function() -> None:
 @pytest.mark.parametrize(
     ("function", "program", "why"),
     [
-        ("issue_fix", QUICK, "cannot be bound"),
+        ("fix_step", QUICK, "cannot be bound"),
+        # issue_fix and issue_steps bind since their forms (#345): their reads stay Development's
+        (
+            "issue_steps",
+            {**QUICK, "stack": [{"b": "agent", "prompt": "{{question}}", "out": "draft"}]},
+            "not for research",
+        ),
         ("issue_plan", QUICK, "exactly these inputs: plan: text"),
         ("research_report", {**QUICK, "inputs": {"question": "text", "x": "text"}}, "exactly"),
         (
@@ -94,8 +100,8 @@ def test_a_binding_that_cannot_be_used_gives_the_built_in_and_says_why() -> None
     assert program is shipped and note is not None and "does not fit" in note
     # a function that cannot be bound ignores a stored binding
     assert (
-        bindings.resolve("issue_fix", {"issue_fix": "quick_research"}, {"quick_research": QUICK})[0]
-        is builtin.PROGRAMS["issue_fix"]
+        bindings.resolve("fix_step", {"fix_step": "quick_research"}, {"quick_research": QUICK})[0]
+        is builtin.PROGRAMS["fix_step"]
     )
 
 
@@ -154,9 +160,7 @@ def test_only_a_fitting_saved_program_is_bound_to_a_bindable_function(client: Te
         bindings.BINDABLE
     )
     assert (
-        client.put(
-            "/api/blocks/bindings/issue_fix", headers=AUTH, json={"program": "x"}
-        ).status_code
+        client.put("/api/blocks/bindings/fix_step", headers=AUTH, json={"program": "x"}).status_code
         == 404
     )
     assert (
@@ -207,15 +211,15 @@ async def test_a_project_run_takes_the_bound_program_and_its_note_with_the_funct
     assert program is not None and program["name"] == "copy" and note == "a note"
     RunService._start_run(runs, None, "issue_check", program, {}, note)  # type: ignore[arg-type]
     # a function that cannot be bound is looked up as before
-    fix, _ = await RunService._program(runs, "issue_fix")
-    assert fix is builtin.PROGRAMS["issue_fix"]
-    RunService._start_run(runs, None, "issue_fix", fix, {}, None)  # type: ignore[arg-type]
+    fix, _ = await RunService._program(runs, "fix_step")
+    assert fix is builtin.PROGRAMS["fix_step"]
+    RunService._start_run(runs, None, "fix_step", fix, {}, None)  # type: ignore[arg-type]
     runs.blocks = Plain()
     shipped, none = await RunService._program(runs, "issue_check")
     assert shipped is builtin.PROGRAMS["issue_check"] and none is None
     RunService._start_run(runs, None, "issue_check", shipped, {}, None)  # type: ignore[arg-type]
     assert started == [
         ("copy", {"function": "issue_check", "note": "a note"}),
-        ("issue_fix", {}),
+        ("fix_step", {}),
         ("issue_check", {}),
     ]

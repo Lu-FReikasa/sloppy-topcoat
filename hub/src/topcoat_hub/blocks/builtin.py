@@ -694,6 +694,7 @@ ISSUE_FIX: dict[str, Any] = {
                 "functions), for the GUI a new web/src/<dir>/<name>.test.tsx (vitest, "
                 "@testing-library/react), or an edit of a test file that was read."
             ),
+            "schema": "fix",  # the server enforces the form (X2 step 2, #345)
             "out": "draft",
         },
     ],

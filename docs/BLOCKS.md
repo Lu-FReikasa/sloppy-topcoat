@@ -80,8 +80,8 @@ the release that ships this column (maintainer, 2026-11-30).
 ## Functions bound to saved programs (D115, X3)
 
 A *function* is the name of the built-in program the hub runs for it: `research_report` (a research from the chat, the
-Research application and a Research task), `issue_check`, `issue_investigate` and `issue_plan` (the issue rounds of a
-project). The admin may bind each of them to a **saved** program (`PUT /api/blocks/bindings/{function} {"program": name}`,
+Research application and a Research task), `issue_check`, `issue_investigate`, `issue_plan`, `issue_fix` and
+`issue_steps` (the issue rounds of a project). The admin may bind each of them to a **saved** program (`PUT /api/blocks/bindings/{function} {"program": name}`,
 `{"program": null}` gives the built-in back; `GET /api/blocks/bindings`); the binding is one hub setting
 (`program_bindings`). The callers then run the copy, and the hub finishes its result exactly as it finishes the built-in's:
 the post-processing belongs to the function, not to the program's name (`blocks/bindings.py`, `BlockService.program_for`).
@@ -96,8 +96,7 @@ the post-processing belongs to the function, not to the program's name (`blocks/
   ceiling, picks and pool, and what it proposes goes through the same click (D15, D83).
 - `GET /api/blocks/programs` names the copy bound to each built-in (`bound`) and the functions a saved program serves
   (`serves`).
-- Not yet: `issue_fix` and `issue_steps` (their results are parsed for structure until the output schemas of X2 step 2),
-  a task naming a saved program by its own name, the `programs` field of a plug-in manifest.
+- Not yet: a task naming a saved program by its own name, the `programs` field of a plug-in manifest.
 
 ## Hooks of the agent block (R5)
 

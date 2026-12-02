@@ -48,6 +48,25 @@ def test_every_schema_is_valid_and_takes_its_answers() -> None:
     assert fmt is not None and fmt["type"] == "json_schema" and "$schema" not in json.dumps(fmt)
 
 
+def test_an_answer_in_the_fix_form_is_a_fix_and_the_form_holds_nothing_else() -> None:
+    # issue_fix answers in the form fix (#345); parse_fix reads such an answer as before
+    from topcoat_hub.issue_fixes import parse_fix
+
+    answer = {
+        "summary": "Leere Texte zählen 0 Wörter",
+        "edits": [{"path": "hub/src/topcoat_hub/x.py", "old": "return n", "new": "return n or 0"}],
+        "files": [{"path": "hub/tests/test_x_none.py", "content": "def test_x(): ..."}],
+    }
+    form = Draft202012Validator(output_schemas.get("fix"))
+    form.validate(answer)
+    assert not form.is_valid({**answer, "edits": [{"path": "a.py", "old": "x"}]})
+    assert not form.is_valid({**answer, "files": [{"path": "a.py", "content": "x", "run": 1}]})
+    summary, edits, files, problems = parse_fix(json.dumps(answer))
+    assert problems == []
+    assert summary == answer["summary"]
+    assert edits == answer["edits"] and files == answer["files"]
+
+
 def test_the_plan_programs_name_their_forms_and_an_unknown_form_is_refused() -> None:
     def forms(program: dict[str, Any]) -> list[str]:
         return [b["schema"] for b in program["stack"] if isinstance(b, dict) and "schema" in b]
@@ -55,6 +74,7 @@ def test_the_plan_programs_name_their_forms_and_an_unknown_form_is_refused() -> 
     # every issue program finds its places with the two list forms first (X2 step 2)
     assert forms(builtin.ISSUE_STEPS) == ["terms", "places", "plan_v2"]
     assert forms(builtin.ISSUE_CHECK) == ["terms", "places", "issue_report"]
+    assert forms(builtin.ISSUE_FIX) == ["terms", "places", "fix"]
     assert forms(builtin.INVESTIGATE_ROUND) == ["investigate"]
     assert forms(builtin.REVIEW_PLAN) == ["verdict"]
     bad = {"name": "x", "title": "x", "inputs": {"question": "text"},
