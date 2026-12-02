@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import secrets
 import urllib.parse
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -21,10 +22,11 @@ from topcoat_hub.auth import (
     api_user,
     client_address,
     person_user,
+    require_admin,
     session_hash,
 )
 from topcoat_hub.db import get_db
-from topcoat_hub.models import DEV_ADMIN_ID, SignInSession, User
+from topcoat_hub.models import DEV_ADMIN_ID, PSEUDO_USER_IDS, SignInSession, User
 from topcoat_hub.oidc import Identity, Issuer, OidcError
 
 log = logging.getLogger(__name__)
@@ -232,6 +234,40 @@ async def sign_out_everywhere(
     await db.commit()
     response = Response(status_code=204)
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+    return response
+
+
+@router.delete("/users/{user_id}/sessions")
+async def end_sessions_of(
+    user_id: uuid.UUID,
+    admin: CurrentUser = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """The admin ends every sign-in session of one person (#343), e.g. after taking a role away
+    at the issuer: the role is read only at sign-in, so a session would keep it until it ends.
+    The person's API keys stay; their next sign-in reads the role again."""
+    if user_id in PSEUDO_USER_IDS or await db.get(User, user_id) is None:
+        raise HTTPException(404, {"code": "not_found", "message": "there is no such person"})
+    ended = (
+        await db.execute(
+            delete(SignInSession)
+            .where(SignInSession.user_id == user_id)
+            .returning(SignInSession.id)
+        )
+    ).all()
+    await db.commit()
+    log.warning(
+        "sign-in: %s (%s) ended %d session(s) of user %s",
+        admin.name,
+        admin.via,
+        len(ended),
+        user_id,
+    )
+    response = JSONResponse({"ended": len(ended)})
+    if admin.session_id in {row[0] for row in ended}:  # the admin's own browser was one of them
+        response.delete_cookie(
+            SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="strict"
+        )
     return response
 
 

@@ -6254,6 +6254,48 @@
     ]
    }
   },
+  "/api/auth/users/{user_id}/sessions": {
+   "delete": {
+    "description": "The admin ends every sign-in session of one person (#343), e.g. after taking a role away\nat the issuer: the role is read only at sign-in, so a session would keep it until it ends.\nThe person's API keys stay; their next sign-in reads the role again.",
+    "operationId": "end_sessions_of_api_auth_users__user_id__sessions_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "End Sessions Of",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
   "/api/bench/ratings": {
    "get": {
     "description": "The newest rating of every model, node and suite.",

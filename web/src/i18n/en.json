@@ -2510,7 +2510,11 @@
       "newProfile": "New profile",
       "editProfile": "Edit profile",
       "profileOf": "Profile of {{name}}",
-      "adminRole": "admin"
+      "adminRole": "admin",
+      "endSessions": "End sign-ins ({{count}})",
+      "confirmEndSessions": "End every sign-in of {{name}}? Their browsers are signed out at once; the next sign-in reads their role again. API keys stay.",
+      "endSessionsConfirm": "End sign-ins",
+      "sessionsEnded": "Sign-ins of {{name}} ended."
     },
     "group": {
       "docs": "Documents",

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ApiClient } from "./api/client";
 import { authHeaders, endSession, SESSION } from "./auth";
 import { mockFetch } from "./test/mockFetch";
 
@@ -41,5 +42,21 @@ describe("approval cards (D130)", () => {
     const mock = mockFetch({ "POST /api/agent/proposals/p1/execute": { id: "p1" } });
     await new ApiClient({ token: "tok", fetchImpl: mock.fetch }).executeProposal("p1");
     expect(mock.calls.map((c) => c.url)).toEqual(["/api/agent/proposals/p1/execute"]);
+  });
+
+  it.each([
+    ["repo_merge", "/api/dev/repos/r1/merge", (api: ApiClient) => api.mergeRepoBranch("r1", "feature")],
+    ["release_rollout", "/api/releases/builds/r1/rollout", (api: ApiClient) => api.rolloutRelease("r1", false)],
+    ["project_purge", "/api/project/projects/r1/purge", (api: ApiClient) => api.purgeProject("r1", "Old", "keep_timeline")],
+    ["node_purge", "/api/project/nodes/r1/purge", (api: ApiClient) => api.purgeProjectNode("r1", "Old")],
+  ])("the admin's click %s sends its card's nonce", async (kind, path, click) => {
+    const { ApiClient: Client } = await import("./api/client");
+    const mock = mockFetch({
+      [`POST /api/auth/cards/${kind}/r1/nonce`]: { nonce: "n-2", expires_at: "x" },
+      [`POST ${path}`]: {},
+    });
+    await click(new Client({ token: SESSION, fetchImpl: mock.fetch }));
+    expect(mock.calls.map((c) => c.url)).toEqual([`/api/auth/cards/${kind}/r1/nonce`, path]);
+    expect(mock.calls[1]?.headers["x-card-nonce"]).toBe("n-2");
   });
 });

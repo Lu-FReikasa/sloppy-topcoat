@@ -2510,7 +2510,11 @@
       "newProfile": "Neues Profil",
       "editProfile": "Profil bearbeiten",
       "profileOf": "Profil von {{name}}",
-      "adminRole": "Admin"
+      "adminRole": "Admin",
+      "endSessions": "Anmeldungen beenden ({{count}})",
+      "confirmEndSessions": "Alle Anmeldungen von {{name}} beenden? Die Browser sind sofort abgemeldet; bei der nächsten Anmeldung wird die Rolle neu gelesen. API-Schlüssel bleiben.",
+      "endSessionsConfirm": "Anmeldungen beenden",
+      "sessionsEnded": "Anmeldungen von {{name}} beendet."
     },
     "group": {
       "docs": "Dokumente",

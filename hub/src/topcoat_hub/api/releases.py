@@ -9,6 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub import card_nonce
 from topcoat_hub.api.node import authenticated_node
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.models import Node
@@ -147,6 +148,7 @@ async def rollout(
 ) -> dict[str, Any]:
     """Roll the hub out to a built image: its own click, apart from the build and the signature.
     The default is the dry run; a real run wants a passed dry run of the same image first."""
+    await card_nonce.require(request, user, "release_rollout", build_id)
     try:
         build = await _service(request).rollout(user.uuid, build_id, dry_run=body.dry_run)
     except ReleaseError as exc:

@@ -27,8 +27,8 @@ const PROFILES: UiProfileView[] = [
   { name: "family", description: "The family", default: false, builtin: false, grants: [] },
 ];
 const USERS: UiUserView[] = [
-  { id: "u1", name: "dev-admin", role: "admin", profile: null },
-  { id: "u2", name: "user-b", role: "user", profile: "guest" },
+  { id: "u1", name: "dev-admin", role: "admin", profile: null, sessions: 0 },
+  { id: "u2", name: "user-b", role: "user", profile: "guest", sessions: 2 },
 ];
 
 function setup(routes: Record<string, unknown> = {}) {
@@ -183,7 +183,21 @@ describe("WorkspacesAdmin", () => {
     await waitFor(() => expect(sent(mock, "PUT", "/api/ui/users/u2/profile")?.body).toEqual({ profile: "family" }));
   });
 
-  it("says what the hub refused", async () => {
+  it("ends a person's sign-ins after asking, and offers it only to people who have some", async () => {
+    const mock = setup({ "DELETE /api/auth/users/u2/sessions": { ended: 2 } });
+    const button = await screen.findByRole("button", { name: "Anmeldungen beenden (2)" });
+    expect(screen.getAllByRole("button", { name: /Anmeldungen beenden \(/ })).toHaveLength(1); // not dev-admin's
+    fireEvent.click(button);
+    const ask = screen.getByRole("alertdialog");
+    expect(ask.textContent).toContain("user-b");
+    expect(sent(mock, "DELETE", "/api/auth/users/u2/sessions")).toBeUndefined();
+    fireEvent.click(within(ask).getByRole("button", { name: "Anmeldungen beenden" }));
+    await waitFor(() => expect(sent(mock, "DELETE", "/api/auth/users/u2/sessions")).toBeTruthy());
+    expect(await screen.findByText("Anmeldungen von user-b beendet.")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+    it("says what the hub refused", async () => {
     setup({ "PUT /api/ui/templates/office": () => jsonResponse({ detail: { code: "modules", message: "unknown module page.nope" } }, 422) });
     fireEvent.click(await screen.findByRole("button", { name: "Neue Anwendung" }));
     const form = screen.getByRole("form", { name: "Neue Anwendung" });
