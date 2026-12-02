@@ -217,6 +217,9 @@ func TestReadListAndSearchHideSecrets(t *testing.T) {
 	if part["text"] != "def twice(x):\n    return x * 2" || part["start_line"].(float64) != 5 {
 		t.Fatalf("range: %v", part)
 	}
+	// a reversed range is refused, not a panic of the node (lines[high:low])
+	_, err := f.call(t, "repo.read", repoIn{"repo": "demo", "path": "app/main.py", "start_line": 3, "end_line": 1})
+	refused(t, err, "comes before start_line")
 
 	for path, why := range map[string]string{
 		".env": "credentials", "deploy/server.key": "credentials", ".git/config": "not available",
