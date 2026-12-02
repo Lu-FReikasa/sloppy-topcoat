@@ -466,6 +466,13 @@ small container next to the hub, paired with `--role tools`, with only this sect
 `github.read` switched on) can be replaced at any time: the hub sees the node leave and come back.
 Users other than the admin need a grant that names `github.read` on that node (`*` does not cover it).
 
+- List **every** repository the assistant should read in the node's `github` section: while the
+  plug-in is connected and switched on, the hub's own repositories (page Repositories) are not
+  offered, so a repository missing from the file cannot be read.
+- `TOPCOAT_GITHUB_ENABLED=false` (the hub's `github_enabled`) switches off only the hub's own
+  GitHub tool, not the plug-in. To switch the plug-in off, switch `github.read` off on the node's
+  page or remove the `github` section from its connectors file and restart the node.
+
 Then open the node's page, switch the new capabilities on (`kuma.monitors`, `omada.*`, `keycloak.*`, `github.read`; new tool
 nodes have them on) and grant them to the users who may use them (*Wer was nutzen darf*). The file
 can hold a different path via *Konfiguration bearbeiten*: `"tools": {"connectors_file": "/path"}`.
