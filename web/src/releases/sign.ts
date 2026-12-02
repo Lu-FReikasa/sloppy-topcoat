@@ -2,8 +2,8 @@
 // keygen` is read here, on this page, and never sent anywhere; only the signature lines leave. The
 // bytes signed are the ones the node and the hub verify: "topcoat-update-v1\n" + the manifest.
 
-export const KEY_HEADER = "topcoat-update-key-v1";
-export const SIG_SCHEME = "topcoat-sig-v1";
+const KEY_HEADER = "topcoat-update-key-v1";
+const SIG_SCHEME = "topcoat-sig-v1";
 export const SIGNED_PREFIX = "topcoat-update-v1\n";
 
 // PKCS#8 of an Ed25519 private key is this fixed header followed by the 32-byte seed.

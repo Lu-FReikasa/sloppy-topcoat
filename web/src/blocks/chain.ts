@@ -18,7 +18,7 @@ export interface Live {
   loop?: { reason: string; rounds: number };
 }
 
-export interface ChainGroup {
+interface ChainGroup {
   label: string;
   /** The path of the list; the block at index i has the path `${base}[${i}]`. */
   base: string;

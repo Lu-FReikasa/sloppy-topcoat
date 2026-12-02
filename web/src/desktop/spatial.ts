@@ -1,7 +1,7 @@
 // Ctrl+arrow keys move the focus to the neighbouring window in that direction (nest v2). Pure: the
 // caller measures the windows on screen and passes their boxes.
 
-export type Direction = "left" | "right" | "up" | "down";
+type Direction = "left" | "right" | "up" | "down";
 
 export interface Box {
   readonly key: string;

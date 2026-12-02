@@ -4,7 +4,7 @@
 // can ask for the same thing without a change of address (`requestOpen`).
 import type { PropValue } from "./types";
 
-export interface OpenIntent {
+interface OpenIntent {
   module: string;
   props: Record<string, PropValue>;
   /** Open the module in this program (its key) instead of the one that fits: a chat of the
@@ -18,10 +18,6 @@ let pending: OpenIntent | null = null;
 
 /** Fired when a window asks the workspace to open a module (`requestOpen`). */
 export const INTENT_EVENT = "topcoat:intent";
-
-export function setIntent(intent: OpenIntent | null): void {
-  pending = intent;
-}
 
 /** The recorded intent, once. */
 export function takeIntent(): OpenIntent | null {

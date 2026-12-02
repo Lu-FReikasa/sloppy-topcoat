@@ -6,7 +6,7 @@ import type { ProjectFound, ProjectNode } from "./types";
 
 /** The filter of the built-in view "Today" (hub: project_view_defs.BUILTIN). */
 export const TODAY_FILTER = "done = false && dueDate < now/d+1d";
-export const TODAY_SORT = "dueDate,priority:desc";
+const TODAY_SORT = "dueDate,priority:desc";
 
 /** What is due, across all projects: the late tasks first, then today's. */
 export function TodayView({

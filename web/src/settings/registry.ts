@@ -9,7 +9,7 @@ export function isSection(v: unknown): v is SectionKey {
   return typeof v === "string" && (SECTIONS as readonly string[]).includes(v);
 }
 
-export interface SettingEntry {
+interface SettingEntry {
   /** Stable: it is the `data-setting` anchor on the page and the `focus` prop of a jump. */
   id: string;
   section: SectionKey;

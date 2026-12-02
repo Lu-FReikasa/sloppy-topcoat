@@ -17,10 +17,10 @@ export interface TileGroup {
 export type Tiles = Record<number, TileGroup>;
 
 const KEY = "topcoat.overlay.tiles";
-export const RATIO_MIN = 0.15;
-export const RATIO_MAX = 0.85;
+const RATIO_MIN = 0.15;
+const RATIO_MAX = 0.85;
 
-export interface Layout {
+interface Layout {
   /** The window's place, before the gap. */
   rects: Box[];
   /** The area that was split at each step (to turn a dragged divider into a ratio). */

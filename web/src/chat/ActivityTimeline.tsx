@@ -7,7 +7,7 @@ import type { ActivityItem } from "../types";
  *  and retries, as the hub records it. It grows while the answer is made and stays with the
  *  answer afterwards. A call that failed is red at once, and a chain with a failure stays open. */
 
-export interface ActivitySummary {
+interface ActivitySummary {
   steps: number;
   failed: number;
   current: ActivityItem | undefined;
@@ -51,7 +51,7 @@ function nowText(t: TFunction, item: ActivityItem): string {
 }
 
 /** The fixed order of a server check (pruefauftrag T4.1), as the hub records it in the check item. */
-export interface OrderCard {
+interface OrderCard {
   target: string;
   tools: string[];
   goal: string;
@@ -66,7 +66,7 @@ export interface OrderCard {
 
 /** The order card: what the check reads, on which machine, for which period, in which form. The
  *  badges are chips; a read-only order has an outline look. Corrections come from the hub as text. */
-export function OrderCardView({ order }: { order: OrderCard }) {
+function OrderCardView({ order }: { order: OrderCard }) {
   const { t } = useTranslation();
   return (
     <div className="order-card" data-testid="order-card">
@@ -107,7 +107,7 @@ export function minSteps(order: OrderCard | undefined): number {
   return calls + 1;
 }
 
-export interface Progress {
+interface Progress {
   step: number;
   /** "at least x": the order's least steps, grown with the work (when nothing better is known). */
   of: number;

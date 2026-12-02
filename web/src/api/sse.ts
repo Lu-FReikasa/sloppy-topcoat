@@ -95,7 +95,7 @@ export type StreamStatus = "connecting" | "live" | "lost";
  *  keepalive comment every 2 s (`sse_keepalive_seconds`), so two missed ones are tolerated. */
 export const LOST_AFTER_MS = 5000;
 
-export interface StreamOptions {
+interface StreamOptions {
   url: string;
   token: string;
   onEvent: (ev: SseEvent) => void;

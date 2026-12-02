@@ -1220,11 +1220,6 @@ class Gateway:
             retry_after=self.settings.gateway_retry_after_seconds,
         )
 
-    def waking_until(self, node_id: uuid.UUID) -> float | None:
-        """The monotonic end of the wait for a node being woken (None: not being woken)."""
-        until = self._waking.get(node_id)
-        return until if until is not None and until > time.monotonic() else None
-
     async def _candidates(self, model: str, pin: str | None) -> Route:
         nodes = await self._nodes()
         if pin is not None:

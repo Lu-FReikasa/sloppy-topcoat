@@ -13,7 +13,7 @@ interface Props {
 }
 
 /** Where the button sends the browser: the hub's login, back to this page afterwards. */
-export function loginHref(location: Pick<Location, "pathname" | "hash">): string {
+function loginHref(location: Pick<Location, "pathname" | "hash">): string {
   const next = `${location.pathname}${location.hash}`;
   return `/api/auth/login?${new URLSearchParams({ next }).toString()}`;
 }

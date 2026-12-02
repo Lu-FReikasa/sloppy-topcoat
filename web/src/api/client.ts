@@ -203,9 +203,9 @@ export class UnauthorizedError extends ApiError {
   }
 }
 
-export type FetchFn = typeof fetch;
+type FetchFn = typeof fetch;
 
-export interface ApiClientOptions {
+interface ApiClientOptions {
   token: string;
   onUnauthorized?: () => void;
   /** Base URL prefix; empty means same origin. */

@@ -19,7 +19,7 @@ import { StateBadge } from "./StateBadge";
 export type NodeFilter = "all" | "compute" | "tools";
 
 /** One line of the table: a machine with the nodes that run on it. */
-export interface MachineRow {
+interface MachineRow {
   key: string;
   name: string;
   /** A virtual machine is indented below its host. */

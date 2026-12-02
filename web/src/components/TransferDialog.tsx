@@ -9,7 +9,7 @@ import { Dialog } from "./Dialog";
 /** The target needs the file size plus this much free space (node: size + 1 GiB). */
 const DISK_RESERVE_BYTES = 1024 ** 3;
 
-export type SourceProblem = "offline" | "noAction" | null;
+type SourceProblem = "offline" | "noAction" | null;
 
 /** Why a node cannot send a model right now (null = it can). */
 export function sourceProblem(node: NodeSummary): SourceProblem {
@@ -18,7 +18,7 @@ export function sourceProblem(node: NodeSummary): SourceProblem {
   return null;
 }
 
-export type TargetProblem = "offline" | "noAction" | "noSpace" | null;
+type TargetProblem = "offline" | "noAction" | "noSpace" | null;
 
 /** Why a node cannot be the target of a transfer of `sizeBytes` bytes (null = it can). */
 export function targetProblem(node: NodeSummary, sizeBytes: number | undefined): TargetProblem {

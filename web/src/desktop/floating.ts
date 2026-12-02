@@ -181,7 +181,7 @@ export function pinHref(soloHref: string, rect: { left: number; top: number; wid
 // converted by the caller (tx, ty).
 
 /** The lines a window's edges may land on: the screens' edges and the other windows' edges. */
-export interface SnapLines {
+interface SnapLines {
   xs: number[];
   ys: number[];
 }
@@ -238,10 +238,10 @@ export function snapSize(b: Box, grip: Grip, lines: SnapLines, tx: number, ty: n
   return { x, y, w, h };
 }
 
-export type Zone = "left" | "right" | "top" | "tl" | "tr" | "bl" | "br";
+type Zone = "left" | "right" | "top" | "tl" | "tr" | "bl" | "br";
 
 /** The part of a screen a zone stands for: a half, a quarter, or the whole (top). */
-export function zoneBox(zone: Zone, s: Box): Box {
+function zoneBox(zone: Zone, s: Box): Box {
   const hw = s.w / 2;
   const hh = s.h / 2;
   switch (zone) {

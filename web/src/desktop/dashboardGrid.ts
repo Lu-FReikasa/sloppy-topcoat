@@ -12,7 +12,7 @@ export interface BoardView {
 }
 
 /** A region of the grid with the views the person can see there, in the theme's order. */
-export interface BoardRegion {
+interface BoardRegion {
   name: string;
   views: BoardView[];
 }

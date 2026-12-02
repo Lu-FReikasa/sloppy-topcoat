@@ -27,7 +27,7 @@ function stopWords(t: TFunction, reason: string): string {
 
 /** The table of a check whose order asked for one: the columns of its first row, every value as
  *  text; null when the check wrote none. */
-export function tableOf(card: Card): { columns: string[]; rows: string[][] } | null {
+function tableOf(card: Card): { columns: string[]; rows: string[][] } | null {
   const rows = (card.table ?? []).filter(
     (r) => r && typeof r === "object" && Object.keys(r).length > 0,
   );

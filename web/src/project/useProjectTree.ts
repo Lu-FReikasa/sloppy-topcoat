@@ -24,7 +24,7 @@ export const TRASH = "trash";
 export const TEMPLATES = "templates";
 export const SETTINGS = "settings";
 
-export type Layout = "list" | "table" | "board" | "calendar" | "gantt";
+type Layout = "list" | "table" | "board" | "calendar" | "gantt";
 export const LAYOUTS: readonly Layout[] = [
   "list",
   "table",
@@ -33,9 +33,9 @@ export const LAYOUTS: readonly Layout[] = [
   "gantt",
 ];
 
-export type WipLimits = Partial<Record<ProjectTaskStatus, number>>;
+type WipLimits = Partial<Record<ProjectTaskStatus, number>>;
 
-export interface TreeRow {
+interface TreeRow {
   node: ProjectNode;
   depth: number;
   hasChildren: boolean;

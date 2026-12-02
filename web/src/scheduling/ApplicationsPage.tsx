@@ -13,7 +13,7 @@ const APPLICATIONS: [string, string][] = [
   ["project", "workspace.project"],
 ];
 
-export interface Tile {
+interface Tile {
   application: string;
   titleKey: string;
   requests: number;

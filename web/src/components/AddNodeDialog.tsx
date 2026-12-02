@@ -12,18 +12,18 @@ interface Props {
   origin?: string;
 }
 
-export type NodeOs = "windows" | "linux";
+type NodeOs = "windows" | "linux";
 
 /** Release asset names (docs/INSTALL-NODE.md); the commands run in the download folder. */
-export const NODE_BINARIES: Record<NodeOs, string> = {
+const NODE_BINARIES: Record<NodeOs, string> = {
   windows: "topcoat-node-windows-amd64.exe",
   linux: "topcoat-node-linux-amd64",
 };
 
 /** Node names the hub accepts (pair_request.schema.json). */
-export const NODE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const NODE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-export interface CommandOptions {
+interface CommandOptions {
   hub: string;
   code: string;
   os: NodeOs;

@@ -14,13 +14,13 @@ export interface DownloadInfo {
 }
 
 /** One benchmark run that failed while the others went on (event benchmark_error). */
-export interface BenchmarkFailure {
+interface BenchmarkFailure {
   model: string;
   backend: string;
   error: string;
 }
 
-export interface BenchmarkActivity {
+interface BenchmarkActivity {
   running: boolean;
   benchmarkId: string | null;
   /** benchmark_result events of the running (or last) run so far. */
@@ -34,7 +34,7 @@ export interface BenchmarkActivity {
 }
 
 /** The node ends a benchmark after 2 h (background.go); a "running" mark older than this is stale. */
-export const BENCHMARK_STALE_MS = 2.5 * 60 * 60 * 1000;
+const BENCHMARK_STALE_MS = 2.5 * 60 * 60 * 1000;
 
 function str(v: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;

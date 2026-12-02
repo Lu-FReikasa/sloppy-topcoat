@@ -24,7 +24,7 @@ What follows describes the model's part, as it was measured:
 import asyncio
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Iterable
 from types import SimpleNamespace
 from typing import Any
 
@@ -37,7 +37,6 @@ from topcoat_hub.background import current
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import (
     BLOCKED_STATES,
-    PRIORITY_ANSWER,
     Gateway,
     GatewayError,
     background_work,
@@ -297,8 +296,6 @@ class ChatReviewer:
         self.gateway = gateway
         self.memory = memory
         self.settings = settings
-        # set by the hub: (user, conversation, answer) -> the agent of the chat takes up a finding
-        self.speak: Callable[[uuid.UUID, uuid.UUID, int], Awaitable[bool]] | None = None
         # answers whose second look is queued or running now: the yellow light (message -> chat)
         self._waiting: dict[int, uuid.UUID] = {}
 
@@ -568,50 +565,6 @@ class ChatReviewer:
         verdict, findings = result
         return await self._store(found, reviewer, verdict, findings)
 
-    @background_work(priority=PRIORITY_ANSWER)
-    async def _review_answer(self, row: Any, may_speak: bool) -> None:
-        try:
-            await self._review_and_speak(row, may_speak)
-        finally:
-            self._waiting.pop(row.id, None)
-
-    async def _review_and_speak(self, row: Any, may_speak: bool) -> None:
-        try:
-            if not await self._eligible(row):
-                return
-            reviewer = pick_reviewer(
-                await self.gateway.list_models(),
-                row.model,
-                self._step().model,
-                await self.gateway.resolver.chain("check"),
-                row.node,
-                self.gateway.background_allowed(),
-            )
-            if reviewer is None:
-                return  # no loaded model on a node that takes work: no second opinion
-            log.info(
-                "pick: review of message %s by %s (author %s@%s, same_model=%s)",
-                row.id,
-                reviewer,
-                row.model,
-                row.node,
-                reviewer.partition("@")[0] == row.model,
-            )
-            result = await self.review(row, reviewer)
-            if result is None:
-                return
-            verdict, findings = result
-            if not await self._store(row, reviewer, verdict, findings):
-                return  # another run reviewed this answer meanwhile
-            if may_speak and self.speak is not None and verdict == "error":
-                # a red light: a source contradicts an important statement. The chat takes it up
-                # at once, with a check of its own, without waiting for the next question
-                await self.speak(row.uid, row.cid, row.id)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception("review of a fresh answer failed")
-
     async def _store(
         self, row: Any, reviewer: str, verdict: str, findings: list[dict[str, Any]]
     ) -> bool:
@@ -665,10 +618,9 @@ class ChatReviewer:
             return 0
         if not self._step().on or not await self.memory.idle_ok():
             return 0
-        # with the look right after each answer the scheduled one only catches answers that missed
-        # it (reviewer busy or away); it does not dig through the chats from before a start
-        at_once = self.settings.review_after_answer
-        minutes = self.settings.review_catchup_minutes if at_once else None
+        # recent answers only: it does not dig through the chats from before a start (0 = all of
+        # ``review_hours``)
+        minutes = self.settings.review_catchup_minutes or None
         rows = await self.candidates(
             current(self, "chat_end").limit("review", self.settings.review_batch), minutes
         )

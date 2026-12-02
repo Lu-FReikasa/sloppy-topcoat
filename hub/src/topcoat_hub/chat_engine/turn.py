@@ -160,9 +160,9 @@ async def prepare(
     images: list[chat_images.Encoded] | None = None,
 ) -> Turn:
     """Store the user's message (or drop the last answer to regenerate it, or pick up the
-    truncated one to continue it) and collect what the model needs. ``hidden``: the hub speaks up
-    (:func:`speak_up`) -- a note for the model that is not stored and not shown as a message of the
-    user. Raises HTTPException for unknown conversations / nothing to answer."""
+    truncated one to continue it) and collect what the model needs. ``hidden``: the hub speaks
+    (the summary after a research run) -- a note for the model that is not stored and not shown as
+    a message of the user. Raises HTTPException for unknown conversations / nothing to answer."""
     started = time.monotonic()
     async with request.app.state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
