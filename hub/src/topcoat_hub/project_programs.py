@@ -180,6 +180,7 @@ DOC_PROGRAMS = ("doc_section",)
 REPORT_PROGRAMS = (
     "research_report",
     "theme_design",
+    "persona_design",
     "issue_check",
     "issue_fix",
     "issue_steps",
@@ -216,14 +217,22 @@ def without_checklist(body: str) -> str:
 # a Development task about a theme is a theme program: written, checked, revised (2026-11-15)
 THEME_PROGRAM = "theme_design"
 _THEME = re.compile(r"\btheme\w*\b", re.I)
+# one about a persona is a persona program: its text, lines and a draft plug-in (D128, #57)
+PERSONA_PROGRAM = "persona_design"
+_PERSONA = re.compile(r"\bpersona\w*\b", re.I)
+# the programs whose new run continues the newest version instead of starting from scratch
+DESIGN_PROGRAMS = (THEME_PROGRAM, PERSONA_PROGRAM)
 
 
 def default_program(target: str, title: str, body: str, *, writes: bool = False) -> str | None:
     """The program a task runs when its text names none: Recherche delivers a report, a
     Development task about a theme delivers a theme, one with a checklist works through it item by
-    item; anything else is a free agent run."""
+    item, one about a persona delivers a draft persona plug-in; anything else is a free agent
+    run."""
     if target == "dev" and _THEME.search(f"{title}\n{body}"):
         return THEME_PROGRAM
+    if target == "dev" and _PERSONA.search(f"{title}\n{body}"):
+        return PERSONA_PROGRAM
     if target == "dev" and checklist_items(body) and not writes:
         # one fresh run per item (2026-11-18): a free run over a whole checklist lost its way.
         # The program only reads; a task that writes code stays a free run

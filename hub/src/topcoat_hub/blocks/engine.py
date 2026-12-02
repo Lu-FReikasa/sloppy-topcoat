@@ -218,6 +218,10 @@ def _lint(name: str, text: str) -> list[str]:
         from topcoat_hub.ui.themes import lint_theme_answer
 
         return lint_theme_answer(text)
+    if name == "persona":
+        from topcoat_hub.persona_draft import lint_persona_answer
+
+        return lint_persona_answer(text)
     return []
 
 

@@ -951,3 +951,37 @@ async def test_an_issue_check_files_its_outcome_and_the_status_line_says_it(
     assert report["text"].startswith(("## Ursache", "## Gelesen"))  # Markdown, not the object
     got = await runs._verdict(USER, SimpleNamespace(body=""), task_id, "done")
     assert got == ("in_review", OUTCOME_TEXT[outcome]) and said in got[1]
+
+
+@pytest.mark.asyncio
+async def test_a_persona_run_files_a_draft_plug_in_with_the_figure_its_task_gives(
+    client: TestClient, world: ProjectStore
+) -> None:
+    """#57 end to end: persona_design's draft goes through _finish_report, which makes the draft
+    persona plug-in with the figure from the slot of the task (a fake image here)."""
+    import json
+
+    from tests.test_persona_design import LAYERS, PERSONA
+
+    project = await world.create_project(USER, title=f"Persona {uuid.uuid4().hex[:10]}")
+    body = f"Ein ruhiger Lotse.\n\n```figure\n{json.dumps(LAYERS)}\n```"
+    node = await world.create_node(USER, project.id, kind="task", title="Persona Lotse", body=body)
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(AgentTask(id=task_id, user_id=USER, prompt="p", title="t", status="running",
+                         diagnosis={"program": "persona_design"}))  # fmt: skip
+        row = await db.get(ProjectNode, node.id)
+        row.task_id = task_id
+        await db.commit()
+    runs = client.app.state.project_runs
+    result = SimpleNamespace(
+        vars={"draft": json.dumps(PERSONA), "sample": "Läuft.\n\nRunning."},
+        notes=[], status="ok", error=None, filed=[], authors={},
+    )  # fmt: skip
+    await runs._finish_report(USER, task_id, "persona_design", result)
+    async with client.app.state.sessionmaker() as db:
+        task = await db.get(AgentTask, task_id)
+    text = task.diagnosis["report"]["text"]
+    assert text.startswith("# Persona-Entwurf: Lotse") and "## Probeantwort" in text
+    manifest = json.loads(text.split("```json\n", 1)[1].split("\n```", 1)[0])
+    assert manifest["id"] == "persona-lotse" and manifest["persona"]["figure"] == LAYERS

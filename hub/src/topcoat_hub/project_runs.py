@@ -36,6 +36,7 @@ from topcoat_hub import (
     issue_report,
     model_facts,
     model_profiles,
+    persona_draft,
     report_class,
     theme_preview,
 )
@@ -680,10 +681,10 @@ class RunService:
         if program == programs.FREE:  # the task asks for a free agent run
             program = None
         iterations = IterationStore(self._sessionmaker, self._store.actor)
-        # a theme is never written from scratch again: a run of a task that has a result continues
-        # the newest one (live 2026-11-16: v4 forgot what v2 and v3 had settled)
+        # a theme (or a persona) is never written from scratch again: a run of a task that has a
+        # result continues the newest one (live 2026-11-16: v4 forgot what v2 and v3 had settled)
         if (
-            program == programs.THEME_PROGRAM
+            program in programs.DESIGN_PROGRAMS
             and not iterate
             and not retry
             and any(n.kind == "report" for n in await self._children(user_id, node.id))
@@ -694,7 +695,7 @@ class RunService:
         # the version it continues, the feedback, the requirements (empty for a plain first run)
         # a theme continues its version; any other result is written anew from the run's reads
         extra = await iterations.brief_for(
-            user_id, node, evidence=program != programs.THEME_PROGRAM
+            user_id, node, evidence=program not in programs.DESIGN_PROGRAMS
         )
         prompt += extra
         # what the tasks it waits for found, in their own applications (issue 2.3)
@@ -1282,6 +1283,14 @@ class RunService:
             advice = verdict.get("advice") if isinstance(verdict, dict) else None
             if advice:  # the model's last word on the design: advice, the pictures decide
                 text += "\n\n## Hinweise der Prüfung\n\n" + "\n".join(f"- {a}" for a in advice)
+        if name == programs.PERSONA_PROGRAM and text:
+            # the figure is a slot (#57): the one the task gives, never the model's
+            figure = await self._persona_figure(task_id)
+            sample = str(result.vars.get("sample") or "")
+            text, problems = persona_draft.finish(text, sample, figure)
+            advice = verdict.get("advice") if isinstance(verdict, dict) else None
+            if advice:
+                text += "\n\n## Hinweise der Prüfung\n\n" + "\n".join(f"- {a}" for a in advice)
         if name == programs.FIX_PROGRAM and text:
             text, problems = await self._fix_draft(user_id, task_id, text)
             notes += problems
@@ -1788,6 +1797,21 @@ class RunService:
             )
         text, problems = await self._fix_draft(user_id, task_id, fix_steps.as_draft(out))
         return f"{steps}\n\n{text}", problems
+
+    async def _persona_figure(self, task_id: uuid.UUID) -> dict[str, Any] | None:
+        """The figure a persona task gives (a ``figure`` block, persona_draft.figure_slot): in the
+        text of the node the run belongs to, else in the nodes above it (a new version of a
+        persona is a node below the task)."""
+        async with self._sessionmaker() as db:
+            node = await db.scalar(select(ProjectNode).where(ProjectNode.task_id == task_id))
+            for _ in range(8):
+                if node is None:
+                    return None
+                figure = persona_draft.figure_slot(node.body)
+                if figure is not None:
+                    return figure
+                node = await db.get(ProjectNode, node.parent_id) if node.parent_id else None
+        return None
 
     async def _theme_pictures(
         self, user_id: uuid.UUID, task_id: uuid.UUID, text: str

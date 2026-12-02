@@ -3378,6 +3378,7 @@
     "programs": {
       "research_report": "Research report with revision",
       "theme_design": "Desktop theme from a prompt: research, draft, check, revision",
+      "persona_design": "Persona from a prompt: text, lines per mood, check, revision, a sample answer",
       "two_node_check": "Two answers, a third model compares",
       "wiki_check": "Check one wiki page against code, live state and topcoat.guide",
       "doc_section": "Document one part of the repository from its code",
