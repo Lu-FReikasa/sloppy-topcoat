@@ -61,6 +61,7 @@ def test_an_answer_in_the_fix_form_is_a_fix_and_the_form_holds_nothing_else() ->
     form.validate(answer)
     assert not form.is_valid({**answer, "edits": [{"path": "a.py", "old": "x"}]})
     assert not form.is_valid({**answer, "files": [{"path": "a.py", "content": "x", "run": 1}]})
+    assert not form.is_valid({**answer, "tests": "pytest"})
     summary, edits, files, problems = parse_fix(json.dumps(answer))
     assert problems == []
     assert summary == answer["summary"]

@@ -56,5 +56,6 @@
     "summary",
     "edits",
     "files"
-  ]
+  ],
+  "additionalProperties": false
 }
