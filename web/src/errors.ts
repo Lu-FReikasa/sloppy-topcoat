@@ -11,10 +11,16 @@ import type { ActionError } from "./types";
  * Telling them apart relies on the hub's `trigger_action` (hub/src/topcoat_hub/api/gui.py)
  * passing node refusals through in a 200 body (`ok: false`), so they carry no `status`.
  */
+/** HTTP 409: the hub refuses because one run of the same kind is going. */
+const CONFLICT = 409;
+
 export function describeError(err: ActionError, t: TFunction, i18n: I18n): string {
   if (err.code === "busy" && err.status === undefined && err.message) {
     return t("errors.generic", { message: err.message });
   }
+  // the hub's 409 busy: one thing of its kind runs at a time (a fix being applied, a release build, a
+  // model transfer), not the places of the person's programs (429)
+  if (err.code === "busy" && err.status === CONFLICT) return t("errors.busyRunning");
   const key = `errors.${err.code}`;
   if (i18n.exists(key)) return t(key);
   return t("errors.generic", { message: err.message || err.code });

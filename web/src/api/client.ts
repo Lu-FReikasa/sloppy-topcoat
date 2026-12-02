@@ -2764,7 +2764,8 @@ export class ApiClient {
       );
     } catch (err) {
       if (err instanceof ApiError && !(err instanceof UnauthorizedError)) {
-        return { ok: false, error: { code: err.code, message: err.message } };
+        // the status tells the hub's own refusal from the node's answer (describeError)
+        return { ok: false, error: { code: err.code, message: err.message, status: err.status } };
       }
       throw err;
     }

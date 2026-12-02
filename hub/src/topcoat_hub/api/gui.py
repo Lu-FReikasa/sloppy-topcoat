@@ -24,6 +24,7 @@ from topcoat_hub.live import ActionTimeout, EventBus, NodeOffline, NodeReadOnly
 from topcoat_hub.models import Node, NodeInventory, User
 from topcoat_hub.protocol import DEFAULT_RESIDENT_PRIORITY, ProtocolError
 from topcoat_hub.service import NodeService
+from topcoat_hub.stopping import stopping
 from topcoat_hub.views import node_summary
 from topcoat_hub.wake import send_to, wake_addresses
 
@@ -569,19 +570,30 @@ async def sse_stream(
     is_disconnected: Callable[[], Awaitable[bool]],
     keepalive_seconds: float,
     user_id: str | None = None,
+    stop: asyncio.Event | None = None,
 ) -> AsyncIterator[str]:
-    """Yield SSE frames from the bus until the client goes away. An event that belongs to one
-    user (``_user`` in its data: the agent's task events, D20) goes to that user's streams only,
-    and ``_user`` is not sent."""
+    """Yield SSE frames from the bus until the client goes away or ``stop`` is set (the hub is
+    stopping: stopping.py). An event that belongs to one user (``_user`` in its data: the
+    agent's task events, D20) goes to that user's streams only, and ``_user`` is not sent."""
     queue = bus.subscribe()
+    stopped = asyncio.ensure_future(stop.wait()) if stop is not None else None
     try:
         yield "retry: 3000\n: connected\n\n"
         while not await is_disconnected():
-            try:
-                event, data = await asyncio.wait_for(queue.get(), keepalive_seconds)
-            except TimeoutError:
+            if stopped is not None and stopped.done():
+                return
+            getter = asyncio.ensure_future(queue.get())
+            waiting = {getter} if stopped is None else {getter, stopped}
+            await asyncio.wait(
+                waiting, timeout=keepalive_seconds, return_when=asyncio.FIRST_COMPLETED
+            )
+            if not getter.done():
+                getter.cancel()
+                if stopped is not None and stopped.done():
+                    return
                 yield ": ping\n\n"
                 continue
+            event, data = getter.result()
             owner = data.get("_user")
             if owner is not None:
                 if owner != user_id:
@@ -589,6 +601,8 @@ async def sse_stream(
                 data = {k: v for k, v in data.items() if k != "_user"}
             yield _sse(event, data)
     finally:
+        if stopped is not None:
+            stopped.cancel()
         bus.unsubscribe(queue)
 
 
@@ -597,7 +611,11 @@ async def stream(request: Request, user: CurrentUser = Depends(require_admin)) -
     state = request.app.state
     return StreamingResponse(
         sse_stream(
-            state.bus, request.is_disconnected, state.settings.sse_keepalive_seconds, user.id
+            state.bus,
+            request.is_disconnected,
+            state.settings.sse_keepalive_seconds,
+            user.id,
+            stopping(),
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

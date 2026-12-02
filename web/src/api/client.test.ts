@@ -170,3 +170,17 @@ describe("ApiClient", () => {
     expect(calls[4]?.method).toBe("POST");
   });
 });
+
+describe("runCapability", () => {
+  it("keeps the hub's status on a refusal, so it is not read as the node's answer", async () => {
+    const { fetch } = mockFetch({
+      "POST /api/nodes/n1/capabilities/windows.checks": jsonResponse(
+        { detail: { code: "busy", message: "a run is going" } },
+        409,
+      ),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: fetch });
+    const res = await api.runCapability("n1", "windows.checks", {});
+    expect(res).toEqual({ ok: false, error: { code: "busy", message: "a run is going", status: 409 } });
+  });
+});

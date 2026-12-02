@@ -852,7 +852,8 @@ export interface ToolResult {
   output?: unknown;
   bytes?: number;
   duration_ms?: number;
-  error?: { code: string; message: string };
+  /** `status`: the hub's HTTP status when the hub refused the call itself (ActionError). */
+  error?: { code: string; message: string; status?: number };
 }
 
 export interface ToolCallRow {

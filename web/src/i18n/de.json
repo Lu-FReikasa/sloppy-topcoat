@@ -253,6 +253,7 @@
     "no_capabilities": "Du darfst auf keinem verbundenen Tool-Node eine Fähigkeit ausführen. Ist ein Tool-Node verbunden, und hat ein Admin dir seine Fähigkeiten freigegeben?",
     "too_many_tasks": "Es laufen zu viele Aufgaben. Warte oder brich eine ab.",
     "busy": "Alle Plätze für deine Programme sind belegt. Warte, bis ein Lauf fertig ist, oder stoppe einen, dann versuch es noch einmal.",
+    "busyRunning": "Gerade läuft schon etwas dieser Art. Versuch es noch einmal, wenn es fertig ist.",
     "not_resumable": "Nur eine gestoppte, fehlgeschlagene oder abgebrochene Aufgabe kann weiterlaufen.",
     "agent_disabled": "Der Agent ist auf diesem Hub abgeschaltet.",
     "budget_exceeded": "Das Budget für das externe Modell ist aufgebraucht.",
