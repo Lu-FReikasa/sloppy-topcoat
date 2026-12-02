@@ -3578,6 +3578,9 @@
     },
     "neutral": {
       "title": "Factual"
+    },
+    "clipper": {
+      "title": "Clipper"
     }
   },
   "modelSwitches": {

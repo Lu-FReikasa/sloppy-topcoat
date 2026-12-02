@@ -1,6 +1,10 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import "../i18n";
+import de from "../i18n/de.json";
+import en from "../i18n/en.json";
 import { CLIPPER, CLIPPER_MANIFEST } from "../test/figureFixtures";
 import { Figure } from "./Figure";
 import { figuresOf, lineOf, MOODS, moodOf, queueLineOf, ticketNumber, type FigureData } from "./figures";
@@ -82,5 +86,17 @@ describe("Clipper at work (the desktop plan, 6.3/6.3a)", () => {
     expect(n).toBe(ticketNumber("7df190c2-0748-4384-9044-5918a00a525b"));
     expect(n).toBeGreaterThanOrEqual(10);
     expect(n).toBeLessThan(100);
+  });
+});
+
+describe("the plug-ins the hub ships (#20)", () => {
+  it("name a title the plug-ins page finds in both languages", () => {
+    const dir = join(process.cwd(), "..", "hub", "src", "topcoat_hub", "plugin_data");
+    const keys = readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => (JSON.parse(readFileSync(join(dir, f), "utf8")) as { title_key: string }).title_key);
+    expect(keys.length).toBeGreaterThan(0);
+    const missing = keys.flatMap((k) => [en, de].filter((cat) => typeof k.split(".").reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], cat) !== "string").map((cat) => `${k} ${cat === en ? "en" : "de"}`));
+    expect(missing).toEqual([]);
   });
 });
