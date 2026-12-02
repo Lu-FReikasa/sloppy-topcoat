@@ -233,6 +233,15 @@ describe("ProgramsPage", () => {
     expect((await source()).stack[0]).not.toHaveProperty("report");
   });
 
+  it("offers the own-report switch only for a research", async () => {
+    const { api } = setup();
+    render(<ProgramsPage api={api} />);
+    fireEvent.click(await screen.findByTestId("block-agent"));
+    expect(screen.getByLabelText("Legt einen eigenen Bericht ab")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Anwendung"), { target: { value: "dev" } });
+    expect(screen.queryByLabelText("Legt einen eigenen Bericht ab")).toBeNull();
+  });
+
   it("drops a block from the palette between two blocks, and moves one by dragging", async () => {
     const { api } = setup();
     render(<ProgramsPage api={api} />);

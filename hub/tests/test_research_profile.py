@@ -561,6 +561,9 @@ def test_a_research_chat_run_is_not_offered_the_send_tool_it_cannot_use() -> Non
         ("depth: default\nreport: none\nWhat is X?", False, True),
         # only the header counts, not a line of the body
         ("depth: default\n" + "line\n" * 12 + "report: none", True, True),
+        # nor a line of the body near the top (a person's question, an earlier block's output)
+        ("depth: thorough\nWhat is X?\nreport: none", True, True),
+        ("depth: thorough\n\nreport: none\nWhat is X?", True, True),
     ],
 )
 def test_a_part_of_a_block_programs_research_files_no_report(

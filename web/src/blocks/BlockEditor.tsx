@@ -327,6 +327,11 @@ function FieldEditor({
       {fields.map((field) => {
         const optional = !(spec?.required ?? []).includes(field);
         const value = block[field];
+        // only a research files a report: the switch is offered for it (kept while set, so a
+        // wrong one can be undone)
+        if (field === "report" && (block.app ?? "research") !== "research" && value === undefined) {
+          return null;
+        }
         const types = fieldTypes(block.b, field);
         let control: ReactNode;
         if (block.b === "compare" && field === "in") {

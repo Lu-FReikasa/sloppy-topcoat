@@ -53,7 +53,7 @@ _ALIASES = {
 _DEPTH_LINE = re.compile(r"^depth: *([A-Za-z]+) *$", re.MULTILINE)
 # the header line of a part of a block program's research (#354): no report of its own
 NO_REPORT_LINE = "report: none"
-_NO_REPORT = re.compile(r"^report: *none *$", re.MULTILINE)
+_NO_REPORT = re.compile(r"report: *none *")
 
 
 def depth_of(value: Any) -> str:
@@ -83,8 +83,16 @@ def files_report(prompt: str, from_block: bool) -> bool:
     is read for that line (``from_block``): what a person types never switches their report off."""
     if depth_in_prompt(prompt) == "quick":
         return False
-    head = "\n".join((prompt or "").splitlines()[:8])
-    return not (from_block and _NO_REPORT.search(head))
+    if not from_block:
+        return True
+    # only the header the hub writes counts (the lines before the body): a ``report: none`` inside
+    # the prompt's text (a question, an earlier block's output) never switches the report off
+    for line in (prompt or "").splitlines()[:8]:
+        if _NO_REPORT.fullmatch(line):
+            return False
+        if not _DEPTH_LINE.fullmatch(line):
+            return True
+    return True
 
 
 @dataclass(frozen=True)
