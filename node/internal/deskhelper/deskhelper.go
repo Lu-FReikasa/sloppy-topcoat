@@ -200,7 +200,7 @@ var (
 	PrivateAppIDMarkers = []string{"PrivateBrowsing", "InPrivate", "Incognito"}
 	PrivateArgs         = []string{
 		"--incognito", "-incognito", "--inprivate", "-inprivate", "--private", "-private", "--private-window",
-		"-private-window",
+		"-private-window", "/incognito", "/inprivate", "/private", "/private-window",
 	}
 )
 

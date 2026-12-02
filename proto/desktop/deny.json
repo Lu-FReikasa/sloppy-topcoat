@@ -56,6 +56,10 @@
     "--private",
     "-private",
     "--private-window",
-    "-private-window"
+    "-private-window",
+    "/incognito",
+    "/inprivate",
+    "/private",
+    "/private-window"
   ]
 }

@@ -26,6 +26,9 @@
     {"line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --InPrivate https://example.org", "private": true},
     {"line": "\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" -private-window https://example.org", "private": true},
     {"line": "firefox.exe --private-window=https://example.org", "private": true},
+    {"line": "\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" /private-window https://example.org", "private": true},
+    {"line": "chrome.exe /incognito", "private": true},
+    {"line": "chrome.exe C:/Users/me/private https://example.org/private", "private": false},
     {"line": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --profile-directory=Default", "private": false},
     {"line": "chrome.exe --incognito-extension-flag --private-key-file=x", "private": false},
     {"line": "\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\"", "private": false}
