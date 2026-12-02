@@ -46,6 +46,8 @@ function SpriteSheet({ figure, sprite, mood }: { figure: FigureData; sprite: Fig
     height: figure.height,
     backgroundImage: sprite.url ? `url("${sprite.url}")` : "none",
     ["--sprite-w" as string]: `${figure.width}px`,
+    ["--sprite-wn" as string]: String(figure.width),
+    ["--sprite-hn" as string]: String(figure.height),
     ["--sprite-y" as string]: `${-row * figure.height}px`,
     ["--sprite-frames" as string]: String(count),
     ["--sprite-ms" as string]: `${Math.round((count * 1000) / sprite.fps)}ms`,

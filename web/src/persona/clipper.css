@@ -29,10 +29,31 @@
 .clip-shut { opacity: 0; }
 .clip-smoke { opacity: 0; }
 
-/* a figure from a sprite sheet (#38): the mood's row, its frames in steps, never between pixels */
-.clip-sprite-body { display: inline-block; }
+/* a figure from a sprite sheet (#38): the mood's row, its frames in steps, never between pixels.
+   A place that gives the figure a box (--fig-box-w/-h in px, no unit: the dock, the talk) scales
+   the frames into it, as the SVG's viewBox does for pixel layers; whole frames, centred */
+.clip-sprite-body {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.clipper-dock .clipper { --fig-box-w: 72; --fig-box-h: 96; }
+.clipper-talk .clipper { --fig-box-w: 60; --fig-box-h: 80; }
+.clipper-talk.is-column .clipper { --fig-box-w: 36; --fig-box-h: 48; }
+.clipper-dock .clip-sprite-body,
+.clipper-talk .clip-sprite-body {
+  width: calc(var(--fig-box-w) * 1px);
+  height: calc(var(--fig-box-h) * 1px);
+}
 .clip-sprite {
   display: block;
+  flex: none;
+  transform: scale(
+    min(
+      var(--fig-box-w, var(--sprite-wn, 1)) / var(--sprite-wn, 1),
+      var(--fig-box-h, var(--sprite-hn, 1)) / var(--sprite-hn, 1)
+    )
+  );
   background-repeat: no-repeat;
   background-position: 0 var(--sprite-y, 0);
   image-rendering: pixelated;
