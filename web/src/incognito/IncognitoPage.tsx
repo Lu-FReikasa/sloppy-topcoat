@@ -15,6 +15,7 @@ import type { IncognitoMessage, IncognitoTab } from "../types";
 import { reducedMotion } from "../motion";
 import { Burning } from "./Burning";
 import { MIN_LINES, useGrowingTextarea } from "../talk/growTextarea";
+import { useTabList } from "../components/useTabList";
 
 interface Props {
   api: ApiClient;
@@ -24,6 +25,7 @@ interface Props {
  *  They live in the memory of the hub only, know nothing of the person but what is said in the
  *  tab, may use the web (switchable per tab) and stay until they are burnt or the hub restarts. */
 export function IncognitoPage({ api }: Props) {
+  const tabList = useTabList();
   const { t } = useTranslation();
   const [tabs, setTabs] = useState<IncognitoTab[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -150,18 +152,20 @@ export function IncognitoPage({ api }: Props) {
         <button type="button" className="primary" onClick={() => void create()}>
           {t("incognito.new")}
         </button>
-        {tabs.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            aria-selected={x.id === current}
-            className={x.id === current ? "primary" : undefined}
-            onClick={() => choose(x.id)}
-          >
-            {x.title || t("incognito.untitled")}
-          </button>
-        ))}
+        <div className="incognito-tabs" role="tablist" {...tabList} aria-label={t("incognito.title")}>
+          {tabs.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="tab"
+              aria-selected={x.id === current}
+              className={x.id === current ? "primary" : undefined}
+              onClick={() => choose(x.id)}
+            >
+              {x.title || t("incognito.untitled")}
+            </button>
+          ))}
+        </div>
       </div>
       {error && (
         <p className="bad" role="alert">

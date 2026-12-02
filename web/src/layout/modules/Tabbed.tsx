@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { moduleMeta } from "./meta";
+import { useTabList } from "../../components/useTabList";
 
 export interface TabSpec {
   key: string;
@@ -16,6 +17,7 @@ export interface TabSpec {
  *  and what runs on them, the models and who does what, the rights and the API keys. The tabs that
  *  are offered are the ones the person may use; `initial` is the tab an address or link asks for. */
 export function Tabbed({ tabs, initial }: { tabs: TabSpec[]; initial?: string }) {
+  const tabList = useTabList();
   const { t } = useTranslation();
   const [current, setCurrent] = useState(
     tabs.some((x) => x.key === initial) ? (initial as string) : (tabs[0]?.key ?? ""),
@@ -29,7 +31,7 @@ export function Tabbed({ tabs, initial }: { tabs: TabSpec[]; initial?: string })
   return (
     <section className="tabbed">
       {tabs.length > 1 && (
-        <div className="inbox-tabs" role="tablist" aria-label={label(tabs[0]?.module ?? "")}>
+        <div className="inbox-tabs" role="tablist" {...tabList} aria-label={label(tabs[0]?.module ?? "")}>
           {tabs.map((x) => (
             <button
               key={x.key}

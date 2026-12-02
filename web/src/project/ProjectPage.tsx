@@ -49,6 +49,7 @@ import {
   TRASH,
   useProjectTree,
 } from "./useProjectTree";
+import { useTabList } from "../components/useTabList";
 
 export { visibleNodes } from "./useProjectTree";
 
@@ -79,6 +80,7 @@ export function ProjectPage({
   project: openProject,
   node: openNode,
 }: Props) {
+  const tabList = useTabList();
   const { t, i18n } = useTranslation();
   const [zone, setZone] = useState(() => browserZone());
   const [ownZone, setOwnZone] = useState<string | null>(null);
@@ -642,7 +644,7 @@ export function ProjectPage({
             )}
             <div
               className="project-switch"
-              role="tablist"
+              role="tablist" {...tabList}
               aria-label={t("project.tree")}
             >
               {(["tree", "timeline", "sets", "chains"] as const).map((tb) => (

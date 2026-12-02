@@ -19,6 +19,7 @@ import {
   headingsOf,
 } from "./reportDoc";
 import { askConfirm } from "../components/askConfirm";
+import { useTabList } from "../components/useTabList";
 
 /** The address of a report inside the library (`#/library/report:<id>`). */
 export const REPORT_PREFIX = "report:";
@@ -52,6 +53,7 @@ export function ReportView({
   /** Called after a delete (a document window shows that it is gone); else the Ablage opens. */
   onDeleted?: () => void;
 }) {
+  const tabList = useTabList();
   const { t, i18n } = useTranslation();
   const [detail, setDetail] = useState<ReportDetail | null>(null);
   const [panel, setPanel] = useState<Panel>("document");
@@ -277,7 +279,7 @@ export function ReportView({
           </button>
         </p>
       )}
-      <div className="inbox-tabs" role="tablist" aria-label={detail.title}>
+      <div className="inbox-tabs" role="tablist" {...tabList} aria-label={detail.title}>
         {(["document", "versions", "comments"] as const).map((p) => (
           <button
             key={p}
