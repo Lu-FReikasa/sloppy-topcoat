@@ -86,4 +86,42 @@ describe("useTabList", () => {
     }
     expect(screen.getByTestId("shown").textContent).toBe("a");
   });
+
+  it("skips disabled tabs and leaves a nested tab list to its own row", () => {
+    function Nested() {
+      const [tab, setTab] = useState("a");
+      const outer = useTabList();
+      const inner = useTabList();
+      return (
+        <div role="tablist" {...outer}>
+          {["a", "b", "c"].map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              disabled={k === "b"}
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+            >
+              {k}
+            </button>
+          ))}
+          <div role="tablist" {...inner}>
+            <button type="button" role="tab" aria-selected="true">
+              x
+            </button>
+          </div>
+        </div>
+      );
+    }
+    render(<Nested />);
+    fireEvent.keyDown(tab("a"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab("c"));
+    fireEvent.keyDown(tab("c"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab("a"));
+    // the inner list's tab keeps its own Tab stop, and its keys do not move the outer row
+    expect(tab("x").tabIndex).toBe(0);
+    fireEvent.keyDown(tab("x"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab("x"));
+  });
 });

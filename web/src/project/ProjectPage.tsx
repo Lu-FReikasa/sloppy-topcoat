@@ -644,7 +644,8 @@ export function ProjectPage({
             )}
             <div
               className="project-switch"
-              role="tablist" {...tabList}
+              role="tablist"
+              {...tabList}
               aria-label={t("project.tree")}
             >
               {(["tree", "timeline", "sets", "chains"] as const).map((tb) => (
