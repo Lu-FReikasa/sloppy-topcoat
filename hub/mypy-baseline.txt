@@ -1,0 +1,190 @@
+src/topcoat_hub/activity.py: [index] Invalid index type "object" for "dict[int, dict[str, Any]]"; expected type "int"
+src/topcoat_hub/activity.py: [index] Invalid index type "object" for "dict[int, float]"; expected type "int"
+src/topcoat_hub/activity.py: [return-value] Incompatible return value type (got "tuple[object, str]", expected "tuple[int, str]")
+src/topcoat_hub/agent_loop.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/agent_loop.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/agent_loop.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/agent_loop.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/agent_prompts.py: [index] Value of type "Collection[str]" is not indexable
+src/topcoat_hub/agent_prompts.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/agent_prompts.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/agent_stages.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/api/chat.py: [assignment] Incompatible types in assignment (expression has type "int", target has type "bool | str | dict[str, Any] | None")
+src/topcoat_hub/api/chat.py: [index] Value of type "dict[str, Any] | None" is not indexable
+src/topcoat_hub/api/memory.py: [assignment] Incompatible types in assignment (expression has type "MemoryItem | None", variable has type "MemoryItem")
+src/topcoat_hub/api/project.py: [union-attr] Item "None" of "datetime | None" has no attribute "isoformat"
+src/topcoat_hub/api/scheduling.py: [var-annotated] Need type annotation for "detail" (hint: "detail: dict[<type>, <type>] = ...")
+src/topcoat_hub/application_brief.py: [arg-type] Argument 1 to "get" of "dict" has incompatible type "str | None"; expected "str"
+src/topcoat_hub/application_brief.py: [index] Invalid index type "str | None" for "dict[str, int]"; expected type "str"
+src/topcoat_hub/artifact_store.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
+src/topcoat_hub/auth.py: [assignment] Incompatible types in assignment (expression has type "User | None", variable has type "User")
+src/topcoat_hub/background.py: [arg-type] Argument 1 to "float" has incompatible type "object"; expected "str | Buffer | SupportsFloat | SupportsIndex"
+src/topcoat_hub/background.py: [arg-type] Argument 1 to "float" has incompatible type "object"; expected "str | Buffer | SupportsFloat | SupportsIndex"
+src/topcoat_hub/background.py: [call-overload] No overload variant of "int" matches argument type "object"
+src/topcoat_hub/blocks/service.py: [assignment] Incompatible types in assignment (expression has type "Report | None", variable has type "str")
+src/topcoat_hub/blocks/service.py: [attr-defined] "str" has no attribute "current_version"
+src/topcoat_hub/blocks/service.py: [attr-defined] "str" has no attribute "id"
+src/topcoat_hub/blocks/service.py: [attr-defined] "str" has no attribute "id"
+src/topcoat_hub/chat_digest.py: [arg-type] Argument 5 to "_check" of "ChatDigester" has incompatible type "tuple[str | None, str | None] | str"; expected "tuple[str | None, str | None]"
+src/topcoat_hub/chat_digest.py: [assignment] Incompatible types in assignment (expression has type "str | None", variable has type "str")
+src/topcoat_hub/chat_digest.py: [str-unpack] Unpacking a string is disallowed
+src/topcoat_hub/chat_engine/answer.py: [arg-type] Argument 1 to "CheckTrace" has incompatible type "_SilentLog | ActivityLog"; expected "ActivityLog"
+src/topcoat_hub/chat_engine/answer.py: [arg-type] Argument 1 to "ThinkingTrace" has incompatible type "_SilentLog | ActivityLog"; expected "ActivityLog"
+src/topcoat_hub/chat_engine/answer.py: [arg-type] Argument 2 to "sse" has incompatible type "str"; expected "dict[str, Any]"
+src/topcoat_hub/chat_engine/answer.py: [assignment] Incompatible types in assignment (expression has type "dict[str, Any] | None", variable has type "dict[str, Any]")
+src/topcoat_hub/chat_engine/answer.py: [assignment] Incompatible types in assignment (expression has type "dict[str, Any] | None", variable has type "str")
+src/topcoat_hub/chat_engine/answer.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/answer.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/answer.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_engine/pipeline.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
+src/topcoat_hub/chat_loop.py: [dict-item] Dict entry 2 has incompatible type "str": "None"; expected "str": "str"
+src/topcoat_hub/chat_review.py: [dict-item] Dict entry 0 has incompatible type "str": "bool"; expected "str": "str"
+src/topcoat_hub/chat_review.py: [union-attr] Item "None" of "dict[str, Any] | None" has no attribute "get"
+src/topcoat_hub/chat_tools.py: [arg-type] Argument 1 to "evidence" of "AgentStore" has incompatible type "UUID | None"; expected "UUID"
+src/topcoat_hub/chat_tools.py: [arg-type] Argument 1 to "get" of "AgentStore" has incompatible type "UUID | None"; expected "UUID"
+src/topcoat_hub/chat_tools.py: [index] Value of type "dict[str, Any] | None" is not indexable
+src/topcoat_hub/chat_tools.py: [index] Value of type "dict[str, Any] | None" is not indexable
+src/topcoat_hub/chat_tools.py: [union-attr] Item "None" of "Any | str | None" has no attribute "split"
+src/topcoat_hub/chat_tools.py: [union-attr] Item "None" of "Any | str | None" has no attribute "strip"
+src/topcoat_hub/coordinator.py: [arg-type] Argument 1 to "add" of "set" has incompatible type "Any | None"; expected "str"
+src/topcoat_hub/coordinator.py: [dict-item] Dict entry 0 has incompatible type "str": "Any | None"; expected "str": "str"
+src/topcoat_hub/embedding.py: [return-value] Incompatible return value type (got "AutoEmbedder", expected "Embedder")
+src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "enumerate" has incompatible type "Any | list[Any] | None"; expected "Iterable[Any]"
+src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "enumerate" has incompatible type "Any | list[Any] | None"; expected "Iterable[Any]"
+src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "enumerate" has incompatible type "Any | list[Any] | None"; expected "Iterable[Any]"
+src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "len" has incompatible type "Any | list[Any] | None"; expected "Sized"
+src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "len" has incompatible type "Any | list[Any] | None"; expected "Sized"
+src/topcoat_hub/fix_steps.py: [no-redef] Name "body" already defined on line 249
+src/topcoat_hub/fix_steps.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/fix_steps.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/fix_steps.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/fix_steps.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/fix_steps.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/gateway.py: [assignment] Incompatible types in assignment (expression has type "FrameType | None", variable has type "FrameType")
+src/topcoat_hub/handover.py: [return-value] Incompatible return value type (got "tuple[Any | None, str]", expected "tuple[dict[str, Any], str]")
+src/topcoat_hub/identity.py: [assignment] Incompatible types in assignment (expression has type "list[Any]", variable has type "dict[str, Any]")
+src/topcoat_hub/inbox.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
+src/topcoat_hub/incognito.py: [arg-type] Argument 6 to "invoke" of "ToolService" has incompatible type "**dict[str, bool]"; expected "UUID | None"
+src/topcoat_hub/incognito.py: [arg-type] Argument 6 to "invoke" of "ToolService" has incompatible type "**dict[str, bool]"; expected "str | None"
+src/topcoat_hub/inventory.py: [assignment] Incompatible types in assignment (expression has type "tuple[str, str, str]", variable has type "tuple[str, str, str, str, str]")
+src/topcoat_hub/inventory.py: [union-attr] Item "None" of "InventoryNode | None" has no attribute "status"
+src/topcoat_hub/issue_investigation.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/issue_investigation.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/knowledge.py: [assignment] Incompatible types in assignment (expression has type "KnowledgeSource | None", variable has type "KnowledgeSource")
+src/topcoat_hub/memory.py: [index] Value of type "object" is not indexable
+src/topcoat_hub/memory.py: [index] Value of type "object" is not indexable
+src/topcoat_hub/memory.py: [union-attr] Item "None" of "Any | None" has no attribute "created_at"
+src/topcoat_hub/memory.py: [union-attr] Item "None" of "Any | None" has no attribute "text"
+src/topcoat_hub/memory.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/memory.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/memory_check.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/memory_store.py: [assignment] Incompatible types in assignment (expression has type "ColumnElement[bool]", variable has type "BinaryExpression[bool]")
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "UUID | None"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "UUID | None"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "datetime | None"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "datetime | None"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "dict[str, Any] | None"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "dict[str, Any] | None"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "int"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "int"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "str"
+src/topcoat_hub/message_service.py: [arg-type] Argument 8 to "add_message" of "MessageMixin" has incompatible type "**dict[str, int | UUID | None]"; expected "str"
+src/topcoat_hub/message_service.py: [index] Value of type "dict[str, Any] | None" is not indexable
+src/topcoat_hub/message_tools.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/oidc.py: [index] Invalid index type "Any | None" for "dict[str, Any]"; expected type "str"
+src/topcoat_hub/persona_plugins.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/pixel_art.py: [call-overload] No overload variant of "__getitem__" of "list" matches argument type "tuple[int, ...] | float"
+src/topcoat_hub/pixel_art.py: [index] Invalid index type "Any | float" for "list[int]"; expected type "SupportsIndex"
+src/topcoat_hub/pixel_art.py: [operator] No overload variant of "__add__" of "tuple" matches argument type "int"
+src/topcoat_hub/plugin_registry.py: [arg-type] Argument 1 to "get" of "dict" has incompatible type "Any | None"; expected "str"
+src/topcoat_hub/plugin_registry.py: [return-value] Incompatible return value type (got "list[tuple[PluginVersion, str]]", expected "list[tuple[PluginVersion, str | None]]")
+src/topcoat_hub/plugin_registry.py: [union-attr] Item "None" of "Any | None" has no attribute "get"
+src/topcoat_hub/plugin_registry.py: [union-attr] Item "None" of "Any | None" has no attribute "get"
+src/topcoat_hub/pool_queue.py: [arg-type] Argument "default" to "field" has incompatible type "None"; expected "Future[Offer]"
+src/topcoat_hub/project_changesets.py: [arg-type] Argument 1 to "append" of "list" has incompatible type "tuple[int, Any | str | None, str]"; expected "tuple[int, str, str]"
+src/topcoat_hub/project_changesets.py: [arg-type] Argument 3 to "get_project" has incompatible type "UUID | None"; expected "UUID"
+src/topcoat_hub/project_changesets.py: [arg-type] Argument 3 to "run_operations" has incompatible type "UUID | None"; expected "UUID"
+src/topcoat_hub/project_changesets.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
+src/topcoat_hub/project_changesets.py: [index] Invalid index type "str | None" for "dict[str, Any]"; expected type "str"
+src/topcoat_hub/project_check.py: [var-annotated] Need type annotation for "rows"
+src/topcoat_hub/project_filter.py: [arg-type] Argument 1 to "_like" has incompatible type "InstrumentedAttribute[str]"; expected "ColumnElement[Any]"
+src/topcoat_hub/project_filter.py: [arg-type] Argument 1 to "_like" has incompatible type "InstrumentedAttribute[str]"; expected "ColumnElement[Any]"
+src/topcoat_hub/project_filter.py: [arg-type] Argument 1 to "_like" has incompatible type "InstrumentedAttribute[str]"; expected "ColumnElement[Any]"
+src/topcoat_hub/project_filter.py: [arg-type] Argument 1 to "_like" has incompatible type "InstrumentedAttribute[str]"; expected "ColumnElement[Any]"
+src/topcoat_hub/project_read_tools.py: [arg-type] Argument 1 to "UUID" has incompatible type "ProjectNode"; expected "str | None"
+src/topcoat_hub/project_read_tools.py: [assignment] Incompatible types in assignment (expression has type "Any | None", variable has type "ProjectNode")
+src/topcoat_hub/project_runs.py: [arg-type] Argument 2 to "_settle_end" of "RunService" has incompatible type "UUID | None"; expected "UUID"
+src/topcoat_hub/project_runs.py: [misc] Cannot instantiate type "type[None]"
+src/topcoat_hub/project_runs.py: [no-redef] Name "draft" already defined on line 1269
+src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | None" has no attribute "reviewer"
+src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | None" has no attribute "reviewer"
+src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/project_store.py: [arg-type] Argument 1 to "get" of "dict" has incompatible type "UUID | None"; expected "UUID"
+src/topcoat_hub/project_tick.py: [misc] List comprehension has incompatible type List[tuple[UUID, UUID, datetime | None]]; expected List[tuple[UUID, UUID, datetime]]
+src/topcoat_hub/project_tick.py: [union-attr] Item "None" of "datetime | None" has no attribute "astimezone"
+src/topcoat_hub/project_tools.py: [arg-type] Argument "payload" to "send_request" of "MessageService" has incompatible type "dict[Literal['questions', 'depth', 'min_sources', 'min_hosts', 'source_kinds', 'must_cover', 'expected', 'format', 'topic'], Any]"; expected "dict[str, Any]"
+src/topcoat_hub/project_tools.py: [misc] Cannot infer value of type parameter "KT" of <dict>
+src/topcoat_hub/project_versions.py: [dict-item] Dict entry 0 has incompatible type "str": "list[str | None] | None"; expected "str": "str"
+src/topcoat_hub/project_versions.py: [dict-item] Dict entry 1 has incompatible type "str": "list[list[Any]] | None"; expected "str": "str"
+src/topcoat_hub/project_views.py: [arg-type] Argument 1 to "list" has incompatible type "list[dict[str, Any]]"; expected "Iterable[str]"
+src/topcoat_hub/project_views.py: [misc] List comprehension has incompatible type List[dict[str, Any]]; expected List[str]
+src/topcoat_hub/proposals.py: [assignment] Incompatible types in assignment (expression has type "None", variable has type "ProjectMandate")
+src/topcoat_hub/proposals.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
+src/topcoat_hub/proposals.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
+src/topcoat_hub/proposals.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/proposals.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
+src/topcoat_hub/proposals.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/releases.py: [arg-type] Argument 1 to "mask_secrets" has incompatible type "object"; expected "str"
+src/topcoat_hub/report_doc.py: [assignment] Incompatible types in assignment (expression has type "str", variable has type "Mapping[str, Any]")
+src/topcoat_hub/research_profile.py: [misc] Cannot infer type of lambda
+src/topcoat_hub/retention.py: [call-overload] No overload variant of "select" matches argument type "object"
+src/topcoat_hub/retention.py: [operator] Unsupported operand types for > ("datetime" and "object")
+src/topcoat_hub/review_store.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "Callable[[Config, Callable[[], SSLContext]], SSLContext] | None"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "Literal['auto', 'asgi3', 'asgi2', 'wsgi']"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "Literal['auto', 'on', 'off']"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "Literal['none', 'auto', 'asyncio', 'uvloop', 'zuvloop'] | str"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "bool | None"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "bool"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "list[str] | str | None"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "list[tuple[str, str]] | None"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "str | None"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "str | PathLike[str] | None"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "str"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "type[Protocol] | Literal['auto', 'h11', 'httptools', 'zttp'] | str"
+src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "type[Protocol] | Literal['auto', 'none', 'websockets', 'websockets-sansio', 'wsproto'] | str"
+src/topcoat_hub/sheets/compare.py: [arg-type] Argument 2 to "_lines" has incompatible type "str"; expected "Section"
+src/topcoat_hub/sheets/compare.py: [assignment] Incompatible types in assignment (expression has type "Section", variable has type "str")
+src/topcoat_hub/sheets/compare.py: [attr-defined] "str" has no attribute "kind"
+src/topcoat_hub/sheets/compare.py: [attr-defined] "str" has no attribute "label"
+src/topcoat_hub/sheets/compare.py: [attr-defined] "str" has no attribute "repeat_of"
+src/topcoat_hub/sheets/research.py: [attr-defined] "Collection[str]" has no attribute "format"
+src/topcoat_hub/sheets/research.py: [attr-defined] "Collection[str]" has no attribute "format"
+src/topcoat_hub/sheets/research.py: [attr-defined] "Collection[str]" has no attribute "format"
+src/topcoat_hub/sheets/research.py: [attr-defined] "Collection[str]" has no attribute "format"
+src/topcoat_hub/sheets/research.py: [attr-defined] "Collection[str]" has no attribute "get"
+src/topcoat_hub/sheets/research.py: [list-item] List item 0 has incompatible type "Collection[str]"; expected "str"
+src/topcoat_hub/sheets/research.py: [list-item] List item 2 has incompatible type "Collection[str]"; expected "str"
+src/topcoat_hub/sheets/research.py: [var-annotated] Need type annotation for "patterns" (hint: "patterns: list[<type>] = ...")
+src/topcoat_hub/sheets/rules.py: [var-annotated] Need type annotation for "names" (hint: "names: list[<type>] = ...")
+src/topcoat_hub/sheets/service.py: [arg-type] Argument 5 to "invoke" of "ToolService" has incompatible type "**dict[str, bool]"; expected "UUID | None"
+src/topcoat_hub/sheets/service.py: [arg-type] Argument 5 to "invoke" of "ToolService" has incompatible type "**dict[str, bool]"; expected "str | None"
+src/topcoat_hub/sheets/tidy.py: [no-redef] Name "chords" already defined on line 119
+src/topcoat_hub/ui/access.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
+src/topcoat_hub/ui/prefs.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "items"
+src/topcoat_hub/ui/theme_patch.py: [arg-type] Argument 1 to "split" has incompatible type "dict[Any, Any] | Any | str"; expected "str"
+src/topcoat_hub/ui/theme_patch.py: [union-attr] Item "dict[Any, Any]" of "dict[Any, Any] | Any | str" has no attribute "strip"
+src/topcoat_hub/voice.py: [arg-type] Argument 8 to "invoke" of "ToolService" has incompatible type "**dict[str, int]"; expected "UUID | None"
+src/topcoat_hub/voice.py: [arg-type] Argument 8 to "invoke" of "ToolService" has incompatible type "**dict[str, int]"; expected "bool"
+src/topcoat_hub/voice.py: [arg-type] Argument 8 to "invoke" of "ToolService" has incompatible type "**dict[str, int]"; expected "str | None"

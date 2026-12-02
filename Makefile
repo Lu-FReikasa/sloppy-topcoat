@@ -71,7 +71,7 @@ e2e: node-build ## end-to-end test: real hub + two fake nodes (needs Postgres)
 lint: lint-hub lint-node lint-web ## run all linters
 
 lint-hub:
-	cd hub && uv run ruff check . && uv run ruff format --check .
+	cd hub && uv run ruff check . && uv run ruff format --check . && uv run python scripts/mypy_baseline.py
 
 lint-node:
 	cd node && go vet ./... && golangci-lint run ./...

@@ -242,7 +242,7 @@ scripts/dev/deploy-overlay.sh off               # back to the code inside the im
 
 ```sh
 make test        # hub (pytest), node (go test), web (vitest)
-make lint        # ruff, go vet + golangci-lint, eslint + tsc
+make lint        # ruff + mypy (hub), go vet + golangci-lint, eslint + tsc
 make e2e         # builds the node, starts a real hub + two `run --fake` nodes, loads/unloads
                  # a model via REST, checks the SSE stream, restarts the hub
 ```
@@ -271,7 +271,13 @@ can say `@pytest.mark.timeout(300)`.
 
 Known flaky tests (they pass alone, fail rarely under load): see the list below.
 
-CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, migrations up/check/down, pytest
+**Type check (hub).** `mypy` (non-strict, settings in `hub/pyproject.toml`) runs through
+`hub/scripts/mypy_baseline.py`: the errors that existed when the check was added are listed in
+`hub/mypy-baseline.txt` (path, code and message, no line numbers), and only errors beyond that list
+fail. Fix new code instead of adding to the list; after fixing listed errors, shrink it with
+`uv run python scripts/mypy_baseline.py --update`.
+
+CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, mypy, migrations up/check/down, pytest
 against a `pgvector/pgvector:pg16` service), node (vet, `go test -race`, golangci-lint,
 cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, tsc,
 vitest, build, and the layout checks `shell-layout` and `sheets-layout` in Chromium, see "Layout
