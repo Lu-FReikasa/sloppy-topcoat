@@ -279,13 +279,14 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
   // the hub)
   const running = nodes.some((n) => n.status === "in_progress");
   useEffect(() => {
-    if (!running || !selected) return;
+    // only while a project is open: Today, Trash, Templates and Settings are no project address
+    if (!running || !selected || !isProject) return;
     const timer = window.setInterval(
       () => void loadDetail(selected),
       RUNNING_POLL_MS,
     );
     return () => window.clearInterval(timer);
-  }, [running, selected, loadDetail]);
+  }, [running, selected, isProject, loadDetail]);
 
   // a report that was replaced by a newer one is greyed and left out unless asked for
   const currentNodes = useMemo(

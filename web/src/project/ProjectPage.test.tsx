@@ -222,6 +222,24 @@ describe("ProjectPage", () => {
 });
 
 describe("visibleNodes", () => {
+  it("stops polling a running task once Trash is open instead of the project", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const api = fakeApi({
+        project: project(),
+        nodes: [node({ id: "t1", title: "Run", number: "1", status: "in_progress" })],
+      });
+      await openProject(api);
+      fireEvent.click(screen.getByRole("button", { name: i18n.t("project.trash") }));
+      const before = api.projectProject.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(10_000);
+      const ids = api.projectProject.mock.calls.slice(before).map((c) => (c as unknown[])[0]);
+      expect(ids).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives each node its depth and leaves out the contents of collapsed nodes", () => {
     const shown = visibleNodes(TREE, new Set(["n1"])).map((v) => v.node.id);
     expect(shown).toEqual(["n1", "q1"]);

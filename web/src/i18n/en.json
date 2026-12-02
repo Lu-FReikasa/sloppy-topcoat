@@ -4321,6 +4321,16 @@
     "changes": "Changes ({{count}})",
     "newFile": "new file",
     "tests": "Tests: {{state}}",
+    "testState": {
+      "running": "running",
+      "passed": "passed",
+      "failed": "failed",
+      "timed_out_idle": "stopped, no output",
+      "timed_out_cap": "stopped, time limit",
+      "canceled": "cancelled",
+      "error": "could not run",
+      "unknown": "unknown"
+    },
     "testsPassed": "{{n}} passed",
     "testsFailed": "{{n}} failed",
     "testsErrored": "{{n}} errored",
