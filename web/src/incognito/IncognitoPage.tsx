@@ -33,6 +33,9 @@ export function IncognitoPage({ api }: Props) {
   const [burning, setBurning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  // counts the questions sent on this page: a tab's messages that were read before the latest
+  // question went out are older than what the page shows, so they must not replace it (#346)
+  const sent = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
   useGrowingTextarea(box, draft);
   // D125: images of the next question; the hub keeps them in the tab, in memory only
@@ -63,9 +66,11 @@ export function IncognitoPage({ api }: Props) {
   useEffect(() => {
     if (!current) return;
     let alive = true;
+    const before = sent.current;
+    const fresh = () => alive && sent.current === before;
     api.incognitoTab(current).then(
-      (x) => alive && setMessages(x.messages ?? []),
-      () => alive && setMessages([]),
+      (x) => fresh() && setMessages(x.messages ?? []),
+      () => fresh() && setMessages([]),
     );
     return () => {
       alive = false;
@@ -96,6 +101,7 @@ export function IncognitoPage({ api }: Props) {
     pictures.clear();
     setBusy(true);
     setError(null);
+    sent.current += 1;
     const shown = images.map((i) => ({ id: i.key, width: 0, height: 0, src: i.preview }));
     setMessages((m) => [
       ...m,

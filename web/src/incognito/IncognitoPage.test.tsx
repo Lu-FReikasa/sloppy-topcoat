@@ -25,7 +25,7 @@ function tab(id: string, over: Partial<IncognitoTab> = {}): IncognitoTab {
 }
 
 /** A small hub that keeps the tabs in memory, like the real one. */
-function hub(start: IncognitoTab[] = []) {
+function hub(start: IncognitoTab[] = [], hold?: Promise<void>) {
   let tabs = start;
   const messages: Record<string, IncognitoMessage[]> = {};
   const mock = mockFetch({
@@ -35,11 +35,15 @@ function hub(start: IncognitoTab[] = []) {
       tabs = [made, ...tabs];
       return jsonResponse({ ...made, messages: [] }, 201);
     },
-    "GET /api/incognito/t1": () =>
-      jsonResponse({
+    "GET /api/incognito/t1": async () => {
+      // what the hub holds when the request arrives; ``hold`` delays only the answer
+      const body = {
         ...tabs.find((x) => x.id === "t1"),
         messages: messages.t1 ?? [],
-      }),
+      };
+      await hold;
+      return jsonResponse(body);
+    },
     "PATCH /api/incognito/t1": (init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { internet: boolean };
       tabs = tabs.map((x) =>
@@ -120,6 +124,28 @@ describe("IncognitoPage", () => {
         screen.getByRole("tab", { name: "Hauptstadt von Deutschland?" }),
       ).toBeTruthy(),
     );
+  });
+
+  it("a tab's messages read before a question went out do not replace it (#346)", async () => {
+    let release = () => {};
+    const { api } = hub([], new Promise<void>((r) => (release = r)));
+    render(<IncognitoPage api={api} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Neuer Inkognito-Tab" }),
+    );
+    const box = await screen.findByLabelText(
+      "Schreib etwas, das niemand behält …",
+    );
+    fireEvent.change(box, { target: { value: "Hauptstadt von Deutschland?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Senden" }));
+    expect(await screen.findByText("Berlin.")).toBeTruthy();
+    await act(async () => release()); // the empty tab read when it opened arrives late
+    expect(screen.getByText("Berlin.")).toBeTruthy();
+    expect(
+      screen.getByText("Hauptstadt von Deutschland?", {
+        selector: ".talk-user",
+      }),
+    ).toBeTruthy();
   });
 
   it("switches the web off for one tab", async () => {
