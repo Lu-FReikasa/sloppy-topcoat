@@ -356,6 +356,16 @@ function FieldEditor({
           control = select(field, catalogue?.applications ?? [], value, true);
         } else if (field === "depth") {
           control = select(field, catalogue?.depths ?? [], value, true);
+        } else if (field === "report") {
+          // a part of a larger research files no report of its own (#354): on unless switched off
+          control = (
+            <input
+              type="checkbox"
+              checked={value !== false}
+              onChange={(e) => set(field, e.target.checked ? undefined : false)}
+              aria-label={label(field)}
+            />
+          );
         } else if (field === "mode") {
           control = select(field, catalogue?.compare_modes ?? [], value, true);
         } else if (field === "rule") {

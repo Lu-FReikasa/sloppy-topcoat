@@ -3353,6 +3353,7 @@
       "max_parallel": "Höchstens gleichzeitig",
       "app": "Anwendung",
       "depth": "Tiefe",
+      "report": "Legt einen eigenen Bericht ab",
       "mode": "Art",
       "rule": "Regel",
       "as": "Jedes Element heißt",

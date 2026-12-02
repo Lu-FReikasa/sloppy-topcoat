@@ -128,7 +128,11 @@ class Ports(Protocol):
         picked: picks.Picked | None,
         hooks: dict[str, Any] | None = None,
         progress: Progress | None = None,
-    ) -> AgentOutcome: ...
+        report: bool = True,
+    ) -> AgentOutcome:
+        """``report``: False for a part of the program's research, which files no report of its
+        own (#354); passed only when a block says so."""
+        ...
 
     async def candidates(self) -> list[picks.Candidate]:
         """What the pools offer: one candidate per model and node."""
@@ -536,6 +540,9 @@ class BlockEngine:
             # what the agent does now (a tool call with its node, a wait): one event per change
             self._event("activity", {"path": where, **data})
 
+        # a part of the research files no report of its own (#354); a port written before it is
+        # called as before
+        extra = {"report": False} if b.get("report") is False else {}
         outcome = await self.ports.agent(
             self._text(b["prompt"]),
             b.get("app", "research"),
@@ -543,6 +550,7 @@ class BlockEngine:
             picked,
             b.get("hooks"),
             progress=progress,
+            **extra,
         )
         if outcome.task_id:
             self.result.agent_tasks.append(outcome.task_id)

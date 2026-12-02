@@ -298,9 +298,14 @@ class HubBlockPorts:
         picked: picks.Picked | None,
         hooks: dict[str, Any] | None = None,
         progress: Progress | None = None,
+        report: bool = True,
     ) -> AgentOutcome:
         if application == research_profile.APPLICATION:
-            prompt = f"{research_profile.depth_line(depth)}\n{prompt}"
+            # a part of the program's research files no report of its own (#354)
+            head = research_profile.depth_line(depth)
+            if not report:
+                head += f"\n{research_profile.NO_REPORT_LINE}"
+            prompt = f"{head}\n{prompt}"
         waited = 0.0
         wait_limit = float(
             getattr(self.settings, "block_agent_wait_seconds", AGENT_WAIT_LIMIT_SECONDS)
@@ -354,7 +359,7 @@ class HubBlockPorts:
             text = f"{text}\n\nFindings:\n{found}"
         # a thorough research files its report by itself, right after the task ends: wait for it
         # (the task is seen as done a moment before the report is written)
-        wanted = application == research_profile.APPLICATION and depth == "thorough"
+        wanted = application == research_profile.APPLICATION and depth == "thorough" and report
         for attempt in range(REPORT_WAIT_TRIES if wanted else 1):
             async with self.sessionmaker() as db:
                 store = ReportStore(db, self.user.uuid)

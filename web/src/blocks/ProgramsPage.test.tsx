@@ -221,6 +221,18 @@ describe("ProgramsPage", () => {
     expect((await source()).stack[0]?.hooks).toEqual({ repeat_guard: 4 });
   });
 
+  it("switches off the own report of an agent block that is one part of a research", async () => {
+    const { api } = setup();
+    render(<ProgramsPage api={api} />);
+    fireEvent.click(await screen.findByTestId("block-agent"));
+    const files = screen.getByLabelText("Legt einen eigenen Bericht ab") as HTMLInputElement;
+    expect(files.checked).toBe(true); // a research files its report unless the block says no
+    fireEvent.click(files);
+    expect((await source()).stack[0]?.report).toBe(false);
+    fireEvent.click(files);
+    expect((await source()).stack[0]).not.toHaveProperty("report");
+  });
+
   it("drops a block from the palette between two blocks, and moves one by dragging", async () => {
     const { api } = setup();
     render(<ProgramsPage api={api} />);

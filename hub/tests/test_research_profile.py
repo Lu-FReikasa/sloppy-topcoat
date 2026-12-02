@@ -544,3 +544,50 @@ def test_a_research_chat_run_is_not_offered_the_send_tool_it_cannot_use() -> Non
     assert capability_of("research") not in names
     assert "research.report.section" in names  # the sections of a document stay offered
     assert MESSAGES_NODE == "messages"
+
+
+# --- a part of a block program's research files no report (#354) ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("prompt", "from_block", "files"),
+    [
+        ("depth: thorough\nWhat is X?", False, True),
+        ("depth: default\nWhat is X?", True, True),
+        ("depth: quick\nWhat is X?", False, False),
+        ("depth: default\nreport: none\nWhat is X?", True, False),
+        ("depth: thorough\nreport: none\nWhat is X?", True, False),
+        # what a person types never switches their own report off
+        ("depth: default\nreport: none\nWhat is X?", False, True),
+        # only the header counts, not a line of the body
+        ("depth: default\n" + "line\n" * 12 + "report: none", True, True),
+    ],
+)
+def test_a_part_of_a_block_programs_research_files_no_report(
+    prompt: str, from_block: bool, files: bool
+) -> None:
+    assert research_profile.files_report(prompt, from_block) is files
+
+
+def test_a_research_part_of_a_block_program_files_no_report(
+    client: TestClient,
+    vm,  # noqa: F811
+) -> None:
+    """#354: the parts of a team research are agent blocks with ``report: false``; each part is a
+    whole research task, but only the program files the one report."""
+    from tests.test_blocks_api import wait_done
+
+    _research_script(client)
+    part = {
+        "name": "one_part",
+        "inputs": {"question": "text"},
+        "stack": [{"b": "agent", "prompt": "{{question}}", "report": False, "out": "part"}],
+    }
+    started = client.post(
+        "/api/blocks/runs", headers=AUTH, json={"program": part, "inputs": {"question": "Why?"}}
+    )
+    assert started.status_code == 202, started.text
+    view = wait_done(client, started.json()["id"], 30)
+    assert view["status"] == "ok", view
+    assert "web was killed for memory" in view["variables"]["part"]
+    assert client.get("/api/reports", headers=AUTH).json()["reports"] == []

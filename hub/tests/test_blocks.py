@@ -1318,3 +1318,81 @@ def test_the_agent_block_vouches_only_for_what_the_person_wrote() -> None:
         out = asyncio.run(ports.agent("draft with https://model.example.org/", "chat", "", None))
         assert not out.ok
     assert seen == ["read https://example.org/a", None]
+
+
+# --- parts of a research that file no report of their own (#354) ------------------------------
+
+
+def test_an_agent_block_says_when_its_research_files_no_report() -> None:
+    seen: list[dict[str, Any]] = []
+
+    class Parts(FakePorts):
+        async def agent(self, prompt, application, depth, picked, hooks=None, progress=None, **kw):  # type: ignore[no-untyped-def]
+            seen.append(kw)
+            return AgentOutcome(True, f"found for {prompt}", model="m")
+
+    part = {"b": "agent", "prompt": "{{question}}", "report": False, "out": "part"}
+    whole = {"b": "agent", "prompt": "{{question}}", "depth": "thorough", "out": "draft"}
+    result = run(Parts(lambda m, s: "x"), prog(part, whole))
+    assert result.status == "ok"
+    # a block that says nothing calls the port as before (a port written before #354 still works)
+    assert seen == [{"report": False}, {}]
+
+
+@pytest.mark.parametrize(
+    ("block", "error"),
+    [
+        ({"report": "no"}, "report: true or false"),
+        ({"report": False, "app": "dev"}, "only a research files a report"),
+    ],
+)
+def test_report_is_a_yes_or_no_of_a_research(block: dict[str, Any], error: str) -> None:
+    with pytest.raises(ProgramError, match=error):
+        program.validate(prog({"b": "agent", "prompt": "q", "out": "d", **block}))
+
+
+def test_a_part_carries_its_header_line_and_waits_for_no_report(monkeypatch: Any) -> None:
+    from types import SimpleNamespace
+
+    from topcoat_hub.blocks import service
+
+    prompts: list[str] = []
+    looked: list[Any] = []
+
+    class DoneCheck:
+        def __init__(self, agents: Any, sm: Any, user: Any, prompt: str, *a: Any, **kw: Any):
+            prompts.append(prompt)
+            task = SimpleNamespace(id="t1", status="done", summary="part found", diagnosis={})
+            self.result = SimpleNamespace(task=task, error="", reason="")
+
+        async def events(self) -> Any:
+            return
+            yield
+
+    class Reports:
+        def __init__(self, *a: Any) -> None:
+            pass
+
+        async def by_task(self, task_id: Any) -> None:
+            looked.append(task_id)
+
+    class DB:
+        async def __aenter__(self) -> Any:
+            return self
+
+        async def __aexit__(self, *a: Any) -> None:
+            return None
+
+    monkeypatch.setattr(service, "ToolCheck", DoneCheck)
+    monkeypatch.setattr(service, "ReportStore", Reports)
+    monkeypatch.setattr(service, "REPORT_WAIT_SECONDS", 0.0)
+    ports = service.HubBlockPorts(None, None, None, None, SimpleNamespace(uuid="u"))  # type: ignore[arg-type]
+    ports.sessionmaker = lambda: DB()  # type: ignore[assignment]
+    out = asyncio.run(ports.agent("What is X?", "research", "thorough", None, report=False))
+    assert out.ok and out.text == "part found"
+    assert prompts == ["depth: thorough\nreport: none\nWhat is X?"]
+    assert looked == ["t1"]  # one look, no wait for a report that never comes
+    assert ports.report_id is None
+    looked.clear()
+    asyncio.run(ports.agent("What is X?", "research", "thorough", None))
+    assert prompts[-1] == "depth: thorough\nWhat is X?" and len(looked) > 1  # waits for it

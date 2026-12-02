@@ -3353,6 +3353,7 @@
       "max_parallel": "At most at once",
       "app": "Application",
       "depth": "Depth",
+      "report": "Files its own report",
       "mode": "Mode",
       "rule": "Rule",
       "as": "Each item is called",

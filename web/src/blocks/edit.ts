@@ -33,7 +33,7 @@ const STACK_KEYS = ["then", "else", "stack"] as const;
 /** The block kinds and the fields of each, as the hub's catalogue lists them. */
 export const KINDS: Record<string, { required: string[]; optional: string[] }> = {
   ask: { required: ["prompt", "out"], optional: ["system", "pick", "max_tokens", "temperature"] },
-  agent: { required: ["prompt", "out"], optional: ["app", "depth", "pick", "hooks"] },
+  agent: { required: ["prompt", "out"], optional: ["app", "depth", "report", "pick", "hooks"] },
   check: { required: ["in", "out"], optional: ["question", "pick"] },
   revise: { required: ["draft", "out"], optional: ["issues", "instruction", "pick"] },
   set: { required: ["out", "value"], optional: [] },
