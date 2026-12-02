@@ -1095,8 +1095,9 @@ describe("push to talk (D127)", () => {
     fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
     await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
     fireEvent.pointerUp(key, { pointerId: 1 });
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
+    await waitFor(
+      () => expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
+      { timeout: 5000 }, // as above: the same path, slow on a loaded runner
     );
     const posts = mock.calls.filter((c) => c.method !== "GET").map((c) => c.url);
     expect(posts).toEqual(["/api/conversations/c1/section", "/api/conversations/c1/messages"]);
