@@ -7,6 +7,7 @@ tls.py.
 """
 
 import argparse
+import contextlib
 import logging
 import sys
 from types import FrameType
@@ -51,7 +52,9 @@ def serve_app(**options: Any) -> None:
     """Serve the hub's app factory with these uvicorn options (what ``uvicorn.run`` does for a
     single process, with the server above)."""
     server = _Server(uvicorn.Config("topcoat_hub.main:app", factory=True, **options))
-    server.run()
+    # uvicorn raises a captured Ctrl+C again after a clean stop; uvicorn.run swallows it too
+    with contextlib.suppress(KeyboardInterrupt):
+        server.run()
     if not server.started:
         sys.exit(STARTUP_FAILURE)
 

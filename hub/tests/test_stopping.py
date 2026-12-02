@@ -59,3 +59,19 @@ async def test_the_servers_signal_handler_marks_the_stop() -> None:
     server.handle_exit(signal.SIGTERM, None)
     await asyncio.wait_for(event.wait(), 1)
     assert server.should_exit
+
+
+async def test_a_stream_cancelled_while_it_waits_leaves_no_task_behind() -> None:
+    # Starlette cancels the stream when the client goes away: the queue.get must go with it
+    bus = EventBus()
+    stream = sse_stream(bus, never, 60, stop=stopping.stopping())
+    await anext(stream)
+    waiting = asyncio.ensure_future(anext(stream))
+    await asyncio.sleep(0.05)
+    waiting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+    await asyncio.sleep(0)
+    others = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+    assert others == []
+    assert bus.subscriber_count == 0

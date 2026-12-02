@@ -577,6 +577,7 @@ async def sse_stream(
     agent's task events, D20) goes to that user's streams only, and ``_user`` is not sent."""
     queue = bus.subscribe()
     stopped = asyncio.ensure_future(stop.wait()) if stop is not None else None
+    getter: asyncio.Future[tuple[str, dict[str, Any]]] | None = None
     try:
         yield "retry: 3000\n: connected\n\n"
         while not await is_disconnected():
@@ -601,6 +602,9 @@ async def sse_stream(
                 data = {k: v for k, v in data.items() if k != "_user"}
             yield _sse(event, data)
     finally:
+        # a stream cancelled while it waits (the client went away) leaves no queue.get behind
+        if getter is not None:
+            getter.cancel()
         if stopped is not None:
             stopped.cancel()
         bus.unsubscribe(queue)

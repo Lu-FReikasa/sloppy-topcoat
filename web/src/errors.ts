@@ -1,19 +1,20 @@
 import type { TFunction, i18n as I18n } from "i18next";
 import type { ActionError } from "./types";
 
+/** HTTP 409: the hub refuses because one run of the same kind is going. */
+const CONFLICT = 409;
+
 /**
  * Human-readable text for an error code from the hub or a node.
  * Known codes use the catalogue; unknown ones show the raw message.
  *
- * `busy` has two senders. The hub refuses with an HTTP status (429 when all places for programs
- * are taken): that keeps the catalogue text. A node refuses for its own reason ("node is busy
- * gaming; …", a benchmark still running) and names it in the message: that message is shown.
+ * `busy` has two senders. The hub refuses with an HTTP status: 429 when all places for programs
+ * are taken (the catalogue text), 409 when one run of the same kind is going (`errors.busyRunning`).
+ * A node refuses for its own reason ("node is busy gaming; …", a benchmark still running) and
+ * names it in the message: that message is shown.
  * Telling them apart relies on the hub's `trigger_action` (hub/src/topcoat_hub/api/gui.py)
  * passing node refusals through in a 200 body (`ok: false`), so they carry no `status`.
  */
-/** HTTP 409: the hub refuses because one run of the same kind is going. */
-const CONFLICT = 409;
-
 export function describeError(err: ActionError, t: TFunction, i18n: I18n): string {
   if (err.code === "busy" && err.status === undefined && err.message) {
     return t("errors.generic", { message: err.message });
