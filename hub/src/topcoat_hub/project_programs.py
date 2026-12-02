@@ -219,7 +219,8 @@ THEME_PROGRAM = "theme_design"
 _THEME = re.compile(r"\btheme\w*\b", re.I)
 # one about a persona is a persona program: its text, lines and a draft plug-in (D128, #57)
 PERSONA_PROGRAM = "persona_design"
-_PERSONA = re.compile(r"\bpersona\w*\b", re.I)
+# "persona", "personas", "Persona-Figur"; not "personal", "Personalisierung"
+_PERSONA = re.compile(r"\bpersona[es]?\b", re.I)
 # the programs whose new run continues the newest version instead of starting from scratch
 DESIGN_PROGRAMS = (THEME_PROGRAM, PERSONA_PROGRAM)
 
@@ -231,7 +232,8 @@ def default_program(target: str, title: str, body: str, *, writes: bool = False)
     run."""
     if target == "dev" and _THEME.search(f"{title}\n{body}"):
         return THEME_PROGRAM
-    if target == "dev" and _PERSONA.search(f"{title}\n{body}"):
+    if target == "dev" and not writes and _PERSONA.search(f"{title}\n{body}"):
+        # the program only drafts; a task that writes code about personas stays a free run
         return PERSONA_PROGRAM
     if target == "dev" and checklist_items(body) and not writes:
         # one fresh run per item (2026-11-18): a free run over a whole checklist lost its way.

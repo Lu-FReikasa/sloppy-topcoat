@@ -161,5 +161,11 @@ def test_a_development_task_about_a_persona_runs_persona_design() -> None:
     assert programs.default_program("dev", "Persona: ein ruhiger Lotse", "") == "persona_design"
     assert programs.default_program("dev", "Theme mit Persona-Figur", "") == "theme_design"
     assert programs.default_program("research", "Persona-Ideen", "") == "research_report"
+    assert programs.default_program("dev", "Neue Personas", "") == "persona_design"
+    # words that only start like it are not about a persona
+    assert programs.default_program("dev", "Personalisierte Startseite", "") is None
+    assert programs.default_program("dev", "Personal finance page", "") is None
+    # a task that writes code about personas stays a free run (the program only drafts)
+    assert programs.default_program("dev", "Persona-Auswahl reparieren", "", writes=True) is None
     assert "persona_design" in programs.REPORT_PROGRAMS
     assert programs.PERSONA_PROGRAM in programs.DESIGN_PROGRAMS
