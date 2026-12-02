@@ -64,3 +64,19 @@ def test_a_mypy_that_crashes_is_not_a_pass(baseline: Path, monkeypatch: pytest.M
     baseline.write_text("", encoding="utf-8")
     monkeypatch.setattr(mb, "run_mypy", lambda: (2, ["mypy: error: bad config"]))
     assert mb.main([]) == 2
+
+
+def test_the_key_hides_line_numbers_in_the_message_and_windows_paths() -> None:
+    moved = B.replace("line 1", "line 7")
+    windows = B.replace("src/topcoat_hub/", "src\\topcoat_hub\\")
+    assert mb.key(B) == mb.key(moved) == mb.key(windows)
+    assert mb.key(B) == 'src/topcoat_hub/b.py: [no-redef] Name "z" already defined on line N'
+
+
+def test_an_error_line_the_pattern_cannot_read_is_not_a_pass(
+    baseline: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    baseline.write_text(f"{mb.key(A)}\n", encoding="utf-8")
+    odd = 'src/topcoat_hub/c.py: error: Duplicate module named "c"'
+    monkeypatch.setattr(mb, "run_mypy", lambda: (1, [A, odd, "Found 2 errors"]))
+    assert mb.main([]) == 2

@@ -64,7 +64,7 @@ src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "enumerate" has incompati
 src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "enumerate" has incompatible type "Any | list[Any] | None"; expected "Iterable[Any]"
 src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "len" has incompatible type "Any | list[Any] | None"; expected "Sized"
 src/topcoat_hub/fix_steps.py: [arg-type] Argument 1 to "len" has incompatible type "Any | list[Any] | None"; expected "Sized"
-src/topcoat_hub/fix_steps.py: [no-redef] Name "body" already defined on line 249
+src/topcoat_hub/fix_steps.py: [no-redef] Name "body" already defined on line N
 src/topcoat_hub/fix_steps.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
 src/topcoat_hub/fix_steps.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
 src/topcoat_hub/fix_steps.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
@@ -125,7 +125,7 @@ src/topcoat_hub/project_read_tools.py: [arg-type] Argument 1 to "UUID" has incom
 src/topcoat_hub/project_read_tools.py: [assignment] Incompatible types in assignment (expression has type "Any | None", variable has type "ProjectNode")
 src/topcoat_hub/project_runs.py: [arg-type] Argument 2 to "_settle_end" of "RunService" has incompatible type "UUID | None"; expected "UUID"
 src/topcoat_hub/project_runs.py: [misc] Cannot instantiate type "type[None]"
-src/topcoat_hub/project_runs.py: [no-redef] Name "draft" already defined on line 1269
+src/topcoat_hub/project_runs.py: [no-redef] Name "draft" already defined on line N
 src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | None" has no attribute "reviewer"
 src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | None" has no attribute "reviewer"
 src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
@@ -180,7 +180,7 @@ src/topcoat_hub/sheets/research.py: [var-annotated] Need type annotation for "pa
 src/topcoat_hub/sheets/rules.py: [var-annotated] Need type annotation for "names" (hint: "names: list[<type>] = ...")
 src/topcoat_hub/sheets/service.py: [arg-type] Argument 5 to "invoke" of "ToolService" has incompatible type "**dict[str, bool]"; expected "UUID | None"
 src/topcoat_hub/sheets/service.py: [arg-type] Argument 5 to "invoke" of "ToolService" has incompatible type "**dict[str, bool]"; expected "str | None"
-src/topcoat_hub/sheets/tidy.py: [no-redef] Name "chords" already defined on line 119
+src/topcoat_hub/sheets/tidy.py: [no-redef] Name "chords" already defined on line N
 src/topcoat_hub/ui/access.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
 src/topcoat_hub/ui/prefs.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "items"
 src/topcoat_hub/ui/theme_patch.py: [arg-type] Argument 1 to "split" has incompatible type "dict[Any, Any] | Any | str"; expected "str"
