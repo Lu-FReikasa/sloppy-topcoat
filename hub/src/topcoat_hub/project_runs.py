@@ -70,7 +70,7 @@ from topcoat_hub.project_events import Actor
 from topcoat_hub.project_iterations import IterationStore, last_result, results_of
 from topcoat_hub.project_progress import checklist
 from topcoat_hub.result_columns import SECTION, VERDICT, is_evidence, role_of, verdict_label
-from topcoat_hub.task_run import from_lines, run_of
+from topcoat_hub.task_run import run_of
 from topcoat_hub.ui import themes
 
 log = logging.getLogger(__name__)
@@ -148,17 +148,6 @@ def check_right(target: str, is_admin: bool) -> None:
 
 
 # --- pure rules -----------------------------------------------------------------------------------
-
-
-def target_of(body: str) -> str | None:
-    """The application the setting line of a text names (a plan's task before it is written; a
-    written task is read with ``task_run.run_of``); None when it names none or an unknown one."""
-    return from_lines(body).get("application")
-
-
-def form_of(body: str) -> list[str]:
-    """The columns of the result table the setting line of a text asks for, in order."""
-    return list(from_lines(body).get("result") or [])
 
 
 def _key(name: str) -> str:
@@ -2822,8 +2811,6 @@ __all__ = [
     "RunError",
     "RunService",
     "batch_view",
-    "form_of",
     "result_problem",
     "run_prompt",
-    "target_of",
 ]

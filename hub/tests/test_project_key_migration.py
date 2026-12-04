@@ -110,12 +110,10 @@ def _application(conn, table: str, row_id: uuid.UUID) -> str:  # type: ignore[no
 
 
 def _clean(engine, tag: str) -> None:  # type: ignore[no-untyped-def]
-    """Remove what the test seeded; the database is at head, so the tables have their new names."""
+    """Remove what the test seeded; the database is at head, so the tables have their new names
+    (the seeded single changes went with ``project_changes`` itself, xc01)."""
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM projects WHERE title = :t"), {"t": f"Key {tag}"})
-        conn.execute(
-            text("DELETE FROM project_changes WHERE content_hash LIKE :h"), {"h": f"{tag}%"}
-        )
         conn.execute(text("DELETE FROM ui_templates WHERE key IN ('planning', 'project', 'chat')"))
         conn.execute(text("DELETE FROM memory_tags WHERE user_id = :u"), {"u": DEV_ADMIN_ID})
         conn.execute(text("DELETE FROM conversations WHERE user_id = :u"), {"u": DEV_ADMIN_ID})
@@ -185,7 +183,10 @@ def test_0078_moves_everything_to_the_new_key_and_back(migrated_db: str) -> None
             }
             # constraints and indexes carry the names the models expect
             insp = inspect(conn)
-            for name in NEW_TABLES:
+            changes = {i["name"] for i in insp.get_indexes("project_changes")}
+            # the model of project_changes went with #348 (xc01); its indexes by name
+            assert {"ix_project_changes_user_id", "ix_project_changes_task_id"} <= changes
+            for name in NEW_TABLES[:2]:
                 table = Base.metadata.tables[name]
                 # what later migrations added is not there yet at 0078
                 want_indexes = {i.name for i in table.indexes} - {

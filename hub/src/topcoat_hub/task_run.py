@@ -1,13 +1,9 @@
 """How a task is run, as one checked object instead of German lines in its body (X2 step 1).
 
-A task used to steer its run with lines in its body: ``Zielanwendung: dev``,
-``Ergebnisform: a | b``, ``Modus: schreiben``, ``Programm: …``, ``Modelle: role=model@node``,
-``Bereich: path``, ``Dateien: a.py, b/`` and ``Seite: …``. They now live in the node's ``run``
-column, with English keys and checked values (``check``). ``run_of`` reads the column and, for a
-key the column does not hold, the old line of the body: tasks written before the column keep
-working until they are written again. A body that is written with such lines (a model, a person,
-an old version restored) has them lifted into the column (``lift``), so after a write the body
-holds the text and the column the settings.
+A task used to steer its run with lines in its body (``Zielanwendung: dev``, ``Ergebnisform: a | b``
+...). Since X2 step 1 that lives in the node's ``run`` column, with English keys and checked values
+(``check``); the migration ``tr01_task_run`` read the lines of every task into it once. After one
+release the hub no longer reads such lines (#348): a line in a body is text like any other.
 """
 
 import posixpath
@@ -21,28 +17,9 @@ MODES = ("read", "write")
 FREE = "free"  # program "free": a free agent run whatever the task looks like
 KEYS = ("application", "mode", "result", "program", "models", "area", "files", "page")
 
-# the old lines of a body, by the key they fill (German, as models and people wrote them)
-LINE_NAMES = {
-    "application": "Zielanwendung",
-    "mode": "Modus",
-    "result": "Ergebnisform",
-    "program": "Programm",
-    "models": "Modelle",
-    "area": "Bereich",
-    "files": "Dateien",
-    "page": "Seite",
-}
-_LINE = re.compile(
-    r"^[ \t]*(" + "|".join(LINE_NAMES.values()) + r"):[ \t]*(.*?)[ \t]*$\n?",
-    re.MULTILINE | re.IGNORECASE,
-)
-_KEY_OF = {name.lower(): key for key, name in LINE_NAMES.items()}
-_OLD_MODES = {"lesen": "read", "schreiben": "write", "read": "read", "write": "write"}
-_OLD_FREE = ("frei", FREE)
 _PROGRAM = re.compile(r"^[a-z][a-z0-9_]{0,60}$")
 _ROLE = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 _MODEL = re.compile(r"^[A-Za-z0-9._\-]+(?:@[A-Za-z0-9._\-]+)?$")
-_ROLE_MODEL = re.compile(r"([a-z][a-z0-9_]{0,30})\s*=\s*([A-Za-z0-9._\-]+(?:@[A-Za-z0-9._\-]+)?)")
 _AREA = re.compile(r"^[A-Za-z0-9_./\-]{1,200}$")
 MAX_COLUMNS = 20
 MAX_FILES = 50
@@ -170,76 +147,7 @@ def check(run: Any) -> dict[str, Any] | None:
     return out or None
 
 
-def _from_line(key: str, raw: str) -> Any:
-    """The value of one old line, or None when the line holds nothing the hub reads."""
-    if key == "application":
-        name = raw.strip().lower()
-        return name if name in APPLICATIONS and re.fullmatch(r"[A-Za-z]+", raw.strip()) else None
-    if key == "mode":
-        return _OLD_MODES.get(raw.strip().lower())
-    if key == "result":
-        return [c.strip() for c in raw.split("|") if c.strip()][:MAX_COLUMNS] or None
-    if key == "program":
-        name = raw.strip()
-        if name in _OLD_FREE:
-            return FREE
-        return name if _PROGRAM.match(name) else None
-    if key == "models":
-        return dict(_ROLE_MODEL.findall(raw)) or None
-    if key == "area":
-        name = raw.strip()
-        return name.strip("/") if _AREA.match(name) and ".." not in name else None
-    if key == "files":
-        names = [n.strip().strip("`") for n in re.split(r"[,;]", raw)]
-        return [n for n in names if n][:MAX_FILES] or None
-    return raw.strip() or None  # page
-
-
-def from_lines(body: str | None) -> dict[str, Any]:
-    """The settings the old lines of a body hold (the first line of each kind counts, as the old
-    parsers read it); a line whose value the hub cannot read is left out."""
-    out: dict[str, Any] = {}
-    for m in _LINE.finditer(body or ""):
-        key = _KEY_OF[m.group(1).lower()]
-        if key in out:
-            continue
-        value = _from_line(key, m.group(2))
-        if value is not None:
-            out[key] = value
-    return out
-
-
 def run_of(node: Any) -> TaskRun:
-    """How ``node`` (a ProjectNode or anything with ``body`` and ``run``) is run: its ``run``
-    column, and for a key the column does not hold, the old line of its body."""
-    merged = {**from_lines(getattr(node, "body", None)), **(getattr(node, "run", None) or {})}
-    return TaskRun(**{k: v for k, v in merged.items() if k in KEYS})
-
-
-def _takes(key: str, value: Any) -> bool:
-    try:
-        check({key: value})
-    except RunError:
-        return False
-    return True
-
-
-def lift(body: str, run: Mapping[str, Any] | None) -> tuple[str, dict[str, Any] | None]:
-    """A body that is written with old lines: the lines the hub can read go into ``run`` (they
-    are the newer word, so they win over what ``run`` held) and out of the body. A line the hub
-    cannot read stays in the body, where the person sees it."""
-    found = {k: v for k, v in from_lines(body).items() if _takes(k, v)}
-    if not found:
-        return body, dict(run) if run else None
-    readable = set(found)
-    seen: set[str] = set()
-
-    def keep(m: re.Match[str]) -> str:
-        key = _KEY_OF[m.group(1).lower()]
-        if key in readable and key not in seen:
-            seen.add(key)
-            return ""
-        return m.group(0)
-
-    text = _LINE.sub(keep, body).strip("\n")
-    return text, {**(run or {}), **found}
+    """How ``node`` (a ProjectNode or anything with ``run``) is run: its ``run`` column."""
+    run = getattr(node, "run", None) or {}
+    return TaskRun(**{k: v for k, v in run.items() if k in KEYS})

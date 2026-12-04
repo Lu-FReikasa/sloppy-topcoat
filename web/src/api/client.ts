@@ -1429,7 +1429,7 @@ export class ApiClient {
   // --- the project application (brief PPH-01-planning-app) -------------------------------
 
   // the single changes of a check are change sets of one call since X4: projectChangeSets reads
-  // them (project/singleChange.ts); /api/project/changes is a deprecated view for older clients
+  // them (project/singleChange.ts)
 
   projectProjects(): Promise<{ projects: Project[] }> {
     return this.request("GET", "/api/project/projects");

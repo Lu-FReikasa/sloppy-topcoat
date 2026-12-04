@@ -20,10 +20,17 @@ from topcoat_hub.project_changesets import ChangeSetStore
 from topcoat_hub.project_store import ProjectStore
 
 
-def node(number: str, title: str, body: str = "", kind: str = "task", parent: Any = None) -> Any:
+def node(
+    number: str,
+    title: str,
+    body: str = "",
+    kind: str = "task",
+    parent: Any = None,
+    run: dict[str, Any] | None = None,
+) -> Any:
     return SimpleNamespace(
         id=uuid.uuid4(), number=number, title=title, body=body, kind=kind, parent_id=parent,
-        status="todo",
+        status="todo", run=run,
     )  # fmt: skip
 
 
@@ -44,31 +51,32 @@ def test_a_write_request_and_its_tasks_are_recognised() -> None:
 
 def test_the_sections_become_a_change_set() -> None:
     parent = uuid.uuid4()
-    a = node(
-        "1.5",
-        "Recherche",
-        "Zielanwendung: dev\nErgebnisform: Ergebnis | Beleg\n- [ ] alt",
-        parent=parent,
-    )
-    b = node("1.6", "Design", "Zielanwendung: research\n- [ ] alt", parent=parent)
+    run = {"application": "dev", "result": ["Ergebnis", "Beleg"]}
+    a = node("1.5", "Recherche", "- [ ] alt", parent=parent, run=run)
+    b = node("1.6", "Design", "- [ ] alt", parent=parent, run={"application": "research"})
+    c = node("1.7", "Bauen", "- [ ] alt", parent=parent, run=run)
     written = (
         "### 1.5 Recherche: Theme-Format\n- [ ] Code lesen\n- [ ] Format notieren\n\n"
         "Schritt für Schritt.\n\n"
+        "### 1.7 Bauen\nResult: Datei | Beleg\n- [ ] alt\n\n"
         "### 1.9 Gibt es nicht\nText\n\n"
-        "### neu Abnahme\nZielanwendung: project\n- [ ] prüfen\n"
+        "### neu Abnahme\nApplication: project\n- [ ] prüfen\n"
     )
-    plan = pw.build(pw.parse_sections(written), [a, b], ["1.5", "1.6"])
-    update, create = plan.operations
+    plan = pw.build(pw.parse_sections(written), [a, b, c], ["1.5", "1.6", "1.7"])
+    update, changed, create = plan.operations
     assert update["node"] == str(a.id) and update["title"] == "Recherche: Theme-Format"
-    # the lines a run needs stay when the model left them out
-    assert update["body"].startswith(
-        "Zielanwendung: dev\nErgebnisform: Ergebnis | Beleg\n- [ ] Code lesen"
-    )
+    # the run stays when the model left the settings out; the body is only the text
+    assert update["body"].startswith("- [ ] Code lesen") and "run" not in update
+    # a setting the section gives goes into the run, over the task's
+    assert changed == {
+        "op": "update_node", "node": str(c.id),
+        "run": {"application": "dev", "result": ["Datei", "Beleg"]},
+    }  # fmt: skip
     assert create == {
         "op": "create_node", "kind": "task", "title": "Abnahme",
-        "body": "Zielanwendung: project\n- [ ] prüfen", "parent": str(parent),
+        "body": "- [ ] prüfen", "run": {"application": "project"}, "parent": str(parent),
     }  # fmt: skip
-    assert plan.touched == ["1.5", "new: Abnahme"]
+    assert plan.touched == ["1.5", "1.7", "new: Abnahme"]
     assert plan.notes == ["1.9: no such task, left out", "1.6: not written"]
 
 
@@ -82,13 +90,16 @@ def test_a_rewrite_in_projekte_goes_through_one_call_and_waits_as_a_set(
     async def setup() -> tuple[Any, Any, Any]:
         project = await store.create_project(DEV_ADMIN_ID, title="Topcoat")
         topic = await store.create_node(DEV_ADMIN_ID, project.id, kind="topic", title="Themes")
-        body = "Zielanwendung: dev\nErgebnisform: Ergebnis | Beleg\n- [ ] alt"
+        body = "- [ ] alt"
+        run = {"run": {"application": "dev", "result": ["Ergebnis", "Beleg"]}}
         one = await store.create_node(
-            DEV_ADMIN_ID, project.id, kind="task", title="Recherche", body=body, parent_id=topic.id
-        )
+            DEV_ADMIN_ID, project.id, kind="task", title="Recherche", body=body,
+            parent_id=topic.id, fields=run,
+        )  # fmt: skip
         two = await store.create_node(
-            DEV_ADMIN_ID, project.id, kind="task", title="Bauen", body=body, parent_id=topic.id
-        )
+            DEV_ADMIN_ID, project.id, kind="task", title="Bauen", body=body,
+            parent_id=topic.id, fields=run,
+        )  # fmt: skip
         return project, one, two
 
     _, one, _ = client.portal.call(setup)
@@ -154,11 +165,13 @@ def test_asking_to_apply_a_waiting_set_points_to_its_button_and_starts_no_run(
     async def setup() -> None:
         project = await store.create_project(DEV_ADMIN_ID, title="Topcoat")
         topic = await store.create_node(DEV_ADMIN_ID, project.id, kind="topic", title="Themes")
-        body = "Zielanwendung: dev\nErgebnisform: Ergebnis | Beleg\n- [ ] alt"
+        body = "- [ ] alt"
+        run = {"run": {"application": "dev", "result": ["Ergebnis", "Beleg"]}}
         for title in ("Recherche", "Bauen"):
             await store.create_node(
-                DEV_ADMIN_ID, project.id, kind="task", title=title, body=body, parent_id=topic.id
-            )
+                DEV_ADMIN_ID, project.id, kind="task", title=title, body=body,
+                parent_id=topic.id, fields=run,
+            )  # fmt: skip
 
     client.portal.call(setup)
     hints: list[str] = []

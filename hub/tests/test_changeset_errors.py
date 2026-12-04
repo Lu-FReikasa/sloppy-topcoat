@@ -83,7 +83,7 @@ def test_a_missing_key_shows_the_example_too() -> None:
 NODE = "75c1fa00-7086-4e90-af46-a5a903dbc081"
 
 
-def test_an_application_given_as_a_field_becomes_the_line_of_the_body() -> None:
+def test_an_application_given_as_a_field_becomes_the_application_of_the_run() -> None:
     # live 2026-11-18: "application": "research" and "labels" on update_node were refused, and the
     # run gave up; the meaning is plain, so it is kept
     ops = cs.normalize_operations(
@@ -92,7 +92,8 @@ def test_an_application_given_as_a_field_becomes_the_line_of_the_body() -> None:
                 "op": "update_node",
                 "node": NODE,
                 "revision": 1,
-                "body": "Zielanwendung: dev\nErgebnisform: Ergebnis | Beleg\n- [ ] a",
+                "body": "- [ ] a",
+                "run": {"result": ["Ergebnis", "Beleg"]},
                 "application": "research",
                 "labels": ["research"],
             },
@@ -103,12 +104,13 @@ def test_an_application_given_as_a_field_becomes_the_line_of_the_body() -> None:
         "op": "update_node",
         "node": NODE,
         "revision": 1,
-        "body": "Zielanwendung: research\nErgebnisform: Ergebnis | Beleg\n- [ ] a",
+        "body": "- [ ] a",
+        "run": {"result": ["Ergebnis", "Beleg"], "application": "research"},
     }
     assert ops[1] == {"op": "label", "node": NODE, "labels": ["research"]}
-    assert ops[2]["body"] == "Zielanwendung: dev" and "application" not in ops[2]
+    assert ops[2]["run"] == {"application": "dev"} and "application" not in ops[2]
     cs.check_operations(ops)  # every one of them passes the schema now
-    # without a body to write the field stays, and the check names it
+    # an update without a run would replace the whole run: the field stays, and the check names it
     alone = cs.normalize_operations([{"op": "update_node", "node": "n1", "application": "dev"}])
     assert alone[0]["application"] == "dev"
 
@@ -129,11 +131,12 @@ def test_a_status_on_an_update_becomes_its_own_operation() -> None:
 
 def test_a_body_escaped_twice_gets_its_line_breaks_back() -> None:
     # live 2026-11-18: the body arrived as one line with the two characters backslash and n, and
-    # "Zielanwendung: research\nErgebnisform: ..." was read as the name of the application
-    escaped = "Zielanwendung: research" + "\\n" + "Ergebnisform: Frage | Quelle" + "\\n" + "- [ ] a"
+    # its checklist was one item that ran into the text before it
+    escaped = "Wo liegt der Code?" + "\\n" + "- [ ] a" + "\\n" + "- [ ] b"
+    run = {"application": "research", "result": ["Frage", "Quelle"]}
     (op,) = cs.normalize_operations([{"op": "create_node", "kind": "task", "title": "t",
-                                      "body": escaped}])  # fmt: skip
-    assert op["body"] == "Zielanwendung: research\nErgebnisform: Frage | Quelle\n- [ ] a"
+                                      "body": escaped, "run": run}])  # fmt: skip
+    assert op["body"] == "Wo liegt der Code?\n- [ ] a\n- [ ] b"
     cs.check_task_form([op])
     # a text that has real line breaks keeps a backslash-n it means (code, a path)
     kept = "Zeile 1\nprint('a\\nb')"
@@ -142,8 +145,9 @@ def test_a_body_escaped_twice_gets_its_line_breaks_back() -> None:
 
 
 def test_admin_is_an_application_a_task_may_name() -> None:
-    body = "Zielanwendung: admin\nErgebnisform: Befund | Beleg\n- [ ] Modelle auf node-amd"
-    cs.check_task_form([{"op": "create_node", "kind": "task", "title": "t", "body": body}])
-    wrong = "Zielanwendung: node-nvidia\nErgebnisform: Befund | Beleg\n- [ ] a"
-    with pytest.raises(cs.SetError, match="research, dev, admin or project"):
-        cs.check_task_form([{"op": "create_node", "kind": "task", "title": "t", "body": wrong}])
+    task = {"op": "create_node", "kind": "task", "title": "t", "body": "- [ ] Modelle auf node-amd"}
+    admin = {**task, "run": {"application": "admin", "result": ["Befund", "Beleg"]}}
+    cs.check_task_form(cs.check_operations([admin]))
+    wrong = {**task, "run": {"application": "node-nvidia", "result": ["Befund", "Beleg"]}}
+    with pytest.raises(cs.SetError, match=r"run\.application"):
+        cs.check_operations([wrong])

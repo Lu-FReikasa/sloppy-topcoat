@@ -73,9 +73,9 @@ result table), `program` (a program name or `free`), `models` (role → model or
 `area`, `files` and `page`. The hub checks every value and refuses an unknown key or value with the key named (422).
 `POST`/`PATCH /api/project/.../nodes` take `run` (a PATCH replaces the whole object); the node view shows it.
 Older tasks held German lines (`Zielanwendung:`, `Ergebnisform:`, `Modus:`, `Programm:`, `Modelle:`, `Bereich:`,
-`Dateien:`, `Seite:`): migration `tr01_task_run` read them into the column, the hub still reads such a line for a key the
-column lacks, and a text written with such lines has them moved into `run`. Reading such lines is removed one release after
-the release that ships this column (maintainer, 2026-11-30).
+`Dateien:`, `Seite:`): migration `tr01_task_run` read them into the column. Since #348 (one release later) the hub reads no
+such line: in a body it is text like any other. The project agent's task writer answers with its own two lines,
+`Application:` and `Result:`, which `project_write.py` reads into the task's `run`.
 
 ## Functions bound to saved programs (D115, X3)
 

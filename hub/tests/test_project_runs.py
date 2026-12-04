@@ -26,32 +26,18 @@ from topcoat_hub.project_runs import (
     RunError,
     batch_places,
     check_right,
-    form_of,
     result_problem,
     run_prompt,
-    target_of,
     with_evidence,
 )
 from topcoat_hub.project_store import ProjectStore
 
 # a free agent run: a Development task with a checklist would else be checklist_check
-FORM_BODY = (
-    "Zielanwendung: dev\nProgramm: frei\n"
-    "Ergebnisform: Artikel | Befund\n- [ ] first\n- [ ] second\n"
-)
+FORM_BODY = "- [ ] first\n- [ ] second\n"
+FORM_RUN = {"application": "dev", "program": "free", "result": ["Artikel", "Befund"]}
 
 
 class TestRules:
-    def test_a_task_names_its_application_and_form(self) -> None:
-        assert target_of(FORM_BODY) == "dev"
-        assert target_of("Zielanwendung: Research\n") == "research"
-        assert target_of("Zielanwendung: admin\n") == "admin"  # the administration (ADMIN_ONLY)
-        assert target_of("Zielanwendung: shell\n") is None  # not a place a task may run
-        assert target_of("no target here") is None
-        assert form_of(FORM_BODY) == ["Artikel", "Befund"]
-        assert form_of("Ergebnisform:  Artikel |  | Befund |") == ["Artikel", "Befund"]
-        assert form_of("no form") == []
-
     def test_an_administration_task_runs_only_for_an_administrator(self) -> None:
         check_right("admin", is_admin=True)  # no error
         check_right("research", is_admin=False)  # no error: only admin is restricted
@@ -98,7 +84,7 @@ class TestRules:
         # live 2026-11-17: a survey guessed src/web/gui/…, never read the wiki, answered in English
         from topcoat_hub.project_runs import DEV_ORIENTATION
 
-        body = "Zielanwendung: dev\nErgebnisform: Ergebnis | Beleg\n- [ ] Werkzeuge im Chat prüfen"
+        body = "- [ ] Werkzeuge im Chat prüfen"
         dev = run_prompt("Chat Code lesen", body, ["Ergebnis"], items=1, target="dev")
         assert DEV_ORIENTATION in dev and "wiki.list" in dev
         assert "in German, the language of the task" in dev
@@ -308,7 +294,12 @@ async def _project_with_tasks(store: ProjectStore, n: int) -> tuple[uuid.UUID, l
     ids = []
     for i in range(n):
         node = await store.create_node(
-            USER, project.id, kind="task", title=f"Article {i}", body=FORM_BODY
+            USER,
+            project.id,
+            kind="task",
+            title=f"Article {i}",
+            body=FORM_BODY,
+            fields={"run": FORM_RUN},
         )
         ids.append(node.id)
     return project.id, ids
@@ -676,10 +667,12 @@ async def test_a_task_gets_the_results_of_the_tasks_it_depends_on(
     runs = client.app.state.project_runs
     runs._agents = FakeAgents(client)
     project = await world.create_project(USER, title=f"Deps {uuid.uuid4().hex[:8]}")
-    admin_body = "Zielanwendung: admin\nErgebnisform: Frage | Antwort\n- [ ] Modelle auf node-amd?"
+    admin_body = "- [ ] Modelle auf node-amd?"
+    admin_run = {"run": {"application": "admin", "result": ["Frage", "Antwort"]}}
     done = await world.create_node(
-        USER, project.id, kind="task", title="Modelle der Rechner", body=admin_body
-    )
+        USER, project.id, kind="task", title="Modelle der Rechner", body=admin_body,
+        fields=admin_run,
+    )  # fmt: skip
     await world.create_node(
         USER, project.id, kind="report", title="Ergebnis", body="node-amd: gpt-oss-20b",
         report_kind="document",
@@ -687,11 +680,11 @@ async def test_a_task_gets_the_results_of_the_tasks_it_depends_on(
     )  # fmt: skip
     done = await world.update_node(USER, done.id, revision=done.revision, status="done")
     open_one = await world.create_node(
-        USER, project.id, kind="task", title="Offen", body=admin_body
+        USER, project.id, kind="task", title="Offen", body=admin_body, fields=admin_run
     )
     later = await world.create_node(
         USER, project.id, kind="task", title="Planen", body=FORM_BODY,
-        depends_on=[done.id, open_one.id],
+        fields={"run": FORM_RUN}, depends_on=[done.id, open_one.id],
     )  # fmt: skip
     await runs.start_node(USER, later.id)  # a batch would wait; a single start does not
     prompt = runs._agents.started[-1]["prompt"]

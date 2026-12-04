@@ -76,7 +76,7 @@ def test_the_rounds_of_a_run_ask_its_model_whatever_the_policy_picks() -> None:
         return SimpleNamespace(uuid=_uid, is_admin=True)
 
     svc._user = user  # type: ignore[method-assign]
-    node = SimpleNamespace(body="Programm: issue_investigate")
+    node = SimpleNamespace(body="", run={"program": "issue_investigate"})
 
     async def go() -> tuple[str, str]:
         ask = await svc._asker(uuid.uuid4(), node, ASKED)  # type: ignore[arg-type]
@@ -117,7 +117,7 @@ def test_a_probe_whose_agent_found_no_place_is_not_an_answer() -> None:
         return SimpleNamespace(uuid=_uid, is_admin=True)
 
     svc._user = user  # type: ignore[method-assign]
-    node = SimpleNamespace(body="Programm: issue_investigate")
+    node = SimpleNamespace(body="", run={"program": "issue_investigate"})
 
     async def go(name: str) -> str:
         ask = await svc._asker(uuid.uuid4(), node)  # type: ignore[arg-type]

@@ -30,7 +30,8 @@ from topcoat_hub.project_iterations import (
 )
 from topcoat_hub.project_store import ProjectStore
 
-FORM_BODY = "Zielanwendung: dev\nProgramm: frei\nErgebnisform: Artikel | Befund\n- [ ] first\n"
+FORM_BODY = "- [ ] first\n"
+FORM = {"run": {"application": "dev", "program": "free", "result": ["Artikel", "Befund"]}}
 
 THEME = {
     "key": "wire",
@@ -123,7 +124,7 @@ async def _task_with_results(
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Iter {uuid.uuid4().hex[:10]}")
     task = await store.create_node(
-        USER, project.id, kind="task", title="Artikel prüfen", body=FORM_BODY
+        USER, project.id, kind="task", title="Artikel prüfen", body=FORM_BODY, fields=FORM
     )
     ids = []
     for i in range(results):
@@ -327,7 +328,9 @@ def test_in_projekte_a_new_version_is_a_card_and_the_task_stays(
 
     async def setup() -> Any:
         project = await store.create_project(USER, title=title)
-        task = await store.create_node(USER, project.id, kind="task", title="Theme", body=FORM_BODY)
+        task = await store.create_node(
+            USER, project.id, kind="task", title="Theme", body=FORM_BODY, fields=FORM
+        )
         for i in (1, 2):
             report = await store.create_node(
                 USER, project.id, kind="report", report_kind="document",

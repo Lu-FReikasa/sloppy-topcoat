@@ -20,7 +20,6 @@ from topcoat_hub.api.agent import task_view as agent_task_view
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_base import user_zone
-from topcoat_hub.project_changes import view as change_view
 from topcoat_hub.project_changesets import (
     CallRefused,
     ChangeSetError,
@@ -427,8 +426,8 @@ async def run_node(
     model: str | None = Query(default=None, max_length=200),
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
-    """Start one task node in its application (Zielanwendung). The node shows in progress until
-    the run ends; the result is checked against its form (project_runs.py)."""
+    """Start one task node in its application (``run.application``). The node shows in progress
+    until the run ends; the result is checked against its form (project_runs.py)."""
     try:
         task = await request.app.state.project_runs.start_node(user.uuid, node_id, model=model)
     except ProgramsBusy as exc:
@@ -845,59 +844,6 @@ async def _readable(request: Request, user_id: uuid.UUID, view: dict[str, Any]) 
         **view,
         "preview": {**preview, "parent": {"ref": shown["ref"], "title": node.title}},
     }
-
-
-# --- single changes: deprecated view over sets of one call (X4), for one release ------------
-
-
-async def _single(request: Request, user_id: uuid.UUID, change_id: uuid.UUID) -> Any:
-    try:
-        row = await _sets(request).get(user_id, change_id)
-    except ChangeSetError as exc:
-        raise _set_error(exc) from exc
-    if not is_call(row):  # a set of operations is no single change
-        raise HTTPException(404, {"error": "not_found", "message": "there is no such change"})
-    return row
-
-
-@router.get("/changes", deprecated=True)
-async def list_changes(
-    request: Request, task_id: uuid.UUID, user: CurrentUser = Depends(api_user)
-) -> list[dict[str, Any]]:
-    """What the Projekte chat prepared in one check, with the state of each (pending, applied …).
-    Deprecated (X4): the single changes are change sets of one; read ``/changesets``."""
-    rows = await _sets(request).for_task(user.uuid, task_id)
-    return [await _readable(request, user.uuid, change_view(r)) for r in rows if is_call(r)]
-
-
-@router.post("/changes/{change_id}/apply", deprecated=True)
-async def apply_change(
-    change_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
-) -> dict[str, Any]:
-    """The person's click on one prepared change (D15): only the signed-in owner, never a key.
-    Deprecated (X4): ``/changesets/{id}/apply`` applies the same set."""
-    if not user.is_person:
-        raise HTTPException(403, {"error": "forbidden", "message": "only a click applies a change"})
-    await card_nonce.require(request, user, "change", change_id)
-    await _single(request, user.uuid, change_id)
-    try:
-        row = await _apply_call(request, user, change_id)
-    except ChangeSetError as exc:
-        raise _set_error(exc) from exc
-    return await _readable(request, user.uuid, change_view(row))
-
-
-@router.post("/changes/{change_id}/refuse", deprecated=True)
-async def refuse_change(
-    change_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
-) -> dict[str, Any]:
-    """Deprecated (X4): ``/changesets/{id}/refuse`` refuses the same set."""
-    await _single(request, user.uuid, change_id)
-    try:
-        refused = await _sets(request).refuse(user.uuid, change_id)
-    except ChangeSetError as exc:
-        raise _set_error(exc) from exc
-    return await _readable(request, user.uuid, change_view(refused))
 
 
 @router.post("/projects/{project_id}/runs", status_code=201)

@@ -292,7 +292,7 @@ async def test_a_run_of_issue_steps_becomes_one_draft(client: TestClient) -> Non
     project = await store.create_project(USER, title=f"Steps {uuid.uuid4().hex[:6]}")
     issue = await store.create_node(
         USER, project.id, kind="task", title="Leere Texte",
-        body="Zielanwendung: dev\nErgebnisform: Diagnose\nArt: issue\n",
+        body="Art: issue\n", fields={"run": {"application": "dev", "result": ["Diagnose"]}},
     )  # fmt: skip
     runs = RunService(sm, SimpleNamespace(), PERSON)
     service = fx.FixService(sm, LiveTools(), SimpleNamespace(fix_spool_dir=""))

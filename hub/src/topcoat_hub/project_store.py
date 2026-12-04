@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import func, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import clock, project_repeat, project_scope, task_run
+from topcoat_hub import clock, project_repeat, project_scope
 from topcoat_hub.models import (
     Project,
     ProjectEvent,
@@ -462,14 +462,6 @@ class ProjectStore(
             project = await get_project(db, user_id, node.project_id, lock=True)
             check_revision(node.revision, revision)
             checked = self._fields(node.kind, fields or {})
-            if body is not None and node.kind == "task":
-                # old setting lines in the new body go into the run column (task_run.py)
-                # (a run given with the same write is the newer word: the form shows the lines
-                # as the run, so they only leave the body)
-                before = checked.get("run", node.run)
-                body, after = task_run.lift(body, before)
-                if after != before and "run" not in checked:
-                    checked["run"] = after
             old_title, old_body, old_status = node.title, node.body, node.status
             old_fields = {name: getattr(node, name) for name in checked}
             old_dates = (node.start_at, node.due_at, node.end_at)
@@ -866,11 +858,6 @@ class ProjectStore(
         first version and its event are written with it; a message names its own kind of event
         (``event_kind``, ``event_payload``) and the actor of the chain it belongs to."""
         check_title(title)
-        if kind == "task":
-            # old setting lines in the body go into the run column (task_run.py)
-            body, run = task_run.lift(body, fields.get("run"))
-            if run:
-                fields = {**fields, "run": run}
         project = await get_project(db, user_id, project_id, lock=True)
         parent = None
         if parent_id is not None:

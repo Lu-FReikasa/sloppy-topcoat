@@ -1,9 +1,10 @@
-"""How a task is run lives in its ``run`` column (X2 step 1): the old German lines of a body are
-still read for a key the column does not hold, a body written with such lines has them lifted
-into the column, a value the hub does not take is refused with its key named, and the migration
-reads the lines of tasks that exist."""
+"""How a task is run lives in its ``run`` column (X2 step 1): since #348 the old German lines of a
+body are no longer read, a value the hub does not take is refused with its key named, and the
+migration still reads the lines of tasks that exist."""
 
+import importlib.util
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -14,41 +15,53 @@ from sqlalchemy import create_engine, text
 
 from tests.conftest import AUTH, TEST_DB_URL, alembic_config
 from topcoat_hub.models import DEV_ADMIN_ID
-from topcoat_hub.task_run import RunError, check, from_lines, lift, run_of
+from topcoat_hub.task_run import RunError, check, run_of
 
 OLD_BODY = (
     "Zielanwendung: dev\nModus: schreiben\nProgramm: frei\nErgebnisform: Datei | Befund\n"
     "Modelle: judge=small@node-amd\nBereich: hub/src\nDateien: a.py, `b/`\nSeite: Hub~x.md\n\n"
     "Prüfe die Dateien.\n- [ ] a.py lesen\n"
 )
+OLD_RUN = {
+    "application": "dev",
+    "mode": "write",
+    "program": "free",
+    "result": ["Datei", "Befund"],
+    "models": {"judge": "small@node-amd"},
+    "area": "hub/src",
+    "files": ["a.py", "b/"],
+    "page": "Hub~x.md",
+}
+
+
+def _migration() -> Any:
+    path = Path(__file__).resolve().parents[1] / "migrations" / "versions" / "tr01_task_run.py"
+    spec = importlib.util.spec_from_file_location("tr01_task_run", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _node(body: str, run: dict[str, Any] | None = None) -> Any:
     return SimpleNamespace(body=body, run=run)
 
 
-def test_the_old_lines_are_read_into_english_keys() -> None:
-    assert from_lines(OLD_BODY) == {
-        "application": "dev",
-        "mode": "write",
-        "program": "free",
-        "result": ["Datei", "Befund"],
-        "models": {"judge": "small@node-amd"},
-        "area": "hub/src",
-        "files": ["a.py", "b/"],
-        "page": "Hub~x.md",
-    }
-    run = run_of(_node(OLD_BODY))
-    assert run.writes and run.paths() == ["hub/src/a.py", "hub/src/b/"]
-    # a line the hub cannot read gives nothing: an unknown application, a name with spaces
-    assert from_lines("Zielanwendung: Verwaltung\nProgramm: Wiki Check\n") == {}
-
-
-def test_the_column_wins_over_a_line_and_the_line_fills_what_the_column_lacks() -> None:
+def test_the_run_comes_from_the_column_only() -> None:
     run = run_of(_node(OLD_BODY, {"application": "research", "result": ["Bericht"]}))
     assert run.application == "research" and run.result == ["Bericht"]
-    assert run.program == "free"  # from the line
+    assert run.program is None  # the body's line is not read any more (#348)
+    assert run_of(_node(OLD_BODY)).application is None
+    run = run_of(_node("", OLD_RUN))
+    assert run.writes and run.paths() == ["hub/src/a.py", "hub/src/b/"]
     assert run_of(_node("")).mode == "read" and run_of(_node("")).application is None
+
+
+def test_the_frozen_reader_of_the_migration_reads_the_old_lines() -> None:
+    from_lines = _migration().from_lines
+    assert from_lines(OLD_BODY) == OLD_RUN
+    # a line the hub cannot read gives nothing: an unknown application, a name with spaces
+    assert from_lines("Zielanwendung: Verwaltung\nProgramm: Wiki Check\n") == {}
 
 
 @pytest.mark.parametrize(
@@ -69,14 +82,6 @@ def test_a_value_the_hub_does_not_take_is_refused_with_its_key(run: Any, key: st
         check(run)
 
 
-def test_lifting_moves_the_readable_lines_out_of_the_body_and_keeps_the_rest() -> None:
-    body, run = lift(OLD_BODY + "Zielanwendung: Verwaltung\n", {"application": "admin"})
-    assert run is not None and run["application"] == "dev"  # the body's line is the newer word
-    assert body.startswith("Prüfe die Dateien.") and "Modus" not in body
-    assert "Zielanwendung: Verwaltung" in body  # an unreadable line stays where the person sees it
-    assert lift("only text", None) == ("only text", None)
-
-
 def _project(client: TestClient) -> str:
     r = client.post(
         "/api/project/projects", json={"title": f"Run {uuid.uuid4().hex[:8]}"}, headers=AUTH
@@ -85,7 +90,7 @@ def _project(client: TestClient) -> str:
     return str(r.json()["id"])
 
 
-def test_a_task_written_with_lines_keeps_its_text_and_shows_its_run(client: TestClient) -> None:
+def test_a_task_keeps_its_body_as_written_and_its_run_in_the_column(client: TestClient) -> None:
     project = _project(client)
     r = client.post(
         f"/api/project/projects/{project}/nodes",
@@ -94,11 +99,10 @@ def test_a_task_written_with_lines_keeps_its_text_and_shows_its_run(client: Test
     )
     assert r.status_code == 201, r.text
     node = r.json()
-    assert node["body"].startswith("Prüfe die Dateien.")
-    assert node["application"] == "dev" and node["mode"] == "write"
-    assert node["run"]["result"] == ["Datei", "Befund"] and node["run"]["program"] == "free"
+    assert node["body"] == OLD_BODY  # the old lines are text now (#348): not read, not moved
+    assert node["application"] is None and node["mode"] == "read"
 
-    # the form sends the whole run; a later body without lines leaves it as it is
+    # the form sends the whole run; a later body leaves it as it is
     r = client.patch(
         f"/api/project/nodes/{node['id']}",
         json={"revision": node["revision"], "run": {"application": "research", "result": ["A"]}},
@@ -107,7 +111,7 @@ def test_a_task_written_with_lines_keeps_its_text_and_shows_its_run(client: Test
     assert r.status_code == 200, r.text
     r = client.patch(
         f"/api/project/nodes/{node['id']}",
-        json={"revision": r.json()["revision"], "body": "Neuer Text"},
+        json={"revision": r.json()["revision"], "body": "Zielanwendung: dev\nNeuer Text"},
         headers=AUTH,
     )
     assert r.json()["run"] == {"application": "research", "mode": "read", "result": ["A"]}
@@ -118,32 +122,6 @@ def test_a_task_written_with_lines_keeps_its_text_and_shows_its_run(client: Test
         headers=AUTH,
     )
     assert bad.status_code == 422 and "run.application" in bad.json()["detail"]["message"]
-
-
-def test_the_run_a_person_sends_wins_over_the_old_lines_of_the_same_write(
-    client: TestClient,
-) -> None:
-    # a task from before the column still has its lines in the body; the form shows them as its
-    # run, and a save that changes the run and the text together must keep the form's run
-    project = _project(client)
-    r = client.post(
-        f"/api/project/projects/{project}/nodes",
-        json={"kind": "task", "title": "Prüfen"},
-        headers=AUTH,
-    )
-    node = r.json()
-    r = client.patch(
-        f"/api/project/nodes/{node['id']}",
-        json={
-            "revision": node["revision"],
-            "body": "Zielanwendung: research\nErgebnisform: A | B\n\nText",
-            "run": {"application": "dev", "mode": "write", "result": ["A", "B"]},
-        },
-        headers=AUTH,
-    )
-    assert r.status_code == 200, r.text
-    assert r.json()["body"] == "Text"
-    assert r.json()["run"] == {"application": "dev", "mode": "write", "result": ["A", "B"]}
 
 
 def test_a_topic_has_no_run(client: TestClient) -> None:
@@ -191,7 +169,7 @@ def test_the_migration_reads_the_lines_of_tasks_that_exist(migrated_db: str) -> 
                 ).all()
             )
             body = conn.scalar(text("SELECT body FROM project_nodes WHERE id = :i"), {"i": task_id})
-        assert rows[task_id] == from_lines(OLD_BODY) and rows[topic_id] is None
+        assert rows[task_id] == OLD_RUN and rows[topic_id] is None
         assert body == OLD_BODY  # the lines leave the body only when it is written again
     finally:
         with engine.begin() as conn:
@@ -201,11 +179,10 @@ def test_the_migration_reads_the_lines_of_tasks_that_exist(migrated_db: str) -> 
 
 
 def test_a_template_and_the_project_made_from_it_keep_the_run(client: TestClient) -> None:
-    # the lines left the body when the task was written, so the template must carry the column
     project = _project(client)
     r = client.post(
         f"/api/project/projects/{project}/nodes",
-        json={"kind": "task", "title": "Prüfen", "body": OLD_BODY},
+        json={"kind": "task", "title": "Prüfen", "body": "Text", "run": OLD_RUN},
         headers=AUTH,
     )
     assert r.status_code == 201, r.text

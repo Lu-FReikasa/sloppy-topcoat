@@ -84,7 +84,7 @@ def clean_db(migrated_db: str) -> Iterator[str]:
                 "dev_repos, setting_changes, "
                 "ui_templates, ui_themes, inbox_items, handovers, plugins, plugin_changes, "
                 "project_events, project_node_versions, project_views, project_labels, "
-                "project_change_sets, project_changes, project_templates, "
+                "project_change_sets, project_templates, "
                 "project_nodes, "
                 "model_ratings, setlist_items, setlists, card_nonces, sessions, "
                 "projects CASCADE"

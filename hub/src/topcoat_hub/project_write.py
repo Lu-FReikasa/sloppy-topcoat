@@ -35,7 +35,9 @@ _RANGE = re.compile(
 )
 _SECTION = re.compile(r"^#{2,4}\s*(neu|new|\d+(?:\.\d+)*)\b[:.)]?\s*(.*)$", re.I | re.M)
 MAX_TASKS = 12
-FORM_LINES = ("Zielanwendung:", "Ergebnisform:")
+# the two settings lines of the writer's answer (not of a task's body: the writer's own format,
+# read into the task's ``run`` here, #348); the body keeps the text
+_SETTING = re.compile(r"^[ \t]*(application|result):[ \t]*(.*?)[ \t]*$\n?", re.I | re.M)
 
 
 def wants_writing(text: str) -> bool:
@@ -99,15 +101,19 @@ def parse_sections(text: str) -> list[Section]:
     return out
 
 
-def _keep_form(old: str, new: str) -> str:
-    """A rewritten text keeps the lines a run needs when the model left them out."""
-    keep = [
-        line
-        for line in old.splitlines()
-        if line.strip().startswith(FORM_LINES)
-        and not any(n.strip().startswith(line.strip().split(":")[0]) for n in new.splitlines())
-    ]
-    return "\n".join([*keep, new]) if keep else new
+def settings(text: str) -> tuple[str, dict[str, Any]]:
+    """The text of a section without its settings lines, and the ``run`` they give: the first
+    ``Application:`` and the first ``Result:`` (columns split at ``|``)."""
+    run: dict[str, Any] = {}
+    for m in _SETTING.finditer(text):
+        key, value = m.group(1).lower(), m.group(2)
+        if key == "application" and "application" not in run and value:
+            run["application"] = value.split()[0].strip("<>").lower()
+        elif key == "result" and "result" not in run:
+            columns = [c.strip() for c in value.split("|") if c.strip()]
+            if columns:
+                run["result"] = columns
+    return _SETTING.sub("", text).strip("\n").strip(), run
 
 
 def build(sections: Sequence[Section], nodes: Sequence[Any], wanted: Sequence[str]) -> Plan:
@@ -128,8 +134,11 @@ def build(sections: Sequence[Section], nodes: Sequence[Any], wanted: Sequence[st
             if not s.title:
                 continue
             op: dict[str, Any] = {"op": "create_node", "kind": "task", "title": s.title[:200]}
-            if s.body:
-                op["body"] = s.body[:4000]
+            body, run = settings(s.body)
+            if body:
+                op["body"] = body[:4000]
+            if run:
+                op["run"] = run
             if parent is not None:
                 op["parent"] = str(parent)
             plan.operations.append(op)
@@ -143,9 +152,14 @@ def build(sections: Sequence[Section], nodes: Sequence[Any], wanted: Sequence[st
         update: dict[str, Any] = {"op": "update_node", "node": str(node.id)}
         if s.title and s.title != node.title:
             update["title"] = s.title[:200]
-        body = _keep_form(node.body or "", s.body)[:4000] if s.body else ""
+        body, run = settings(s.body or "")
+        body = body[:4000]
         if body and body.strip() != (node.body or "").strip():
             update["body"] = body
+        # the run the section gives over the one the task has (a run is written whole)
+        before = dict(getattr(node, "run", None) or {})
+        if run and {**before, **run} != before:
+            update["run"] = {**before, **run}
         if len(update) > 2:
             plan.operations.append(update)
             plan.touched.append(s.number)
@@ -162,8 +176,8 @@ WRITER_SYSTEM = (
     "You get the conversation, the current tasks and the request. Answer with the new version of "
     "every task the request is about, in exactly this form and nothing else:\n\n"
     "### <number> <title>\n"
-    "Zielanwendung: <research | dev | admin | project>\n"
-    "Ergebnisform: <column> | <column>\n"
+    "Application: <research | dev | admin | project>\n"
+    "Result: <column> | <column>\n"
     "- [ ] <one checkpoint the agent works through>\n"
     "- [ ] <...>\n\n"
     "<what to do, step by step, and what the result must contain>\n\n"
@@ -176,12 +190,24 @@ WRITER_SYSTEM = (
 )
 
 
+def _setting_lines(node: Any) -> str:
+    """A task's run as the writer's settings lines, so the writer sees and keeps them."""
+    run = getattr(node, "run", None) or {}
+    lines = []
+    if run.get("application"):
+        lines.append(f"Application: {run['application']}")
+    if run.get("result"):
+        lines.append(f"Result: {' | '.join(run['result'])}")
+    return "".join(f"{line}\n" for line in lines)
+
+
 def writer_messages(
     conversation: str, tasks: Sequence[Any], request: str, others: Sequence[Any] = ()
 ) -> list[dict[str, str]]:
     """The one call that writes: the conversation, the tasks as they are, the request."""
     current = "\n\n".join(
-        f"### {n.number} {n.title}\n(status: {n.status})\n{(n.body or '').strip() or '(no text)'}"
+        f"### {n.number} {n.title}\n(status: {n.status})\n{_setting_lines(n)}"
+        f"{(n.body or '').strip() or '(no text)'}"
         for n in tasks
     )
     context = ", ".join(f"{n.number} {n.title}" for n in others)

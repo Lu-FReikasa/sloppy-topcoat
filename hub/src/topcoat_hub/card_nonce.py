@@ -34,7 +34,6 @@ KINDS = frozenset(
         "proposal",  # an agent's proposal (execute)
         "memory_proposal",  # a proposal of the memory (accept)
         "handover",  # a hand-over dossier (send)
-        "change",  # one prepared change of a project (apply)
         "change_set",  # a set of changes (apply)
         "request",  # a request the project agent made under a confirm grant (decide)
         "message_proposal",  # a proposal an application made (accept)
