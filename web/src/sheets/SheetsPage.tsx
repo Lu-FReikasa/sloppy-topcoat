@@ -640,7 +640,9 @@ function OpenSheet({
   useEffect(() => {
     // quick clicks on − / +: only the answer for the last one is shown
     let current = true;
-    api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined }).then((s) => {
+    // left out, the hub names the remembered key: after a save still on its way
+    const read = () => api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined });
+    (transpose === null ? transposeSaved(id).then(read) : read()).then((s) => {
       if (current) setSheet(s);
     }, fail);
     return () => {
@@ -756,13 +758,28 @@ function OpenSheet({
   );
 }
 
-/** Saves a sheet's remembered transposition (`view_transpose`) one call after the other, so the
- *  last click is the one kept. The view changes at once; the save runs behind it. */
+// The saves of remembered transpositions still on their way, per sheet. They run one after the
+// other, so the last click is the one kept, and a read of the remembered key waits for them: leaving
+// the stage (or paging back to a song) right after a click must not open the song in the old key.
+const pendingTranspose = new Map<string, Promise<void>>();
+
+/** Resolves once the sheet's remembered transposition has been saved (at once if none is pending). */
+function transposeSaved(id: string): Promise<void> {
+  return pendingTranspose.get(id) ?? Promise.resolve();
+}
+
+/** Saves a sheet's remembered transposition (`view_transpose`). The view changes at once; the save
+ *  runs behind it. */
 function useRememberedTranspose(api: ApiClient, onError: (e: unknown) => void) {
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   return useCallback(
     (id: string, n: number) => {
-      queue.current = queue.current.then(() => api.sheetUpdate(id, { view_transpose: n })).then(undefined, onError);
+      const next = transposeSaved(id)
+        .then(() => api.sheetUpdate(id, { view_transpose: n }))
+        .then(() => undefined, onError);
+      pendingTranspose.set(id, next);
+      void next.then(() => {
+        if (pendingTranspose.get(id) === next) pendingTranspose.delete(id);
+      });
     },
     [api, onError],
   );
@@ -1097,7 +1114,7 @@ function Stage({
 
   useEffect(() => {
     let current = true;
-    api.sheet(id, transpose === null ? {} : { transpose }).then(
+    (transpose === null ? transposeSaved(id).then(() => api.sheet(id, {})) : api.sheet(id, { transpose })).then(
       (s) => {
         if (!current) return;
         setError("");

@@ -468,6 +468,44 @@ describe("Sheets", () => {
     fireEvent.keyDown(window, { key: "Escape" });
   });
 
+  it("opens the sheet after leaving the stage in the key just set there, also while the save is on its way", async () => {
+    let saved: () => void = () => undefined;
+    let stored = 2;
+    const { api, calls } = client({
+      "GET /api/sheets": { sheets: [SUMMARY] },
+      "GET /api/sheets/research": { jobs: [] },
+      // the hub answers with what is stored at the moment of the read
+      "GET /api/sheets/s1": () =>
+        Promise.resolve(new Response(JSON.stringify(stored === 3 ? transposed(3, ["A#", "F"], "A#") : transposed(2, ["A", "E"], "A")))),
+      "GET /api/sheets/s1?transpose=3": transposed(3, ["A#", "F"], "A#"),
+      // a slow save: it lands only when the test says so
+      "PATCH /api/sheets/s1": () =>
+        new Promise<Response>((done) => {
+          saved = () => {
+            stored = 3;
+            done(new Response(JSON.stringify(SUMMARY)));
+          };
+        }),
+    });
+    window.location.hash = "#/sheets/s1";
+    render(<SheetsPage api={api} id="s1" />);
+    fireEvent.click(await screen.findByTestId("sheet-stage-open"));
+    const stage = await screen.findByTestId("sheet-stage");
+    await waitFor(() => expect(chordsOf(stage)).toEqual(["A", "E", "C"]));
+    fireEvent.click(within(stage).getByRole("button", { name: /semitone up|Halbton höher/i }));
+    await waitFor(() => expect(chordsOf(stage)).toEqual(["A#", "F", "C"]));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    const reads = calls.filter((c) => c.url === "/api/sheets/s1").length;
+    fireEvent.click(within(stage).getByRole("button", { name: /^(Leave|Verlassen)/ }));
+    // the editor's read of the remembered key waits for the save
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter((c) => c.url === "/api/sheets/s1").length).toBe(reads);
+    saved();
+    const sheet = await screen.findByTestId("sheet");
+    await waitFor(() => expect(chordsOf(sheet)).toEqual(["A#", "F", "C"]));
+    expect(within(sheet).getByTestId("sheet-transpose").textContent).toBe("+3");
+  });
+
   it("plays a setlist on the stage: the pedal pages in setlist order, the version in use, a song twice", async () => {
     // "Example Song" in two versions (s1 older, s2 newer), "Zebra Song" once
     const s2 = { ...SUMMARY, id: "s2", created_at: "2026-11-21T10:00:00Z" };
