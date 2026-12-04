@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
-import { formatBytes, percent } from "../format";
+import { formatBytes, formatInt, percent } from "../format";
 import { downloadSecondsLeft, downloadsFromEvents, type DownloadInfo } from "../nodeActivity";
 import type { NodeEvent } from "../types";
 import { Dialog } from "./Dialog";
@@ -156,6 +156,12 @@ export function DownloadList({
   );
 }
 
+/** A download speed without "/s": kB under 1 MB, so a crawling download (90 kB/s) does not read "0 MB". */
+export function formatSpeed(bytesPerSecond: number, locale: string): string {
+  if (bytesPerSecond < 1e6) return `${formatInt(Math.max(1, bytesPerSecond / 1e3), locale)} kB`;
+  return formatBytes(bytesPerSecond, locale);
+}
+
 /** "45 s", "12 min", "1 h 05 min". */
 export function shortDuration(seconds: number): string {
   if (seconds < 90) return `${seconds} s`;
@@ -174,6 +180,13 @@ function DownloadItem({
   const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // a sent cancel keeps the button disabled until the download ends; a new run of the same
+  // download (same row) gets a working button again
+  const [shownStatus, setShownStatus] = useState(info.status);
+  if (info.status !== shownStatus) {
+    setShownStatus(info.status);
+    if (info.status !== "running") setBusy(false);
+  }
   const locale = i18n.language;
   const total = info.totalBytes;
   const done = info.downloadedBytes;
@@ -191,7 +204,7 @@ function DownloadItem({
   const left = downloadSecondsLeft(info);
   const speed =
     info.status === "running" && info.bytesPerSecond
-      ? formatBytes(info.bytesPerSecond, locale)
+      ? formatSpeed(info.bytesPerSecond, locale)
       : "";
   const statusText = t(`download.status.${info.status}`);
 
@@ -201,7 +214,8 @@ function DownloadItem({
     setError(null);
     try {
       const res = await cancel(info);
-      if (!res.ok) setError(describeError(res.error ?? { code: "unknown", message: "" }, t, i18n));
+      if (res.ok) return; // stays disabled until the node reports the download ended
+      setError(describeError(res.error ?? { code: "unknown", message: "" }, t, i18n));
     } catch (err) {
       if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     }

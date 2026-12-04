@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
 import type { NodeEvent } from "../types";
-import { DownloadDialog, DownloadList, downloadArgs, shortDuration } from "./Downloads";
+import { DownloadDialog, DownloadList, downloadArgs, formatSpeed, shortDuration } from "./Downloads";
 
 function setup(actionRoute: unknown = { ok: true, result: { started: true } }) {
   const mock = mockFetch({ "POST /api/nodes/n1/actions": actionRoute });
@@ -156,6 +156,31 @@ describe("DownloadList", () => {
       <DownloadList events={[ev(1, { model: "a", status: "running", downloaded_bytes: 1, total_bytes: 2 })]} />,
     );
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("keeps the cancel button disabled after a sent cancel until the download ends", async () => {
+    const mock = mockFetch({ "POST /api/nodes/n1/actions": { ok: true, result: { cancelled: true } } });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const running = (id: number) =>
+      ev(id, { model: "a", status: "running", downloaded_bytes: id, total_bytes: 100 });
+    const list = (events: NodeEvent[]) => <DownloadList api={api} nodeId="n1" canCancel events={events} />;
+    const { rerender } = render(list([running(1)]));
+    const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Download von a abbrechen" });
+    fireEvent.click(button());
+    await waitFor(() => expect(mock.calls).toHaveLength(1));
+    rerender(list([running(2), running(1)]));
+    await waitFor(() => expect(button().disabled).toBe(true));
+    rerender(list([ev(3, { model: "a", status: "cancelled", downloaded_bytes: 2, total_bytes: 100 })]));
+    expect(screen.queryByRole("button")).toBeNull();
+    // the same file downloaded again: a working cancel button
+    rerender(list([running(4)]));
+    expect(button().disabled).toBe(false);
+  });
+
+  it("shows a crawling download's speed in kB", () => {
+    expect(formatSpeed(90_000, "de")).toBe("90 kB");
+    expect(formatSpeed(300, "en")).toBe("1 kB");
+    expect(formatSpeed(2_400_000, "en")).toBe("2 MB");
   });
 
   it("formats the time left", () => {
