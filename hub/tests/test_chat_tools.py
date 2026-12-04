@@ -831,4 +831,3 @@ def test_verwaltung_looks_at_a_state_question_instead_of_offering():
     assert check_need("Gab es heute Fehler in Jellyfin?", set(), admin=True) == "check"
     assert check_need("Wie richte ich Jellyfin ein?", set(), admin=True) == ""
     assert check_need("Danke dir!", set(), admin=True) == ""
-    assert check_need("Gab es heute Fehler in Jellyfin?", set()) != "check" or True  # chat unchanged
