@@ -147,6 +147,7 @@ font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", "DejaVu Sans Mono
 .dt-task { width: auto; max-width: 14rem; border-bottom: 0; }
 .dt-task.dt-front, .dt-task.dt-front .dt-icon { background: hsl(var(--pg-hue) 70% 68%); color: var(--accent-text); }
 .dt-start { background: var(--accent); color: var(--accent-text); }
+.dt-clock { padding-block: 0; }
 .dt-program.dt-scaled .dt-titlebar { font-style: italic; }
 @media (prefers-reduced-motion: reduce) { .dt-program { animation: none; } }
 @media (max-width: 759px) { .dt-titlebar, .dt-taskbar, .dt-taskbar button, .dt-titlebar-buttons button { height: auto; min-height: 40px; } .dt-taskbar button, .dt-titlebar-buttons button { min-width: 40px; } }`;
