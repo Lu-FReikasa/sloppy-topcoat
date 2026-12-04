@@ -1073,7 +1073,11 @@
       },
       "files": {
         "list": "Einen Ordner innerhalb eines auf diesem Node zum Lesen freigegebenen Ordners auflisten.",
-        "read": "Eine Textdatei in einem zum Lesen freigegebenen Ordner lesen, seitenweise oder ihre letzten Zeilen."
+        "read": "Eine Textdatei in einem zum Lesen freigegebenen Ordner lesen, seitenweise oder ihre letzten Zeilen.",
+        "search": "Text in den Log- und Textdateien eines freigegebenen Ordners suchen, neueste Datei zuerst, rotierte Logs eingeschlossen."
+      },
+      "media": {
+        "probe": "Die technischen Daten von Mediendateien (Spuren, Codecs, HDR, Untertitel-Markierungen) mit ffprobe lesen und vergleichen."
       },
       "kuma": {
         "monitors": "Uptime Kuma: jeder Monitor mit Status, Antwortzeit und Zertifikatsablauf."

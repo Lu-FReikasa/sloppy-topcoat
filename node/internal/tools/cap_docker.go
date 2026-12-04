@@ -179,7 +179,7 @@ func (c containerInfo) brief() containerBrief {
 func dockerPS(o Options) capability.Capability {
 	return fn{
 		name: "docker.ps",
-		desc: "Containers of this Docker host (Docker API, read-only). By default a compact list: name, state, health, restart count, start time (plus exit code and OOM kill for containers that are not running) and counts by state. Ask with detail=true for image, ports, compose project and service, status text and finish time of each; docker.inspect shows everything about one container.",
+		desc: "Containers of this Docker host (Docker API, read-only). By default a compact list: name, state, health, restart count, start time (plus exit code and OOM kill for containers that are not running) and counts by state. Ask with detail=true for image, ports, compose project and service, status text and finish time of each; docker.inspect shows everything about one container. The memory each container uses is in system.memory.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"all":{"type":"boolean","description":"include stopped containers (default true)"},` +
 			`"name":{"type":"string","maxLength":128,"description":"only containers whose name contains this text"},` +
@@ -288,7 +288,7 @@ func zeroTime(s string) string {
 func dockerInspect(o Options) capability.Capability {
 	return fn{
 		name: "docker.inspect",
-		desc: "Status details of one container: state, exit code, OOM kill, restart policy and count, health checks with their last outputs, mounts, networks. Environment variables are never returned.",
+		desc: "Status details of one container: state, exit code, OOM kill, restart policy and count, health checks with their last outputs, mounts, networks. Environment variables are never returned; behind the Docker read proxy the command line is not passed on either (an empty command means unknown, not none).",
 		schema: `{"type":"object","additionalProperties":false,"required":["container"],"properties":{` +
 			`"container":{"type":"string","maxLength":128,"pattern":"^[A-Za-z0-9][A-Za-z0-9_.-]*$","description":"container name or ID"}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
