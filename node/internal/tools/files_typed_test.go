@@ -1,8 +1,10 @@
 package tools
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -71,10 +73,13 @@ func TestATypedPathStaysInsideTheReleasedFolders(t *testing.T) {
 		`\\host\Media\..\..\private`:    "'..'",
 		`\\host\Media\.ssh\id_rsa`:      "secret",
 		`\\host\Backups\x`:              `no released folder is called "Backups"`,
-		`\\.\Media\notes.txt`:           "absolute",
-		`\\?\Media\notes.txt`:           "absolute",
 		`\\host`:                        "without a share name",
 	}
+	device := "absolute" // device paths keep the form check's refusal
+	if runtime.GOOS == "windows" {
+		device = "UNC and device paths"
+	}
+	cases[`\\.\Media\notes.txt`], cases[`\\?\Media\notes.txt`] = device, device
 	for typed, want := range cases {
 		_, err := readFile(t, o, pathArg(typed))
 		wantRefused(t, err, typed)
@@ -84,7 +89,7 @@ func TestATypedPathStaysInsideTheReleasedFolders(t *testing.T) {
 	}
 	// a link inside a released folder that leads out of it is not found by a relative path
 	if err := os.Symlink(filepath.Join(filepath.Dir(filepath.Dir(media)), "private"), filepath.Join(media, "out")); err != nil {
-		t.Fatal(err)
+		t.Skipf("no symlinks here: %v", err)
 	}
 	if _, err := readFile(t, o, pathArg("out/diary.txt")); err == nil || strings.Contains(err.Error(), "do not read") {
 		t.Errorf("a link out of the folder was followed: %v", err)
@@ -120,5 +125,37 @@ func TestAnAbsolutePathIsUsedAsGiven(t *testing.T) {
 	out, err := invoke(t, filesOpts(media, logs), "files.list", pathArg(media))
 	if err != nil || out["path_read_as"] != nil {
 		t.Fatalf("%v %v", out, err)
+	}
+}
+
+func TestSearchAndProbeSayHowATypedPathWasRead(t *testing.T) {
+	media, logs := typedTree(t)
+	o := filesOpts(media, logs)
+	o.Media = fakeProber{"film.mkv": probeOriginal}
+	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": `\\unraid-host\Media\FILME\Weihnachten`, "pattern": "text"}))
+	if err != nil || !strings.Contains(fmt.Sprint(out["path_read_as"]), "share path") {
+		t.Fatalf("files.search: %v %v", out, err)
+	}
+	out, err = invoke(t, o, "media.probe", pathArg("FILME/Weihnachten/film.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := out["files"].([]any)[0].(map[string]any); !strings.Contains(fmt.Sprint(f["path_read_as"]), "relative path") {
+		t.Errorf("media.probe: %v", f)
+	}
+}
+
+// On Windows a relative path is not even probed in a form the file reader refuses: reserved device
+// names, streams, trailing dots. Each is refused like a path that no released folder holds.
+func TestATypedPathInARefusedWindowsFormIsNotProbed(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows forms; the string rules are tested in files_path_test.go")
+	}
+	media, logs := typedTree(t)
+	o := filesOpts(media, logs)
+	for _, typed := range []string{"COM1", `FILME\NUL`, "notes.txt::$DATA", "FILME.", `\\host\Media\notes.txt:x`} {
+		if _, err := readFile(t, o, pathArg(typed)); err == nil {
+			t.Errorf("%s was accepted", typed)
+		}
 	}
 }

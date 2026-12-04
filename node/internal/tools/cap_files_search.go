@@ -473,6 +473,9 @@ func filesSearchCap(o Options) capability.Capability {
 				"files_searched": len(files), "files_without_match": len(files) - len(withMatches),
 				"files_not_searched": more, "secret_names_skipped": skipped,
 			}
+			if r.note != "" {
+				out["path_read_as"] = r.note
+			}
 			if counts {
 				out["per_hour"] = hours
 			}

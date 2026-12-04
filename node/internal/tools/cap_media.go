@@ -412,6 +412,9 @@ func mediaProbeCap(o Options) capability.Capability {
 					return nil, err
 				}
 				sum["path"] = r.real
+				if r.note != "" {
+					sum["path_read_as"] = r.note
+				}
 				sum["mtime"] = st.ModTime().UTC().Format(time.RFC3339)
 				files = append(files, sum)
 				sums = append(sums, sum)

@@ -112,6 +112,9 @@ func (o Options) relativePath(in string, roots []releasedRoot) (string, string, 
 	seen := map[string]bool{}
 	try := func(root releasedRoot, rest []string) {
 		p := joinRoot(root.configured, rest)
+		if o.formRefused(p) != nil {
+			return // not even probed: reserved device names, streams, short names on Windows
+		}
 		real, err := filepath.EvalSymlinks(p)
 		if err != nil || seen[real] {
 			return
@@ -135,6 +138,14 @@ func (o Options) relativePath(in string, roots []releasedRoot) (string, string, 
 		return found[0], "relative path " + in + " read as " + found[0], nil
 	}
 	return "", "", inputErr("%q is a relative path found in several released folders: %s; give the absolute path", in, strings.Join(found, ", "))
+}
+
+// formRefused is the form check of resolveRead for this node's path rules.
+func (o Options) formRefused(p string) error {
+	if o.filesWin() {
+		return windowsFormRefused(p)
+	}
+	return posixFormRefused(p)
 }
 
 func (o Options) rootsList() string {

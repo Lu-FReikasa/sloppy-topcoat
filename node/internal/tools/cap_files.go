@@ -111,13 +111,7 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 	if err != nil {
 		return resolvedFile{}, err
 	}
-	var formErr error
-	if win {
-		formErr = windowsFormRefused(in)
-	} else {
-		formErr = posixFormRefused(in)
-	}
-	if formErr != nil {
+	if formErr := o.formRefused(in); formErr != nil {
 		return resolvedFile{}, inputErr("%s%s", formErr.Error(), o.rootsHint(in))
 	}
 	real, err := filepath.EvalSymlinks(in)
