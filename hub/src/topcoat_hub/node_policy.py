@@ -51,6 +51,11 @@ Entry = tuple[str, str]  # (node, model); model may be AUTO
 
 # the table of applications (SCH-04): the rows besides the applications, and its special values
 SYSTEM_ROWS = ("check", "background", "api")
+# rows of a way to talk rather than of a program: ``voice`` decides the answers of the live voice
+# (D127) when it names models or nodes; left empty, they follow the row of the conversation's
+# application as a typed answer would (:func:`spoken_row`)
+VOICE = "voice"
+CHANNEL_ROWS = (VOICE,)
 SAME_AS_ANSWER = "same_as_answer"  # a model of a system row: the model that wrote the answer
 ALL_NODES = "all"  # a node of a row: every other node, after the ones named before it
 PRIORITIES = ("high", "normal", "low")
@@ -146,8 +151,16 @@ class NodePolicy:
 
 
 def row_keys() -> tuple[str, ...]:
-    """The keys of the table: the applications, then the system rows."""
-    return (*applications.keys(), *SYSTEM_ROWS)
+    """The keys of the table: the applications, the channel rows, then the system rows."""
+    return (*applications.keys(), *CHANNEL_ROWS, *SYSTEM_ROWS)
+
+
+def spoken_row(policy: NodePolicy, application: str | None) -> str:
+    """The row that decides a spoken answer in a conversation of ``application``: ``voice`` when
+    it names models or nodes (a fast model for the voice, text chat stays where it is), else the
+    row a typed answer uses."""
+    row = policy.applications.get(VOICE)
+    return VOICE if row is not None and row.decides else (application or applications.DEFAULT)
 
 
 def _row_list(value: Any, what: str, special: str) -> tuple[str, ...]:

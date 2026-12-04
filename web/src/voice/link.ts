@@ -61,6 +61,8 @@ export interface AgentAnswer {
   filler: boolean;
   card: boolean;
   error?: string;
+  /** "moved": the answer goes on in the background; "done": it was announced later (D127) */
+  background?: "moved" | "done";
 }
 
 export interface LiveOptions {
@@ -127,6 +129,7 @@ type HubMessage =
       filler: boolean;
       card?: boolean;
       error?: string;
+      background?: "moved" | "done";
     }
   | { type: "live_ended"; id: string; frames: number; error?: { code: string; message: string } }
   | { type: "transcript"; id: string; text: string; language: string }
@@ -247,6 +250,7 @@ export class WsVoiceLink implements VoiceLink {
         filler: m.filler,
         card: m.card === true,
         ...(m.error ? { error: m.error } : {}),
+        ...(m.background ? { background: m.background } : {}),
       }),
     live_ended: (m) => {
       const live = this.lives.get(m.id);

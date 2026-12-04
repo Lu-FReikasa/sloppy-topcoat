@@ -1218,7 +1218,8 @@
       "memory": "Memory",
       "inventory": "Inventory",
       "knowledge": "Knowledge",
-      "research": "Research"
+      "research": "Research",
+      "voice": "Voice"
     },
     "text": {
       "effort_thorough_revisions": "Gründlich: how often an answer is revised after its check (0 = checked, not revised).",
@@ -1289,7 +1290,8 @@
       "memory_halflife_dev_days": "Days after which a note of the Development application is half as reliable.",
       "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
       "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
-      "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place."
+      "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place.",
+      "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait)."
     }
   },
   "serverScope": {
@@ -2192,6 +2194,9 @@
     "itemPick": "Add to {{name}}",
     "itemPickNone": "add …",
     "row": {
+      "voice": "Voice",
+      "voiceHint": "Spoken answers of the live voice. Left empty, they use the row of the conversation's program, as a typed answer would. Name a fast model here to answer by voice quickly while text chat stays where it is.",
+      "voiceEmpty": "Nothing set: a spoken answer uses the row of its conversation's program.",
       "check": "Second look",
       "background": "Background work",
       "api": "Gateway (/v1)",
@@ -4591,6 +4596,8 @@
       "agentAnswered": "Topcoat answered, first word after {{seconds}} s.",
       "agentSilent": "Topcoat answered in the chat.",
       "agentFailed": "Topcoat could not answer that just now.",
+      "agentBackground": "Topcoat is still working on it and will speak up when it is done.",
+      "agentLate": "Topcoat announced the answer from before; the rest is in the chat.",
       "agentCard": "A card waits for your click."
     },
     "hold": "Hold to talk",

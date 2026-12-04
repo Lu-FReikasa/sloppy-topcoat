@@ -1,5 +1,6 @@
 """The voice path (D127, issue #55): the WebSocket from a client to the node's voice services."""
 
+import asyncio
 import base64
 import contextlib
 import json
@@ -876,3 +877,122 @@ def test_a_client_lost_while_a_frame_is_passed_on_stops_the_model() -> None:
         assert d.ended.is_set() and sent == ["proxy_cancel"]
 
     asyncio.run(run())
+
+
+# --- long answers go on in the background, the voice row (D127, 2026-12-04) --------------------
+
+
+def slow_answer(after: float, text: str) -> Any:
+    async def answer(user: Any, conv: Any, said: str) -> Any:
+        await asyncio.sleep(after)
+        yield "delta", text
+        yield "done", {"content": text}
+
+    return answer
+
+
+def test_a_slow_answer_goes_on_in_the_background_and_is_announced_in_the_dialogue(
+    client: TestClient, connect: Any
+) -> None:
+    from topcoat_hub import voice_agent
+
+    client.app.state.voice.answer = slow_answer(0.6, "Drei Nodes laufen. Einer ist voll.")  # type: ignore[attr-defined]
+    client.app.state.voice.background_after = lambda: 0.1  # type: ignore[attr-defined]
+    voice_node(client, connect, transcript="Was steht im Projekt Umzug?", dialogue=True)
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        moved = agent_messages(ws, "agent_answer")
+        assert [m["text"] for m in moved if m["type"] == "agent_audio"] == [
+            voice_agent.BACKGROUND["de"]
+        ]
+        assert moved[-1]["background"] == "moved" and moved[-1]["first_word_ms"] is None
+        late = agent_messages(ws, "agent_answer")
+        assert [m["text"] for m in late if m["type"] == "agent_audio"] == [
+            voice_agent.READY["de"],
+            "Drei Nodes laufen.",
+            "Einer ist voll.",
+        ]
+        assert late[-1]["background"] == "done" and isinstance(late[-1]["first_word_ms"], int)
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        agent_messages(ws, "live_ended")
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    assert not [i for i in items if i["kind"] == "voice_answer"]  # it was told in the voice
+
+
+def test_a_late_answer_after_the_dialogue_ended_leaves_a_note_in_the_inbox(
+    client: TestClient, connect: Any
+) -> None:
+    client.app.state.voice.answer = slow_answer(0.8, "Die Platte hat noch zwei Prozent.")  # type: ignore[attr-defined]
+    client.app.state.voice.background_after = lambda: 0.1  # type: ignore[attr-defined]
+    voice_node(client, connect, transcript="Was steht im Projekt Umzug?", dialogue=True)
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "en", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        assert agent_messages(ws, "agent_answer")[-1]["background"] == "moved"
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        agent_messages(ws, "live_ended")
+
+    def noted() -> list[dict[str, Any]]:
+        items = client.get("/api/inbox", headers=AUTH).json()["items"]
+        return [i for i in items if i["kind"] == "voice_answer"]
+
+    def one() -> dict[str, Any]:
+        found = noted()
+        assert len(found) == 1
+        return found[0]
+
+    item = eventually(one, timeout=5)
+    assert item["title"] == "Answer to your question: Was steht im Projekt Umzug?"
+    assert item["summary"] == "Die Platte hat noch zwei Prozent."
+    assert item["ref"] == {"module": "page.chat", "props": {"id": conv["id"]}}
+
+
+def test_a_spoken_answer_uses_the_voice_row_and_falls_back_to_the_chat_row(
+    client: TestClient, connect: Any
+) -> None:
+    from tests.fakenode import online_node
+
+    def put_rows(client: TestClient, **rows: Any) -> None:
+        r = client.put("/api/scheduling/applications", headers=AUTH, json={"rows": rows})
+        assert r.status_code == 200, r.text
+
+    chat_node = online_node(client, connect, "node-a", loaded=["small"])
+    voice_model = online_node(client, connect, "node-b", loaded=["fast"])
+    node = voice_node(client, connect, transcript="Was steht im Projekt Umzug?", dialogue=True)
+
+    def ask() -> str:
+        conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+        with opened(client) as ws:
+            ws.receive_json()
+            live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+            ws.send_text(json.dumps(live))
+            live_messages(ws, "live_ready")
+            ws.send_bytes(LOUD)
+            ws.send_bytes(QUIET)
+            agent_messages(ws, "agent_answer")
+            ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+            agent_messages(ws, "live_ended")
+        full = client.get(f"/api/conversations/{conv['id']}", headers=AUTH).json()
+        return [m for m in full["messages"] if m["role"] == "assistant"][-1]["content"]
+
+    rows = {"chat": {"models": ["small"], "nodes": ["node-a"]}}
+    put_rows(client, **rows, voice={"models": ["fast"], "nodes": ["node-b"]})
+    assert f"Antwort von {voice_model.node_id[:8]}" in ask()
+    view = client.get("/api/scheduling/applications", headers=AUTH).json()
+    assert view["channel_keys"] == ["voice"] and view["preview"]["voice"]["model"] == "fast"
+    put_rows(client, **rows)  # an empty voice row: a spoken answer follows the chat's row
+    assert f"Antwort von {chat_node.node_id[:8]}" in ask()
+    view = client.get("/api/scheduling/applications", headers=AUTH).json()
+    assert view["preview"]["voice"]["model"] == "small"
+    assert node.capability_calls  # the voice node spoke

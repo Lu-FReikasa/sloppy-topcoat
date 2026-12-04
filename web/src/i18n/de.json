@@ -1218,7 +1218,8 @@
       "memory": "Gedächtnis",
       "inventory": "Inventar",
       "knowledge": "Wissen",
-      "research": "Recherche"
+      "research": "Recherche",
+      "voice": "Stimme"
     },
     "text": {
       "effort_thorough_revisions": "Gründlich: Wie oft eine Antwort nach ihrer Prüfung überarbeitet wird (0 = geprüft, nicht überarbeitet).",
@@ -1289,7 +1290,8 @@
       "memory_halflife_dev_days": "Tage, nach denen eine Notiz der Anwendung Development nur noch halb so verlässlich ist.",
       "programs_loop_ceiling": "Höchstens so viele Runden läuft eine Schleife eines Blockprogramms, auch wenn sie selbst mehr nennt (0 = keine Obergrenze).",
       "programs_time_budget_seconds": "Sekunden, die ein Lauf eines Blockprogramms höchstens dauern darf, Untersuchungsrunden eingeschlossen (0 = keine Grenze).",
-      "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert."
+      "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert.",
+      "voice_background_after_seconds": "Sekunden, die die Live-Stimme auf den ersten Satz einer Antwort wartet; danach läuft die Antwort im Hintergrund weiter und wird angesagt, wenn sie fertig ist (0 = immer warten)."
     }
   },
   "serverScope": {
@@ -2192,6 +2194,9 @@
     "itemPick": "Zu {{name}} hinzufügen",
     "itemPickNone": "hinzufügen …",
     "row": {
+      "voice": "Stimme",
+      "voiceHint": "Gesprochene Antworten der Live-Stimme. Leer nehmen sie die Zeile des Programms der Unterhaltung, wie eine getippte Antwort. Trag hier ein schnelles Modell ein, damit die Stimme rasch antwortet, während der Text-Chat bleibt, wo er ist.",
+      "voiceEmpty": "Nichts gesetzt: eine gesprochene Antwort nimmt die Zeile des Programms ihrer Unterhaltung.",
       "check": "Zweiter Blick",
       "background": "Hintergrundarbeit",
       "api": "Gateway (/v1)",
@@ -4591,6 +4596,8 @@
       "agentAnswered": "Topcoat hat geantwortet, erstes Wort nach {{seconds}} s.",
       "agentSilent": "Topcoat hat im Chat geantwortet.",
       "agentFailed": "Topcoat konnte das gerade nicht beantworten.",
+      "agentBackground": "Topcoat arbeitet noch daran und meldet sich, wenn es fertig ist.",
+      "agentLate": "Topcoat hat die Antwort von eben angesagt; der Rest steht im Chat.",
       "agentCard": "Eine Karte wartet auf deinen Klick."
     },
     "hold": "Gedrückt halten zum Sprechen",

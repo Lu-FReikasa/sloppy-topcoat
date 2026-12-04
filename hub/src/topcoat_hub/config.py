@@ -241,6 +241,9 @@ class Settings(BaseSettings):
     research_observation_chars: int = 8000  # what the model sees of one page or search result
     research_context_chars: int = 48000  # the whole prompt of a research run
     research_min_context: int = 24576  # the slot a research run needs (tokens)
+    # the live voice (D127): a spoken answer whose first sentence has not come after this long
+    # goes on in the background and is announced when it is done (0 = the voice always waits)
+    voice_background_after_seconds: float = 20.0
     # the models can read images, so the agent is offered browser.shot (E6-02); the hub cannot tell
     browser_shot_allowed: bool = False
     agent_model_timeout_seconds: float = 300.0  # the coordinator's planning calls only
