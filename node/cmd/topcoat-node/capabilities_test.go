@@ -40,7 +40,7 @@ func everyCapability(t *testing.T) []string {
 	t.Helper()
 	reg := tools.NewRegistry(tools.Options{
 		Docker: anyDocker{}, DockerWrite: anyDockerW{}, RestartContainers: []string{"x"}, RestartUnits: []string{"x"},
-		DocsRoots: []string{t.TempDir()}, ReadRoots: []string{t.TempDir()},
+		DocsRoots: []string{t.TempDir()}, ReadRoots: []string{t.TempDir()}, ComposeRoots: []string{t.TempDir()},
 		Shell: anyShell{}, Windows: anyPowerShell{}, Desktop: anyDesktop{}, Media: tools.FFprobe{Path: "ffprobe"},
 		Web:    tools.WebOptions{SearxngURL: "http://search.example.lan", Fetch: true},
 		Checks: tools.CheckOptions{CertTargets: []string{"hub.example.lan:443"}, DNSNames: []string{"hub.example.lan"}},

@@ -312,13 +312,20 @@ with the reason until it is moved. Move it soon:
 `systemctl status`-type reads (`service.status`, `service.failed`) need nothing.
 
 **3. Compose files — denied until you release a directory.** Without `compose_roots` the node reads
-**no** compose or `.env` file and lists none: `compose.file` answers "no directories are released
-…", and `compose.projects` shows names, services and state but no paths. Release the stack
-directory (nothing else) in the node's config: GUI → node page → **Konfiguration bearbeiten**:
+**no** compose or `.env` file and lists none: `compose.file` is not offered at all (a model that
+is offered a tool which can only fail guesses paths and loops, #394), and `compose.projects` shows
+names, services and state but no paths. Release the stack directory (nothing else) in the node's
+config: GUI → node page → **Konfiguration bearbeiten**:
 
 ```json
 "tools": {"docker_host": "unix:///run/topcoat-docker-read.sock", "compose_roots": ["/opt/stacks"]}
 ```
+
+The root must hold the stacks' working directories (the `com.docker.compose.project.working_dir`
+label, which `compose.projects` shows once released): with `/opt/stacks` released, a project
+started in `/opt/stacks/site` can be read, one started in `/srv/app` cannot, and the refusal names
+the released roots. The node reports its capabilities again when its config changes, so
+`compose.file` appears on the node page once the edited config is saved.
 
 The node then reads, inside those directories only, files named like `compose*.yaml`,
 `docker-compose*.yml`, `.env`, `*.env` (backup copies like `.env.bak-…` match the name rule too and are listed), and only

@@ -59,11 +59,12 @@ func inventoryNames(inv protocol.Inventory) map[string]bool {
 
 // baseCapabilities is what every node offers whatever its config says: the read capabilities of
 // E2-04 plus system.memory and compose.logs (E3-11), the collecting health.check and logs.search,
-// and inventory.snapshot. None of them needs a released directory, a target or a connectors file.
+// and inventory.snapshot. None of them needs a released directory, a target or a connectors file
+// (compose.file does: it is offered only with tools.compose_roots, #394).
 var baseCapabilities = []string{
 	"system.info", "system.memory", "disk.usage",
 	"docker.ps", "docker.inspect", "docker.logs",
-	"compose.projects", "compose.file", "compose.logs",
+	"compose.projects", "compose.logs",
 	"journal.logs", "service.status", "service.failed",
 	"health.check", "logs.search",
 	"inventory.snapshot",
@@ -100,8 +101,9 @@ func TestTheInventoryListsWhatTheNodeOffers(t *testing.T) {
 	_, _, inv := toolsSetup(t, toolsConfig(`"docker.ps"`, `"capability.invoke"`))
 	// on top of the base set the fake node has a fake Uptime Kuma (E2-04c), releases a notes
 	// folder (tools.docs_roots, E2-03), has a fake SearXNG and may fetch pages (web.search /
-	// web.images, web.fetch / web.image) and watches one gateway and one name (net.check)
-	wantCapabilities(t, inv, "kuma.monitors", "docs.list", "docs.read",
+	// web.images, web.fetch / web.image), watches one gateway and one name (net.check) and releases
+	// a compose root (compose.file)
+	wantCapabilities(t, inv, "compose.file", "kuma.monitors", "docs.list", "docs.read",
 		"web.search", "web.images", "web.fetch", "web.image", "net.check")
 	for _, c := range inv.Capabilities {
 		if !c.ReadOnly || c.Description == "" || !strings.Contains(string(c.InputSchema), `"type":"object"`) {

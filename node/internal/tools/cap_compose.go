@@ -115,8 +115,51 @@ func within(path, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-// errNoComposeRoots is what a node without released directories answers to compose.file.
+// errNoComposeRoots is what a node without released directories answers to compose.file. The
+// registry does not offer compose.file then (#394); this stays for a caller that builds the
+// capability on its own.
 var errNoComposeRoots = inputErr("no directories are released for reading compose files: config.tools.compose_roots is empty (the default is deny; see INSTALL-NODE)")
+
+// maxProjectHint bounds how many project names an error lists.
+const maxProjectHint = 20
+
+// projectHint names the compose projects of this host for an error text, so the next call takes a
+// name (and a file) that exists instead of guessing (#394): the projects whose files may be read
+// first, then the others.
+func (o Options) projectHint(ps []*composeProject) string {
+	if len(ps) == 0 {
+		return "no compose project runs on this host"
+	}
+	var released, other []string
+	for _, p := range ps {
+		if p.WorkingDir != "" && o.composeRootsOK(p.WorkingDir) {
+			released = append(released, p.Name)
+		} else {
+			other = append(other, p.Name)
+		}
+	}
+	list := func(names []string) string {
+		if len(names) > maxProjectHint {
+			return strings.Join(names[:maxProjectHint], ", ") + fmt.Sprintf(" and %d more", len(names)-maxProjectHint)
+		}
+		return strings.Join(names, ", ")
+	}
+	var parts []string
+	if len(released) > 0 {
+		parts = append(parts, "projects whose files can be read: "+list(released))
+	} else {
+		parts = append(parts, "no project here has its files inside the released directories")
+	}
+	if len(other) > 0 {
+		parts = append(parts, "projects outside them (compose.logs and compose.projects only): "+list(other))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// rootsHint names the released directories for an error text.
+func (o Options) composeRootsHint() string {
+	return "the released directories (config.tools.compose_roots) are " + strings.Join(o.ComposeRoots, ", ")
+}
 
 // composeRootsOK reports whether path lies inside one of the released directories. Nothing is
 // released by default: without compose_roots no compose or .env file is ever read or listed.
@@ -155,7 +198,7 @@ func (o Options) resolveComposeFile(p *composeProject, file string) (string, err
 				return "", inputErr("only YAML compose files and .env files are read")
 			}
 			if !o.composeRootsOK(f) {
-				return "", inputErr("that file is outside the directories this node may read (config.tools.compose_roots)")
+				return "", inputErr("that file is outside the directories this node may read: %s", o.composeRootsHint())
 			}
 			return f, nil
 		}
@@ -167,7 +210,7 @@ func (o Options) resolveComposeFile(p *composeProject, file string) (string, err
 		return "", inputErr("project %q has no working directory", p.Name)
 	}
 	if !o.composeRootsOK(p.WorkingDir) {
-		return "", inputErr("the project directory is outside the directories this node may read (config.tools.compose_roots)")
+		return "", inputErr("the directory of project %q is outside the directories this node may read: %s; compose.logs still reads its containers", p.Name, o.composeRootsHint())
 	}
 	dir, err := filepath.EvalSymlinks(p.WorkingDir)
 	if err != nil {
@@ -186,7 +229,7 @@ func (o Options) resolveComposeFile(p *composeProject, file string) (string, err
 func composeFileCap(o Options) capability.Capability {
 	return fn{
 		name: "compose.file",
-		desc: "Content of one file of a compose project (a compose file or a .env file), secrets masked. Only inside the directories released in config.tools.compose_roots (none by default: the call is refused). Without `file` the project's first compose file; `available` lists the compose and .env files of its directory.",
+		desc: "Content of one file of a compose project (a compose file or a .env file), secrets masked. Only for projects inside the directories released in config.tools.compose_roots: take the project name and the file from compose.projects (files_released: true), do not guess paths. Without `file` the project's first compose file; `available` lists the compose and .env files of its directory.",
 		schema: `{"type":"object","additionalProperties":false,"required":["project"],"properties":{` +
 			`"project":{"type":"string","maxLength":128,"pattern":"^[A-Za-z0-9][A-Za-z0-9_.-]*$","description":"compose project name (see compose.projects)"},` +
 			`"file":{"type":"string","maxLength":512,"description":"a compose file path listed by compose.projects, or a file name like .env or compose.yaml in the project directory"}}}`,
@@ -219,7 +262,7 @@ func composeFileCap(o Options) capability.Capability {
 				}
 			}
 			if p == nil {
-				return nil, inputErr("no compose project %q on this host", in.Project)
+				return nil, inputErr("no compose project %q on this host; %s (take the name from compose.projects)", in.Project, o.projectHint(ps))
 			}
 			path, err := o.resolveComposeFile(p, in.File)
 			if err != nil {

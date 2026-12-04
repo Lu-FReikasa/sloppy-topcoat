@@ -147,7 +147,7 @@ func NewRegistry(o Options) *capability.Registry {
 	for _, cp := range []capability.Capability{
 		systemInfo(o), systemMemory(o), diskUsage(o),
 		dockerPS(o), dockerInspect(o), dockerLogs(o),
-		composeProjectsCap(o), composeFileCap(o), composeLogs(o),
+		composeProjectsCap(o), composeLogs(o),
 		// collecting capabilities: one call instead of six
 		healthCheck(o), logsSearch(o),
 		// what runs here, for the hub's inventory
@@ -161,6 +161,11 @@ func NewRegistry(o Options) *capability.Registry {
 		mustRegister(r, journalLogs(o))
 		mustRegister(r, serviceStatus(o))
 		mustRegister(r, serviceFailed(o))
+	}
+	// compose and .env files are read only inside released directories (default deny): without
+	// them compose.file could only fail, and a model that is offered it guesses paths (#394)
+	if len(o.ComposeRoots) > 0 {
+		mustRegister(r, composeFileCap(o))
 	}
 	// The knowledge base's file access exists only where directories are released (default deny)
 	if len(o.DocsRoots) > 0 {
