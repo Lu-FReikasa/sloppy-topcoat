@@ -195,7 +195,8 @@ table.plain td > select {
   font-size: 0.85rem;
 }
 
-.error {
+.error,
+.bad {
   color: var(--bad);
 }
 
@@ -419,6 +420,33 @@ table.plain td > select {
 .badge-knowledge-error {
   background: var(--warn);
   color: var(--on-warn, #fff);
+}
+
+/* An issue fix's state (IssuePanel): done green, in work on the accent, stopped amber, idle grey */
+.badge.fix-passed,
+.badge.fix-live {
+  background: var(--ok);
+  color: var(--on-ok, #fff);
+}
+
+.badge.fix-applying,
+.badge.fix-testing {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.badge.fix-failed,
+.badge.fix-refused,
+.badge.fix-rolled_back {
+  background: var(--warn);
+  color: var(--on-warn, #fff);
+}
+
+.badge.fix-draft,
+.badge.fix-queued,
+.badge.fix-discarded {
+  background: var(--off);
+  color: var(--on-off, #fff);
 }
 
 /* Usage bars */

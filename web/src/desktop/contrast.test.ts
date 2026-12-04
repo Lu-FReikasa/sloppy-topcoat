@@ -250,6 +250,13 @@ describe("the status badges", () => {
     );
   });
 
+  it("give every state of an issue fix a fill (P4 finding 2: white on paper before)", () => {
+    const names = BADGES.map((b) => b.name).join(", ");
+    for (const state of ["draft", "applying", "testing", "passed", "failed", "queued", "live", "rolled_back", "refused", "discarded"]) {
+      expect(names, state).toContain(`.badge.fix-${state}`);
+    }
+  });
+
   it("are not faded by an offline machine's row", () => {
     // opacity fades the "Offline" badge's fill and text together: 3.3:1 at 0.75 in the dark looks
     expect(decls("styles.css", ".state-offline").opacity).toBeUndefined();
@@ -382,6 +389,11 @@ describe("the system palette outside the looks", () => {
     }));
     expect(darkRules.length).toBeGreaterThan(0);
     expect(worst(pairs)).toEqual([]);
+  });
+
+  it("colours the bare .bad alerts like .error (P4 finding 8)", () => {
+    const rule = SHEETS["styles.css"]!.find((r) => r.within === "" && r.selector.split(", ").includes(".bad"));
+    expect(rule?.decls.color).toBe("var(--bad)");
   });
 
   it("keeps the light theme's error red", () => {
