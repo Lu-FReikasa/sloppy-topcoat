@@ -144,7 +144,7 @@ func TestFileErrorsNameTheReleasedFoldersAndTheLikelyPath(t *testing.T) {
 	root, _ := filesTree(t)
 	o := Options{ReadRoots: []string{root}}
 	_, err := invoke(t, o, "files.list", pathArg(`\host\logs\sub`))
-	if err == nil || !strings.Contains(err.Error(), "Released folders on this node: "+root) || !strings.Contains(err.Error(), "Probably meant: "+root+"/sub") {
+	if err == nil || !strings.Contains(err.Error(), "Released folders on this node: "+root) || !strings.Contains(err.Error(), "Probably meant: "+filepath.Join(root, "sub")) {
 		t.Fatalf("%v", err)
 	}
 }
