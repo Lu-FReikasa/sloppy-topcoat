@@ -1074,7 +1074,11 @@
       },
       "files": {
         "list": "List one folder inside a folder released for reading on this node.",
-        "read": "Read a text file inside a folder released for reading, page by page or its last lines."
+        "read": "Read a text file inside a folder released for reading, page by page or its last lines.",
+        "search": "Search text in the log and text files of a released folder, newest file first, rotated logs included."
+      },
+      "media": {
+        "probe": "Read the technical metadata of media files (tracks, codecs, HDR, subtitle flags) with ffprobe and compare them."
       },
       "kuma": {
         "monitors": "Uptime Kuma: every monitor with its status, response time and certificate expiry."
