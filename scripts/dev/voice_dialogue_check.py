@@ -98,7 +98,14 @@ def make_case(folder: Path, language: str, persona: str | None) -> int:
         for name, sentence in CASE[language]:
             rid = str(uuid.uuid4())
             ws.send(
-                json.dumps({"type": "speak", "id": rid, "text": sentence, "conversation_id": cid})
+                json.dumps(
+                    {
+                        "type": "speak",
+                        "id": rid,
+                        "text": sentence,
+                        "conversation_id": cid,
+                    }
+                )
             )
             parts: list[bytes] = []
             while True:
@@ -198,11 +205,29 @@ def main() -> int:
     expect = [e for e in args.expect.split(",") if e]
 
     cid = new_conversation(args.persona)
+    try:  # the scratch conversation goes also when the check stops early
+        return check(cid, turns, rate, expect, args.language, args.gap)
+    finally:
+        if args.keep:
+            print(f"kept conversation {cid}")
+        else:
+            call("DELETE", f"/api/conversations/{cid}")
+
+
+def check(
+    cid: str,
+    turns: list[tuple[bytes, int]],
+    rate: int,
+    expect: list[str],
+    language: str,
+    gap: float,
+) -> int:
+    """Stream the turns into a live dialogue in ``cid`` and judge what came back."""
     ws = socket()
     failures: list[str] = []
     try:
         rid = str(uuid.uuid4())
-        live = {"type": "live", "id": rid, "rate": rate, "language": args.language}
+        live = {"type": "live", "id": rid, "rate": rate, "language": language}
         ws.send(json.dumps({**live, "conversation_id": cid}))
         while True:  # the model loads (a few seconds)
             m = json.loads(ws.recv())
@@ -216,7 +241,7 @@ def main() -> int:
         for pcm, _ in turns:
             stream(ws, pcm, rate, 0)
             marks.append(time.monotonic())
-            stream(ws, b"", rate, args.gap)
+            stream(ws, b"", rate, gap)
         ws.send(json.dumps({"type": "live_end", "id": rid}))
         collector.ended.wait(90)
         got = collector.got
@@ -264,10 +289,6 @@ def main() -> int:
     print(f"transcript: {len(messages)} messages, {len(fragments)} fragments")
     if fragments:
         failures.append(f"{len(fragments)} fragment(s) in the transcript")
-    if args.keep:
-        print(f"kept conversation {cid}")
-    else:
-        call("DELETE", f"/api/conversations/{cid}")
     for f in failures:
         print("FAIL", f)
     return 1 if failures else 0

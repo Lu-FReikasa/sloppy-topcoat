@@ -149,6 +149,15 @@ def clean(text: str) -> str:
     return _SPACES.sub(" ", text).strip()
 
 
+def _logged(value: Any) -> str:
+    """A value of a diagnostics log line: quoted when it holds a space or a line break (the rule
+    ``schau nach``, an error message), so the line stays one line of ``key=value`` pairs."""
+    text = str(value)
+    if isinstance(value, str) and (not text or any(c.isspace() for c in text) or "'" in text):
+        return repr(text[:160])
+    return text
+
+
 def role_options(
     persona: Any | None, language: str, voice: str | None = None, person: str = ""
 ) -> dict[str, Any]:
@@ -599,7 +608,9 @@ class LiveDialogue:
         log.info(
             "voice dialogue %s %s",
             event,
-            " ".join(f"{k}={v}" for k, v in body.items() if k != "event" and v is not None),
+            " ".join(
+                f"{k}={_logged(v)}" for k, v in body.items() if k != "event" and v is not None
+            ),
         )
         if self.diag is not None:
             with contextlib.suppress(Exception):

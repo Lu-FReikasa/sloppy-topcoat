@@ -435,3 +435,29 @@ def test_an_utterance_whisper_could_not_read_is_reported_as_such() -> None:
     asyncio.run(d._read(3, 500, "", b"\x00\x00", time.monotonic()))
     assert events[0]["route"] == "none" and events[0]["reason"] == "no_transcript"
     assert events[0]["n"] == 3
+
+
+def test_a_log_line_of_the_diagnostics_stays_one_line_of_pairs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO", logger="topcoat_hub.voice_dialogue")
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    async def transcribe(pcm: bytes, rate: int, language: str) -> str:
+        return "Kannst du mal schauen nach dem Log?"
+
+    async def agent(text: str, ended_at: float) -> dict[str, Any]:
+        return {"first_word_ms": None, "filler": False, "error": "the answer\nfailed"}
+
+    d = LiveDialogue(
+        None, "s", 16000, "de", uuid.uuid4(), False, nothing, nothing, nothing,  # type: ignore[arg-type]
+        transcribe, agent=agent,
+    )  # fmt: skip
+    asyncio.run(d._read(1, 900, "", b"\x00\x00", time.monotonic()))
+    lines = [r.getMessage() for r in caplog.records]
+    [line] = [m for m in lines if "voice dialogue utterance" in m]
+    assert "\n" not in line
+    assert "reason='rule:schau nach'" in line and "error='the answer\\nfailed'" in line
+    assert "Log" not in line.replace("voice dialogue", "")
