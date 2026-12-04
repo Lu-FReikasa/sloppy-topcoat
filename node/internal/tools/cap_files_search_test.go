@@ -122,3 +122,29 @@ func TestFilesSearchSharesTheShownLinesOverTheFiles(t *testing.T) {
 		t.Fatalf("the busy older log must share: newest %v, older %d shown of %v", newest["shown"], len(older["shown"].([]any)), older["matches"])
 	}
 }
+
+func TestFilesSearchReadsARegexWrittenWithoutTheSwitch(t *testing.T) {
+	dir := searchTree(t)
+	o := Options{ReadRoots: []string{filepath.Dir(dir)}}
+	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": dir, "name": "server*", "pattern": `directPlay=0|nothing\.here`}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["matches"].(float64) != 1 || out["pattern_read_as"] == nil {
+		t.Errorf("a regex without regex=true: %v", out)
+	}
+	for _, plain := range []string{"LA.mkv", "a+b", "C:\x"} {
+		if looksLikeRegex(plain) && plain != "C:\x" {
+			t.Errorf("%q read as a regex", plain)
+		}
+	}
+}
+
+func TestFileErrorsNameTheReleasedFoldersAndTheLikelyPath(t *testing.T) {
+	root, _ := filesTree(t)
+	o := Options{ReadRoots: []string{root}}
+	_, err := invoke(t, o, "files.list", pathArg(`\host\logs\sub`))
+	if err == nil || !strings.Contains(err.Error(), "Released folders on this node: "+root) || !strings.Contains(err.Error(), "Probably meant: "+root+"/sub") {
+		t.Fatalf("%v", err)
+	}
+}

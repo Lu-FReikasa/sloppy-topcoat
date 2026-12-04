@@ -24,8 +24,8 @@ const (
 	filesSearchMaxFiles    = 50
 	filesSearchDefFiles    = 10
 	filesSearchMaxMatches  = 200
-	filesSearchDefMatches  = 50
-	filesSearchMaxLine     = 600 // characters of a line that are returned
+	filesSearchDefMatches  = 20
+	filesSearchMaxLine     = 300 // characters of a line that are returned
 	filesSearchMaxLineRead = 1 << 20
 )
 
@@ -140,7 +140,7 @@ func filesSearchCap(o Options) capability.Capability {
 			`"name":{"type":"string","minLength":1,"maxLength":200,"description":"only files whose name matches this glob, case-insensitive (default *: all files of the folder, not recursive)"},` +
 			`"pattern":{"type":"string","minLength":1,"maxLength":200,"description":"the text to find (case-insensitive), or a regular expression with regex=true"},` +
 			`"regex":{"type":"boolean","description":"read pattern as a regular expression (RE2 syntax; default false: plain text)"},` +
-			`"max_matches":{"type":"integer","minimum":1,"maximum":200,"description":"at most this many matching lines in the answer over all files (default 50; the newest are kept)"},` +
+			`"max_matches":{"type":"integer","minimum":1,"maximum":200,"description":"at most this many matching lines in the answer over all files (default 20, shared over the files; the newest of each file are kept)"},` +
 			`"max_files":{"type":"integer","minimum":1,"maximum":50,"description":"look at the newest N matching files (default 10)"},` +
 			`"context":{"type":"integer","minimum":0,"maximum":3,"description":"lines before and after each match (default 0)"}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -160,10 +160,21 @@ func filesSearchCap(o Options) capability.Capability {
 				return nil, inputErr("pattern must hold 1 to 200 characters")
 			}
 			expr := in.Pattern
+			readAsRegex := false
 			if !in.Regex {
-				expr = regexp.QuoteMeta(in.Pattern)
+				// a pattern written as a regular expression without regex=true (`a\.mkv|b\.mkv`) finds
+				// nothing as plain text; read it as what it is and say so in the answer
+				if looksLikeRegex(in.Pattern) {
+					readAsRegex = true
+				} else {
+					expr = regexp.QuoteMeta(in.Pattern)
+				}
 			}
 			re, err := regexp.Compile("(?i)" + expr)
+			if err != nil && readAsRegex {
+				readAsRegex, expr = false, regexp.QuoteMeta(in.Pattern)
+				re, err = regexp.Compile("(?i)" + expr)
+			}
 			if err != nil {
 				return nil, inputErr("pattern is not a valid regular expression: %v", err)
 			}
@@ -304,6 +315,9 @@ func filesSearchCap(o Options) capability.Capability {
 				"files": files, "matches": totalMatches, "scanned_bytes": totalScanned,
 				"files_not_searched": more, "secret_names_skipped": skipped,
 			}
+			if readAsRegex {
+				out["pattern_read_as"] = "regular expression (it has |, \\. or the like); set regex=false and write the text plainly to search it literally"
+			}
 			if budgetCut {
 				out["note"] = "the byte budget of one call ended the search; narrow name or max_files to reach older files"
 			}
@@ -314,3 +328,8 @@ func filesSearchCap(o Options) capability.Capability {
 		},
 	}
 }
+
+// looksLikeRegex: a pattern with an escaped dot, an alternation, a wildcard run or a class.
+var regexHints = regexp.MustCompile(`\[.dswb()\[\]|]|\||\.\*|\.\+|\[[^\]]+\]|^\^|\$$`)
+
+func looksLikeRegex(p string) bool { return regexHints.MatchString(p) }

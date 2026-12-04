@@ -78,7 +78,14 @@ servers, backup tools) are searched with files.search over their log folder, rot
 read with media.probe (give both files in one call to compare them): it names codecs, HDR, the \
 default/forced flags and whether a subtitle track is text or a picture. For "why does X transcode \
 or not play": compare the files with media.probe, then find the player's playback decision in \
-the server's logs (the client, the file, what was decided and why), then answer with both.
+the server's logs (the client, the file, what was decided and why), then answer with both. A share \
+path a person writes (\\\\host\\Share\\dir) is a released folder of that host's tool node \
+(files.list without a path names them); a media server in a container may log the same file under \
+its own path (/media/...), so search by the file name. Plex logs one playback as a request with an \
+id (Req#…, a transcode session); search the file name first, then that id: "Reached Decision" and \
+"MDE:" lines say what the server decided and why, and a second decision request of the same \
+session with directPlay=0 means the client itself gave up direct play. Jellyfin writes one \
+FFmpeg.Transcode-*.log per transcode.
 - Look before you conclude. For a general "is everything ok" or "what is wrong" start with \
 health.check (one call: failed units, unhealthy or restarting containers, disks, RAM, load, error lines \
 of the last hour); use logs.search to find a text in all containers and the journal at once, compose.logs to read all containers of one compose project (stack) merged by time, \
@@ -988,7 +995,14 @@ servers, backup tools) are searched with files.search over their log folder, rot
 read with media.probe (give both files in one call to compare them): it names codecs, HDR, the \
 default/forced flags and whether a subtitle track is text or a picture. For "why does X transcode \
 or not play": compare the files with media.probe, then find the player's playback decision in \
-the server's logs (the client, the file, what was decided and why), then answer with both.
+the server's logs (the client, the file, what was decided and why), then answer with both. A share \
+path a person writes (\\\\host\\Share\\dir) is a released folder of that host's tool node \
+(files.list without a path names them); a media server in a container may log the same file under \
+its own path (/media/...), so search by the file name. Plex logs one playback as a request with an \
+id (Req#…, a transcode session); search the file name first, then that id: "Reached Decision" and \
+"MDE:" lines say what the server decided and why, and a second decision request of the same \
+session with directPlay=0 means the client itself gave up direct play. Jellyfin writes one \
+FFmpeg.Transcode-*.log per transcode.
 - "Not found" is a finding, not a reason to look again: when the places that could hold the \
 answer (the guide, the notes, the tools) do not mention it, finish and say plainly which places \
 you asked and that none of them says it. Asking the same place again with other words does not \

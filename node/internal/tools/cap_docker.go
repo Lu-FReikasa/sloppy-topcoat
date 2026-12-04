@@ -179,7 +179,7 @@ func (c containerInfo) brief() containerBrief {
 func dockerPS(o Options) capability.Capability {
 	return fn{
 		name: "docker.ps",
-		desc: "Containers of this Docker host (Docker API, read-only). By default a compact list: name, state, health, restart count, start time (plus exit code and OOM kill for containers that are not running) and counts by state. Ask with detail=true for image, ports, compose project and service, status text and finish time of each; docker.inspect shows everything about one container.",
+		desc: "Containers of this Docker host (Docker API, read-only). By default a compact list: name, state, health, restart count, start time (plus exit code and OOM kill for containers that are not running) and counts by state. Ask with detail=true for image, ports, compose project and service, status text and finish time of each; docker.inspect shows everything about one container. The memory each container uses is in system.memory.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"all":{"type":"boolean","description":"include stopped containers (default true)"},` +
 			`"name":{"type":"string","maxLength":128,"description":"only containers whose name contains this text"},` +

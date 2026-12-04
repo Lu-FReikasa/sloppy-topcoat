@@ -96,7 +96,8 @@ func systemMemory(o Options) capability.Capability {
 		name: "system.memory",
 		desc: "What the RAM of this machine is spent on: the parts of /proc/meminfo (programs, cache, shared memory, kernel), " +
 			"swap, the ZFS ARC, and the processes that hold the most, with the virtual machine a QEMU process runs and the " +
-			"container a process belongs to. Read-only.",
+			"container a process belongs to, and the RAM per container (by name) and per virtual machine: the tool for " +
+			"'which container or VM uses the most memory'. Read-only.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{"top":{"type":"integer","minimum":1,"maximum":30}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {

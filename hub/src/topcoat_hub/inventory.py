@@ -84,7 +84,9 @@ LIST_DESCRIPTION = (
     "old the last look at each node is. It is a stored look, not a live one: every answer says "
     "which nodes are offline or stale and which sources could not be read — say so, and do not "
     "treat 'not listed' as 'not running' for a node whose look failed or is old. Use it first to "
-    "find where something runs; use the live tools to confirm or to look closer."
+    "find where something runs; use the live tools to confirm or to look closer. Give node= "
+    "(and kind=) for one machine: the list of all machines is long. It holds no memory or CPU "
+    "use; system.memory on a node shows the RAM per container and per virtual machine."
 )
 
 
