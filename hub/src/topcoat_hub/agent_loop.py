@@ -367,7 +367,11 @@ class KeptOutput:
                 return None
             start = max(0, self.pos - limit)
             part, self.pos = self.text[start : self.pos], start
-            more = "\n[… earlier lines: ask the same again]" if start > 0 else ""
+            more = (
+                "\n[… earlier lines: ask the same again]"
+                if start > 0
+                else "\n[the earliest lines: all of it has been shown now; do not ask again]"
+            )
             return part + more, f"continued: earlier lines, {len(part)} characters"
         if self.pos >= len(self.text):
             return None
@@ -377,6 +381,8 @@ class KeptOutput:
             part += "\n[… cut; ask the same again for the next part]"
         elif len(self.text) < self.total:
             part += f"\n[the rest of the {self.total} characters is not kept]"
+        else:
+            part += "\n[end: this was the last part, all of it has been shown; do not ask again]"
         return part, f"continued: characters {first}-{self.pos} of {self.total}"
 
 
