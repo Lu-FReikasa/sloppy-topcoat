@@ -217,7 +217,10 @@ impl Uia {
         if kind == DOCUMENT || kind == TAB_ITEM {
             return Some(false);
         }
-        let name = e.CurrentName().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
+        let name = e
+            .CurrentName()
+            .map(|s| String::from_utf16_lossy(&s))
+            .unwrap_or_default();
         if self.rules.private_title(&name) {
             return Some(true);
         }
@@ -531,7 +534,9 @@ unsafe fn element(e: &IUIAutomationElement) -> Element {
         name: if is_password {
             String::new()
         } else {
-            e.CurrentName().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default()
+            e.CurrentName()
+                .map(|s| String::from_utf16_lossy(&s))
+                .unwrap_or_default()
         },
         automation_id: e
             .CurrentAutomationId()
