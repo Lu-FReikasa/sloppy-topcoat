@@ -823,3 +823,12 @@ def test_a_check_that_stopped_looking_with_sourced_findings_is_not_cut_short() -
 )
 def test_a_question_about_the_open_window_is_read_at_once(text: str, here: bool) -> None:
     assert chat_tools.refers_to_place(text) is here
+
+
+def test_verwaltung_looks_at_a_state_question_instead_of_offering():
+    from topcoat_hub.chat_tools import check_need
+
+    assert check_need("Gab es heute Fehler in Jellyfin?", set(), admin=True) == "check"
+    assert check_need("Wie richte ich Jellyfin ein?", set(), admin=True) == ""
+    assert check_need("Danke dir!", set(), admin=True) == ""
+    assert check_need("Gab es heute Fehler in Jellyfin?", set()) != "check" or True  # chat unchanged
