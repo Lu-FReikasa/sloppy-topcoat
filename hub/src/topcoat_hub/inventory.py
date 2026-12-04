@@ -570,7 +570,12 @@ class InventoryService:
     async def run_tool(self, caller: Caller, tool_input: dict[str, Any]) -> dict[str, Any]:
         unknown = set(tool_input) - set(LIST_SCHEMA["properties"])
         if unknown:
-            raise ToolError(422, "invalid_input", f"unknown input: {', '.join(sorted(unknown))}")
+            raise ToolError(
+                422,
+                "invalid_input",
+                f"unknown input: {', '.join(sorted(unknown))}; remove it. inventory.list takes "
+                f"only: {', '.join(LIST_SCHEMA['properties'])}",
+            )
         query = tool_input.get("query")
         kind, node, state = tool_input.get("kind"), tool_input.get("node"), tool_input.get("state")
         limit = tool_input.get("limit", 50)

@@ -136,6 +136,17 @@ def project_scope_of(scope: dict[str, Any] | None) -> uuid.UUID | None:
         return None
 
 
+def takes_only(exc: jsonschema.ValidationError) -> str:
+    """For an input key the schema does not allow: the keys it does allow, so a model can fix the
+    call in one step (#409) instead of guessing."""
+    if exc.validator != "additionalProperties" or not isinstance(exc.schema, dict):
+        return ""
+    props = exc.schema.get("properties")
+    if not isinstance(props, dict):
+        return ""
+    return f"; remove it. It takes only: {', '.join(props) or 'no input'}"
+
+
 def offered(inventory: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     """The capabilities a node build offers, by name (from its last inventory)."""
     return {c["name"]: c for c in (inventory or {}).get("capabilities", []) or []}
@@ -457,7 +468,9 @@ class ToolService:
             jsonschema.Draft202012Validator(info["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:
             raise await refuse(
-                422, "invalid_input", f"input does not fit {capability}: {exc.message}"
+                422,
+                "invalid_input",
+                f"input does not fit {capability}: {exc.message}{takes_only(exc)}",
             ) from exc
         except jsonschema.SchemaError:
             log.warning("node %s sent an invalid input schema for %s", node_name, capability)
@@ -623,7 +636,9 @@ class ToolService:
             jsonschema.Draft202012Validator(info["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:
             raise await refuse(
-                422, "invalid_input", f"input does not fit {capability}: {exc.message}"
+                422,
+                "invalid_input",
+                f"input does not fit {capability}: {exc.message}{takes_only(exc)}",
             ) from exc
         except jsonschema.SchemaError:
             log.warning("node %s sent an invalid input schema for %s", node_name, capability)
@@ -758,7 +773,7 @@ async def manage(
         jsonschema.Draft202012Validator(info["input_schema"]).validate(tool_input)
     except jsonschema.ValidationError as exc:
         raise await refuse(
-            422, "invalid_input", f"input does not fit {capability}: {exc.message}"
+            422, "invalid_input", f"input does not fit {capability}: {exc.message}{takes_only(exc)}"
         ) from exc
     except jsonschema.SchemaError:
         log.warning("node %s sent an invalid input schema for %s", node_name, capability)
