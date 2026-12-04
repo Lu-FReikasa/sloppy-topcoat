@@ -98,7 +98,7 @@ func systemMemory(o Options) capability.Capability {
 			"swap, the ZFS ARC, and the processes that hold the most, with the virtual machine a QEMU process runs and the " +
 			"container a process belongs to. Read-only.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{"top":{"type":"integer","minimum":1,"maximum":30}}}`,
-		run: func(_ context.Context, raw json.RawMessage) (any, error) {
+		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
 				Top int `json:"top"`
 			}

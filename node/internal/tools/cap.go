@@ -35,6 +35,8 @@ type Options struct {
 	// HostProc is the host's /proc mounted into a container node (TOPCOAT_HOST_PROC): system.memory
 	// reads the processes there. Empty = ProcRoot.
 	HostProc string
+	// HostName is the host's name for a container node (TOPCOAT_HOST_NAME); empty = os.Hostname.
+	HostName string
 	// ComposeRoots are the only directories compose and .env files are read from or listed. Empty
 	// means none: the default is deny.
 	ComposeRoots []string

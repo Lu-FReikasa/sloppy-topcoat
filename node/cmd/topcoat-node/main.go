@@ -666,6 +666,9 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 		var o tools.Options
 		// a container node with the host's /proc mounted read-only (system.memory sees the host)
 		o.HostProc = os.Getenv("TOPCOAT_HOST_PROC")
+		// a container node: the host's name and the host's /etc files it may read (os-release)
+		o.HostName = os.Getenv("TOPCOAT_HOST_NAME")
+		o.EtcRoot = os.Getenv("TOPCOAT_HOST_ETC")
 		// sd_booted(3): a Linux host (or container) without /run/systemd/system has no journal and no
 		// units, so the journal and service capabilities are not offered there
 		if runtime.GOOS == "linux" {
