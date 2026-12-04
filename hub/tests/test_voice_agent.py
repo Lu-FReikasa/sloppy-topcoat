@@ -290,3 +290,64 @@ def test_a_late_answer_waits_until_the_one_that_plays_now_is_done() -> None:
     ready = played.index(voice_agent.READY["de"])
     # the late one never cuts into the sentences of the answer that holds the floor
     assert played[1:4] == ["Eins.", "Zwei.", "Drei."] and ready == 4
+
+
+def test_a_late_answer_the_client_could_not_hear_is_left_in_the_inbox() -> None:
+    """The socket closes before the dialogue has ended (the node still has to stop it): the
+    announcement fails although ``live()`` still says yes, and the answer must not be lost."""
+    told: list[str] = []
+
+    class Gone(Speaker):
+        async def play(self, audio: bytes, text: str, seq: int) -> None:
+            if text == voice_agent.READY["de"]:
+                raise RuntimeError("the socket is closed")
+            await super().play(audio, text, seq)
+
+    async def tell(asked: str, out: dict[str, Any]) -> None:
+        told.append(out["content"])
+
+    sp = Gone()
+    answer = stream(("delta", LONG), ("done", {"content": LONG}), pause=0.2)
+    h = Handoff(answer, sp.speak, sp.play, "de", background_after=0.05, told=tell)
+
+    async def go() -> dict[str, Any] | None:
+        await h.run("prüf die Nodes")
+        assert h.later is not None
+        return await h.later
+
+    assert asyncio.run(go()) is None
+    assert told == [LONG] and not h.muted()
+
+
+def test_a_late_answer_whose_dialogue_ended_while_it_waited_for_the_floor_is_not_spoken() -> None:
+    sp = Speaker()
+    floor = voice_agent.Floor()
+    told: list[str] = []
+    live = [True]
+
+    async def tell(asked: str, out: dict[str, Any]) -> None:
+        told.append(asked)
+
+    slow = stream(("delta", "Spät. "), ("done", {"content": "Spät."}), pause=0.1)
+    first = Handoff(
+        slow,
+        sp.speak,
+        sp.play,
+        "de",
+        background_after=0.05,
+        floor=floor,
+        live=lambda: live[0],
+        told=tell,
+    )
+
+    async def go() -> None:
+        await first.run("prüf das Log")
+        assert first.later is not None
+        async with floor.lock:  # another answer holds the floor ...
+            await asyncio.sleep(0.2)  # ... while the late one is ready and waits
+            live[0] = False  # and the dialogue ends meanwhile
+        await first.later
+
+    asyncio.run(go())
+    assert [t for t, _ in sp.played] == [voice_agent.BACKGROUND["de"]]
+    assert told == ["prüf das Log"]

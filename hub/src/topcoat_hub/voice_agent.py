@@ -121,6 +121,10 @@ Play = Callable[[bytes, str, int], Awaitable[None]]  # WAV, text, seq -> to the 
 Later = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
+class _Gone(Exception):
+    """The dialogue ended before a late answer had the floor: it is told another way."""
+
+
 @dataclass
 class Floor:
     """What the hand-overs of one dialogue share: one speaks at a time, and the client plays all
@@ -311,11 +315,13 @@ class Handoff:
         if self.live():
             try:
                 return await self._announce()
-            except Exception as exc:  # the dialogue went away while it was told
+            except _Gone:
+                pass  # the dialogue ended while the announcement waited for the floor
+            except Exception as exc:
+                # the client went away while it was told: its socket can close before the
+                # dialogue has ended, so the inbox note is left whatever ``live()`` says now
                 log.info("voice agent: a late answer was not spoken (%s)", exc)
                 self.mute_until = max(self.played_until, time.monotonic())
-                if self.live():
-                    return None
         if self.told is not None:
             await self.told(utterance, {"content": self._source(), **self._outcome(False)})
         return None
@@ -329,6 +335,8 @@ class Handoff:
         started = time.monotonic()
         parts = pieces(self._source())
         async with self.floor.lock:
+            if not self.live():  # it waited for another answer, and the dialogue ended meanwhile
+                raise _Gone
             self.mute_until = float("inf")
             self.first_word_ms = None
             try:
