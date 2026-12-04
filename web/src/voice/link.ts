@@ -101,7 +101,7 @@ export interface SocketLike {
   close(code?: number, reason?: string): void;
 }
 
-export type SocketFactory = (url: string) => SocketLike;
+type SocketFactory = (url: string) => SocketLike;
 
 interface Waiting {
   resolve: (t: Transcript) => void;

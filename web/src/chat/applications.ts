@@ -7,9 +7,8 @@ export const DEFAULT_APPLICATION = "chat";
 /** The applications in the order the navigation shows them. The same keys, colours and hues are in
  *  `proto/ui/applications.json`, which the hub reads; `applications.shared.test.ts` checks that they agree. */
 export const APPLICATIONS = ["chat", "research", "dev", "admin", "project"] as const;
-export const APPLICATION_ORDER = APPLICATIONS;
 
-export type ApplicationFilter = "all" | string;
+type ApplicationFilter = "all" | string;
 
 export function applicationOf(c: Conversation): string {
   return c.application ?? DEFAULT_APPLICATION;
@@ -25,8 +24,8 @@ export function applicationCounts(
     const app = applicationOf(c);
     counts.set(app, (counts.get(app) ?? 0) + 1);
   }
-  const known = APPLICATION_ORDER.filter((a) => counts.has(a));
-  const others = [...counts.keys()].filter((a) => !(APPLICATION_ORDER as readonly string[]).includes(a));
+  const known = APPLICATIONS.filter((a) => counts.has(a));
+  const others = [...counts.keys()].filter((a) => !(APPLICATIONS as readonly string[]).includes(a));
   return [...known, ...others].map((application) => ({
     application,
     count: counts.get(application) ?? 0,

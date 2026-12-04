@@ -27,7 +27,7 @@ export function docOf(key: string): { kind: DocKind; id: string } | null {
   return null;
 }
 
-export const isDocKey = (key: string) => docOf(key) !== null;
+const isDocKey = (key: string) => docOf(key) !== null;
 
 /** The view of a document window: which document, and the title it is listed by. */
 export function docView(kind: DocKind, id: string, title?: string): ProgramView {
@@ -46,7 +46,7 @@ export function docOfLibraryId(id: string): { kind: DocKind; id: string } | null
 
 /** The program of an open document window: one view, its title from the view (the title is
  *  the one the list showed; the window shows the document's own heading). */
-export function docProgram(key: string, view: ProgramView | undefined, fallback: string): Workspace {
+function docProgram(key: string, view: ProgramView | undefined, fallback: string): Workspace {
   const doc = docOf(key);
   const title = typeof view?.props.title === "string" && view.props.title.trim() ? view.props.title : fallback;
   return {

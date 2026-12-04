@@ -20,7 +20,7 @@ export function withAssets(css: string, urls: ReadonlyMap<string, string>): stri
   return css.replace(REF, (_m, open: string, id: string) => open + (urls.get(id) ?? EMPTY));
 }
 
-export interface AssetLoader {
+interface AssetLoader {
   themeAsset(id: string): Promise<string>;
 }
 

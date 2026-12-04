@@ -9,7 +9,7 @@ To just try it on real machines, see [QUICKSTART.md](QUICKSTART.md).
 hub/     Python 3.12, uv, FastAPI, SQLAlchemy 2 + Alembic, pytest, ruff
 node/    Go, single static binary `topcoat-node` (no CGO), go test, golangci-lint
 web/     React + Vite + TypeScript, i18next (English + German catalogues), vitest, eslint
-proto/   JSON Schemas for node <-> hub messages (proto/v1, plus v0 for old nodes) + valid/invalid examples
+proto/   JSON Schemas for node <-> hub messages (proto/v1) + valid/invalid examples
 deploy/  docker compose dev stack, example env file
 ```
 
@@ -102,7 +102,7 @@ Environment variables (prefix `TOPCOAT_`, see `hub/src/topcoat_hub/config.py`):
 |---|---|---|
 | `TOPCOAT_DATABASE_URL` | `postgresql+psycopg://topcoat:topcoat@localhost:5432/topcoat` | SQLAlchemy URL |
 | `TOPCOAT_DEV_ADMIN_TOKEN` | empty (= GUI API locked) | static bearer token of the seeded dev admin; at least 32 characters (`serve` refuses a shorter one or the example value). 30 failed sign-ins per address and minute answer 429 until the minute is over |
-| `TOPCOAT_PROTO_ROOT` | `<repo>/proto` | directory with the JSON Schemas of every protocol version (`v0/`, `v1/`) |
+| `TOPCOAT_PROTO_ROOT` | `<repo>/proto` | directory with the JSON Schemas of every protocol version (`v1/`) |
 | `TOPCOAT_CHAT_DEFAULT_CONTEXT_TOKENS` | `8192` | prompt budget base when the node does not report the loaded model's context length |
 | `TOPCOAT_EMBEDDING_MODEL` | empty | embedding model served through the gateway (`/v1/embeddings`, bge-m3 after E2-03); empty = the transitional model-free hashing embedder |
 | `TOPCOAT_EMBEDDING_AUTO` | `true` | with no `TOPCOAT_EMBEDDING_MODEL`: use the hashing embedder until a served model with `bge-m3` in its id appears (checked every 2 minutes), then switch to it and re-embed |
@@ -133,9 +133,9 @@ Environment variables (prefix `TOPCOAT_`, see `hub/src/topcoat_hub/config.py`):
 | `TOPCOAT_CHAT_DIGEST_ENABLED` | `true` | the two looks at a finished chat: the author model writes a summary, another model checks it and learns what the chat taught (stored as unverified notes) |
 | `TOPCOAT_CHAT_DIGEST_IDLE_SECONDS` | `600` | a chat counts as finished after this rest; every answer restarts the timer, nothing runs on a clock |
 | `TOPCOAT_CHAT_DIGEST_MIN_MESSAGES` | `4` | shorter chats are not looked at |
-| `TOPCOAT_CHAT_DIGEST_RETRIES` | `3` | tries (one rest period apart) when somebody is chatting or the nodes are busy |
 | `TOPCOAT_CHAT_DIGEST_MAX_LEARNED` | `3` | notes one chat can add |
 | `TOPCOAT_CHAT_DIGEST_CATCHUP_HOURS`, `…_CATCHUP_MAX` | `48`, `10` | after a hub restart: unfinished chats of this age (newest, at most this many) arm their timers once |
+| `TOPCOAT_REVIEW_CATCHUP_MINUTES` | `30` | the scheduled second look reads only answers of the last this many minutes, not the chats from before a start; `0` = every answer of `TOPCOAT_REVIEW_HOURS` (what `TOPCOAT_REVIEW_AFTER_ANSWER=false` used to mean; that setting is gone) |
 | `TOPCOAT_REVIEW_TICK_SECONDS` | `0` | was `900`. `0` = answers get their second look when a chat is finished; a value above 0 adds the old fixed-interval look |
 | `TOPCOAT_WEB_DIST` | `<repo>/web/dist` | built GUI, served at `/` if present |
 | `TOPCOAT_ACTION_TIMEOUT_SECONDS` | `30` | how long the REST call waits for a node's `action_result` |
@@ -349,7 +349,7 @@ for both targets locally with `make -C node lint`.
 
 ## Changing the protocol
 
-1. Edit the schema in `proto/v1/` (the current version; `v0` is frozen) and
+1. Edit the schema in `proto/v1/` (the current version) and
    `docs/PROTOCOL.md` first. Breaking change → new version directory and bump
    `PROTOCOL_VERSION` on both sides.
 2. Add or adjust examples in `proto/examples/v1/valid|invalid/` (file name prefix = schema

@@ -6,7 +6,7 @@
  *  would read a variable before it exists or with the wrong type, so a drag that cannot work does
  *  not snap into place. */
 
-export type VarType = "text" | "texts" | "verdict" | "compare" | "bool";
+type VarType = "text" | "texts" | "verdict" | "compare" | "bool";
 export type Block = Record<string, unknown> & { b: string };
 export interface Program {
   name?: string;
@@ -20,7 +20,7 @@ export interface Program {
  *  block; `[1, "lanes", 0]` the first lane of the second block. */
 export type StackPath = (number | string)[];
 
-export interface Issue {
+interface Issue {
   /** like `stack[2].then[0].draft` */
   path: string;
   message: string;
@@ -106,7 +106,7 @@ export function childPaths(block: Block, at: StackPath, index: number): StackPat
 const REF = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)/g;
 
 /** The variables a text template names. */
-export function references(text: string): string[] {
+function references(text: string): string[] {
   return [...text.matchAll(REF)].map((m) => m[1] ?? "");
 }
 
@@ -117,7 +117,7 @@ const isName = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value) && value.length <= 40;
 
 /** The variables a stack writes, in order (nested stacks included). */
-export function written(stack: Block[]): string[] {
+function written(stack: Block[]): string[] {
   const out: string[] = [];
   const walk = (blocks: Block[]) => {
     for (const b of blocks) {

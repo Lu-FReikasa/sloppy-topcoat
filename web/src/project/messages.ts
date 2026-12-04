@@ -2,10 +2,10 @@
 // pages need from `proto/messages/registry.json` (the hub reads the file itself): the types, who may
 // send them to whom, how far to trust them and their names. `messages.shared.test.ts` checks that
 // the two agree, so a type added in one place and not in the other fails the build.
-export type MessageTrust = "own" | "system" | "foreign";
-export type MessageEffect = "none" | "queue_task" | "stage" | "click" | "mandate";
+type MessageTrust = "own" | "system" | "foreign";
+type MessageEffect = "none" | "queue_task" | "stage" | "click" | "mandate";
 
-export interface MessageType {
+interface MessageType {
   type: string;
   from: readonly string[];
   to: readonly string[];

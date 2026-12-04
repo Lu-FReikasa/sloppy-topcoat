@@ -92,7 +92,7 @@ export function placedViews(theme: Pick<ThemeManifest, "views">, program: string
 /** How the `single` engine lets the person move between programs (#40). It comes from where the
  *  theme puts its bar, so it needs no field of its own: `left`/`right` a sidebar, `top`/`bottom` a
  *  row of tabs, `hidden` only the palette (a search line above the program, and Ctrl+K). */
-export type SingleNav = "sidebar" | "tabs" | "palette";
+type SingleNav = "sidebar" | "tabs" | "palette";
 
 export function singleNav(theme: Pick<ThemeManifest, "bar">): SingleNav {
   const at = theme.bar.position;
@@ -236,7 +236,7 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
   },
 ];
 
-export const DEFAULT_THEME_KEY = "terminal";
+const DEFAULT_THEME_KEY = "terminal";
 const BUILTIN_BY_KEY = new Map(BUILTIN_THEMES.map((t) => [t.key, t]));
 const FALLBACK = BUILTIN_BY_KEY.get(DEFAULT_THEME_KEY)!;
 

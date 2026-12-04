@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { PushToTalkHandle } from "./usePushToTalk";
 
 /** The page key: hold Ctrl+Space (works while typing in the composer). */
-export function isTalkKey(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
+function isTalkKey(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
   return e.code === "Space" && e.ctrlKey && !e.altKey && !e.metaKey;
 }
 

@@ -13,13 +13,11 @@ line stays readable after its node is gone; ``project_id`` and ``node_id`` are p
 foreign key for the same reason.
 """
 
-import contextvars
 import hashlib
 import json
 import logging
 import uuid
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -116,23 +114,6 @@ KINDS: dict[str, dict[str, str]] = {
     "mandate.used": {"en": "Mandate used", "de": "Mandat genutzt"},
     "mandate.revoked": {"en": "Mandate revoked", "de": "Mandat widerrufen"},
 }
-
-_ACTOR: contextvars.ContextVar[Actor] = contextvars.ContextVar("project_actor", default=SYSTEM)
-
-
-def current_actor() -> Actor:
-    return _ACTOR.get()
-
-
-@contextmanager
-def acting_as(actor: Actor) -> Iterator[Actor]:
-    """Everything the store writes inside this block is recorded as made by ``actor``."""
-    token = _ACTOR.set(actor)
-    try:
-        yield actor
-    finally:
-        _ACTOR.reset(token)
-
 
 # --- the hash chain (pure) ----------------------------------------------------------------------
 
@@ -245,7 +226,7 @@ class EventLog:
     ) -> ProjectEvent:
         if kind not in KINDS:
             raise ValueError(f"unknown event kind: {kind}")
-        actor = actor or current_actor()
+        actor = actor or SYSTEM
         await db.execute(select(Project.id).where(Project.id == project.id).with_for_update())
         last = (
             await db.execute(

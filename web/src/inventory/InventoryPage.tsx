@@ -12,7 +12,7 @@ interface Props {
 }
 
 /** How old a look is, in words a person reads at a glance. */
-export function ageText(seconds: number | null, t: TFunction): string {
+function ageText(seconds: number | null, t: TFunction): string {
   if (seconds === null) return t("inventory.never");
   if (seconds < 90) return t("inventory.ageSeconds", { count: seconds });
   if (seconds < 5400) return t("inventory.ageMinutes", { count: Math.round(seconds / 60) });

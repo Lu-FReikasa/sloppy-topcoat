@@ -2,7 +2,7 @@
 // day and not marked done; the hub says which (`open`), a running one is open too. Grouped by the
 // application they belong to, in the navigation's order.
 import type { Conversation } from "../types";
-import { APPLICATION_ORDER, applicationOf } from "./applications";
+import { APPLICATIONS, applicationOf } from "./applications";
 
 /** Fired when a conversation was made, pinned or marked done: Start's list looks again. */
 export const CONVERSATIONS_EVENT = "topcoat:conversations";
@@ -11,11 +11,11 @@ export function announceConversations(): void {
   window.dispatchEvent(new Event(CONVERSATIONS_EVENT));
 }
 
-export function isOpenChat(c: Conversation): boolean {
+function isOpenChat(c: Conversation): boolean {
   return c.open === true || c.running === true;
 }
 
-export interface OpenGroup {
+interface OpenGroup {
   application: string;
   chats: Conversation[];
 }
@@ -29,8 +29,8 @@ export function openGroups(conversations: Conversation[]): OpenGroup[] {
     by.set(app, [...(by.get(app) ?? []), c]);
   }
   const order = [
-    ...APPLICATION_ORDER.filter((a) => by.has(a)),
-    ...[...by.keys()].filter((a) => !(APPLICATION_ORDER as readonly string[]).includes(a)).sort(),
+    ...APPLICATIONS.filter((a) => by.has(a)),
+    ...[...by.keys()].filter((a) => !(APPLICATIONS as readonly string[]).includes(a)).sort(),
   ];
   return order.map((application) => ({
     application,

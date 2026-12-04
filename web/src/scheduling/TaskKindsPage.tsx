@@ -6,7 +6,7 @@ import type { ModelSwitches } from "../types";
 
 /** The four kinds of work of the plan, with the label the hub records for them (job records,
  *  column `work`). A kind without its own label shows dashes, not a guess. */
-export const TASK_KINDS: { key: string; label: string | null }[] = [
+const TASK_KINDS: { key: string; label: string | null }[] = [
   { key: "answer", label: "chat" },
   { key: "work", label: null },
   { key: "second_look", label: "review" },

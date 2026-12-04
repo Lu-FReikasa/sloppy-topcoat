@@ -12,7 +12,7 @@ export function nodeTabs(isTools: boolean): NodeTab[] {
   return isTools ? ALL_TABS.filter((x) => x !== "models") : [...ALL_TABS];
 }
 
-export function defaultTab(isTools: boolean): NodeTab {
+function defaultTab(isTools: boolean): NodeTab {
   return isTools ? "rights" : "models";
 }
 

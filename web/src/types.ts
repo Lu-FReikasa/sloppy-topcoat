@@ -1303,7 +1303,7 @@ export interface InventoryList {
 
 // --- identity (E3-12) -------------------------------------------------------------------------
 
-export interface IdentityVia {
+interface IdentityVia {
   group: string;
   member_of: string;
   kind: "role" | "configured";
@@ -1823,25 +1823,6 @@ export interface ParamPreset {
   values: Record<string, unknown>;
 }
 
-/** How much trouble a run takes (docs/PLATFORM.md, 3.6). */
-export type Effort = "fast" | "balanced" | "thorough";
-export const EFFORTS: readonly Effort[] = ["fast", "balanced", "thorough"];
-
-/** A parameter value per effort level instead of one value. */
-export interface EffortTable {
-  effort: Partial<Record<Effort, unknown>>;
-}
-
-export function isEffortTable(value: unknown): value is EffortTable {
-  if (typeof value !== "object" || value === null) return false;
-  const keys = Object.keys(value);
-  const inner = (value as { effort?: unknown }).effort;
-  return (
-    keys.length === 1 && keys[0] === "effort" && typeof inner === "object" && inner !== null
-  );
-}
-
-
 /** One section of a continuous conversation (the user area): cut by a rest or by "new section". */
 export interface ConversationSegment {
   first_message_id: number;
@@ -2051,7 +2032,7 @@ export interface Handover {
 }
 
 /** One model of a node as the pool page shows it (PRG-00 R1). */
-export interface PoolModel {
+interface PoolModel {
   name: string;
   loaded: boolean;
   /** programs may use it (false = outside the node's pool) */

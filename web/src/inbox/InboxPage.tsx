@@ -43,7 +43,7 @@ function titleOf(item: InboxItem, t: (k: string, o?: Record<string, unknown>) =>
 }
 
 /** Show the thing an item is about: the window that owns it. */
-export function showItem(item: InboxItem): void {
+function showItem(item: InboxItem): void {
   const module = item.ref.module;
   if (module) requestOpen({ module, props: item.ref.props ?? {} });
 }

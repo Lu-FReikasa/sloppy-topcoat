@@ -12,7 +12,7 @@ export const resources = {
 
 export type Language = keyof typeof resources;
 export const LANGUAGES: readonly Language[] = ["en", "de"];
-export const DEFAULT_LANGUAGE: Language = "en";
+const DEFAULT_LANGUAGE: Language = "en";
 
 /** Cached choice so the login page already speaks the user's language. */
 export const LANGUAGE_KEY = "topcoat.language";

@@ -24,7 +24,7 @@ export interface Notice {
 
 /** A chat check the person waits for in the chat is no news; one that ran a while may have been
  *  left behind. */
-export const CHAT_NEWS_SECONDS = 45;
+const CHAT_NEWS_SECONDS = 45;
 
 /** Is this event the end of a task worth telling about? Only top-level tasks the person started
  *  (the Tasks page, a batch, a hand-over, a long chat check), never the steps of a program. */

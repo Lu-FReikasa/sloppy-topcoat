@@ -5,7 +5,7 @@
 import { docOfLibraryId } from "../../desktop/docs";
 import type { Route } from "../../route";
 
-export interface ModuleMeta {
+interface ModuleMeta {
   /** Dotted, stable, never reused: it is stored in layout documents. */
   id: string;
   /** i18n key of the title. */

@@ -5,7 +5,7 @@ import type { ChatMessage } from "../types";
  *  the report card of the check belongs to the answer: it sits at the end of the answer's own
  *  bubble, folded until the reader opens it. A card whose answer has not come (yet, or at all)
  *  stays a row of its own where it was. */
-export interface Arranged {
+interface Arranged {
   message: ChatMessage;
   /** the check's report card, shown inside the answer's bubble */
   report?: ChatMessage;

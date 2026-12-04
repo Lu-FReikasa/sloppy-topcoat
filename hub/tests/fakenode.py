@@ -208,9 +208,6 @@ class FakeNode:
         config = self.recv()
         assert config["type"] == "config"
         inventory = self.inventory or INVENTORY
-        if self.version < 1:  # the frozen v0 schema does not know hardware.network (E2-05 E)
-            hardware = {k: v for k, v in INVENTORY["hardware"].items() if k != "network"}
-            inventory = {**INVENTORY, "hardware": hardware}
         self.send(msg("inventory", inventory))
         self.heartbeat()
         return config

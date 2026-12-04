@@ -33,10 +33,10 @@ const TASK_STATUSES: readonly ProjectTaskStatus[] = [
 ];
 const UNITS = ["minute", "hour", "day", "week", "month", "year"] as const;
 
-export type Patch = Omit<ProjectNodePatch, "revision">;
+type Patch = Omit<ProjectNodePatch, "revision">;
 
 /** The repeat rule a unit and a count make; months and years stay on their day of the month. */
-export function repeatRule(
+function repeatRule(
   every: number,
   unit: ProjectRepeatRule["unit"],
   zone: string,

@@ -10,7 +10,7 @@
 // change the title after the task was made.
 import type { ProjectRepeatRule } from "./types";
 
-export interface QuickAdd {
+interface QuickAdd {
   title: string;
   labels: string[];
   priority: number | null;

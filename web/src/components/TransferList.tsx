@@ -9,7 +9,7 @@ const POLL_MS = 3000;
 const SHOWN = 8;
 const EVENT_KINDS = new Set(["transfer_ready", "transfer_progress"]);
 
-export function isActiveTransfer(tr: ModelTransfer): boolean {
+function isActiveTransfer(tr: ModelTransfer): boolean {
   return tr.status === "pending" || tr.status === "preparing" || tr.status === "ready" || tr.status === "transferring";
 }
 

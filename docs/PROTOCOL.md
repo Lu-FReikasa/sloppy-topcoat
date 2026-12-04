@@ -1296,21 +1296,21 @@ The GUI node summary exposes it as `addresses`, and `allowed_actions` from the n
 
 ## Versioning
 `v` is the protocol version; the schemas of each version live in `proto/v<N>/` with examples
-in `proto/examples/v<N>/`. The hub supports the current and the previous version: it takes the
-version from the node's `hello`, validates that session's messages against that version's
-schemas and sends every message (config pushes, actions, gateway requests) with the node's own
-`v`. A node with an unsupported version gets `error.code = "upgrade_required"` and stays
-connected read-only. Update the hub first, then the nodes: a v1 node cannot use a hub that only
-knows v0 (the hub answers `upgrade_required` in v0, which the node ignores).
+in `proto/examples/v<N>/`. The hub can support more than one version at a time (after a bump,
+the current and the previous one for one release): it takes the version from the node's `hello`,
+validates that session's messages against that version's schemas and sends every message (config
+pushes, actions, gateway requests) with the node's own `v`. Today it speaks **v1 only**. A node
+with an unsupported version gets `error.code = "upgrade_required"` and stays connected read-only.
+Update the hub first, then the nodes.
 
 **v1 (E2-01) froze the v0 draft** after stage 1 was accepted (ROADMAP test 2). Its messages
-are exactly the v0 messages of that moment (`proto/v1` = `proto/v0` with `v: 1`). From now on
+were exactly the v0 messages of that moment (`proto/v1` = `proto/v0` with `v: 1`). From now on
 additive changes (new optional fields, new message types, new default actions) stay in v1;
 every breaking change bumps the version and adds `proto/v2`.
 
-**v0 nodes** (the draft) are still accepted, answered in v0, and logged with a warning and
-`protocol_version` in the `connected` event. They stop being accepted with the next protocol
-release (`proto/v0` is then removed): update the nodes (`topcoat-node install` again keeps the
+**v0 is no longer accepted** (tech debt review 1, 2026-12): its schemas had not followed v1's
+additive changes, and no v0 node is left. `proto/v0` and its examples are removed; a v0 node gets
+`upgrade_required` and stays read-only. Update such a node (`topcoat-node install` again keeps the
 identity).
 
 Breaking changes inside the v0 draft (before the freeze):

@@ -10,10 +10,8 @@ import { boardGrid } from "./dashboardGrid";
 import { cssPlain, cssProblems, isBuiltin, layoutRects, regionNames, themeEngine, type ThemeManifest } from "./theme";
 import type { Rect } from "./tiling";
 
-export type PreviewKind = "wide" | "narrow" | "overlay";
-export const PREVIEW_KINDS: readonly PreviewKind[] = ["wide", "narrow", "overlay"];
 
-export interface PreviewLoader {
+interface PreviewLoader {
   themeAsset(id: string): Promise<string>;
 }
 
@@ -93,7 +91,7 @@ const SKETCH_WINDOWS = 3;
 const GAP_X = 1.5; // the space around a window, % of the sketch
 const GAP_Y = 2;
 
-export function ThemeSketch({ theme }: { theme: ThemeManifest }) {
+function ThemeSketch({ theme }: { theme: ThemeManifest }) {
   const c = sketchColours(theme);
   const { rects, front } = sketchRects(theme);
   const bar = theme.bar.position;
@@ -162,7 +160,7 @@ function PreviewImage({ api, url, alt, className }: { api: PreviewLoader; url: s
 }
 
 /** The picture of a theme: its preview pictures, or the sketch. */
-export function ThemePicture({ api, theme, name }: { api: PreviewLoader; theme: ThemeManifest; name: string }) {
+function ThemePicture({ api, theme, name }: { api: PreviewLoader; theme: ThemeManifest; name: string }) {
   const { t } = useTranslation();
   const previews = theme.previews ?? {};
   if (!previews.wide) return <ThemeSketch theme={theme} />;

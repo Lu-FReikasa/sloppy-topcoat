@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import (
@@ -25,9 +25,7 @@ from topcoat_hub import (
     chat,
     chat_images,
     conversation_context,
-    quality,
     research_chat,
-    research_profile,
     secretary,
     tool_groups,
 )
@@ -50,7 +48,6 @@ from topcoat_hub.chat_engine.common import (
     hub_language,
     message_view,
 )
-from topcoat_hub.chat_engine.turn import Turn
 from topcoat_hub.chat_runs import AnswerRun, _delta_of
 from topcoat_hub.chat_store import (
     ChatStore,
@@ -847,62 +844,6 @@ async def _until_settled(run: AnswerRun) -> None:
         await asyncio.wait({run.task}, timeout=SETTLE_WAIT_SECONDS)
 
 
-HUB_NOTICE = (
-    "[Message from the hub, not from the user] A second model checked your last answer and found "
-    "the problem described above. Compare it with the conversation. Tell the user in at most "
-    "three sentences what was wrong and what is right, in the language of the conversation, "
-    "without long apologies."
-)
-
-
-async def speak_up(
-    app: Any, user_id: uuid.UUID, conversation_id: uuid.UUID, message_id: int
-) -> bool:
-    """The second look found an error in answer ``message_id``: the agent of the chat takes it up
-    in a message of its own, without waiting for the next question. Only while the chat is quiet
-    (no answer is being written) and that answer is still the last message; otherwise the finding
-    waits and stands in front of the next answer. Returns whether an answer was started."""
-    state = app.state
-    if state.runs.running(conversation_id) is not None:
-        return False
-    async with state.sessionmaker() as db:
-        last = await db.scalar(
-            select(func.max(Message.id)).where(
-                Message.conversation_id == conversation_id, Message.user_id == user_id
-            )
-        )
-        account = await db.get(User, user_id)
-    if last != message_id or account is None:
-        return False
-    user = CurrentUser(id=str(user_id), name=account.name, role=account.role)
-    request: Any = SimpleNamespace(app=app)
-    run = None
-    # the first try looks at the facts (a forced check); a chat that has no tool for it answers
-    # without one
-    for tools in ("on", "off"):
-        turn = await turn_prep.prepare(request, user, conversation_id, None, hidden=HUB_NOTICE)
-        turn.from_hub = True
-        outcome: asyncio.Future[Response | None] = asyncio.get_running_loop().create_future()
-        run = await _launch(
-            request, user, turn, pipeline.pipeline(request, user, turn, tools, outcome)
-        )
-        if await asyncio.shield(outcome) is None:
-            break
-        await _until_settled(run)
-        run = None
-    if run is None:
-        return False
-    state.bus.publish(
-        "chat_message",
-        {
-            "conversation_id": str(conversation_id),
-            "message_id": run.message_id,
-            "_user": str(user_id),
-        },
-    )
-    return True
-
-
 async def voice_turn(
     app: Any, user: CurrentUser, conversation_id: uuid.UUID, content: str
 ) -> AsyncIterator[tuple[str, Any]]:
@@ -949,10 +890,6 @@ async def voice_turn(
             else:
                 yield "error", str(data.get("message") or data.get("code") or "error")
     yield "done", run.final_message or {}
-
-
-def _is_thorough(turn: Turn) -> bool:
-    return research_profile.CHAT_DEPTH.get(quality.level_of(turn.quality), "default") == "thorough"
 
 
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}

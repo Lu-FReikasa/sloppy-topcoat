@@ -6,12 +6,12 @@ import type { ApiClient } from "../api/client";
 import { hubUnreachable } from "../errors";
 import type { UiBootstrap, UiPrefs, Workspace } from "./types";
 
-export type UiStatus = "loading" | "ready" | "error";
+type UiStatus = "loading" | "ready" | "error";
 
 /** How long a lazy change waits for the next one before it goes to the hub. */
 export const LAZY_MS = 800;
 
-export interface UiHandle {
+interface UiHandle {
   status: UiStatus;
   error: string | null;
   /** The last load failed because the hub did not answer (errors.ts, hubUnreachable). */

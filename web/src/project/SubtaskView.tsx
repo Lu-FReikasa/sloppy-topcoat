@@ -14,7 +14,7 @@ import type { Subtask } from "./types";
  *  PERSON_LAYERS); every other layer writes in the workshop and needs its scope. */
 const NOT_WRITING = new Set(["research", "admin"]);
 /** How long the hub gives the workshop scope (hub vorhaben.DAYS, D110). */
-export const SCOPE_DAYS = 14;
+const SCOPE_DAYS = 14;
 
 /** The sub-tasks in steps: a sub-task comes one step after the last of those it depends on, so
  *  what may run side by side stands together. Unknown ids and cycles count as no dependency. */

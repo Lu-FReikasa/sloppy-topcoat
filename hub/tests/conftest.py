@@ -133,7 +133,7 @@ def settings(clean_db: str, tmp_path: Path) -> Settings:
         retention_tick_seconds=0,  # the tests call the pruning themselves
         project_reminder_tick_seconds=0,  # the tests of 04h call the tick with a fake clock
         memory_note_wait_seconds=5.0,
-        review_after_answer=False,  # on only in the tests of the second look right after an answer
+        review_catchup_minutes=0,  # every answer of review_hours, not only the last half hour
         wake_timeout_seconds=0,  # no waking on demand; test_wake_on_demand.py switches it on
         secretary_routing=False,  # one more model call per Chat turn; test_secretary.py has it
     )

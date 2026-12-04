@@ -1,9 +1,9 @@
 /** The hub started an answer in a chat without a question (the second look found an error in the
  *  last answer): the chat page follows it. The stream event of the hub becomes a window event, so
  *  that the page that shows the chat need not know the stream. */
-export const HUB_MESSAGE_EVENT = "topcoat:chat-message";
+const HUB_MESSAGE_EVENT = "topcoat:chat-message";
 
-export interface HubMessage {
+interface HubMessage {
   conversationId: string;
   messageId: number;
 }

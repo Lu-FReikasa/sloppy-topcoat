@@ -20,7 +20,7 @@ import { useResource, type LiveOptions, type Resource } from "./useResource";
 /** Maximum number of events kept in the open detail. */
 export const MAX_EVENTS = 200;
 
-export interface NodeOptions {
+interface NodeOptions {
   /** Each detail the hub sent (not the live updates): the app keeps its node list in step. */
   readonly onLoad?: (detail: NodeDetail) => void;
   /** The stream bus; the app's by default, a fake one in tests. */
@@ -52,7 +52,7 @@ function eventFor(id: string, ev: SseEvent): NodeEvent | undefined {
 }
 
 /** How the stream changes the detail of node `id`. */
-export function nodeLive(id: string): LiveOptions<NodeDetail> {
+function nodeLive(id: string): LiveOptions<NodeDetail> {
   return {
     events: ["node_updated", "node_event"],
     apply: (current, ev) => {

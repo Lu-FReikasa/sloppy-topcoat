@@ -288,32 +288,21 @@ def test_hub_startup_marks_stale_nodes_offline(app, client: TestClient, clean_db
     engine.dispose()
 
 
-def test_v0_nodes_are_still_accepted_and_answered_in_v0(client: TestClient, connect) -> None:
-    """The hub speaks v1 and keeps accepting v0 nodes for one more release (E2-01)."""
+def test_a_v0_node_is_told_to_upgrade_and_stays_read_only(client: TestClient, connect) -> None:
+    """v0 (the draft before the E2-01 freeze) is no longer spoken: such a node gets
+    upgrade_required and stays connected read-only, like any unknown version."""
     node_id, cred = pair(client, "node-old")
-    node = connect(node_id, cred, version=0)
-    config = node.handshake()
-    assert config["v"] == 0  # answered in the node's own version
-    detail = eventually(lambda: _ready(client, node_id))
-    assert detail["state"] == "available"
-    connected = next(e for e in detail["events"] if e["kind"] == "connected")
-    assert connected["data"] == {"read_only": False, "protocol_version": 0}
-
-    node.serve_actions(1)
-    r = client.post(
-        f"/api/nodes/{node_id}/actions",
-        headers=AUTH,
-        json={"name": "models.load", "args": {"model": "small"}},
-    )
-    node.join()
-    assert r.status_code == 200 and r.json()["ok"] is True
-    assert node.received[0]["v"] == 0
-
-    # A push (config change) also carries v0.
-    cfg = _node(client, node_id)["config"]
-    assert client.put(f"/api/nodes/{node_id}/config", headers=AUTH, json=cfg).status_code == 200
-    assert node.recv()["v"] == 0
-    node.close()
+    with client.websocket_connect("/api/node/ws", headers=auth_header(client, node_id, cred)) as ws:
+        ws.send_text(json.dumps(msg("hello", {"node_id": node_id}, v=0)))
+        reply = json.loads(ws.receive_text())
+        assert reply["type"] == "error"
+        assert reply["body"]["code"] == "upgrade_required"
+        detail = _node(client, node_id)
+        assert detail["connected"] is True and detail["state"] == "degraded"
+        r = client.post(
+            f"/api/nodes/{node_id}/actions", headers=AUTH, json={"name": "models.list", "args": {}}
+        )
+        assert r.status_code == 409
 
 
 def test_v1_nodes_get_v1(client: TestClient, connect) -> None:

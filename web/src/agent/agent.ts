@@ -3,7 +3,7 @@ import type { AgentStatus, AgentStep } from "../types";
 export const ACTIVE: AgentStatus[] = ["queued", "running"];
 
 /** What an assistant step says, for the timeline: a tool request, the diagnosis, or plain text. */
-export type Said =
+type Said =
   | {
       kind: "tool";
       node: string;

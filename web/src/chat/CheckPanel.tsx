@@ -15,7 +15,7 @@ function inputText(input: Record<string, unknown> | undefined): string {
   return text.length > 80 ? `${text.slice(0, 77)}…` : text;
 }
 
-export function CheckSteps({ steps }: { steps: CheckStepEvent[] }) {
+function CheckSteps({ steps }: { steps: CheckStepEvent[] }) {
   const { t } = useTranslation();
   return (
     <ol className="check-steps">

@@ -8,7 +8,7 @@ import type { ApiClient } from "../api/client";
 import { requestOpen } from "../layout/intent";
 import type { ProjectIterations, ProjectNode } from "./types";
 
-export const WORKSHOP_MODULE = "page.theme-workshop";
+const WORKSHOP_MODULE = "page.theme-workshop";
 
 type Rating = "up" | "down";
 const RATINGS: readonly Rating[] = ["up", "down"];

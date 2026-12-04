@@ -34,7 +34,7 @@ import { Setlists } from "./Setlists";
 import "./sheets.css";
 import { useTabList } from "../components/useTabList";
 
-export { artistsOf, groupSheets, type SheetGroup } from "./group";
+export { artistsOf, groupSheets } from "./group";
 
 interface Props {
   api: ApiClient;
@@ -351,7 +351,7 @@ function songsOf(groups: SheetGroup[]): PrintSong[] {
 }
 
 /** A setlist's songs to print, in its order; sheets deleted meanwhile are left out. */
-export function setlistSongs(setlist: Setlist, list: SheetSummary[]): PrintSong[] {
+function setlistSongs(setlist: Setlist, list: SheetSummary[]): PrintSong[] {
   return songsOf(setlistGroups(setlist.items, list));
 }
 

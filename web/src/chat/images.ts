@@ -22,7 +22,7 @@ export type ImageProblem = "type" | "size" | "count" | "read";
 
 let counter = 0;
 
-export function readImage(file: File): Promise<DraftImage> {
+function readImage(file: File): Promise<DraftImage> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

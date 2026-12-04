@@ -7,7 +7,7 @@ import { useResource } from "../data/useResource";
 import type { PluginDetail, PluginRow } from "./types";
 
 /** What the hub said is wrong: its list of problems, else its message. */
-export function problemsOf(err: unknown): string[] {
+function problemsOf(err: unknown): string[] {
   if (err instanceof ApiError) {
     const listed = err.detail?.problems;
     if (Array.isArray(listed) && listed.length > 0) return listed.map(String);

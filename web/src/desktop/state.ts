@@ -29,7 +29,7 @@ export const EMPTY: DesktopState = { open: [], minimised: [], focus: null, maxim
 
 /** Start's program (workspace key `chat` in the hub's seeds): where a load goes when the person
  *  used no program last (a fresh account, cleared preferences, a program that is gone; #115). */
-export const START = "chat";
+const START = "chat";
 
 /** The program a load shows when none was used last: Start where the person has it, else the
  *  first program by position. */

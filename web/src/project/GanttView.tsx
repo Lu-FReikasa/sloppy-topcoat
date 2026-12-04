@@ -26,7 +26,7 @@ const today_ = (
 const ROW = 30;
 const HEAD = 34;
 const DRAG_DISTANCE = 4;
-export const ZOOMS = [12, 24, 48] as const;
+const ZOOMS = [12, 24, 48] as const;
 
 type Patch = ReturnType<typeof shiftDates>;
 

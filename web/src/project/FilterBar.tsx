@@ -17,7 +17,7 @@ export const SORTS = [
 ] as const;
 
 /** The name a saved view is shown under: the built-in ones in the person's language. */
-export function viewName(view: ProjectSavedView, t: TFunction): string {
+function viewName(view: ProjectSavedView, t: TFunction): string {
   if (!view.builtin) return view.title;
   const slug = view.title
     .toLowerCase()

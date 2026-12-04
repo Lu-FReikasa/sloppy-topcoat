@@ -23,7 +23,7 @@ import {
 } from "./edit";
 
 /** What the hub's catalogue tells the editor (`GET /api/blocks/catalogue`). */
-export interface Catalogue {
+interface Catalogue {
   ranks: string[];
   suites: string[];
   compare_modes: string[];
@@ -38,7 +38,7 @@ interface Selection {
   index: number;
 }
 
-export interface EditorProps {
+interface EditorProps {
   program: Program;
   catalogue: Catalogue | null;
   /** a change of structure (add, move, remove ...): the page checks it and keeps or refuses it;

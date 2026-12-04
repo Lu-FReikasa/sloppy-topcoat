@@ -48,7 +48,7 @@ export interface LiveOptions<T> {
   readonly apply?: (current: T | undefined, ev: SseEvent) => T | typeof RELOAD | undefined;
 }
 
-export interface ResourceOptions<T> {
+interface ResourceOptions<T> {
   readonly live?: LiveOptions<T>;
   /** The stream bus; the app's by default, a fake one in tests. */
   readonly events?: HubEvents;

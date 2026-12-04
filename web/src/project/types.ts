@@ -367,13 +367,9 @@ export interface ProjectSearch {
   next_after: number | null;
 }
 
-export interface ProjectNodeFull extends ProjectNode {
-  labels?: ProjectLabel[];
-}
-
 /** The fields of a node a person can change besides title, body and status. A date, a colour and
  *  a repeat rule are cleared by sending null. */
-export interface ProjectNodeFields {
+interface ProjectNodeFields {
   start_at?: string | null;
   due_at?: string | null;
   end_at?: string | null;
