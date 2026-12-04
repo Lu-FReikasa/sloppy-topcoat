@@ -71,6 +71,12 @@ var (
 // (midnight UTC), a date or date and time ("2026-09-30", "2026-09-30 07:30[:00]", UTC unless a
 // zone is named) and an RFC 3339 timestamp. The empty string is "not given".
 func parseWhen(s string, now time.Time) (time.Time, bool, error) {
+	return parseWhenIn(s, now, time.UTC)
+}
+
+// parseWhenIn is parseWhen with today, yesterday and zone-less times read in loc (files.search reads
+// them in the zone its log lines are read in).
+func parseWhenIn(s string, now time.Time, loc *time.Location) (time.Time, bool, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return time.Time{}, false, nil
@@ -80,7 +86,8 @@ func parseWhen(s string, now time.Time) (time.Time, bool, error) {
 		return t, true, nil
 	}
 	low := strings.ToLower(s)
-	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	day := now.In(loc)
+	midnight := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
 	switch low {
 	case "now":
 		return now, true, nil
@@ -90,7 +97,7 @@ func parseWhen(s string, now time.Time) (time.Time, bool, error) {
 		return midnight.AddDate(0, 0, -1), true, nil
 	}
 	for _, layout := range stampLayouts {
-		if t, err := time.Parse(layout, s); err == nil {
+		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
 			return t, true, nil
 		}
 	}

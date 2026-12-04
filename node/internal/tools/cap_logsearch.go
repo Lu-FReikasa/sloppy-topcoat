@@ -79,7 +79,8 @@ var (
 	stampMonth = regexp.MustCompile(`^([A-Z][a-z]{2} \d{2}, \d{4} \d{2}:\d{2}:\d{2})`)
 	// ISO-like at the start, optionally in brackets, with an optional zone:
 	// "[2026-12-04 10:33:38.908 +01:00]", "2026-12-04T09:33:38Z", "2026-12-04 10:33:38,123"
-	stampISO = regexp.MustCompile(`^\[?(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:[.,]\d+)?\s*(Z|[+-]\d{2}:?\d{2})?`)
+	// A zone after a space must have its colon ("+01:00"): "... 10:33:38 -1234 bytes" has none.
+	stampISO = regexp.MustCompile(`^\[?(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:[.,]\d+)?(?:(Z|[+-]\d{2}:?\d{2})\b|\s*([+-]\d{2}:\d{2})\b)?`)
 	// a stamp and a thread or level bracket, for telling repeats apart from new lines
 	leadStamp = regexp.MustCompile(`^(?:\[[^\]]*\]|[A-Z][a-z]{2} \d{2}, \d{4} [\d:.]+|\d{4}-\d{2}-\d{2}[T ][\d:.,]+\S*)\s*`)
 	digitRun  = regexp.MustCompile(`\d+`)
@@ -102,7 +103,7 @@ func lineTime(line string) (time.Time, bool) {
 	}
 	if m := stampISO.FindStringSubmatch(line); m != nil {
 		s := m[1] + " " + m[2]
-		if z := m[3]; z != "" {
+		if z := m[3] + m[4]; z != "" {
 			if z != "Z" && !strings.Contains(z, ":") {
 				z = z[:3] + ":" + z[3:]
 			}
