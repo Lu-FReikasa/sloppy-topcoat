@@ -93,16 +93,21 @@ def lint_persona_answer(text: str) -> list[str]:
     if doc is None:
         return [why]
     found = manifest_problems(manifest_of(doc))
-    lines = doc.get("lines") if isinstance(doc.get("lines"), dict) else {}
+    lines = _object_of(doc.get("lines"))
     for mood in MOODS:
-        got = lines.get(mood) if isinstance(lines.get(mood), dict) else {}
+        got = _object_of(lines.get(mood))
         if len(got.get("de") or []) != len(got.get("en") or []):
             found.append(f"lines.{mood}: as many German as English lines (de and en say the same)")
     return found[:MAX_LINT]
 
 
+def _object_of(value: Any) -> dict[str, Any]:
+    """``value`` when a model wrote an object there, else an empty one."""
+    return value if isinstance(value, dict) else {}
+
+
 def _texts(value: Any) -> tuple[str, str]:
-    value = value if isinstance(value, dict) else {}
+    value = _object_of(value)
     return str(value.get("de") or "-"), str(value.get("en") or "-")
 
 
