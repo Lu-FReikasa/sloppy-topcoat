@@ -688,6 +688,9 @@ func filesSearchCap(o Options) capability.Capability {
 			if dirCut {
 				out["folder_cut"] = fmt.Sprintf("the folder is too large or took too long to list: only its first %d entries were looked at", listed)
 			}
+			if r.note != "" {
+				out["path_read_as"] = r.note
+			}
 			if counts {
 				out["per_hour"] = hours
 			}
