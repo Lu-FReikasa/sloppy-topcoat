@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import ssl
 import subprocess
 import sys
@@ -324,6 +325,28 @@ def clear(node: str, model: str) -> list[str]:
 EXCLUDE = [n for n in os.environ.get("TOPCOAT_LIVE_EXCLUDE", "").split(",") if n]
 
 
+def keep_free(nodes: list[str]) -> dict | None:
+    """Take ``nodes`` out of every row of the table of applications while the yardstick runs (a
+    person's machine: a pool cannot do it, a node's house model is always in its pool). Returns the
+    rows to put back; they are also written to a file first, so a killed run can be undone by hand."""
+    if not nodes:
+        return None
+    rows = json.loads(api("GET", "/api/scheduling/applications"))["rows"]
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "table-before-keep-free.json").write_text(json.dumps(rows, indent=1))
+    test = {}
+    for key, row in rows.items():
+        row = dict(row)
+        if row.get("nodes"):
+            left = [n for n in row["nodes"] if n not in nodes]
+            if not left:
+                sys.exit(f"row {key} would have no node left without {nodes}; refusing")
+            row["nodes"] = left
+        test[key] = row
+    api("PUT", "/api/scheduling/applications", {"rows": test})
+    return rows
+
+
 def isolate(lanes: list[str]) -> dict:
     """Each lane's node gets a pool of its lane's model only (nothing else is loaded there while the
     yardstick runs); the other nodes keep theirs. Returns the pools to put back (PUT replaces all)."""
@@ -333,8 +356,6 @@ def isolate(lanes: list[str]) -> dict:
     for lane in lanes:
         model, node = lane.split("@", 1)
         test[node] = {"available": [model]}
-    for node in EXCLUDE:  # a person's machine that must not be used (TOPCOAT_LIVE_EXCLUDE)
-        test[node] = {"available": []}
     api("PUT", "/api/scheduling/pools", {"pools": test})
     return original
 
@@ -424,6 +445,10 @@ def main() -> int:
     cases = [c for c in CASES if not only or c[0] in only or any(o in c[0] for o in only)]
     results: dict = {}
     lanes = args.lanes.split(",")
+    if any(lane.split("@", 1)[1] in EXCLUDE for lane in lanes):
+        sys.exit("a lane runs on an excluded node")
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    table_before = keep_free(EXCLUDE)
     original = isolate(lanes)
     threads = [threading.Thread(target=run_lane, args=(lane, cases, args.project, args.round, results)) for lane in args.lanes.split(",")]
     for t in threads:
@@ -433,6 +458,8 @@ def main() -> int:
             t.join()
     finally:
         api("PUT", "/api/scheduling/pools", {"pools": original})
+        if table_before is not None:
+            api("PUT", "/api/scheduling/applications", {"rows": table_before})
     text = table(results)
     (OUT / f"{args.round}_table.md").write_text(text + "\n")
     print(text)
