@@ -172,6 +172,7 @@ Which model and which node do a piece of work, in which order, and who checks it
 | [D88](decisions/D88.md) | One machine is a full setup | Current |
 | [D90](decisions/D90.md) | Speed decides on its own, quality only suggests | Shelved |
 | [D92](decisions/D92.md) | Model quality is rated continuously from the second look, with a floor as default | Shelved |
+| [D134](decisions/D134.md) | Topcoat finds, fetches and tests models; every step that changes a node is a click | Draft (#425) |
 
 ### Applications and how they work together
 
