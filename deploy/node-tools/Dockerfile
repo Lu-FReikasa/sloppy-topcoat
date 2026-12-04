@@ -17,7 +17,8 @@ RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false \
     -o /out/topcoat-node ./cmd/topcoat-node
 
 FROM alpine:3.22
-RUN apk add --no-cache ca-certificates tzdata ffmpeg \
+# gcompat: the node binary is linked against glibc's loader (purego); on musl it runs through it
+RUN apk add --no-cache ca-certificates tzdata ffmpeg gcompat \
     && addgroup -g 10001 topcoat && adduser -D -H -u 10001 -G topcoat topcoat
 COPY --from=build /out/topcoat-node /usr/local/bin/topcoat-node
 COPY deploy/node-cpu/entrypoint.sh /usr/local/bin/entrypoint.sh
