@@ -3199,7 +3199,7 @@
     "altKey": "Alt+{{n}}",
     "me": "Me",
     "hue": "Colour",
-    "empty": "No application is open. Press Ctrl+K or pick one below.",
+    "empty": "No application is open. Press Ctrl+K or pick one.",
     "look": "Look",
     "looks": {
       "terminal": "Terminal",
