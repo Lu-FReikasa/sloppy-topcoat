@@ -48,7 +48,7 @@ from topcoat_hub import (
 )
 from topcoat_hub import agent_prompts as prompts
 from topcoat_hub.agent_events import task_event
-from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
 from topcoat_hub.chat import CHARS_PER_TOKEN, hub_language
 from topcoat_hub.config import Settings
@@ -671,14 +671,15 @@ class AgentLoop:
                 return
             await store.set_status(task, status, **fields)
             research_done = status == "done" and task.application == research_profile.APPLICATION
-            # a thorough research becomes a report (report_service), not a library copy as well
-            files_report = (
-                research_done and research_profile.depth_in_prompt(task.prompt) != "quick"
+            # a thorough research becomes a report (report_service), not a library copy as well;
+            # a part of a block program's research files none (#354)
+            files_report = research_done and research_profile.files_report(
+                task.prompt, task.origin == BLOCK_ORIGIN
             )
             if status == "done" and task.origin == "tasks" and not files_report:
                 await self._file_report(store, task)
             self._announce(task)
-        if research_done:  # a thorough research ends as a report in the Ablage (D102)
+        if files_report:  # a thorough research ends as a report in the Ablage (D102)
             await report_service.try_file_for_task(
                 self.sessionmaker, user_id, task_id, self._titler(user_id, task_id)
             )

@@ -3496,6 +3496,10 @@ pre.diff {
   width: 100%;
   box-sizing: border-box;
 }
+/* a lone checkbox in a grid row keeps its own size, not a full-width strip (#354) */
+.form-grid > input[type="checkbox"] {
+  justify-self: start;
+}
 
 /* the chain of what the hub does, in the calm window (E7-01): a quiet line above the answer */
 .talk-chain {

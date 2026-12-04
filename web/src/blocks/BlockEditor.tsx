@@ -327,6 +327,11 @@ function FieldEditor({
       {fields.map((field) => {
         const optional = !(spec?.required ?? []).includes(field);
         const value = block[field];
+        // only a research files a report: the switch is offered for it (kept while set, so a
+        // wrong one can be undone)
+        if (field === "report" && (block.app ?? "research") !== "research" && value === undefined) {
+          return null;
+        }
         const types = fieldTypes(block.b, field);
         let control: ReactNode;
         if (block.b === "compare" && field === "in") {
@@ -356,6 +361,16 @@ function FieldEditor({
           control = select(field, catalogue?.applications ?? [], value, true);
         } else if (field === "depth") {
           control = select(field, catalogue?.depths ?? [], value, true);
+        } else if (field === "report") {
+          // a part of a larger research files no report of its own (#354): on unless switched off
+          control = (
+            <input
+              type="checkbox"
+              checked={value !== false}
+              onChange={(e) => set(field, e.target.checked ? undefined : false)}
+              aria-label={label(field)}
+            />
+          );
         } else if (field === "mode") {
           control = select(field, catalogue?.compare_modes ?? [], value, true);
         } else if (field === "rule") {

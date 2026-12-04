@@ -43,7 +43,7 @@ CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("prompt", "out"),
         ("system", "pick", "max_tokens", "temperature", "think", "as", "role", "on_fail", "schema"),
     ),
-    "agent": (("prompt", "out"), ("app", "depth", "pick", "hooks", "on_fail", "role")),
+    "agent": (("prompt", "out"), ("app", "depth", "pick", "hooks", "on_fail", "role", "report")),
     "check": (("in", "out"), ("question", "pick", "think", "lint", "decides", "max_tokens")),
     "revise": (
         ("draft", "out"),
@@ -261,6 +261,11 @@ class _Walker:
                 raise ProgramError(str(exc)) from exc
             if b.get("on_fail", "stop") not in ("stop", "empty"):
                 raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
+            if "report" in b:
+                if not isinstance(b["report"], bool):
+                    raise ProgramError(f"{where}.report: true or false")
+                if b.get("app", "research") != "research":
+                    raise ProgramError(f"{where}.report: only a research files a report")
             env[_name(b["out"], where)] = "text"
         elif kind == "check":
             self.want(env, b["in"], ("text",), f"{where}.in")
