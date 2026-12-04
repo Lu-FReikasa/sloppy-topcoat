@@ -251,8 +251,9 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
   const paused = view.paused_until !== null;
   const chosenEmbedding = embedding ?? view.embedding_model;
 
+  const channelKeys = table.channel_keys ?? [];
   const rowName = (key: string) =>
-    table.system_keys.includes(key)
+    table.system_keys.includes(key) || channelKeys.includes(key)
       ? t(`scheduling.row.${key}`)
       : t(`inbox.apps.${key}`, { defaultValue: key });
 
@@ -295,9 +296,10 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
           <div className="card" key={key} data-testid={`row-${key}`}>
             <h3>{name}</h3>
             {isApi && <p className="muted small">{t("scheduling.row.apiHint")}</p>}
+            {key === "voice" && <p className="muted small">{t("scheduling.row.voiceHint")}</p>}
             {!decides && (
               <p className="muted small" data-testid={`row-${key}-empty`}>
-                {t("scheduling.rowEmpty")}
+                {t(key === "voice" ? "scheduling.row.voiceEmpty" : "scheduling.rowEmpty")}
               </p>
             )}
             {preview && preview.model && (

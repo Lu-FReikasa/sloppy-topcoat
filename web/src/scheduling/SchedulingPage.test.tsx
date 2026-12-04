@@ -57,8 +57,9 @@ const VIEW: SchedulingView = {
 };
 
 const TABLE: ApplicationsView = {
-  keys: ["chat", "research", "dev", "admin", "project", "check", "background", "api"],
+  keys: ["chat", "research", "dev", "admin", "project", "voice", "check", "background", "api"],
   system_keys: ["check", "background", "api"],
+  channel_keys: ["voice"],
   priorities: ["high", "normal", "low"],
   rows: {
     research: { models: ["gemma-12b", "qwen-30b"], nodes: ["node-amd"] },
@@ -131,6 +132,10 @@ describe("the table of programs", () => {
     screen.getByTestId("row-dev-empty");
     // the system rows are named, the gateway row has no models
     within(screen.getByTestId("row-check")).getByText("Zweiter Blick");
+    // the voice row is named and says what an empty one falls back to (D127)
+    within(screen.getByTestId("row-voice")).getByText("Stimme");
+    within(screen.getByTestId("row-voice")).getByText(/Zeile des Programms der Unterhaltung/);
+    expect(screen.getByTestId("row-voice-empty").textContent).toContain("gesprochene Antwort nimmt");
     expect(
       within(screen.getByTestId("row-api")).queryByText("Modelle, das beste zuerst"),
     ).toBeNull();

@@ -620,12 +620,15 @@ or a tool (a question or request that names a project, note, file, node, search 
 with "Topcoat") is not written as a transcript line: it becomes the person's message of a chat turn,
 answered by the agent of the chat with its tools and rules and stored like a typed one. Only with a
 `conversation_id` and without `incognito`. While the answer plays, the model's frames are dropped (it
-keeps listening); it takes over again once the answer has had time to play.
+keeps listening); it takes over again once the answer has had time to play. An answer that goes on
+in the background and ends after the dialogue is over leaves an item `voice_answer` in the person's
+inbox that opens the conversation (the answer itself is a message there already). One answer speaks
+at a time: a late announcement waits for the answer that plays, and the reverse.
 
 | hub → client | |
 |---|---|
 | `{"type": "agent_audio", "id", "seq", "format": "wav", "text", "bytes"}` and one **binary frame** with that WAV | one sentence of the answer in the persona's voice (`voice.speak`), as it is written; a filler first when the first sentence takes over 1.5 s; at the end a line that names a card to confirm (by click, never by voice) |
-| `{"type": "agent_answer", "id", "first_word_ms", "filler", "card"?: true, "error"?}` | the answer is over: the time from the end of the utterance to its first spoken word (`null` if nothing of it was spoken) |
+| `{"type": "agent_answer", "id", "first_word_ms", "filler", "card"?: true, "error"?, "background"?: "moved"\|"done"}` | the answer is over: the time from the end of the utterance to its first spoken word (`null` if nothing of it was spoken). `"background": "moved"`: its first sentence had not come after the live setting `voice_background_after_seconds` (20 s; 0 = always wait), the voice said once that it reports back and the model has the floor again; the chat turn runs on. `"background": "done"`: that answer has ended and was announced (a line that it is there, its first two sentences, a pointer to the chat for the rest, the card to click), with `first_word_ms` counted from the announcement |
 
 ### Message kinds and the report card (E3-07 D3, ARCHITECTURE D41)
 
