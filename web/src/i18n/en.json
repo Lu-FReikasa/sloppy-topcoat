@@ -1079,6 +1079,7 @@
         "search": "Search text in the log and text files of a released folder, newest file first, rotated logs included."
       },
       "media": {
+        "history": "Play history and playback settings from Plex or Jellyfin's database (who played what on which device), with fixed queries; never passwords or tokens.",
         "probe": "Read the technical metadata of media files (tracks, codecs, HDR, subtitle flags) with ffprobe and compare them."
       },
       "kuma": {

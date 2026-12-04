@@ -86,7 +86,10 @@ related=true returns the lines of the same requests and sessions too, so one cal
 playback; narrow with since/until and all instead of paging. In Plex logs "Reached Decision" and \
 "MDE:" lines say what the server decided and why, and a second decision request of the same \
 session with directPlay=0 means the client itself gave up direct play. Jellyfin writes one \
-FFmpeg.Transcode-*.log per transcode.
+FFmpeg.Transcode-*.log per transcode. Who played what, on which device and when, and an \
+account's subtitle and audio settings (auto-select subtitles can force a transcode) are in the \
+media server's own database: media.history (plex: views, accounts, devices; jellyfin: activity, \
+users).
 - "Which container (or VM) uses the most memory or CPU": docker.stats on that machine's tool node \
 shows CPU and memory per container right now (ask for one container when you know it: each one \
 takes a second or two); system.memory lists the RAM per container and per virtual machine by name. \
@@ -1009,7 +1012,10 @@ related=true returns the lines of the same requests and sessions too, so one cal
 playback; narrow with since/until and all instead of paging. In Plex logs "Reached Decision" and \
 "MDE:" lines say what the server decided and why, and a second decision request of the same \
 session with directPlay=0 means the client itself gave up direct play. Jellyfin writes one \
-FFmpeg.Transcode-*.log per transcode.
+FFmpeg.Transcode-*.log per transcode. Who played what, on which device and when, and an \
+account's subtitle and audio settings (auto-select subtitles can force a transcode) are in the \
+media server's own database: media.history (plex: views, accounts, devices; jellyfin: activity, \
+users).
 - "Which container (or VM) uses the most memory or CPU": docker.stats on that machine's tool node \
 shows CPU and memory per container right now (ask for one container when you know it: each one \
 takes a second or two); system.memory lists the RAM per container and per virtual machine by name. \

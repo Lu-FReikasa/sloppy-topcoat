@@ -562,6 +562,15 @@
           "uniqueItems": true,
           "description": "the only directories files.list and files.read look into (HOST-01, D89); empty or missing releases none and the capabilities are not offered (default deny). Not a filesystem root, no UNC or device path. Files whose names mark them as secrets are refused even inside a root"
         },
+        "media_databases": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "plex": {"type": "string", "maxLength": 512, "pattern": "^/[^?#%]+$"},
+            "jellyfin": {"type": "string", "maxLength": 512, "pattern": "^/[^?#%]+$"}
+          },
+          "description": "the SQLite databases of media servers that media.history reads with fixed queries (#400): the database file of each, inside one of read_roots (com.plexapp.plugins.library.db, jellyfin.db). The caller never names a path; without an entry media.history is not offered"
+        },
         "desktop_deny": {
           "type": "array",
           "maxItems": 50,

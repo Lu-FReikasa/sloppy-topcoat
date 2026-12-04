@@ -1079,6 +1079,7 @@
         "search": "Text in den Log- und Textdateien eines freigegebenen Ordners suchen, neueste Datei zuerst, rotierte Logs eingeschlossen."
       },
       "media": {
+        "history": "Wiedergabeverlauf und Wiedergabe-Einstellungen aus der Datenbank von Plex oder Jellyfin (wer was auf welchem Gerät abgespielt hat), mit festen Abfragen; nie Passwörter oder Tokens.",
         "probe": "Die technischen Daten von Mediendateien (Spuren, Codecs, HDR, Untertitel-Markierungen) mit ffprobe lesen und vergleichen."
       },
       "kuma": {

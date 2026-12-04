@@ -52,9 +52,18 @@ path as on the host, so paths in answers match what a person sees. Then, in the 
 config: `roles: [tools]`, `tools.docker_host: unix:///run/dr/docker.sock`,
 `tools.read_roots: [...]` (the mounted folders) and the capabilities: `system.*`, `disk.usage`,
 `docker.ps/inspect/logs/stats`, `compose.projects`, `inventory.snapshot`, `health.check`, `logs.search`,
-`files.list`, `files.read`, `files.search`, `media.probe`. Without systemd the journal and service
+`files.list`, `files.read`, `files.search`, `media.probe`, `media.history`. Without systemd the journal and service
 capabilities are not offered. Update: build a new image, `docker load`, re-create the two
 containers; the volume `topcoat-tools-data` keeps the node's identity.
+
+**Play history (`media.history`, #400).** Mount the media server's database folder read-only and name the
+file in the node's config, for example
+`"media_databases": {"plex": "/mnt/user/appdata/plex/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db"}`
+(Jellyfin: `.../data/jellyfin.db`), and add `media.history` to its capabilities. The folder must also be in
+`read_roots`. The node reads it with fixed
+queries only (never passwords or tokens) while the server runs: SQLite reads the server's write-ahead log
+through the `-shm` file the server keeps next to it, so recent plays are included. Mount the whole folder,
+not the single file. UNVERIFIED on real hardware.
 
 **Moving from a bind-mounted data folder** (an older setup with `-v /mnt/user/appdata/topcoat-tools:/data`).
 The node keeps its identity (no new pairing) when `node.json` and its key move with owner and mode:
