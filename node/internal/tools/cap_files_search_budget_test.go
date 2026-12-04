@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,9 +111,17 @@ func TestFilesSearchReadsTheEndOfAHugeFile(t *testing.T) {
 	}
 	_, _ = f.WriteString("new needle\n")
 	_ = f.Close()
-	o := Options{ReadRoots: []string{root}}
-	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": p, "pattern": "needle"}))
+	// 64 MiB take longer than invoke's 5 s under -race: a call of its own, with room to finish
+	o := Options{ReadRoots: []string{root}, searchTime: 2 * time.Minute}
+	c, _ := NewRegistry(o).Get("files.search")
+	ctx, cancel := context.WithTimeout(WithPersonURL(context.Background()), 2*time.Minute)
+	defer cancel()
+	raw, err := c.Invoke(ctx, json.RawMessage(mustJSON(map[string]any{"path": p, "pattern": "needle"})))
 	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
 		t.Fatal(err)
 	}
 	sf := out["files"].([]any)[0].(map[string]any)
