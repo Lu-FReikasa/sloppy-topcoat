@@ -204,11 +204,47 @@ func TestFFprobeReadsOnlyTheLocalFile(t *testing.T) {
 		t.Fatalf("unexpected probe: %s", raw)
 	}
 	for name := range files {
-		if raw, err := probe(name); err == nil {
+		raw, err := probe(name)
+		if err == nil {
 			t.Errorf("%s must be refused, got %s", name, raw)
+			continue
+		}
+		// FFmpeg 6.1+ already refuses HLS without a .m3u8 name; concat must fail on our list,
+		// so the test still guards it where FFmpeg's own defaults are looser
+		if strings.HasPrefix(name, "concat") && !strings.Contains(err.Error(), "whitelist") {
+			t.Errorf("%s refused for another reason than the demuxer list: %v", name, err)
 		}
 	}
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("ffprobe made %d requests", n)
+	}
+}
+
+// the arguments keep every open on local files and leave out the demuxers that open further
+// files or URLs; runs without ffprobe, so it guards the list on every platform
+func TestFFprobeArgsOpenNothingElse(t *testing.T) {
+	args := ffprobeArgs()
+	val := func(flag string) string {
+		for i, a := range args {
+			if a == flag && i+1 < len(args) {
+				return args[i+1]
+			}
+		}
+		t.Fatalf("%s missing in %v", flag, args)
+		return ""
+	}
+	if got := val("-protocol_whitelist"); got != "file" {
+		t.Errorf("-protocol_whitelist = %q, want file", got)
+	}
+	if last := args[len(args)-1]; last != "file:/proc/self/fd/3" {
+		t.Errorf("input = %q", last)
+	}
+	nested := map[string]bool{"hls": true, "applehttp": true, "dash": true, "concat": true, "concatf": true,
+		"image2": true, "image2pipe": true, "vobsub": true, "imf": true, "webm_dash_manifest": true,
+		"sdp": true, "rtsp": true, "rtp": true, "mpjpeg": true, "ffmetadata": true, "lavfi": true}
+	for _, d := range strings.Split(val("-format_whitelist"), ",") {
+		if nested[d] || d == "" {
+			t.Errorf("demuxer %q must not be on the list", d)
+		}
 	}
 }
