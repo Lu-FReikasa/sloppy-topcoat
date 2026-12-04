@@ -18,7 +18,8 @@ pub struct Request {
     pub deny: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Bounds {
     pub x: i32,
     pub y: i32,
@@ -26,8 +27,16 @@ pub struct Bounds {
     pub h: i32,
 }
 
-/// One top-level window by roughly the Alt+Tab rule.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+/// The answer of the second check for private windows ([`Desktop::private_check`]).
+pub const CLEAR: &str = "clear";
+pub const PRIVATE: &str = "private";
+pub const UNKNOWN: &str = "unknown";
+
+/// One top-level window by roughly the Alt+Tab rule. `class` is its window class, `app_id` its
+/// AppUserModelID (Firefox gives private windows their own) and `private_check` the answer of the
+/// second check for private windows: the rules read a browser's window only when it is "clear".
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Window {
     pub handle: String,
     pub title: String,
@@ -36,10 +45,19 @@ pub struct Window {
     pub bounds: Bounds,
     pub monitor: i32,
     pub focused: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub class: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub app_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub private_check: String,
 }
 
-/// One element of the focus chain. There is no value: version 1 reads none.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+/// One element of the focus chain. There is no value: version 1 reads none. The top-level window
+/// (the last element) carries `app_id` and `private_check` like a [`Window`]; `handle` is its
+/// window, used for that check and never sent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Element {
     pub control_type: String,
     pub name: String,
@@ -51,6 +69,12 @@ pub struct Element {
     pub process: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_password: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub app_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub private_check: String,
+    #[serde(skip)]
+    pub handle: String,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -75,6 +99,11 @@ fn is_zero(n: &usize) -> bool {
 pub trait Desktop {
     fn windows(&self) -> Result<Vec<Window>, String>;
     fn focus(&self) -> Result<Vec<Element>, String>;
+    /// The second check for private windows, beyond the title (D131, #344): [`PRIVATE`] when the
+    /// window's program was started for private browsing or the window shows a private-mode
+    /// control, [`CLEAR`] when it was looked at whole and shows none, [`UNKNOWN`] when it could
+    /// not be looked at whole. Asked only for the windows the rules want it for.
+    fn private_check(&self, handle: &str) -> String;
 }
 
 /// Answers one request line. The rules are the fixed ones plus what the request's `deny` adds.
@@ -97,7 +126,12 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
     let rules = Rules::new(&req.deny);
     match req.op.as_str() {
         "windows" => match desktop.windows() {
-            Ok(all) => {
+            Ok(mut all) => {
+                for w in all.iter_mut() {
+                    if rules.needs_private_check(&w.process, &w.class) {
+                        w.private_check = desktop.private_check(&w.handle);
+                    }
+                }
                 let (kept, withheld) = rules.filter_windows(all);
                 reply.windows = Some(kept);
                 reply.withheld = withheld;
@@ -105,13 +139,25 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
             Err(e) => reply.error = e,
         },
         "focus" => match desktop.focus() {
-            Ok(chain) => match rules.filter_focus(chain) {
-                Some(kept) => reply.focus = Some(kept),
-                None => {
-                    reply.focus = Some(Vec::new());
-                    reply.withheld = 1;
+            Ok(mut chain) => {
+                // the top-level window answers for the whole chain (a field deep in a page of a
+                // private window): it is checked when any element of the chain wants it
+                if chain
+                    .iter()
+                    .any(|e| rules.needs_private_check(&e.process, &e.class))
+                {
+                    if let Some(top) = chain.last_mut() {
+                        top.private_check = desktop.private_check(&top.handle);
+                    }
                 }
-            },
+                match rules.filter_focus(chain) {
+                    Some(kept) => reply.focus = Some(kept),
+                    None => {
+                        reply.focus = Some(Vec::new());
+                        reply.withheld = 1;
+                    }
+                }
+            }
             Err(e) => reply.error = e,
         },
         _ => reply.error = "unknown request".into(),
@@ -156,6 +202,9 @@ mod tests {
     struct Fake {
         windows: Vec<Window>,
         focus: Vec<Element>,
+        /// the second check's answer per window handle; the handles asked are kept
+        checks: Vec<(&'static str, &'static str)>,
+        asked: std::cell::RefCell<Vec<String>>,
     }
 
     impl Desktop for Fake {
@@ -164,6 +213,14 @@ mod tests {
         }
         fn focus(&self) -> Result<Vec<Element>, String> {
             Ok(self.focus.clone())
+        }
+        fn private_check(&self, handle: &str) -> String {
+            self.asked.borrow_mut().push(handle.to_string());
+            self.checks
+                .iter()
+                .find(|(h, _)| *h == handle)
+                .map(|(_, c)| c.to_string())
+                .unwrap_or_else(|| UNKNOWN.to_string())
         }
     }
 
@@ -198,6 +255,8 @@ mod tests {
                     ..Element::default()
                 },
             ],
+            checks: Vec::new(),
+            asked: std::cell::RefCell::new(Vec::new()),
         }
     }
 
@@ -244,6 +303,81 @@ mod tests {
         let got = ask(&f, "{\"v\":1,\"op\":\"focus\"}\n");
         assert_eq!(got[0]["focus"].as_array().unwrap().len(), 0);
         assert_eq!(got[0]["withheld"], 1);
+    }
+
+    fn browser(handle: &str, title: &str) -> Window {
+        Window {
+            handle: handle.into(),
+            title: title.into(),
+            process: "chrome.exe".into(),
+            class: "Chrome_WidgetWin_1".into(),
+            ..Window::default()
+        }
+    }
+
+    #[test]
+    fn a_browser_window_is_listed_only_after_a_clear_second_check() {
+        let mut f = fake();
+        f.windows = vec![
+            browser("0x1", "News - Google Chrome"),
+            browser("0x2", "Bank - Google Chrome"),
+            browser("0x3", "Mail - Google Chrome"),
+            win("Settings", "SystemSettings.exe"),
+        ];
+        f.checks = vec![("0x1", CLEAR), ("0x2", PRIVATE)]; // 0x3 cannot be decided
+        let got = ask(&f, "{\"v\":1,\"op\":\"windows\"}\n");
+        let titles: Vec<&str> = got[0]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["title"].as_str().unwrap())
+            .collect();
+        assert_eq!(titles, vec!["News - Google Chrome", "Settings"]);
+        assert_eq!(got[0]["withheld"], 2);
+        // the check is asked only for the browser's windows, and its answer goes to the node
+        assert_eq!(*f.asked.borrow(), vec!["0x1", "0x2", "0x3"]);
+        assert_eq!(got[0]["windows"][0]["private_check"], CLEAR);
+        assert!(got[0]["windows"][1].get("private_check").is_none());
+    }
+
+    #[test]
+    fn a_focus_inside_a_browser_is_checked_on_its_top_level_window() {
+        let mut f = fake();
+        f.focus = vec![
+            Element {
+                control_type: "Edit".into(),
+                name: "Search".into(),
+                process: "msedge.exe".into(),
+                ..Element::default()
+            },
+            Element {
+                control_type: "Window".into(),
+                name: "Bank - Microsoft Edge".into(),
+                process: "msedge.exe".into(),
+                class: "Chrome_WidgetWin_1".into(),
+                handle: "0x9".into(),
+                ..Element::default()
+            },
+        ];
+        f.checks = vec![("0x9", PRIVATE)];
+        let got = ask(&f, "{\"v\":1,\"op\":\"focus\"}\n");
+        assert_eq!(got[0]["focus"].as_array().unwrap().len(), 0);
+        assert_eq!(got[0]["withheld"], 1);
+        assert_eq!(*f.asked.borrow(), vec!["0x9"]);
+
+        f.checks = vec![("0x9", CLEAR)];
+        let got = ask(&f, "{\"v\":1,\"op\":\"focus\"}\n");
+        let chain = got[0]["focus"].as_array().unwrap();
+        assert_eq!(chain.len(), 2);
+        assert_eq!(chain[1]["private_check"], CLEAR);
+        assert!(chain[1].get("handle").is_none(), "the handle is never sent");
+    }
+
+    #[test]
+    fn a_focus_outside_a_browser_asks_no_second_check() {
+        let f = fake();
+        ask(&f, "{\"v\":1,\"op\":\"focus\"}\n");
+        assert!(f.asked.borrow().is_empty());
     }
 
     #[test]

@@ -19,6 +19,7 @@ from topcoat_hub import (
     node_chain,
     report_splice,
     research_profile,
+    screen_reads,
     tool_groups,
 )
 from topcoat_hub.agent_service import ORIGIN_BLOCK, AgentService
@@ -110,6 +111,9 @@ class HubBlockPorts:
         # fetched by the agent blocks without a search hit, never those of earlier blocks' output
         self.person_text = person_text
         self.report_id: uuid.UUID | None = None  # the report the agent block's task filed
+        # a block of this run has read the person's screen (a desktop.* call answered, also inside
+        # an agent block's task): nothing of the run goes to the internet any more (D131)
+        self.screen_read = False
 
     async def candidates(self) -> list[picks.Candidate]:
         out: list[picks.Candidate] = []
@@ -322,6 +326,7 @@ class HubBlockPorts:
                 application=application,
                 hooks=hooks,
                 person_text=self.person_text,
+                screen_read=self.screen_read,
             )
             # the task's own progress (its tool calls with the node they run on, its waits) goes to
             # the live view of the block; the transcript itself is the task's (not copied here)
@@ -346,6 +351,9 @@ class HubBlockPorts:
             await asyncio.sleep(AGENT_WAIT_SECONDS)
             waited += AGENT_WAIT_SECONDS
         task = check.result.task
+        if task is not None and not self.screen_read:
+            async with self.sessionmaker() as db:
+                self.screen_read = await screen_reads.read_in_run(db, self.user.uuid, task.id)
         if task is None or task.status != "done":
             err = check.result.error or (task.error if task else None) or "the task did not finish"
             return AgentOutcome(False, error=err, task_id=str(task.id) if task else "")
@@ -405,6 +413,8 @@ class HubBlockPorts:
             names = ", ".join(sorted(str(t.get("node")) for t in offers))
             raise BlockFailure(f"{capability} is offered on {names}: the block must name the node")
         entry = offers[0]
+        if self.screen_read and screen_reads.leaves_network(capability):
+            raise BlockFailure(f"{capability}: {screen_reads.REFUSAL}")
         try:
             res = await self.agents.tools.invoke(
                 caller, uuid.UUID(str(entry["node_id"])), capability, tool_input
@@ -415,6 +425,8 @@ class HubBlockPorts:
             err = res.get("error") or {}
             message = err.get("message") if isinstance(err, dict) else str(err)
             raise BlockFailure(f"{capability}: {message or 'the call failed'}")
+        if screen_reads.reads_screen(capability):
+            self.screen_read = True
         output = res.get("output", res)
         text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
         call = {"capability": capability, "node": entry.get("node"), "input": tool_input}
