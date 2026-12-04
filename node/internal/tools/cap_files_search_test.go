@@ -148,3 +148,18 @@ func TestFileErrorsNameTheReleasedFoldersAndTheLikelyPath(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestFilesSearchListsOnlyFilesWithMatchesAndSeesEscapedDots(t *testing.T) {
+	if !looksLikeRegex(`LA\.mkv`) || !looksLikeRegex(`a|b`) {
+		t.Error("an escaped dot or an alternation is a regex")
+	}
+	dir := searchTree(t)
+	o := Options{ReadRoots: []string{filepath.Dir(dir)}}
+	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": dir, "pattern": "metadata/86771"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out["files"].([]any)) != 2 || out["files_searched"].(float64) != 3 || out["files_without_match"].(float64) != 1 {
+		t.Errorf("files = %v searched %v without %v", len(out["files"].([]any)), out["files_searched"], out["files_without_match"])
+	}
+}

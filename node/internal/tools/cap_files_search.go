@@ -21,8 +21,8 @@ import (
 const (
 	FilesSearchFileBytes   = 64 << 20  // read of one file
 	FilesSearchTotalBytes  = 256 << 20 // read of one call
-	filesSearchMaxFiles    = 50
-	filesSearchDefFiles    = 10
+	filesSearchMaxFiles    = 100
+	filesSearchDefFiles    = 50
 	filesSearchMaxMatches  = 200
 	filesSearchDefMatches  = 20
 	filesSearchMaxLine     = 300 // characters of a line that are returned
@@ -141,7 +141,7 @@ func filesSearchCap(o Options) capability.Capability {
 			`"pattern":{"type":"string","minLength":1,"maxLength":200,"description":"the text to find (case-insensitive), or a regular expression with regex=true"},` +
 			`"regex":{"type":"boolean","description":"read pattern as a regular expression (RE2 syntax; default false: plain text)"},` +
 			`"max_matches":{"type":"integer","minimum":1,"maximum":200,"description":"at most this many matching lines in the answer over all files (default 20, shared over the files; the newest of each file are kept)"},` +
-			`"max_files":{"type":"integer","minimum":1,"maximum":50,"description":"look at the newest N matching files (default 10)"},` +
+			`"max_files":{"type":"integer","minimum":1,"maximum":100,"description":"look at the newest N matching files (default 50: usually all of a log folder)"},` +
 			`"context":{"type":"integer","minimum":0,"maximum":3,"description":"lines before and after each match (default 0)"}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
@@ -304,15 +304,20 @@ func filesSearchCap(o Options) capability.Capability {
 				}
 			}
 			totalMatches := 0
+			withMatches := []*searchFile{} // files without a match are only counted: a short answer
 			for i, sf := range files {
 				totalMatches += sf.Matches
 				sf.Shown = sf.Shown[len(sf.Shown)-alloc[i]:]
 				if sf.Shown == nil {
 					sf.Shown = []searchHit{}
 				}
+				if sf.Matches > 0 || sf.Refused != "" || sf.Cut {
+					withMatches = append(withMatches, sf)
+				}
 			}
 			out := map[string]any{
-				"files": files, "matches": totalMatches, "scanned_bytes": totalScanned,
+				"files": withMatches, "matches": totalMatches, "scanned_bytes": totalScanned,
+				"files_searched": len(files), "files_without_match": len(files) - len(withMatches),
 				"files_not_searched": more, "secret_names_skipped": skipped,
 			}
 			if readAsRegex {
@@ -330,6 +335,6 @@ func filesSearchCap(o Options) capability.Capability {
 }
 
 // looksLikeRegex: a pattern with an escaped dot, an alternation, a wildcard run or a class.
-var regexHints = regexp.MustCompile(`\[.dswb()\[\]|]|\||\.\*|\.\+|\[[^\]]+\]|^\^|\$$`)
+var regexHints = regexp.MustCompile(`\\[.dswb()\[\]|]|\||\.\*|\.\+|\[[^\]]+\]|^\^|\$$`)
 
 func looksLikeRegex(p string) bool { return regexHints.MatchString(p) }
