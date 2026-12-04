@@ -113,7 +113,11 @@ def test_kept_output_goes_on_forward_and_a_log_goes_back() -> None:
     text = "x" * 1000
     kept = KeptOutput.kept(text, text[:500] + "\n[… cut]", newest=False)
     part, note = kept.next_part(500) or ("", "")
-    assert part.startswith("x" * 500) and "all of it has been shown" in part and "501-1000 of 1000" in note
+    assert (
+        part.startswith("x" * 500)
+        and "all of it has been shown" in part
+        and "501-1000 of 1000" in note
+    )
     assert kept.next_part(500) is None
     log = "\n".join(f"line {i}" for i in range(400))
     shown = "[… earlier lines left out]\n" + log[-300:].split("\n", 1)[1]
