@@ -45,11 +45,12 @@ ALL = "*"  # a grant for every read-only capability the node enables
 # The same holds for the Windows read capabilities (windows.*): event logs, services, installed
 # programs and the like of a personal PC are not something "*" should hand out.
 # files.list / files.read (HOST-01) are named-only as well: the folders are released per node by a
-# person, and which user may look into them is decided per node, never by a blanket "*".
+# person, and which user may look into them is decided per node, never by a blanket "*". media.probe
+# reads the same folders and is named-only for the same reason.
 # desktop.* (D131) reads what is open on a person's own screen: named per node, never by "*".
 # github.* (the GitHub plug-in, D105 step 4) reads with the operator's token: the hub's own tool is
 # for admins only (D49), so another user needs a grant that names it, never "*".
-NAMED_ONLY_PREFIXES = ("shell.", "windows.", "repo.", "files.", "desktop.", "github.")
+NAMED_ONLY_PREFIXES = ("shell.", "windows.", "repo.", "files.", "media.", "desktop.", "github.")
 
 
 def granted(caller: "Caller", grants: set[str], capability: str) -> bool:

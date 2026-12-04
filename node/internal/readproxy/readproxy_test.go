@@ -22,7 +22,7 @@ type fakeDocker struct {
 	inspect string
 }
 
-const inspectWithEnv = `{"Id":"abc","Name":"/web-1","Config":{"Image":"nginx","Env":["DB_PASSWORD=hunter2","TOKEN=s3cr3t"],"Labels":{"com.docker.compose.project":"shop"},"Tty":false},"State":{"Status":"running"},"RestartCount":2}`
+const inspectWithEnv = `{"Id":"abc","Name":"/web-1","Path":"/run.sh","Args":["--password=hunter2"],"Config":{"Image":"nginx","Env":["DB_PASSWORD=hunter2","TOKEN=s3cr3t"],"Cmd":["--token=s3cr3t"],"Entrypoint":["/run.sh"],"Healthcheck":{"Test":["CMD","curl","-u","admin:hunter2","http://localhost"]},"Labels":{"com.docker.compose.project":"shop"},"Tty":false},"State":{"Status":"running"},"RestartCount":2,"HostConfig":{"RestartPolicy":{"Name":"always"},"Binds":["/srv:/srv"]}}`
 
 func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
@@ -120,19 +120,30 @@ func TestInspectIsPassedOnWithoutTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestInspectEnvIsRemovedInEveryShape(t *testing.T) {
+func TestInspectKeepsOnlyListedFieldsInEveryShape(t *testing.T) {
 	for _, in := range []string{
 		`{"Config":{"env":["A=secret"]}}`,
 		`{"Config":{"Env":["A=secret"],"ENV":["B=secret"]}}`,
 		`{"Config":{"Env":["A=secret"]},"Config":{"Env":["B=secret"]}}`,
+		`{"Config":{"Cmd":["--key=secret"],"Entrypoint":["secret"]},"Args":["secret"],"Path":"secret"}`,
+		`{"Config":{"Healthcheck":{"Test":["CMD","curl","-u","a:secret"]}}}`,
+		`{"HostConfig":{"Binds":["secret:/x"],"RestartPolicy":{"Name":"no"}}}`,
+		`{"NetworkSettings":{"Networks":{"lan":{"IPAddress":"10.0.0.2","Aliases":["secret"]}}}}`,
 	} {
-		out, err := withoutEnv([]byte(in))
+		out, err := keepOnly([]byte(in), inspectFields)
 		if err != nil {
 			t.Fatalf("%s: %v", in, err)
 		}
 		if strings.Contains(string(out), "secret") {
 			t.Errorf("%s -> %s", in, out)
 		}
+	}
+	out, err := keepOnly([]byte(`[{"Id":"a","Names":["/x"],"Command":"/run --token=secret","Labels":{"k":"v"},"Mounts":[{"Source":"secret"}]}]`), listFields)
+	if err != nil || strings.Contains(string(out), "secret") || !strings.Contains(string(out), `"Labels":{"k":"v"}`) {
+		t.Errorf("list: %s %v", out, err)
+	}
+	if _, err := keepOnly([]byte(`{"Id":"a"}`), listFields); err == nil {
+		t.Error("an object was accepted as a list answer")
 	}
 }
 
@@ -219,7 +230,7 @@ func TestOnlyTheCheckedPathAndQueryAreCopiedUpstream(t *testing.T) {
 
 func TestItListensOnAUnixSocketOnlyNeverOnTCP(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1:2375", "0.0.0.0:0", "tcp://127.0.0.1:2375", "unix://relative.sock"} {
-		if err := Serve(t.Context(), addr, "unix:///nonexistent.sock", nil); err == nil || !strings.Contains(err.Error(), "Unix socket only") {
+		if err := Serve(t.Context(), addr, "unix:///nonexistent.sock", nil, -1); err == nil || !strings.Contains(err.Error(), "Unix socket only") {
 			t.Errorf("%s: %v", addr, err)
 		}
 	}
@@ -242,7 +253,7 @@ func TestItsSocketIsForItsOwnUserOnlyAndServes(t *testing.T) {
 
 	psock := dir + "/r.sock"
 	done := make(chan error, 1)
-	go func() { done <- Serve(t.Context(), "unix://"+psock, "unix://"+dsock, nil) }()
+	go func() { done <- Serve(t.Context(), "unix://"+psock, "unix://"+dsock, nil, -1) }()
 	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", psock)

@@ -113,7 +113,7 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 		formErr = posixFormRefused(in)
 	}
 	if formErr != nil {
-		return resolvedFile{}, formErr
+		return resolvedFile{}, inputErr("%s%s", formErr.Error(), o.rootsHint(in))
 	}
 	real, err := filepath.EvalSymlinks(in)
 	if err != nil {
@@ -124,14 +124,14 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 				return resolvedFile{}, inputErr("that path does not exist or cannot be read: %s", fsReason(err))
 			}
 		}
-		return resolvedFile{}, errFilesNotAvailable
+		return resolvedFile{}, o.notAvailable(in)
 	}
 	if win && windowsFormRefusedResolved(real) {
 		return resolvedFile{}, errFilesNotAvailable
 	}
 	root, below, ok := o.rootOf(real, roots)
 	if !ok {
-		return resolvedFile{}, errFilesNotAvailable
+		return resolvedFile{}, o.notAvailable(in)
 	}
 	if win && resolvedShortName(below) {
 		return resolvedFile{}, inputErr("the path holds a short (8.3) name that the system did not expand; use the long name")
@@ -604,4 +604,50 @@ func refuseBinary(f io.ReaderAt, size int64) error {
 		return inputErr("the file is binary and is not read")
 	}
 	return nil
+}
+
+// notAvailable is errFilesNotAvailable with the released folders and, where the path names one
+// of them (a share path like \\host\Media\Films for the folder /mnt/user/Media), the path that
+// is probably meant: a model then makes the right call next instead of guessing. The folders are
+// what files.list without a path shows anyway; nothing is said about what exists.
+func (o Options) notAvailable(in string) error {
+	return inputErr("%s%s", errFilesNotAvailable.Error(), o.rootsHint(in))
+}
+
+func (o Options) rootsHint(in string) string {
+	if len(o.ReadRoots) == 0 {
+		return ""
+	}
+	hint := ". Released folders on this node: " + strings.Join(o.ReadRoots, ", ")
+	if p := o.suggestPath(in); p != "" {
+		hint += ". Probably meant: " + p
+	}
+	return hint
+}
+
+// suggestPath maps a path that names a released folder's last segment (a share name) onto that
+// folder: \host\Media\Films.mkv or /Media/Films/a.mkv -> /mnt/user/Media/Films/a.mkv.
+func (o Options) suggestPath(in string) string {
+	segs := strings.FieldsFunc(in, func(r rune) bool { return r == '/' || r == '\\' })
+	sep := "/"
+	if o.filesWin() {
+		sep = `\`
+	}
+	for _, root := range o.ReadRoots {
+		rs := strings.FieldsFunc(root, func(r rune) bool { return r == '/' || r == '\\' })
+		if len(rs) == 0 {
+			continue
+		}
+		last := rs[len(rs)-1]
+		for i, sg := range segs {
+			if strings.EqualFold(sg, last) {
+				rest := segs[i+1:]
+				if len(rest) == 0 {
+					return root
+				}
+				return strings.TrimRight(root, `/\`) + sep + strings.Join(rest, sep)
+			}
+		}
+	}
+	return ""
 }
