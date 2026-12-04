@@ -329,3 +329,62 @@ func TestMediaHistoryFallsBackWhenTheFolderIsReadOnlyWithoutShm(t *testing.T) {
 		t.Fatalf("%v", out)
 	}
 }
+
+// A stopped server leaves its WAL database without -wal and -shm. A read-only connection would
+// create both in the server's folder when that folder is writable (as on a 0777 share), owned by
+// the node's account; the node opens such a database as unchanging instead and creates nothing.
+func TestMediaHistoryCreatesNoFileNextToAStoppedServersDatabase(t *testing.T) {
+	o, root := mediaHost(t)
+	db := filepath.Join(root, "stopped.db")
+	makeDB(t, db, plexFixture+"PRAGMA journal_mode=WAL;")
+	for _, sfx := range []string{"-wal", "-shm"} {
+		if _, err := os.Lstat(db + sfx); err == nil {
+			t.Fatalf("the fixture left %s behind", sfx)
+		}
+	}
+	o.MediaDatabases["plex"] = db
+	out, err := invoke(t, o, "media.history", `{"source":"plex","kind":"views"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rowsOf(t, out)) != 3 || !strings.Contains(fmt.Sprint(out["note"]), "without its write-ahead log") {
+		t.Fatalf("%v", out)
+	}
+	for _, sfx := range []string{"-wal", "-shm"} {
+		if _, err := os.Lstat(db + sfx); err == nil {
+			t.Errorf("media.history created %s next to the database", sfx)
+		}
+	}
+	// a database in rollback-journal mode is read normally, without the note
+	out, err = invoke(t, o, "media.history", `{"source":"jellyfin","kind":"users"}`)
+	if err != nil || out["note"] != nil {
+		t.Fatalf("%v %v", out, err)
+	}
+}
+
+// A file name with URI characters (reached through a link inside the root) is still the file,
+// not a query string that adds open options.
+func TestMediaHistoryEscapesTheDatabasePathInTheURI(t *testing.T) {
+	o, root := mediaHost(t)
+	odd := filepath.Join(root, "odd?immutable=0#x%41.db")
+	makeDB(t, odd, plexFixture)
+	link := filepath.Join(root, "plex.db")
+	if err := os.Symlink(odd, link); err != nil {
+		t.Skip("no symlinks here")
+	}
+	o.MediaDatabases["plex"] = link
+	out, err := invoke(t, o, "media.history", `{"source":"plex","kind":"devices"}`)
+	if err != nil || len(rowsOf(t, out)) != 2 {
+		t.Fatalf("%v %v", out, err)
+	}
+}
+
+func TestMediaHistoryCutsLongTextOnACharacterBoundary(t *testing.T) {
+	s := strings.Repeat("a", 499) + "ü"
+	if got := cutText(s, 500); got != strings.Repeat("a", 499)+"…" {
+		t.Fatalf("%q", got)
+	}
+	if got := cutText("short", 500); got != "short" {
+		t.Fatalf("%q", got)
+	}
+}

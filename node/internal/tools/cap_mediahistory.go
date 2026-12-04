@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"topcoat/node/internal/providers/capability"
 )
@@ -52,12 +54,14 @@ type SQLite3 struct {
 func (s SQLite3) Query(ctx context.Context, db string, immutable bool, sql string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, mediaHistoryTimeout)
 	defer cancel()
-	uri := "file:" + db + "?mode=ro"
+	uri := "file:" + sqliteURIPath(db) + "?mode=ro"
 	if immutable {
 		uri += "&immutable=1"
 	}
-	// -readonly and mode=ro twice over; .timeout waits for the server's own writes to finish
-	cmd := exec.CommandContext(ctx, s.Path, "-readonly", "-bail", "-json", "-cmd", ".timeout 5000", uri, sql) //nolint:gosec // a fixed binary; db comes from the node's config, sql from fixed text
+	// -readonly and mode=ro twice over; -safe refuses ATTACH, extensions and file functions;
+	// -nofollow refuses a database that became a link after the path checks (SQLite itself never
+	// follows a linked -wal or -shm). .timeout waits for the server's own writes to finish.
+	cmd := exec.CommandContext(ctx, s.Path, "-readonly", "-safe", "-nofollow", "-bail", "-json", "-cmd", ".timeout 5000", uri, sql) //nolint:gosec // a fixed binary; db comes from the node's config, sql from fixed text
 	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/nonexistent"}
 	cmd.Stdin = nil
 	out := &cappedBuffer{max: mediaHistoryMaxOutput}
@@ -77,6 +81,45 @@ func (s SQLite3) Query(ctx context.Context, db string, immutable bool, sql strin
 		return nil, fmt.Errorf("the answer is larger than %d bytes", mediaHistoryMaxOutput)
 	}
 	return out.buf.Bytes(), nil
+}
+
+// sqliteURIPath escapes what a file: URI would read as its query, fragment or an escape. The
+// configured path may hold none of them, but the resolved one (through a link) might.
+func sqliteURIPath(p string) string {
+	return strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(p)
+}
+
+// walWithoutShm says whether db is a WAL database whose -wal or -shm file is missing (the server is
+// not running). A read-only connection would then CREATE them in the server's folder (owned by
+// the node's account, which can keep the server from opening its own database later) when the
+// folder is writable, or fail when it is not. Such a database is opened as unchanging instead.
+func walWithoutShm(db string) bool {
+	f, err := os.Open(db) //nolint:gosec // the path passed resolveRead
+	if err != nil {
+		return false
+	}
+	defer f.Close() //nolint:errcheck // read only
+	var h [20]byte
+	if _, err := io.ReadFull(f, h[:]); err != nil || string(h[:16]) != "SQLite format 3\x00" || h[18] != 2 || h[19] != 2 {
+		return false
+	}
+	for _, sfx := range []string{"-wal", "-shm"} {
+		if _, err := os.Lstat(db + sfx); err != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// cutText cuts s to at most n bytes without splitting a character.
+func cutText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
 }
 
 // a column of the positive list: its name in the database and in the answer
@@ -257,11 +300,12 @@ type mediaFilter struct {
 }
 
 // mediaQuery asks the database which of the listed columns it has, builds the fixed query from
-// them and runs it. A database the node cannot open with its write-ahead log (a read-only folder
-// without the -shm file) is opened once more as unchanging, and the answer says so.
+// them and runs it. A WAL database without its -wal or -shm file is opened as unchanging from the
+// start (see walWithoutShm); one the node still cannot open with its write-ahead log is opened
+// once more as unchanging. The answer says so either way.
 func (o Options) mediaQuery(ctx context.Context, db, source, kind string, k mhKind, f mediaFilter) (map[string]any, error) {
 	run := o.mediaRunner()
-	immutable := false
+	immutable := walWithoutShm(db)
 	tables := []string{k.table}
 	for _, j := range k.joins {
 		tables = append(tables, j.table)
@@ -271,8 +315,8 @@ func (o Options) mediaQuery(ctx context.Context, db, source, kind string, k mhKi
 		parts = append(parts, "SELECT "+sqlText(t)+" AS t, name FROM pragma_table_info("+sqlText(t)+")")
 	}
 	colsSQL := strings.Join(parts, " UNION ALL ") + ";"
-	body, err := run.Query(ctx, db, false, colsSQL)
-	if err != nil && walProblem(err) {
+	body, err := run.Query(ctx, db, immutable, colsSQL)
+	if err != nil && !immutable && walProblem(err) {
 		immutable = true
 		body, err = run.Query(ctx, db, true, colsSQL)
 	}
@@ -320,10 +364,7 @@ func (o Options) mediaQuery(ctx context.Context, db, source, kind string, k mhKi
 			}
 			m, n := Mask(s)
 			masked += n
-			if len(m) > 500 {
-				m = m[:500] + "…"
-			}
-			row[key] = m
+			row[key] = cutText(m, 500)
 		}
 		if source == "plex" && kind == "views" {
 			if t, ok := row["type"]; ok && t != nil {
@@ -344,7 +385,7 @@ func (o Options) mediaQuery(ctx context.Context, db, source, kind string, k mhKi
 		res["not_in_this_database"] = missing
 	}
 	if immutable {
-		res["note"] = "opened without its write-ahead log (the folder is read-only and has no -shm file): plays of the last minutes may be missing"
+		res["note"] = "opened without its write-ahead log (its -wal or -shm file is missing or cannot be opened, e.g. the server is stopped): plays of the last minutes may be missing"
 	}
 	return res, nil
 }
