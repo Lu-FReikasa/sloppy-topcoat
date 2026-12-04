@@ -449,6 +449,9 @@ def main() -> int:
         sys.exit("a lane runs on an excluded node")
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     table_before = keep_free(EXCLUDE)
+    # background work (chat summaries, the second look) would load its own models on a lane's node
+    # in the middle of a measurement (2026-12-04: a 30B model pushed the measured one off the card)
+    api("POST", "/api/scheduling/pause", {"minutes": 180})
     original = isolate(lanes)
     threads = [threading.Thread(target=run_lane, args=(lane, cases, args.project, args.round, results)) for lane in args.lanes.split(",")]
     for t in threads:
@@ -460,6 +463,7 @@ def main() -> int:
         api("PUT", "/api/scheduling/pools", {"pools": original})
         if table_before is not None:
             api("PUT", "/api/scheduling/applications", {"rows": table_before})
+        api("POST", "/api/scheduling/pause", {"minutes": 0})
     text = table(results)
     (OUT / f"{args.round}_table.md").write_text(text + "\n")
     print(text)
