@@ -274,8 +274,9 @@ func (a *Agent) idleLoop(ctx context.Context) {
 	}
 }
 
-// checkIdle unloads models whose last use is older than the idle TTL. Models
-// that were loaded outside the agent start their idle timer when first seen.
+// checkIdle unloads models whose last use is older than the idle TTL (for a fill load the
+// shorter fill_idle_ttl_seconds, D135). Models that were loaded outside the agent start their
+// idle timer when first seen.
 func (a *Agent) checkIdle(ctx context.Context) {
 	cfg, _, r := a.config()
 	if cfg == nil || r == nil {
@@ -303,6 +304,13 @@ func (a *Agent) checkIdle(ctx context.Context) {
 		limit := ttl
 		if t, ok := a.ttl[l.Name]; ok {
 			limit = t
+		}
+		if l.Fill {
+			// a fill load holds the whole card: it goes sooner than an everyday load (D135),
+			// never later
+			if f := cfg.FillIdleTTL(); f > 0 && (limit <= 0 || f < limit) {
+				limit = f
+			}
 		}
 		if limit > 0 && now.Sub(last) >= limit {
 			expired = append(expired, l.Name)

@@ -34,6 +34,7 @@
       ],
       "heartbeat_interval_seconds": 10,
       "idle_ttl_seconds": 1800,
+      "fill_idle_ttl_seconds": 300,
       "watcher": {
         "grace_seconds": 5,
         "cooldown_seconds": 60,

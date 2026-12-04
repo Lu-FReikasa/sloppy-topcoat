@@ -98,6 +98,7 @@ def test_default_config_is_valid(os_name: str) -> None:
         "models.receive",
     ]
     assert cfg["idle_ttl_seconds"] == 1800
+    assert cfg["fill_idle_ttl_seconds"] == 300  # D135: a fill load goes sooner
     assert cfg["watcher"] == {"grace_seconds": 5, "cooldown_seconds": 60, "rules": []}
     assert cfg["residents"] == []
     assert cfg["pressure"]["enabled"] is True

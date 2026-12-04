@@ -125,6 +125,83 @@ func TestIdleUnload(t *testing.T) {
 	}
 }
 
+func TestFillLoadIdleTTL(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	h := newHarness(t, downURL(t), t.TempDir(), fake.DefaultProfile(), func(o *Options) { o.Now = clock.Now })
+	a := h.agent
+	ctx := context.Background()
+	load := func(args string) {
+		t.Helper()
+		if _, perr := execAction(t, a, "models.load", args); perr != nil {
+			t.Fatal(perr)
+		}
+	}
+	advance := func(d time.Duration) []string {
+		t.Helper()
+		clock.Advance(d)
+		a.checkIdle(ctx)
+		return loadedNames(t, h.world)
+	}
+
+	// default: a fill load goes after 300 s, an everyday load stays until the idle TTL
+	applyTestConfig(t, a, func(c *protocol.NodeConfig) { c.IdleTTLSeconds = 1800 })
+	load(`{"model":"fake-llm-8b-q4","min_context_length":4096,"fill":true}`)
+	load(`{"model":"fake-llm-3b-q8","min_context_length":4096}`)
+	if n := advance(299 * time.Second); len(n) != 2 {
+		t.Fatalf("unloaded too early: %v", n)
+	}
+	if n := advance(2 * time.Second); len(n) != 1 || n[0] != "fake-llm-3b-q8" {
+		t.Fatalf("after the fill TTL: %v", n)
+	}
+	if n := advance(1500 * time.Second); len(n) != 0 {
+		t.Fatalf("everyday load outlived its TTL: %v", n)
+	}
+
+	// a use restarts the clock of a fill load like any other
+	load(`{"model":"fake-llm-8b-q4","min_context_length":4096,"fill":true}`)
+	advance(200 * time.Second)
+	a.touch("fake-llm-8b-q4")
+	if n := advance(200 * time.Second); len(n) != 1 {
+		t.Fatalf("used fill load unloaded: %v", n)
+	}
+	if n := advance(101 * time.Second); len(n) != 0 {
+		t.Fatalf("fill load still loaded: %v", n)
+	}
+
+	// the shorter one wins: an everyday TTL below the fill TTL stays in charge
+	applyTestConfig(t, a, func(c *protocol.NodeConfig) {
+		c.IdleTTLSeconds = 60
+		c.FillIdleTTLSeconds = new(int)
+		*c.FillIdleTTLSeconds = 600
+	})
+	load(`{"model":"fake-llm-8b-q4","min_context_length":4096,"fill":true}`)
+	if n := advance(61 * time.Second); len(n) != 0 {
+		t.Fatalf("fill TTL lengthened the everyday one: %v", n)
+	}
+
+	// idle unload off for everyday loads: a fill load still goes after its own TTL
+	applyTestConfig(t, a, func(c *protocol.NodeConfig) {
+		c.IdleTTLSeconds = 0
+		c.FillIdleTTLSeconds = new(int)
+		*c.FillIdleTTLSeconds = 120
+	})
+	load(`{"model":"fake-llm-8b-q4","min_context_length":4096,"fill":true}`)
+	load(`{"model":"fake-llm-3b-q8","min_context_length":4096}`)
+	if n := advance(121 * time.Second); len(n) != 1 || n[0] != "fake-llm-3b-q8" {
+		t.Fatalf("ttl 0 + fill 120: %v", n)
+	}
+
+	// fill_idle_ttl_seconds 0: fill loads keep the everyday TTL
+	applyTestConfig(t, a, func(c *protocol.NodeConfig) {
+		c.IdleTTLSeconds = 1800
+		c.FillIdleTTLSeconds = new(int)
+	})
+	load(`{"model":"fake-llm-8b-q4","min_context_length":4096,"fill":true}`)
+	if n := advance(1000 * time.Second); len(n) != 2 {
+		t.Fatalf("fill TTL 0 unloaded early: %v", n)
+	}
+}
+
 func TestGameGracePeriod(t *testing.T) {
 	grace := make(chan time.Time)
 	var graceAsked time.Duration

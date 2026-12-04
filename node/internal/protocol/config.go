@@ -279,13 +279,16 @@ func (w WatcherConfig) Cooldown() int {
 
 // NodeConfig is the desired node configuration sent by the hub (node_config.schema.json).
 type NodeConfig struct {
-	Roles                    []string      `json:"roles"`
-	Runner                   RunnerConfig  `json:"runner"`
-	AllowedActions           []string      `json:"allowed_actions"`
-	HeartbeatIntervalSeconds int           `json:"heartbeat_interval_seconds"`
-	IdleTTLSeconds           int           `json:"idle_ttl_seconds"`
-	Watcher                  WatcherConfig `json:"watcher"`
-	Capabilities             []string      `json:"capabilities"`
+	Roles                    []string     `json:"roles"`
+	Runner                   RunnerConfig `json:"runner"`
+	AllowedActions           []string     `json:"allowed_actions"`
+	HeartbeatIntervalSeconds int          `json:"heartbeat_interval_seconds"`
+	IdleTTLSeconds           int          `json:"idle_ttl_seconds"`
+	// FillIdleTTLSeconds is the shorter idle TTL of fill loads (D135); nil = the default, 0 = no
+	// shorter TTL (fill loads use idle_ttl_seconds like every load).
+	FillIdleTTLSeconds *int          `json:"fill_idle_ttl_seconds,omitempty"`
+	Watcher            WatcherConfig `json:"watcher"`
+	Capabilities       []string      `json:"capabilities"`
 	// Residents are kept loaded whenever possible (E1-06).
 	Residents []Resident `json:"residents,omitempty"`
 	// Pressure configures yielding memory to other programs (E1-06); nil = off.
@@ -623,6 +626,20 @@ func sameStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// DefaultFillIdleTTLSeconds is the idle TTL of a fill load when the config names none (D135):
+// long enough for the pauses inside a heavy run and between the runs of a batch (tool calls,
+// sub-tasks on other nodes, the gateway's own fill wait of 120 s), short enough that a desktop
+// card gets its memory back a few minutes after the work, not after the everyday 30 minutes.
+const DefaultFillIdleTTLSeconds = 300
+
+// FillIdleTTL is the idle TTL of a fill load: 0 = none of its own (the everyday TTL applies).
+func (c *NodeConfig) FillIdleTTL() time.Duration {
+	if c.FillIdleTTLSeconds == nil {
+		return DefaultFillIdleTTLSeconds * time.Second
+	}
+	return time.Duration(*c.FillIdleTTLSeconds) * time.Second
 }
 
 // DefaultToolTimeoutSeconds bounds one capability call.
@@ -1104,6 +1121,9 @@ func (c *NodeConfig) Validate() error {
 	}
 	if c.IdleTTLSeconds < 0 {
 		return fmt.Errorf("config: idle_ttl_seconds must be >= 0")
+	}
+	if c.FillIdleTTLSeconds != nil && *c.FillIdleTTLSeconds < 0 {
+		return fmt.Errorf("config: fill_idle_ttl_seconds must be >= 0")
 	}
 	if c.Watcher.GraceSeconds < 0 {
 		return fmt.Errorf("config: watcher.grace_seconds must be >= 0")

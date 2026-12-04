@@ -968,7 +968,8 @@ In the node detail, **Modelle**: **Laden** starts a `llama-server` for that mode
 load of a big model can take a while — the button waits up to the hub's action timeout, the
 load itself continues on the node); **Entladen** stops it. Loaded models show VRAM, RAM,
 backend and the loopback port. Models are also unloaded after `idle_ttl_seconds` (default
-1800 s) without use and when a game starts. **Löschen** removes a downloaded (not loaded)
+1800 s) without use and when a game starts; a fill load (heavy work that took the whole card, D135)
+goes sooner, after `fill_idle_ttl_seconds` (default 300 s, 0 = like every load). **Löschen** removes a downloaded (not loaded)
 model file.
 
 ## Update / uninstall
