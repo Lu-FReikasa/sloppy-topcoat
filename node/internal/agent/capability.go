@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -191,13 +193,17 @@ func (a *Agent) runCapability(ctx context.Context, args map[string]json.RawMessa
 	cctx, cancel := context.WithTimeout(ctx, cfg.ToolTimeout())
 	defer cancel()
 	start := a.opts.Now()
-	raw, err := c.Invoke(cctx, input)
+	raw, panicked, err := invokeGuarded(cctx, c, input)
 	took := a.opts.Now().Sub(start)
 	log := a.log.With("capability", name, "input", string(input), "ms", took.Milliseconds())
 	if err != nil {
 		var ie *tools.InputError
 		var pe *tools.PrivateDataError
 		switch {
+		case panicked != nil:
+			// the stack stays in the node's log; the hub gets a plain failure without it
+			log.Error("capability panicked", "panic", fmt.Sprint(panicked.value), "stack", string(panicked.stack))
+			return nil, errorf(protocol.ErrCapabilityFailed, "capability %s failed with an internal error (see the node's log)", name), nil
 		case errors.As(err, &pe):
 			// the refusal names the kinds, and the log must not hold what was refused
 			a.log.With("capability", name, "ms", took.Milliseconds()).Warn("capability refused a web input with private data", "kinds", strings.Join(pe.Kinds, ","))
@@ -223,6 +229,28 @@ func (a *Agent) runCapability(ctx context.Context, args map[string]json.RawMessa
 		"capability": name, "output": raw, "bytes": len(raw),
 		"duration_ms": took.Milliseconds(), "at": start.UTC().Format(time.RFC3339),
 	}, nil, nil
+}
+
+// capabilityPanic is a panic caught in a capability's Invoke.
+type capabilityPanic struct {
+	value any
+	stack []byte
+}
+
+// errCapabilityPanicked is the error invokeGuarded returns with a caught panic.
+var errCapabilityPanicked = errors.New("capability panicked")
+
+// invokeGuarded runs c.Invoke and turns a panic into an error, so one bad capability call (a slice
+// bound from model input, a nil map) fails that call instead of ending the node. It catches panics
+// on the calling goroutine only: a goroutine that a capability starts itself must recover its own.
+func invokeGuarded(ctx context.Context, c capability.Capability, input json.RawMessage) (raw json.RawMessage, p *capabilityPanic, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			raw, p, err = nil, &capabilityPanic{value: v, stack: debug.Stack()}, errCapabilityPanicked
+		}
+	}()
+	raw, err = c.Invoke(ctx, input)
+	return raw, nil, err
 }
 
 // outputLimit is the largest output the node sends for a capability: its own MaxOutputBytes
