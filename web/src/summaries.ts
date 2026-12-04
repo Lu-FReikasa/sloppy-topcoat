@@ -8,7 +8,7 @@ import type { NodeSummary } from "./types";
 // (deploy/workshop/pytest/run-tests.sh). The hub keeps only its last 6000 characters, so the
 // summaries at the end are there and the start may be cut.
 
-export interface TestCounts {
+interface TestCounts {
   passed: number;
   failed: number;
   /** pytest's errors (setup, collection) */
@@ -16,7 +16,7 @@ export interface TestCounts {
   skipped: number;
 }
 
-export interface TestSummary {
+interface TestSummary {
   /** the counts of every summary line found (pytest and vitest added up), null when none was */
   counts: TestCounts | null;
   /** the first failing test and its first error line, when the output names one */
@@ -102,7 +102,7 @@ export function summarizeTestOutput(output: string): TestSummary {
 // ---------------------------------------------------------------------------------------------
 // Capability descriptions (ToolsSection): one line, the full text behind the toggle.
 
-export const ONE_LINE_MAX = 90;
+const ONE_LINE_MAX = 90;
 // a head before ":" or ";" shorter than this is a label ("Note:"), not the gist
 const MIN_HEAD = 12;
 // a comma in the second half of the room is a better place to cut than the last space
@@ -145,7 +145,7 @@ function cutAtWord(room: string): string {
 // Node at a glance (NodeDetail): what matters first (state, loaded models, memory, GPU); the
 // inventory (OS, CPU, network cards, versions, runner) is folded.
 
-export interface NodeGlance {
+interface NodeGlance {
   /** the figures are live; an offline node's are the last it reported and are left out */
   live: boolean;
   /** the models loaded now, with their VRAM when known */

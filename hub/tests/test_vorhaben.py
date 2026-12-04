@@ -94,7 +94,8 @@ async def _setup(client: TestClient, grant: str | None = "free") -> tuple[Any, A
         project = await store.set_scope(USER, project.id, revision=project.revision,
                                         scope={"project": {"decompose": grant}})  # fmt: skip
     large = await store.create_node(USER, project.id, kind="task", title="Teilaufgaben anzeigen",
-                                    body="Zielanwendung: dev\nDas Feature 3.2.1.2")  # fmt: skip
+                                    body="Das Feature 3.2.1.2",
+                                    fields={"run": {"application": "dev"}})  # fmt: skip
     pipe = Pipeline()
     coord = vh.Coordinator(store, ChangeSetStore(sm), pipe, repo=LIVE_REPO, contract="Dev")
     return store, large, coord, pipe

@@ -195,7 +195,8 @@ table.plain td > select {
   font-size: 0.85rem;
 }
 
-.error {
+.error,
+.bad {
   color: var(--bad);
 }
 
@@ -419,6 +420,33 @@ table.plain td > select {
 .badge-knowledge-error {
   background: var(--warn);
   color: var(--on-warn, #fff);
+}
+
+/* An issue fix's state (IssuePanel): done green, in work on the accent, stopped amber, idle grey */
+.badge.fix-passed,
+.badge.fix-live {
+  background: var(--ok);
+  color: var(--on-ok, #fff);
+}
+
+.badge.fix-applying,
+.badge.fix-testing {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.badge.fix-failed,
+.badge.fix-refused,
+.badge.fix-rolled_back {
+  background: var(--warn);
+  color: var(--on-warn, #fff);
+}
+
+.badge.fix-draft,
+.badge.fix-queued,
+.badge.fix-discarded {
+  background: var(--off);
+  color: var(--on-off, #fff);
 }
 
 /* Usage bars */
@@ -897,7 +925,8 @@ td.resident input[type="checkbox"] {
 td.resident input.priority {
   width: 4.5rem;
   margin-left: 0.4rem;
-  padding: 0.2rem 0.4rem;
+  /* the fields' own padding: 0.2rem made a 28 px target in a row of 32 px buttons (P4 finding 9) */
+  padding: 0.4rem 0.6rem;
 }
 
 .resident-paused {
@@ -2706,6 +2735,8 @@ details.fold {
 details.fold > summary {
   cursor: pointer;
   list-style-position: inside;
+  /* a target as tall as a button, not only the heading's line (24 px before, P4 finding 9) */
+  padding: 0.3rem 0;
 }
 details.fold > summary > h2 {
   display: inline;
@@ -2746,7 +2777,19 @@ details.one-line > summary,
 .test-run details > summary {
   cursor: pointer;
 }
-/* the table keeps its cells on one line; the opened description wraps */
+/* the capability table keeps its name on one line; the description and the state wrap, so the table
+   fits the window instead of scrolling sideways (P4 finding 6) */
+table.models td.capability-description,
+table.models td.capability-state {
+  white-space: normal;
+}
+table.models td.capability-description {
+  min-width: 10rem;
+}
+table.models td.capability-state {
+  min-width: 7rem;
+}
+/* the opened description wraps */
 details.one-line > summary,
 details.one-line > p {
   overflow-wrap: anywhere;
@@ -3453,6 +3496,10 @@ pre.diff {
   width: 100%;
   box-sizing: border-box;
 }
+/* a lone checkbox in a grid row keeps its own size, not a full-width strip (#354) */
+.form-grid > input[type="checkbox"] {
+  justify-self: start;
+}
 
 /* the chain of what the hub does, in the calm window (E7-01): a quiet line above the answer */
 .talk-chain {
@@ -4135,7 +4182,8 @@ pre.diff {
 }
 .home-icon {
   min-width: 2.2em;
-  color: hsl(var(--pg-hue, 140) 60% 60%);
+  /* 70 % like the application names: 60 % fell to 3.5:1 at blue hues on the dark grounds */
+  color: hsl(var(--pg-hue, 140) 60% 70%);
   font-family: ui-monospace, monospace;
 }
 .home-views {
@@ -4231,7 +4279,7 @@ pre.diff {
 }
 .chat-origin-app {
   font-weight: 600;
-  color: hsl(var(--pg-hue, 140) 60% 65%);
+  color: hsl(var(--pg-hue, 140) 60% 70%);
 }
 
 /* Start's open conversations, by application (2026-11-13): below its views in the rail, or a row of
@@ -4251,7 +4299,7 @@ pre.diff {
 }
 .open-chats-app {
   margin: 0 0 0.15rem;
-  color: hsl(var(--pg-hue, 140) 60% 65%);
+  color: hsl(var(--pg-hue, 140) 60% 70%);
   font-weight: 600;
 }
 .open-chats-group ul {
@@ -4641,7 +4689,8 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
   grid-template-columns: 3fr 1fr;
   grid-template-rows: 1fr 1fr;
   gap: 0.25rem;
-  aspect-ratio: 16 / 10;
+  /* the wide picture has three of the four columns: this keeps its own 16:10 */
+  aspect-ratio: 32 / 15;
 }
 .theme-preview-wide { grid-row: 1 / 3; }
 .theme-previews > img,
@@ -4650,7 +4699,7 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
   width: 100%;
   height: 100%;
   min-height: 0;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 4px;
   background: var(--track, rgba(127, 127, 127, 0.2));
 }

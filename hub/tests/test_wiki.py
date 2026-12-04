@@ -31,7 +31,11 @@ def document(
         # a project per document (a project's title is unique per person)
         project = await store.create_project(user_id, title=f"Topcoat-Doku {task}")
         parent = await store.create_node(
-            user_id, project.id, kind="task", title=task, body="Programm: doc_section"
+            user_id,
+            project.id,
+            kind="task",
+            title=task,
+            fields={"run": {"program": "doc_section"}},
         )
         doc = await store.create_node(
             user_id, project.id, kind="report", title=f"Dokument: {task}", body=body,

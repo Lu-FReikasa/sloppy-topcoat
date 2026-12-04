@@ -190,7 +190,8 @@ async def _issue(client: TestClient) -> Any:
     topic = await store.create_node(USER, project.id, kind="topic", title="Issues")
     return await store.create_node(
         USER, project.id, kind="task", title="Fenster springt", parent_id=topic.id,
-        body="Zielanwendung: dev\nProgramm: issue_check\nErgebnisform: Diagnose\nArt: issue\n",
+        body="Art: issue\n",
+        fields={"run": {"application": "dev", "program": "issue_check", "result": ["Diagnose"]}},
     )  # fmt: skip
 
 
@@ -641,8 +642,10 @@ async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     project = await store.create_project(USER, title=f"Fix {uuid.uuid4().hex[:6]}")
     issue = await store.create_node(
         USER, project.id, kind="task", title="Teilaufgabe",
-        body="Zielanwendung: dev\nProgramm: issue_investigate\nErgebnisform: Diagnose\n"
-             "Art: issue\nVorhaben: 1\n",
+        body="Art: issue\nVorhaben: 1\n",
+        fields={"run": {
+            "application": "dev", "program": "issue_investigate", "result": ["Diagnose"],
+        }},
     )  # fmt: skip
     service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
     before = len(await _blocked_items(client))

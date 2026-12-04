@@ -4,7 +4,7 @@ import { ApiError, type ApiClient } from "../api/client";
 import type { ProjectNotificationSettings } from "./types";
 
 /** The IANA names the browser knows, for the time zone box. */
-export function zoneNames(): string[] {
+function zoneNames(): string[] {
   const intl = Intl as unknown as {
     supportedValuesOf?: (key: string) => string[];
   };

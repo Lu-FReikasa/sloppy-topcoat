@@ -142,7 +142,7 @@ describe("an issue's way to the fix", () => {
     fireEvent.click(screen.getByRole("button", { name: "Auf den Hub einspielen" }));
     // the click names the diff the card showed
     await waitFor(() => expect(api.rolloutFix).toHaveBeenCalledWith("f-2", "d".repeat(64)));
-    expect(screen.getByText("Tests: passed")).toBeTruthy();
+    expect(screen.getByText("Tests: bestanden")).toBeTruthy();
   });
 
   it("a passed fix into the security core offers no roll-out and says where it goes", async () => {
@@ -160,7 +160,7 @@ describe("an issue's way to the fix", () => {
     ].join("\n");
     setup([fix("failed", { id: "f-1", tests: { state: "failed", output } })]);
     const run = await screen.findByTestId("test-run");
-    expect(run.textContent).toContain("Tests: failed · 1.204 bestanden, 1 fehlgeschlagen, 2 übersprungen");
+    expect(run.textContent).toContain("Tests: fehlgeschlagen · 1.204 bestanden, 1 fehlgeschlagen, 2 übersprungen");
     expect(run.textContent).toContain("Erster Fehler: hub/tests/test_x.py::test_x – assert 3 == 2");
     expect(run.textContent).not.toContain("Kein fehlgeschlagener Test");
     const log = run.querySelector("details") as HTMLDetailsElement;

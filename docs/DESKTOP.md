@@ -79,7 +79,8 @@ error.
 ```
 
 `open` is the order on the taskbar and in the tiling. `views` holds the view each program shows.
-The schema is `proto/ui/prefs.schema.json`.
+There is no separate schema file: the hub clamps what comes in to this shape (`sanitize_desktop` in
+`hub/src/topcoat_hub/ui/prefs.py`).
 
 ## 4. Look
 

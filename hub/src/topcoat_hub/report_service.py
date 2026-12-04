@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import research_profile
-from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.build_info import BUILD
 from topcoat_hub.chat import hub_language
 from topcoat_hub.message_tools import _sections
@@ -237,7 +237,9 @@ async def file_for_task(
             return None
         # a default answer is filed too: the answer to the question is the document (live,
         # 2026-11-06: a card of findings and sources, no answers); a quick look stays in the chat
-        if task.status != "done" or research_profile.depth_in_prompt(task.prompt) == "quick":
+        if task.status != "done" or not research_profile.files_report(
+            task.prompt, task.origin == BLOCK_ORIGIN
+        ):
             return None
         revising = revision_in_prompt(task.prompt)
         evidence = list(await agents.evidence(task_id))

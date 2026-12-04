@@ -47,6 +47,18 @@ def test_development_and_projekte_prompts_have_no_home_lab_rules() -> None:
     assert "project.changeset.propose" in agent_contract.get("project").rules[0]
 
 
+def test_no_prompt_asks_for_the_old_task_lines() -> None:
+    """Since #348 the hub reads a task's settings from ``run`` only: a prompt that still asks for
+    ``Zielanwendung:`` or ``Ergebnisform:`` lines gets tasks whose application is guessed and whose
+    result form is lost."""
+    for app in agent_contract.KEYS:
+        prompt = agent_prompts.system_prompt(TOOLS, application=app)
+        for line in ("Zielanwendung:", "Ergebnisform:"):
+            assert line not in prompt, (app, line)
+    rules = " ".join(agent_contract.get("project").rules)
+    assert "run.application" in rules and "run.result" in rules
+
+
 def test_the_self_description_speaks_in_words() -> None:
     """(b) of the acceptance: no function names, and the short one fits its room, in both
     languages."""

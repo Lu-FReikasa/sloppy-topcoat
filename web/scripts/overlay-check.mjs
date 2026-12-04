@@ -61,7 +61,7 @@ const SCREENS = (
     return { w, h, dpr: Number(dpr ?? 1) };
   });
 const LANGS = (process.env.LANGS ?? "de,en").split(",");
-const LOOKS = (process.env.LOOKS ?? "terminal,leitstand,schreibtisch").split(
+const LOOKS = (process.env.LOOKS ?? "terminal,leitstand,schreibtisch,terminal-nest").split(
   ",",
 );
 const SHOTS = process.env.SHOTS;

@@ -624,7 +624,6 @@ async def _answer(
                         message["id"],
                         turn.model,
                         upstream.node,
-                        may_speak=not turn.from_hub,
                     )
             elif turn.continues is None and (
                 explicit_request(turn.last_user_text) is not None or chat.claims_noted(text)

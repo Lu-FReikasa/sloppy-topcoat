@@ -48,19 +48,17 @@ def test_unknown_names_are_still_refused() -> None:
 def test_a_plans_task_names_its_place_and_its_result_form() -> None:
     from topcoat_hub.project_changesets import SetError, check_task_form
 
+    task = {"op": "create_node", "kind": "task", "title": "x", "body": "- [ ] a"}
     bare = [{"op": "create_node", "kind": "task", "title": "Repo prüfen"}]
-    no_target = [{"op": "create_node", "kind": "task", "title": "x", "body": "Ergebnisform: A | B"}]
-    no_form = [{"op": "create_node", "kind": "task", "title": "x", "body": "Zielanwendung: dev"}]
+    no_target = [{**task, "run": {"result": ["A", "B"]}}]
+    no_form = [{**task, "run": {"application": "dev"}}]
+    # a line in the body is text since #348: it names nothing
+    lines = [{**task, "body": "Zielanwendung: dev\nErgebnisform: A | B\n- [ ] a"}]
     good = [
-        {
-            "op": "create_node",
-            "kind": "task",
-            "title": "x",
-            "body": "Zielanwendung: dev\nErgebnisform: Artikel | Befund\n- [ ] a",
-        },
+        {**task, "run": {"application": "dev", "result": ["Artikel", "Befund"]}},
         {"op": "create_node", "kind": "topic", "title": "Thema"},
     ]
-    for bad in (bare, no_target, no_form):
+    for bad in (bare, no_target, no_form, lines):
         try:
             check_task_form(bad)
         except SetError:
@@ -109,7 +107,7 @@ def test_a_name_the_set_gave_is_written_without_the_prefix() -> None:
             "kind": "task",
             "title": "x",
             "parent": "local:n1",
-            "body": "Zielanwendung: dev\nErgebnisform: a | b",
+            "run": {"application": "dev", "result": ["a", "b"]},
         },
     ]
     fixed = normalize_operations(ops, PROJECT)
@@ -127,7 +125,7 @@ def test_a_parent_id_that_names_a_created_node_is_resolved() -> None:
             "kind": "task",
             "parent_id": "n1",
             "title": "x",
-            "body": "Zielanwendung: dev\nErgebnisform: a | b",
+            "run": {"application": "dev", "result": ["a", "b"]},
         },
     ]
     fixed = normalize_operations(ops, PROJECT)
@@ -138,7 +136,7 @@ def test_a_parent_id_that_names_a_created_node_is_resolved() -> None:
 def test_a_made_up_name_for_the_one_topic_is_found_with_several_tasks() -> None:
     from topcoat_hub.project_changesets import check_operations, normalize_operations
 
-    body = "Zielanwendung: research\nErgebnisform: a | b"
+    body = "- [ ] a"
     ops = [
         {"op": "create_node", "kind": "topic", "parent_id": str(PROJECT), "title": "Plan"},
         {
@@ -159,51 +157,36 @@ def test_a_made_up_name_for_the_one_topic_is_found_with_several_tasks() -> None:
 def test_a_plans_task_needs_its_checklist_too() -> None:
     from topcoat_hub.project_changesets import SetError, check_task_form
 
-    no_list = [
-        {
-            "op": "create_node",
-            "kind": "task",
-            "title": "x",
-            "body": "Zielanwendung: dev\nErgebnisform: a | b",
-        }
-    ]
+    run = {"application": "dev", "result": ["a", "b"]}
+    no_list = [{"op": "create_node", "kind": "task", "title": "x", "body": "Text", "run": run}]
     try:
         check_task_form(no_list)
     except SetError:
         pass
     else:
         raise AssertionError("a plan's task without a checklist must be refused")
-    ok = [
-        {
-            "op": "create_node",
-            "kind": "task",
-            "title": "x",
-            "body": "Zielanwendung: dev\nErgebnisform: a | b\n- [ ] Punkt",
-        }
-    ]
-    check_task_form(ok)
+    check_task_form([{**no_list[0], "body": "- [ ] Punkt"}])
 
 
 def test_a_node_name_is_refused_as_an_application_with_the_reason() -> None:
-    from topcoat_hub.project_changesets import SetError, check_task_form
+    from topcoat_hub.project_changesets import SetError
 
-    op = [
-        {
-            "op": "create_node",
-            "kind": "task",
-            "title": "x",
-            "body": "Zielanwendung: dev-node\nErgebnisform: a | b\n- [ ] Punkt",
-        }
-    ]
+    op = {
+        "op": "create_node",
+        "kind": "task",
+        "title": "x",
+        "body": "- [ ] Punkt",
+        "run": {"application": "dev-node", "result": ["a", "b"]},
+    }
     try:
-        check_task_form(op)
+        check_operations([op])
     except SetError as exc:
-        assert "not an application" in str(exc)
+        assert "run.application" in str(exc)
     else:
         raise AssertionError("a node name is no application")
 
 
-def test_a_plans_task_gets_the_missing_lines_instead_of_a_refusal() -> None:
+def test_a_plans_task_gets_the_missing_settings_instead_of_a_refusal() -> None:
     from topcoat_hub.project_changesets import check_task_form, complete_task_form
 
     ops = [
@@ -212,28 +195,28 @@ def test_a_plans_task_gets_the_missing_lines_instead_of_a_refusal() -> None:
             "op": "create_node",
             "kind": "task",
             "title": "Wiki prüfen",
-            "body": "Ergebnisform: A | B",
+            "run": {"result": ["A", "B"]},
         },
         {"op": "create_node", "kind": "topic", "title": "Thema"},
     ]
     done = complete_task_form(ops)
     assert done[0]["run"] == {"application": "dev", "result": ["Ergebnis", "Beleg"]}
     assert done[0]["body"] == "- [ ] [Entwicklung] Code für Themes"
-    # a line the model wrote stays (the store lifts it); only what is missing is added
-    assert done[1]["run"] == {"application": "research"}
-    assert done[1]["body"] == "- [ ] Wiki prüfen\nErgebnisform: A | B"
+    # what the model gave stays; only what is missing is added
+    assert done[1]["run"] == {"result": ["A", "B"], "application": "research"}
+    assert done[1]["body"] == "- [ ] Wiki prüfen"
     assert done[2] == ops[2]
     check_task_form(done)
 
 
 def test_a_named_but_unknown_application_is_not_replaced() -> None:
-    from topcoat_hub.project_changesets import SetError, check_task_form, complete_task_form
+    from topcoat_hub.project_changesets import SetError, complete_task_form
 
-    op = [{"op": "create_node", "kind": "task", "title": "x", "body": "Zielanwendung: dev-node"}]
+    op = [{"op": "create_node", "kind": "task", "title": "x", "run": {"application": "dev-node"}}]
     done = complete_task_form(op)
-    assert "Zielanwendung: dev-node" in done[0]["body"]
+    assert done[0]["run"]["application"] == "dev-node"
     try:
-        check_task_form(done)
+        check_operations(done)
     except SetError:
         pass
     else:
@@ -291,15 +274,21 @@ def test_an_application_named_by_another_word_is_its_key() -> None:
     """Live 2026-11-18: "Zielanwendung: development" was refused and cost the run a turn."""
     from topcoat_hub.project_changesets import check_task_form, normalize_operations
 
-    body = "Zielanwendung: {}\nErgebnisform: Frage | Antwort\n- [ ] x"
+    def op(word: str) -> dict:
+        return {
+            "op": "create_node",
+            "kind": "task",
+            "title": "x",
+            "body": "- [ ] x",
+            "run": {"application": word, "result": ["Frage", "Antwort"]},
+        }
+
     for word, key in (("development", "dev"), ("Verwaltung", "admin"), ("Recherche", "research")):
-        op = {"op": "create_node", "kind": "task", "title": "x", "body": body.format(word)}
-        done = normalize_operations([op])
-        assert done[0]["body"].startswith(f"Zielanwendung: {key}\n")
+        done = normalize_operations([op(word)])
+        assert done[0]["run"]["application"] == key
         check_task_form(done)
     # a name nobody uses for an application stays and is refused later
-    odd = {"op": "create_node", "kind": "task", "title": "x", "body": body.format("vm-a")}
-    assert "Zielanwendung: vm-a" in normalize_operations([odd])[0]["body"]
+    assert normalize_operations([op("vm-a")])[0]["run"]["application"] == "vm-a"
 
 
 def test_a_point_about_a_machine_belongs_to_the_administration() -> None:
@@ -310,8 +299,14 @@ def test_a_point_about_a_machine_belongs_to_the_administration() -> None:
     from topcoat_hub.project_changesets import SetError, check_machine_points
 
     def task(app: str, point: str) -> dict:
-        body = f"Zielanwendung: {app}\nErgebnisform: Frage | Antwort\n- [ ] {point}"
-        return {"op": "create_node", "kind": "task", "title": "x", "body": body}
+        run = {"application": app, "result": ["Frage", "Antwort"]}
+        return {
+            "op": "create_node",
+            "kind": "task",
+            "title": "x",
+            "body": f"- [ ] {point}",
+            "run": run,
+        }
 
     machines = ["node-amd", "node-nvidia"]
     with pytest.raises(SetError, match=r"run\.application 'admin'"):
@@ -323,24 +318,13 @@ def test_a_point_about_a_machine_belongs_to_the_administration() -> None:
     check_machine_points([task("research", "Wie nimmt llama-server Bilder an?")], machines)
 
 
-def test_the_checks_read_a_tasks_lines_as_the_store_keeps_them() -> None:
-    """PR #295 review: the store lifts a readable line of the body over ``run`` (task_run.lift),
-    so the checks must too; else run.application admin with the line research passed the machine
-    check and was kept as research."""
-    import pytest
-
-    from topcoat_hub.project_changesets import SetError, check_machine_points, settings_of
+def test_the_checks_read_the_run_and_never_a_line_of_the_body() -> None:
+    """PR #295 review: the checks must see what the store keeps. Since #348 that is ``run`` alone:
+    a line in the body is text, so ``run.application`` admin passes the machine check."""
+    from topcoat_hub.project_changesets import check_machine_points, settings_of
 
     body = "Zielanwendung: research\nErgebnisform: Frage | Antwort\n- [ ] Modelle auf node-amd?"
     op = {"op": "create_node", "kind": "task", "title": "x", "body": body}
     op["run"] = {"application": "admin", "mode": "read"}
-    assert settings_of(op) == {
-        "application": "research",
-        "mode": "read",
-        "result": ["Frage", "Antwort"],
-    }
-    with pytest.raises(SetError, match=r"run\.application 'admin'"):
-        check_machine_points([op], ["node-amd"])
-    # a line the store cannot read stays in the body and leaves run as it is
-    odd = {**op, "body": "Zielanwendung: vm-a\n- [ ] Modelle auf node-amd?"}
-    assert settings_of(odd) == {"application": "admin", "mode": "read"}
+    assert settings_of(op) == {"application": "admin", "mode": "read"}
+    check_machine_points([op], ["node-amd"])

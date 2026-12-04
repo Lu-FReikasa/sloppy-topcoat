@@ -143,7 +143,7 @@ def test_the_hub_serves_with_these_limits(monkeypatch: pytest.MonkeyPatch) -> No
     seen: dict[str, Any] = {}
     monkeypatch.setattr(serve, "check_known", lambda *_: None)
     monkeypatch.setattr(tls, "prepare", lambda _settings: tls.TLSMaterial(mode="off"))
-    monkeypatch.setattr(serve.uvicorn, "run", lambda *_a, **kw: seen.update(kw))
+    monkeypatch.setattr(serve, "serve_app", lambda **kw: seen.update(kw))
     serve.main(["--no-migrate"])
     assert seen["ws_max_size"] == 8 * MIB
     assert seen["ws_max_queue"] == 8

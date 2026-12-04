@@ -1,8 +1,8 @@
 /** Test helpers: a hub-style SSE response that can stay open until the client aborts. */
 
-export type SseEvent = [event: string, data: unknown];
+type SseEvent = [event: string, data: unknown];
 
-export function sseText(events: SseEvent[], firstId?: number): string {
+function sseText(events: SseEvent[], firstId?: number): string {
   return events
     .map(
       ([e, d], i) =>

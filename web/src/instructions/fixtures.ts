@@ -109,7 +109,7 @@ export const BUTLER = persona({
   scope: "household",
   text: "Du bist mein Haus-Assistent.",
 });
-export const NEUTRAL = persona({
+const NEUTRAL = persona({
   id: "t-neutral",
   key: "neutral",
   name: "Sachlich",

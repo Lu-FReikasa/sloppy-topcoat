@@ -42,13 +42,14 @@ from topcoat_hub import (
     report,
     report_service,
     research_profile,
+    screen_reads,
     step_check,
     tool_groups,
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
 from topcoat_hub.agent_events import task_event
-from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
 from topcoat_hub.chat import CHARS_PER_TOKEN, hub_language
 from topcoat_hub.config import Settings
@@ -671,14 +672,15 @@ class AgentLoop:
                 return
             await store.set_status(task, status, **fields)
             research_done = status == "done" and task.application == research_profile.APPLICATION
-            # a thorough research becomes a report (report_service), not a library copy as well
-            files_report = (
-                research_done and research_profile.depth_in_prompt(task.prompt) != "quick"
+            # a thorough research becomes a report (report_service), not a library copy as well;
+            # a part of a block program's research files none (#354)
+            files_report = research_done and research_profile.files_report(
+                task.prompt, task.origin == BLOCK_ORIGIN
             )
             if status == "done" and task.origin == "tasks" and not files_report:
                 await self._file_report(store, task)
             self._announce(task)
-        if research_done:  # a thorough research ends as a report in the Ablage (D102)
+        if files_report:  # a thorough research ends as a report in the Ablage (D102)
             await report_service.try_file_for_task(
                 self.sessionmaker, user_id, task_id, self._titler(user_id, task_id)
             )
@@ -767,6 +769,8 @@ class AgentLoop:
             )
             self._announce(task)
             prompt, model, scope = task.prompt, task.model, task.scope
+            # a block program hands on that it read the screen before it started this task (D131)
+            screen_read = bool((task.scope or {}).get(screen_reads.SCOPE_KEY))
             application = task.application
             allowed = frozenset(task.capabilities) if task.capabilities is not None else None
             origin = task.origin
@@ -891,6 +895,12 @@ class AgentLoop:
         # own searches (finding 03: no URL a model made up). Only the person's own text counts,
         # not the prompt: that also carries model text (earlier answers, a dossier, a report)
         state.web.origins.of_person(person_text)
+        # nothing goes to the internet after the run read the screen (D131): this task's own reads
+        # after a restart, the coordinator's or another check's, or a block program's before it
+        if not screen_read:
+            async with self.sessionmaker() as db:
+                screen_read = await screen_reads.read_in_run(db, user_id, task_id)
+        state.web.screen_read = screen_read
         state.research_depth = research_depth
         state.progress_mark = state.informative
         mode = await self._tool_mode(model)
@@ -1744,6 +1754,10 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "workshop_rule"},
             )
             return
+        if screen_reads.leaves_network(a.capability) and not s.web.screen_read:
+            # another task of this run (the coordinator, a sibling check) may have read the screen
+            async with self.sessionmaker() as db:
+                s.web.screen_read = await screen_reads.read_in_run(db, s.user_id, s.task_id)
         why_not = s.web.refusal(a.capability, a.input)
         if why_not:  # the internet is asked a little; a refused call costs nothing
             # and is no failure: the hub's own limit, not a page that could not be read (live

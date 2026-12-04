@@ -14,5 +14,5 @@ var Version = "0.1.0-dev"
 var UpdateKeys = ""
 
 // ProtocolVersion is the node <-> hub protocol version this agent speaks (see proto/v1).
-// v1 froze the v0 draft (E2-01); hubs accept v0 nodes for one more release.
+// v1 froze the v0 draft (E2-01); hubs no longer accept v0.
 const ProtocolVersion = 1

@@ -32,15 +32,13 @@ from topcoat_hub.project_programs import (
 from topcoat_hub.project_revise import UNCONFIRMED
 from topcoat_hub.project_store import ProjectStore
 
-BODY = (
-    "Zielanwendung: dev\nErgebnisform: Aussage | Befund | Beleg\n\nWo steckt Bild-Code?\n\n"
-    "- [ ] report_images lesen\n- [x] message_tools.py prüfen\n"
-)
+BODY = "Wo steckt Bild-Code?\n\n- [ ] report_images lesen\n- [x] message_tools.py prüfen\n"
+RUN = {"application": "dev", "result": ["Aussage", "Befund", "Beleg"]}
 
 
 def test_a_dev_task_with_a_checklist_runs_item_by_item() -> None:
     assert default_program("dev", "Bilder", BODY) == CHECKLIST_PROGRAM
-    assert default_program("dev", "Bilder", "Zielanwendung: dev\n") is None  # no checklist
+    assert default_program("dev", "Bilder", "Wo steckt Bild-Code?\n") is None  # no checklist
     assert default_program("research", "Bilder", BODY) == "research_report"
     assert default_program("dev", "Theme dunkel", BODY) == "theme_design"  # a theme stays one
     # the program only reads: a task that writes code stays a free run
@@ -159,7 +157,9 @@ async def _run(
     runs.second_look, runs.reviser, runs.blocks = look or ScriptedLook(), None, blocks
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Dev {uuid.uuid4().hex[:8]}")
-    node = await store.create_node(USER, project.id, kind="task", title="Bild-Code", body=BODY)
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Bild-Code", body=BODY, fields={"run": RUN}
+    )
     await runs.create_batch(USER, project.id, [node.id], max_runs=1)
     await _settle(runs)
     async with client.app.state.sessionmaker() as db:
@@ -275,7 +275,9 @@ async def test_a_row_citing_everything_runs_again_on_another_model(client: TestC
     runs.blocks = blocks
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(USER, title=f"Dev {uuid.uuid4().hex[:8]}")
-    node = await store.create_node(USER, project.id, kind="task", title="Bild-Code", body=BODY)
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Bild-Code", body=BODY, fields={"run": RUN}
+    )
     await runs.create_batch(USER, project.id, [node.id], max_runs=1)
     await _settle(runs)
     readers = [

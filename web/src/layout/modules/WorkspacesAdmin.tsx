@@ -33,6 +33,7 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
   const [copyFrom, setCopyFrom] = useState<string | null>(null);
   const [copyKey, setCopyKey] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState<UiUserView | null>(null);
 
   const load = useCallback(() => {
     Promise.all([api.uiTemplates(), api.uiProfiles(), api.uiUsers()]).then(
@@ -246,10 +247,37 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
                   ))}
                 </select>
               </td>
+              <td>
+                {u.sessions > 0 && (
+                  <button type="button" disabled={busy} onClick={() => setConfirmEnd(u)}>
+                    {t("layout.admin.endSessions", { count: u.sessions })}
+                  </button>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {confirmEnd && (
+        <p role="alertdialog" aria-label={t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}>
+          {t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}{" "}
+          <button
+            type="button"
+            className="danger"
+            disabled={busy}
+            onClick={() =>
+              void run(() => api.endUserSessions(confirmEnd.id), t("layout.admin.sessionsEnded", { name: confirmEnd.name })).then(
+                (ok) => ok && setConfirmEnd(null),
+              )
+            }
+          >
+            {t("layout.admin.endSessionsConfirm")}
+          </button>{" "}
+          <button type="button" onClick={() => setConfirmEnd(null)}>
+            {t("layout.admin.cancel")}
+          </button>
+        </p>
+      )}
       </>
       )}
     </section>

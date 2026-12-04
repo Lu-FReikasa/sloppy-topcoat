@@ -318,8 +318,9 @@ def run_case(case, lane: str, project: str | None, rnd: str) -> list[dict]:
     if name == "F7" and project:
         for (sid,) in psql("select id from project_change_sets where status='pending' and project_id='%s' and created_at >= '%s'" % (project, state["since"])):
             api("POST", f"/api/project/changesets/{sid}/refuse", {})
-        for (chid,) in psql("select id from project_changes where status='pending' and created_at >= '%s'" % state["since"]):
-            api("POST", f"/api/project/changes/{chid}/refuse", {})
+        # single changes are sets of one call since X4; one may have no project
+        for (chid,) in psql("select id from project_change_sets where status='pending' and project_id is null and created_at >= '%s'" % state["since"]):
+            api("POST", f"/api/project/changesets/{chid}/refuse", {})
     return out
 
 

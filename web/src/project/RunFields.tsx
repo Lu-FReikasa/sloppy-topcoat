@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { TaskRun } from "./types";
 
 /** How a task is run (X2), as the form edits it: every value a text, as typed. */
-export interface RunDraft {
+interface RunDraft {
   application: string;
   write: boolean;
   result: string;

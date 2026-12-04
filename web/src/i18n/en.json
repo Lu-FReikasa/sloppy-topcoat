@@ -253,6 +253,7 @@
     "no_capabilities": "There is no capability you may run on a connected tool node. Is a tool node connected, and did an admin grant you its capabilities?",
     "too_many_tasks": "Too many tasks are running. Wait or cancel one.",
     "busy": "All places for your programs are taken. Wait for a run to finish or stop one, then try again.",
+    "busyRunning": "Something of this kind is already running. Try again when it has finished.",
     "not_resumable": "Only a stopped, failed or cut-off task can continue.",
     "agent_disabled": "The agent is switched off on this hub.",
     "budget_exceeded": "The budget for the external model is used up.",
@@ -2510,7 +2511,11 @@
       "newProfile": "New profile",
       "editProfile": "Edit profile",
       "profileOf": "Profile of {{name}}",
-      "adminRole": "admin"
+      "adminRole": "admin",
+      "endSessions": "End sign-ins ({{count}})",
+      "confirmEndSessions": "End every sign-in of {{name}}? Their browsers are signed out at once; the next sign-in reads their role again. API keys stay.",
+      "endSessionsConfirm": "End sign-ins",
+      "sessionsEnded": "Sign-ins of {{name}} ended."
     },
     "group": {
       "docs": "Documents",
@@ -3198,7 +3203,7 @@
     "altKey": "Alt+{{n}}",
     "me": "Me",
     "hue": "Colour",
-    "empty": "No application is open. Press Ctrl+K or pick one below.",
+    "empty": "No application is open. Press Ctrl+K or pick one.",
     "look": "Look",
     "looks": {
       "terminal": "Terminal",
@@ -3353,6 +3358,7 @@
       "max_parallel": "At most at once",
       "app": "Application",
       "depth": "Depth",
+      "report": "Files its own report",
       "mode": "Mode",
       "rule": "Rule",
       "as": "Each item is called",
@@ -3378,6 +3384,7 @@
     "programs": {
       "research_report": "Research report with revision",
       "theme_design": "Desktop theme from a prompt: research, draft, check, revision",
+      "persona_design": "Persona from a prompt: text, lines per mood, check, revision, a sample answer",
       "two_node_check": "Two answers, a third model compares",
       "wiki_check": "Check one wiki page against code, live state and topcoat.guide",
       "doc_section": "Document one part of the repository from its code",
@@ -4321,6 +4328,16 @@
     "changes": "Changes ({{count}})",
     "newFile": "new file",
     "tests": "Tests: {{state}}",
+    "testState": {
+      "running": "running",
+      "passed": "passed",
+      "failed": "failed",
+      "timed_out_idle": "stopped, no output",
+      "timed_out_cap": "stopped, time limit",
+      "canceled": "cancelled",
+      "error": "could not run",
+      "unknown": "unknown"
+    },
     "testsPassed": "{{n}} passed",
     "testsFailed": "{{n}} failed",
     "testsErrored": "{{n}} errored",

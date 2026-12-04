@@ -6,6 +6,7 @@
 //	topcoat-node pair --hub URL --code CODE [--ca-fingerprint FP | --ca-file FILE] [--name NAME] [--data-dir DIR] [--force]
 //	topcoat-node input-helper
 //	topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
+//	topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
 //	topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level info] [--log-file FILE]
 //	topcoat-node run  [--data-dir DIR] [--fake] [--fake-profile FILE] [--fake-control FILE] [--log-level info] [--log-file FILE]
 //	topcoat-node version
@@ -49,6 +50,7 @@ import (
 	"topcoat/node/internal/providers/runner"
 	"topcoat/node/internal/providers/sysinfo"
 	"topcoat/node/internal/providers/watcher"
+	"topcoat/node/internal/readproxy"
 	"topcoat/node/internal/restartproxy"
 	"topcoat/node/internal/sdcpp"
 	"topcoat/node/internal/service"
@@ -104,6 +106,10 @@ Usage:
       (tool nodes, optional) the write proxy for confirmed container restarts: it forwards
       POST /containers/<name>/restart for the containers --allow names (comma-separated globs)
       and answers 403 to everything else; it listens on a Unix socket only
+  topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
+      (tool nodes) the read proxy for the docker.* capabilities: it forwards GET of the container
+      list, a container's inspect (without its environment) and its logs, and answers 403 to
+      everything else; it listens on a Unix socket only
   topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level LEVEL] [--log-file FILE]
       the privileged updater service that install registers: applies updates that the node staged,
       after verifying them against the keys built into this program; not for manual use
@@ -137,6 +143,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return cmdInputHelper(args[1:], stderr)
 	case "docker-restart-proxy":
 		return cmdRestartProxy(ctx, args[1:], stderr)
+	case "docker-read-proxy":
+		return cmdReadProxy(ctx, args[1:], stderr)
 	case "run":
 		return cmdRun(ctx, args[1:], stderr)
 	case "updater":
@@ -269,6 +277,25 @@ func cmdRestartProxy(ctx context.Context, args []string, stderr io.Writer) int {
 	logger.Info("docker restart proxy", "listen", *listen, "docker", *docker, "allow", *allow)
 	if err := restartproxy.Serve(ctx, *listen, *docker, strings.Split(*allow, ","), logger); err != nil {
 		fmt.Fprintln(stderr, "docker-restart-proxy:", err)
+		return 1
+	}
+	return 0
+}
+
+// cmdReadProxy runs the Docker read proxy (#341): GET of the endpoints the docker.* capabilities
+// read, the inspect answer without the container's environment, on a Unix socket only.
+func cmdReadProxy(ctx context.Context, args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("docker-read-proxy", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	listen := fs.String("listen", readproxy.SystemdListen, `"systemd" (the socket its .socket unit passes on) or unix:///path/to.sock (created 0600)`)
+	docker := fs.String("docker", "unix:///var/run/docker.sock", "Docker endpoint: unix:///path or tcp://127.0.0.1:port")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	logger.Info("docker read proxy", "listen", *listen, "docker", *docker)
+	if err := readproxy.Serve(ctx, *listen, *docker, logger); err != nil {
+		fmt.Fprintln(stderr, "docker-read-proxy:", err)
 		return 1
 	}
 	return 0
@@ -674,6 +701,10 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 			logger.Warn("docker capabilities are off", "err", err)
 		} else {
 			o.Docker = d
+			if tools.DockerHostIsTCP(host) {
+				// accepted one release longer (#341): a loopback port reaches every local user
+				logger.Warn("docker_host is a loopback TCP port; move it to the read proxy's unix socket (docs/INSTALL-NODE.md, section 4), the next release refuses TCP", "docker_host", host)
+			}
 		}
 		// the write path to Docker is a second, separate proxy and exists only when it is configured
 		if c != nil && c.DockerWriteHost != "" {

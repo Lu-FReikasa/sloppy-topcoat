@@ -192,17 +192,18 @@ func Serve(ctx context.Context, listen, upstream string, allow []string, logger 
 	if err != nil {
 		return err
 	}
-	return serveOn(ctx, ln, h)
+	return ServeOn(ctx, ln, h)
 }
 
-// Listen opens the proxy's socket (see Serve).
+// Listen opens the proxy's socket (see Serve). The Docker read proxy (package readproxy) listens
+// the same way.
 func Listen(listen string) (net.Listener, error) {
 	if listen == SystemdListen {
 		return systemdListener()
 	}
 	sock, ok := strings.CutPrefix(listen, "unix://")
 	if !ok || !strings.HasPrefix(sock, "/") {
-		return nil, fmt.Errorf("listen %q: the restart proxy listens on a Unix socket only (unix:///path/to.sock or %q), no TCP port", listen, SystemdListen)
+		return nil, fmt.Errorf("listen %q: the proxy listens on a Unix socket only (unix:///path/to.sock or %q), no TCP port", listen, SystemdListen)
 	}
 	_ = os.Remove(sock) // a socket left by an earlier run
 	// the socket is created with no access for others: the umask is set around the bind, so it is
@@ -236,7 +237,8 @@ func systemdListener() (net.Listener, error) {
 	return ln, nil
 }
 
-func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
+// ServeOn serves h on ln until ctx ends.
+func ServeOn(ctx context.Context, ln net.Listener, h http.Handler) error {
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: 16 << 10}
 	go func() {
 		<-ctx.Done()

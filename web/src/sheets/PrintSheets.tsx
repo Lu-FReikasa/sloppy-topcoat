@@ -20,7 +20,7 @@ export interface PrintSong {
   artist: string;
 }
 
-export interface PrintOptions {
+interface PrintOptions {
   paper: Paper;
   orientation: Orientation;
   /** Repeated parts as one line ("Chorus ×2"), as the stage mode can show them. */
@@ -179,7 +179,7 @@ export function PrintDialog({ api, songs, view = {}, collapse, onClose }: Dialog
  *  paper's size, fitted song by song, then printed. They go away once the print dialog closes
  *  (afterprint). Where print() returns before that (phones and tablets lay the pages out after the
  *  call), they stay until afterprint or until the dialog that holds them closes. */
-export function PrintPages({
+function PrintPages({
   sheets,
   options,
   onDone,

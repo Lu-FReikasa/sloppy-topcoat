@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { CoreOverview, CorePartName } from "../types";
 
 const PARTS: CorePartName[] = ["system", "persona", "rules", "profile", "household", "recent"];
-export const CONTEXTS = [4096, 8192, 16384, 32768] as const;
+const CONTEXTS = [4096, 8192, 16384, 32768] as const;
 
 interface Props {
   budget: CoreOverview["budget"];

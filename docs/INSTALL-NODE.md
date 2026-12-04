@@ -224,40 +224,88 @@ sudo ./topcoat-node install --role tools --hub https://hub.example.lan:8443 --co
 The node is `available` at once (no runner to wait for) and shows **Fähigkeiten** on its page
 instead of models. Then three things give it something to look at:
 
-**1. Docker — least privilege: a read-only socket proxy, not the `docker` group.** Membership in
+**1. Docker — least privilege: the node's read proxy, not the `docker` group.** Membership in
 the `docker` group is root on the machine, also for a program that only ever sends `GET` — and this
-program is reachable from the hub. So the node talks to a small proxy on the **loopback** that
-forwards only the read endpoints and refuses every `POST`/`PUT`/`DELETE`:
-
-```yaml
-# /opt/docker-proxy/compose.yaml — image and variable names verified on a real Docker VM
-# (manual check T1); the test below is still what counts after any image update
-services:
-  docker-proxy:
-    image: tecnativa/docker-socket-proxy
-    restart: unless-stopped
-    environment:
-      CONTAINERS: 1      # list, inspect, logs of containers — and nothing else
-      POST: 0            # no write call at all
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro   # ":ro" does NOT limit API calls; the proxy does
-    ports:
-      - "127.0.0.1:2375:2375"
-```
-
-Test it **before** you point the node at it — a read must work, a write must be refused:
+program is reachable from the hub. So the node talks to a small proxy that the node binary brings
+along, `topcoat-node docker-read-proxy`: it forwards `GET` of the container list, of one container's
+inspect answer and of its logs (the three reads of the `docker.*` capabilities) and answers **403**
+to everything else (every `POST`/`PUT`/`DELETE`, images, volumes, `exec`, `archive`, a log that
+follows, filters, other query parameters, escaped paths). It passes a container's inspect answer on
+**without its environment** (`Config.Env`, where configuration secrets live). It listens on a **Unix
+socket only**, never on a TCP port: a loopback port is reachable by every local user, every
+container with host networking and every web page open in a browser on the machine. systemd opens
+the socket for the node's user alone (mode 0600) and hands it to the proxy, which runs under a user
+of its own that may use the Docker socket and nothing else:
 
 ```bash
-curl -s http://127.0.0.1:2375/containers/json | head -c 200      # JSON
-curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:2375/containers/some-name/restart   # 403
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2375/images/json                               # 403
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin --groups docker topcoat-dockerr
+sudo tee /etc/systemd/system/topcoat-docker-read-proxy.socket >/dev/null <<'EOF2'
+[Unit]
+Description=sloppy-topcoat Docker read proxy socket (for the node only)
+
+[Socket]
+ListenStream=/run/topcoat-docker-read.sock
+SocketUser=topcoat-node
+SocketGroup=topcoat-node
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target
+EOF2
+sudo tee /etc/systemd/system/topcoat-docker-read-proxy.service >/dev/null <<'EOF2'
+[Unit]
+Description=sloppy-topcoat Docker read proxy (GET of container list, inspect without env, logs)
+After=docker.service
+Requires=topcoat-docker-read-proxy.socket
+
+[Service]
+User=topcoat-dockerr
+ExecStart=/usr/local/bin/topcoat-node docker-read-proxy --listen systemd --docker unix:///var/run/docker.sock
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
+EOF2
+sudo systemctl daemon-reload && sudo systemctl enable --now topcoat-docker-read-proxy.socket
+```
+
+(Adjust the path of the binary and the node's user if it is not `topcoat-node`.) Test it **before**
+you point the node at it, as the node's user — a read must work, a write must be refused, and the
+inspect answer must not show the environment:
+
+```bash
+S=/run/topcoat-docker-read.sock
+sudo -u topcoat-node curl -s --unix-socket $S http://x/containers/json | head -c 200                                  # JSON
+sudo -u topcoat-node curl -s --unix-socket $S http://x/containers/<some-container>/json | grep -c '"Env"'            # 0
+sudo -u topcoat-node curl -s -o /dev/null -w '%{http_code}\n' --unix-socket $S -X POST http://x/containers/<some-container>/restart   # 403
+sudo -u topcoat-node curl -s -o /dev/null -w '%{http_code}\n' --unix-socket $S http://x/images/json                    # 403
+curl -s --unix-socket $S http://x/containers/json   # as yourself: permission denied
 ```
 
 Then tell the node where it is: GUI → node page → **Konfiguration bearbeiten** → add
-`"tools": {"docker_host": "tcp://127.0.0.1:2375"}`. The node accepts only a unix socket or a
-loopback address here; it never sends Docker calls over a network. (Reading the socket directly,
+`"tools": {"docker_host": "unix:///run/topcoat-docker-read.sock"}`. The node accepts only a unix
+socket here; it never sends Docker calls over a network. (Reading the Docker socket directly,
 `"docker_host": "unix:///var/run/docker.sock"`, needs the `docker` group and is **not**
 recommended.)
+
+**Moving an older setup** (a generic socket proxy such as `tecnativa/docker-socket-proxy` on
+`tcp://127.0.0.1:2375`). This release still accepts `tcp://127.0.0.1:…` as `docker_host` and writes
+a warning to the node's log; the next one refuses it, and the `docker.*` capabilities then answer
+with the reason until it is moved. Move it soon:
+
+1. Write both units above, then
+   `sudo systemctl daemon-reload && sudo systemctl enable --now topcoat-docker-read-proxy.socket`.
+2. Run the `curl` test above.
+3. On the node page set `docker_host` to `unix:///run/topcoat-docker-read.sock`; check that
+   `docker.ps` answers.
+4. Stop and remove the old proxy (`docker compose -f /opt/docker-proxy/compose.yaml down`) and check
+   that nothing listens on the old port any more (`ss -ltn | grep 2375` prints nothing).
 
 **2. Journal and systemd units.** `journalctl` for other units needs a group:
 `sudo usermod -aG systemd-journal topcoat-node && sudo systemctl restart topcoat-node`.
@@ -269,7 +317,7 @@ recommended.)
 directory (nothing else) in the node's config: GUI → node page → **Konfiguration bearbeiten**:
 
 ```json
-"tools": {"docker_host": "tcp://127.0.0.1:2375", "compose_roots": ["/opt/stacks"]}
+"tools": {"docker_host": "unix:///run/topcoat-docker-read.sock", "compose_roots": ["/opt/stacks"]}
 ```
 
 The node then reads, inside those directories only, files named like `compose*.yaml`,
@@ -292,7 +340,7 @@ under **Letzte Aufrufe** and in the hub's `tool_calls` table.
 
 **The inventory.** `inventory.snapshot` (what runs on this machine: Docker containers and systemd
 services) needs nothing beyond what the steps above already give the node: it reads through the same
-read-only Docker proxy and `systemctl`. The hub reads every tool node every five minutes
+Docker read proxy and `systemctl`. The hub reads every tool node every five minutes
 (`TOPCOAT_INVENTORY_INTERVAL_SECONDS`, `0` = only on demand); page **Inventar**. A user sees a node's
 inventory only with a grant for `inventory.snapshot` (or `*`) on it (manual check).
 
@@ -303,7 +351,7 @@ systemd unit; the restart runs only after **you** click "Ausführen" on that one
 never an API key). Three things are needed, and each is its own switch:
 
 **1. A second proxy — the only one that may write, and it can do exactly one thing.** The read
-proxy above stays exactly as it is. For the write path the generic socket-proxy image is **not**
+proxy above stays exactly as it is and never writes. For the write path the generic socket-proxy image is **not**
 enough: its `ALLOW_RESTARTS` switch lets `stop` and `kill` through as well, and with `POST: 1`
 `create` and `exec` reached the Docker daemon in the hardware test (manual check R1). So the node
 binary brings its own small proxy, `topcoat-node docker-restart-proxy`: it forwards
@@ -465,6 +513,13 @@ when it stops, the hub's own GitHub tool answers again. A node of its own for it
 small container next to the hub, paired with `--role tools`, with only this section and only
 `github.read` switched on) can be replaced at any time: the hub sees the node leave and come back.
 Users other than the admin need a grant that names `github.read` on that node (`*` does not cover it).
+
+- List **every** repository the assistant should read in the node's `github` section: while the
+  plug-in is connected and switched on, the hub's own repositories (page Repositories) are not
+  offered, so a repository missing from the file cannot be read.
+- `TOPCOAT_GITHUB_ENABLED=false` (the hub's `github_enabled`) switches off only the hub's own
+  GitHub tool, not the plug-in. To switch the plug-in off, switch `github.read` off on the node's
+  page or remove the `github` section from its connectors file and restart the node.
 
 Then open the node's page, switch the new capabilities on (`kuma.monitors`, `omada.*`, `keycloak.*`, `github.read`; new tool
 nodes have them on) and grant them to the users who may use them (*Wer was nutzen darf*). The file

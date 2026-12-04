@@ -91,7 +91,7 @@ async def test_the_document_of_a_doc_program_stays_out_and_an_indexed_one_leaves
     project = await store.create_project(DEV_ADMIN_ID, title="Docs", description="")
     task = await store.create_node(
         DEV_ADMIN_ID, project.id, kind="task", title="B12 Knowledge",
-        body="Ziel\nProgramm: doc_section",
+        body="Ziel", fields={"run": {"program": "doc_section"}},
     )  # fmt: skip
     other = await store.create_node(
         DEV_ADMIN_ID, project.id, kind="task", title="Plain", body="no program"
@@ -112,7 +112,10 @@ async def test_the_document_of_a_doc_program_stays_out_and_an_indexed_one_leaves
     assert not any("dokument" in f for f in files)
     assert any("plain-doc" in f for f in files)
     await store.update_node(
-        DEV_ADMIN_ID, other.id, revision=other.revision, body="Programm: doc_section"
+        DEV_ADMIN_ID,
+        other.id,
+        revision=other.revision,
+        fields={"run": {"program": "doc_section"}},
     )
     assert await index.sync_user(DEV_ADMIN_ID) == 1  # the plain document is taken out
     assert not any("plain-doc" in f for f in await files_of(client, DEV_ADMIN_ID))

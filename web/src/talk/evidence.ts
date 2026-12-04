@@ -3,7 +3,7 @@ import type { ChatMessage, MemoryRef } from "../types";
 /** The sources behind an answer and who answered, from what the hub already stores: the notes
  *  the model saw, and the node when it is not the one the person expected (never hidden). The
  *  verdict on the answer is not made here: it is the traffic light of the second look. */
-export interface Evidence {
+interface Evidence {
   refs: MemoryRef[];
   /** What the older per-answer check found wrong, when there is one. */
   issues: string[];

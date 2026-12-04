@@ -32,8 +32,9 @@ import { asWritten, collapseRepeats, type BodyItem } from "./collapse";
 import { setlistGroups } from "./setlist";
 import { Setlists } from "./Setlists";
 import "./sheets.css";
+import { useTabList } from "../components/useTabList";
 
-export { artistsOf, groupSheets, type SheetGroup } from "./group";
+export { artistsOf, groupSheets } from "./group";
 
 interface Props {
   api: ApiClient;
@@ -350,7 +351,7 @@ function songsOf(groups: SheetGroup[]): PrintSong[] {
 }
 
 /** A setlist's songs to print, in its order; sheets deleted meanwhile are left out. */
-export function setlistSongs(setlist: Setlist, list: SheetSummary[]): PrintSong[] {
+function setlistSongs(setlist: Setlist, list: SheetSummary[]): PrintSong[] {
   return songsOf(setlistGroups(setlist.items, list));
 }
 
@@ -622,6 +623,7 @@ function OpenSheet({
   onChanged: () => void;
   onStage: () => void;
 }) {
+  const tabList = useTabList();
   const { t, i18n } = useTranslation();
   const [sheet, setSheet] = useState<SheetDetail | null>(null);
   const [instrument, setInstrument] = useState<Instrument | null>(null);
@@ -721,7 +723,7 @@ function OpenSheet({
           </button>
         </div>
         <Flow sheet={sheet} />
-        <div className="sheet-tabs" role="tablist">
+        <div className="sheet-tabs" role="tablist" {...tabList}>
           {tabs.map((k) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
               {t(`sheets.tab.${k}`, { n: k === "versions" ? versions.length : sheet.sources })}

@@ -834,8 +834,10 @@ class ToolCheck:
         application: str | None = None,
         hooks: dict[str, Any] | None = None,
         person_text: str | None = None,
+        screen_read: bool = False,
     ) -> None:
         self.application = application
+        self.screen_read = screen_read
         self.hooks = hooks
         self.person_text = person_text
         self.origin = origin
@@ -866,6 +868,7 @@ class ToolCheck:
                 application=self.application,
                 hooks=self.hooks,
                 person_text=self.person_text,
+                screen_read=self.screen_read,
             )
         except AgentError as exc:
             self.result.error = exc.message

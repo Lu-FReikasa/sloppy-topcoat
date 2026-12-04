@@ -2,7 +2,7 @@
 // the capabilities they switch on. Pure functions, so the page stays thin and the rules are tested.
 
 /** The two capabilities the folders of `tools.read_roots` switch on. */
-export const FILE_CAPABILITIES = ["files.list", "files.read"] as const;
+const FILE_CAPABILITIES = ["files.list", "files.read"] as const;
 
 /** The fixed read-only checks of a Windows node (node/internal/tools/cap_winread.go). */
 export const WINDOWS_CAPABILITIES = [
@@ -19,7 +19,7 @@ export const WINDOWS_CAPABILITIES = [
   "windows.processes",
 ] as const;
 
-export type ReadRootProblem =
+type ReadRootProblem =
   | "empty"
   | "notAbsolute"
   | "unc"

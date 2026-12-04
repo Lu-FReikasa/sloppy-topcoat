@@ -16,6 +16,9 @@ frameworks and error profiles, so Research is built for depth:
   a limit can be added later without a change of code.
 * The frame is read from the request prompt (``depth: <frame>``), so it survives a restart of the
   hub: a task that is started again reads the same line.
+* A research that is one part of a block program (#354: several researchers work on parts of one
+  question) carries ``report: none`` in its header and files no report of its own: the program
+  makes the one report from its parts.
 
 Pure functions; the loop (``agent_loop.py``) and the prompts (``agent_prompts.py``) call them.
 """
@@ -48,6 +51,9 @@ _ALIASES = {
     "paper": "thorough",
 }
 _DEPTH_LINE = re.compile(r"^depth: *([A-Za-z]+) *$", re.MULTILINE)
+# the header line of a part of a block program's research (#354): no report of its own
+NO_REPORT_LINE = "report: none"
+_NO_REPORT = re.compile(r"report: *none *")
 
 
 def depth_of(value: Any) -> str:
@@ -69,6 +75,24 @@ def depth_in_prompt(prompt: str) -> str:
     head = "\n".join((prompt or "").splitlines()[:8])
     found = _DEPTH_LINE.search(head)
     return depth_of(found.group(1)) if found else DEFAULT_DEPTH
+
+
+def files_report(prompt: str, from_block: bool) -> bool:
+    """Whether a finished research files its report in the Ablage (D102): not a quick look, and not
+    a part of a block program that says ``report: none`` in its header. Only a block program's task
+    is read for that line (``from_block``): what a person types never switches their report off."""
+    if depth_in_prompt(prompt) == "quick":
+        return False
+    if not from_block:
+        return True
+    # only the header the hub writes counts (the lines before the body): a ``report: none`` inside
+    # the prompt's text (a question, an earlier block's output) never switches the report off
+    for line in (prompt or "").splitlines()[:8]:
+        if _NO_REPORT.fullmatch(line):
+            return False
+        if not _DEPTH_LINE.fullmatch(line):
+            return True
+    return True
 
 
 @dataclass(frozen=True)

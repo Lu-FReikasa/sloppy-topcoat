@@ -26,7 +26,7 @@ export const YIELD_DEFAULTS: Omit<Yield, "enabled"> = {
 
 export type PowerProfile = "performance" | "balanced" | "saver";
 
-export interface Power {
+interface Power {
   profile: PowerProfile;
   /** 0 = never. */
   sleep_after_idle_seconds: number;

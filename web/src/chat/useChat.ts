@@ -20,7 +20,7 @@ import {
 } from "./state";
 import type { DraftImage } from "./images";
 
-export interface ChatActions {
+interface ChatActions {
   state: ChatState;
   refreshList: (q?: string) => void;
   open: (id: string) => void;

@@ -196,7 +196,7 @@ export function labelOf(figure: FigureData, lang: string): string {
   return (lang.startsWith("de") ? l?.de : l?.en) ?? l?.en ?? l?.de ?? figure.name;
 }
 
-export interface MoodInput {
+interface MoodInput {
   /** An answer is being made. */
   running: boolean;
   /** The hub is checking something for it (tool steps came in). */

@@ -23,7 +23,7 @@ export interface LiveSnapshot {
   agent: AgentAnswer | null;
 }
 
-export interface LiveDeps {
+interface LiveDeps {
   link: VoiceLink;
   mic: Microphone;
   player: Player;

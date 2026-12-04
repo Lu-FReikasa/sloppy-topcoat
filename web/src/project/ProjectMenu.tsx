@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
-export interface MenuItem {
+interface MenuItem {
   key: string;
   label: string;
   onSelect: () => void;

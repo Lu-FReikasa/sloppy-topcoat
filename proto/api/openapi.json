@@ -6254,6 +6254,48 @@
     ]
    }
   },
+  "/api/auth/users/{user_id}/sessions": {
+   "delete": {
+    "description": "The admin ends every sign-in session of one person (#343), e.g. after taking a role away\nat the issuer: the role is read only at sign-in, so a session would keep it until it ends.\nThe person's API keys stay; their next sign-in reads the role again.",
+    "operationId": "end_sessions_of_api_auth_users__user_id__sessions_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "End Sessions Of",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
   "/api/bench/ratings": {
    "get": {
     "description": "The newest rating of every model, node and suite.",
@@ -14317,141 +14359,6 @@
     "summary": "Stop Chain"
    }
   },
-  "/api/project/changes": {
-   "get": {
-    "deprecated": true,
-    "description": "What the Projekte chat prepared in one check, with the state of each (pending, applied …).\nDeprecated (X4): the single changes are change sets of one; read ``/changesets``.",
-    "operationId": "list_changes_api_project_changes_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "task_id",
-      "required": true,
-      "schema": {
-       "format": "uuid",
-       "title": "Task Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "items": {
-          "additionalProperties": true,
-          "type": "object"
-         },
-         "title": "Response List Changes Api Project Changes Get",
-         "type": "array"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "List Changes"
-   }
-  },
-  "/api/project/changes/{change_id}/apply": {
-   "post": {
-    "deprecated": true,
-    "description": "The person's click on one prepared change (D15): only the signed-in owner, never a key.\nDeprecated (X4): ``/changesets/{id}/apply`` applies the same set.",
-    "operationId": "apply_change_api_project_changes__change_id__apply_post",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "change_id",
-      "required": true,
-      "schema": {
-       "format": "uuid",
-       "title": "Change Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Apply Change Api Project Changes  Change Id  Apply Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Apply Change"
-   }
-  },
-  "/api/project/changes/{change_id}/refuse": {
-   "post": {
-    "deprecated": true,
-    "description": "Deprecated (X4): ``/changesets/{id}/refuse`` refuses the same set.",
-    "operationId": "refuse_change_api_project_changes__change_id__refuse_post",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "change_id",
-      "required": true,
-      "schema": {
-       "format": "uuid",
-       "title": "Change Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Refuse Change Api Project Changes  Change Id  Refuse Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Refuse Change"
-   }
-  },
   "/api/project/changesets": {
    "get": {
     "description": "The change sets of a check (``task_id``) or of a project.",
@@ -16556,7 +16463,7 @@
   },
   "/api/project/nodes/{node_id}/run": {
    "post": {
-    "description": "Start one task node in its application (Zielanwendung). The node shows in progress until\nthe run ends; the result is checked against its form (project_runs.py).",
+    "description": "Start one task node in its application (``run.application``). The node shows in progress\nuntil the run ends; the result is checked against its form (project_runs.py).",
     "operationId": "run_node_api_project_nodes__node_id__run_post",
     "parameters": [
      {

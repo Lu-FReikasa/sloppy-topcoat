@@ -2,7 +2,7 @@ import type { SseEvent } from "../api/sse";
 import type { NodeDetail, NodeSummary } from "../types";
 
 /** The node list. The open node's detail lives in its page (web/src/data/useNode.ts). */
-export interface AppState {
+interface AppState {
   nodes: NodeSummary[];
   nodesLoaded: boolean;
 }

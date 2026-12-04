@@ -3,7 +3,7 @@ import { LabelChips, PriorityMark, DueText, DoneBox } from "./parts";
 import type { ProjectNode } from "./types";
 
 /** Column -> the hub's sort key, and the direction the first click gives. */
-export const COLUMNS = [
+const COLUMNS = [
   { id: "number", key: "number", first: "asc" },
   { id: "title", key: "title", first: "asc" },
   { id: "status", key: "status", first: "asc" },

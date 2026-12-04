@@ -67,20 +67,34 @@ type Bounds struct {
 	H int `json:"h"`
 }
 
+// The answers of the helper's second check for private windows (#344): a browser's window is
+// read only when it came back Clear.
+const (
+	CheckClear   = "clear"
+	CheckPrivate = "private"
+	CheckUnknown = "unknown"
+)
+
 // Window is one top-level window by roughly the Alt+Tab rule: visible, not cloaked, no owner, not
 // a tool window, with a title. Handle names it for later questions (desktop.tree, issue #316).
+// Class is its window class, AppID its AppUserModelID and PrivateCheck the answer of the helper's
+// second check for private windows; AppID and PrivateCheck are for the rules only (Public).
 type Window struct {
-	Handle  string `json:"handle"`
-	Title   string `json:"title"`
-	Process string `json:"process"`
-	PID     uint32 `json:"pid"`
-	Bounds  Bounds `json:"bounds"`
-	Monitor int    `json:"monitor"`
-	Focused bool   `json:"focused"`
+	Handle       string `json:"handle"`
+	Title        string `json:"title"`
+	Process      string `json:"process"`
+	PID          uint32 `json:"pid"`
+	Bounds       Bounds `json:"bounds"`
+	Monitor      int    `json:"monitor"`
+	Focused      bool   `json:"focused"`
+	Class        string `json:"class,omitempty"`
+	AppID        string `json:"app_id,omitempty"`
+	PrivateCheck string `json:"private_check,omitempty"`
 }
 
 // Element is one element of the focus chain. There is no value field: version 1 reads no values,
-// and a password field is only marked as one.
+// and a password field is only marked as one. The top-level window (the last element) carries
+// AppID and PrivateCheck like a Window.
 type Element struct {
 	ControlType  string `json:"control_type"`
 	Name         string `json:"name"`
@@ -88,6 +102,8 @@ type Element struct {
 	Class        string `json:"class,omitempty"`
 	Process      string `json:"process,omitempty"`
 	IsPassword   bool   `json:"is_password,omitempty"`
+	AppID        string `json:"app_id,omitempty"`
+	PrivateCheck string `json:"private_check,omitempty"`
 }
 
 // Reply is the helper's answer. Withheld counts what its rules left out, so the person can be told
@@ -153,15 +169,21 @@ func readLine(r *bufio.Reader, max int) ([]byte, error) {
 	}
 }
 
-// Rules is what is never read (D131): programs by image name, Topcoat's own programs, and windows
-// whose title marks a private browser window.
+// Rules is what is never read (D131): programs by image name, Topcoat's own programs, and private
+// browser windows: by a marker in the title or the AppUserModelID, or because the helper's second
+// check did not come back clear for a browser's window.
 type Rules struct {
-	processes    []string
-	titleMarkers []string
+	processes      []string
+	titleMarkers   []string
+	browsers       []string
+	browserClasses []string
+	appIDMarkers   []string
 }
 
-// DefaultProcesses, OwnProcesses and PrivateTitleMarkers are the fixed lists of
-// proto/desktop/deny.json; TestTheListsAreTheProtoFile keeps them equal.
+// DefaultProcesses, OwnProcesses, PrivateTitleMarkers, Browsers, BrowserClasses,
+// PrivateAppIDMarkers and PrivateArgs are the fixed lists of proto/desktop/deny.json;
+// TestTheListsAreTheProtoFile keeps them equal. PrivateArgs is the helper's alone: the node cannot
+// read a program's command line.
 var (
 	DefaultProcesses = []string{
 		"keepass.exe", "keepassxc.exe", "1password.exe", "bitwarden.exe", "dashlane.exe", "enpass.exe",
@@ -170,7 +192,25 @@ var (
 	}
 	OwnProcesses        = []string{"topcoat-desktop.exe", "topcoat.exe", "topcoat-desktop-helper.exe", "topcoat-node.exe"}
 	PrivateTitleMarkers = []string{"InPrivate", "Private Browsing", "Privates Surfen", "Incognito", "Inkognito"}
+	Browsers            = []string{
+		"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "chromium.exe",
+		"librewolf.exe", "waterfox.exe", "floorp.exe",
+	}
+	BrowserClasses      = []string{"Chrome_WidgetWin_1", "MozillaWindowClass"}
+	PrivateAppIDMarkers = []string{"PrivateBrowsing", "InPrivate", "Incognito"}
+	PrivateArgs         = []string{
+		"--incognito", "-incognito", "--inprivate", "-inprivate", "--private", "-private", "--private-window",
+		"-private-window", "/incognito", "/inprivate", "/private", "/private-window",
+	}
 )
+
+func lower(list []string) []string {
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i] = strings.ToLower(s)
+	}
+	return out
+}
 
 // NewRules is the fixed lists plus the programs a person added for this node. The additions can
 // only lengthen the lists.
@@ -182,9 +222,8 @@ func NewRules(extra []string) Rules {
 			r.processes = append(r.processes, p)
 		}
 	}
-	for _, m := range PrivateTitleMarkers {
-		r.titleMarkers = append(r.titleMarkers, strings.ToLower(m))
-	}
+	r.titleMarkers = lower(PrivateTitleMarkers)
+	r.browsers, r.browserClasses, r.appIDMarkers = lower(Browsers), lower(BrowserClasses), lower(PrivateAppIDMarkers)
 	return r
 }
 
@@ -201,12 +240,37 @@ func Extra(extra []string) []string {
 	return out
 }
 
-// deniedProcess compares by image name: a full path is cut to its last element.
-func (r Rules) deniedProcess(p string) bool {
+// image is the image name of a process path, lower case.
+func image(p string) string {
 	if i := strings.LastIndexAny(p, `\/`); i >= 0 {
 		p = p[i+1:]
 	}
-	return slices.Contains(r.processes, strings.ToLower(strings.TrimSpace(p)))
+	return strings.ToLower(strings.TrimSpace(p))
+}
+
+// deniedProcess compares by image name: a full path is cut to its last element.
+func (r Rules) deniedProcess(p string) bool {
+	return slices.Contains(r.processes, image(p))
+}
+
+// NeedsPrivateCheck says whether a window of this program or window class is a browser's: read
+// only when the helper's second check came back clear (a private window's title need not say so).
+func (r Rules) NeedsPrivateCheck(process, class string) bool {
+	return slices.Contains(r.browsers, image(process)) ||
+		(class != "" && slices.Contains(r.browserClasses, strings.ToLower(class)))
+}
+
+func (r Rules) privateAppID(id string) bool {
+	id = strings.ToLower(id)
+	if id == "" {
+		return false
+	}
+	for _, m := range r.appIDMarkers {
+		if strings.Contains(id, m) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r Rules) privateTitle(t string) bool {
@@ -225,14 +289,15 @@ func (r Rules) FilterWindows(in []Window) ([]Window, int) {
 	out := make([]Window, 0, min(len(in), MaxWindows))
 	withheld := 0
 	for _, w := range in {
-		if w.Process == "" || r.deniedProcess(w.Process) || r.privateTitle(w.Title) {
+		if w.Process == "" || r.deniedProcess(w.Process) || r.privateTitle(w.Title) || r.privateAppID(w.AppID) ||
+			w.PrivateCheck == CheckPrivate || (r.NeedsPrivateCheck(w.Process, w.Class) && w.PrivateCheck != CheckClear) {
 			withheld++
 			continue
 		}
 		if len(out) == MaxWindows {
 			continue
 		}
-		w.Title, w.Process = cut(w.Title), cut(w.Process)
+		w.Title, w.Process, w.Class = cut(w.Title), cut(w.Process), cut(w.Class)
 		out = append(out, w)
 	}
 	return out, withheld
@@ -240,14 +305,23 @@ func (r Rules) FilterWindows(in []Window) ([]Window, int) {
 
 // FilterFocus withholds the whole chain when any element of it belongs to a program the rules
 // withhold (the focused element of a password manager tells too much by its parents) or to a
-// program without a name (it cannot be checked; the helper names no elevated process), and blanks
-// the name of a password field.
+// program without a name (it cannot be checked; the helper names no elevated process), or when it
+// lies in a browser whose top-level window (the last element) did not pass the helper's second
+// check; and blanks the name of a password field.
 func (r Rules) FilterFocus(in []Element) ([]Element, bool) {
+	topCheck := ""
+	if len(in) > 0 {
+		topCheck = in[len(in)-1].PrivateCheck
+	}
 	for _, e := range in {
 		if e.Process == "" || r.deniedProcess(e.Process) {
 			return nil, true
 		}
 		if r.privateTitle(e.Name) && (e.ControlType == "Window" || e.ControlType == "Pane") {
+			return nil, true
+		}
+		if r.privateAppID(e.AppID) || e.PrivateCheck == CheckPrivate ||
+			(r.NeedsPrivateCheck(e.Process, e.Class) && topCheck != CheckClear) {
 			return nil, true
 		}
 	}
@@ -261,6 +335,18 @@ func (r Rules) FilterFocus(in []Element) ([]Element, bool) {
 		out = append(out, e)
 	}
 	return out, false
+}
+
+// Public drops what is only for the rules (AppID, PrivateCheck) before a window is passed on.
+func (w Window) Public() Window {
+	w.AppID, w.PrivateCheck = "", ""
+	return w
+}
+
+// Public drops what is only for the rules (AppID, PrivateCheck) before an element is passed on.
+func (e Element) Public() Element {
+	e.AppID, e.PrivateCheck = "", ""
+	return e
 }
 
 // cut keeps at most MaxText characters and never splits one.

@@ -8,6 +8,7 @@ from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.protocol import (
     MESSAGE_TYPES,
     PROTOCOL_VERSION,
+    SUPPORTED_VERSIONS,
     ProtocolError,
     canonical_json,
     config_hash,
@@ -16,8 +17,8 @@ from topcoat_hub.protocol import (
     load_schemas,
 )
 
-# v1 is current; v0 (the pre-freeze draft) is still accepted from nodes for one more release.
-VERSIONS = (0, 1)
+# the versions the hub speaks; v0 (the pre-freeze draft) was dropped
+VERSIONS = tuple(sorted(SUPPORTED_VERSIONS))
 ALL_SCHEMAS = {v: load_schemas(REPO_ROOT / "proto" / f"v{v}") for v in VERSIONS}
 SCHEMAS = ALL_SCHEMAS[PROTOCOL_VERSION]
 EXAMPLES = REPO_ROOT / "proto" / "examples" / f"v{PROTOCOL_VERSION}"
@@ -55,15 +56,13 @@ def test_invalid_examples(version: int, path: Path) -> None:
         ALL_SCHEMAS[version].validate(_schema_for(path), instance)
 
 
-def test_versions_do_not_accept_each_others_messages() -> None:
+def test_only_v1_is_spoken() -> None:
+    assert set(SUPPORTED_VERSIONS) == {1}
+    assert not (REPO_ROOT / "proto" / "v0").exists()
     v1 = json.loads((EXAMPLES / "valid" / "action.load.json").read_text())
     ALL_SCHEMAS[1].validate_message(v1)
     with pytest.raises(ProtocolError):
-        ALL_SCHEMAS[0].validate_message(v1)
-    v0 = {**v1, "v": 0}
-    ALL_SCHEMAS[0].validate_message(v0)
-    with pytest.raises(ProtocolError):
-        ALL_SCHEMAS[1].validate_message(v0)
+        ALL_SCHEMAS[1].validate_message({**v1, "v": 0})
 
 
 def test_every_message_type_has_a_valid_example() -> None:

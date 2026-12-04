@@ -203,9 +203,9 @@ export class UnauthorizedError extends ApiError {
   }
 }
 
-export type FetchFn = typeof fetch;
+type FetchFn = typeof fetch;
 
-export interface ApiClientOptions {
+interface ApiClientOptions {
   token: string;
   onUnauthorized?: () => void;
   /** Base URL prefix; empty means same origin. */
@@ -349,10 +349,13 @@ export class ApiClient {
   }
 
   /** Roll the hub out to a built image: its own click; the dry run is the default. */
-  rolloutRelease(id: string, dryRun: boolean): Promise<ReleaseBuild> {
-    return this.request("POST", `/api/releases/builds/${encodeURIComponent(id)}/rollout`, {
-      dry_run: dryRun,
-    });
+  async rolloutRelease(id: string, dryRun: boolean): Promise<ReleaseBuild> {
+    return this.request(
+      "POST",
+      `/api/releases/builds/${encodeURIComponent(id)}/rollout`,
+      { dry_run: dryRun },
+      await this.card("release_rollout", id),
+    );
   }
 
   releaseBuild(id: string): Promise<ReleaseBuild> {
@@ -1429,7 +1432,7 @@ export class ApiClient {
   // --- the project application (brief PPH-01-planning-app) -------------------------------
 
   // the single changes of a check are change sets of one call since X4: projectChangeSets reads
-  // them (project/singleChange.ts); /api/project/changes is a deprecated view for older clients
+  // them (project/singleChange.ts)
 
   projectProjects(): Promise<{ projects: Project[] }> {
     return this.request("GET", "/api/project/projects");
@@ -1823,11 +1826,13 @@ export class ApiClient {
     return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/restore`);
   }
 
-  purgeProjectNode(id: string, confirmTitle: string): Promise<void> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/purge`, {
-      confirm_title: confirmTitle,
-      mode: "keep_timeline",
-    });
+  async purgeProjectNode(id: string, confirmTitle: string): Promise<void> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/purge`,
+      { confirm_title: confirmTitle, mode: "keep_timeline" },
+      await this.card("node_purge", id),
+    );
   }
 
   trashProject(id: string): Promise<Project> {
@@ -1838,11 +1843,13 @@ export class ApiClient {
     return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/restore`);
   }
 
-  purgeProject(id: string, confirmTitle: string, mode: ProjectPurgeMode): Promise<void> {
-    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/purge`, {
-      confirm_title: confirmTitle,
-      mode,
-    });
+  async purgeProject(id: string, confirmTitle: string, mode: ProjectPurgeMode): Promise<void> {
+    return this.request(
+      "POST",
+      `/api/project/projects/${encodeURIComponent(id)}/purge`,
+      { confirm_title: confirmTitle, mode },
+      await this.card("project_purge", id),
+    );
   }
 
   projectChangeSets(by: { project?: string; taskId?: string }): Promise<{ change_sets: ProjectChangeSet[] }> {
@@ -2179,8 +2186,13 @@ export class ApiClient {
   }
 
   /** Take a branch into the default branch: the person's click (D76). */
-  mergeRepoBranch(id: string, branch: string): Promise<Record<string, unknown>> {
-    return this.request("POST", `/api/dev/repos/${encodeURIComponent(id)}/merge`, { branch });
+  async mergeRepoBranch(id: string, branch: string): Promise<Record<string, unknown>> {
+    return this.request(
+      "POST",
+      `/api/dev/repos/${encodeURIComponent(id)}/merge`,
+      { branch },
+      await this.card("repo_merge", id),
+    );
   }
 
   publishRepoBranch(id: string, branch: string): Promise<Record<string, unknown>> {
@@ -2764,7 +2776,8 @@ export class ApiClient {
       );
     } catch (err) {
       if (err instanceof ApiError && !(err instanceof UnauthorizedError)) {
-        return { ok: false, error: { code: err.code, message: err.message } };
+        // the status tells the hub's own refusal from the node's answer (describeError)
+        return { ok: false, error: { code: err.code, message: err.message, status: err.status } };
       }
       throw err;
     }
@@ -2967,6 +2980,12 @@ export class ApiClient {
 
   uiUsers(): Promise<{ users: UiUserView[] }> {
     return this.request("GET", "/api/ui/users");
+  }
+
+  /** The admin ends every sign-in session of one person (#343); their next sign-in reads the
+   *  role again. */
+  endUserSessions(userId: string): Promise<{ ended: number }> {
+    return this.request("DELETE", `/api/auth/users/${encodeURIComponent(userId)}/sessions`);
   }
 
   putUiUserProfile(

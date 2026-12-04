@@ -2,7 +2,7 @@ import { vi } from "vitest";
 
 export type Handler = (init: RequestInit | undefined, url: string) => Response | Promise<Response>;
 
-export interface RecordedCall {
+interface RecordedCall {
   method: string;
   url: string;
   headers: Record<string, string>;

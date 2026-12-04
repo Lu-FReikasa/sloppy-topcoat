@@ -10,7 +10,7 @@ import { overlayStoreKey } from "./state";
 import { MIN_TILE } from "./tiling";
 
 /** `x`: the children stand side by side; `y`: above each other. */
-export type Axis = "x" | "y";
+type Axis = "x" | "y";
 
 export interface NestLeaf {
   key: string;
@@ -32,9 +32,9 @@ export type NestTree = NestNode | null;
 export type ZoomPath = number[];
 
 /** Where the programs of `side` go next to a target. */
-export type Side = "left" | "right" | "top" | "bottom";
+type Side = "left" | "right" | "top" | "bottom";
 
-export const isSplit = (n: NestNode): n is NestSplit => "children" in n;
+const isSplit = (n: NestNode): n is NestSplit => "children" in n;
 
 /** The smallest share a child keeps when weights are changed. */
 export const WEIGHT_MIN = 0.05;
@@ -422,7 +422,7 @@ export interface NestState {
 }
 
 /** A nest per screen (the primary screen is 0; the browser's desktop has only that one). */
-export type Nests = Record<number, NestState>;
+type Nests = Record<number, NestState>;
 
 const KEY = "topcoat.nest";
 /** A screen's index as stored: digits only ("0", "12"; not "-1" or "x"). */

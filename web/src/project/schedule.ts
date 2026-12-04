@@ -109,7 +109,7 @@ export function addMonths(d: Day, n: number): Day {
 
 // --- the Gantt chart -----------------------------------------------------------------------------
 
-export interface Bar {
+interface Bar {
   id: string;
   row: number;
   kind: "task" | "summary" | "milestone" | "undated";
@@ -122,12 +122,12 @@ export interface Bar {
   offscreen: "before" | "after" | null;
 }
 
-export interface Arrow {
+interface Arrow {
   from: string;
   to: string;
 }
 
-export interface Layout {
+interface Layout {
   start: Day;
   days: number;
   bars: Bar[];

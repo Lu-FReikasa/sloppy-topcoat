@@ -7,7 +7,7 @@ import type { Backend, NodeState, NodeSummary } from "../types";
 import { ModelNodes } from "./ModelNodes";
 
 /** One model on one node. */
-export interface Placement {
+interface Placement {
   nodeId: string;
   nodeName: string;
   state: NodeState;
@@ -30,7 +30,7 @@ export function modelNodes(nodes: NodeSummary[]): NodeSummary[] {
 }
 
 /** One model name across all nodes. */
-export interface CatalogueEntry {
+interface CatalogueEntry {
   name: string;
   sizeBytes?: number;
   placements: Placement[];

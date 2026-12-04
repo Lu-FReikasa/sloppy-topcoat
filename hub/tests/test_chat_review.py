@@ -449,7 +449,6 @@ def test_a_minor_finding_with_evidence_waits_for_the_next_question(
     client: TestClient, world
 ) -> None:
     author, reviewer, rv, _ = world
-    rv.settings.review_after_answer = True
     add_note(client, "Plex läuft auf node-amd")
 
     def minor(req: dict) -> str | None:
@@ -486,7 +485,6 @@ def test_a_note_that_only_does_not_mention_the_claim_is_no_contradiction(
     client: TestClient, world
 ) -> None:
     _, _, rv, _ = world
-    rv.settings.review_after_answer = True
     RELATION[0] = "unrelated"  # the second question: the note says nothing about the claim
     add_note(client, "Plex läuft auf node-amd")
     conv = new_conv(client)
@@ -504,14 +502,14 @@ def test_the_scheduled_look_does_not_dig_up_answers_from_before_the_last_half_ho
 ) -> None:
     _, _, rv, _ = world
     conv = new_conv(client)
-    chat_once(client, "Wo läuft Plex?", conv)  # reviewed by no one yet: after_answer is off
-    rv.settings.review_after_answer = True
+    chat_once(client, "Wo läuft Plex?", conv)  # reviewed by no one yet: the look is scheduled
+    rv.settings.review_catchup_minutes = 30
     engine = create_engine(client.app.state.settings.database_url)
     with engine.begin() as c:
         c.execute(text("UPDATE messages SET created_at = now() - interval '2 hours'"))
     assert client.portal.call(rv.tick) == 0  # an old answer: left alone
-    rv.settings.review_after_answer = False
-    assert client.portal.call(rv.tick) == 1  # without the look at once the old rule holds
+    rv.settings.review_catchup_minutes = 0
+    assert client.portal.call(rv.tick) == 1  # 0: every answer of review_hours
 
 
 def test_an_answer_that_is_already_reviewed_is_not_stored_twice(client: TestClient, world) -> None:

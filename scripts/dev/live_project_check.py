@@ -2,8 +2,8 @@
 """Ask the project agent of the live hub for changes in the TEST project and say what it prepared.
 
 Runs on the hub host next to hubapi.py. For each request it opens a new chat in the project
-application (title TEST ...), sends the request, and then looks at BOTH tables that can hold what the
-agent prepared: single changes (project_changes) and change sets (project_change_sets). Every pending
+application (title TEST ...), sends the request, and then looks at what the agent prepared: single
+changes (change sets of one call, X4) and change sets of operations (project_change_sets). Every pending
 row of the test project is refused at the end of each request, so nothing stays open and the project
 data is never changed. Only the TEST project is touched (its id is a required argument).
 
@@ -38,14 +38,16 @@ def psql(sql: str) -> list[list[str]]:
 
 
 def pending(project_id: str, since: str) -> tuple[list[list[str]], list[list[str]]]:
-    """What is pending and was made after ``since`` (the start of this run): single changes have no
-    project column, so the time is what keeps this to the rows the run itself caused."""
+    """What is pending and was made after ``since`` (the start of this run): single changes are sets
+    of one call (X4), which may have no project, so the time is what keeps them to this run."""
     changes = psql(
-        f"select id, capability from project_changes where status='pending' and created_at >= '{since}'"
+        "select id, operations->0->>'capability' from project_change_sets where status='pending' "
+        f"and operations->0->>'op' = 'call' and created_at >= '{since}'"
     )
     sets = psql(
         f"select id, (select count(*) from jsonb_array_elements(operations)) from project_change_sets "
-        f"where status='pending' and project_id='{project_id}' and created_at >= '{since}'"
+        f"where status='pending' and project_id='{project_id}' and created_at >= '{since}' "
+        "and operations->0->>'op' is distinct from 'call'"
     )
     return changes, sets
 
@@ -53,7 +55,7 @@ def pending(project_id: str, since: str) -> tuple[list[list[str]], list[list[str
 def refuse_all(project_id: str, since: str) -> int:
     changes, sets = pending(project_id, since)
     for cid, _ in changes:
-        lc.call("POST", f"/api/project/changes/{cid}/refuse", {})
+        lc.call("POST", f"/api/project/changesets/{cid}/refuse", {})
     for sid, _ in sets:
         lc.call("POST", f"/api/project/changesets/{sid}/refuse", {})
     return len(changes) + len(sets)
@@ -67,8 +69,10 @@ def main() -> int:
     args = ap.parse_args()
     names = list(CASES) if args.case == "all" else [args.case]
     since = psql("select now()")[0][0]
-    before = psql("select (select count(*) from project_changes where status='pending'), "
-                  "(select count(*) from project_change_sets where status='pending')")[0]
+    before = psql("select (select count(*) from project_change_sets where status='pending' "
+                  "and operations->0->>'op' = 'call'), "
+                  "(select count(*) from project_change_sets where status='pending' "
+                  "and operations->0->>'op' is distinct from 'call')")[0]
     if before != ["0", "0"]:
         sys.exit(f"something is pending already ({before}): decide it first, this run refuses only its own")
     results = []

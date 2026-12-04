@@ -170,8 +170,7 @@ interface Badge {
 /** The fills of the status badges (ok, warn, off): light in the dark looks, dark inks on paper. */
 const SIGNAL_FILLS = ["var(--ok)", "var(--warn)", "var(--off)"];
 /** The badges on the accent fill take the accent's own text colour, like a primary button. The
- *  terminal's accent follows the person's hue, and around blue (220-260) it stays under 4.5:1 with
- *  any text colour: a matter of the accent, so these are measured at the default hue only. */
+ *  terminal's accent follows the person's hue, so they are measured at every hue. */
 const ACCENT_FILL = "var(--accent)";
 /** Every badge rule of `styles.css` on one of these fills, found by its background so a new badge is
  *  measured without being listed here; its text is its own colour or the one `.badge` gives. */
@@ -205,7 +204,7 @@ describe.each(["terminal", "leitstand", "schreibtisch"] as const)("the %s look o
   it("puts readable text on every status badge", () => {
     const pairs = HUES.flatMap((hue) => {
       const vars = looksVars(look, hue);
-      return [...(hue === ANY_HUE ? BADGES : SIGNAL_BADGES), urgentCount()].map((b) => ({
+      return [...BADGES, urgentCount()].map((b) => ({
         what: `${b.name} hue ${hue}`,
         fg: colour(b.text, vars),
         bg: colour(b.fill, vars),
@@ -216,6 +215,21 @@ describe.each(["terminal", "leitstand", "schreibtisch"] as const)("the %s look o
 
   it("puts readable text on a task's filled application badge", () => {
     expect(worst(writeBadges(looksVars(look, ANY_HUE), look))).toEqual([]);
+  });
+
+  it("writes the names and signs in a program's hue readable on the dark grounds, whatever the hue", () => {
+    const inks = [".chat-origin-app", ".open-chats-app", ".home-icon"].map((sel) => [sel, decls("styles.css", sel).color!] as const);
+    const pairs = ALL_HUES.flatMap((hue) => {
+      const vars = { ...looksVars(look, ANY_HUE), "--pg-hue": String(hue) };
+      return inks.flatMap(([sel, ink]) =>
+        ["--surface", "--bg", "--track"].map((ground) => ({
+          what: `${sel} hue ${hue} on ${ground}`,
+          fg: colour(ink, vars),
+          bg: colour(`var(${ground})`, vars),
+        })),
+      );
+    });
+    expect(worst(pairs)).toEqual([]);
   });
 
   it("shows every application tag readable on the surface and the ground", () => {
@@ -248,6 +262,13 @@ describe("the status badges", () => {
     expect(BADGES.map((b) => b.name)).toEqual(
       expect.arrayContaining([".badge-available", ".badge-degraded", ".badge-offline", ".badge-busy_gaming", ".nav-badge"]),
     );
+  });
+
+  it("give every state of an issue fix a fill (P4 finding 2: white on paper before)", () => {
+    const names = BADGES.map((b) => b.name).join(", ");
+    for (const state of ["draft", "applying", "testing", "passed", "failed", "queued", "live", "rolled_back", "refused", "discarded"]) {
+      expect(names, state).toContain(`.badge.fix-${state}`);
+    }
   });
 
   it("are not faded by an offline machine's row", () => {
@@ -329,7 +350,10 @@ describe("the desk's paper", () => {
   });
 
   it("writes an application's name in its hue as an ink readable on every paper, whatever the hue", () => {
-    const name = decls(sheet, ".dt-look-schreibtisch .dt-program .open-chats-app, .dt-look-schreibtisch .dt-program .chat-origin-app");
+    const name = decls(
+      sheet,
+      ".dt-look-schreibtisch .dt-program .open-chats-app, .dt-look-schreibtisch .dt-program .chat-origin-app, .dt-look-schreibtisch .dt-program .home-icon",
+    );
     const pairs = ALL_HUES.flatMap((hue) =>
       papers.map(([paper, bg]) => ({
         what: `hue ${hue} on ${paper}`,
@@ -382,6 +406,11 @@ describe("the system palette outside the looks", () => {
     }));
     expect(darkRules.length).toBeGreaterThan(0);
     expect(worst(pairs)).toEqual([]);
+  });
+
+  it("colours the bare .bad alerts like .error (P4 finding 8)", () => {
+    const rule = SHEETS["styles.css"]!.find((r) => r.within === "" && r.selector.split(", ").includes(".bad"));
+    expect(rule?.decls.color).toBe("var(--bad)");
   });
 
   it("keeps the light theme's error red", () => {

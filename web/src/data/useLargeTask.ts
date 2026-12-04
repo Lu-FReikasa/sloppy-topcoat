@@ -16,12 +16,12 @@ import type { ActionError } from "../types";
 import type { HubEvents } from "./hubEvents";
 import { RELOAD, useResource, type Resource } from "./useResource";
 
-export type LargeTaskApi = Pick<
+type LargeTaskApi = Pick<
   ApiClient,
   "largeTask" | "decomposeLargeTask" | "giveWorkshopScope" | "tickLargeTask" | "revokeProjectMandate"
 >;
 
-export const POLL_MS = 5000;
+const POLL_MS = 5000;
 
 function projectOf(ev: SseEvent): string | null {
   try {
@@ -64,9 +64,9 @@ export type LargeTaskNotice =
   | { kind: "scope" }
   | { kind: "revoked" };
 
-export type LargeTaskAction = "decompose" | "scope" | "revoke" | "tick";
+type LargeTaskAction = "decompose" | "scope" | "revoke" | "tick";
 
-export interface LargeTaskActions {
+interface LargeTaskActions {
   readonly pending: LargeTaskAction | null;
   readonly error: ActionError | null;
   /** The hub's check refused a decomposition: all its problems at once (D109). */

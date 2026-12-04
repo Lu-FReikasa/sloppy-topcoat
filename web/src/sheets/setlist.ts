@@ -6,7 +6,7 @@
 import { groupSheets, inUse, matchesSearch, type SheetGroup } from "./group";
 import type { SetlistItem, SheetSummary } from "./types";
 
-export interface SetlistEntry {
+interface SetlistEntry {
   item: SetlistItem;
   /** The sheet played for this item, the version in use of its song; null when the sheet the
    *  item names is not in the list (deleted meanwhile). */

@@ -23,7 +23,7 @@ export function nodeVersion(node: Pick<NodeSummary, "agent_version" | "update">)
 
 /** May the page offer waking (offline, the hub knows a network card) and sleeping (online, the
  *  node allows node.sleep)? */
-export function powerOffers(node: NodeDetail): { canWake: boolean; canSleep: boolean } {
+function powerOffers(node: NodeDetail): { canWake: boolean; canSleep: boolean } {
   const offline = !node.connected || node.state === "offline";
   const allowed = node.config?.allowed_actions;
   return {

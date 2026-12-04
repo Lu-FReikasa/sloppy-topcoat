@@ -16,6 +16,7 @@ import { PROGRAMS } from "./programs";
 import { Reports } from "./Reports";
 import type { MemoryItem, MemoryOverview, MemoryRun, MemoryTag, MemoryVersion } from "../types";
 import { askConfirm } from "../components/askConfirm";
+import { useTabList } from "../components/useTabList";
 
 interface Props {
   api: ApiClient;
@@ -42,6 +43,7 @@ function belongs(item: MemoryItem, tab: Tab, program: string | null): boolean {
 /** What the assistant remembers about the signed-in user: search, filter, history, edit,
  *  revert, delete, decide disputes, run the consolidation, forget everything (D19). */
 export function MemoryPage({ api, mode = "user", application }: Props) {
+  const tabList = useTabList();
   const { t, i18n } = useTranslation();
   const [overview, setOverview] = useState<MemoryOverview | null>(null);
   const [query, setQuery] = useState("");
@@ -227,7 +229,7 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
         </>
       )}
 
-      <div className="memory-tabs" role="tablist" aria-label={t("memory.tabs.label")}>
+      <div className="memory-tabs" role="tablist" {...tabList} aria-label={t("memory.tabs.label")}>
         {tabs.map((k) => (
           <button
             key={k}

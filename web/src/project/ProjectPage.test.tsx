@@ -40,6 +40,30 @@ describe("ProjectPage", () => {
     expect(screen.getByText("Which node?")).toBeTruthy();
   });
 
+  it("says how a save ended beside the Save button, also a refused one", async () => {
+    const api = fakeApi({ project: project(), nodes: TREE });
+    await openProject(api);
+    fireEvent.click(screen.getByText("Check"));
+    const title = (await screen.findByDisplayValue(
+      "Check",
+    )) as HTMLInputElement;
+    api.updateProjectNode.mockRejectedValueOnce(
+      new ApiError(422, "invalid", "run.models must map a role to a model"),
+    );
+    fireEvent.change(title, { target: { value: "Check twice" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const refused = await screen.findByRole("alert");
+    expect(refused.textContent).toContain("run.models");
+    expect(refused.closest(".project-actions")).not.toBeNull();
+    // what was typed stays, to be corrected and saved again
+    expect(screen.getByDisplayValue("Check twice")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const saved = await screen.findByText("Saved.");
+    expect(saved.closest(".project-actions")).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("hides the contents of a collapsed topic", async () => {
     const api = fakeApi({ project: project(), nodes: TREE });
     await openProject(api);
@@ -222,6 +246,24 @@ describe("ProjectPage", () => {
 });
 
 describe("visibleNodes", () => {
+  it("stops polling a running task once Trash is open instead of the project", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const api = fakeApi({
+        project: project(),
+        nodes: [node({ id: "t1", title: "Run", number: "1", status: "in_progress" })],
+      });
+      await openProject(api);
+      fireEvent.click(screen.getByRole("button", { name: i18n.t("project.trash") }));
+      const before = api.projectProject.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(10_000);
+      const ids = api.projectProject.mock.calls.slice(before).map((c) => (c as unknown[])[0]);
+      expect(ids).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives each node its depth and leaves out the contents of collapsed nodes", () => {
     const shown = visibleNodes(TREE, new Set(["n1"])).map((v) => v.node.id);
     expect(shown).toEqual(["n1", "q1"]);

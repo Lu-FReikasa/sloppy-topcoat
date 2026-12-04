@@ -253,6 +253,7 @@
     "no_capabilities": "Du darfst auf keinem verbundenen Tool-Node eine Fähigkeit ausführen. Ist ein Tool-Node verbunden, und hat ein Admin dir seine Fähigkeiten freigegeben?",
     "too_many_tasks": "Es laufen zu viele Aufgaben. Warte oder brich eine ab.",
     "busy": "Alle Plätze für deine Programme sind belegt. Warte, bis ein Lauf fertig ist, oder stoppe einen, dann versuch es noch einmal.",
+    "busyRunning": "Gerade läuft schon etwas dieser Art. Versuch es noch einmal, wenn es fertig ist.",
     "not_resumable": "Nur eine gestoppte, fehlgeschlagene oder abgebrochene Aufgabe kann weiterlaufen.",
     "agent_disabled": "Der Agent ist auf diesem Hub abgeschaltet.",
     "budget_exceeded": "Das Budget für das externe Modell ist aufgebraucht.",
@@ -2510,7 +2511,11 @@
       "newProfile": "Neues Profil",
       "editProfile": "Profil bearbeiten",
       "profileOf": "Profil von {{name}}",
-      "adminRole": "Admin"
+      "adminRole": "Admin",
+      "endSessions": "Anmeldungen beenden ({{count}})",
+      "confirmEndSessions": "Alle Anmeldungen von {{name}} beenden? Die Browser sind sofort abgemeldet; bei der nächsten Anmeldung wird die Rolle neu gelesen. API-Schlüssel bleiben.",
+      "endSessionsConfirm": "Anmeldungen beenden",
+      "sessionsEnded": "Anmeldungen von {{name}} beendet."
     },
     "group": {
       "docs": "Dokumente",
@@ -3198,7 +3203,7 @@
     "altKey": "Alt+{{n}}",
     "me": "Ich",
     "hue": "Farbe",
-    "empty": "Keine Anwendung ist offen. Drück Strg+K oder wähl unten eine.",
+    "empty": "Keine Anwendung ist offen. Drück Strg+K oder wähl eine aus.",
     "look": "Optik",
     "looks": {
       "terminal": "Terminal",
@@ -3353,6 +3358,7 @@
       "max_parallel": "Höchstens gleichzeitig",
       "app": "Anwendung",
       "depth": "Tiefe",
+      "report": "Legt einen eigenen Bericht ab",
       "mode": "Art",
       "rule": "Regel",
       "as": "Jedes Element heißt",
@@ -3378,6 +3384,7 @@
     "programs": {
       "research_report": "Recherchebericht mit Überarbeitung",
       "theme_design": "Desktop-Theme aus einem Prompt: Recherche, Entwurf, Prüfung, Überarbeitung",
+      "persona_design": "Persona aus einer Beschreibung: Text, Sätze je Stimmung, Prüfung, Überarbeitung, Probeantwort",
       "two_node_check": "Zwei Antworten, ein drittes Modell vergleicht",
       "wiki_check": "Eine Wiki-Seite gegen Code, Live-Zustand und topcoat.guide prüfen",
       "doc_section": "Einen Teil des Repositorys aus seinem Code dokumentieren",
@@ -4321,6 +4328,16 @@
     "changes": "Änderungen ({{count}})",
     "newFile": "neue Datei",
     "tests": "Tests: {{state}}",
+    "testState": {
+      "running": "laufen",
+      "passed": "bestanden",
+      "failed": "fehlgeschlagen",
+      "timed_out_idle": "abgebrochen, keine Ausgabe",
+      "timed_out_cap": "abgebrochen, Zeitlimit",
+      "canceled": "abgebrochen",
+      "error": "nicht gelaufen",
+      "unknown": "unbekannt"
+    },
     "testsPassed": "{{n}} bestanden",
     "testsFailed": "{{n}} fehlgeschlagen",
     "testsErrored": "{{n}} abgebrochen",

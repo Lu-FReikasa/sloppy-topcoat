@@ -159,7 +159,7 @@ export function Taskbar({
 
 /** The clock of the taskbar, to the second, in the person's time zone (their own, else the hub's;
  *  Berlin when neither is known). It showed universal time before 2026-11-13. */
-export function MissionClock({ zone }: { zone?: string }) {
+function MissionClock({ zone }: { zone?: string }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);

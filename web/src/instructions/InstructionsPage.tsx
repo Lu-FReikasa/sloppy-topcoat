@@ -19,7 +19,7 @@ import { announceInstructionsChange, usePersonas } from "./personaUi";
  *  budget, the proposals waiting for a click, the history of each entry and a preview of the
  *  result. Personal to the signed-in user (an admin sees only their own, too, plus the household
  *  and the system rules, which they may change). */
-export type InstructionPart = "proposals" | "persona" | "rules" | "household" | "recent" | "preview";
+type InstructionPart = "proposals" | "persona" | "rules" | "household" | "recent" | "preview";
 
 export function InstructionsPage({
   api,

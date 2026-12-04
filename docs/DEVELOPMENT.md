@@ -9,7 +9,7 @@ To just try it on real machines, see [QUICKSTART.md](QUICKSTART.md).
 hub/     Python 3.12, uv, FastAPI, SQLAlchemy 2 + Alembic, pytest, ruff
 node/    Go, single static binary `topcoat-node` (no CGO), go test, golangci-lint
 web/     React + Vite + TypeScript, i18next (English + German catalogues), vitest, eslint
-proto/   JSON Schemas for node <-> hub messages (proto/v1, plus v0 for old nodes) + valid/invalid examples
+proto/   JSON Schemas for node <-> hub messages (proto/v1) + valid/invalid examples
 deploy/  docker compose dev stack, example env file
 ```
 
@@ -102,7 +102,7 @@ Environment variables (prefix `TOPCOAT_`, see `hub/src/topcoat_hub/config.py`):
 |---|---|---|
 | `TOPCOAT_DATABASE_URL` | `postgresql+psycopg://topcoat:topcoat@localhost:5432/topcoat` | SQLAlchemy URL |
 | `TOPCOAT_DEV_ADMIN_TOKEN` | empty (= GUI API locked) | static bearer token of the seeded dev admin; at least 32 characters (`serve` refuses a shorter one or the example value). 30 failed sign-ins per address and minute answer 429 until the minute is over |
-| `TOPCOAT_PROTO_ROOT` | `<repo>/proto` | directory with the JSON Schemas of every protocol version (`v0/`, `v1/`) |
+| `TOPCOAT_PROTO_ROOT` | `<repo>/proto` | directory with the JSON Schemas of every protocol version (`v1/`) |
 | `TOPCOAT_CHAT_DEFAULT_CONTEXT_TOKENS` | `8192` | prompt budget base when the node does not report the loaded model's context length |
 | `TOPCOAT_EMBEDDING_MODEL` | empty | embedding model served through the gateway (`/v1/embeddings`, bge-m3 after E2-03); empty = the transitional model-free hashing embedder |
 | `TOPCOAT_EMBEDDING_AUTO` | `true` | with no `TOPCOAT_EMBEDDING_MODEL`: use the hashing embedder until a served model with `bge-m3` in its id appears (checked every 2 minutes), then switch to it and re-embed |
@@ -133,9 +133,9 @@ Environment variables (prefix `TOPCOAT_`, see `hub/src/topcoat_hub/config.py`):
 | `TOPCOAT_CHAT_DIGEST_ENABLED` | `true` | the two looks at a finished chat: the author model writes a summary, another model checks it and learns what the chat taught (stored as unverified notes) |
 | `TOPCOAT_CHAT_DIGEST_IDLE_SECONDS` | `600` | a chat counts as finished after this rest; every answer restarts the timer, nothing runs on a clock |
 | `TOPCOAT_CHAT_DIGEST_MIN_MESSAGES` | `4` | shorter chats are not looked at |
-| `TOPCOAT_CHAT_DIGEST_RETRIES` | `3` | tries (one rest period apart) when somebody is chatting or the nodes are busy |
 | `TOPCOAT_CHAT_DIGEST_MAX_LEARNED` | `3` | notes one chat can add |
 | `TOPCOAT_CHAT_DIGEST_CATCHUP_HOURS`, `…_CATCHUP_MAX` | `48`, `10` | after a hub restart: unfinished chats of this age (newest, at most this many) arm their timers once |
+| `TOPCOAT_REVIEW_CATCHUP_MINUTES` | `30` | the scheduled second look reads only answers of the last this many minutes, not the chats from before a start; `0` = every answer of `TOPCOAT_REVIEW_HOURS` (what `TOPCOAT_REVIEW_AFTER_ANSWER=false` used to mean; that setting is gone) |
 | `TOPCOAT_REVIEW_TICK_SECONDS` | `0` | was `900`. `0` = answers get their second look when a chat is finished; a value above 0 adds the old fixed-interval look |
 | `TOPCOAT_WEB_DIST` | `<repo>/web/dist` | built GUI, served at `/` if present |
 | `TOPCOAT_ACTION_TIMEOUT_SECONDS` | `30` | how long the REST call waits for a node's `action_result` |
@@ -242,7 +242,8 @@ scripts/dev/deploy-overlay.sh off               # back to the code inside the im
 
 ```sh
 make test        # hub (pytest), node (go test), web (vitest)
-make lint        # ruff, go vet + golangci-lint, eslint + tsc
+make lint        # ruff + mypy (hub), go vet + golangci-lint, eslint + tsc
+make audit       # known advisories: npm audit (runtime packages), pip-audit (hub lock), govulncheck
 make e2e         # builds the node, starts a real hub + two `run --fake` nodes, loads/unloads
                  # a model via REST, checks the SSE stream, restarts the hub
 ```
@@ -271,11 +272,20 @@ can say `@pytest.mark.timeout(300)`.
 
 Known flaky tests (they pass alone, fail rarely under load): see the list below.
 
-CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, migrations up/check/down, pytest
+**Type check (hub).** `mypy` (non-strict, settings in `hub/pyproject.toml`) runs through
+`hub/scripts/mypy_baseline.py`: the errors that existed when the check was added are listed in
+`hub/mypy-baseline.txt` (path, code and message, no line numbers), and only errors beyond that list
+fail. Fix new code instead of adding to the list; after fixing listed errors, shrink it with
+`uv run python scripts/mypy_baseline.py --update`.
+
+CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, mypy, migrations up/check/down, pytest
 against a `pgvector/pgvector:pg16` service), node (vet, `go test -race`, golangci-lint,
 cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, tsc,
 vitest, build, and the layout checks `shell-layout` and `sheets-layout` in Chromium, see "Layout
-checks in CI") and the integration test. The overlay checks (`overlay-layout`, `overlay-capture`) are
+checks in CI") and the integration test. A job of its own (`advisories`) checks the packages for known
+advisories (`npm audit --omit=dev --audit-level=high`, `pip-audit` on the exported hub lock, `govulncheck`), so a
+new advisory turns only that job red and the test jobs still report; and
+`.github/dependabot.yml` opens weekly update pull requests (minor and patch grouped per ecosystem). The overlay checks (`overlay-layout`, `overlay-capture`) are
 not part of CI.
 
 ### Flaky hub tests
@@ -345,7 +355,7 @@ for both targets locally with `make -C node lint`.
 
 ## Changing the protocol
 
-1. Edit the schema in `proto/v1/` (the current version; `v0` is frozen) and
+1. Edit the schema in `proto/v1/` (the current version) and
    `docs/PROTOCOL.md` first. Breaking change → new version directory and bump
    `PROTOCOL_VERSION` on both sides.
 2. Add or adjust examples in `proto/examples/v1/valid|invalid/` (file name prefix = schema
@@ -542,7 +552,7 @@ picture or connection from somewhere else shows up here, not first on the hub.
 `SHOTS` keeps each step twice: see-through, and `-desk.png` over a busy desktop with the client's tint.
 
 ```
-cd web && npm run build && npm run overlay-layout                         # all 120 checks
+cd web && npm run build && npm run overlay-layout                         # all 160 checks
 SCREENS=2560x1440@1.5 LANGS=de LOOKS=terminal SHOTS=/tmp/shots npm run overlay-layout
 CHANNEL=msedge npm run overlay-layout                                     # Windows: the installed Edge
 ```

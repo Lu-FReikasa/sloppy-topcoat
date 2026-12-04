@@ -92,7 +92,7 @@ export function MessageTime({ at }: { at: string | null | undefined }) {
 }
 
 /** "node-amd · Qwen2.5-7B · 42 tokens · 3,1 s" under an answer. */
-export function MessageMeta({ message }: { message: ChatMessage }) {
+function MessageMeta({ message }: { message: ChatMessage }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const parts: string[] = [];

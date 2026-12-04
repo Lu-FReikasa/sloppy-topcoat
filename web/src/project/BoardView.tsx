@@ -4,7 +4,7 @@ import { DueText, LabelChips, PriorityMark } from "./parts";
 import type { ProjectNode, ProjectTaskStatus } from "./types";
 
 /** The columns of the board, in the order of the workflow. Dropped tasks are archived: no column. */
-export const COLUMNS: readonly ProjectTaskStatus[] = [
+const COLUMNS: readonly ProjectTaskStatus[] = [
   "todo",
   "in_progress",
   "in_review",

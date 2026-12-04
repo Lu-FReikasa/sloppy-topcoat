@@ -3,12 +3,12 @@
 // body keeps its sections, the sources ("Belege") and the removed statements ("Nicht belegt,
 // entfernt") are shown apart. A page in another shape keeps its whole text as the body.
 
-export interface Source {
+interface Source {
   ref: string;
   text: string;
 }
 
-export interface WikiDoc {
+interface WikiDoc {
   title: string | null;
   /** The italic note "Erzeugt aus dem Code des Hub-Builds ..." without its underscores. */
   made: string | null;
@@ -23,7 +23,7 @@ const SOURCES = /^(belege|quellen|sources)$/i;
 const REMOVED = /^(nicht belegt.*|removed.*)$/i;
 
 /** The id of a heading: lower case letters, digits and hyphens. */
-export function slug(text: string): string {
+function slug(text: string): string {
   return (
     text
       .toLowerCase()

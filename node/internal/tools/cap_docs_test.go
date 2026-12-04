@@ -219,9 +219,6 @@ func TestDocsExcludedMatchesEverySegmentCaseInsensitively(t *testing.T) {
 	if !DocsExcluded("x/private/y.md", []string{"private"}) || DocsExcluded("x/y.md", []string{"private"}) {
 		t.Error("extra globs do not work")
 	}
-	if ValidDocsGlob("[") || ValidDocsGlob("") || !ValidDocsGlob("*.tmp") {
-		t.Error("ValidDocsGlob is wrong")
-	}
 }
 
 func TestDocsCapabilitiesAreOnlyOfferedWithARoot(t *testing.T) {

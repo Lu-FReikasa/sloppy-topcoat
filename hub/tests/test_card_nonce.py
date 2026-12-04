@@ -160,3 +160,44 @@ def test_every_card_kind_is_checked_by_a_route() -> None:
     source = "\n".join(p.read_text(encoding="utf-8") for p in api.glob("*.py"))
     for kind in card_nonce.KINDS:
         assert f'card_nonce.require(request, user, "{kind}"' in source, kind
+
+
+ADMIN_CARDS = [
+    # (kind, path of the click, body): the admin's clicks that cannot be taken back (#343)
+    ("repo_merge", "/api/dev/repos/{t}/merge", {"branch": "feature"}),
+    ("release_rollout", "/api/releases/builds/{t}/rollout", {"dry_run": False}),
+    ("project_purge", "/api/project/projects/{t}/purge", {"confirm_title": "x"}),
+    ("node_purge", "/api/project/nodes/{t}/purge", {"confirm_title": "x"}),
+]
+
+
+@pytest.mark.parametrize(("kind", "path", "body"), ADMIN_CARDS)
+def test_the_admins_clicks_that_cannot_be_undone_need_their_nonce(
+    hub: TestClient, fake: FakeIssuer, kind: str, path: str, body: dict[str, object]
+) -> None:
+    fake.claims = {"resource_access": {CLIENT: {"roles": ["topcoat-admin"]}}}
+    sign_in(hub, fake)
+    target = str(uuid.uuid4())
+
+    def click(value: str | None) -> str:
+        headers = dict(OWN) | ({"x-card-nonce": value} if value else {})
+        r = hub.post(path.format(t=target), json=body, headers=headers)
+        assert r.status_code >= 400, r.text  # no such repository, build, project or node
+        detail = r.json().get("detail")
+        code = detail.get("code") if isinstance(detail, dict) else None
+        return REFUSED if code == REFUSED else PASSED
+
+    assert click(None) == REFUSED
+    assert click(nonce(hub, "proposal", target)) == REFUSED  # another card's kind
+    assert click(nonce(hub, kind, str(uuid.uuid4()))) == REFUSED  # another target
+    value = nonce(hub, kind, target)
+    assert click(value) == PASSED
+    assert click(value) == REFUSED  # used up
+
+
+def test_a_script_with_the_admin_token_needs_no_nonce_for_a_merge(
+    hub: TestClient, fake: FakeIssuer
+) -> None:
+    token = {"Authorization": f"Bearer {DEV_TOKEN}"}
+    r = hub.post(f"/api/dev/repos/{uuid.uuid4()}/merge", json={"branch": "x"}, headers=token)
+    assert r.status_code >= 400 and r.json()["detail"].get("code") != REFUSED

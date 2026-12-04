@@ -6,10 +6,10 @@ import { useSyncExternalStore } from "react";
 import { clientConfig } from "../desktop/client";
 import { overlayOf, soloOf } from "../desktop/state";
 
-export type ShellChoice = "nav" | "windows";
+type ShellChoice = "nav" | "windows";
 
 const KEY = "topcoat.shell";
-export const SHELL_EVENT = "topcoat:shell";
+const SHELL_EVENT = "topcoat:shell";
 
 export function shellChoice(): ShellChoice {
   try {

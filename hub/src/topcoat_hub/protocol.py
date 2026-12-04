@@ -18,9 +18,9 @@ from referencing import Registry, Resource
 from topcoat_hub.config import REPO_ROOT
 
 PROTOCOL_VERSION = 1
-# The hub supports the current and the previous protocol version (docs/PROTOCOL.md): v0 nodes
-# (the draft before the E2-01 freeze) are accepted for one more release.
-SUPPORTED_VERSIONS = frozenset({0, 1})
+# The versions the hub speaks (docs/PROTOCOL.md "Versioning"); any other gets upgrade_required.
+# v0 (the draft before the E2-01 freeze) was dropped after one release.
+SUPPORTED_VERSIONS = frozenset({1})
 
 MESSAGE_TYPES = (
     "hello",

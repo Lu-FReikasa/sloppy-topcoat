@@ -20,6 +20,7 @@ jobs:
   hub:
     name: hub (ruff + pytest)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -47,6 +48,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: mypy (only errors beyond hub/mypy-baseline.txt fail)
+        run: uv run python scripts/mypy_baseline.py
       - name: migrations up/down and models in sync
         run: |
           uv run alembic upgrade head
@@ -57,6 +60,7 @@ jobs:
   node:
     name: node (go test + golangci-lint + cross-compile)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: node
@@ -96,6 +100,7 @@ jobs:
     # (DXGI/PDH, Toolhelp process list, processor topology, job objects).
     name: node (go test on windows)
     runs-on: windows-2025
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: node
@@ -114,6 +119,7 @@ jobs:
     # against the RustSec advisory database (vulnerabilities fail, "unmaintained" only warns).
     name: desktop (cargo audit)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: cargo install cargo-audit --locked --version 0.23.0
@@ -125,6 +131,7 @@ jobs:
     # Windows code is type-checked and linted for the Windows target (it runs only there).
     name: desktop helper (cargo test + windows check)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: desktop/helper
@@ -139,15 +146,54 @@ jobs:
     # Builds hub/Dockerfile exactly as published and smoke-tests it over TLS.
     name: hub image (docker build + smoke test)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: docker build -f hub/Dockerfile -t topcoat-hub:ci .
       - name: smoke test (TLS auto, migrations, GUI)
         run: scripts/smoke-test-hub-image.sh topcoat-hub:ci
 
+  advisories:
+    # Known advisories in the web, hub and node packages (tech debt review 1, finding 01). A job of
+    # its own, like the cargo audit above: an advisory published tomorrow turns only this job red,
+    # while the test jobs still report, and the publish job does not wait on it.
+    name: advisories (npm audit + pip-audit + govulncheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      # what ships to the browser (needs only the lockfile); dev tooling updates come through Dependabot
+      - name: web runtime packages (npm audit)
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: ${{ !cancelled() }}
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - name: hub lock (pip-audit)
+        if: ${{ !cancelled() }}
+        working-directory: hub
+        run: |
+          uv export --frozen --no-hashes --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/hub-req.txt"
+          uvx pip-audit@2.10.1 --strict --disable-pip --no-deps -r "$RUNNER_TEMP/hub-req.txt"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: ${{ !cancelled() }}
+        with:
+          go-version-file: node/go.mod
+          cache-dependency-path: node/go.sum
+      - name: node, reachable code only (govulncheck)
+        if: ${{ !cancelled() }}
+        working-directory: node
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
   web:
     name: web (eslint + vitest + build + layout)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
@@ -173,6 +219,7 @@ jobs:
   e2e:
     name: integration (hub + two fake nodes)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: [hub, node]
     services:
       postgres:
@@ -216,6 +263,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [hub, node, node-windows, web, e2e, image]
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write   # push to ghcr.io

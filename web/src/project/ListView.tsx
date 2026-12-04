@@ -3,7 +3,7 @@ import { AppBadge } from "./AppBadge";
 import { DoneBox, DueText, LabelChips, PriorityMark } from "./parts";
 import type { ProjectNode } from "./types";
 
-export interface Row {
+interface Row {
   node: ProjectNode;
   depth: number;
   hasChildren: boolean;

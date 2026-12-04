@@ -26,7 +26,7 @@ After an `if`, only what both branches define exists.
 | block | does | writes |
 |---|---|---|
 | `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`, `think`; `as: texts` asks for a JSON list, `schema` names an output form in `proto/agents/outputs/`, or a form built per run from its `form` columns: `row`, one result row with exactly those columns; `verdict_row`, the same with the verdict column held to `current`, `outdated`, `wrong`, `unclear`; `doc_rows`, a list of such rows each with `about_reading`) | text / texts |
-| `agent` | a task of an application (`app`, `depth`) under the person's rights and the application's tool ceiling (D69, D116) | text |
+| `agent` | a task of an application (`app`, `depth`) under the person's rights and the application's tool ceiling (D69, D116); `report: false` makes a research one part of the program's work: it files no report of its own in the Ablage (the task carries `report: none` in its header; #354) | text |
 | `check` | a model reads `in` (against `question`) and answers `ok` + `issues`; `ok` with issues is not ok. `lint` (e.g. `theme`) adds the hub's own rule check; `decides: lint` lets that check alone decide | verdict |
 | `revise` | a model rewrites `draft` with the `issues`; default pick: the author's model | text |
 | `set` | a text from a template | text |
@@ -73,15 +73,15 @@ result table), `program` (a program name or `free`), `models` (role → model or
 `area`, `files` and `page`. The hub checks every value and refuses an unknown key or value with the key named (422).
 `POST`/`PATCH /api/project/.../nodes` take `run` (a PATCH replaces the whole object); the node view shows it.
 Older tasks held German lines (`Zielanwendung:`, `Ergebnisform:`, `Modus:`, `Programm:`, `Modelle:`, `Bereich:`,
-`Dateien:`, `Seite:`): migration `tr01_task_run` read them into the column, the hub still reads such a line for a key the
-column lacks, and a text written with such lines has them moved into `run`. Reading such lines is removed one release after
-the release that ships this column (maintainer, 2026-11-30).
+`Dateien:`, `Seite:`): migration `tr01_task_run` read them into the column. Since #348 (one release later) the hub reads no
+such line: in a body it is text like any other. The project agent's task writer answers with its own two lines,
+`Application:` and `Result:`, which `project_write.py` reads into the task's `run`.
 
 ## Functions bound to saved programs (D115, X3)
 
 A *function* is the name of the built-in program the hub runs for it: `research_report` (a research from the chat, the
-Research application and a Research task), `issue_check`, `issue_investigate` and `issue_plan` (the issue rounds of a
-project). The admin may bind each of them to a **saved** program (`PUT /api/blocks/bindings/{function} {"program": name}`,
+Research application and a Research task), `issue_check`, `issue_investigate`, `issue_plan`, `issue_fix` and
+`issue_steps` (the issue rounds of a project). The admin may bind each of them to a **saved** program (`PUT /api/blocks/bindings/{function} {"program": name}`,
 `{"program": null}` gives the built-in back; `GET /api/blocks/bindings`); the binding is one hub setting
 (`program_bindings`). The callers then run the copy, and the hub finishes its result exactly as it finishes the built-in's:
 the post-processing belongs to the function, not to the program's name (`blocks/bindings.py`, `BlockService.program_for`).
@@ -96,8 +96,7 @@ the post-processing belongs to the function, not to the program's name (`blocks/
   ceiling, picks and pool, and what it proposes goes through the same click (D15, D83).
 - `GET /api/blocks/programs` names the copy bound to each built-in (`bound`) and the functions a saved program serves
   (`serves`).
-- Not yet: `issue_fix` and `issue_steps` (their results are parsed for structure until the output schemas of X2 step 2),
-  a task naming a saved program by its own name, the `programs` field of a plug-in manifest.
+- Not yet: a task naming a saved program by its own name, the `programs` field of a plug-in manifest.
 
 ## Hooks of the agent block (R5)
 

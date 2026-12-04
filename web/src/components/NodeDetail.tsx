@@ -38,6 +38,7 @@ import {
   splitModels,
   type NodeTab,
 } from "./nodeTabs";
+import { useTabList } from "./useTabList";
 
 const DEFAULT_SHARED_TRIGGER_MB = PRESSURE_DEFAULTS.foreign_shared_trigger_mb;
 
@@ -101,6 +102,7 @@ function DetailBody({
   /** Load the detail again: a section saved something the stream does not carry. */
   reload: () => Promise<void>;
 }) {
+  const tabList = useTabList();
   const { t } = useTranslation();
   const roles = node.config?.roles;
   // a tool node (E2-04) or a dev node (E6-01) has no models: its page is about capabilities instead
@@ -123,7 +125,7 @@ function DetailBody({
     <>
       <NodeHeader node={node} actions={actions} isTools={isTools} />
       <RareFacts node={node} isTools={isTools} />
-      <div className="inbox-tabs node-tabs" role="tablist" aria-label={t("nodeTabs.label")}>
+      <div className="inbox-tabs node-tabs" role="tablist" {...tabList} aria-label={t("nodeTabs.label")}>
         {tabs.map((key) => (
           <button
             key={key}

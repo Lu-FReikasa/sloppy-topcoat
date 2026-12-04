@@ -18,7 +18,7 @@ interface Props {
 /** A question the memory could not settle by itself: which of the contradicting notes is
  *  right? One button per note, "none of them", free text, or "later". The answer is applied
  *  like a statement of the user (D19 extended). */
-export function QuestionCard({ api, question, onDone }: Props) {
+function QuestionCard({ api, question, onDone }: Props) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);

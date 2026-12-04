@@ -136,7 +136,7 @@ export function MessageImages({
   );
 }
 
-export function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
+function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
   const { t } = useTranslation();
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {

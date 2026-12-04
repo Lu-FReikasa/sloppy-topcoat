@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
-import { APPLICATION_ORDER } from "../chat/applications";
+import { APPLICATIONS } from "../chat/applications";
 import { dayGroup, type DayGroup } from "../chat/chatListModel";
 import { docView } from "../desktop/docs";
 import { programHue } from "../desktop/programs";
@@ -65,7 +65,7 @@ export function ShelfPage({ api, tick = 0, application }: Props) {
   const filter = { app: own ? "all" : app, kind: "documents" as const, auto, query };
   const shown = all.filter((i) => matches(i, filter));
   const hidden = all.filter((i) => i.auto && matches(i, { ...filter, auto: true })).length;
-  const apps = own ? [] : appCounts(all.filter((i) => auto || !i.auto), APPLICATION_ORDER);
+  const apps = own ? [] : appCounts(all.filter((i) => auto || !i.auto), APPLICATIONS);
   const page = shown.slice(0, limit);
   const now = new Date();
   const groups = GROUPS.map((group) => ({

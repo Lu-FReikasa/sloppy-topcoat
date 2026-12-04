@@ -83,10 +83,10 @@ export function ToolsSection({ api, node }: Props) {
               {caps.offered.map((c) => (
                 <tr key={c.name}>
                   <td className="model-name">{c.name}</td>
-                  <td>
+                  <td className="capability-description">
                     <OneLine text={capabilityDescription(c, t)} />
                   </td>
-                  <td>{t(`tools.status.${capabilityStatus(c, caps.enabled, caps.usable)}`)}</td>
+                  <td className="capability-state">{t(`tools.status.${capabilityStatus(c, caps.enabled, caps.usable)}`)}</td>
                 </tr>
               ))}
             </tbody>

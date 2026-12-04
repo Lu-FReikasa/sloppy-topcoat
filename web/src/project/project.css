@@ -267,6 +267,11 @@
   flex-wrap: wrap;
 }
 
+.project-actions > [role="alert"],
+.project-actions > [role="status"] {
+  align-self: center;
+}
+
 .project-description {
   white-space: pre-wrap;
 }

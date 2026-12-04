@@ -1,7 +1,7 @@
 import type { NodeSummary } from "./types";
 
 /** What the update card says and offers, from the summary the hub sends (E2-06). */
-export type UpdateState =
+type UpdateState =
   | "unknown" // the hub does not know the update channel
   | "no_release" // nothing published for this node's channel and platform
   | "current" // the newest release is not newer than the installed version

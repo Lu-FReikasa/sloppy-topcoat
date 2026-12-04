@@ -77,7 +77,7 @@ export const KEEP_BUBBLES = 40;
 
 /** A bubble at the perch stays a readable block (2026-11-13): longer text is cut at a word, the
  *  rest is in the column. */
-export const SHORT_BUBBLE = 280;
+const SHORT_BUBBLE = 280;
 
 export function shortText(text: string, max = SHORT_BUBBLE): { text: string; cut: boolean } {
   const t = text.trim();
@@ -104,7 +104,7 @@ export function bubblesOf(messages: readonly ChatMessage[]): Bubble[] {
   );
 }
 
-export type DockAction =
+type DockAction =
   | { type: "loaded"; id: string; messages: ChatMessage[]; running: boolean }
   | { type: "offerTaken" }
   | { type: "sent"; text: string }
