@@ -378,6 +378,10 @@ func (o Options) noStackMembers(ctx context.Context, d DockerAPI, project, servi
 		if p.Name != project {
 			continue
 		}
+		if service == "" {
+			// the project's containers went away between the two listings
+			return inputErr("no container of compose project %q here (compose.projects lists the projects)", project)
+		}
 		var names []string
 		seen := map[string]bool{}
 		for _, sv := range p.Services {

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -253,5 +254,15 @@ func TestComposeLogsReportsAContainerItCouldNotReadInsteadOfFailingTheStack(t *t
 	un := out["unreadable"].([]any)
 	if len(un) != 1 || un[0].(map[string]any)["container"] != "shop-cache-1" || !strings.Contains(out["log"].(string), "[db]") {
 		t.Fatalf("%v", out)
+	}
+}
+
+// A project that is found on the second listing (its containers came between the two) is not
+// reported as missing a service "" (#394 review).
+func TestNoStackMembersWithoutServiceDoesNotNameAnEmptyService(t *testing.T) {
+	d := shopDocker(t)
+	err := Options{}.noStackMembers(context.Background(), d.client(), "shop", "")
+	if err == nil || strings.Contains(err.Error(), `service ""`) || !strings.Contains(err.Error(), `compose project "shop"`) {
+		t.Fatalf("%v", err)
 	}
 }
