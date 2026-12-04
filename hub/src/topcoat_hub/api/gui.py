@@ -587,10 +587,7 @@ async def sse_stream(
     getter: asyncio.Future[tuple[str, dict[str, Any]]] | None = None
     next_check = time.monotonic() + recheck_seconds
     try:
-        yield "retry: 3000
-: connected
-
-"
+        yield "retry: 3000\n: connected\n\n"
         while not await is_disconnected():
             if stopped is not None and stopped.done():
                 return
