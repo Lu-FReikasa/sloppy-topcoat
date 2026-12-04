@@ -13,8 +13,9 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "host",
         "host health, disks, load, what runs where (inventory), a log search over everything and, "
-        "where the operator released them, the files of the host and the Windows read checks",
-        ("system.", "disk.", "health.", "logs.", "inventory.", "files.", "windows."),
+        "where the operator released them, the files of the host (read, search, media metadata) "
+        "and the Windows read checks",
+        ("system.", "disk.", "health.", "logs.", "inventory.", "files.", "media.", "windows."),
     ),
     ("network", "network devices, clients and alerts (Omada)", ("omada.",)),
     ("monitors", "monitors and certificates (Uptime Kuma)", ("kuma.",)),

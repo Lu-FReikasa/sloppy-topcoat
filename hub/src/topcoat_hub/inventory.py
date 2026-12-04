@@ -65,11 +65,17 @@ LIST_SCHEMA: dict[str, Any] = {
             "description": "part of a container, service, image or compose project name",
         },
         "kind": {"type": "string", "enum": list(KINDS)},
-        "node": {"type": "string", "maxLength": 63, "description": "only this node (its name)"},
+        "node": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "only this machine: a node name, or the machine's name (todesstern "
+            "matches tools-todesstern and node-todesstern)",
+        },
         "state": {
             "type": "string",
             "maxLength": 32,
-            "description": "e.g. running, exited, active, failed",
+            "description": "e.g. running, exited, created, active, failed; not_running = "
+            "everything that does not run (exited, created, dead, failed, inactive ...)",
         },
         "include_gone": {
             "type": "boolean",
@@ -84,8 +90,27 @@ LIST_DESCRIPTION = (
     "old the last look at each node is. It is a stored look, not a live one: every answer says "
     "which nodes are offline or stale and which sources could not be read — say so, and do not "
     "treat 'not listed' as 'not running' for a node whose look failed or is old. Use it first to "
-    "find where something runs; use the live tools to confirm or to look closer."
+    "find where something runs; use the live tools to confirm or to look closer. Give node= "
+    "(and kind=) for one machine: the list of all machines is long. It holds no memory or CPU "
+    "use; system.memory on a node shows the RAM per container and per virtual machine."
 )
+
+
+def _node_matches(name: str, asked: str) -> bool:
+    """A node by its name, or by the machine's name in it: "todesstern" names tools-todesstern and
+    node-todesstern (a person names machines, the hub names nodes)."""
+    n, a = name.lower(), asked.strip().lower()
+    return n == a or n.endswith("-" + a) or n.startswith(a + "-")
+
+
+RUNNING_STATES = ("running", "active", "restarting")
+
+
+def _state_matches(state: str, asked: str) -> bool:
+    a = asked.strip().lower().replace("-", "_").replace(" ", "_")
+    if a in ("not_running", "notrunning", "stopped_or_failed"):
+        return state.lower() not in RUNNING_STATES
+    return state.lower() == a
 
 
 def utcnow() -> datetime:
@@ -555,7 +580,7 @@ class InventoryService:
         notes: list[str] = []
         for v in views:
             name = v["node"]["name"]
-            if node and name.lower() != node.strip().lower():
+            if node and not _node_matches(name, node):
                 continue
             nodes.append(_node_line(v))
             notes.extend(_caveats(name, v))
@@ -564,7 +589,7 @@ class InventoryService:
                     continue
                 if row.get("gone") and not include_gone:
                     continue
-                if state and row["state"].lower() != state.strip().lower():
+                if state and not _state_matches(row["state"], state):
                     continue
                 if needle and needle not in _haystack(row):
                     continue
