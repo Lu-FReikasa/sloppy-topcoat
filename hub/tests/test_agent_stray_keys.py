@@ -3,6 +3,7 @@
 call, and the observation says so. Keys the tool knows are never touched; an unknown key that is
 no name of the tool still fails, with an error that names what the tool takes."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_agent import finish, start, tool, use, vm, wait_for  # noqa: F401
@@ -57,3 +58,15 @@ def test_an_unknown_key_is_refused_naming_what_the_tool_takes(client: TestClient
     said = str(model.calls[1][-1]["content"])
     assert not node.capability_calls
     assert "invalid_input" in said and "It takes only: " in said and "container" in said
+
+
+def test_inventory_list_names_what_it_takes_for_an_unknown_key(client: TestClient) -> None:
+    from topcoat_hub.models import DEV_ADMIN_ID
+    from topcoat_hub.tools import Caller, ToolError
+
+    svc = client.app.state.inventory
+    with pytest.raises(ToolError) as err:
+        client.portal.call(svc.run_tool, Caller(DEV_ADMIN_ID, True, "agent"), {"colour": "red"})
+    assert err.value.code == "invalid_input"
+    assert "unknown input: colour; remove it." in err.value.message
+    assert all(k in err.value.message for k in LIST_SCHEMA["properties"])
