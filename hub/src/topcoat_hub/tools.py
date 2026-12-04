@@ -373,6 +373,13 @@ class ToolService:
 
     def _offline_text(self, node_id: uuid.UUID, last_seen: datetime | None) -> str:
         """Why a call found no node: reconnecting (it left a moment ago) or offline since when."""
+        if self.sessions.is_connected(node_id):
+            # a new session whose config did not go out within the wait (or one that cannot
+            # take actions): the node is there, so "offline since" would be wrong
+            return (
+                "the node is reconnecting: it is connected again but not ready yet; "
+                "ask again in a moment"
+            )
         left = self.sessions.left_ago(node_id)
         if (
             left is not None

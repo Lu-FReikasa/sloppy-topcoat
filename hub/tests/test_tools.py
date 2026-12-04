@@ -200,6 +200,11 @@ def test_a_read_call_survives_a_replaced_session(client: TestClient, connect) ->
     first = connect(node_id, key)
     first.inventory = tools_inventory()
     first.handshake()
+
+    def stored() -> None:  # under load the call must not come before the inventory is stored
+        assert client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+
+    eventually(stored)
     result: dict[str, Any] = {}
     caller = threading.Thread(target=lambda: result.update(r=run(client, node_id, "docker.ps")))
     caller.start()
