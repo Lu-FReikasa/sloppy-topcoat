@@ -16,7 +16,7 @@ import { saveBlob } from "./download";
 import { GanttView } from "./GanttView";
 import { FilterBar } from "./FilterBar";
 import { ListView } from "./ListView";
-import { NodeDetail } from "./NodeDetail";
+import { NodeDetail, type SaveNotice } from "./NodeDetail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickAdd } from "./QuickAddForm";
 import { TemplatesPage } from "./TemplatesPage";
@@ -86,15 +86,20 @@ export function ProjectPage({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const fail = useCallback(
-    (err: unknown) => {
-      if (err instanceof ApiError && err.status === 409) {
-        setError(t("project.conflict"));
-      } else {
-        setError(describeError(toActionError(err), t, i18n));
-      }
-    },
+  // the outcome of a save in the open node's panel, said beside its Save button: the page's own
+  // line stands at the top of the tree, which is scrolled away or covered by the panel
+  const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
+
+  const errorText = useCallback(
+    (err: unknown) =>
+      err instanceof ApiError && err.status === 409
+        ? t("project.conflict")
+        : describeError(toActionError(err), t, i18n),
     [t, i18n],
+  );
+  const fail = useCallback(
+    (err: unknown) => setError(errorText(err)),
+    [errorText],
   );
 
   const tree = useProjectTree(api, fail);
@@ -179,18 +184,27 @@ export function ProjectPage({
     setMessage(null);
   };
 
-  /** Run a write, then reload what it touched. A stale revision reloads and says so. */
-  const write = async (action: () => Promise<unknown>, done?: string) => {
+  /** Run a write, then reload what it touched. A stale revision reloads and says so. With
+   *  `beside` (a node) the outcome is said in that node's panel instead of above the tree. */
+  const write = async (
+    action: () => Promise<unknown>,
+    done?: string,
+    beside?: string,
+  ) => {
     setError(null);
     setMessage(null);
+    setSaveNotice(null);
     try {
       await action();
-      if (done) setMessage(done);
+      if (done && beside) setSaveNotice({ node: beside, ok: true, text: done });
+      else if (done) setMessage(done);
       await loadList();
       if (isProject && selected) await loadDetail(selected);
       bump();
     } catch (err) {
-      fail(err);
+      if (beside)
+        setSaveNotice({ node: beside, ok: false, text: errorText(err) });
+      else fail(err);
       if (isProject && selected) await loadDetail(selected);
     }
   };
@@ -289,6 +303,12 @@ export function ProjectPage({
   const returnTo = useRef<string | null>(null);
   useScrollportHeight(rootRef, "--project-view-h", !!sideNode);
   const sideId = sideNode?.id;
+  // a save's outcome belongs to the visit: another node, or this one opened again, starts clean
+  const [noticeVisit, setNoticeVisit] = useState(nodeId);
+  if (noticeVisit !== nodeId) {
+    setNoticeVisit(nodeId);
+    setSaveNotice(null);
+  }
   useEffect(() => {
     if (!sideId) {
       const id = returnTo.current;
@@ -909,7 +929,11 @@ export function ProjectPage({
                     ...patch,
                   }),
                 t("project.saved"),
+                sideNode.id,
               )
+            }
+            saveNotice={
+              saveNotice?.node === sideNode.id ? saveNotice : undefined
             }
             onMove={(parentId) =>
               write(

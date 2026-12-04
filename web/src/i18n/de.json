@@ -3198,7 +3198,7 @@
     "altKey": "Alt+{{n}}",
     "me": "Ich",
     "hue": "Farbe",
-    "empty": "Keine Anwendung ist offen. Drück Strg+K oder wähl unten eine.",
+    "empty": "Keine Anwendung ist offen. Drück Strg+K oder wähl eine aus.",
     "look": "Optik",
     "looks": {
       "terminal": "Terminal",

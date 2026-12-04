@@ -296,7 +296,7 @@
   }
 }
 
-.dt-clock {
+.dt-look-leitstand .dt-clock {
   flex: 0 0 auto;
   padding: 0.3rem 0.6rem;
   color: var(--sig-amber, var(--warn));
@@ -311,7 +311,7 @@
   white-space: nowrap;
 }
 
-.dt-clock-zone {
+.dt-look-leitstand .dt-clock-zone {
   color: var(--legend-dim, var(--muted));
   font: 700 0.68rem var(--label, sans-serif);
   letter-spacing: 0.16em;

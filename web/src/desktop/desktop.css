@@ -1189,3 +1189,14 @@ html.tc-dragging .dt-program {
 .dt-root.dt-engine-single .dt-task {
   color: var(--text);
 }
+
+/* the taskbar's clock in every look; a look or a theme dresses it further. It is never taller than
+   a slim bar: one pixel more and the whole page scrolls */
+.dt-clock {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 0 0.6rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

@@ -132,6 +132,7 @@ export const BASES: readonly NonNullable<ThemeManifest["base"]>[] = ["terminal",
 const TERMINAL_NEST_CSS = `--radius: 0;
 font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", "DejaVu Sans Mono", Consolas, monospace;
 .dt-stage { background: var(--border); }
+.dt-overlay .dt-stage { background: transparent; }
 .dt-program { border: 0; box-shadow: none; outline: 1px solid var(--border); outline-offset: -1px; }
 .dt-program.dt-focused { outline-color: hsl(var(--pg-hue) 70% 68%); z-index: 1; }
 .dt-titlebar { min-height: 0; height: 1.35rem; padding: 0 0 0 0.6ch; gap: 1ch; font-size: 0.8rem; background: var(--bg); border-bottom: 1px solid var(--border); }

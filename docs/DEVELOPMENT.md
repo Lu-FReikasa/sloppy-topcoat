@@ -542,7 +542,7 @@ picture or connection from somewhere else shows up here, not first on the hub.
 `SHOTS` keeps each step twice: see-through, and `-desk.png` over a busy desktop with the client's tint.
 
 ```
-cd web && npm run build && npm run overlay-layout                         # all 120 checks
+cd web && npm run build && npm run overlay-layout                         # all 160 checks
 SCREENS=2560x1440@1.5 LANGS=de LOOKS=terminal SHOTS=/tmp/shots npm run overlay-layout
 CHANNEL=msedge npm run overlay-layout                                     # Windows: the installed Edge
 ```
