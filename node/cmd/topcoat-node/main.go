@@ -686,6 +686,12 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 				if p, err := exec.LookPath("ffprobe"); err == nil {
 					o.Media = tools.FFprobe{Path: p}
 				}
+				// media.history needs sqlite3 (in the tools image) and a configured database (#400)
+				if len(c.MediaDatabases) > 0 {
+					if p, err := exec.LookPath("sqlite3"); err == nil {
+						o.MediaDatabases, o.MediaSQL = c.MediaDatabases, tools.SQLite3{Path: p}
+					}
+				}
 			}
 			o.DesktopDeny = c.DesktopDeny
 			o.RestartContainers, o.RestartUnits = c.RestartContainers, c.RestartUnits

@@ -42,6 +42,7 @@ func everyCapability(t *testing.T) []string {
 		Docker: anyDocker{}, DockerWrite: anyDockerW{}, RestartContainers: []string{"x"}, RestartUnits: []string{"x"},
 		DocsRoots: []string{t.TempDir()}, ReadRoots: []string{t.TempDir()},
 		Shell: anyShell{}, Windows: anyPowerShell{}, Desktop: anyDesktop{}, Media: tools.FFprobe{Path: "ffprobe"},
+		MediaSQL: tools.SQLite3{Path: "sqlite3"}, MediaDatabases: map[string]string{"plex": "/srv/plex.db"},
 		Web:    tools.WebOptions{SearxngURL: "http://search.example.lan", Fetch: true},
 		Checks: tools.CheckOptions{CertTargets: []string{"hub.example.lan:443"}, DNSNames: []string{"hub.example.lan"}},
 		Connectors: &tools.Connectors{
