@@ -276,8 +276,8 @@ config: GUI → node page → **Konfiguration bearbeiten**:
 The root must hold the stacks' working directories (the `com.docker.compose.project.working_dir`
 label, which `compose.projects` shows once released): with `/opt/stacks` released, a project
 started in `/opt/stacks/site` can be read, one started in `/srv/app` cannot, and the refusal names
-the released roots. The node reports its capabilities when it connects, so `compose.file` appears
-on the node page after the next connect.
+the released roots. The node reports its capabilities again when its config changes, so
+`compose.file` appears on the node page once the edited config is saved.
 
 The node then reads, inside those directories only, files named like `compose*.yaml`,
 `docker-compose*.yml`, `.env`, `*.env` (backup copies like `.env.bak-…` match the name rule too and are listed), and only
