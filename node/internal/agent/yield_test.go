@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -273,4 +274,28 @@ func TestAnAnswerCutOffByAnUnloadEndsWithInterrupted(t *testing.T) {
 	if end.Error == nil || end.Error.Code != protocol.ErrInterrupted {
 		t.Fatalf("the cut-off answer must say why: %+v", end)
 	}
+}
+
+// A pause that begins while a model is still loading (and so not yet loaded) ends that load once
+// it lasts unload_after_pause_seconds; before, the load stayed in the heartbeat's "loading" for as
+// long as the pause lasted.
+func TestAPauseThatLastsEndsALoadInProgress(t *testing.T) {
+	h, hc := yieldSetup(t, yieldConfig(`,"unload_after_pause_seconds":1`))
+	h.world.LoadDelay = time.Hour
+	h.world.SetInputIdle(time.Hour, true)
+	hc.send(t, protocol.TypeAction, map[string]any{"name": "models.load", "args": json.RawMessage(`{"model":"fake-llm-3b-q8"}`)})
+	hc.waitFor(t, "heartbeat with the load in progress", func(e protocol.Envelope) bool {
+		var hb protocol.Heartbeat
+		return e.Type == protocol.TypeHeartbeat && e.DecodeBody(&hb) == nil && len(hb.Loading) == 1
+	})
+	h.world.SetInputIdle(0, true)
+	hc.waitEvent(t, protocol.EventPaused)
+	d := hc.waitEvent(t, protocol.EventModelLoadCancelled)
+	if d["model"] != "fake-llm-3b-q8" || d["reason"] != "pause_timeout" {
+		t.Fatalf("model_load_cancelled %v", d)
+	}
+	hc.waitFor(t, "a paused heartbeat without loading", func(e protocol.Envelope) bool {
+		var hb protocol.Heartbeat
+		return e.Type == protocol.TypeHeartbeat && e.DecodeBody(&hb) == nil && hb.State == protocol.StatePaused && len(hb.Loading) == 0
+	})
 }

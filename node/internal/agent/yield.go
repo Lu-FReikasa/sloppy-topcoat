@@ -77,6 +77,12 @@ func (a *Agent) yieldStep(ctx context.Context) {
 	if err == nil {
 		s.Models = len(loaded)
 	}
+	// A load still in progress counts too: frozen, its server can never become ready (the wait
+	// for it does not run out while the node ducks), so without this a pause that began during a
+	// load never reaches the unload and the node reports "loading" for as long as the pause lasts.
+	a.mu.Lock()
+	s.Models += len(a.loads)
+	a.mu.Unlock()
 	if y.Enabled && a.opts.Activity != nil {
 		s.Activity = a.opts.Activity.Sample(ctx, ownPIDs(loaded))
 		a.noteInputErr(s.Activity)
