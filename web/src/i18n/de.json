@@ -4321,6 +4321,16 @@
     "changes": "Änderungen ({{count}})",
     "newFile": "neue Datei",
     "tests": "Tests: {{state}}",
+    "testState": {
+      "running": "laufen",
+      "passed": "bestanden",
+      "failed": "fehlgeschlagen",
+      "timed_out_idle": "abgebrochen, keine Ausgabe",
+      "timed_out_cap": "abgebrochen, Zeitlimit",
+      "canceled": "abgebrochen",
+      "error": "nicht gelaufen",
+      "unknown": "unbekannt"
+    },
     "testsPassed": "{{n}} bestanden",
     "testsFailed": "{{n}} fehlgeschlagen",
     "testsErrored": "{{n}} abgebrochen",
