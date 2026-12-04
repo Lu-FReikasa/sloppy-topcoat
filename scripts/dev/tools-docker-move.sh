@@ -63,7 +63,9 @@ echo "read proxy: ok"
 REMOTE_PROXY='
 set -euo pipefail
 [ -x "$NODE_BIN" ] || { echo "no node binary at $NODE_BIN (set TOPCOAT_NODE_BIN)"; exit 1; }
-"$NODE_BIN" docker-read-proxy --help >/dev/null 2>&1 || { echo "$NODE_BIN has no docker-read-proxy: update the node first"; exit 1; }
+# the flag package of Go exits 2 on --help: look for the flag in the text, not at the exit code
+help=$("$NODE_BIN" docker-read-proxy --help 2>&1 || true)
+case "$help" in *"-listen string"*) ;; *) echo "$NODE_BIN has no docker-read-proxy: update the node first"; exit 1 ;; esac
 id "$NODE_USER" >/dev/null 2>&1 || { echo "no user $NODE_USER (set TOPCOAT_NODE_USER)"; exit 1; }
 command -v curl >/dev/null || { echo "curl is missing (apt install curl)"; exit 1; }
 if ! id topcoat-dockerr >/dev/null 2>&1; then
