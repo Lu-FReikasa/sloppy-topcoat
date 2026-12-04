@@ -34,7 +34,7 @@ READ_SOCK=/run/topcoat-docker-read.sock # the path INSTALL-NODE and the dh01 mig
 SSH=(ssh -o BatchMode=yes)
 
 usage() {
-	sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 	exit 2
 }
 
@@ -52,7 +52,7 @@ code=$(sudo -u "$NODE_USER" curl -s -o /dev/null -w "%{http_code}" --max-time 10
 [ "$code" = 403 ] || fail "a restart was not refused (HTTP $code)"
 code=$(sudo -u "$NODE_USER" curl -s -o /dev/null -w "%{http_code}" --max-time 10 --unix-socket "$S" http://x/images/json)
 [ "$code" = 403 ] || fail "the image list was not refused (HTTP $code)"
-id=$(printf "%s" "$list" | grep -o "\"Id\":\"[0-9a-f]*\"" | head -n 1 | cut -d\" -f4)
+id=$(printf "%s" "$list" | grep -o "\"Id\":\"[0-9a-f]*\"" | head -n 1 | cut -d\" -f4 || true)
 if [ -n "$id" ]; then
 	env=$(sudo -u "$NODE_USER" curl -s --max-time 10 --unix-socket "$S" "http://x/containers/$id/json" | grep -c "\"Env\"" || true)
 	[ "$env" = 0 ] || fail "an inspect answer carries the environment"
@@ -124,6 +124,11 @@ REMOTE_CLEANUP='
 set -uo pipefail
 ( '"$REMOTE_TEST"' ) || { echo "not removing the old proxy: the read proxy does not pass its test"; exit 3; }
 if [ -f "$OLD_PROXY" ]; then
+	# `down` removes every service of the file: only a file that holds the proxy alone
+	services=$(docker compose -f "$OLD_PROXY" config --services) || { echo "cannot read $OLD_PROXY"; exit 3; }
+	if [ "$(printf "%s\n" "$services" | grep -c .)" != 1 ]; then
+		echo "not stopping $OLD_PROXY: it holds more than the old proxy ($(echo $services)); stop that service by hand"; exit 3
+	fi
 	docker compose -f "$OLD_PROXY" down && echo "stopped the old proxy ($OLD_PROXY)"
 else
 	echo "no $OLD_PROXY: nothing to stop"
@@ -141,52 +146,61 @@ if ss -Hltn "sport = :$OLD_PORT" 2>/dev/null | grep -q .; then echo "old port $O
 '
 
 on_host() { # host, remote script
-	"${SSH[@]}" "$1" "sudo -n env NODE_BIN='$NODE_BIN' NODE_USER='$NODE_USER' OLD_PROXY='$OLD_PROXY' OLD_PORT='$OLD_PORT' READ_SOCK='$READ_SOCK' bash -s" <<<"$2"
+	local vars
+	vars=$(printf ' %s=%q' NODE_BIN "$NODE_BIN" NODE_USER "$NODE_USER" OLD_PROXY "$OLD_PROXY" OLD_PORT "$OLD_PORT" READ_SOCK "$READ_SOCK")
+	"${SSH[@]}" "$1" "sudo -n env$vars bash -s" <<<"$2"
 }
 
 hub_check() { # extra args for tools_docker_check.py; returns its exit code
 	local hub="${TOPCOAT_OVERLAY_HOST:-}"
 	if [ -z "$hub" ]; then
-		echo "TOPCOAT_OVERLAY_HOST is not set: the hub's view is skipped (cleanup cannot check that no node uses tcp:// any more)" >&2
-		return 0
+		echo "TOPCOAT_OVERLAY_HOST is not set: the hub's view is skipped" >&2
+		return 2
 	fi
 	"${SSH[@]}" "$hub" "TOPCOAT_ENV_FILE=\$HOME/topcoat/deploy/hub.env python3 - $*" <"$root/scripts/dev/tools_docker_check.py"
 }
 
-hosts_or_args() {
+hosts=()
+hosts_or_args() { # fills hosts; not in a $(...), so its exit stops the script
 	if [ $# -gt 0 ]; then
-		printf '%s\n' "$@"
+		hosts=("$@")
 	else
 		[ -n "${TOPCOAT_TOOL_HOSTS:-}" ] || { echo "TOPCOAT_TOOL_HOSTS is not set and no host was named" >&2; exit 2; }
-		printf '%s\n' $TOPCOAT_TOOL_HOSTS
+		read -r -a hosts <<<"$TOPCOAT_TOOL_HOSTS"
 	fi
 }
 
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
+case "$cmd" in check | proxy | cleanup) hosts_or_args "$@" ;; esac
 rc=0
 case "$cmd" in
 check)
 	echo "== hub"
 	hub_check || true
-	for h in $(hosts_or_args "$@"); do
+	for h in "${hosts[@]}"; do
 		echo "== $h"
 		on_host "$h" "$REMOTE_STATE" || rc=1
 	done
 	;;
 proxy)
-	for h in $(hosts_or_args "$@"); do
+	for h in "${hosts[@]}"; do
 		echo "== $h"
 		on_host "$h" "$REMOTE_PROXY" || rc=1
 	done
 	[ "$rc" = 0 ] && echo "next: deploy the hub with dh01, check that docker.ps answers on each node page, then: $0 cleanup"
 	;;
 cleanup)
-	if ! hub_check --fail-on-tcp >/dev/null; then
+	hub_rc=0
+	hub_check --fail-on-tcp >/dev/null || hub_rc=$?
+	if [ "$hub_rc" = 1 ]; then
 		echo "the hub still has a node with a tcp:// docker_host: deploy the hub with dh01 first ($0 check)" >&2
 		exit 1
+	elif [ "$hub_rc" != 0 ]; then
+		echo "cannot ask the hub whether a node still uses tcp:// (exit $hub_rc): not removing anything" >&2
+		exit 1
 	fi
-	for h in $(hosts_or_args "$@"); do
+	for h in "${hosts[@]}"; do
 		echo "== $h"
 		on_host "$h" "$REMOTE_CLEANUP" || rc=1
 	done

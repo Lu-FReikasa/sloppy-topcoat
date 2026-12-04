@@ -51,6 +51,7 @@ esac
 exit 0
 """,
     "docker": """#!/usr/bin/env bash
+case "$*" in *"config --services"*) printf '%s\\n' ${FAKE_SERVICES-proxy}; exit ;; esac
 echo "docker $*" >>"$FAKE_LOG"
 """,
     "systemctl": """#!/usr/bin/env bash
@@ -175,3 +176,55 @@ def test_the_hub_check_names_what_each_node_needs() -> None:
     proxy = {"tools": {"docker_host": "unix:///run/topcoat-docker-read.sock"}}
     assert verdict(proxy, []) == ("unix:///run/topcoat-docker-read.sock", "ok")
     assert verdict(proxy, moved)[1].startswith("moved by dh01")
+
+
+def test_cleanup_refuses_without_the_hub_check(box: dict[str, Path]) -> None:
+    result = run(box, "cleanup", TOPCOAT_OVERLAY_HOST="")
+    assert result.returncode == 1
+    assert "cannot ask the hub" in result.stderr
+    assert "ssh tool-a" not in log(box) and "docker compose" not in log(box)
+
+
+def test_cleanup_keeps_a_compose_file_with_other_services(box: dict[str, Path]) -> None:
+    result = run(box, "cleanup", FAKE_SERVICES="proxy plex")
+    assert result.returncode == 1
+    assert "holds more than the old proxy (proxy plex)" in result.stdout
+    assert "docker compose" not in log(box)
+
+
+@pytest.mark.parametrize("step", ["check", "proxy", "cleanup"])
+def test_no_hosts_stops_the_step(box: dict[str, Path], step: str) -> None:
+    result = run(box, step, TOPCOAT_TOOL_HOSTS="")
+    assert result.returncode == 2
+    assert "TOPCOAT_TOOL_HOSTS is not set" in result.stderr
+    assert "next:" not in result.stdout and "ssh" not in log(box)
+
+
+def test_the_read_test_passes_with_no_running_container(box: dict[str, Path]) -> None:
+    # proxy runs the read test under `set -e`: an empty list must not end it silently
+    fake = box["bin"] / "curl"
+    fake.write_text(fake.read_text().replace('printf \'[{"Id":"abc123"}]\'', "printf '[]'"))
+    script = SCRIPT.read_text().replace("\r\n", "\n")
+    test = script.split("REMOTE_TEST='", 1)[1].split("\n'\n", 1)[0]
+    result = subprocess.run(
+        ["bash", "-c", "set -euo pipefail\n" + test],
+        env={
+            "PATH": f"{box['bin']}:{os.environ['PATH']}",
+            "READ_SOCK": str(box["sock"]),
+            "NODE_USER": "n",
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "read proxy: ok" in result.stdout
+
+
+def test_odd_values_reach_the_host_quoted(box: dict[str, Path]) -> None:
+    marker = box["bin"].parent / "pwned"
+    odd = f"2375'; touch {marker}; '"
+    result = run(box, "check", TOPCOAT_OLD_PORT=odd)
+    assert f"old port {odd}: free" in result.stdout
+    assert not marker.exists()
