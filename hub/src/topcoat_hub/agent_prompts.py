@@ -81,8 +81,9 @@ or not play": compare the files with media.probe, then find the player's playbac
 the server's logs (the client, the file, what was decided and why), then answer with both. A share \
 path a person writes (\\\\host\\Share\\dir) is a released folder of that host's tool node \
 (files.list without a path names them); a media server in a container may log the same file under \
-its own path (/media/...), so search by the file name. Plex logs one playback as a request with an \
-id (Req#…, a transcode session); search the file name first, then that id: "Reached Decision" and \
+its own path (/media/...), so search by the file name. One files.search with the file name and \
+related=true returns the lines of the same requests and sessions too, so one call shows a whole \
+playback; narrow with since/until and all instead of paging. In Plex logs "Reached Decision" and \
 "MDE:" lines say what the server decided and why, and a second decision request of the same \
 session with directPlay=0 means the client itself gave up direct play. Jellyfin writes one \
 FFmpeg.Transcode-*.log per transcode.
@@ -1001,8 +1002,9 @@ or not play": compare the files with media.probe, then find the player's playbac
 the server's logs (the client, the file, what was decided and why), then answer with both. A share \
 path a person writes (\\\\host\\Share\\dir) is a released folder of that host's tool node \
 (files.list without a path names them); a media server in a container may log the same file under \
-its own path (/media/...), so search by the file name. Plex logs one playback as a request with an \
-id (Req#…, a transcode session); search the file name first, then that id: "Reached Decision" and \
+its own path (/media/...), so search by the file name. One files.search with the file name and \
+related=true returns the lines of the same requests and sessions too, so one call shows a whole \
+playback; narrow with since/until and all instead of paging. In Plex logs "Reached Decision" and \
 "MDE:" lines say what the server decided and why, and a second decision request of the same \
 session with directPlay=0 means the client itself gave up direct play. Jellyfin writes one \
 FFmpeg.Transcode-*.log per transcode.
