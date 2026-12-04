@@ -759,7 +759,9 @@ class AgentLoop:
             elif task.application == "admin" and limits is None and self.settings is not None:
                 lim = replace(
                     lim,
-                    observation_chars=max(lim.observation_chars, self.settings.admin_observation_chars),
+                    observation_chars=max(
+                        lim.observation_chars, self.settings.admin_observation_chars
+                    ),
                     context_chars=max(lim.context_chars, self.settings.admin_context_chars),
                 )
             if hooks:  # what a block program switched on top of the application's frame
