@@ -47,6 +47,15 @@ FAILED = {
     "en": "I could not look that up just now.",
 }
 WAV_HEADER = 44
+# an answer whose first sentence takes longer goes on in the background (the default of the live
+# setting ``voice_background_after_seconds``)
+BACKGROUND = {
+    "de": "Das dauert etwas. Ich melde mich, wenn es fertig ist.",
+    "en": "This takes a while. I will get back to you when it is done.",
+}
+READY = {"de": "Die Antwort von eben ist da.", "en": "The answer from before is ready."}
+DETAILS = {"de": "Den Rest findest du im Chat.", "en": "You find the rest in the chat."}
+SUMMARY_PIECES = 2  # the sentences of a late answer that are spoken; the rest stays in the chat
 
 # What only the agent can answer (its tools, the person's data): matches "Was steht im Projekt
 # Umzug?", "wie viele Nodes laufen", "search the wiki for backups", "Topcoat, erinnere mich";
@@ -108,11 +117,33 @@ def card_of(message: dict[str, Any]) -> str | None:
 Answer = Callable[[str], AsyncIterator[tuple[str, Any]]]
 Speak = Callable[[str], Awaitable[bytes]]  # one piece -> its WAV in the persona's voice
 Play = Callable[[bytes, str, int], Awaitable[None]]  # WAV, text, seq -> to the client
+# the answer of a turn that went to the background is ready: (what was asked, what is told)
+Later = Callable[[str, dict[str, Any]], Awaitable[None]]
+
+
+class _Gone(Exception):
+    """The dialogue ended before a late answer had the floor: it is told another way."""
+
+
+@dataclass
+class Floor:
+    """What the hand-overs of one dialogue share: one speaks at a time, and the client plays all
+    they sent one after the other (so Haru yields until the last of it is heard)."""
+
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    until: float = 0.0  # monotonic clock
 
 
 @dataclass
 class Handoff:
-    """One answer of the agent to one utterance, spoken while Haru yields."""
+    """One answer of the agent to one utterance, spoken while Haru yields.
+
+    An answer whose first sentence has not come after ``background_after`` seconds (0 = never)
+    goes on in the background (D127, the maintainer's note of 2026-12-04): the voice says once that
+    it will report back, Haru gets the floor again, and the chat turn runs on (it is a run of the
+    hub and does not need the voice to wait). When it ends, :attr:`later` announces it in the voice
+    (its first sentences, the rest stays in the chat) while the dialogue is live, else ``told``
+    leaves a note in the person's inbox."""
 
     answer: Answer
     speak: Speak
@@ -123,6 +154,19 @@ class Handoff:
     seq: int = 0
     first_word_ms: int | None = None
     spoken: list[str] = field(default_factory=list)
+    background_after: float = 0.0
+    live: Callable[[], bool] = lambda: True  # is the dialogue still going on?
+    told: Later | None = None  # the dialogue is over: tell the person another way
+    floor: Floor = field(default_factory=Floor)
+    background: bool = False  # the answer went on in the background
+    later: asyncio.Task[dict[str, Any] | None] | None = None
+    # what the answer brought so far
+    _text: str = ""
+    _done: int = 0
+    _final: dict[str, Any] | None = None
+    _error: str | None = None
+    _what: str | None = None
+    _first: asyncio.Event = field(default_factory=asyncio.Event)
 
     def _lang(self) -> str:
         return self.language if self.language in FILLER else "en"
@@ -130,29 +174,86 @@ class Handoff:
     def muted(self) -> bool:
         return time.monotonic() < self.mute_until
 
-    async def _say(self, text: str, started: float, counts: bool = True) -> None:
+    async def _say(
+        self, text: str, started: float, counts: bool = True, aside: bool = False
+    ) -> None:
+        """Speak one piece. While the answer runs in the background only what is said ``aside``
+        of it (the line that it went there, the announcement) is played."""
         try:
             audio = await self.speak(text)
         except Exception as exc:  # the answer stays in the chat even when it cannot be spoken
             log.info("voice agent: a sentence was not spoken (%s)", exc)
             return
+        if self.background and not aside:
+            return  # a sentence that was being voiced when the answer went to the background
         now = time.monotonic()
         # the client plays what it gets one after the other: Haru waits until all of it is heard
-        self.played_until = max(self.played_until, now) + wav_seconds(audio)
+        self.played_until = max(self.played_until, self.floor.until, now) + wav_seconds(audio)
+        self.floor.until = self.played_until
         if counts and self.first_word_ms is None:
             self.first_word_ms = int((now - started) * 1000)
+            self._first.set()
         self.spoken.append(text)
         await self.play(audio, text, self.seq)
         self.seq += 1
 
-    async def run(self, utterance: str, started: float | None = None) -> dict[str, Any]:
-        """Ask, speak the answer as it comes, name a card; returns what the client is told."""
+    async def _consume(self, utterance: str, started: float, waiting: asyncio.Task[None]) -> None:
+        """Read the answer to its end; speak its sentences as they come unless it went on in
+        the background."""
         from topcoat_hub.voice import pieces  # voice imports this module through voice_dialogue
 
+        async for kind, value in self.answer(utterance):
+            if kind == "delta":
+                self._text += str(value)
+                if self.background:
+                    continue
+                parts = pieces(self._text)  # the last of them may go on
+                for part in parts[self._done : max(len(parts) - 1, self._done)]:
+                    waiting.cancel()
+                    await self._say(part, started)
+                    if self.background:
+                        break
+                self._done = max(self._done, len(parts) - 1)
+            elif kind == "discard":
+                self._text, self._done = "", 0
+            elif kind == "report":
+                found = card_of(value) if isinstance(value, dict) else None
+                if found is not None and not self._what:
+                    self._what = found
+            elif kind == "handover" and self._what is None:
+                self._what = ""  # a prepared hand-over: it is sent only by a click
+            elif kind == "done":
+                self._final = value if isinstance(value, dict) else {}
+            elif kind == "error":
+                self._error = str(value)
+
+    def _source(self) -> str:
+        return str((self._final or {}).get("content") or self._text)
+
+    async def _close(self, started: float) -> None:
+        """The rest of the answer, a word when it failed, and the card to click."""
+        from topcoat_hub.voice import pieces
+
+        for part in pieces(self._source())[self._done :]:
+            await self._say(part, started)
+        if self._error is not None and not self.spoken:
+            await self._say(FAILED[self._lang()], started, counts=False)
+        if self._what is not None:
+            line = CARD[self._lang()].format(what=self._what or CARD_DEFAULT[self._lang()])
+            await self._say(line, started, counts=False)
+
+    def _outcome(self, filler: bool) -> dict[str, Any]:
+        out: dict[str, Any] = {"first_word_ms": self.first_word_ms, "filler": filler}
+        if self._error is not None:
+            out["error"] = self._error
+        if self._what is not None:
+            out["card"] = True
+        return out
+
+    async def run(self, utterance: str, started: float | None = None) -> dict[str, Any]:
+        """Ask, speak the answer as it comes, name a card; returns what the client is told."""
         started = time.monotonic() if started is None else started
         self.mute_until = float("inf")  # Haru yields from the first moment on
-        text, done, final, error = "", 0, None, None
-        what: str | None = None
         filler_said = False
 
         async def filler() -> None:
@@ -162,47 +263,94 @@ class Handoff:
                 filler_said = True
                 await self._say(FILLER[self._lang()], started, counts=False)
 
-        waiting = asyncio.create_task(filler())
+        waiting: asyncio.Task[None] | None = None
+        work: asyncio.Task[None] | None = None
         try:
-            try:
-                async for kind, value in self.answer(utterance):
-                    if kind == "delta":
-                        text += str(value)
-                        parts = pieces(text)
-                        for part in parts[done : max(len(parts) - 1, done)]:  # the last may go on
-                            waiting.cancel()
-                            await self._say(part, started)
-                        done = max(done, len(parts) - 1)
-                    elif kind == "discard":
-                        text, done = "", 0
-                    elif kind == "report":
-                        found = card_of(value) if isinstance(value, dict) else None
-                        if found is not None and not what:
-                            what = found
-                    elif kind == "handover" and what is None:
-                        what = ""  # a prepared hand-over: it is sent only by a click
-                    elif kind == "done":
-                        final = value if isinstance(value, dict) else {}
-                    elif kind == "error":
-                        error = str(value)
-            finally:
+            # a late answer that is being announced finishes first (it is short): two answers
+            # never speak into each other
+            async with self.floor.lock:
+                waiting = asyncio.create_task(filler())
+                work = asyncio.create_task(self._consume(utterance, started, waiting))
+                if self.background_after > 0:
+                    first = asyncio.create_task(self._first.wait())
+                    try:
+                        done, _ = await asyncio.wait(
+                            {work, first},
+                            timeout=self.background_after,
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                    finally:
+                        first.cancel()
+                    if not done:  # no first sentence yet: the answer goes on in the background
+                        self.background = True
+                        waiting.cancel()
+                        await self._say(BACKGROUND[self._lang()], started, counts=False, aside=True)
+                        self.later = asyncio.create_task(self._later(utterance, work))
+                        return {**self._outcome(filler_said), "background": "moved"}
+                await work
                 waiting.cancel()
-            source = str((final or {}).get("content") or text)
-            for part in pieces(source)[done:]:
-                await self._say(part, started)
-            if error is not None and not self.spoken:
-                await self._say(FAILED[self._lang()], started, counts=False)
-            if what is not None:
-                line = CARD[self._lang()].format(what=what or CARD_DEFAULT[self._lang()])
-                await self._say(line, started, counts=False)
+                await self._close(started)
+        except BaseException:
+            if work is not None:
+                work.cancel()
+            raise
         finally:
-            waiting.cancel()
+            if waiting is not None:
+                waiting.cancel()
             # Haru takes over once all of it was heard (at once when nothing was spoken), also
             # when the answer broke off: it must never stay muted for the rest of the dialogue
             self.mute_until = max(self.played_until, time.monotonic())
-        out: dict[str, Any] = {"first_word_ms": self.first_word_ms, "filler": filler_said}
-        if error is not None:
-            out["error"] = error
-        if what is not None:
-            out["card"] = True
-        return out
+        return self._outcome(filler_said)
+
+    async def _later(self, utterance: str, work: asyncio.Task[None]) -> dict[str, Any] | None:
+        """Wait for the answer that went to the background and announce it: in the voice while the
+        dialogue goes on (what the client is told comes back), else with ``told``."""
+        try:
+            await work
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # it ended with an error: said like one
+            log.info("voice agent: an answer in the background failed (%s)", exc)
+            self._error = self._error or "the answer failed"
+        if self.live():
+            try:
+                return await self._announce()
+            except _Gone:
+                pass  # the dialogue ended while the announcement waited for the floor
+            except Exception as exc:
+                # the client went away while it was told: its socket can close before the
+                # dialogue has ended, so the inbox note is left whatever ``live()`` says now
+                log.info("voice agent: a late answer was not spoken (%s)", exc)
+                self.mute_until = max(self.played_until, time.monotonic())
+        if self.told is not None:
+            await self.told(utterance, {"content": self._source(), **self._outcome(False)})
+        return None
+
+    async def _announce(self) -> dict[str, Any]:
+        """The late answer in the voice: a line that it is there, its first sentences, a pointer to
+        the chat for the rest and the card to click."""
+        from topcoat_hub.voice import pieces
+
+        lang = self._lang()
+        started = time.monotonic()
+        parts = pieces(self._source())
+        async with self.floor.lock:
+            if not self.live():  # it waited for another answer, and the dialogue ended meanwhile
+                raise _Gone
+            self.mute_until = float("inf")
+            self.first_word_ms = None
+            try:
+                if self._error is not None and not parts:
+                    await self._say(FAILED[lang], started, counts=False, aside=True)
+                else:
+                    await self._say(READY[lang], started, counts=False, aside=True)
+                    for part in parts[:SUMMARY_PIECES]:
+                        await self._say(part, started, aside=True)
+                    if len(parts) > SUMMARY_PIECES:
+                        await self._say(DETAILS[lang], started, counts=False, aside=True)
+                if self._what is not None:
+                    line = CARD[lang].format(what=self._what or CARD_DEFAULT[lang])
+                    await self._say(line, started, counts=False, aside=True)
+            finally:
+                self.mute_until = max(self.played_until, time.monotonic())
+        return {**self._outcome(False), "background": "done"}

@@ -53,6 +53,11 @@ type Options struct {
 	// Media reads the metadata of media files with ffprobe (media.probe); nil = not offered. It
 	// works only inside ReadRoots, like files.read.
 	Media MediaProber
+	// MediaDatabases are the media servers' SQLite databases ("plex", "jellyfin" -> file inside a
+	// read root) that media.history reads with fixed queries through MediaSQL (sqlite3 in the tools
+	// image); without either media.history is not offered (#400).
+	MediaDatabases map[string]string
+	MediaSQL       SQLiteRunner
 	// winRules applies the Windows path rules; set by NewRegistry on Windows and by tests.
 	winRules bool
 	// Shell runs shell.read through the readshell socket unit (an unprivileged OS user); nil =
@@ -80,6 +85,10 @@ type Options struct {
 	StatFS func(path string) (FSStat, error)
 	// Now is the clock (tests).
 	Now func() time.Time
+	// searchTime is the time budget of one files.search call (tests); 0 = FilesSearchTime.
+	searchTime time.Duration
+	// searchAfterFile runs after files.search read a file (tests: let the budget pass).
+	searchAfterFile func()
 }
 
 func (o Options) now() time.Time {
@@ -142,8 +151,8 @@ func NewRegistry(o Options) *capability.Registry {
 	}
 	for _, cp := range []capability.Capability{
 		systemInfo(o), systemMemory(o), diskUsage(o),
-		dockerPS(o), dockerInspect(o), dockerLogs(o),
-		composeProjectsCap(o), composeFileCap(o), composeLogs(o),
+		dockerPS(o), dockerInspect(o), dockerLogs(o), dockerStats(o),
+		composeProjectsCap(o), composeLogs(o),
 		// collecting capabilities: one call instead of six
 		healthCheck(o), logsSearch(o),
 		// what runs here, for the hub's inventory
@@ -158,6 +167,11 @@ func NewRegistry(o Options) *capability.Registry {
 		mustRegister(r, serviceStatus(o))
 		mustRegister(r, serviceFailed(o))
 	}
+	// compose and .env files are read only inside released directories (default deny): without
+	// them compose.file could only fail, and a model that is offered it guesses paths (#394)
+	if len(o.ComposeRoots) > 0 {
+		mustRegister(r, composeFileCap(o))
+	}
 	// The knowledge base's file access exists only where directories are released (default deny)
 	if len(o.DocsRoots) > 0 {
 		mustRegister(r, docsListCap(o))
@@ -170,6 +184,9 @@ func NewRegistry(o Options) *capability.Registry {
 		mustRegister(r, filesSearchCap(o))
 		if o.Media != nil {
 			mustRegister(r, mediaProbeCap(o))
+		}
+		if o.MediaSQL != nil && len(o.MediaDatabases) > 0 {
+			mustRegister(r, mediaHistoryCap(o))
 		}
 	}
 	if o.Web.SearxngURL != "" {

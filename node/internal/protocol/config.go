@@ -381,8 +381,8 @@ func (c *NodeConfig) UpdateChannel() string {
 // ToolsConfig mirrors config.tools: where the capabilities find Docker and which directories
 // compose files may be read from.
 type ToolsConfig struct {
-	// DockerHost is unix:///path/to.sock or tcp://127.0.0.1:port (a read-only socket proxy on the
-	// loopback); empty = unix:///var/run/docker.sock.
+	// DockerHost is unix:///path/to.sock, the read proxy's socket (tcp:// is refused since #388);
+	// empty = unix:///var/run/docker.sock, the daemon's own socket (the node warns).
 	DockerHost string `json:"docker_host,omitempty"`
 	// DockerWriteHost is a second socket proxy that allows exactly "restart a container" (E3-01b);
 	// empty = docker.restart is not offered. RestartContainers and RestartUnits are glob lists of
@@ -405,6 +405,10 @@ type ToolsConfig struct {
 	// person names them per node on the hub. Empty or missing releases none and the two
 	// capabilities are not offered. A root is never a filesystem root, a UNC or a device path.
 	ReadRoots []string `json:"read_roots,omitempty"`
+	// MediaDatabases are the SQLite databases of media servers that media.history reads with fixed
+	// queries (#400): "plex" and/or "jellyfin" to the database file, each inside a read root. The
+	// caller never names a path; without an entry media.history is not offered.
+	MediaDatabases map[string]string `json:"media_databases,omitempty"`
 	// DesktopDeny names programs (image names such as notes.exe) whose windows desktop.* never
 	// reads, beyond the fixed list of proto/desktop/deny.json (D131). It only lengthens that list.
 	DesktopDeny []string `json:"desktop_deny,omitempty"`
@@ -594,7 +598,7 @@ func (t *ToolsConfig) Equal(o *ToolsConfig) bool {
 		a.SearxngURL != b.SearxngURL || a.WebFetch != b.WebFetch || !sameStrings(a.PrivateNames, b.PrivateNames) ||
 		!sameStrings(a.ComposeRoots, b.ComposeRoots) || !sameStrings(a.DocsRoots, b.DocsRoots) ||
 		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
-		!sameStrings(a.DesktopDeny, b.DesktopDeny) ||
+		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) ||
 		!sameStrings(a.CertTargets, b.CertTargets) || !sameNetTargets(a.NetTargets, b.NetTargets) ||
 		!reflect.DeepEqual(a.Workshop, b.Workshop) || !reflect.DeepEqual(a.Voice, b.Voice) {
 		return false
@@ -1004,6 +1008,17 @@ func (c *NodeConfig) Validate() error {
 		for _, r := range c.Tools.ReadRoots {
 			if err := ValidReadRoot(r); err != nil {
 				return fmt.Errorf("config: tools.read_roots: %w", err)
+			}
+		}
+		for k, p := range c.Tools.MediaDatabases {
+			if k != "plex" && k != "jellyfin" {
+				return fmt.Errorf("config: tools.media_databases: %q is not plex or jellyfin", k)
+			}
+			if err := ValidReadRoot(p); err != nil {
+				return fmt.Errorf("config: tools.media_databases.%s: %w", k, err)
+			}
+			if strings.ContainsAny(p, "?#%") {
+				return fmt.Errorf("config: tools.media_databases.%s: the path must not hold ?, # or %%", k)
 			}
 		}
 		if len(c.Tools.DesktopDeny) > 50 {

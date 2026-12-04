@@ -109,11 +109,15 @@ export function LiveTalkLine({ live }: { live: LiveTalkHandle }) {
       <p className="voice-live-hint muted small">{t("voice.live.headphones")}</p>
       {agent && (
         <p className="voice-live-agent muted small" role="status">
-          {agent.error
-            ? t("voice.live.agentFailed")
-            : agent.firstWordMs === null
-              ? t("voice.live.agentSilent")
-              : t("voice.live.agentAnswered", { seconds: (agent.firstWordMs / 1000).toFixed(1) })}
+          {agent.background === "moved"
+            ? t("voice.live.agentBackground")
+            : agent.error
+              ? t("voice.live.agentFailed")
+              : agent.background === "done"
+                ? t("voice.live.agentLate")
+                : agent.firstWordMs === null
+                  ? t("voice.live.agentSilent")
+                  : t("voice.live.agentAnswered", { seconds: (agent.firstWordMs / 1000).toFixed(1) })}
           {agent.card && ` ${t("voice.live.agentCard")}`}
         </p>
       )}

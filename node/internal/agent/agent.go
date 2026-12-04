@@ -133,8 +133,8 @@ type Agent struct {
 	lastUsed map[string]time.Time
 	// ttl holds per-model idle TTLs from models.load ttl_seconds.
 	ttl map[string]time.Duration
-	// downloads holds model names being downloaded.
-	downloads map[string]bool
+	// downloads holds the running downloads (key: downloadKey) and how to cancel each.
+	downloads map[string]context.CancelCauseFunc
 	// baseCtx outlives hub sessions (background downloads / benchmarks).
 	baseCtx context.Context
 	// press decides about VRAM/RAM pressure and resident models (E1-06);
@@ -233,7 +233,7 @@ func New(opts Options) (*Agent, error) {
 		gaming:       map[string]watcher.Event{},
 		lastUsed:     map[string]time.Time{},
 		ttl:          map[string]time.Duration{},
-		downloads:    map[string]bool{},
+		downloads:    map[string]context.CancelCauseFunc{},
 		baseCtx:      context.Background(),
 		cfgChanged:   make(chan struct{}, 1),
 		capSem:       make(chan struct{}, maxConcurrentCapabilities),

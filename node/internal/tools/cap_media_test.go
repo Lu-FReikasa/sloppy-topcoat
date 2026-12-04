@@ -2,9 +2,13 @@ package tools
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -145,5 +149,102 @@ func TestSystemInfoNamesTheUnraidHostFromAContainer(t *testing.T) {
 	}
 	if out["hostname"] != "unraid-host" || out["os"] != "Unraid 7.2.3" || out["node_in_container"] != true {
 		t.Errorf("system.info = %v", out)
+	}
+}
+
+// a real ffprobe reads films, but a playlist or script dressed as a film is refused without any
+// request leaving the node
+func TestFFprobeReadsOnlyTheLocalFile(t *testing.T) {
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("no ffprobe")
+	}
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("no ffmpeg")
+	}
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte("secret"))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	film := filepath.Join(dir, "film.mkv")
+	gen := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=1:duration=1",
+		"-f", "lavfi", "-i", "sine=duration=1", "-c:v", "mpeg4", "-c:a", "mp2", film)
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	files := map[string]string{
+		"hls.mkv":     "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\n" + srv.URL + "/a.ts\n#EXT-X-ENDLIST\n",
+		"concat.mkv":  "ffconcat version 1.0\nfile '" + srv.URL + "/a.mkv'\n",
+		"concat2.mkv": "ffconcat version 1.0\nfile 'film.mkv'\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe := func(name string) ([]byte, error) {
+		f, err := os.Open(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		return FFprobe{Path: ffprobe}.Probe(context.Background(), f)
+	}
+
+	raw, err := probe("film.mkv")
+	if err != nil {
+		t.Fatalf("a film must be read: %v", err)
+	}
+	if !strings.Contains(string(raw), `"matroska,webm"`) || !strings.Contains(string(raw), `"codec_type": "audio"`) {
+		t.Fatalf("unexpected probe: %s", raw)
+	}
+	for name := range files {
+		raw, err := probe(name)
+		if err == nil {
+			t.Errorf("%s must be refused, got %s", name, raw)
+			continue
+		}
+		// FFmpeg 6.1+ already refuses HLS without a .m3u8 name; concat must fail on our list,
+		// so the test still guards it where FFmpeg's own defaults are looser
+		if strings.HasPrefix(name, "concat") && !strings.Contains(err.Error(), "whitelist") {
+			t.Errorf("%s refused for another reason than the demuxer list: %v", name, err)
+		}
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("ffprobe made %d requests", n)
+	}
+}
+
+// the arguments keep every open on local files and leave out the demuxers that open further
+// files or URLs; runs without ffprobe, so it guards the list on every platform
+func TestFFprobeArgsOpenNothingElse(t *testing.T) {
+	args := ffprobeArgs()
+	val := func(flag string) string {
+		for i, a := range args {
+			if a == flag && i+1 < len(args) {
+				return args[i+1]
+			}
+		}
+		t.Fatalf("%s missing in %v", flag, args)
+		return ""
+	}
+	if got := val("-protocol_whitelist"); got != "file" {
+		t.Errorf("-protocol_whitelist = %q, want file", got)
+	}
+	if last := args[len(args)-1]; last != "file:/proc/self/fd/3" {
+		t.Errorf("input = %q", last)
+	}
+	nested := map[string]bool{"hls": true, "applehttp": true, "dash": true, "concat": true, "concatf": true,
+		"image2": true, "image2pipe": true, "vobsub": true, "imf": true, "webm_dash_manifest": true,
+		"sdp": true, "rtsp": true, "rtp": true, "mpjpeg": true, "ffmetadata": true, "lavfi": true}
+	for _, d := range strings.Split(val("-format_whitelist"), ",") {
+		if nested[d] || d == "" {
+			t.Errorf("demuxer %q must not be on the list", d)
+		}
 	}
 }

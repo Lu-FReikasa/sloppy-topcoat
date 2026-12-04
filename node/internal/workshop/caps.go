@@ -377,7 +377,7 @@ func (w *Workshop) readText(ctx context.Context, dir, p, branch string) (string,
 	}
 	st, err := os.Stat(abs)
 	if err != nil || !st.Mode().IsRegular() {
-		return "", "", inputErr("%s is not a file of this repository", rel)
+		return "", "", w.notAFile(ctx, dir, rel) // names the closest files (#396)
 	}
 	if st.Size() > maxFileBytes {
 		return "", "", inputErr("%s is %d bytes: too large to read here (search it or read another file)", rel, st.Size())

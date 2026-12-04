@@ -1,6 +1,6 @@
 // Package readproxy is the read door to the Docker daemon: a tiny HTTP proxy that forwards only
 // the GET requests the node's docker.* capabilities send (list containers, inspect one, read its
-// logs) and answers 403 to everything else. The list and inspect answers pass on only the fields
+// logs, one stats snapshot) and answers 403 to everything else. The list and inspect answers pass on only the fields
 // the node's capabilities read (a positive list, #386): the environment, the command line, the
 // entrypoint and the health-check command, which can all carry configuration secrets, never leave.
 //
@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"topcoat/node/internal/restartproxy"
+	"topcoat/node/internal/secretkey"
 )
 
 // version is the optional API version prefix (/v1.45/) clients send.
@@ -37,6 +38,7 @@ var (
 	listPath    = regexp.MustCompile(`^` + version + `/containers/json$`)
 	inspectPath = regexp.MustCompile(`^` + version + `/containers/` + container + `/json$`)
 	logsPath    = regexp.MustCompile(`^` + version + `/containers/` + container + `/logs$`)
+	statsPath   = regexp.MustCompile(`^` + version + `/containers/` + container + `/stats$`)
 )
 
 // maxBody caps one answer passed back (the node itself reads at most 4 MiB).
@@ -49,12 +51,15 @@ const (
 	kindList kind = iota
 	kindInspect
 	kindLogs
+	kindStats
 )
 
 var (
 	flagValue = regexp.MustCompile(`^(0|1|true|false)$`)
 	timeValue = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,9})?$`)
 	tailValue = regexp.MustCompile(`^([0-9]{1,6}|all)$`)
+	// a stats stream never ends: only the one snapshot (stream=false) is allowed, and it must be asked for
+	noStream = regexp.MustCompile(`^(0|false)$`)
 )
 
 // queries are the query parameters each kind may carry, with the shape of their value. follow
@@ -64,6 +69,7 @@ var queries = map[kind]map[string]*regexp.Regexp{
 	kindInspect: {},
 	kindLogs: {"stdout": flagValue, "stderr": flagValue, "timestamps": flagValue,
 		"tail": tailValue, "since": timeValue, "until": timeValue},
+	kindStats: {"stream": noStream, "one-shot": flagValue},
 }
 
 // Handler returns the proxy for an upstream Docker endpoint: a unix socket path (unix:///...) or
@@ -125,8 +131,10 @@ func check(r *http.Request) (k kind, p string, q url.Values, err error) {
 		k, p = kindInspect, "/containers/"+inspectPath.FindStringSubmatch(path)[1]+"/json"
 	case logsPath.MatchString(path):
 		k, p = kindLogs, "/containers/"+logsPath.FindStringSubmatch(path)[1]+"/logs"
+	case statsPath.MatchString(path):
+		k, p = kindStats, "/containers/"+statsPath.FindStringSubmatch(path)[1]+"/stats"
 	default:
-		return 0, "", nil, errors.New("only GET of /containers/json, /containers/<name>/json and /containers/<name>/logs is allowed")
+		return 0, "", nil, errors.New("only GET of /containers/json, /containers/<name>/json, /containers/<name>/logs and /containers/<name>/stats is allowed")
 	}
 	vals, perr := url.ParseQuery(r.URL.RawQuery)
 	if perr != nil {
@@ -143,6 +151,9 @@ func check(r *http.Request) (k kind, p string, q url.Values, err error) {
 			return 0, "", nil, fmt.Errorf("query parameter %q has a value that is not allowed", name)
 		}
 		q.Set(name, v[0])
+	}
+	if k == kindStats && q.Get("stream") == "" {
+		return 0, "", nil, errors.New("stats need stream=false: a stream never ends")
 	}
 	return k, p, q, nil
 }
@@ -179,21 +190,20 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(body) > maxBody {
-		if k == kindInspect {
-			// a cut inspect answer cannot be cleaned; it is not passed on at all
+		if k == kindInspect || k == kindList || k == kindStats {
+			// a cut JSON answer cannot be cleaned; it is not passed on at all
 			http.Error(w, "the Docker daemon's answer is too long", http.StatusBadGateway)
 			return
 		}
 		body = body[:maxBody]
 	}
-	if (k == kindInspect || k == kindList) && resp.StatusCode == http.StatusOK {
-		if len(body) > maxBody {
-			http.Error(w, "the Docker daemon's answer is too long", http.StatusBadGateway)
-			return
-		}
+	if (k == kindInspect || k == kindList || k == kindStats) && resp.StatusCode == http.StatusOK {
 		spec := inspectFields
-		if k == kindList {
+		switch k {
+		case kindList:
 			spec = listFields
+		case kindStats:
+			spec = statsFields
 		}
 		clean, err := keepOnly(body, spec)
 		if err != nil {
@@ -219,12 +229,19 @@ type fields map[string]fields
 // keep is the marker for "pass this value on whole".
 var keep fields
 
+// labels is the marker for a label map: every label passes, but the value of a label whose key
+// names a secret (com.example.api-token, a basic-auth user list) is replaced.
+var labels = fields{"\x00labels": nil}
+
+// maskedLabel replaces the value of a secret-named label.
+const maskedLabel = "«masked:label»"
+
 // inspectFields are what docker.inspect, docker.ps (detail), compose.* and inventory.snapshot read
 // from /containers/<name>/json. Not on the list, among others: Config.Env, Config.Cmd,
 // Config.Entrypoint, Config.Healthcheck, Path, Args, HostConfig apart from the restart policy.
 var inspectFields = fields{
 	"Id": keep, "Name": keep, "Created": keep, "Image": keep, "RestartCount": keep,
-	"Config":          {"Image": keep, "Tty": keep, "Labels": keep},
+	"Config":          {"Image": keep, "Tty": keep, "Labels": labels},
 	"State":           keep, // status, exit code, health with the output (not the command) of its checks
 	"HostConfig":      {"RestartPolicy": keep},
 	"Mounts":          {"Type": keep, "Name": keep, "Source": keep, "Destination": keep, "RW": keep, "Mode": keep},
@@ -234,7 +251,22 @@ var inspectFields = fields{
 // listFields are what the node reads from /containers/json (every element of the array).
 var listFields = fields{
 	"Id": keep, "Names": keep, "Image": keep, "State": keep, "Status": keep, "Created": keep,
-	"Labels": keep, "Ports": keep,
+	"Labels": labels, "Ports": keep,
+}
+
+// cpuFields are the CPU counters docker.stats turns into a percentage, as `docker stats` does.
+var cpuFields = fields{"cpu_usage": {"total_usage": keep, "percpu_usage": keep}, "system_cpu_usage": keep, "online_cpus": keep}
+
+// statsFields are what docker.stats reads from /containers/<name>/stats?stream=false (#390): CPU and
+// memory counters, network and block I/O totals, the process count. Not on the list, among others:
+// per-device block statistics and the rest of the cgroup's memory statistics.
+var statsFields = fields{
+	"name": keep, "id": keep, "read": keep, "preread": keep,
+	"cpu_stats": cpuFields, "precpu_stats": cpuFields,
+	"memory_stats": {"usage": keep, "limit": keep, "stats": {"inactive_file": keep, "total_inactive_file": keep}},
+	"networks":     {"*": {"rx_bytes": keep, "tx_bytes": keep}},
+	"blkio_stats":  {"io_service_bytes_recursive": {"op": keep, "value": keep}},
+	"pids_stats":   {"current": keep},
 }
 
 // keepOnly returns the answer with only the listed fields. An answer of another shape than the
@@ -273,6 +305,20 @@ func isList(spec fields) bool {
 func filterValue(v any, spec fields, at string) (any, error) {
 	if spec == nil || v == nil {
 		return v, nil
+	}
+	if _, ok := spec["\x00labels"]; ok {
+		m, isMap := v.(map[string]any)
+		if !isMap {
+			return nil, fmt.Errorf("unexpected %T at %s", v, at)
+		}
+		out := make(map[string]any, len(m))
+		for k, e := range m {
+			if secretkey.Is(k) {
+				e = maskedLabel
+			}
+			out[k] = e
+		}
+		return out, nil
 	}
 	switch x := v.(type) {
 	case []any:

@@ -20,6 +20,7 @@ type fakeDocker struct {
 	mu      sync.Mutex
 	seen    []string
 	inspect string
+	list    string
 }
 
 const inspectWithEnv = `{"Id":"abc","Name":"/web-1","Path":"/run.sh","Args":["--password=hunter2"],"Config":{"Image":"nginx","Env":["DB_PASSWORD=hunter2","TOKEN=s3cr3t"],"Cmd":["--token=s3cr3t"],"Entrypoint":["/run.sh"],"Healthcheck":{"Test":["CMD","curl","-u","admin:hunter2","http://localhost"]},"Labels":{"com.docker.compose.project":"shop"},"Tty":false},"State":{"Status":"running"},"RestartCount":2,"HostConfig":{"RestartPolicy":{"Name":"always"},"Binds":["/srv:/srv"]}}`
@@ -30,7 +31,11 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/containers/json"):
-		_, _ = io.WriteString(w, `[{"Id":"abc","Names":["/web-1"]}]`)
+		body := f.list
+		if body == "" {
+			body = `[{"Id":"abc","Names":["/web-1"]}]`
+		}
+		_, _ = io.WriteString(w, body)
 	case strings.HasSuffix(r.URL.Path, "/json"):
 		body := f.inspect
 		if body == "" {
@@ -40,10 +45,22 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, body)
 	case strings.HasSuffix(r.URL.Path, "/logs"):
 		_, _ = io.WriteString(w, "line one\nline two\n")
+	case strings.HasSuffix(r.URL.Path, "/stats"):
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, statsAnswer)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
+
+// statsAnswer is a stats?stream=false answer with fields docker.stats does not read.
+const statsAnswer = `{"name":"/web-1","id":"abc","read":"2026-12-04T10:00:01Z","preread":"2026-12-04T10:00:00Z",` +
+	`"cpu_stats":{"cpu_usage":{"total_usage":2000,"percpu_usage":[1000,1000],"usage_in_kernelmode":5},"system_cpu_usage":20000,"online_cpus":2,"throttling_data":{"periods":1}},` +
+	`"precpu_stats":{"cpu_usage":{"total_usage":1000},"system_cpu_usage":10000,"online_cpus":2},` +
+	`"memory_stats":{"usage":104857600,"limit":1073741824,"stats":{"inactive_file":20971520,"anon":1,"pgfault":9}},` +
+	`"networks":{"eth0":{"rx_bytes":10,"tx_bytes":20,"rx_errors":0}},` +
+	`"blkio_stats":{"io_service_bytes_recursive":[{"major":8,"minor":0,"op":"read","value":30}]},` +
+	`"pids_stats":{"current":7,"limit":100},"storage_stats":{"x":1}}`
 
 func setup(t *testing.T) (*httptest.Server, *fakeDocker) {
 	t.Helper()
@@ -203,6 +220,21 @@ func TestEverythingElseIsRefusedAndNeverReachesDocker(t *testing.T) {
 		{"GET", "//containers/json", ""},
 		{"GET", "/containers/-x/json", ""},
 		{"GET", "/v1.45/../containers/json", ""},
+		{"GET", "/containers/web-1/stats", ""},
+		{"GET", "/containers/web-1/stats?stream=true", ""},
+		{"GET", "/containers/web-1/stats?stream=1", ""},
+		{"GET", "/containers/web-1/stats?one-shot=1", ""},
+		{"GET", "/containers/web-1/stats?stream=false&stream=false", ""},
+		{"GET", "/containers/web-1/stats?stream=false&size=1", ""},
+		{"POST", "/containers/web-1/stats?stream=false", ""},
+		{"GET", "/containers/web-1/stats/?stream=false", ""},
+		{"GET", "/containers/web-1/stats?Stream=false", ""},
+		{"GET", "/containers/web-1/stats?stream=no", ""},
+		{"GET", "/containers/web-1/stats?stream=", ""},
+		{"GET", "/containers/web-1/stats?stream=false&one-shot=yes", ""},
+		{"GET", "/containers/web-1/stats?stream=false;one-shot=1", ""},
+		{"GET", "/containers/web-1/stats%3Fstream=false", ""},
+		{"GET", "/containers/../stats?stream=false", ""},
 	}
 	for _, c := range cases {
 		if code, _ := do(t, c.method, px.URL+c.path, c.body); code != http.StatusForbidden {
@@ -291,5 +323,56 @@ func TestADockerThatIsNotThereIsAGatewayError(t *testing.T) {
 	defer px.Close()
 	if c, _ := do(t, "GET", px.URL+"/containers/json", ""); c != http.StatusBadGateway {
 		t.Fatalf("%d", c)
+	}
+}
+
+func TestSecretNamedLabelsAreMasked(t *testing.T) {
+	px, fd := setup(t)
+	labels := `{"com.docker.compose.project":"shop","com.example.api-token":"s3cr3t","traefik.http.middlewares.a.basicauth.users":"admin:$apr1$hash"}`
+	fd.inspect = `{"Id":"abc","Name":"/web-1","Config":{"Image":"nginx","Labels":` + labels + `}}`
+	fd.list = `[{"Id":"abc","Names":["/web-1"],"Labels":` + labels + `}]`
+	for _, u := range []string{"/containers/web-1/json", "/containers/json"} {
+		code, body := do(t, http.MethodGet, px.URL+u, "")
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %s", u, code, body)
+		}
+		if strings.Contains(body, "s3cr3t") || strings.Contains(body, "apr1") {
+			t.Errorf("%s: a secret label value passed: %s", u, body)
+		}
+		if !strings.Contains(body, `"com.docker.compose.project":"shop"`) || !strings.Contains(body, "com.example.api-token") {
+			t.Errorf("%s: the labels themselves must stay: %s", u, body)
+		}
+	}
+}
+
+func TestATooLongListIsRefusedNotCut(t *testing.T) {
+	px, fd := setup(t)
+	fd.list = `[{"Id":"abc","Names":["/web-1"],"Status":"` + strings.Repeat("x", maxBody) + `"}]`
+	code, body := do(t, http.MethodGet, px.URL+"/containers/json", "")
+	if code != http.StatusBadGateway || !strings.Contains(body, "too long") {
+		t.Fatalf("want 502 too long, got %d %.200s", code, body)
+	}
+}
+
+func TestOneStatsSnapshotIsForwardedWithOnlyItsListedFields(t *testing.T) {
+	px, fd := setup(t)
+	for _, u := range []string{"/containers/web-1/stats?stream=false", "/v1.45/containers/abc/stats?stream=0&one-shot=true"} {
+		code, body := do(t, "GET", px.URL+u, "")
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %s", u, code, body)
+		}
+		for _, gone := range []string{"usage_in_kernelmode", "throttling_data", "anon", "pgfault", "rx_errors", "major", "storage_stats", `"limit":100`} {
+			if strings.Contains(body, gone) {
+				t.Errorf("%s: %q was passed on: %s", u, gone, body)
+			}
+		}
+		for _, kept := range []string{`"total_usage":2000`, `"percpu_usage"`, `"online_cpus":2`, `"inactive_file":20971520`, `"rx_bytes":10`, `"op":"read"`, `"current":7`, `"limit":1073741824`} {
+			if !strings.Contains(body, kept) {
+				t.Errorf("%s: %s is missing: %s", u, kept, body)
+			}
+		}
+	}
+	if len(fd.seen) != 2 || fd.seen[0] != "GET /containers/web-1/stats?stream=false" || fd.seen[1] != "GET /containers/abc/stats?one-shot=true&stream=0" {
+		t.Fatalf("%v", fd.seen)
 	}
 }

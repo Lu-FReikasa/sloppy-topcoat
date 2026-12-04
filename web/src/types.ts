@@ -1653,9 +1653,11 @@ export interface RowPreview {
 
 /** GET /api/scheduling/applications. */
 export interface ApplicationsView {
-  /** the applications, then the system rows */
+  /** the applications, the channel rows (voice), then the system rows */
   keys: string[];
   system_keys: string[];
+  /** rows of a way to talk rather than of a program (voice); older hubs leave it out */
+  channel_keys?: string[];
   priorities: ("high" | "normal" | "low")[];
   /** what is stored; PUT replaces all of it, so a row left out is cleared */
   rows: Record<string, ApplicationRow>;

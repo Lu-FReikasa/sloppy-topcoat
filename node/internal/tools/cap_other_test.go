@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,9 +63,13 @@ func TestComposeWithoutRootsIsDenied(t *testing.T) {
 	f, dir := composeHost(t)
 	for _, roots := range [][]string{nil, {}} {
 		o := Options{Docker: f.client(), ComposeRoots: roots}
+		// a node without roots does not offer compose.file at all (#394): a model would only guess
+		if _, offered := NewRegistry(o).Get("compose.file"); offered {
+			t.Error("compose.file is offered without compose_roots")
+		}
 		for _, in := range []string{`{"project":"site"}`, `{"project":"site","file":".env"}`, `{"project":"site","file":"compose.yaml"}`, absInput(dir)} {
 			var ie *InputError
-			_, err := invoke(t, o, "compose.file", in)
+			_, err := composeFileCap(o).Invoke(context.Background(), json.RawMessage(in))
 			if !errors.As(err, &ie) || !strings.Contains(err.Error(), "no directories are released") || !strings.Contains(err.Error(), "compose_roots") {
 				t.Errorf("%s: want the refusal about compose_roots, got %v", in, err)
 			}
@@ -189,8 +194,10 @@ func TestALabelCannotPointComposeFileAtAnArbitraryFile(t *testing.T) {
 
 func TestComposeRootsRestrictWhereFilesAreRead(t *testing.T) {
 	f, dir := composeHost(t)
-	o := Options{Docker: f.client(), ComposeRoots: []string{t.TempDir()}}
-	if _, err := invoke(t, o, "compose.file", `{"project":"site"}`); err == nil || !strings.Contains(err.Error(), "compose_roots") {
+	other := t.TempDir()
+	o := Options{Docker: f.client(), ComposeRoots: []string{other}}
+	// the refusal names the released directories, so the next call does not guess (#394)
+	if _, err := invoke(t, o, "compose.file", `{"project":"site"}`); err == nil || !strings.Contains(err.Error(), "compose_roots") || !strings.Contains(err.Error(), other) {
 		t.Fatalf("%v", err)
 	}
 	o.ComposeRoots = []string{filepath.Dir(dir)}
@@ -338,7 +345,7 @@ func TestDiskUsageSkipsPseudoFilesystemsAndSortsByFullness(t *testing.T) {
 func TestEveryCapabilityIsReadOnlyDescribedAndStrict(t *testing.T) {
 	// with targets configured, so the collecting capabilities that need them are checked too
 	r := NewRegistry(Options{Checks: CheckOptions{CertTargets: []string{"proxy.example.lan:443"}, DNSNames: []string{"example.org"}}})
-	want := []string{"certs.expiry", "compose.file", "compose.logs", "compose.projects", "disk.usage", "docker.inspect", "docker.logs", "docker.ps", "health.check", "inventory.snapshot", "journal.logs", "logs.search", "net.check", "service.failed", "service.status", "system.info", "system.memory"}
+	want := []string{"certs.expiry", "compose.logs", "compose.projects", "disk.usage", "docker.inspect", "docker.logs", "docker.ps", "docker.stats", "health.check", "inventory.snapshot", "journal.logs", "logs.search", "net.check", "service.failed", "service.status", "system.info", "system.memory"}
 	got := r.Names()
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("capabilities: %v", got)
@@ -382,7 +389,7 @@ func TestOnlyFixedBinariesAreEverStarted(t *testing.T) {
 // The patterns in the schemas (the hub checks input against them before it calls the node) and the
 // validators in the code (the node checks again) must accept and refuse the same names.
 func TestSchemaPatternsAgreeWithTheValidators(t *testing.T) {
-	r := NewRegistry(Options{})
+	r := NewRegistry(Options{ComposeRoots: []string{t.TempDir()}}) // compose.file exists only with roots
 	pattern := func(cap, field string) *regexp.Regexp {
 		c, _ := r.Get(cap)
 		var s struct {
@@ -425,5 +432,21 @@ func TestSchemaPatternsAgreeWithTheValidators(t *testing.T) {
 				t.Errorf("%s.%s %q: schema pattern says %v, the validator %v", c.cap, c.field, s, got, want)
 			}
 		}
+	}
+}
+
+// An unknown project names the projects of the host, those whose files can be read first (#394).
+func TestComposeFileNamesTheProjectsThatExist(t *testing.T) {
+	f, dir := composeHost(t)
+	o := Options{Docker: f.client(), ComposeRoots: []string{dir}}
+	_, err := invoke(t, o, "compose.file", `{"project":"plex"}`)
+	var ie *InputError
+	if !errors.As(err, &ie) || !strings.Contains(err.Error(), `no compose project "plex"`) || !strings.Contains(err.Error(), "projects whose files can be read: site") {
+		t.Fatalf("%v", err)
+	}
+	o.ComposeRoots = []string{t.TempDir()}
+	_, err = invoke(t, o, "compose.file", `{"project":"plex"}`)
+	if err == nil || !strings.Contains(err.Error(), "no project here has its files inside the released directories") || !strings.Contains(err.Error(), "projects outside them (compose.logs and compose.projects only): site") {
+		t.Fatalf("%v", err)
 	}
 }

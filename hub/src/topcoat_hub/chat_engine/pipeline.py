@@ -66,7 +66,7 @@ async def reserve(state: Any, turn: Turn) -> Any:
         if not turn.picked or not (exc.status == 503 or exc.code == "node_not_found"):
             raise
         choice = await state.gateway.resolver.resolve(
-            "answer", application=turn.application or "chat", if_none="first"
+            "answer", application=turn.row or turn.application or "chat", if_none="first"
         )
         if choice.node is None or choice.requested == turn.requested:
             raise
@@ -111,7 +111,7 @@ async def pipeline_events(
     set_job_context(
         user_id=user.uuid,
         conversation_id=turn.conversation_id,
-        application=turn.application or "chat",
+        application=turn.row or turn.application or "chat",
     )  # the record of the model requests of this answer (SCH-03 step 3); the row of the table
     try:
         turn.placement = await reserve(state, turn)

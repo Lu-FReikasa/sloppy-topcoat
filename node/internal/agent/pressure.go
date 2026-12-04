@@ -171,7 +171,7 @@ func modelOnCPU(l runner.LoadedModel, haveGPU bool) bool {
 }
 
 func (a *Agent) pressureSample(ctx context.Context, r runner.ModelRunner, cfg *protocol.NodeConfig) pressure.Sample {
-	s := pressure.Sample{Now: a.opts.Now(), RuleActive: a.isGaming(), SelfActivity: a.selfActivity()}
+	s := pressure.Sample{Now: a.opts.Now(), RuleActive: a.isGaming(), Paused: a.isPaused(), SelfActivity: a.selfActivity()}
 	loaded, err := r.Loaded(ctx)
 	if err != nil {
 		s.RunnerDown = true

@@ -5,8 +5,11 @@
 //   column (no sideways scroll);
 // - the stage: every tool, "Leave" last, ends inside the window (German "Verlassen" ended at
 //   453 px on a 320-430 px phone) and is not covered (the windows shell's taskbar lay over it),
-//   and on a touch screen the tools are not dimmed.
-// Both shells, English and German, phone widths up to 430 and desktop widths.
+//   and on a touch screen the tools are not dimmed;
+// - the stage's transposition (− / + / "Original key"): no tool overlaps another, and − and + are
+//   44 px high and wide (a finger between two songs). The song opens moved by +2 (its remembered key).
+// Both shells and the desktop client's overlay (SHELLS=overlay: `?overlay=1`, as overlay-check.mjs
+// loads it; desktop widths only), English and German, phone widths up to 430 and desktop widths.
 //
 //   npm run build && npm run sheets-layout      (needs the `playwright` package and a Chromium)
 //
@@ -42,10 +45,12 @@ const SHELLS = (process.env.SHELLS ?? "nav,windows").split(",");
 const LOOKS = (process.env.LOOKS ?? "terminal").split(",");
 const SHOTS = process.env.SHOTS;
 const NARROW_PX = 760; // touch.css, layout/useNarrow.ts
+// what the desktop client puts into the page before it starts (overlay-check.mjs, overlay.rs)
+const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 2 };
 
 // synthetic songs: a long title, a long artist, a capo key and a song with two versions
 const summary = (id, title, artist, key, capo, created) => ({
-  id, title, artist, instrument: "guitar", key, capo, capo_view: true, version_note: "", sources: 1,
+  id, title, artist, instrument: "guitar", key, capo, capo_view: true, view_transpose: 0, version_note: "", sources: 1,
   report_id: null, updated_at: null, created_at: created,
 });
 const SHEETS = [
@@ -58,9 +63,10 @@ const SHEETS = [
 const line = (a, b) => ({ segments: [{ chord: a, text: "Walking down the " }, { chord: b, text: "road tonight" }] });
 const DETAIL = {
   ...SHEETS[0],
+  view_transpose: 2,
   view: {
-    title: SHEETS[0].title, artist: SHEETS[0].artist, instrument: "guitar", key: "C", key_estimated: false, shown_key: "C",
-    capo: 0, capo_view: true, transpose: 0,
+    title: SHEETS[0].title, artist: SHEETS[0].artist, instrument: "guitar", key: "D", key_estimated: false, shown_key: "D",
+    capo: 0, capo_view: true, transpose: 2, original_key: "C",
     flow: [
       { index: 0, kind: "verse", label: "Verse 1", repeat_of: null },
       { index: 1, kind: "chorus", label: "Chorus", repeat_of: null },
@@ -126,6 +132,21 @@ function measureStage() {
   return {
     vw: window.innerWidth,
     opacity: Number(getComputedStyle(tools).opacity),
+    // two tools on top of each other (a narrow stage puts them on two or three rows)
+    overlaps: (() => {
+      const bs = [...tools.querySelectorAll("button")].map((b) => ({ text: b.textContent.trim(), r: b.getBoundingClientRect() }));
+      const hits = [];
+      for (let i = 0; i < bs.length; i++)
+        for (let j = i + 1; j < bs.length; j++) {
+          const a = bs[i].r, b = bs[j].r;
+          if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) hits.push(`"${bs[i].text}" and "${bs[j].text}"`);
+        }
+      return hits;
+    })(),
+    // CSS size, not the drawn box: the Schreibtisch look draws its windows scaled to 97.5 %
+    small: [...tools.querySelectorAll(".sheet-stage-transpose button:not(.sheet-transpose-reset)")]
+      .filter((b) => b.offsetWidth < 44 || b.offsetHeight < 44)
+      .map((b) => `"${b.textContent.trim()}" is ${b.offsetWidth}x${b.offsetHeight}`),
     out: [...tools.querySelectorAll("button")]
       .map((b) => ({ text: b.textContent.trim(), r: b.getBoundingClientRect() }))
       .filter(({ r }) => r.right > window.innerWidth + 0.5 || r.left < -0.5 || r.bottom > window.innerHeight + 0.5)
@@ -149,13 +170,16 @@ const base = `http://127.0.0.1:${server.address().port}/`;
 try {
   for (const look of LOOKS) for (const shell of SHELLS) for (const lang of LANGS) {
     for (const [w, h] of SIZES) {
+      // the overlay is the desktop client's: a PC screen, no phone
+      if (shell === "overlay" && w < 1024) continue;
       const where = `${w}x${h} ${lang} ${shell} ${look}`;
       const touch = w < NARROW_PX;
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: lang, hasTouch: touch, isMobile: touch, reducedMotion: "reduce" });
-      await ctx.addInitScript((s) => {
+      await ctx.addInitScript(([s, client]) => {
         localStorage.setItem("topcoat.devToken", "t");
-        localStorage.setItem("topcoat.shell", s);
-      }, shell);
+        localStorage.setItem("topcoat.shell", s === "overlay" ? "windows" : s);
+        if (s === "overlay") window.topcoatClient = Object.assign(window.topcoatClient || {}, { config: client });
+      }, [shell, CLIENT]);
       const page = await ctx.newPage();
       watchCsp(page, (m) => problems.push(`content security policy: ${m}`));
       let prefs = withSheets(JSON_ROUTES["/api/ui/bootstrap"], look).prefs;
@@ -175,7 +199,7 @@ try {
       });
       const shot = async (name) => SHOTS && page.screenshot({ path: join(SHOTS, `${w}x${h}-${lang}-${shell}-${look}-${name}.png`) });
       // a full load lands on the start page in some shells: load "/", then set the address (deep links)
-      await page.goto(base);
+      await page.goto(shell === "overlay" ? `${base}?overlay=1&screen=s1` : base);
       await page.waitForTimeout(600);
       await page.keyboard.press("Escape");
       await page.evaluate(() => (location.hash = "#/sheets"));
@@ -197,6 +221,8 @@ try {
       // open the song like a person does: its title in the library
       await page.click(".sheets-col-title a[href='#/sheets/s1']", { timeout: 2000 }).catch(() => undefined);
       await page.waitForSelector("[data-testid=sheet-stage-open]", { timeout: 10000 }).catch(() => undefined);
+      await page.waitForTimeout(250);
+      await shot("sheet");
       if (!(await page.click("[data-testid=sheet-stage-open]", { timeout: 2000 }).then(() => true, () => false))) {
         fail(where, "the stage cannot be opened");
         await ctx.close();
@@ -210,6 +236,8 @@ try {
       else {
         for (const o of st.out) fail(`${where} stage`, `${o}, the window at ${st.vw}`);
         for (const c of st.covered) fail(`${where} stage`, `"${c}" is covered by another element`);
+        for (const o of st.overlaps) fail(`${where} stage`, `${o} overlap`);
+        for (const sm of st.small) fail(`${where} stage`, `${sm}, under 44 px`);
         if (touch && st.opacity < 1) fail(`${where} stage`, `the tools are dimmed (${st.opacity}) on a touch screen`);
       }
       await ctx.close();

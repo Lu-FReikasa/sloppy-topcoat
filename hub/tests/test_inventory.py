@@ -435,6 +435,8 @@ def test_inventory_list_finds_a_machine_by_its_name_and_what_does_not_run():
     assert _node_matches("node-todesstern", "todesstern")
     assert not _node_matches("tools-dantooine", "todesstern")
     assert _node_matches("geonosis", "geonosis")
+    assert not _node_matches("node-amd", "node") and not _node_matches("tools-amd", "Tools")
+    assert _node_matches("node", "node")
     assert _state_matches("created", "not_running") and _state_matches("exited", "not running")
     assert not _state_matches("running", "not_running")
     assert _state_matches("exited", "exited") and not _state_matches("created", "exited")

@@ -627,15 +627,27 @@ function OpenSheet({
   const { t, i18n } = useTranslation();
   const [sheet, setSheet] = useState<SheetDetail | null>(null);
   const [instrument, setInstrument] = useState<Instrument | null>(null);
-  const [transpose, setTranspose] = useState(0);
+  // null: the sheet's remembered transposition, as the hub names it in the view
+  const [transpose, setTranspose] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"sheet" | "sources" | "versions" | "chordpro">("sheet");
   const [printing, setPrinting] = useState(false);
   const [collapse, setCollapse] = useState(false);
   const fail = useCallback((e: unknown) => setError(describeError(toActionError(e), t, i18n)), [t, i18n]);
 
+  const saveTranspose = useRememberedTranspose(api, fail);
+
   useEffect(() => {
-    api.sheet(id, { instrument: instrument ?? undefined, transpose }).then(setSheet, fail);
+    // quick clicks on − / +: only the answer for the last one is shown
+    let current = true;
+    // left out, the hub names the remembered key: after a save still on its way
+    const read = () => api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined });
+    (transpose === null ? transposeSaved(id).then(read) : read()).then((s) => {
+      if (current) setSheet(s);
+    }, fail);
+    return () => {
+      current = false;
+    };
   }, [api, id, instrument, transpose, fail]);
 
   if (!sheet) return error ? <p className="error">{error}</p> : <p className="muted">{t("sheets.loading")}</p>;
@@ -648,9 +660,13 @@ function OpenSheet({
   const toggleCapo = () =>
     api.sheetUpdate(id, { capo_view: !sheet.capo_view }).then(() => {
       // the stored choice changed; the view is read again with the same instrument and transposition
-      api.sheet(id, { instrument: instrument ?? undefined, transpose }).then(setSheet, fail);
+      api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined }).then(setSheet, fail);
       onChanged();
     }, fail);
+  const changeTranspose = (n: number) => {
+    setTranspose(n);
+    saveTranspose(id, n);
+  };
   const remove = () => {
     if (!window.confirm(t("sheets.deleteConfirm", { title: sheet.title }))) return;
     api.sheetDelete(id).then(() => {
@@ -667,6 +683,7 @@ function OpenSheet({
           <span>
             {t("sheets.key")}: <strong>{v.shown_key ?? "?"}</strong>
             {v.key_estimated && <span className="muted"> ({t("sheets.estimated")})</span>}
+            <TransposedFrom view={v} />
           </span>
           {v.capo > 0 && (
             <span>
@@ -698,15 +715,7 @@ function OpenSheet({
               {sheet.capo_view ? t("sheets.showSounding") : t("sheets.showCapo")}
             </button>
           )}
-          <div className="sheet-switch" role="group" aria-label={t("sheets.transpose")}>
-            <button type="button" onClick={() => setTranspose((n) => Math.max(-11, n - 1))} aria-label={t("sheets.down")}>
-              −
-            </button>
-            <span className="sheet-transpose">{transpose > 0 ? `+${transpose}` : transpose}</span>
-            <button type="button" onClick={() => setTranspose((n) => Math.min(11, n + 1))} aria-label={t("sheets.up")}>
-              +
-            </button>
-          </div>
+          <TransposeControl value={transpose ?? v.transpose} original={v.original_key} onChange={changeTranspose} />
           <button type="button" aria-pressed={collapse} onClick={() => setCollapse(!collapse)}>
             {t("sheets.collapse")}
           </button>
@@ -735,7 +744,7 @@ function OpenSheet({
         <PrintDialog
           api={api}
           songs={[{ id, title: v.title, artist: v.artist }]}
-          view={{ instrument: instrument ?? undefined, transpose }}
+          view={{ instrument: instrument ?? undefined, transpose: transpose ?? undefined }}
           collapse={collapse}
           onClose={() => setPrinting(false)}
         />
@@ -746,6 +755,90 @@ function OpenSheet({
       {tab === "versions" && <Versions api={api} id={id} versions={versions} />}
       {tab === "chordpro" && <pre className="sheet-chordpro">{v.chordpro}</pre>}
     </article>
+  );
+}
+
+// The saves of remembered transpositions still on their way, per sheet. They run one after the
+// other, so the last click is the one kept, and a read of the remembered key waits for them: leaving
+// the stage (or paging back to a song) right after a click must not open the song in the old key.
+const pendingTranspose = new Map<string, Promise<void>>();
+
+/** Resolves once the sheet's remembered transposition has been saved (at once if none is pending). */
+function transposeSaved(id: string): Promise<void> {
+  return pendingTranspose.get(id) ?? Promise.resolve();
+}
+
+/** Saves a sheet's remembered transposition (`view_transpose`). The view changes at once; the save
+ *  runs behind it. */
+function useRememberedTranspose(api: ApiClient, onError: (e: unknown) => void) {
+  return useCallback(
+    (id: string, n: number) => {
+      const next = transposeSaved(id)
+        .then(() => api.sheetUpdate(id, { view_transpose: n }))
+        .then(() => undefined, onError);
+      pendingTranspose.set(id, next);
+      void next.then(() => {
+        if (pendingTranspose.get(id) === next) pendingTranspose.delete(id);
+      });
+    },
+    [api, onError],
+  );
+}
+
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : String(n);
+}
+
+/** "+2 from G" after the key, while the sheet is shown transposed. */
+function TransposedFrom({ view }: { view: SheetDetail["view"] }) {
+  const { t } = useTranslation();
+  if (!view.transpose || !view.original_key) return null;
+  return (
+    <span className="sheet-transposed" data-testid="sheet-transposed">
+      {" "}
+      ({t("sheets.transposedFrom", { n: signed(view.transpose), key: view.original_key })})
+    </span>
+  );
+}
+
+/** − / the semitones / + and the way back to the original key. Each change is remembered for the
+ *  sheet (per person) and opens it so next time, in the editor, the stage, setlists and print. */
+export function TransposeControl({
+  value,
+  original,
+  onChange,
+  className = "",
+  disabled = false,
+}: {
+  value: number;
+  original: string | null;
+  onChange: (n: number) => void;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={`sheet-switch sheet-transpose-group ${className}`.trim()} role="group" aria-label={t("sheets.transpose")}>
+      <button type="button" onClick={() => onChange(Math.max(-11, value - 1))} disabled={disabled || value <= -11} aria-label={t("sheets.down")} title={t("sheets.down")}>
+        −
+      </button>
+      <span className="sheet-transpose" data-testid="sheet-transpose">
+        {signed(value)}
+      </span>
+      <button type="button" onClick={() => onChange(Math.min(11, value + 1))} disabled={disabled || value >= 11} aria-label={t("sheets.up")} title={t("sheets.up")}>
+        +
+      </button>
+      <button
+        type="button"
+        className="sheet-transpose-reset"
+        onClick={() => onChange(0)}
+        disabled={disabled || value === 0}
+        title={original ? t("sheets.resetKeyTitle", { key: original }) : undefined}
+        data-testid="sheet-transpose-reset"
+      >
+        {t("sheets.resetKey")}
+      </button>
+    </div>
   );
 }
 
@@ -1004,6 +1097,10 @@ function Stage({
   const opened = from ?? startId;
   const [sheet, setSheet] = useState<SheetDetail | null>(null);
   const [error, setError] = useState("");
+  // null: the song's remembered transposition; a change is remembered for the song (per person)
+  const [transpose, setTranspose] = useState<number | null>(null);
+  const stageFail = useCallback((e: unknown) => setError(describeError(toActionError(e), t, i18n)), [t, i18n]);
+  const saveTranspose = useRememberedTranspose(api, stageFail);
   // default on: a repeat written out once saves lines when a song has to fit one screen
   const [collapse, setCollapseState] = useState(() => remembered(COLLAPSE_KEY) !== "0");
   const [fit, setFit] = useState<Fit | null>(null);
@@ -1016,14 +1113,21 @@ function Stage({
   };
 
   useEffect(() => {
-    api.sheet(id, {}).then(
+    let current = true;
+    (transpose === null ? transposeSaved(id).then(() => api.sheet(id, {})) : api.sheet(id, { transpose })).then(
       (s) => {
+        if (!current) return;
         setError("");
         setSheet(s);
       },
-      (e) => setError(describeError(toActionError(e), t, i18n)),
+      (e) => {
+        if (current) stageFail(e);
+      },
     );
-  }, [api, id, t, i18n]);
+    return () => {
+      current = false;
+    };
+  }, [api, id, transpose, stageFail]);
 
   const here = positionOf(groups, id, at);
   const prev = neighbour(groups, id, -1, at);
@@ -1032,6 +1136,7 @@ function Stage({
     if (!to) return;
     setId(to);
     setAt(here + step);
+    setTranspose(null);
   };
   const leave = useCallback(() => {
     onExit();
@@ -1134,8 +1239,9 @@ function Stage({
             <strong>{v.title}</strong>
             {v.artist && <span className="muted">{v.artist}</span>}
             {v.shown_key && (
-              <span>
+              <span data-testid="sheet-stage-key">
                 {t("sheets.key")}: <strong>{v.shown_key}</strong>
+                <TransposedFrom view={v} />
               </span>
             )}
             {v.capo > 0 && v.capo_view && <span>{t("sheets.capoN", { n: v.capo })}</span>}
@@ -1155,6 +1261,17 @@ function Stage({
           <button type="button" aria-pressed={collapse} onClick={() => setCollapse(!collapse)}>
             {t("sheets.collapse")}
           </button>
+          {/* always there, so the buttons keep their places while the next song loads */}
+          <TransposeControl
+            className="sheet-stage-transpose"
+            value={transpose ?? (v && sheet?.id === id ? v.transpose : 0)}
+            original={v?.original_key ?? null}
+            disabled={!v || sheet?.id !== id}
+            onChange={(n) => {
+              setTranspose(n);
+              saveTranspose(id, n);
+            }}
+          />
           <button type="button" onClick={leave}>
             {t("sheets.stage.exit")}
           </button>

@@ -11,6 +11,8 @@ export interface SheetSummary {
   key: string | null;
   capo: number;
   capo_view: boolean;
+  /** Semitones the sheet opens transposed by (per person, remembered; 0 = the original key). */
+  view_transpose: number;
   version_note: string;
   sources: number;
   report_id: string | null;
@@ -46,6 +48,8 @@ export interface SheetView {
   capo: number;
   capo_view: boolean;
   transpose: number;
+  /** The key the view names without the transposition. */
+  original_key: string | null;
   flow: { index: number; kind: string; label: string; repeat_of: number | null }[];
   sections: SheetSection[];
   chordpro: string;
@@ -111,6 +115,8 @@ export interface SheetPatch {
   capo_view?: boolean;
   capo?: number;
   transpose?: number;
+  /** The transposition the sheet opens with; changes no chord. */
+  view_transpose?: number;
   title?: string;
   artist?: string;
 }

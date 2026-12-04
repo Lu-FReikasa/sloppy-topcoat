@@ -349,10 +349,16 @@
     "submit": "Herunterladen",
     "progressHeading": "Downloads",
     "amountOf": "{{done}} / {{total}} ({{pct}} %)",
+    "speed": "{{speed}}/s",
+    "speedLeft": "{{speed}}/s, noch {{left}}",
+    "cancel": "Abbrechen",
+    "cancelLabel": "Download von {{model}} abbrechen",
+    "cancelledHint": "Der schon geladene Teil bleibt auf dem Node; ein neuer Download derselben Datei macht dort weiter.",
     "status": {
       "running": "läuft",
       "done": "fertig",
-      "failed": "fehlgeschlagen"
+      "failed": "fehlgeschlagen",
+      "cancelled": "abgebrochen"
     }
   },
   "hostRead": {
@@ -975,6 +981,7 @@
   "tools": {
     "heading": "Fähigkeiten",
     "hint": "Nur lesend: Der Assistent und du könnt diesen Server ansehen (Container, Logs, Dienste, Platten), aber nichts verändern. Jeder Aufruf wird protokolliert.",
+    "daemonSocket": "Docker wird über {{host}} gelesen, den eigenen Socket des Docker-Dienstes: Wer ihn lesen kann, kann mit Docker alles tun. Starte den Lese-Proxy und setze docker_host auf seinen Socket (Anleitung zur Node-Installation, Abschnitt 4).",
     "noneOffered": "Dieser Node hat noch keine Fähigkeiten gemeldet. Sie kommen mit seinem Inventar, sobald er verbunden ist.",
     "colName": "Fähigkeit",
     "colDescription": "Was sie liefert",
@@ -1033,6 +1040,7 @@
         "ps": "Container dieses Docker-Hosts mit Zustand, Health-Status, Neustarts und Startzeit.",
         "inspect": "Zustandsdetails eines Containers: Zustand, Exit-Code, Neustarts, Health-Checks, Mounts, Netzwerke. Nie seine Umgebungsvariablen.",
         "logs": "Die letzten Log-Zeilen eines Containers, Geheimnisse maskiert.",
+        "stats": "CPU und Arbeitsspeicher je laufendem Container im Moment, wie docker stats; ein einzelner Container geht am schnellsten.",
         "restart": "Einen Container neu starten, den die Konfiguration des Nodes nennt; sein Dienst ist ein paar Sekunden weg."
       },
       "compose": {
@@ -1077,6 +1085,7 @@
         "search": "Text in den Log- und Textdateien eines freigegebenen Ordners suchen, neueste Datei zuerst, rotierte Logs eingeschlossen."
       },
       "media": {
+        "history": "Wiedergabeverlauf und Wiedergabe-Einstellungen aus der Datenbank von Plex oder Jellyfin (wer was auf welchem Gerät abgespielt hat), mit festen Abfragen; nie Passwörter oder Tokens.",
         "probe": "Die technischen Daten von Mediendateien (Spuren, Codecs, HDR, Untertitel-Markierungen) mit ffprobe lesen und vergleichen."
       },
       "kuma": {
@@ -1216,7 +1225,8 @@
       "memory": "Gedächtnis",
       "inventory": "Inventar",
       "knowledge": "Wissen",
-      "research": "Recherche"
+      "research": "Recherche",
+      "voice": "Stimme"
     },
     "text": {
       "effort_thorough_revisions": "Gründlich: Wie oft eine Antwort nach ihrer Prüfung überarbeitet wird (0 = geprüft, nicht überarbeitet).",
@@ -1287,7 +1297,8 @@
       "memory_halflife_dev_days": "Tage, nach denen eine Notiz der Anwendung Development nur noch halb so verlässlich ist.",
       "programs_loop_ceiling": "Höchstens so viele Runden läuft eine Schleife eines Blockprogramms, auch wenn sie selbst mehr nennt (0 = keine Obergrenze).",
       "programs_time_budget_seconds": "Sekunden, die ein Lauf eines Blockprogramms höchstens dauern darf, Untersuchungsrunden eingeschlossen (0 = keine Grenze).",
-      "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert."
+      "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert.",
+      "voice_background_after_seconds": "Sekunden, die die Live-Stimme auf den ersten Satz einer Antwort wartet; danach läuft die Antwort im Hintergrund weiter und wird angesagt, wenn sie fertig ist (0 = immer warten)."
     }
   },
   "serverScope": {
@@ -2190,6 +2201,9 @@
     "itemPick": "Zu {{name}} hinzufügen",
     "itemPickNone": "hinzufügen …",
     "row": {
+      "voice": "Stimme",
+      "voiceHint": "Gesprochene Antworten der Live-Stimme. Leer nehmen sie die Zeile des Programms der Unterhaltung, wie eine getippte Antwort. Trag hier ein schnelles Modell ein, damit die Stimme rasch antwortet, während der Text-Chat bleibt, wo er ist.",
+      "voiceEmpty": "Nichts gesetzt: eine gesprochene Antwort nimmt die Zeile des Programms ihrer Unterhaltung.",
       "check": "Zweiter Blick",
       "background": "Hintergrundarbeit",
       "api": "Gateway (/v1)",
@@ -4399,9 +4413,12 @@
     },
     "showSounding": "Klingende Akkorde zeigen",
     "showCapo": "Griffe mit Kapo zeigen",
-    "transpose": "Transponieren (nur diese Ansicht)",
+    "transpose": "Transponieren (wird für dieses Sheet gemerkt)",
     "down": "Einen Halbton tiefer",
     "up": "Einen Halbton höher",
+    "resetKey": "Originaltonart",
+    "resetKeyTitle": "Zurück zur Originaltonart ({{key}})",
+    "transposedFrom": "{{n}} von {{key}}",
     "delete": "Löschen",
     "deleteConfirm": "Das Sheet „{{title}}“ löschen? Der Bericht bleibt in der Ablage.",
     "cancel": "Abbrechen",
@@ -4589,6 +4606,8 @@
       "agentAnswered": "Topcoat hat geantwortet, erstes Wort nach {{seconds}} s.",
       "agentSilent": "Topcoat hat im Chat geantwortet.",
       "agentFailed": "Topcoat konnte das gerade nicht beantworten.",
+      "agentBackground": "Topcoat arbeitet noch daran und meldet sich, wenn es fertig ist.",
+      "agentLate": "Topcoat hat die Antwort von eben angesagt; der Rest steht im Chat.",
       "agentCard": "Eine Karte wartet auf deinen Klick."
     },
     "hold": "Gedrückt halten zum Sprechen",

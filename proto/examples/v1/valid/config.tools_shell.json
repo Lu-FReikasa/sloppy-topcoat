@@ -30,7 +30,7 @@
         "shell.read"
       ],
       "tools": {
-        "docker_host": "tcp://127.0.0.1:2375",
+        "docker_host": "unix:///run/topcoat-docker-read.sock",
         "shell_socket": "/run/topcoat-readshell.sock"
       }
     }

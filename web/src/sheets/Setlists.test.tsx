@@ -12,6 +12,7 @@ const sheet = (id: string, title: string, artist = "Example Band"): SheetSummary
   key: "A",
   capo: 0,
   capo_view: true,
+  view_transpose: 0,
   version_note: "",
   sources: 0,
   report_id: null,

@@ -228,7 +228,7 @@ instead of models. Then three things give it something to look at:
 the `docker` group is root on the machine, also for a program that only ever sends `GET` — and this
 program is reachable from the hub. So the node talks to a small proxy that the node binary brings
 along, `topcoat-node docker-read-proxy`: it forwards `GET` of the container list, of one container's
-inspect answer and of its logs (the three reads of the `docker.*` capabilities) and answers **403**
+inspect answer, of its logs and of one stats snapshot (the four reads of the `docker.*` capabilities) and answers **403**
 to everything else (every `POST`/`PUT`/`DELETE`, images, volumes, `exec`, `archive`, a log that
 follows, filters, other query parameters, escaped paths). It passes a container's inspect answer on
 **without its environment** (`Config.Env`, where configuration secrets live). It listens on a **Unix
@@ -291,19 +291,21 @@ curl -s --unix-socket $S http://x/containers/json   # as yourself: permission de
 Then tell the node where it is: GUI → node page → **Konfiguration bearbeiten** → add
 `"tools": {"docker_host": "unix:///run/topcoat-docker-read.sock"}`. The node accepts only a unix
 socket here; it never sends Docker calls over a network. (Reading the Docker socket directly,
-`"docker_host": "unix:///var/run/docker.sock"`, needs the `docker` group and is **not**
-recommended.)
+`"docker_host": "unix:///var/run/docker.sock"`, which is also what a node without `docker_host`
+uses, needs the `docker` group and is **not** recommended: the node logs a warning and the node
+page shows one under **Capabilities**.)
 
 **Moving an older setup** (a generic socket proxy such as `tecnativa/docker-socket-proxy` on
-`tcp://127.0.0.1:2375`). This release still accepts `tcp://127.0.0.1:…` as `docker_host` and writes
-a warning to the node's log; the next one refuses it, and the `docker.*` capabilities then answer
-with the reason until it is moved. Move it soon:
+`tcp://127.0.0.1:2375`). Since #388 neither the hub nor the node accepts `tcp://` as `docker_host`.
+The hub update moved every stored `tcp://` value to `unix:///run/topcoat-docker-read.sock` (the node's
+events show a `config_changed` entry with the old value); until the read proxy runs there, the
+`docker.*` capabilities answer "cannot connect". Move it now:
 
 1. Write both units above, then
    `sudo systemctl daemon-reload && sudo systemctl enable --now topcoat-docker-read-proxy.socket`.
 2. Run the `curl` test above.
-3. On the node page set `docker_host` to `unix:///run/topcoat-docker-read.sock`; check that
-   `docker.ps` answers.
+3. Check that `docker.ps` answers on the node page (the hub already set `docker_host` to
+   `unix:///run/topcoat-docker-read.sock`; if you put the socket elsewhere, set that path).
 4. Stop and remove the old proxy (`docker compose -f /opt/docker-proxy/compose.yaml down`) and check
    that nothing listens on the old port any more (`ss -ltn | grep 2375` prints nothing).
 
@@ -312,13 +314,20 @@ with the reason until it is moved. Move it soon:
 `systemctl status`-type reads (`service.status`, `service.failed`) need nothing.
 
 **3. Compose files — denied until you release a directory.** Without `compose_roots` the node reads
-**no** compose or `.env` file and lists none: `compose.file` answers "no directories are released
-…", and `compose.projects` shows names, services and state but no paths. Release the stack
-directory (nothing else) in the node's config: GUI → node page → **Konfiguration bearbeiten**:
+**no** compose or `.env` file and lists none: `compose.file` is not offered at all (a model that
+is offered a tool which can only fail guesses paths and loops, #394), and `compose.projects` shows
+names, services and state but no paths. Release the stack directory (nothing else) in the node's
+config: GUI → node page → **Konfiguration bearbeiten**:
 
 ```json
 "tools": {"docker_host": "unix:///run/topcoat-docker-read.sock", "compose_roots": ["/opt/stacks"]}
 ```
+
+The root must hold the stacks' working directories (the `com.docker.compose.project.working_dir`
+label, which `compose.projects` shows once released): with `/opt/stacks` released, a project
+started in `/opt/stacks/site` can be read, one started in `/srv/app` cannot, and the refusal names
+the released roots. The node reports its capabilities again when its config changes, so
+`compose.file` appears on the node page once the edited config is saved.
 
 The node then reads, inside those directories only, files named like `compose*.yaml`,
 `docker-compose*.yml`, `.env`, `*.env` (backup copies like `.env.bak-…` match the name rule too and are listed), and only
@@ -786,6 +795,56 @@ seen. Steps for `node-amd`:
 5. Read a file the service account cannot read; the answer must say permission denied.
 6. Run the Go tests that only run on Windows: `cd node; go test ./internal/tools -run WindowsFiles -v`.
 7. Switch on the Windows checks on the same page and run each `windows.*` once (section 10).
+
+### 10b. Unraid host: the cleaned snapshot (#391, D132 section 3) — UNVERIFIED on real hardware
+
+A tools node in a container on an Unraid host cannot see the host's settings, and must not see `/boot` (the
+flash holds the host's secrets). `deploy/unraid/topcoat-snapshot.sh` runs on the host as root from the User
+Scripts plugin and **copies** a fixed list of host files into `/var/local/topcoat/snapshot`, masking secrets on
+the way. The node mounts that folder read-only and reads it with `files.list` / `files.read` (section 10a). The
+script makes no network call, downloads nothing, runs nothing it reads and changes nothing on the host.
+
+**What it copies:** `emhttp/` (`var.ini`, `disks.ini`, `shares.ini`, `network.ini`, the SMART summaries emhttp
+keeps; never `smartctl`, it wakes sleeping disks), `config/` (`ident.cfg`, `disk.cfg`, `network.cfg`,
+`docker.cfg`, `domain.cfg`, `share.cfg`), `go`, `templates/` (the Docker templates), `compose/<project>/`
+(compose file and `.env`), `plugins.txt` (names and versions), `user-scripts.txt` (names and schedules, not the
+scripts), `vms.txt` (`virsh -r`, no domain XML), `syslog.txt` (last 2000 lines), `README.md` and
+`manifest.json` (written last: every source `ok`, `skipped` or `failed`, with the reason). **Never:** `shadow`,
+`passwd`, `smbpasswd`, `ssl/`, `wireguard/`, keys and certificates, `*.plg`, anything under `/root`.
+
+**What it masks:** values of secret-shaped keys (`pass`, `secret`, `token`, `key`, `auth`, `claim`, … also as
+part of a name like `WG_PRIVKEY`), `--flag value` pairs of the same kind, bearer and basic tokens, user info in
+URLs and long hex/base64 runs, in every format. A line that sets a secret-shaped key (`.env`, YAML, `export`)
+loses the rest of the line, a YAML block (`key: |`) under such a key loses its lines, and a quoted
+`"KEY=value"` is masked to its closing quote. A Docker template `<Config>` is masked when its `Name`/`Target`
+looks secret or it carries `Mask="true"`. User, share and device names stay. It fails closed: an ini line it
+cannot split (or whose key does not look like a key) is masked whole, so are the further lines of a quoted value
+over several lines; every `<Value>` of the older `<Environment>` template form is masked; and a template it cannot walk (CDATA, a value over several lines) is not copied
+and `failed` in the manifest. The node masks everything again when it reads it.
+
+**Caps:** 256 KiB per file, 8 MiB in all, 30 s for the run, 5 s per command. It refuses an output folder under
+`/mnt` (shares), `/boot` or `/root`, `/`, a relative path, a symbolic link anywhere on the path, a folder of
+another user or with a link inside, and a folder that already holds files it did not write (each run removes
+the files it did not write, so it only works in a folder it made; its marker is `.topcoat-snapshot`). One run
+at a time (`flock`).
+
+**Install** (on the host):
+
+1. Settings → User Scripts → Add New Script, name `topcoat-snapshot`; paste the whole of
+   `deploy/unraid/topcoat-snapshot.sh` as the script.
+2. Run it once ("Run Script") and read `/var/local/topcoat/snapshot/manifest.json`: every source should be `ok`
+   or `skipped`. Look through the files for anything you would not show the assistant.
+3. Schedule: Custom, `*/5 * * * *`.
+4. Mount the folder into the tools node read-only and release it as a read folder:
+   `-v /var/local/topcoat/snapshot:/host/snapshot:ro`, then save `/host/snapshot` on the node's page
+   ("Reading files on this machine").
+
+**Way back:** delete the script in User Scripts, remove the mount, and `rm -r /var/local/topcoat` (it is in RAM
+and is gone after a reboot anyway).
+
+**UNVERIFIED on real hardware.** Tested in CI against a fake `/boot` + `/var/local/emhttp` tree with placeholder
+secrets (`hub/tests/test_unraid_snapshot.py`). File layouts of Unraid 7 and its plugins were taken from their
+documentation, not from a host. First run: step 2 above, and grep the snapshot for a password you know.
 
 ## 11. Dev node — the dev workshop (E6-01, D52) — UNVERIFIED on real hardware
 
