@@ -87,7 +87,7 @@ func newFakeDocker(t *testing.T) *fakeDocker {
 }
 
 func (f *fakeDocker) client() *Docker {
-	d, err := NewDocker("tcp://" + strings.TrimPrefix(f.srv.URL, "http://"))
+	d, err := newDocker("tcp://" + strings.TrimPrefix(f.srv.URL, "http://"))
 	if err != nil {
 		f.t.Fatal(err)
 	}

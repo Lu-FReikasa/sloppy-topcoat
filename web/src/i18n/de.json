@@ -975,6 +975,7 @@
   "tools": {
     "heading": "Fähigkeiten",
     "hint": "Nur lesend: Der Assistent und du könnt diesen Server ansehen (Container, Logs, Dienste, Platten), aber nichts verändern. Jeder Aufruf wird protokolliert.",
+    "daemonSocket": "Docker wird über {{host}} gelesen, den eigenen Socket des Docker-Dienstes: Wer ihn lesen kann, kann mit Docker alles tun. Starte den Lese-Proxy und setze docker_host auf seinen Socket (Anleitung zur Node-Installation, Abschnitt 4).",
     "noneOffered": "Dieser Node hat noch keine Fähigkeiten gemeldet. Sie kommen mit seinem Inventar, sobald er verbunden ist.",
     "colName": "Fähigkeit",
     "colDescription": "Was sie liefert",

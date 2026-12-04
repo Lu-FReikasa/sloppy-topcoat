@@ -454,8 +454,8 @@
       "properties": {
         "docker_host": {
           "type": "string",
-          "pattern": "^(unix:///.+|tcp://(127\\.0\\.0\\.1|localhost|\\[::1\\]):[0-9]{1,5})$",
-          "description": "Docker API for the read-only docker.* capabilities: the unix socket of the read proxy (topcoat-node docker-read-proxy, protected by file permissions); a tcp:// loopback address is still accepted for one release, with a warning, and then refused (#341). Default unix:///var/run/docker.sock"
+          "pattern": "^unix:///.+$",
+          "description": "Docker API for the read-only docker.* capabilities: the unix socket of the read proxy (topcoat-node docker-read-proxy, protected by file permissions). tcp:// is refused since #388; stored tcp:// values were moved to unix:///run/topcoat-docker-read.sock by the hub's migration dh01. Default unix:///var/run/docker.sock (the daemon's own socket: the node warns and the node page says so)"
         },
         "docker_write_host": {
           "type": "string",

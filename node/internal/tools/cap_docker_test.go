@@ -145,15 +145,30 @@ func TestTheDockerClientOnlyEverSendsGET(t *testing.T) {
 	}
 }
 
-func TestDockerHostMustBeASocketOrLoopback(t *testing.T) {
-	for _, h := range []string{"tcp://10.0.0.5:2375", "tcp://docker.example.lan:2375", "http://127.0.0.1:2375", "ssh://root@host", "unix://"} {
-		if _, err := NewDocker(h); err == nil {
+func TestDockerHostMustBeAUnixSocket(t *testing.T) {
+	// #388: a TCP address is refused, the loopback too, and the refusal names the way out
+	for _, h := range []string{"tcp://127.0.0.1:2375", "tcp://localhost:2375", "tcp://[::1]:2375", "tcp://10.0.0.5:2375", "tcp://docker.example.lan:2375", "http://127.0.0.1:2375", "ssh://root@host", "unix://"} {
+		_, err := NewDocker(h)
+		if err == nil {
 			t.Errorf("%q accepted", h)
+		} else if strings.HasPrefix(h, "tcp://") && !strings.Contains(err.Error(), "unix:///run/topcoat-docker-read.sock") {
+			t.Errorf("%q: the refusal must name the read proxy's socket: %v", h, err)
 		}
 	}
-	for _, h := range []string{"", "unix:///var/run/docker.sock", "tcp://127.0.0.1:2375", "tcp://localhost:2375", "tcp://[::1]:2375"} {
+	for _, h := range []string{"", "unix:///var/run/docker.sock", "unix:///run/topcoat-docker-read.sock"} {
 		if _, err := NewDocker(h); err != nil {
 			t.Errorf("%q: %v", h, err)
+		}
+	}
+}
+
+func TestDockerHostIsDaemonSeesTheRawSocket(t *testing.T) {
+	for h, want := range map[string]bool{
+		"": true, "unix:///var/run/docker.sock": true, "unix:///run/docker.sock": true, "unix:///run//docker.sock": true,
+		"unix:///run/topcoat-docker-read.sock": false, "unix:///run/dr/docker.sock": false, "tcp://127.0.0.1:2375": false,
+	} {
+		if got := DockerHostIsDaemon(h); got != want {
+			t.Errorf("%q: %v", h, got)
 		}
 	}
 }

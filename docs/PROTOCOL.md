@@ -843,9 +843,11 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   `proto/desktop/deny.json`. It can only lengthen that list.
 - **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
   `topcoat-node docker-read-proxy`, which forwards only the three reads below and drops the
-  container's environment from the inspect answer; default `unix:///var/run/docker.sock`;
-  `tcp://127.0.0.1:port` is still accepted for one release with a warning in the node's log, then
-  refused (#341); any other address is refused), `compose_roots` (the only
+  container's environment from the inspect answer; default `unix:///var/run/docker.sock`, the
+  daemon's own socket, for which the node logs a warning and the node page shows one; `tcp://` is
+  refused since #388, and the hub's migration `dh01_docker_host_unix` moved stored `tcp://` values
+  to `unix:///run/topcoat-docker-read.sock` with a `config_changed` node event naming the old
+  value), `compose_roots` (the only
   directories compose/.env files are read from or listed; **empty or missing = none: default
   deny** — `compose.file` is refused with "no directories are released …", `compose.projects`
   still shows names, services and state but omits `working_dir`/`config_files` of every project

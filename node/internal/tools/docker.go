@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -38,14 +39,26 @@ var dockerPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/containers/[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}/logs$`),
 }
 
-// NewDocker connects to host: "unix:///path/to.sock" (the read proxy, `topcoat-node
-// docker-read-proxy`) or, one release longer, "tcp://127.0.0.1:2375" (a socket proxy on the
-// loopback, see DockerHostIsTCP). Anything else, in particular a remote TCP address, is refused:
-// the API has no authentication of its own and is not sent over a network.
+// NewDocker connects to host: "unix:///path/to.sock", the read proxy (`topcoat-node
+// docker-read-proxy`). A tcp:// address is refused since #388: a loopback port reaches every
+// local user, container and web page, a unix socket is protected by its file permissions.
 func NewDocker(host string) (*Docker, error) {
 	if host == "" {
 		host = DefaultDockerHost
 	}
+	u, err := url.Parse(host)
+	if err != nil {
+		return nil, fmt.Errorf("docker_host %q: %w", host, err)
+	}
+	if u.Scheme == "tcp" {
+		return nil, fmt.Errorf("docker_host %q: a TCP address is no longer accepted (#388); run the read proxy on a unix socket and set docker_host to it, e.g. unix:///run/topcoat-docker-read.sock (docs/INSTALL-NODE.md, section 4)", host)
+	}
+	return newDocker(host)
+}
+
+// newDocker is NewDocker that also takes a loopback tcp:// address: the tests talk to an httptest
+// server on the loopback, and the write path checks its own unix-only rule first.
+func newDocker(host string) (*Docker, error) {
 	u, err := url.Parse(host)
 	if err != nil {
 		return nil, fmt.Errorf("docker_host %q: %w", host, err)
@@ -67,17 +80,25 @@ func NewDocker(host string) (*Docker, error) {
 			return nil, fmt.Errorf("docker_host %q: %w", host, err)
 		}
 		if ip := net.ParseIP(h); h != "localhost" && (ip == nil || !ip.IsLoopback()) {
-			return nil, fmt.Errorf("docker_host %q: the Docker API is only reached over a unix socket or the loopback (put a read-only socket proxy on 127.0.0.1)", host)
+			return nil, fmt.Errorf("docker_host %q: the Docker API is only reached over a unix socket", host)
 		}
 		return &Docker{client: &http.Client{Transport: &http.Transport{MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second}}, base: "http://" + u.Host}, nil
 	}
-	return nil, fmt.Errorf("docker_host %q: use unix:///path or tcp://127.0.0.1:port", host)
+	return nil, fmt.Errorf("docker_host %q: use unix:///path/to.sock (the read proxy's socket)", host)
 }
 
-// DockerHostIsTCP reports a docker_host on a loopback TCP port: still accepted for one release
-// (#341), with a warning; the read proxy on a unix socket replaces it.
-func DockerHostIsTCP(host string) bool {
-	return strings.HasPrefix(host, "tcp://")
+// rawDaemonSockets are where the Docker daemon itself listens on Linux. A node that reads them
+// holds a root-equivalent socket for read work; the read proxy is the place to point at.
+var rawDaemonSockets = map[string]bool{"/var/run/docker.sock": true, "/run/docker.sock": true}
+
+// DockerHostIsDaemon reports a docker_host (empty = the default) that is the Docker daemon's own
+// socket instead of the read proxy's (#388): the node warns, and the hub's node page says so.
+func DockerHostIsDaemon(host string) bool {
+	if host == "" {
+		host = DefaultDockerHost
+	}
+	u, err := url.Parse(host)
+	return err == nil && u.Scheme == "unix" && rawDaemonSockets[path.Clean(u.Path)]
 }
 
 // Get reads one allowed endpoint. It returns the body (at most maxDockerBody bytes) and whether
