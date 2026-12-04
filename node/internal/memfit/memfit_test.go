@@ -252,3 +252,40 @@ func TestAutoContextCountsAllSlots(t *testing.T) {
 		t.Fatalf("two slots share the memory: %d per slot vs %d with one", two.Context, one.Context)
 	}
 }
+
+func TestAutoContextKeepOnDeviceFillsTheCardNotTheRAM(t *testing.T) {
+	// a fill load (D135) on a 16 GB card with plenty of RAM: without KeepOnDevice the context
+	// grows into RAM, pushing layers off the card; with it the whole model stays on the card
+	in := AutoInput{
+		Model: Model{FileBytes: 8 * gb, Meta: dense12B, GPU: true, FreeVRAMMB: 15000},
+		Min:   8192, Max: 262144, FreeRAMMB: 120000, ReserveMB: 4096, VRAMMarginMB: 1536,
+	}
+	loose := AutoContext(in)
+	in.KeepOnDevice = true
+	kept := AutoContext(in)
+	if !kept.OnDevice || kept.Context <= 8192 {
+		t.Fatalf("fill the card: grow while the model stays on it, got %+v", kept)
+	}
+	if loose.OnDevice || loose.Context <= kept.Context {
+		t.Fatalf("test setup: without KeepOnDevice the context should spill past the card, got %+v vs %+v", loose, kept)
+	}
+	// a larger reserve on the card (the pressure guard's threshold) gives a smaller context
+	in.DeviceReserveMB = 3000
+	if tight := AutoContext(in); tight.Context >= kept.Context || !tight.OnDevice {
+		t.Fatalf("a larger device reserve must shrink the fill load, got %+v vs %+v", tight, kept)
+	}
+	// a reserve that leaves no room above the floor keeps the floor on the card: it must not
+	// count as "spills over at the floor" and grow into RAM (the runner's fit would then fill
+	// the card down to its own margin, past the pressure guard's threshold)
+	in.DeviceReserveMB = 14000
+	if r := AutoContext(in); r.Context != 8192 || !r.OnDevice {
+		t.Fatalf("no room above the floor: the floor on the device, got %+v", r)
+	}
+	in.DeviceReserveMB = 0
+	// a model that spills over at the floor already may still grow into RAM
+	in.VRAMMarginMB = 1024
+	in.Model.FreeVRAMMB = 4000
+	if r := AutoContext(in); r.OnDevice || r.Context <= 8192 {
+		t.Fatalf("spilling model: grow into RAM as before, got %+v", r)
+	}
+}

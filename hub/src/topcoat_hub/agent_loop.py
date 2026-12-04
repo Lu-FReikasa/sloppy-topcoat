@@ -36,6 +36,7 @@ from topcoat_hub import (
     agent_tests,
     agent_workshop,
     app_catalogue,
+    context_fill,
     message_tools,
     project_write_tools,
     recent_change,
@@ -53,6 +54,7 @@ from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
 from topcoat_hub.chat import CHARS_PER_TOKEN, hub_language
 from topcoat_hub.config import Settings
+from topcoat_hub.gateway import set_context_need
 from topcoat_hub.github_access import GITHUB_NODE
 from topcoat_hub.identity import IDENTITY_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
@@ -900,6 +902,13 @@ class AgentLoop:
             **({"application": application} if application else {}),
             # a reviewer run is the second look at a message: its model comes from the check row
             role="check" if origin == "review" else None,
+        )
+        # what this run's loads need (D135): its own floor, and the whole card for heavy work
+        set_context_need(
+            lim.min_context,
+            context_fill.wants_fill(
+                origin, application, getattr(self.settings, "context_fill", False)
+            ),
         )
         caller = Caller(
             user_id,

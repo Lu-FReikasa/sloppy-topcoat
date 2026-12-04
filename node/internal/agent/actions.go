@@ -184,7 +184,7 @@ func (a *Agent) actModelsList(ctx context.Context, args map[string]json.RawMessa
 }
 
 func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessage) (any, *protocol.Error, func()) {
-	if perr := onlyKeys(args, "model", "context_length", "min_context_length", "n_parallel", "ttl_seconds"); perr != nil {
+	if perr := onlyKeys(args, "model", "context_length", "min_context_length", "fill", "n_parallel", "ttl_seconds"); perr != nil {
 		return nil, perr, nil
 	}
 	model, ok := argString(args, "model")
@@ -205,6 +205,24 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 			return nil, errorf(protocol.ErrInvalidArgs, "args.min_context_length must be an integer >= 1"), nil
 		}
 		opts.MinContext = int(n)
+	}
+	if raw, present := args["fill"]; present {
+		fill, ok := parseBool(raw)
+		if !ok {
+			return nil, errorf(protocol.ErrInvalidArgs, "args.fill must be a boolean"), nil
+		}
+		if fill {
+			if _, ok := args["min_context_length"]; !ok {
+				return nil, errorf(protocol.ErrInvalidArgs, "args.fill needs args.min_context_length"), nil
+			}
+		}
+		opts.Fill = fill
+		if cfg, _, _ := a.config(); fill && cfg != nil {
+			// the card keeps what the pressure guard needs to stay quiet (D135)
+			if p := cfg.EffectivePressure(); p.Enabled {
+				opts.FillVRAMReserveMB = p.UnloadBelowFreeMB + p.MarginMB
+			}
+		}
 	}
 	if raw, present := args["n_parallel"]; present {
 		n, ok := parseInt(raw)
@@ -237,6 +255,9 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 	}
 	if opts.NParallel == 0 {
 		opts.NParallel = a.configuredParallel(model)
+		if opts.Fill && opts.ContextLength == 0 {
+			opts.NParallel = 1 // a fill load gives all its context to one request (D135)
+		}
 	}
 	opts.NoJinja = a.configuredNoJinja(model)
 	r, perr := a.runner()

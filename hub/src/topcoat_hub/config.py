@@ -312,6 +312,11 @@ class Settings(BaseSettings):
     # diagnosis need room. 0 = do not ask. A model that is already loaded with less is only
     # reported (a note in the task), never reloaded.
     agent_min_context: int = 16384
+    # Heavy work may fill the card (D135): an agent run of a heavy kind (context_fill.py: research,
+    # Development, tasks, block programs, reports, sub-tasks of a large task) asks the node for a
+    # fill load, as much context as the card holds, one slot. Chat answers, voice and the hub's
+    # chores never do. False = every load gets its floor.
+    context_fill: bool = True
     # the effort level (fast, balanced, thorough) whose entry of ``chat_effort`` the agent's own
     # model calls send, e.g. the switch that turns thinking off for gemma; no entry = nothing sent
     agent_effort: str = "fast"
@@ -341,6 +346,10 @@ class Settings(BaseSettings):
     # no waiting ends (model not on the node, node kept free by the node policy) is answered at
     # once. A chat answer or a /v1 client pinned to a busy node hears 503 at once.
     gateway_pinned_wait_seconds: float = 900.0
+    # A fill load for heavy work replaces an everyday load of the same model only while the node
+    # answers nobody else: the reload waits this long for running requests to end, then the work
+    # runs on the everyday load as it is (D135).
+    gateway_fill_wait_seconds: float = 120.0
     # A running agent run leases the model on the node it works on: between its turns (a tool
     # call, a workshop test) the model is not unloaded for another load (A2-06). A lease lapses
     # this long after the run's last request (a run the hub lost track of).

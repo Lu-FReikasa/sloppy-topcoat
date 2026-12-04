@@ -11,7 +11,9 @@ def _iso(value: Any) -> str | None:
 
 
 # Per-process details of a loaded model (llamaserver runner) shown next to its VRAM.
-_LOADED_DETAILS = ("ram_used_mb", "backend", "port", "context_length", "n_parallel")
+# ``fill``: a fill load for heavy work (D135); the gateway reads it to know whether heavy work
+# needs a reload.
+_LOADED_DETAILS = ("ram_used_mb", "backend", "port", "context_length", "n_parallel", "fill")
 # Optional heartbeat GPU fields passed through to the GUI when a node reports them.
 _GPU_USAGE_DETAILS = (
     "shared_used_mb",
