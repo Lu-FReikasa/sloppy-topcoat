@@ -228,6 +228,7 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D30](decisions/D30.md) | The agent loop | Amended |
 | [D31](decisions/D31.md) | The chat uses the agent loop | Replaced |
 | [D44](decisions/D44.md) | The coordinator | Current |
+| [D133](decisions/D133.md) | A deterministic log collector feeds a scheduled lab digest; agents read the digest and ask sub-agents | Draft (#410) |
 | [D45](decisions/D45.md) | The inventory | Current |
 | [D46](decisions/D46.md) | Stacks and the inventory's buttons | Current |
 | [D47](decisions/D47.md) | The identity view | Current |
