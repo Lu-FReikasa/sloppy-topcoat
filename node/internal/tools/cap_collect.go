@@ -384,9 +384,15 @@ func containerErrors(ctx context.Context, d DockerAPI, cs []containerInfo, since
 	return groups
 }
 
+// errNoSystemd is what a host without systemd says where the journal or units would be.
+var errNoSystemd = errors.New("this host has no systemd (for example Unraid or a container), so there is no journal and there are no systemd units; its applications log through Docker (docker.logs, logs.search) or to files (files.search)")
+
 // journalErrors groups the journal's error-priority lines of the window by the program or unit
 // that wrote them.
 func journalErrors(ctx context.Context, o Options, since time.Time, keep int) ([]errorGroup, error) {
+	if o.NoSystemd {
+		return nil, errNoSystemd
+	}
 	args := []string{"--no-pager", "-q", "-o", "short-iso", "-p", "err", "-n", strconv.Itoa(journalErrorLines), "--since", since.UTC().Format("2006-01-02 15:04:05 UTC")}
 	out, err := o.Commander.Run(ctx, "journalctl", args...)
 	if err != nil {
@@ -551,7 +557,9 @@ func logsSearch(o Options) capability.Capability {
 				if in.Unit != "" {
 					args = append(args, "-u", in.Unit)
 				}
-				if out, err := o.Commander.Run(ctx, "journalctl", args...); err != nil {
+				if o.NoSystemd {
+					unavailable = append(unavailable, map[string]string{"section": "journal", "error": errNoSystemd.Error()})
+				} else if out, err := o.Commander.Run(ctx, "journalctl", args...); err != nil {
 					unavailable = append(unavailable, map[string]string{"section": "journal", "error": oneSample(err.Error())})
 				} else {
 					for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
