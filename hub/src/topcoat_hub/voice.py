@@ -37,6 +37,7 @@ from topcoat_hub.tools import Caller, ToolError, ToolService
 from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_dialogue import (
     DIALOGUE,
+    Diag,
     DialogueError,
     Frame,
     LiveDialogue,
@@ -295,6 +296,7 @@ class VoiceService:
         user: Any = None,
         on_agent_audio: Play | None = None,
         on_agent_answer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+        on_diag: Diag | None = None,
     ) -> LiveDialogue:
         """Open a live dialogue on a node that offers ``voice.dialogue`` to this person, in the
         role of the conversation's persona. A voice the node lacks is dropped (its own speaks)."""
@@ -344,10 +346,10 @@ class VoiceService:
         def live() -> bool:
             return bool(live_now) and not live_now[0].ended.is_set()
 
-        async def agent(text: str, ended_at: float) -> None:
+        async def agent(text: str, ended_at: float) -> dict[str, Any] | None:
             answer, conv = self.answer, conversation_id
             if answer is None or on_agent_audio is None or conv is None:
-                return  # only set when all three are there (handing_over)
+                return None  # only set when all three are there (handing_over)
 
             async def speak(piece: str) -> bytes:
                 return await self.speak(caller, piece, options.get("voice"))
@@ -377,6 +379,7 @@ class VoiceService:
                 watch = asyncio.create_task(self._announce_later(handoff, current, on_agent_answer))
                 self._later.add(watch)
                 watch.add_done_callback(self._later.discard)
+            return out
 
         self.live[key] = placeholder = LiveDialogue(  # holds the place while the model loads
             session, "", rate, language, conversation_id, incognito, on_frame, on_said, write, None
@@ -396,6 +399,9 @@ class VoiceService:
                     read if has_reader else None,
                     agent=agent if handing_over else None,
                     muted=muted,
+                    node=str(node_id),
+                    voice_missing="voice" in options and "voice" not in attempt,
+                    diag=on_diag,
                 )
                 try:
                     await dialogue.open(attempt)

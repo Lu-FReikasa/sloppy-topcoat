@@ -299,6 +299,12 @@ class VoiceSession:
         async def agent_answer(out: dict[str, Any]) -> None:
             await self.send({"type": "agent_answer", "id": rid, **out})
 
+        async def diag(event: dict[str, Any]) -> None:
+            await self.send({"type": "diag", "id": rid, **event})
+
+        # the diagnostics of the dialogue (#438) go to an admin's client only
+        admin = self.caller.admin or getattr(self.user, "role", None) == "admin"
+
         frames, error = 0, None
         try:
             self.dialogue = await self.service.start_live(
@@ -313,6 +319,7 @@ class VoiceSession:
                 user=self.user,
                 on_agent_audio=agent_audio,
                 on_agent_answer=agent_answer,
+                on_diag=diag if admin else None,
             )
             await self.send({"type": "live_ready", "id": rid, "rate": rate})
             await self.dialogue.begin()
