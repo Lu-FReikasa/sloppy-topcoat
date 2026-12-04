@@ -381,8 +381,8 @@ func (c *NodeConfig) UpdateChannel() string {
 // ToolsConfig mirrors config.tools: where the capabilities find Docker and which directories
 // compose files may be read from.
 type ToolsConfig struct {
-	// DockerHost is unix:///path/to.sock or tcp://127.0.0.1:port (a read-only socket proxy on the
-	// loopback); empty = unix:///var/run/docker.sock.
+	// DockerHost is unix:///path/to.sock, the read proxy's socket (tcp:// is refused since #388);
+	// empty = unix:///var/run/docker.sock, the daemon's own socket (the node warns).
 	DockerHost string `json:"docker_host,omitempty"`
 	// DockerWriteHost is a second socket proxy that allows exactly "restart a container" (E3-01b);
 	// empty = docker.restart is not offered. RestartContainers and RestartUnits are glob lists of

@@ -39,7 +39,7 @@ func NewDockerWriter(host string) (*DockerWriter, error) {
 // newDockerWriter is NewDockerWriter without the unix-only rule: the tests talk to an httptest
 // server on the loopback.
 func newDockerWriter(host string) (*DockerWriter, error) {
-	d, err := NewDocker(host)
+	d, err := newDocker(host)
 	if err != nil {
 		return nil, err
 	}

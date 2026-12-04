@@ -719,9 +719,9 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 			logger.Warn("docker capabilities are off", "err", err)
 		} else {
 			o.Docker = d
-			if tools.DockerHostIsTCP(host) {
-				// accepted one release longer (#341): a loopback port reaches every local user
-				logger.Warn("docker_host is a loopback TCP port; move it to the read proxy's unix socket (docs/INSTALL-NODE.md, section 4), the next release refuses TCP", "docker_host", host)
+			if tools.DockerHostIsDaemon(host) {
+				// #388: the daemon's own socket is root-equivalent; read work goes through the proxy
+				logger.Warn("docker_host is the Docker daemon's own socket; point it at the read proxy's socket instead (docs/INSTALL-NODE.md, section 4)", "docker_host", host)
 			}
 		}
 		// the write path to Docker is a second, separate proxy and exists only when it is configured

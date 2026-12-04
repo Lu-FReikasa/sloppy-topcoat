@@ -975,6 +975,7 @@
   "tools": {
     "heading": "Capabilities",
     "hint": "Read-only: the assistant and you can look at this server (containers, logs, services, disks) but change nothing. Every call is logged.",
+    "daemonSocket": "Docker is read through {{host}}, the Docker daemon's own socket: whoever can read it can do anything with Docker. Run the read proxy and set docker_host to its socket (node installation guide, section 4).",
     "noneOffered": "This node has not reported any capabilities yet. They arrive with its inventory when it connects.",
     "colName": "Capability",
     "colDescription": "What it returns",

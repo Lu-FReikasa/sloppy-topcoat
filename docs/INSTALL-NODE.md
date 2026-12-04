@@ -291,19 +291,21 @@ curl -s --unix-socket $S http://x/containers/json   # as yourself: permission de
 Then tell the node where it is: GUI → node page → **Konfiguration bearbeiten** → add
 `"tools": {"docker_host": "unix:///run/topcoat-docker-read.sock"}`. The node accepts only a unix
 socket here; it never sends Docker calls over a network. (Reading the Docker socket directly,
-`"docker_host": "unix:///var/run/docker.sock"`, needs the `docker` group and is **not**
-recommended.)
+`"docker_host": "unix:///var/run/docker.sock"`, which is also what a node without `docker_host`
+uses, needs the `docker` group and is **not** recommended: the node logs a warning and the node
+page shows one under **Capabilities**.)
 
 **Moving an older setup** (a generic socket proxy such as `tecnativa/docker-socket-proxy` on
-`tcp://127.0.0.1:2375`). This release still accepts `tcp://127.0.0.1:…` as `docker_host` and writes
-a warning to the node's log; the next one refuses it, and the `docker.*` capabilities then answer
-with the reason until it is moved. Move it soon:
+`tcp://127.0.0.1:2375`). Since #388 neither the hub nor the node accepts `tcp://` as `docker_host`.
+The hub update moved every stored `tcp://` value to `unix:///run/topcoat-docker-read.sock` (the node's
+events show a `config_changed` entry with the old value); until the read proxy runs there, the
+`docker.*` capabilities answer "cannot connect". Move it now:
 
 1. Write both units above, then
    `sudo systemctl daemon-reload && sudo systemctl enable --now topcoat-docker-read-proxy.socket`.
 2. Run the `curl` test above.
-3. On the node page set `docker_host` to `unix:///run/topcoat-docker-read.sock`; check that
-   `docker.ps` answers.
+3. Check that `docker.ps` answers on the node page (the hub already set `docker_host` to
+   `unix:///run/topcoat-docker-read.sock`; if you put the socket elsewhere, set that path).
 4. Stop and remove the old proxy (`docker compose -f /opt/docker-proxy/compose.yaml down`) and check
    that nothing listens on the old port any more (`ss -ltn | grep 2375` prints nothing).
 

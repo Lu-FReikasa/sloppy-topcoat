@@ -843,9 +843,11 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   `proto/desktop/deny.json`. It can only lengthen that list.
 - **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
   `topcoat-node docker-read-proxy`, which forwards only the three reads below and drops the
-  container's environment from the inspect answer; default `unix:///var/run/docker.sock`;
-  `tcp://127.0.0.1:port` is still accepted for one release with a warning in the node's log, then
-  refused (#341); any other address is refused), `compose_roots` (the only
+  container's environment from the inspect answer; default `unix:///var/run/docker.sock`, the
+  daemon's own socket, for which the node logs a warning and the node page shows one; `tcp://` is
+  refused since #388, and the hub's migration `dh01_docker_host_unix` moved stored `tcp://` values
+  to `unix:///run/topcoat-docker-read.sock` with a `config_changed` node event naming the old
+  value), `compose_roots` (the only
   directories compose/.env files are read from or listed; **empty or missing = none: default
   deny** — `compose.file` is then not offered at all (#394), `compose.projects`
   still shows names, services and state but omits `working_dir`/`config_files` of every project
@@ -1368,6 +1370,10 @@ Additive changes in v1 (no version bump):
 - E3-01a fixes: `config.runner.n_parallel`, `config.runner.model_n_parallel`,
   `loaded[].n_parallel`, `models.load` argument `n_parallel`, hub error code `context_full`;
   `loaded[].context_length` is the context of one slot.
+- #388: `config.tools.docker_host` accepts only `unix:///…` (a loopback `tcp://` address was accepted
+  for one release, #341). No version bump: the hub's migration `dh01_docker_host_unix` moves stored
+  `tcp://` values to `unix:///run/topcoat-docker-read.sock` before it sends a config, and older nodes
+  already accept `unix://`.
 
 
 ## Build service (NS-01, D80)

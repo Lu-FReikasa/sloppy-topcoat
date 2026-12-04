@@ -37,7 +37,7 @@ func TestEveryDockerReadOfTheCapabilitiesPassesTheReadProxy(t *testing.T) {
 		_, _ = w.Write(rec.Body.Bytes())
 	}))
 	t.Cleanup(px.Close)
-	d, err := NewDocker(strings.Replace(px.URL, "http://", "tcp://", 1))
+	d, err := newDocker(strings.Replace(px.URL, "http://", "tcp://", 1))
 	if err != nil {
 		t.Fatal(err)
 	}
