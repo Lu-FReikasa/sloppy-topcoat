@@ -6,13 +6,7 @@ import { formatDateTime, formatInt } from "../format";
 import { dockerHostOf, readsTheDaemonSocket } from "../dockerHost";
 import { capabilityDescription } from "../i18n/shipped";
 import { oneLine } from "../summaries";
-import {
-  capabilityStatus,
-  inputTemplate,
-  outputText,
-  parseInput,
-  toggleGrant,
-} from "../tools";
+import { capabilityStatus, inputTemplate, outputText, parseInput, toggleGrant } from "../tools";
 import type {
   GrantRow,
   NodeCapabilities,
@@ -75,7 +69,7 @@ export function ToolsSection({ api, node }: Props) {
       <h2>{t("tools.heading")}</h2>
       <p className="muted small">{t("tools.hint")}</p>
       {readsTheDaemonSocket(node.config) && (
-        <p className="notice" role="status">
+        <p className="warn-text" role="status">
           {t("tools.daemonSocket", { host: dockerHostOf(node.config) })}
         </p>
       )}
@@ -98,24 +92,14 @@ export function ToolsSection({ api, node }: Props) {
                   <td className="capability-description">
                     <OneLine text={capabilityDescription(c, t)} />
                   </td>
-                  <td className="capability-state">
-                    {t(
-                      `tools.status.${capabilityStatus(c, caps.enabled, caps.usable)}`,
-                    )}
-                  </td>
+                  <td className="capability-state">{t(`tools.status.${capabilityStatus(c, caps.enabled, caps.usable)}`)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <RunForm
-        api={api}
-        node={node}
-        caps={caps}
-        offline={offline}
-        onDone={load}
-      />
+      <RunForm api={api} node={node} caps={caps} offline={offline} onDone={load} />
       <RecentCalls calls={calls} locale={i18n.language} />
       <Grants api={api} node={node} caps={caps} />
     </>
@@ -155,8 +139,7 @@ function RunForm({
   const [result, setResult] = useState<ToolResult | null>(null);
   const [inputError, setInputError] = useState(false);
 
-  if (runnable.length === 0)
-    return <p className="muted">{t("tools.nothingToRun")}</p>;
+  if (runnable.length === 0) return <p className="muted">{t("tools.nothingToRun")}</p>;
   const current = runnable.find((c) => c.name === name) ?? runnable[0]!;
 
   function choose(next: string) {
@@ -190,11 +173,7 @@ function RunForm({
       <h3>{t("tools.runHeading")}</h3>
       <label>
         {t("tools.capability")}{" "}
-        <select
-          value={current.name}
-          onChange={(e) => choose(e.target.value)}
-          disabled={busy}
-        >
+        <select value={current.name} onChange={(e) => choose(e.target.value)} disabled={busy}>
           {runnable.map((c) => (
             <option key={c.name} value={c.name}>
               {c.name}
@@ -249,13 +228,7 @@ function RunForm({
   );
 }
 
-function RecentCalls({
-  calls,
-  locale,
-}: {
-  calls: ToolCallRow[];
-  locale: string;
-}) {
+function RecentCalls({ calls, locale }: { calls: ToolCallRow[]; locale: string }) {
   const { t } = useTranslation();
   if (calls.length === 0) return null;
   return (
@@ -265,19 +238,13 @@ function RecentCalls({
         {calls.map((c) => (
           <li key={c.id}>
             {c.created_at && (
-              <time dateTime={c.created_at}>
-                {formatDateTime(c.created_at, locale)}
-              </time>
+              <time dateTime={c.created_at}>{formatDateTime(c.created_at, locale)}</time>
             )}
             <span className="event-kind">{c.capability}</span>
             <span className={c.ok ? "event-detail" : "event-detail error"}>
               {c.ok
-                ? t("tools.callOk", {
-                    bytes: formatInt(c.output_bytes, locale),
-                  })
-                : t(`tools.error.${c.code ?? "error"}`, {
-                    defaultValue: c.code ?? "error",
-                  })}
+                ? t("tools.callOk", { bytes: formatInt(c.output_bytes, locale) })
+                : t(`tools.error.${c.code ?? "error"}`, { defaultValue: c.code ?? "error" })}
             </span>
             {c.user && <span className="muted"> {c.user}</span>}
             <details>
@@ -294,15 +261,7 @@ function RecentCalls({
 }
 
 /** Who may run what on this node (admin only: the users list refuses everybody else). */
-function Grants({
-  api,
-  node,
-  caps,
-}: {
-  api: ApiClient;
-  node: NodeDetail;
-  caps: NodeCapabilities;
-}) {
+function Grants({ api, node, caps }: { api: ApiClient; node: NodeDetail; caps: NodeCapabilities }) {
   const { t, i18n } = useTranslation();
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [rows, setRows] = useState<Record<string, string[]>>({});
@@ -379,10 +338,7 @@ function Grants({
                       <td key={n}>
                         <input
                           type="checkbox"
-                          aria-label={t("tools.grantFor", {
-                            user: u.name,
-                            capability: n,
-                          })}
+                          aria-label={t("tools.grantFor", { user: u.name, capability: n })}
                           checked={mine.includes("*") || mine.includes(n)}
                           disabled={mine.includes("*")}
                           onChange={() => toggle(n)}
@@ -391,9 +347,7 @@ function Grants({
                     ))}
                     <td>
                       <button type="button" onClick={() => void save(u.id)}>
-                        {saved === u.id
-                          ? t("tools.grantsSaved")
-                          : t("tools.grantsSave")}
+                        {saved === u.id ? t("tools.grantsSaved") : t("tools.grantsSave")}
                       </button>
                     </td>
                   </tr>

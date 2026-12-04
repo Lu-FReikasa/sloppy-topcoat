@@ -1362,6 +1362,10 @@ Additive changes in v1 (no version bump):
 - E3-01a fixes: `config.runner.n_parallel`, `config.runner.model_n_parallel`,
   `loaded[].n_parallel`, `models.load` argument `n_parallel`, hub error code `context_full`;
   `loaded[].context_length` is the context of one slot.
+- #388: `config.tools.docker_host` accepts only `unix:///…` (a loopback `tcp://` address was accepted
+  for one release, #341). No version bump: the hub's migration `dh01_docker_host_unix` moves stored
+  `tcp://` values to `unix:///run/topcoat-docker-read.sock` before it sends a config, and older nodes
+  already accept `unix://`.
 
 
 ## Build service (NS-01, D80)
