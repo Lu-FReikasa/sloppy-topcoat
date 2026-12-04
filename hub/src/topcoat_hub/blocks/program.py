@@ -90,6 +90,8 @@ class _Walker:
         self.count = 0
         self.gathered: set[str] = set()  # lists a for_each gathered with into (their tasks kept)
         self.pools: set[str] = set()  # texts a pool block wrote (file_report's sources)
+        # gathered lists whose loop runs an agent block that may file a report of its own
+        self.filing: set[str] = set()
 
     def stack(self, blocks: Any, env: dict[str, str], path: str, depth: int) -> dict[str, str]:
         if depth > MAX_DEPTH:
@@ -378,6 +380,10 @@ class _Walker:
                     raise ProgramError(f"{where}.collect: a text the stack of the loop writes")
                 env[_name(b["into"], f"{where}.into")] = "texts"
                 self.gathered.add(b["into"])
+                if any(a.get("report") is not False for a in _agents(b["stack"])):
+                    self.filing.add(b["into"])
+                elif not b.get("append"):  # a new list; an appended one keeps what it had
+                    self.filing.discard(b["into"])
             if not isinstance(b.get("append", False), bool):
                 raise ProgramError(f"{where}.append: true or false")
             limit = b.get("max_parallel", 1)
@@ -401,6 +407,10 @@ class _Walker:
             self.want(env, b["in"], ("texts",), f"{where}.in")
             if b["in"] not in self.gathered:
                 raise ProgramError(f"{where}.in: a list that a for_each gathered with into")
+            if b["in"] in self.filing:  # one report per run: the parts file none (D136)
+                raise ProgramError(
+                    f"{where}.in: each agent block of the loop that gathered it needs report: false"
+                )
             env[_name(b["out"], where)] = "text"
             self.pools.add(b["out"])
         if kind != "pool" and isinstance(b.get("out"), str):
@@ -445,6 +455,20 @@ def roles(program: dict[str, Any]) -> list[str]:
 
     walk(program.get("stack") or [])
     return found
+
+
+def _agents(stack: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The agent blocks of a stack, nested stacks and lanes included."""
+    out: list[dict[str, Any]] = []
+    for b in stack:
+        if b.get("b") == "agent":
+            out.append(b)
+        for key in ("stack", "then", "else"):
+            if isinstance(b.get(key), list):
+                out += _agents(b[key])
+        for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
+            out += _agents(lane)
+    return out
 
 
 def written(stack: list[dict[str, Any]]) -> list[str]:

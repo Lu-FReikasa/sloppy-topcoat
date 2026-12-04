@@ -1487,6 +1487,36 @@ def test_a_port_that_cannot_pool_ends_the_run_with_a_reason() -> None:
             [SUBS, PARTS, POOL_BLOCK, {"b": "set", "value": "x", "out": "pooled"}, WRITE, FILE],
             "a text that a pool block wrote",
         ),
+        (  # a part that files its own report: one report per run (D136)
+            [
+                SUBS,
+                {**PARTS, "stack": [{**PARTS["stack"][0], "report": True}]},
+                POOL_BLOCK,
+                WRITE,
+                FILE,
+            ],
+            "needs report: false",
+        ),
+        (  # nested in an if of the loop, report left out (a thorough research files one)
+            [
+                SUBS,
+                {
+                    **PARTS,
+                    "stack": [
+                        {
+                            "b": "if",
+                            "cond": "subs",
+                            "then": [{"b": "agent", "prompt": "{{sub}}", "out": "found"}],
+                            "else": [{"b": "set", "value": "none", "out": "found"}],
+                        }
+                    ],
+                },
+                POOL_BLOCK,
+                WRITE,
+                FILE,
+            ],
+            "needs report: false",
+        ),
     ],
 )
 def test_a_pool_reads_a_gathered_list_and_a_report_names_a_pool(
