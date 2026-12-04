@@ -1,7 +1,8 @@
 // Package readproxy is the read door to the Docker daemon: a tiny HTTP proxy that forwards only
 // the GET requests the node's docker.* capabilities send (list containers, inspect one, read its
-// logs) and answers 403 to everything else. The inspect answer is passed on without the
-// container's environment (Config.Env), the part of it that carries configuration secrets.
+// logs) and answers 403 to everything else. The list and inspect answers pass on only the fields
+// the node's capabilities read (a positive list, #386): the environment, the command line, the
+// entrypoint and the health-check command, which can all carry configuration secrets, never leave.
 //
 // Like the restart proxy it listens on a Unix socket only (no TCP port, not even on the loopback:
 // every local user, container and web page can reach a loopback port), created for one user.
@@ -185,10 +186,18 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		body = body[:maxBody]
 	}
-	if k == kindInspect && resp.StatusCode == http.StatusOK {
-		clean, err := withoutEnv(body)
+	if (k == kindInspect || k == kindList) && resp.StatusCode == http.StatusOK {
+		if len(body) > maxBody {
+			http.Error(w, "the Docker daemon's answer is too long", http.StatusBadGateway)
+			return
+		}
+		spec := inspectFields
+		if k == kindList {
+			spec = listFields
+		}
+		clean, err := keepOnly(body, spec)
 		if err != nil {
-			p.log.Error("inspect answer not understood", "err", err)
+			p.log.Error("answer not understood", "err", err)
 			http.Error(w, "the Docker daemon answered something unexpected", http.StatusBadGateway)
 			return
 		}
@@ -202,53 +211,126 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// withoutEnv returns an inspect answer without Config.Env. Every other field is passed on as the
-// daemon wrote it; an answer that is not a JSON object with an object (or null) Config is refused
-// rather than passed on, so an unexpected shape can never carry the environment through.
-func withoutEnv(body []byte) ([]byte, error) {
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(body, &top); err != nil {
+// fields is a positive list of JSON object keys: nil keeps the value as the daemon wrote it, a
+// nested fields keeps only those keys of an object (or of every object in an array). "*" stands for
+// every key of a map (a network name) whose values are then filtered by its spec.
+type fields map[string]fields
+
+// keep is the marker for "pass this value on whole".
+var keep fields
+
+// inspectFields are what docker.inspect, docker.ps (detail), compose.* and inventory.snapshot read
+// from /containers/<name>/json. Not on the list, among others: Config.Env, Config.Cmd,
+// Config.Entrypoint, Config.Healthcheck, Path, Args, HostConfig apart from the restart policy.
+var inspectFields = fields{
+	"Id": keep, "Name": keep, "Created": keep, "Image": keep, "RestartCount": keep,
+	"Config":          {"Image": keep, "Tty": keep, "Labels": keep},
+	"State":           keep, // status, exit code, health with the output (not the command) of its checks
+	"HostConfig":      {"RestartPolicy": keep},
+	"Mounts":          {"Type": keep, "Name": keep, "Source": keep, "Destination": keep, "RW": keep, "Mode": keep},
+	"NetworkSettings": {"Networks": {"*": {"IPAddress": keep}}},
+}
+
+// listFields are what the node reads from /containers/json (every element of the array).
+var listFields = fields{
+	"Id": keep, "Names": keep, "Image": keep, "State": keep, "Status": keep, "Created": keep,
+	"Labels": keep, "Ports": keep,
+}
+
+// keepOnly returns the answer with only the listed fields. An answer of another shape than the
+// spec expects (an object where a list is, a key that differs from a listed one only in case) is
+// refused rather than passed on: nothing unlisted can come through an unexpected shape.
+func keepOnly(body []byte, spec fields) ([]byte, error) {
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
 		return nil, err
 	}
-	if top == nil {
-		return nil, errors.New("not a JSON object")
-	}
-	for key := range top {
-		// JSON object keys are matched case-insensitively by Go decoders: no second "config"
-		if strings.EqualFold(key, "Config") && key != "Config" {
-			return nil, fmt.Errorf("unexpected key %q", key)
+	switch v.(type) {
+	case map[string]any:
+		if isList(spec) {
+			return nil, errors.New("an object where a list was expected")
 		}
-	}
-	if raw, ok := top["Config"]; ok && string(raw) != "null" {
-		var cfg map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &cfg); err != nil {
-			return nil, fmt.Errorf("the Config field: %w", err)
+	case []any:
+		if !isList(spec) {
+			return nil, errors.New("a list where an object was expected")
 		}
-		for key := range cfg {
-			if strings.EqualFold(key, "Env") {
-				delete(cfg, key)
+	default:
+		return nil, fmt.Errorf("unexpected %T", v)
+	}
+	out, err := filterValue(v, spec, "")
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
+}
+
+// isList says whether a spec belongs to a list answer (/containers/json).
+func isList(spec fields) bool {
+	_, ok := spec["Names"]
+	return ok
+}
+
+func filterValue(v any, spec fields, at string) (any, error) {
+	if spec == nil || v == nil {
+		return v, nil
+	}
+	switch x := v.(type) {
+	case []any:
+		out := make([]any, 0, len(x))
+		for i, e := range x {
+			f, err := filterValue(e, spec, fmt.Sprintf("%s[%d]", at, i))
+			if err != nil {
+				return nil, err
 			}
+			out = append(out, f)
 		}
-		clean, err := json.Marshal(cfg)
-		if err != nil {
-			return nil, err
+		return out, nil
+	case map[string]any:
+		out := map[string]any{}
+		if each, ok := spec["*"]; ok {
+			for k, e := range x {
+				f, err := filterValue(e, each, at+"."+k)
+				if err != nil {
+					return nil, err
+				}
+				out[k] = f
+			}
+			return out, nil
 		}
-		top["Config"] = clean
+		for k, e := range x {
+			sub, listed := spec[k]
+			if !listed {
+				// Go decoders match keys case-insensitively: a near twin of a listed key is refused
+				for name := range spec {
+					if strings.EqualFold(name, k) {
+						return nil, fmt.Errorf("unexpected key %q at %s", k, at)
+					}
+				}
+				continue
+			}
+			f, err := filterValue(e, sub, at+"."+k)
+			if err != nil {
+				return nil, err
+			}
+			out[k] = f
+		}
+		return out, nil
 	}
-	return json.Marshal(top)
+	return nil, fmt.Errorf("unexpected %T at %s", v, at)
 }
 
 // SystemdListen is the listen value for a socket that systemd opened and passed on.
 const SystemdListen = restartproxy.SystemdListen
 
-// Serve listens on listen ("unix:///path/to.sock", created 0600, or "systemd") and serves until
+// Serve listens on listen ("unix:///path/to.sock", created 0600, or 0660 for socketGroup >= 0, or
+// "systemd") and serves until
 // ctx ends. A TCP address is refused.
-func Serve(ctx context.Context, listen, upstream string, logger *slog.Logger) error {
+func Serve(ctx context.Context, listen, upstream string, logger *slog.Logger, socketGroup int) error {
 	h, err := Handler(upstream, logger)
 	if err != nil {
 		return err
 	}
-	ln, err := restartproxy.Listen(listen)
+	ln, err := restartproxy.ListenShared(listen, socketGroup)
 	if err != nil {
 		return err
 	}

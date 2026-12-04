@@ -367,7 +367,11 @@ class KeptOutput:
                 return None
             start = max(0, self.pos - limit)
             part, self.pos = self.text[start : self.pos], start
-            more = "\n[… earlier lines: ask the same again]" if start > 0 else ""
+            more = (
+                "\n[… earlier lines: ask the same again]"
+                if start > 0
+                else "\n[the earliest lines: all of it has been shown now; do not ask again]"
+            )
             return part + more, f"continued: earlier lines, {len(part)} characters"
         if self.pos >= len(self.text):
             return None
@@ -377,6 +381,8 @@ class KeptOutput:
             part += "\n[… cut; ask the same again for the next part]"
         elif len(self.text) < self.total:
             part += f"\n[the rest of the {self.total} characters is not kept]"
+        else:
+            part += "\n[end: this was the last part, all of it has been shown; do not ask again]"
         return part, f"continued: characters {first}-{self.pos} of {self.total}"
 
 
@@ -756,6 +762,14 @@ class AgentLoop:
                 if limits is None and self.settings is not None:
                     lim = research_profile.limits_for(self.settings, research_depth, lim)
                     deadline = started + lim.time_budget_seconds
+            elif task.application == "admin" and limits is None and self.settings is not None:
+                lim = replace(
+                    lim,
+                    observation_chars=max(
+                        lim.observation_chars, self.settings.admin_observation_chars
+                    ),
+                    context_chars=max(lim.context_chars, self.settings.admin_context_chars),
+                )
             if hooks:  # what a block program switched on top of the application's frame
                 lim = agent_hooks.apply(
                     lim, hooks, getattr(self.settings, "step_check_model", "") or ""
