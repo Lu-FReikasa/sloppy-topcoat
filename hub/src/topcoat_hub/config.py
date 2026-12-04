@@ -269,7 +269,7 @@ class Settings(BaseSettings):
     agent_context_chars: int = 20000  # the whole prompt; older tool outputs are dropped first
     # Verwaltung (admin) reads logs, listings and media metadata of whole servers: with the small
     # frame above a model pages a 20 KB answer in 3.5 KB steps and runs out of turns. Like research
-    # it gets a larger frame; the prompt is still fitted to the loaded model's slot (_fit_to_context)
+    # it gets a larger frame; the prompt is still fitted to the loaded model's slot
     admin_observation_chars: int = 8000
     admin_context_chars: int = 48000
     agent_max_active_per_user: int = 3

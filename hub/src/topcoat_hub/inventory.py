@@ -74,8 +74,8 @@ LIST_SCHEMA: dict[str, Any] = {
         "state": {
             "type": "string",
             "maxLength": 32,
-            "description": "e.g. running, exited, created, active, failed; not_running = everything "
-            "that does not run (exited, created, dead, failed, inactive ...)",
+            "description": "e.g. running, exited, created, active, failed; not_running = "
+            "everything that does not run (exited, created, dead, failed, inactive ...)",
         },
         "include_gone": {
             "type": "boolean",
