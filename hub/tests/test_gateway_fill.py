@@ -211,8 +211,8 @@ def test_which_runs_are_heavy() -> None:
     w = context_fill.wants_fill
     assert w("tasks", None) and w("tasks", "project") and w("block", "chat")
     assert w("report", "research") and w("child", None) and w("batch", "project")
-    assert w("chat", "research")  # a research question in the chat reads whole pages
-    assert w("chat", "dev")
+    # a chat answer stays small, also for research and Development (D135, decided 2026-12-04)
+    assert not w("chat", "research") and not w("chat", "dev")
     assert not w("chat", None) and not w("chat", "chat") and not w("planner", "project")
     assert not w("review", "research") and not w("care", None)
     assert not w("tasks", "admin")  # quick admin answers stay small
