@@ -118,7 +118,7 @@ func TestFilesSearchSharesTheShownLinesOverTheFiles(t *testing.T) {
 	}
 	files := out["files"].([]any)
 	newest, older := files[0].(map[string]any), files[1].(map[string]any)
-	if len(newest["shown"].([]any)) != 1 || len(older["shown"].([]any)) != 3 {
+	if len(newest["shown"].([]any)) != 1 || len(older["shown"].([]any)) != 2 || older["shown"].([]any)[0].(map[string]any)["repeats"] == nil {
 		t.Fatalf("the busy older log must share: newest %v, older %d shown of %v", newest["shown"], len(older["shown"].([]any)), older["matches"])
 	}
 }
