@@ -349,10 +349,16 @@
     "submit": "Herunterladen",
     "progressHeading": "Downloads",
     "amountOf": "{{done}} / {{total}} ({{pct}} %)",
+    "speed": "{{speed}}/s",
+    "speedLeft": "{{speed}}/s, noch {{left}}",
+    "cancel": "Abbrechen",
+    "cancelLabel": "Download von {{model}} abbrechen",
+    "cancelledHint": "Der schon geladene Teil bleibt auf dem Node; ein neuer Download derselben Datei macht dort weiter.",
     "status": {
       "running": "läuft",
       "done": "fertig",
-      "failed": "fehlgeschlagen"
+      "failed": "fehlgeschlagen",
+      "cancelled": "abgebrochen"
     }
   },
   "hostRead": {

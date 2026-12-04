@@ -496,7 +496,12 @@ function ModelsPanel({
           ))}
         </div>
       )}
-      <DownloadList events={node.events} />
+      <DownloadList
+        events={node.events}
+        api={api}
+        nodeId={node.id}
+        canCancel={node.allowed_actions?.includes("models.cancel_download") ?? false}
+      />
       {downloadOpen && (
         <DownloadDialog api={api} nodeId={node.id} onClose={() => setDownloadOpen(false)} />
       )}
