@@ -1031,6 +1031,11 @@ describe("push to talk (D127)", () => {
     await waitFor(() => expect(loads()).toBeGreaterThan(before));
     act(() => link.agentAnswer({ firstWordMs: 1250, filler: false, card: true }));
     expect(await screen.findByText(/erstes Wort nach 1\.3 s\. Eine Karte wartet auf deinen Klick\./)).toBeTruthy();
+    // a long answer goes on in the background and is announced later (D127, 2026-12-04)
+    act(() => link.agentAnswer({ firstWordMs: null, filler: true, card: false, background: "moved" }));
+    expect(await screen.findByText(/arbeitet noch daran und meldet sich/)).toBeTruthy();
+    act(() => link.agentAnswer({ firstWordMs: 300, filler: false, card: false, background: "done" }));
+    expect(await screen.findByText(/hat die Antwort von eben angesagt/)).toBeTruthy();
     expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Live-Gespräch beenden" }));
     await waitFor(() => expect(call.ended).toBe("hung up"));

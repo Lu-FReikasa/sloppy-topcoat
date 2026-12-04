@@ -92,15 +92,25 @@ LIST_DESCRIPTION = (
     "treat 'not listed' as 'not running' for a node whose look failed or is old. Use it first to "
     "find where something runs; use the live tools to confirm or to look closer. Give node= "
     "(and kind=) for one machine: the list of all machines is long. It holds no memory or CPU "
-    "use; system.memory on a node shows the RAM per container and per virtual machine."
+    "use; docker.stats on a node shows CPU and memory per container, system.memory the RAM per "
+    "container and per virtual machine."
 )
+
+
+# the role words in node names: "node" or "tools" alone names no machine, so it matches no node by
+# its part (it would match every node-* or tools-*)
+_ROLE_WORDS = frozenset({"node", "nodes", "tool", "tools"})
 
 
 def _node_matches(name: str, asked: str) -> bool:
     """A node by its name, or by the machine's name in it: "todesstern" names tools-todesstern and
     node-todesstern (a person names machines, the hub names nodes)."""
     n, a = name.lower(), asked.strip().lower()
-    return n == a or n.endswith("-" + a) or n.startswith(a + "-")
+    if n == a:
+        return True
+    if not a or a in _ROLE_WORDS:
+        return False
+    return n.endswith("-" + a) or n.startswith(a + "-")
 
 
 RUNNING_STATES = ("running", "active", "restarting")
@@ -561,7 +571,12 @@ class InventoryService:
     async def run_tool(self, caller: Caller, tool_input: dict[str, Any]) -> dict[str, Any]:
         unknown = set(tool_input) - set(LIST_SCHEMA["properties"])
         if unknown:
-            raise ToolError(422, "invalid_input", f"unknown input: {', '.join(sorted(unknown))}")
+            raise ToolError(
+                422,
+                "invalid_input",
+                f"unknown input: {', '.join(sorted(unknown))}; remove it. inventory.list takes "
+                f"only: {', '.join(LIST_SCHEMA['properties'])}",
+            )
         query = tool_input.get("query")
         kind, node, state = tool_input.get("kind"), tool_input.get("node"), tool_input.get("state")
         limit = tool_input.get("limit", 50)

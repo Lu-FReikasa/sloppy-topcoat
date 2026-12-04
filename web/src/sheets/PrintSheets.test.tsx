@@ -16,6 +16,7 @@ function summary(id: string, title: string): SheetSummary {
     key: "A",
     capo: 0,
     capo_view: false,
+    view_transpose: 0,
     version_note: "",
     sources: 0,
     report_id: null,
@@ -36,6 +37,7 @@ function detail(id: string, title: string): SheetDetail {
       capo: 0,
       capo_view: false,
       transpose: 0,
+      original_key: "G",
       flow: [{ index: 0, kind: "verse", label: "Verse 1", repeat_of: null }],
       sections: [
         {
@@ -224,7 +226,9 @@ describe("Sheets page printing", () => {
       "GET /api/sheets": { sheets: [summary("s1", "First Song")] },
       "GET /api/sheets/research": { jobs: [] },
       "GET /api/sheets/s1": detail("s1", "First Song"),
+      "GET /api/sheets/s1?transpose=1": detail("s1", "First Song"),
       "GET /api/sheets/s1?transpose=2": detail("s1", "First Song"),
+      "PATCH /api/sheets/s1": summary("s1", "First Song"),
     });
     render(<SheetsPage api={api} id="s1" />);
     const sheet = await screen.findByTestId("sheet");
@@ -236,7 +240,7 @@ describe("Sheets page printing", () => {
     fireEvent.click(within(sheet).getByTestId("sheet-print-open"));
     fireEvent.click(screen.getByTestId("sheet-print-start"));
     await waitFor(() => expect(screen.queryByTestId("sheet-print-dialog")).toBeNull());
-    expect(calls.slice(before).map((c) => c.url)).toEqual(["/api/sheets/s1?transpose=2"]);
+    expect(calls.slice(before).filter((c) => c.method === "GET").map((c) => c.url)).toEqual(["/api/sheets/s1?transpose=2"]);
   });
 });
 

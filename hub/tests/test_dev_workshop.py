@@ -3,6 +3,7 @@ without a click for an admin only, and the repository a call hands to the dev no
 the audit row not)."""
 
 import json
+import threading
 import uuid
 from typing import Any
 
@@ -241,6 +242,44 @@ def test_an_unknown_repository_names_the_registered_ones(
     assert r.status_code == 422 and r.json()["detail"]["code"] == "unknown_repo"
     assert "app" in r.json()["detail"]["message"]
     assert node.capability_calls == []
+
+
+def test_a_scratch_call_is_not_repeated_on_a_new_session(
+    client: TestClient, connect, repos
+) -> None:
+    """#397: only read-only calls are asked again after a reconnect. A scratch call (it changes
+    the workshop) whose session is replaced fails with node_offline and never reaches the new
+    session, so it cannot run twice."""
+    repos("app", "acme/app", "test-branch")
+    node_id, key = pair(client, "dev-alpha", role="dev")
+    first = connect(node_id, key)
+    first.inventory = dev_inventory()
+    first.handshake()
+
+    def stored() -> None:
+        assert client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+
+    eventually(stored)
+    set_config(client, node_id, lambda cfg: cfg.update(capabilities=["repo.sync"]))
+    result: dict[str, Any] = {}
+    caller = threading.Thread(
+        target=lambda: result.update(r=run(client, node_id, "repo.sync", {"repo": "app"}))
+    )
+    caller.start()
+
+    def asked() -> None:  # the call reached the first session, which never answers it
+        assert first.recv()["type"] == "action"
+
+    eventually(asked)
+    second = connect(node_id, key)
+    second.inventory = dev_inventory()
+    second.capability_answers["repo.sync"] = {"head": "abc123"}
+    second.handshake()
+    second.serve()
+    caller.join(10)
+    r = result["r"]
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "node_offline"
+    assert second.capability_calls == []
 
 
 def test_scratch_capabilities_run_for_an_admin_but_not_for_a_key_or_a_user(

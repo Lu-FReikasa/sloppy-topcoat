@@ -118,6 +118,7 @@ def settings(clean_db: str, tmp_path: Path) -> Settings:
         dev_admin_token=DEV_TOKEN,
         action_timeout_seconds=2.0,
         hello_timeout_seconds=2.0,
+        tool_reconnect_wait_seconds=0.5,  # a lost read call waits this long for a reconnect
         sse_keepalive_seconds=0.2,
         web_dist=tmp_path / "no-web-dist",
         tls_dir=tmp_path / "tls",

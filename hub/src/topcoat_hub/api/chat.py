@@ -854,7 +854,7 @@ async def voice_turn(
     ``("error", why)`` and at last ``("done", the stored answer)``."""
     request: Any = SimpleNamespace(app=app)
     try:
-        turn = await turn_prep.prepare(request, user, conversation_id, content)
+        turn = await turn_prep.prepare(request, user, conversation_id, content, spoken=True)
     except HTTPException as exc:
         detail = exc.detail
         yield "error", str(detail.get("message") if isinstance(detail, dict) else detail)

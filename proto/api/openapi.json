@@ -3587,7 +3587,7 @@
    },
    "SheetUpdate": {
     "additionalProperties": false,
-    "description": "Only the fields that are present change. ``capo`` keeps the sound (other shapes);\n``transpose`` rewrites the sheet in another key.",
+    "description": "Only the fields that are present change. ``capo`` keeps the sound (other shapes);\n``transpose`` rewrites the sheet in another key; ``view_transpose`` only remembers the\ntransposition the sheet opens with (the chords stay as stored, 0 is the original key).",
     "properties": {
      "artist": {
       "anyOf": [
@@ -3693,6 +3693,19 @@
        }
       ],
       "title": "Version Note"
+     },
+     "view_transpose": {
+      "anyOf": [
+       {
+        "maximum": 11.0,
+        "minimum": -11.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "View Transpose"
      }
     },
     "title": "SheetUpdate",
@@ -20450,7 +20463,7 @@
     "summary": "Delete Sheet"
    },
    "get": {
-    "description": "A sheet as a view shows it; ``instrument``, ``capo_view`` and ``transpose`` only change\nthis view, not the stored sheet.",
+    "description": "A sheet as a view shows it; ``instrument``, ``capo_view`` and ``transpose`` only change\nthis view, not the stored sheet. Left out, they are the stored choices (``transpose``: the\nsheet's ``view_transpose``, the key it opens in).",
     "operationId": "get_sheet_api_sheets__sheet_id__get",
     "parameters": [
      {
@@ -20504,11 +20517,17 @@
       "name": "transpose",
       "required": false,
       "schema": {
-       "default": 0,
-       "maximum": 11,
-       "minimum": -11,
-       "title": "Transpose",
-       "type": "integer"
+       "anyOf": [
+        {
+         "maximum": 11,
+         "minimum": -11,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Transpose"
       }
      }
     ],

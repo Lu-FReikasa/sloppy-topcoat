@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -145,7 +146,7 @@ func TestComposeRestartStopsAtTheFirstFailureAndSaysWhatWasDone(t *testing.T) {
 func TestComposeRestartRefusesWhatIsNotAProjectOrIsNotRunningOrIsBadInput(t *testing.T) {
 	d, p := shopDocker(t), newRestartRecorder(t)
 	o := Options{Docker: d.client(), DockerWrite: p.writer(t), RestartContainers: []string{"*"}}
-	if _, err := invoke(t, o, "compose.restart", `{"project":"nope"}`); err == nil || !strings.Contains(err.Error(), "no container of compose project") {
+	if _, err := invoke(t, o, "compose.restart", `{"project":"nope"}`); err == nil || !strings.Contains(err.Error(), `no compose project "nope"`) || !strings.Contains(err.Error(), "shop") {
 		t.Fatalf("%v", err)
 	}
 	for _, bad := range []string{`{"project":"../shop"}`, `{"project":"shop","all":true}`, `{"project":"shop","timeout_seconds":99}`, `{}`} {
@@ -228,8 +229,13 @@ func TestComposeLogsFiltersByServiceAndTextAndSaysWhenTheProjectIsUnknown(t *tes
 	if log := out["log"].(string); strings.Contains(log, "[app]") || !strings.Contains(log, "[db]") || out["containers"] != float64(1) {
 		t.Fatalf("%v", out)
 	}
-	if _, err := invoke(t, Options{Docker: d.client()}, "compose.logs", `{"project":"nope"}`); err == nil || !strings.Contains(err.Error(), "no container of compose project") {
-		t.Fatalf("%v", err)
+	if _, err := invoke(t, Options{Docker: d.client()}, "compose.logs", `{"project":"nope"}`); err == nil || !strings.Contains(err.Error(), `no compose project "nope"`) || !strings.Contains(err.Error(), "projects on this host: shop") {
+		t.Fatalf("an unknown project must name the ones that exist: %v", err)
+	}
+	// an unknown service names the project's services (#394)
+	_, err = invoke(t, Options{Docker: d.client()}, "compose.logs", `{"project":"shop","service":"web"}`)
+	if err == nil || !strings.Contains(err.Error(), `no service "web"`) || !strings.Contains(err.Error(), "db") || !strings.Contains(err.Error(), "app") {
+		t.Fatalf("an unknown service must name the project's services: %v", err)
 	}
 	for _, bad := range []string{`{"project":"shop","lines":999}`, `{"project":"shop","since":"yesterday","until":"2020-01-01"}`, `{"project":"a b"}`} {
 		if _, err := invoke(t, Options{Docker: d.client()}, "compose.logs", bad); err == nil {
@@ -248,5 +254,15 @@ func TestComposeLogsReportsAContainerItCouldNotReadInsteadOfFailingTheStack(t *t
 	un := out["unreadable"].([]any)
 	if len(un) != 1 || un[0].(map[string]any)["container"] != "shop-cache-1" || !strings.Contains(out["log"].(string), "[db]") {
 		t.Fatalf("%v", out)
+	}
+}
+
+// A project that is found on the second listing (its containers came between the two) is not
+// reported as missing a service "" (#394 review).
+func TestNoStackMembersWithoutServiceDoesNotNameAnEmptyService(t *testing.T) {
+	d := shopDocker(t)
+	err := Options{}.noStackMembers(context.Background(), d.client(), "shop", "")
+	if err == nil || strings.Contains(err.Error(), `service ""`) || !strings.Contains(err.Error(), `compose project "shop"`) {
+		t.Fatalf("%v", err)
 	}
 }

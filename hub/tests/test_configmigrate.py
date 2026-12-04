@@ -11,7 +11,7 @@ from tests.conftest import AUTH
 from tests.fakenode import pair
 from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.configmigrate import add_default_actions, add_default_capabilities
-from topcoat_hub.protocol import config_hash, load_schemas
+from topcoat_hub.protocol import ProtocolError, config_hash, default_tools_config, load_schemas
 
 SCHEMAS = load_schemas(REPO_ROOT / "proto" / "v1")
 
@@ -204,3 +204,74 @@ def test_a_role_gets_its_new_actions_once(client: TestClient, clean_db: str) -> 
     by_id = {str(k): v for k, v in rows.items()}
     assert by_id[dev_id]["allowed_actions"][-1] == "workshop.manage"
     assert "workshop.manage" not in by_id[tools_id]["allowed_actions"]
+
+
+def test_dh01_moves_a_tcp_docker_host_to_the_read_proxy_socket_and_back(
+    client: TestClient, clean_db: str
+) -> None:
+    """Migration dh01 (#388): a stored tcp:// docker_host would make the node's config uneditable
+    under the unix-only schema; it moves to the read proxy's socket, the event names the old value,
+    and the downgrade puts it back."""
+    from alembic import command
+
+    from tests.conftest import alembic_config
+
+    tcp_id, _ = pair(client, "tools-tcp", role="tools")
+    unix_id, _ = pair(client, "tools-unix", role="tools")
+    engine = create_engine(clean_db)
+    with engine.begin() as conn:
+        for node_id, host in ((tcp_id, "tcp://127.0.0.1:2375"), (unix_id, "unix:///run/dr.sock")):
+            conn.execute(
+                text(
+                    "UPDATE nodes SET config = jsonb_set(config, '{tools}', CAST(:t AS jsonb)) "
+                    "WHERE id = :id"
+                ),
+                {"t": json.dumps({"docker_host": host}), "id": node_id},
+            )
+    cfg = alembic_config()
+    try:
+        command.downgrade(cfg, "xc01_drop_project_changes")
+        command.upgrade(cfg, "dh01_docker_host_unix")
+        with engine.connect() as conn:
+            rows = dict(
+                conn.execute(
+                    text("SELECT id::text, config FROM nodes WHERE id IN (:a, :b)"),
+                    {"a": tcp_id, "b": unix_id},
+                ).all()
+            )
+            hashes = dict(
+                conn.execute(
+                    text("SELECT id::text, config_hash FROM nodes WHERE id = :a"), {"a": tcp_id}
+                ).all()
+            )
+            event = conn.scalar(
+                text(
+                    "SELECT data FROM node_events WHERE node_id = :a AND kind = 'config_changed' "
+                    "AND data ->> 'source' = 'dh01_docker_host_unix'"
+                ),
+                {"a": tcp_id},
+            )
+        moved = rows[str(tcp_id)]
+        assert moved["tools"]["docker_host"] == "unix:///run/topcoat-docker-read.sock"
+        assert hashes[str(tcp_id)] == config_hash(moved)
+        SCHEMAS.validate("node_config", moved)  # editable again under the new schema
+        assert rows[str(unix_id)]["tools"]["docker_host"] == "unix:///run/dr.sock"  # untouched
+        assert event["from"] == "tcp://127.0.0.1:2375" and event["field"] == "tools.docker_host"
+
+        command.downgrade(cfg, "xc01_drop_project_changes")
+        with engine.connect() as conn:
+            back = conn.scalar(text("SELECT config FROM nodes WHERE id = :a"), {"a": tcp_id})
+        assert back["tools"]["docker_host"] == "tcp://127.0.0.1:2375"
+    finally:
+        command.upgrade(cfg, "head")
+        engine.dispose()
+
+
+def test_the_schema_refuses_a_tcp_docker_host() -> None:
+    """#388: the node config takes only the read proxy's unix socket for docker_host."""
+    config = default_tools_config(15)
+    for host in ("tcp://127.0.0.1:2375", "tcp://localhost:2375", "unix://"):
+        with pytest.raises(ProtocolError):
+            SCHEMAS.validate("node_config", {**config, "tools": {"docker_host": host}})
+    good = {**config, "tools": {"docker_host": "unix:///run/topcoat-docker-read.sock"}}
+    SCHEMAS.validate("node_config", good)

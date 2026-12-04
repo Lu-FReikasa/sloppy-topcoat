@@ -111,6 +111,41 @@ def test_transpose_in_the_view_and_for_good(client: TestClient) -> None:
     assert got["view"]["shown_key"] == "F"
 
 
+def test_the_sheet_opens_in_its_remembered_key(client: TestClient) -> None:
+    created = _create(client)
+    sid = created["id"]
+    assert created["view_transpose"] == 0 and created["view"]["original_key"] == "G"
+    before = client.get("/api/sheets", headers=AUTH).json()["sheets"]
+    got = client.patch(f"/api/sheets/{sid}", headers=AUTH, json={"view_transpose": 2})
+    assert got.status_code == 200, got.text
+    # a view choice: the stored chords, key and place in the list stay as they were
+    assert got.json()["key"] == "A" and got.json()["view_transpose"] == 2
+    stored = client.get("/api/sheets", headers=AUTH).json()["sheets"]
+    mine = next(s for s in stored if s["id"] == sid)
+    assert mine["updated_at"] == next(s for s in before if s["id"] == sid)["updated_at"]
+    # opened without a transposition: the remembered one; "+2 from G" in the capo shapes
+    view = client.get(f"/api/sheets/{sid}", headers=AUTH).json()["view"]
+    assert view["transpose"] == 2 and view["shown_key"] == "A" and view["original_key"] == "G"
+    assert _chords(view) == ["A", "E"]
+    # a view that names one (0: the original key) wins over the remembered one
+    view = client.get(f"/api/sheets/{sid}", headers=AUTH, params={"transpose": 0}).json()["view"]
+    assert view["transpose"] == 0 and _chords(view) == ["G", "D"]
+    # rewriting the sheet keeps the remembered transposition
+    got = client.patch(f"/api/sheets/{sid}", headers=AUTH, json={"capo_view": False}).json()
+    assert got["view"]["transpose"] == 2 and got["view"]["original_key"] == "A"
+    assert (
+        client.patch(f"/api/sheets/{sid}", headers=AUTH, json={"view_transpose": 12}).status_code
+        == 422
+    )
+    # nobody else's: another person can neither read nor set it
+    _, other = make_user(TEST_DB_URL, f"sheets-{uuid.uuid4().hex[:6]}")
+    assert (
+        client.patch(f"/api/sheets/{sid}", headers=other, json={"view_transpose": 1}).status_code
+        == 404
+    )
+    assert client.get(f"/api/sheets/{sid}", headers=AUTH).json()["view_transpose"] == 2
+
+
 def test_a_plain_page_becomes_a_sheet(client: TestClient) -> None:
     got = _create(client, text=PLAIN, format="plain", title="Example Song")
     assert got["capo"] == 2 and got["key"] == "A"

@@ -144,7 +144,7 @@ describe("WsVoiceLink", () => {
       {
         onReady: () => undefined,
         onAudio: (wav, text, seq) => seen.push(`audio ${seq} ${text} ${wav.byteLength}`),
-        onAgent: (a) => seen.push(`agent ${a.firstWordMs} ${a.filler} ${a.card}`),
+        onAgent: (a) => seen.push(`agent ${a.firstWordMs} ${a.filler} ${a.card} ${a.background}`),
         onEnded: () => undefined,
       },
     );
@@ -155,6 +155,11 @@ describe("WsVoiceLink", () => {
     s.hub({ type: "agent_audio", id: call.id, seq: 0, format: "wav", text: "Drei Aufgaben.", bytes: 8 });
     s.hub(new ArrayBuffer(8));
     s.hub({ type: "agent_answer", id: call.id, first_word_ms: 1200, filler: false, card: true });
-    expect(seen).toEqual(["audio 0 Drei Aufgaben. 8", "agent 1200 false true"]);
+    s.hub({ type: "agent_answer", id: call.id, first_word_ms: null, filler: false, background: "moved" });
+    expect(seen).toEqual([
+      "audio 0 Drei Aufgaben. 8",
+      "agent 1200 false true undefined",
+      "agent null false false moved",
+    ]);
   });
 });

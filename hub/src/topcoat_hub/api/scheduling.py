@@ -25,16 +25,19 @@ from topcoat_hub.model_facts import PROOF_KEY
 from topcoat_hub.model_probes import run_probes
 from topcoat_hub.models import ChatReview, Conversation, JobRecord, Node, NodeInventory
 from topcoat_hub.node_policy import (
+    CHANNEL_ROWS,
     MAX_PAUSE_HOURS,
     POLICY_KEY,
     PRIORITIES,
     SYSTEM_ROWS,
+    VOICE,
     NodePolicy,
     PolicyError,
     check_nodes,
     load_policy,
     parse_policy,
     row_keys,
+    spoken_row,
 )
 from topcoat_hub.protocol import ProtocolError
 from topcoat_hub.views import node_summary
@@ -245,6 +248,8 @@ async def _row_preview(state: Any, key: str) -> dict[str, Any]:
         }
     role = key if key in ("check", "background") else "answer"
     application = None if key in SYSTEM_ROWS else key
+    if key == VOICE:  # an empty voice row: a spoken answer in a chat follows the chat's row
+        application = spoken_row(state.gateway.policy, "chat")
     try:
         # a check or a summary follows an answer: the one the chat would give now stands in for it
         same_as = None
@@ -279,6 +284,7 @@ async def _table_view(request: Request) -> dict[str, Any]:
     return {
         "keys": keys,
         "system_keys": list(SYSTEM_ROWS),
+        "channel_keys": list(CHANNEL_ROWS),
         "priorities": list(PRIORITIES),
         "rows": {k: row.to_json() for k, row in policy.applications.items()},
         "preview": {k: await _row_preview(state, k) for k in keys},

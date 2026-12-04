@@ -64,6 +64,12 @@ Two special values exist:
 What a person picks in a conversation (`model` or `model@node`) wins over the table. Requests through
 the `/v1` gateway name their model and use the node list of a row `api` (priority `normal`).
 
+A row `voice` (D127, 2026-12-04) decides the spoken answers of the live voice: an utterance the agent
+answers as a chat turn takes the models and nodes of this row, so a fast model can serve the voice
+while text chat stays where it is. Left without models and nodes it is no row of its own: a spoken
+answer then uses the row of the conversation's application, as a typed one does
+(`node_policy.spoken_row`).
+
 The embedding model and the pause of all background work stay separate settings. A node that should
 stay free of some work simply is not in that row's node list; a machine that plays games is handled
 by its node state (`busy_gaming`), as today.

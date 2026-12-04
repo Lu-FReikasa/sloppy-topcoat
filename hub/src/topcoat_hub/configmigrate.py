@@ -129,3 +129,26 @@ def add_default_capabilities(
         _store(conn, node_id, cfg, {"source": source, "added": added}, now)
         changed += 1
     return changed
+
+
+def move_tools_value(
+    conn: Connection, key: str, prefix: str, to: str, source: str
+) -> list[tuple[Any, str]]:
+    """Set ``tools.<key>`` to ``to`` on every node whose value starts with ``prefix`` (a value the
+    schema no longer accepts); return (node id, old value) of every node changed. The event names
+    the old value, so the admin sees what changed and a downgrade can put it back."""
+    rows = conn.execute(text("SELECT id, config FROM nodes")).all()
+    changed: list[tuple[Any, str]] = []
+    now = datetime.now(UTC)
+    for node_id, config in rows:
+        cfg: dict[str, Any] = dict(config)
+        tools = dict(cfg.get("tools") or {})
+        old = tools.get(key)
+        if not isinstance(old, str) or not old.startswith(prefix):
+            continue
+        tools[key] = to
+        cfg["tools"] = tools
+        data = {"source": source, "field": f"tools.{key}", "from": old, "to": to}
+        _store(conn, node_id, cfg, data, now)
+        changed.append((node_id, old))
+    return changed

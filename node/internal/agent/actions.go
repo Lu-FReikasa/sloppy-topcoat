@@ -14,17 +14,19 @@ import (
 
 // Action names.
 const (
-	ActionModelsList        = "models.list"
-	ActionModelsLoad        = "models.load"
-	ActionModelsUnload      = "models.unload"
-	ActionModelsDownload    = "models.download"
-	ActionModelsDelete      = "models.delete"
-	ActionCapabilityInvoke  = "capability.invoke"
-	ActionCapabilityExecute = "capability.execute"
-	ActionNodeBenchmark     = "node.benchmark"
-	ActionNodeSleep         = "node.sleep"
-	ActionModelsSend        = "models.send"
-	ActionModelsReceive     = "models.receive"
+	ActionModelsList     = "models.list"
+	ActionModelsLoad     = "models.load"
+	ActionModelsUnload   = "models.unload"
+	ActionModelsDownload = "models.download"
+	ActionModelsDelete   = "models.delete"
+	// ActionModelsCancelDownload stops a running models.download; the .part file stays.
+	ActionModelsCancelDownload = "models.cancel_download"
+	ActionCapabilityInvoke     = "capability.invoke"
+	ActionCapabilityExecute    = "capability.execute"
+	ActionNodeBenchmark        = "node.benchmark"
+	ActionNodeSleep            = "node.sleep"
+	ActionModelsSend           = "models.send"
+	ActionModelsReceive        = "models.receive"
 	// ActionWorkshopManage runs one management capability of the dev workshop (create a local
 	// repository, branch, merge, publish …) that the person started on the hub's page (D76).
 	ActionWorkshopManage = "workshop.manage"
@@ -55,6 +57,8 @@ func (a *Agent) actionHandler(name string) (actionFunc, bool) {
 		return a.actModelsDownload, true
 	case ActionModelsDelete:
 		return a.actModelsDelete, true
+	case ActionModelsCancelDownload:
+		return a.actModelsCancelDownload, true
 	case ActionModelsSend:
 		return a.actModelsSend, true
 	case ActionModelsReceive:

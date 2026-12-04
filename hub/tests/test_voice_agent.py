@@ -179,3 +179,175 @@ def test_a_prepared_hand_over_is_named_as_a_card_too() -> None:
     )
     out = asyncio.run(Handoff(answer, sp.speak, sp.play, "de").run("schick das an die Buchhaltung"))
     assert "Klick" in sp.played[-1][0] and out["card"] is True
+
+
+# --- long answers go on in the background (D127, the maintainer's note of 2026-12-04) -----------
+
+
+LONG = "Drei Nodes laufen. Einer ist voll. Die Platte hat noch zwei Prozent. Mehr steht im Chat."
+
+
+def test_a_quick_answer_stays_in_the_foreground_under_the_bound() -> None:
+    sp = Speaker()
+    answer = stream(("delta", "Zwei Nodes laufen."), ("done", {}))
+    h = Handoff(answer, sp.speak, sp.play, "de", background_after=5.0)
+    out = asyncio.run(h.run("wie viele Nodes laufen"))
+    assert [t for t, _ in sp.played] == ["Zwei Nodes laufen."]
+    assert "background" not in out and h.later is None
+
+
+def test_an_answer_without_a_first_sentence_in_time_goes_on_and_is_announced() -> None:
+    sp = Speaker()
+    answer = stream(("delta", LONG), ("done", {"content": LONG}), pause=0.3)
+    h = Handoff(answer, sp.speak, sp.play, "de", background_after=0.05)
+
+    async def go() -> tuple[dict[str, Any], bool, dict[str, Any] | None]:
+        out = await h.run("prüf die Nodes")
+        free = not h.muted()  # the speech model has the floor again while the answer runs
+        assert h.later is not None
+        return out, free, await h.later
+
+    moved, free, done = asyncio.run(go())
+    assert moved["background"] == "moved" and moved["first_word_ms"] is None and free
+    # said once that it reports back; later: that it is there, its first sentences, the chat
+    assert [t for t, _ in sp.played] == [
+        voice_agent.BACKGROUND["de"],
+        voice_agent.READY["de"],
+        "Drei Nodes laufen.",
+        "Einer ist voll.",
+        voice_agent.DETAILS["de"],
+    ]
+    assert done is not None and done["background"] == "done"
+    assert isinstance(done["first_word_ms"], int) and not h.muted()
+
+
+def test_a_late_answer_after_the_dialogue_ended_is_told_another_way() -> None:
+    sp = Speaker()
+    told: list[tuple[str, dict[str, Any]]] = []
+
+    async def tell(asked: str, out: dict[str, Any]) -> None:
+        told.append((asked, out))
+
+    report = {"report": {"proposals_for": "t1", "proposal": {"text": "die Platte aufräumen"}}}
+    answer = stream(("report", report), ("delta", LONG), ("done", {"content": LONG}), pause=0.3)
+    h = Handoff(
+        answer, sp.speak, sp.play, "en", background_after=0.05, live=lambda: False, told=tell
+    )
+
+    async def go() -> dict[str, Any] | None:
+        await h.run("check the nodes")
+        assert h.later is not None
+        return await h.later
+
+    assert asyncio.run(go()) is None
+    assert [t for t, _ in sp.played] == [voice_agent.BACKGROUND["en"]]  # nothing spoken late
+    [(asked, out)] = told
+    assert asked == "check the nodes" and out["content"] == LONG and out["card"] is True
+
+
+def test_a_sentence_voiced_while_the_answer_moves_is_not_played_out_of_order() -> None:
+    """The first sentence is being voiced when the bound passes: it is not played after the line
+    that the answer went on (the announcement starts from the beginning anyway)."""
+    voicing = asyncio.Event()
+
+    class Slow(Speaker):
+        async def speak(self, text: str) -> bytes:
+            if text == "Drei Nodes laufen.":
+                voicing.set()
+                await asyncio.sleep(0.2)
+            return await super().speak(text)
+
+    sp = Slow()
+    answer = stream(("delta", "Drei Nodes laufen. Einer"), ("done", {"content": LONG}))
+    h = Handoff(answer, sp.speak, sp.play, "de", background_after=0.1)
+
+    async def go() -> None:
+        await h.run("prüf die Nodes")
+        assert h.later is not None
+        await h.later
+
+    asyncio.run(go())
+    played = [t for t, _ in sp.played]
+    assert played[0] == voice_agent.BACKGROUND["de"] and played.count("Drei Nodes laufen.") == 1
+    assert played[1] == voice_agent.READY["de"]
+
+
+def test_a_late_answer_waits_until_the_one_that_plays_now_is_done() -> None:
+    sp = Speaker()
+    floor = voice_agent.Floor()
+    slow = stream(("delta", "Spät. "), ("done", {"content": "Spät."}), pause=0.2)
+    quick = stream(("delta", "Eins. Zwei. Drei."), ("done", {"content": "Eins. Zwei. Drei."}))
+    first = Handoff(slow, sp.speak, sp.play, "de", background_after=0.05, floor=floor)
+
+    async def go() -> None:
+        await first.run("prüf das Log")
+        second = Handoff(quick, sp.speak, sp.play, "de", floor=floor)
+        assert first.later is not None
+        await asyncio.gather(second.run("was steht im Projekt"), first.later)
+
+    asyncio.run(go())
+    played = [t for t, _ in sp.played]
+    ready = played.index(voice_agent.READY["de"])
+    # the late one never cuts into the sentences of the answer that holds the floor
+    assert played[1:4] == ["Eins.", "Zwei.", "Drei."] and ready == 4
+
+
+def test_a_late_answer_the_client_could_not_hear_is_left_in_the_inbox() -> None:
+    """The socket closes before the dialogue has ended (the node still has to stop it): the
+    announcement fails although ``live()`` still says yes, and the answer must not be lost."""
+    told: list[str] = []
+
+    class Gone(Speaker):
+        async def play(self, audio: bytes, text: str, seq: int) -> None:
+            if text == voice_agent.READY["de"]:
+                raise RuntimeError("the socket is closed")
+            await super().play(audio, text, seq)
+
+    async def tell(asked: str, out: dict[str, Any]) -> None:
+        told.append(out["content"])
+
+    sp = Gone()
+    answer = stream(("delta", LONG), ("done", {"content": LONG}), pause=0.2)
+    h = Handoff(answer, sp.speak, sp.play, "de", background_after=0.05, told=tell)
+
+    async def go() -> dict[str, Any] | None:
+        await h.run("prüf die Nodes")
+        assert h.later is not None
+        return await h.later
+
+    assert asyncio.run(go()) is None
+    assert told == [LONG] and not h.muted()
+
+
+def test_a_late_answer_whose_dialogue_ended_while_it_waited_for_the_floor_is_not_spoken() -> None:
+    sp = Speaker()
+    floor = voice_agent.Floor()
+    told: list[str] = []
+    live = [True]
+
+    async def tell(asked: str, out: dict[str, Any]) -> None:
+        told.append(asked)
+
+    slow = stream(("delta", "Spät. "), ("done", {"content": "Spät."}), pause=0.1)
+    first = Handoff(
+        slow,
+        sp.speak,
+        sp.play,
+        "de",
+        background_after=0.05,
+        floor=floor,
+        live=lambda: live[0],
+        told=tell,
+    )
+
+    async def go() -> None:
+        await first.run("prüf das Log")
+        assert first.later is not None
+        async with floor.lock:  # another answer holds the floor ...
+            await asyncio.sleep(0.2)  # ... while the late one is ready and waits
+            live[0] = False  # and the dialogue ends meanwhile
+        await first.later
+
+    asyncio.run(go())
+    assert [t for t, _ in sp.played] == [voice_agent.BACKGROUND["de"]]
+    assert told == ["prüf das Log"]

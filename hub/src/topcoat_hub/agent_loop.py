@@ -287,6 +287,106 @@ def refusal_reason(
     return "you cannot use that."
 
 
+def _name_key(name: str) -> str:
+    """A name as models garble it: case and punctuation ignored (as in resolve_capability)."""
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def _offering(capability: str, tools: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """The (node, capability) pairs among ``tools`` that ``capability`` may mean (also written as
+    ``docker_logs`` or a bare ``list``). A bare name that fits several capabilities of one node
+    (``logs`` for docker.logs and journal.logs) gives all of them, so it is never picked."""
+    caps: dict[str, list[str]] = {}
+    for t in tools:
+        caps.setdefault(str(t["node"]), []).append(str(t["capability"]))
+    raw = capability.strip().strip("`'\"")
+    out: list[tuple[str, str]] = []
+    for node, names in sorted(caps.items()):
+        cap, _ = prompts.resolve_capability(capability, names)
+        if cap is not None:
+            out.append((node, cap))
+        elif raw and "." not in raw:
+            end = _name_key(raw)
+            out += [(node, c) for c in sorted(set(names)) if _name_key(c.rsplit(".", 1)[-1]) == end]
+    return out
+
+
+def _exists_on(offering: list[tuple[str, str]]) -> str:
+    caps = {c for _, c in offering}
+    if len(caps) == 1:
+        return f"{caps.pop()} exists on: {', '.join(sorted({n for n, _ in offering}))}"
+    return "it exists as: " + ", ".join(f"{c} on {n}" for n, c in sorted(offering))
+
+
+def pick_node(capability: str, offered: list[dict[str, Any]]) -> tuple[str | None, str]:
+    """A call that names no node (live round 5: ``"node": ""`` for docker.logs, refused four times
+    with the whole capability list). Returns (node, note) when exactly one capability of one node
+    of the run fits, else (None, why) when several do, or (None, "") when none does."""
+    offering = _offering(capability, offered)
+    if len(offering) == 1:
+        node, cap = offering[0]
+        return node, f"no node named: used {node}, the only server of this run that offers {cap}"
+    if offering:
+        return (
+            None,
+            f"no node named, and {_exists_on(offering)}. Call it again with one of them as node.",
+        )
+    return None, ""
+
+
+def unnamed_refusal(
+    capability: str, offered: list[dict[str, Any]], usable: list[dict[str, Any]]
+) -> str:
+    """Why a call without a node that no node of the run offers is refused, naming where the
+    capability does exist for this person; "" when it exists nowhere they may look."""
+    offering = _offering(capability, usable)
+    if not offering:
+        return ""
+    run_nodes = {t["node"] for t in offered}
+    inside = [(n, c) for n, c in offering if n in run_nodes]
+    if inside:
+        return (
+            f"no node named, and {_exists_on(inside)}, but in a tool group this run does not "
+            "include. Use another tool of this run, or finish and say what is missing."
+        )
+    return (
+        f"no node named, and no server of this run offers it: {_exists_on(offering)}, which "
+        f"this run does not include (servers: {', '.join(sorted(run_nodes)) or 'none'}). The "
+        "person can add a server in the chat's server choice; use the servers of this run or "
+        "finish."
+    )
+
+
+# input keys a model writes for the tool itself, not as an input of it
+_TOOL_KEYS = ("node", "capability", "tool")
+
+
+def drop_stray_keys(
+    node: str, capability: str, call_input: dict[str, Any], schema: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """Input keys that only repeat the tool's own name (#409, live round 5: inventory.list with
+    ``{"inventory": "inventory"}`` failed as invalid_input and cost two steps). A key the schema
+    does not know is dropped when it is the node's name or the capability's family or name, or
+    when it is ``node``/``capability``/``tool`` and holds this node or capability. Keys the schema
+    knows are never touched; without a schema nothing is dropped."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict):
+        return call_input, []
+    names = {node.casefold(), capability.casefold(), capability.split(".", 1)[0].casefold()}
+    dropped = [
+        k
+        for k, v in call_input.items()
+        if k not in props
+        and (
+            k.casefold() in names
+            or (k.casefold() in _TOOL_KEYS and str(v).strip().casefold() in names)
+        )
+    ]
+    if not dropped:
+        return call_input, []
+    return {k: v for k, v in call_input.items() if k not in dropped}, dropped
+
+
 def call_key(node: str, capability: str, call_input: dict[str, Any]) -> str:
     """What makes two tool calls "the same call": the node, the capability and the input as it
     reads after normalisation (a shell command without display flags and ``| head``, a search
@@ -1609,20 +1709,30 @@ class AgentLoop:
         label_in = json.dumps(a.input, ensure_ascii=False, separators=(",", ":"))[:120]
         notes: list[str] = []
         if not a.node.strip():
-            # no node named: the one node that offers this capability is meant (the project tools
-            # live on one node only; a model leaves it out)
-            offering = sorted({t["node"] for t in tools if t["capability"] == a.capability})
-            if not offering and "." not in a.capability:
-                # a bare "list": the one node whose capabilities hold exactly one ending in it
-                offering = sorted(
-                    {
-                        t["node"]
-                        for t in tools
-                        if str(t["capability"]).rsplit(".", 1)[-1] == a.capability.strip()
-                    }
+            # no node named: the one node of the run that offers this capability is meant (the
+            # project tools live on one node only; a model leaves it out)
+            picked, said = pick_node(a.capability, tools)
+            if picked is None:
+                said = said or unnamed_refusal(
+                    a.capability, tools, await self.tools.available(s.caller)
                 )
-            if len(offering) == 1:
-                a.node = offering[0]
+                if said:  # several nodes, or none of the run: name them, not every capability
+                    await self._observe(
+                        s,
+                        "error",
+                        prompts.observation(None, f"{a.capability} {label_in}", said),
+                        tool={
+                            "node": "",
+                            "capability": a.capability,
+                            "input": a.input,
+                            "ok": False,
+                            "code": "unknown_tool",
+                        },
+                    )
+                    return
+            else:
+                a.node = picked
+                notes.append(said)
         node, note = prompts.resolve_node(a.node, tools)
         if node is not None:
             if note:
@@ -1654,6 +1764,16 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "unknown_tool"},
             )
             return
+        if isinstance(a.input, dict):
+            a.input, dropped = drop_stray_keys(
+                a.node, a.capability, a.input, match.get("input_schema")
+            )
+            if dropped:
+                notes.append(
+                    f"left out the input {', '.join(repr(k) for k in dropped)}: it names the "
+                    "tool, it is no input of it"
+                )
+                info = {**info, "input": a.input}
         raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
         if _ID_START.search(raw_input):
             seen = "\n".join(str(m.get("content") or "") for m in s.transcript)
@@ -1832,7 +1952,9 @@ class AgentLoop:
             await self._observe(
                 s,
                 "error",
-                prompts.observation(None, label, f"{exc.code}: {exc.message}")
+                prompts.observation(
+                    None, label, f"{exc.code}: {exc.message}", note=" · ".join(notes)
+                )
                 + (s.hits.listing(a.capability) if exc.code in MISSED_CODES else ""),
                 tool={**info, "ok": False, "code": exc.code},
             )
@@ -1880,7 +2002,10 @@ class AgentLoop:
                 s,
                 "error",
                 prompts.observation(
-                    None, label, f"{err.get('code', 'error')}: {err.get('message', '')}"
+                    None,
+                    label,
+                    f"{err.get('code', 'error')}: {err.get('message', '')}",
+                    note=" · ".join(notes),
                 )
                 + (s.hits.listing(a.capability) if err.get("code") in MISSED_CODES else ""),
                 tool={

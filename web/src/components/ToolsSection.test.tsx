@@ -57,7 +57,7 @@ const call: ToolCallRow = {
   created_at: "2026-09-30T08:00:00Z",
 };
 
-function setup(routes: Record<string, unknown> = {}) {
+function setup(routes: Record<string, unknown> = {}, config?: Record<string, unknown>) {
   const mock = mockFetch({
     "GET /api/nodes/n1/capabilities": caps,
     "GET /api/tool-calls?limit=25&node_id=n1": [call],
@@ -66,11 +66,24 @@ function setup(routes: Record<string, unknown> = {}) {
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
   const node = makeDetail({ id: "n1", name: "vm-docker", connected: true, state: "available" });
+  if (config) node.config = config;
   render(<ToolsSection api={api} node={node} />);
   return mock;
 }
 
 describe("ToolsSection", () => {
+  it("warns when docker is read through the daemon's own socket (#388)", async () => {
+    setup({}, { capabilities: ["docker.ps"], tools: {} });
+    await screen.findByRole("table");
+    expect(screen.getByRole("status").textContent).toContain("unix:///var/run/docker.sock");
+  });
+
+  it("does not warn when docker is read through the read proxy (#388)", async () => {
+    setup({}, { capabilities: ["docker.ps"], tools: { docker_host: "unix:///run/topcoat-docker-read.sock" } });
+    await screen.findByRole("table");
+    expect(screen.queryByText(/docker_host/)).toBeNull();
+  });
+
   it("shows a long description in one line and folds the whole text behind it", async () => {
     const inspect = {
       name: "docker.inspect",

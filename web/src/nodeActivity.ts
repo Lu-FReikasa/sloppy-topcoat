@@ -2,16 +2,22 @@
 // extra state: benchmark runs and model downloads (docs/PROTOCOL.md "Long-running actions").
 import type { BenchmarkRow, NodeEvent } from "./types";
 
-export type DownloadStatus = "running" | "done" | "failed";
+export type DownloadStatus = "running" | "done" | "failed" | "cancelled";
 
 export interface DownloadInfo {
   model: string;
+  /** "model" (a GGUF of the runner) or a voice kind: "stt", "tts", "dialogue". */
+  kind: string;
   status: DownloadStatus;
   downloadedBytes: number | null;
   totalBytes: number | null;
+  /** Smoothed speed of a running download, when the node reports it. */
+  bytesPerSecond: number | null;
   error?: string;
   ts: string;
 }
+
+const DOWNLOAD_STATUSES: readonly string[] = ["running", "done", "failed", "cancelled"];
 
 /** One benchmark run that failed while the others went on (event benchmark_error). */
 interface BenchmarkFailure {
@@ -44,27 +50,39 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/** Latest download_progress per model, newest first. */
+/** Latest download_progress per model and kind, newest first. */
 export function downloadsFromEvents(events: NodeEvent[]): DownloadInfo[] {
   const seen = new Map<string, DownloadInfo>();
   for (const e of events) {
     if (e.kind !== "download_progress") continue;
     const model = str(e.data.model);
     const status = str(e.data.status);
-    if (!model || seen.has(model)) continue;
-    if (status !== "running" && status !== "done" && status !== "failed") continue;
+    const kind = str(e.data.kind) ?? "model";
+    const key = `${kind}:${model}`;
+    if (!model || seen.has(key)) continue;
+    if (!status || !DOWNLOAD_STATUSES.includes(status)) continue;
     const info: DownloadInfo = {
       model,
-      status,
+      kind,
+      status: status as DownloadStatus,
       downloadedBytes: num(e.data.downloaded_bytes),
       totalBytes: num(e.data.total_bytes),
+      bytesPerSecond: num(e.data.bytes_per_second),
       ts: e.ts,
     };
     const error = str(e.data.error);
     if (error) info.error = error;
-    seen.set(model, info);
+    seen.set(key, info);
   }
   return [...seen.values()];
+}
+
+/** Seconds a running download still needs at its current speed, or null when unknown. */
+export function downloadSecondsLeft(d: DownloadInfo): number | null {
+  if (d.status !== "running" || !d.bytesPerSecond || d.downloadedBytes === null || !d.totalBytes) {
+    return null;
+  }
+  return Math.max(0, Math.round((d.totalBytes - d.downloadedBytes) / d.bytesPerSecond));
 }
 
 /** Whether a benchmark is running, from the newest benchmark_started/finished event. */

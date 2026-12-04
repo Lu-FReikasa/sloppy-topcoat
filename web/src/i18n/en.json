@@ -349,10 +349,16 @@
     "submit": "Download",
     "progressHeading": "Downloads",
     "amountOf": "{{done}} / {{total}} ({{pct}} %)",
+    "speed": "{{speed}}/s",
+    "speedLeft": "{{speed}}/s, {{left}} left",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel the download of {{model}}",
+    "cancelledHint": "The part already downloaded stays on the node; downloading the same file again continues from there.",
     "status": {
       "running": "running",
       "done": "done",
-      "failed": "failed"
+      "failed": "failed",
+      "cancelled": "cancelled"
     }
   },
   "hostRead": {
@@ -975,6 +981,7 @@
   "tools": {
     "heading": "Capabilities",
     "hint": "Read-only: the assistant and you can look at this server (containers, logs, services, disks) but change nothing. Every call is logged.",
+    "daemonSocket": "Docker is read through {{host}}, the Docker daemon's own socket: whoever can read it can do anything with Docker. Run the read proxy and set docker_host to its socket (node installation guide, section 4).",
     "noneOffered": "This node has not reported any capabilities yet. They arrive with its inventory when it connects.",
     "colName": "Capability",
     "colDescription": "What it returns",
@@ -1033,6 +1040,7 @@
         "ps": "Containers of this Docker host with state, health, restarts and start time.",
         "inspect": "Status details of one container: state, exit code, restarts, health checks, mounts, networks. Never its environment variables.",
         "logs": "The last log lines of one container, secrets masked.",
+        "stats": "CPU and memory per running container right now, like docker stats; one container at a time is fastest.",
         "restart": "Restart one container that the node's config lists; its service is down for a few seconds."
       },
       "compose": {
@@ -1077,6 +1085,7 @@
         "search": "Search text in the log and text files of a released folder, newest file first, rotated logs included."
       },
       "media": {
+        "history": "Play history and playback settings from Plex or Jellyfin's database (who played what on which device), with fixed queries; never passwords or tokens.",
         "probe": "Read the technical metadata of media files (tracks, codecs, HDR, subtitle flags) with ffprobe and compare them."
       },
       "kuma": {
@@ -1216,7 +1225,8 @@
       "memory": "Memory",
       "inventory": "Inventory",
       "knowledge": "Knowledge",
-      "research": "Research"
+      "research": "Research",
+      "voice": "Voice"
     },
     "text": {
       "effort_thorough_revisions": "Gründlich: how often an answer is revised after its check (0 = checked, not revised).",
@@ -1287,7 +1297,8 @@
       "memory_halflife_dev_days": "Days after which a note of the Development application is half as reliable.",
       "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
       "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
-      "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place."
+      "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place.",
+      "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait)."
     }
   },
   "serverScope": {
@@ -2190,6 +2201,9 @@
     "itemPick": "Add to {{name}}",
     "itemPickNone": "add …",
     "row": {
+      "voice": "Voice",
+      "voiceHint": "Spoken answers of the live voice. Left empty, they use the row of the conversation's program, as a typed answer would. Name a fast model here to answer by voice quickly while text chat stays where it is.",
+      "voiceEmpty": "Nothing set: a spoken answer uses the row of its conversation's program.",
       "check": "Second look",
       "background": "Background work",
       "api": "Gateway (/v1)",
@@ -4399,9 +4413,12 @@
     },
     "showSounding": "Show sounding chords",
     "showCapo": "Show capo shapes",
-    "transpose": "Transpose (this view only)",
+    "transpose": "Transpose (remembered for this sheet)",
     "down": "A semitone down",
     "up": "A semitone up",
+    "resetKey": "Original key",
+    "resetKeyTitle": "Back to the original key ({{key}})",
+    "transposedFrom": "{{n}} from {{key}}",
     "delete": "Delete",
     "deleteConfirm": "Delete the sheet \"{{title}}\"? Its report stays in the Ablage.",
     "cancel": "Cancel",
@@ -4589,6 +4606,8 @@
       "agentAnswered": "Topcoat answered, first word after {{seconds}} s.",
       "agentSilent": "Topcoat answered in the chat.",
       "agentFailed": "Topcoat could not answer that just now.",
+      "agentBackground": "Topcoat is still working on it and will speak up when it is done.",
+      "agentLate": "Topcoat announced the answer from before; the rest is in the chat.",
       "agentCard": "A card waits for your click."
     },
     "hold": "Hold to talk",

@@ -51,10 +51,12 @@ type fakeDocker struct {
 	list    string            // /containers/json
 	inspect map[string]string // ref -> /containers/<ref>/json
 	logs    map[string][]byte // ref -> raw log stream
+	stats   map[string]string // ref -> /containers/<ref>/stats answer
+	slow    map[string]time.Duration
 }
 
 func newFakeDocker(t *testing.T) *fakeDocker {
-	f := &fakeDocker{t: t, inspect: map[string]string{}, logs: map[string][]byte{}}
+	f := &fakeDocker{t: t, inspect: map[string]string{}, logs: map[string][]byte{}, stats: map[string]string{}, slow: map[string]time.Duration{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.methods = append(f.methods, r.Method)
@@ -67,6 +69,23 @@ func newFakeDocker(t *testing.T) *fakeDocker {
 		case strings.HasSuffix(r.URL.Path, "/json"):
 			ref := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/containers/"), "/json")
 			if s, ok := f.inspect[ref]; ok {
+				_, _ = w.Write([]byte(s))
+				return
+			}
+			http.Error(w, `{"message":"No such container"}`, http.StatusNotFound)
+		case strings.HasSuffix(r.URL.Path, "/stats"):
+			ref := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/containers/"), "/stats")
+			f.mu.Lock()
+			wait := f.slow[ref]
+			f.mu.Unlock()
+			if wait > 0 {
+				select {
+				case <-time.After(wait):
+				case <-r.Context().Done():
+					return
+				}
+			}
+			if s, ok := f.stats[ref]; ok {
 				_, _ = w.Write([]byte(s))
 				return
 			}
@@ -87,7 +106,7 @@ func newFakeDocker(t *testing.T) *fakeDocker {
 }
 
 func (f *fakeDocker) client() *Docker {
-	d, err := NewDocker("tcp://" + strings.TrimPrefix(f.srv.URL, "http://"))
+	d, err := newDocker("tcp://" + strings.TrimPrefix(f.srv.URL, "http://"))
 	if err != nil {
 		f.t.Fatal(err)
 	}

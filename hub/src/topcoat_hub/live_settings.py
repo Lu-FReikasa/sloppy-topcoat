@@ -125,6 +125,16 @@ PARAMS: tuple[Param, ...] = (
         unit="s",
     ),
     _p(
+        "voice_background_after_seconds",
+        "voice",
+        "float",
+        "Seconds the live voice waits for the first sentence of an answer before it goes on in "
+        "the background and is announced when done (0 = always wait).",
+        low=0,
+        high=600,
+        unit="s",
+    ),
+    _p(
         "research_quick_seconds",
         "research",
         "float",

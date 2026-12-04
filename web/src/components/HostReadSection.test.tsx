@@ -11,7 +11,7 @@ const CONFIG = {
   runner: { type: "llamaserver" },
   allowed_actions: ["models.load"],
   capabilities: [],
-  tools: { docker_host: "tcp://127.0.0.1:2375" },
+  tools: { docker_host: "unix:///run/topcoat-docker-read.sock" },
 };
 
 function setup(os: string, config: Record<string, unknown> = CONFIG) {
@@ -54,7 +54,7 @@ describe("HostReadSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ordner speichern" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     const body = mock.calls[0]?.body as Body;
-    expect(body.tools).toEqual({ docker_host: "tcp://127.0.0.1:2375", read_roots: ["/var/log/app"] });
+    expect(body.tools).toEqual({ docker_host: "unix:///run/topcoat-docker-read.sock", read_roots: ["/var/log/app"] });
     expect(body.capabilities).toEqual(["files.list", "files.read"]);
     expect(body.allowed_actions).toEqual(["models.load", "capability.invoke"]);
     expect(body.runner).toEqual(CONFIG.runner);

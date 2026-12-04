@@ -173,6 +173,9 @@ class Settings(BaseSettings):
     # Tool nodes (E2-04): how long the hub waits for a capability call, and how much of a call's
     # output the audit log keeps (0 = none; the caller always gets the whole output).
     tool_timeout_seconds: float = 45.0
+    # A read call whose node dropped its session a moment ago waits this long for the node to
+    # be back and is then asked once more (#397); 0 = never wait.
+    tool_reconnect_wait_seconds: float = 10.0
     tool_audit_output_bytes: int = 16 * 1024
     # Old rows leave the tables that only grow (retention.py): what the nodes reported, and the
     # audit log of capability calls. 0 days = keep for ever; the tick is how often the hub looks
@@ -238,6 +241,9 @@ class Settings(BaseSettings):
     research_observation_chars: int = 8000  # what the model sees of one page or search result
     research_context_chars: int = 48000  # the whole prompt of a research run
     research_min_context: int = 24576  # the slot a research run needs (tokens)
+    # the live voice (D127): a spoken answer whose first sentence has not come after this long
+    # goes on in the background and is announced when it is done (0 = the voice always waits)
+    voice_background_after_seconds: float = 20.0
     # the models can read images, so the agent is offered browser.shot (E6-02); the hub cannot tell
     browser_shot_allowed: bool = False
     agent_model_timeout_seconds: float = 300.0  # the coordinator's planning calls only

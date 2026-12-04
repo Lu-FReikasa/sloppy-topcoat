@@ -327,6 +327,7 @@ async def node_ws(ws: WebSocket) -> None:
             await session.send(
                 envelope("config", {"config_hash": sent_hash or config_hash_, "config": config})
             )
+            state.sessions.mark_ready(session)  # a read call that waited may go now (#397)
         await service.publish_node(node.id)
         while True:
             try:

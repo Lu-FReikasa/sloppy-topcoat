@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "event",
+  "id": "7b1e9f00-0000-4000-8000-000000000720",
+  "ts": "2026-01-01T12:00:00Z",
+  "body": {
+    "kind": "download_progress",
+    "data": {
+      "model": "fake-dialogue-4b-q4",
+      "kind": "dialogue",
+      "status": "cancelled",
+      "downloaded_bytes": 1073741824,
+      "total_bytes": 5600000000
+    }
+  }
+}

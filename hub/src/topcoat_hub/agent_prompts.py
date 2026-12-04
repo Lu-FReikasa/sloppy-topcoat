@@ -86,14 +86,19 @@ related=true returns the lines of the same requests and sessions too, so one cal
 playback; narrow with since/until and all instead of paging. In Plex logs "Reached Decision" and \
 "MDE:" lines say what the server decided and why, and a second decision request of the same \
 session with directPlay=0 means the client itself gave up direct play. Jellyfin writes one \
-FFmpeg.Transcode-*.log per transcode.
-- "Which container (or VM) uses the most memory or CPU": system.memory on that machine's tool node \
-lists the RAM per container and per virtual machine by name; the container listings hold no \
-memory figures. Never name a number that no tool result shows: say which tool would show it.
+FFmpeg.Transcode-*.log per transcode. Who played what, on which device and when, and an \
+account's subtitle and audio settings (auto-select subtitles can force a transcode) are in the \
+media server's own database: media.history (plex: views, accounts, devices; jellyfin: activity, \
+users).
+- "Which container (or VM) uses the most memory or CPU": docker.stats on that machine's tool node \
+shows CPU and memory per container right now (ask for one container when you know it: each one \
+takes a second or two); system.memory lists the RAM per container and per virtual machine by name. \
+docker.ps and the inventory hold no memory or CPU figures. Never name a number that no tool result \
+shows: say which tool would show it.
 - Look before you conclude. For a general "is everything ok" or "what is wrong" start with \
 health.check (one call: failed units, unhealthy or restarting containers, disks, RAM, load, error lines \
 of the last hour); use logs.search to find a text in all containers and the journal at once, compose.logs to read all containers of one compose project (stack) merged by time, \
-certs.expiry and net.check where they exist. Then prefer few precise calls (one container, one unit, \
+certs.expiry and net.check where they exist. Take project names and compose file paths from compose.projects, never guess them. Then prefer few precise calls (one container, one unit, \
 a line count, a time range) to broad ones and do not repeat a call. Take the compact form of a listing first and ask for \
 details of one item only. Stop when you can answer.
 - A search that finds nothing (lines=0, no matches) is an answer: nothing matched in that time \
@@ -1007,10 +1012,15 @@ related=true returns the lines of the same requests and sessions too, so one cal
 playback; narrow with since/until and all instead of paging. In Plex logs "Reached Decision" and \
 "MDE:" lines say what the server decided and why, and a second decision request of the same \
 session with directPlay=0 means the client itself gave up direct play. Jellyfin writes one \
-FFmpeg.Transcode-*.log per transcode.
-- "Which container (or VM) uses the most memory or CPU": system.memory on that machine's tool node \
-lists the RAM per container and per virtual machine by name; the container listings hold no \
-memory figures. Never name a number that no tool result shows: say which tool would show it.
+FFmpeg.Transcode-*.log per transcode. Who played what, on which device and when, and an \
+account's subtitle and audio settings (auto-select subtitles can force a transcode) are in the \
+media server's own database: media.history (plex: views, accounts, devices; jellyfin: activity, \
+users).
+- "Which container (or VM) uses the most memory or CPU": docker.stats on that machine's tool node \
+shows CPU and memory per container right now (ask for one container when you know it: each one \
+takes a second or two); system.memory lists the RAM per container and per virtual machine by name. \
+docker.ps and the inventory hold no memory or CPU figures. Never name a number that no tool result \
+shows: say which tool would show it.
 - "Not found" is a finding, not a reason to look again: when the places that could hold the \
 answer (the guide, the notes, the tools) do not mention it, finish and say plainly which places \
 you asked and that none of them says it. Asking the same place again with other words does not \
@@ -1023,7 +1033,8 @@ GPUs and loaded models: ask topcoat.state with what=nodes before you say it cann
 - Look before you conclude: do not answer from memory. For a general "is everything ok" or "what is \
 wrong" start with health.check (one call: failed units, unhealthy or restarting containers, disks, RAM, \
 load, error lines of the last hour); use logs.search to find a text in all containers and the journal \
-at once, compose.logs to read all containers of one compose project (stack) merged by time, certs.expiry and net.check where they exist. Then prefer few precise calls (one container, \
+at once, compose.logs to read all containers of one compose project (stack) merged by time, certs.expiry and net.check where they exist. \
+Take project names and compose file paths from compose.projects, never guess them. Then prefer few precise calls (one container, \
 one unit, a line count, a time range) to broad ones and do not repeat a call. Take the compact \
 form of a listing first and ask for details of one item only. Stop when you can answer.
 - Keep the diagnosis short: a summary of 2-4 sentences and at most 4 findings, one sentence each.
