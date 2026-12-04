@@ -253,6 +253,7 @@
     "no_capabilities": "There is no capability you may run on a connected tool node. Is a tool node connected, and did an admin grant you its capabilities?",
     "too_many_tasks": "Too many tasks are running. Wait or cancel one.",
     "busy": "All places for your programs are taken. Wait for a run to finish or stop one, then try again.",
+    "busyRunning": "Something of this kind is already running. Try again when it has finished.",
     "not_resumable": "Only a stopped, failed or cut-off task can continue.",
     "agent_disabled": "The agent is switched off on this hub.",
     "budget_exceeded": "The budget for the external model is used up.",

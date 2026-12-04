@@ -53,6 +53,13 @@ describe("describeError", () => {
     expect(text).not.toContain("researches");
   });
 
+  it("says a hub's 409 busy is one run of its kind, not the program places", () => {
+    const thrown = new ApiError(409, "busy", "another fix is being applied; try again in a minute");
+    const text = describeError(toActionError(thrown), t, i18n);
+    expect(text).toBe(t("errors.busyRunning"));
+    expect(text).not.toContain(HUB_BUSY);
+  });
+
   it("uses the catalogue for other known codes and the message for unknown ones", () => {
     expect(describeError({ code: "node_offline", message: "x" }, t, i18n)).toBe(
       t("errors.node_offline"),
