@@ -1387,6 +1387,9 @@ def test_a_part_carries_its_header_line_and_waits_for_no_report(monkeypatch: Any
         async def __aexit__(self, *a: Any) -> None:
             return None
 
+        async def get(self, *a: Any) -> None:
+            return None  # no stored task: the run has read no screen (screen_reads, D131)
+
     monkeypatch.setattr(service, "ToolCheck", DoneCheck)
     monkeypatch.setattr(service, "ReportStore", Reports)
     monkeypatch.setattr(service, "REPORT_WAIT_SECONDS", 0.0)
