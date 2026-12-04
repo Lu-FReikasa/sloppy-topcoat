@@ -91,7 +91,7 @@ func scanFile(ctx context.Context, f io.Reader, q *lineQuery, keep, ctxLines int
 	lineNo := 0
 	var cur time.Time
 	known := false
-	wantTime := q.timed() || hours != nil
+	wantTime := q.timed() || hours != nil || ids != nil // related needs the matches' times
 	for {
 		if lineNo%4096 == 0 && ctx.Err() != nil {
 			res.cut = true
