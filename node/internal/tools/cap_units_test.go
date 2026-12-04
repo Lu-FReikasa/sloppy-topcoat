@@ -109,3 +109,15 @@ func TestUnitStem(t *testing.T) {
 		}
 	}
 }
+
+// The Commander cuts long output without an error: a name cut in the middle is not a suggestion.
+func TestUnitSuggestionsSkipACutLastLine(t *testing.T) {
+	c := &fakeCommander{out: map[string]string{
+		"systemctl list-units":      "plexmediaserver.service loaded active running Plex Media Server\nplexupd",
+		"systemctl list-unit-files": "plex-backup.service enabled enabled\nplexmed",
+	}}
+	got := unitSuggestions(t.Context(), Options{Commander: c}, "plex")
+	if strings.Join(got, ",") != "plex-backup.service,plexmediaserver.service" {
+		t.Fatalf("%v", got)
+	}
+}

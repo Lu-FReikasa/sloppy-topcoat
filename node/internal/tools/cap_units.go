@@ -40,6 +40,11 @@ func unitNotFound(ctx context.Context, o Options, unit string) error {
 	return inputErr("unit %s not found (LoadState=not-found): no such systemd unit on this host; the closest names here: %s (%s)", unit, strings.Join(near, ", "), unitNotFoundHint)
 }
 
+// knownUnitTypes are the unit types listed for suggestions. Devices and scopes are left out: on a
+// host with many disks or containers they are the bulk of `list-units --all` and would fill the
+// capped output before the services (the list is sorted by name), and nobody asks for them by name.
+const knownUnitTypes = "--type=service,socket,timer,target,path,mount,automount,swap,slice"
+
 // knownUnits are the unit names of this host: the loaded ones (also those without a unit file)
 // and the installed unit files. A unit systemd only remembers as not-found is left out, and so is
 // every name a capability would refuse as input (checkUnit): a suggestion must be callable.
@@ -53,21 +58,29 @@ func knownUnits(ctx context.Context, o Options) []string {
 		seen[n] = true
 		names = append(names, n)
 	}
-	if out, err := o.Commander.Run(ctx, "systemctl", "list-units", "--all", "--no-legend", "--plain", "--no-pager"); err == nil {
-		for _, l := range strings.Split(string(out), "\n") {
+	if out, err := o.Commander.Run(ctx, "systemctl", "list-units", "--all", knownUnitTypes, "--no-legend", "--plain", "--no-pager"); err == nil {
+		for _, l := range completeLines(out) {
 			if f := strings.Fields(l); len(f) >= 2 && f[1] != "not-found" {
 				add(f[0])
 			}
 		}
 	}
-	if out, err := o.Commander.Run(ctx, "systemctl", "list-unit-files", "--no-legend", "--plain", "--no-pager"); err == nil {
-		for _, l := range strings.Split(string(out), "\n") {
+	if out, err := o.Commander.Run(ctx, "systemctl", "list-unit-files", knownUnitTypes, "--no-legend", "--plain", "--no-pager"); err == nil {
+		for _, l := range completeLines(out) {
 			if f := strings.Fields(l); len(f) >= 1 {
 				add(f[0])
 			}
 		}
 	}
 	return names
+}
+
+// completeLines splits command output into lines and drops a last line without its newline: the
+// Commander cuts long output silently, and a cut name ("plexmediaserver.service" -> "plexmed")
+// must not become a suggestion.
+func completeLines(out []byte) []string {
+	lines := strings.Split(string(out), "\n")
+	return lines[:len(lines)-1]
 }
 
 // unitStem is a unit name reduced to what a person or a model means by it: lower case, without
