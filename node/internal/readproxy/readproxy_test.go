@@ -222,6 +222,14 @@ func TestEverythingElseIsRefusedAndNeverReachesDocker(t *testing.T) {
 		{"GET", "/containers/web-1/stats?stream=false&stream=false", ""},
 		{"GET", "/containers/web-1/stats?stream=false&size=1", ""},
 		{"POST", "/containers/web-1/stats?stream=false", ""},
+		{"GET", "/containers/web-1/stats/?stream=false", ""},
+		{"GET", "/containers/web-1/stats?Stream=false", ""},
+		{"GET", "/containers/web-1/stats?stream=no", ""},
+		{"GET", "/containers/web-1/stats?stream=", ""},
+		{"GET", "/containers/web-1/stats?stream=false&one-shot=yes", ""},
+		{"GET", "/containers/web-1/stats?stream=false;one-shot=1", ""},
+		{"GET", "/containers/web-1/stats%3Fstream=false", ""},
+		{"GET", "/containers/../stats?stream=false", ""},
 	}
 	for _, c := range cases {
 		if code, _ := do(t, c.method, px.URL+c.path, c.body); code != http.StatusForbidden {

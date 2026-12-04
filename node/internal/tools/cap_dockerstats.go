@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -38,6 +39,7 @@ type apiCPUStats struct {
 // read proxy passes on nothing else, readproxy.statsFields).
 type apiStats struct {
 	Name   string      `json:"name"`
+	Read   string      `json:"read"`
 	CPU    apiCPUStats `json:"cpu_stats"`
 	PreCPU apiCPUStats `json:"precpu_stats"`
 	Memory struct {
@@ -130,12 +132,21 @@ func statsOf(name string, s apiStats) containerStats {
 	return c
 }
 
-func readStats(ctx context.Context, d DockerAPI, ref string) (apiStats, error) {
+// notRunning says whether Docker answered for a container that is not running: it then sends one
+// answer with all counters zero and no sample time ("0001-01-01T00:00:00Z").
+func notRunning(s apiStats) bool {
+	return strings.HasPrefix(s.Read, "0001-")
+}
+
+func readStats(parent context.Context, d DockerAPI, ref string) (apiStats, error) {
 	var s apiStats
-	ctx, cancel := context.WithTimeout(ctx, statsPerCall)
+	ctx, cancel := context.WithTimeout(parent, statsPerCall)
 	defer cancel()
 	body, _, err := d.Get(ctx, "/containers/"+ref+"/stats", url.Values{"stream": {"false"}})
 	if err != nil {
+		if parent.Err() != nil {
+			return s, errors.New("not finished: the call's time was used up")
+		}
 		if ctx.Err() != nil {
 			return s, fmt.Errorf("no answer within %s", statsPerCall)
 		}
@@ -154,14 +165,16 @@ func dockerStats(o Options) capability.Capability {
 			"cpu_percent: share of the host's CPU over about one second, where 100 means one full core (it can exceed 100; cores says how many there are). " +
 			"memory_mb: memory in use without the page cache the kernel can take back (as docker stats shows it); memory_limit_mb is the container's limit, or the host's RAM when it has none. " +
 			"net_rx_mb/net_tx_mb and block_read_mb/block_write_mb are totals since the container started; pids is its process count. " +
-			"Each container takes 1-2 s, so ask for one container when you know which one; a container that does not answer in time is listed under no_answer. Memory of virtual machines and of programs outside containers: system.memory.",
+			"sort_by cpu for the question which container uses the most CPU. Each container takes 1-2 s, so ask for one container when you know which one; a container that does not answer in time is listed under no_answer, one that is not running under not_running. Memory of virtual machines and of programs outside containers: system.memory.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"container":{"type":"string","maxLength":128,"pattern":"^[A-Za-z0-9][A-Za-z0-9_.-]*$","description":"only this container (name or ID): the fast way"},` +
-			`"top":{"type":"integer","minimum":1,"maximum":50,"description":"how many containers to show, largest memory first (default 10)"}}}`,
+			`"top":{"type":"integer","minimum":1,"maximum":50,"description":"how many containers to show, largest first (default 10)"},` +
+			`"sort_by":{"type":"string","enum":["memory","cpu"],"description":"memory_mb (default) or cpu_percent, largest first"}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
 				Container string `json:"container"`
 				Top       int    `json:"top"`
+				SortBy    string `json:"sort_by"`
 			}
 			if err := decodeInput(raw, &in); err != nil {
 				return nil, err
@@ -172,6 +185,9 @@ func dockerStats(o Options) capability.Capability {
 			}
 			if top < 1 || top > statsTopMax {
 				return nil, inputErr("top must be 1 to %d", statsTopMax)
+			}
+			if in.SortBy != "" && in.SortBy != "memory" && in.SortBy != "cpu" {
+				return nil, inputErr("sort_by must be memory or cpu")
 			}
 			d, err := o.docker()
 			if err != nil {
@@ -189,16 +205,33 @@ func dockerStats(o Options) capability.Capability {
 				if c.Name == "" {
 					c.Name = in.Container
 				}
+				if notRunning(s) {
+					// Docker answers with zeros for a stopped container: no figures, not "0 MB"
+					return map[string]any{"containers": []containerStats{}, "not_running": []string{c.Name}}, nil
+				}
 				return map[string]any{"containers": []containerStats{c}, "cores": c.cores}, nil
 			}
-			return allStats(ctx, d, top)
+			return allStats(ctx, d, top, in.SortBy == "cpu")
 		},
 	}
 }
 
+// statsTime is the time the stats calls may take: statsBudget, but never past the call's own deadline
+// (the node's tool timeout, 20 s by default) less a second to send the answer, so the containers that
+// did answer are returned instead of a timeout error.
+func statsTime(ctx context.Context) time.Duration {
+	t := statsBudget
+	if dl, ok := ctx.Deadline(); ok {
+		if left := time.Until(dl) - time.Second; left < t {
+			t = left
+		}
+	}
+	return t
+}
+
 // allStats reads every running container (at most maxContainers), statsWidth at a time, within
-// statsBudget, and returns the top by memory.
-func allStats(ctx context.Context, d DockerAPI, top int) (map[string]any, error) {
+// statsTime, and returns the top by memory (or by CPU).
+func allStats(ctx context.Context, d DockerAPI, top int, byCPU bool) (map[string]any, error) {
 	list, err := listContainers(ctx, d, false)
 	if err != nil {
 		return nil, err
@@ -207,13 +240,14 @@ func allStats(ctx context.Context, d DockerAPI, top int) (map[string]any, error)
 	if len(list) > maxContainers {
 		list = list[:maxContainers]
 	}
-	budget, cancel := context.WithTimeout(ctx, statsBudget)
+	budget, cancel := context.WithTimeout(ctx, statsTime(ctx))
 	defer cancel()
 	got := make([]*containerStats, len(list))
 	why := make([]string, len(list))
+	stopped := make([]bool, len(list))
 	parallel(len(list), statsWidth, func(i int) {
 		if budget.Err() != nil {
-			why[i] = fmt.Sprintf("not asked: the call's %s were used up", statsBudget)
+			why[i] = "not asked: the call's time was used up"
 			return
 		}
 		s, err := readStats(budget, d, list[i].ID)
@@ -221,13 +255,22 @@ func allStats(ctx context.Context, d DockerAPI, top int) (map[string]any, error)
 			why[i] = err.Error()
 			return
 		}
+		if notRunning(s) {
+			stopped[i] = true // stopped between the list and the stats call
+			return
+		}
 		c := statsOf(trimName(list[i].Names), s)
 		got[i] = &c
 	})
 	var shown []containerStats
 	var noAnswer []map[string]string
+	var gone []string
 	var cores uint32
 	for i, c := range got {
+		if stopped[i] {
+			gone = append(gone, trimName(list[i].Names))
+			continue
+		}
 		if c == nil {
 			noAnswer = append(noAnswer, map[string]string{"name": trimName(list[i].Names), "error": why[i]})
 			continue
@@ -237,7 +280,20 @@ func allStats(ctx context.Context, d DockerAPI, top int) (map[string]any, error)
 			cores = c.cores
 		}
 	}
-	sort.SliceStable(shown, func(i, j int) bool { return shown[i].MemoryMB > shown[j].MemoryMB })
+	sortBy := "memory_mb"
+	if byCPU {
+		sortBy = "cpu_percent"
+		// a container without a CPU figure (no earlier sample) comes last
+		cpu := func(c containerStats) float64 {
+			if c.CPUPercent == nil {
+				return -1
+			}
+			return *c.CPUPercent
+		}
+		sort.SliceStable(shown, func(i, j int) bool { return cpu(shown[i]) > cpu(shown[j]) })
+	} else {
+		sort.SliceStable(shown, func(i, j int) bool { return shown[i].MemoryMB > shown[j].MemoryMB })
+	}
 	total := len(shown)
 	if len(shown) > top {
 		shown = shown[:top]
@@ -245,12 +301,15 @@ func allStats(ctx context.Context, d DockerAPI, top int) (map[string]any, error)
 	if shown == nil {
 		shown = []containerStats{}
 	}
-	out := map[string]any{"containers": shown, "running": len(list), "answered": total, "sorted_by": "memory_mb", "cores": cores}
+	out := map[string]any{"containers": shown, "running": len(list), "answered": total, "sorted_by": sortBy, "cores": cores}
 	if total > len(shown) {
 		out["more"] = total - len(shown) // smaller ones; ask with a larger top
 	}
 	if len(noAnswer) > 0 {
 		out["no_answer"] = noAnswer
+	}
+	if len(gone) > 0 {
+		out["not_running"] = gone
 	}
 	return out, nil
 }

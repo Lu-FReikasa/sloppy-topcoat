@@ -91,6 +91,8 @@ func TestDockerStatsCutsToTopAndSaysHowManyMore(t *testing.T) {
 }
 
 func TestDockerStatsListsAContainerThatDoesNotAnswer(t *testing.T) {
+	// the test's call has 5 s (like the node's tool timeout, 20 s by default): the stats calls stop a
+	// second before it, so the containers that answered come back instead of a timeout error
 	o, f := statsHost(t)
 	f.slow["bbbb"] = statsPerCall + 2*time.Second
 	delete(f.stats, "cccc")
@@ -99,14 +101,14 @@ func TestDockerStatsListsAContainerThatDoesNotAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if time.Since(start) > statsPerCall+2*time.Second {
-		t.Errorf("waited %s for a slow container", time.Since(start))
+	if took := time.Since(start); took > 4500*time.Millisecond {
+		t.Errorf("answered after %s, too close to the call's deadline", took)
 	}
 	if got := mustJSON(out["containers"]); !strings.Contains(got, `"web"`) || strings.Contains(got, `"db"`) {
 		t.Fatalf("%s", got)
 	}
 	na := mustJSON(out["no_answer"])
-	if !strings.Contains(na, `{"error":"no answer within 5s","name":"db"}`) || !strings.Contains(na, `{"error":"no such container","name":"cache"}`) {
+	if !strings.Contains(na, `{"error":"not finished: the call's time was used up","name":"db"}`) || !strings.Contains(na, `{"error":"no such container","name":"cache"}`) {
 		t.Fatalf("%s", na)
 	}
 	if out["answered"] != float64(1) || out["running"] != float64(3) {
@@ -147,5 +149,44 @@ func TestMemoryWithoutCacheFollowsTheDockerCLI(t *testing.T) {
 	s.Memory.Stats = map[string]uint64{"inactive_file": 5000}
 	if memoryWithoutCache(s) != 1000 {
 		t.Fatal("cache larger than usage")
+	}
+}
+
+func TestDockerStatsSortsByCPUWhenAsked(t *testing.T) {
+	o, _ := statsHost(t)
+	out, err := invoke(t, o, "docker.stats", `{"sort_by":"cpu","top":2}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := out["containers"].([]any)
+	if len(cs) != 2 || cs[0].(map[string]any)["name"] != "web" || cs[1].(map[string]any)["name"] != "db" || out["sorted_by"] != "cpu_percent" || out["more"] != float64(1) {
+		t.Fatalf("%s", mustJSON(out))
+	}
+	if _, err := invoke(t, o, "docker.stats", `{"sort_by":"pids"}`); err == nil {
+		t.Fatal("sort_by pids was accepted")
+	}
+}
+
+// stoppedStats is Docker's answer for a container that is not running: zeros and no sample time.
+const stoppedStats = `{"name":"/old","read":"0001-01-01T00:00:00Z","preread":"0001-01-01T00:00:00Z","cpu_stats":{"cpu_usage":{"total_usage":0},"system_cpu_usage":0},"precpu_stats":{"cpu_usage":{"total_usage":0}},"memory_stats":{},"pids_stats":{}}`
+
+func TestDockerStatsNamesAStoppedContainerInsteadOfShowingZero(t *testing.T) {
+	o, f := statsHost(t)
+	f.stats["old"] = stoppedStats
+	out, err := invoke(t, o, "docker.stats", `{"container":"old"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustJSON(out); got != `{"containers":[],"not_running":["old"]}` {
+		t.Fatalf("%s", got)
+	}
+	// stopped between the list and its stats call
+	f.stats["cccc"] = stoppedStats
+	out, err = invoke(t, o, "docker.stats", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustJSON(out["containers"]); strings.Contains(got, `"cache"`) || mustJSON(out["not_running"]) != `["cache"]` || out["answered"] != float64(2) {
+		t.Fatalf("%s", mustJSON(out))
 	}
 }
