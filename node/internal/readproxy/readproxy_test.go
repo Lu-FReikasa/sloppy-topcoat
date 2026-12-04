@@ -45,10 +45,22 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, body)
 	case strings.HasSuffix(r.URL.Path, "/logs"):
 		_, _ = io.WriteString(w, "line one\nline two\n")
+	case strings.HasSuffix(r.URL.Path, "/stats"):
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, statsAnswer)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
+
+// statsAnswer is a stats?stream=false answer with fields docker.stats does not read.
+const statsAnswer = `{"name":"/web-1","id":"abc","read":"2026-12-04T10:00:01Z","preread":"2026-12-04T10:00:00Z",` +
+	`"cpu_stats":{"cpu_usage":{"total_usage":2000,"percpu_usage":[1000,1000],"usage_in_kernelmode":5},"system_cpu_usage":20000,"online_cpus":2,"throttling_data":{"periods":1}},` +
+	`"precpu_stats":{"cpu_usage":{"total_usage":1000},"system_cpu_usage":10000,"online_cpus":2},` +
+	`"memory_stats":{"usage":104857600,"limit":1073741824,"stats":{"inactive_file":20971520,"anon":1,"pgfault":9}},` +
+	`"networks":{"eth0":{"rx_bytes":10,"tx_bytes":20,"rx_errors":0}},` +
+	`"blkio_stats":{"io_service_bytes_recursive":[{"major":8,"minor":0,"op":"read","value":30}]},` +
+	`"pids_stats":{"current":7,"limit":100},"storage_stats":{"x":1}}`
 
 func setup(t *testing.T) (*httptest.Server, *fakeDocker) {
 	t.Helper()
@@ -208,6 +220,21 @@ func TestEverythingElseIsRefusedAndNeverReachesDocker(t *testing.T) {
 		{"GET", "//containers/json", ""},
 		{"GET", "/containers/-x/json", ""},
 		{"GET", "/v1.45/../containers/json", ""},
+		{"GET", "/containers/web-1/stats", ""},
+		{"GET", "/containers/web-1/stats?stream=true", ""},
+		{"GET", "/containers/web-1/stats?stream=1", ""},
+		{"GET", "/containers/web-1/stats?one-shot=1", ""},
+		{"GET", "/containers/web-1/stats?stream=false&stream=false", ""},
+		{"GET", "/containers/web-1/stats?stream=false&size=1", ""},
+		{"POST", "/containers/web-1/stats?stream=false", ""},
+		{"GET", "/containers/web-1/stats/?stream=false", ""},
+		{"GET", "/containers/web-1/stats?Stream=false", ""},
+		{"GET", "/containers/web-1/stats?stream=no", ""},
+		{"GET", "/containers/web-1/stats?stream=", ""},
+		{"GET", "/containers/web-1/stats?stream=false&one-shot=yes", ""},
+		{"GET", "/containers/web-1/stats?stream=false;one-shot=1", ""},
+		{"GET", "/containers/web-1/stats%3Fstream=false", ""},
+		{"GET", "/containers/../stats?stream=false", ""},
 	}
 	for _, c := range cases {
 		if code, _ := do(t, c.method, px.URL+c.path, c.body); code != http.StatusForbidden {
@@ -324,5 +351,28 @@ func TestATooLongListIsRefusedNotCut(t *testing.T) {
 	code, body := do(t, http.MethodGet, px.URL+"/containers/json", "")
 	if code != http.StatusBadGateway || !strings.Contains(body, "too long") {
 		t.Fatalf("want 502 too long, got %d %.200s", code, body)
+	}
+}
+
+func TestOneStatsSnapshotIsForwardedWithOnlyItsListedFields(t *testing.T) {
+	px, fd := setup(t)
+	for _, u := range []string{"/containers/web-1/stats?stream=false", "/v1.45/containers/abc/stats?stream=0&one-shot=true"} {
+		code, body := do(t, "GET", px.URL+u, "")
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %s", u, code, body)
+		}
+		for _, gone := range []string{"usage_in_kernelmode", "throttling_data", "anon", "pgfault", "rx_errors", "major", "storage_stats", `"limit":100`} {
+			if strings.Contains(body, gone) {
+				t.Errorf("%s: %q was passed on: %s", u, gone, body)
+			}
+		}
+		for _, kept := range []string{`"total_usage":2000`, `"percpu_usage"`, `"online_cpus":2`, `"inactive_file":20971520`, `"rx_bytes":10`, `"op":"read"`, `"current":7`, `"limit":1073741824`} {
+			if !strings.Contains(body, kept) {
+				t.Errorf("%s: %s is missing: %s", u, kept, body)
+			}
+		}
+	}
+	if len(fd.seen) != 2 || fd.seen[0] != "GET /containers/web-1/stats?stream=false" || fd.seen[1] != "GET /containers/abc/stats?one-shot=true&stream=0" {
+		t.Fatalf("%v", fd.seen)
 	}
 }

@@ -228,7 +228,7 @@ instead of models. Then three things give it something to look at:
 the `docker` group is root on the machine, also for a program that only ever sends `GET` — and this
 program is reachable from the hub. So the node talks to a small proxy that the node binary brings
 along, `topcoat-node docker-read-proxy`: it forwards `GET` of the container list, of one container's
-inspect answer and of its logs (the three reads of the `docker.*` capabilities) and answers **403**
+inspect answer, of its logs and of one stats snapshot (the four reads of the `docker.*` capabilities) and answers **403**
 to everything else (every `POST`/`PUT`/`DELETE`, images, volumes, `exec`, `archive`, a log that
 follows, filters, other query parameters, escaped paths). It passes a container's inspect answer on
 **without its environment** (`Config.Env`, where configuration secrets live). It listens on a **Unix

@@ -63,7 +63,7 @@ func inventoryNames(inv protocol.Inventory) map[string]bool {
 // (compose.file does: it is offered only with tools.compose_roots, #394).
 var baseCapabilities = []string{
 	"system.info", "system.memory", "disk.usage",
-	"docker.ps", "docker.inspect", "docker.logs",
+	"docker.ps", "docker.inspect", "docker.logs", "docker.stats",
 	"compose.projects", "compose.logs",
 	"journal.logs", "service.status", "service.failed",
 	"health.check", "logs.search",
