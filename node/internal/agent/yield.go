@@ -161,6 +161,10 @@ func (a *Agent) thaw(ctx context.Context, r runner.ModelRunner, act *yield.Actio
 // it with the Continue logic (status truncated).
 func (a *Agent) unloadAfterPause(ctx context.Context, r runner.ModelRunner, loaded []runner.LoadedModel, act *yield.Action) {
 	a.cancelLoads(ctx, "", "pause_timeout")
+	// A load that finished between the sample and the cancel is loaded now: look again.
+	if now, err := r.Loaded(ctx); err == nil {
+		loaded = now
+	}
 	for _, l := range loaded {
 		if err := r.Unload(ctx, l.Name); err != nil {
 			a.log.Error("unload after pause", "model", l.Name, "err", err)

@@ -21,6 +21,7 @@ func yieldSetup(t *testing.T, cfg string) (*harness, *hubConn) {
 	hub := newFakeHub(t)
 	h := newHarness(t, hub.srv.URL, t.TempDir(), fake.DefaultProfile(), func(o *Options) {
 		o.YieldPoll = 10 * time.Millisecond
+		o.PressurePoll = 10 * time.Millisecond
 	})
 	h.world.StreamDelay = 20 * time.Millisecond
 	h.start(t)
