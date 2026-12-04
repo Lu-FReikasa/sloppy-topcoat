@@ -109,3 +109,23 @@ func TestLineTimeReadsTheUsualFormats(t *testing.T) {
 		t.Errorf("zone ignored: %v", tm)
 	}
 }
+
+func TestRelatedIgnoresTheSameShortIDOnAnotherDay(t *testing.T) {
+	dir := plexDir(t)
+	later := "Dec 03, 2026 19:48:44.414 [9] DEBUG - [Req#d4cc/Transcode] another playback two days later\n"
+	f, err := os.OpenFile(filepath.Join(dir, "Server.4.log"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString(later)
+	_ = f.Close()
+	o := Options{ReadRoots: []string{filepath.Dir(dir)}}
+	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": dir, "pattern": "Using local file path", "related": true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := mustJSON(out)
+	if strings.Contains(all, "two days later") || !strings.Contains(all, "directPlay=0") {
+		t.Errorf("related must stay near the match: %s", all)
+	}
+}

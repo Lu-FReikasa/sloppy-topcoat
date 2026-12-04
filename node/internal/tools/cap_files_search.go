@@ -32,6 +32,7 @@ const (
 	filesSearchMaxIDs      = 30 // ids followed by related
 	filesSearchRelated     = 40 // related lines shown in all
 	filesSearchRelatedPass = 2  // rounds of following ids (a request leads to its session and back)
+	relatedSpan            = 15 * time.Minute
 )
 
 type searchHit struct {
@@ -55,6 +56,8 @@ type searchFile struct {
 	Cut     bool        `json:"cut,omitempty"` // the per-file or per-call budget ended the read
 	Refused string      `json:"refused,omitempty"`
 	path    resolvedFile
+	ids     *idSet      // the request/session ids of this file's matches (related)
+	times   []time.Time // when this file's matches happened (related stays near them)
 }
 
 func clip(s string) string {
@@ -74,6 +77,7 @@ type scanResult struct {
 	total   int
 	scanned int64
 	cut     bool
+	times   []time.Time // of the matches, as far as their lines carry a time
 }
 
 // scanFile reads one open file line by line and keeps the newest `keep` matches with their
@@ -128,6 +132,9 @@ func scanFile(ctx context.Context, f io.Reader, q *lineQuery, keep, ctxLines int
 		if q.inWindow(cur, known) && q.matchText(line) {
 			if masked, _ := Mask(line); q.matchText(masked) {
 				res.total++
+				if known && len(res.times) < 50 {
+					res.times = append(res.times, cur)
+				}
 				if hours != nil && known {
 					hours[cur.Format("2006-01-02 15:00")]++
 				}
@@ -334,10 +341,7 @@ func filesSearchCap(o Options) capability.Capability {
 			if counts {
 				hours = map[string]int{}
 			}
-			var ids *idSet
-			if in.Related && !counts {
-				ids = newIDSet(filesSearchMaxIDs)
-			}
+			related := in.Related && !counts
 			var files []*searchFile
 			var totalScanned int64
 			budgetCut := false
@@ -379,61 +383,61 @@ func filesSearchCap(o Options) capability.Capability {
 					continue
 				}
 				sf.path = fr
-				res, err := read(sf, q, maxMatches, in.Context, ids, hours)
+				if related {
+					sf.ids = newIDSet(filesSearchMaxIDs)
+				}
+				res, err := read(sf, q, maxMatches, in.Context, sf.ids, hours)
 				if err != nil {
 					return nil, err
 				}
 				if res != nil {
-					sf.Shown, sf.Matches, sf.Scanned, sf.Cut = res.hits, res.total, res.scanned, res.cut
+					sf.Shown, sf.Matches, sf.Scanned, sf.Cut, sf.times = res.hits, res.total, res.scanned, res.cut, res.times
 				}
 			}
-			// related: the lines that carry the ids of the matches, in rounds (a request leads to its
-			// session, the session to the other requests of it); the lines already shown are left out
+			// related: per file with matches, the lines of the same file that carry the ids of its
+			// matches and lie within relatedSpan of one of them, in rounds (a request leads to its
+			// session, the session to the other requests of it); lines shown as matches are left out
 			relatedIDs := 0
-			if ids != nil && len(ids.order) > 0 {
+			room := filesSearchRelated
+			for _, sf := range files {
+				if !related || sf.Matches == 0 || sf.Refused != "" || sf.ids == nil || len(sf.ids.order) == 0 || room <= 0 {
+					continue
+				}
 				for pass := 0; pass < filesSearchRelatedPass; pass++ {
-					before := len(ids.order)
-					rq := &lineQuery{ids: append([]string(nil), ids.order...), since: q.since, until: q.until, hasSince: q.hasSince, hasUntil: q.hasUntil}
-					for _, sf := range files {
-						if sf.Refused != "" || sf.path.real == "" {
-							continue
-						}
-						var collect *idSet // the last round only reads, it finds no further ids
-						if pass < filesSearchRelatedPass-1 {
-							collect = ids
-						}
-						res, err := read(sf, rq, filesSearchRelated, 0, collect, nil)
-						if err != nil {
-							return nil, err
-						}
-						if res != nil {
-							sf.Related = res.hits
-						}
+					before := len(sf.ids.order)
+					rq := &lineQuery{ids: append([]string(nil), sf.ids.order...), since: q.since, until: q.until,
+						hasSince: q.hasSince, hasUntil: q.hasUntil, near: sf.times, span: relatedSpan}
+					var collect *idSet // the last round only reads, it finds no further ids
+					if pass < filesSearchRelatedPass-1 {
+						collect = sf.ids
 					}
-					if len(ids.order) == before {
-						break // no new ids: the next round would read the same
+					res, err := read(sf, rq, filesSearchRelated, 0, collect, nil)
+					if err != nil {
+						return nil, err
+					}
+					if res != nil {
+						sf.Related = res.hits
+					}
+					if len(sf.ids.order) == before {
+						break // no new ids: another round would read the same
 					}
 				}
-				relatedIDs = len(ids.order)
-				// drop what is already shown as a match, keep at most filesSearchRelated in all
-				room := filesSearchRelated
-				for _, sf := range files {
-					shown := map[int]bool{}
-					for _, h := range sf.Shown {
-						shown[h.Line] = true
-					}
-					kept := sf.Related[:0]
-					for _, h := range sf.Related {
-						if !shown[h.Line] {
-							kept = append(kept, h)
-						}
-					}
-					if len(kept) > room {
-						kept = kept[len(kept)-room:]
-					}
-					room -= len(kept)
-					sf.Related = kept
+				relatedIDs += len(sf.ids.order)
+				shown := map[int]bool{}
+				for _, h := range sf.Shown {
+					shown[h.Line] = true
 				}
+				kept := sf.Related[:0]
+				for _, h := range sf.Related {
+					if !shown[h.Line] {
+						kept = append(kept, h)
+					}
+				}
+				if len(kept) > room {
+					kept = kept[len(kept)-room:]
+				}
+				room -= len(kept)
+				sf.Related = kept
 			}
 			// at most maxMatches lines in all, shared round-robin over the files with matches (newest
 			// file first in each round), each file showing its newest: an older rotated log with the
@@ -472,7 +476,7 @@ func filesSearchCap(o Options) capability.Capability {
 			if counts {
 				out["per_hour"] = hours
 			}
-			if ids != nil {
+			if related {
 				out["related_ids"] = relatedIDs
 			}
 			if readAsRegex {

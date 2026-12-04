@@ -19,6 +19,10 @@ type lineQuery struct {
 	until    time.Time
 	hasSince bool
 	hasUntil bool
+	// a related pass: only lines within span of one of these times (the matches'). Short ids such
+	// as Plex's "#d4f6" are counters that come round again; a request's lines are minutes apart.
+	near []time.Time
+	span time.Duration
 }
 
 // matchText: the terms, never the time (inWindow decides that).
@@ -57,10 +61,18 @@ func (q *lineQuery) inWindow(t time.Time, known bool) bool {
 	if q.hasUntil && t.After(q.until) {
 		return false
 	}
+	if len(q.near) > 0 {
+		for _, n := range q.near {
+			if d := t.Sub(n); d <= q.span && d >= -q.span {
+				return true
+			}
+		}
+		return false
+	}
 	return true
 }
 
-func (q *lineQuery) timed() bool { return q.hasSince || q.hasUntil }
+func (q *lineQuery) timed() bool { return q.hasSince || q.hasUntil || len(q.near) > 0 }
 
 var (
 	// Plex and many C++ servers: "Dec 01, 2026 18:12:48.322"
