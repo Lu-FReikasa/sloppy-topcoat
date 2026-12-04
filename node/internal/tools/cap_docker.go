@@ -288,7 +288,7 @@ func zeroTime(s string) string {
 func dockerInspect(o Options) capability.Capability {
 	return fn{
 		name: "docker.inspect",
-		desc: "Status details of one container: state, exit code, OOM kill, restart policy and count, health checks with their last outputs, mounts, networks. Environment variables are never returned.",
+		desc: "Status details of one container: state, exit code, OOM kill, restart policy and count, health checks with their last outputs, mounts, networks. Environment variables are never returned; behind the Docker read proxy the command line is not passed on either (an empty command means unknown, not none).",
 		schema: `{"type":"object","additionalProperties":false,"required":["container"],"properties":{` +
 			`"container":{"type":"string","maxLength":128,"pattern":"^[A-Za-z0-9][A-Za-z0-9_.-]*$","description":"container name or ID"}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {

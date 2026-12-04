@@ -5,8 +5,8 @@
 //	topcoat-node set-hub --hub URL [--data-dir DIR] [--no-restart]
 //	topcoat-node pair --hub URL --code CODE [--ca-fingerprint FP | --ca-file FILE] [--name NAME] [--data-dir DIR] [--force]
 //	topcoat-node input-helper
-//	topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
-//	topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
+//	topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
+//	topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
 //	topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level info] [--log-file FILE]
 //	topcoat-node run  [--data-dir DIR] [--fake] [--fake-profile FILE] [--fake-control FILE] [--log-level info] [--log-file FILE]
 //	topcoat-node version
@@ -102,11 +102,11 @@ Usage:
   topcoat-node input-helper
       (Windows) report keyboard/mouse activity of this session to the service over a local pipe;
       started at logon by the scheduled task that install creates, not for manual use
-  topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
+  topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
       (tool nodes, optional) the write proxy for confirmed container restarts: it forwards
       POST /containers/<name>/restart for the containers --allow names (comma-separated globs)
       and answers 403 to everything else; it listens on a Unix socket only
-  topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--docker unix:///var/run/docker.sock]
+  topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
       (tool nodes) the read proxy for the docker.* capabilities: it forwards GET of the container
       list, a container's inspect (without its environment) and its logs, and answers 403 to
       everything else; it listens on a Unix socket only
@@ -269,13 +269,14 @@ func cmdRestartProxy(ctx context.Context, args []string, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	listen := fs.String("listen", restartproxy.SystemdListen, `"systemd" (the socket its .socket unit passes on) or unix:///path/to.sock (created 0600)`)
 	allow := fs.String("allow", "", "comma-separated glob patterns of the containers this proxy may restart (required)")
+	socketGroup := fs.Int("socket-group", -1, "with unix://: make the socket 0660 for this numeric group ID (a node in another container that shares the group); default 0600 for the proxy's own user")
 	docker := fs.String("docker", "unix:///var/run/docker.sock", "Docker endpoint: unix:///path or tcp://127.0.0.1:port")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	logger.Info("docker restart proxy", "listen", *listen, "docker", *docker, "allow", *allow)
-	if err := restartproxy.Serve(ctx, *listen, *docker, strings.Split(*allow, ","), logger); err != nil {
+	if err := restartproxy.Serve(ctx, *listen, *docker, strings.Split(*allow, ","), logger, *socketGroup); err != nil {
 		fmt.Fprintln(stderr, "docker-restart-proxy:", err)
 		return 1
 	}
@@ -283,18 +284,19 @@ func cmdRestartProxy(ctx context.Context, args []string, stderr io.Writer) int {
 }
 
 // cmdReadProxy runs the Docker read proxy (#341): GET of the endpoints the docker.* capabilities
-// read, the inspect answer without the container's environment, on a Unix socket only.
+// read, only the fields the capabilities use (#386), on a Unix socket only.
 func cmdReadProxy(ctx context.Context, args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("docker-read-proxy", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	listen := fs.String("listen", readproxy.SystemdListen, `"systemd" (the socket its .socket unit passes on) or unix:///path/to.sock (created 0600)`)
+	socketGroup := fs.Int("socket-group", -1, "with unix://: make the socket 0660 for this numeric group ID (a node in another container that shares the group); default 0600 for the proxy's own user")
 	docker := fs.String("docker", "unix:///var/run/docker.sock", "Docker endpoint: unix:///path or tcp://127.0.0.1:port")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	logger.Info("docker read proxy", "listen", *listen, "docker", *docker)
-	if err := readproxy.Serve(ctx, *listen, *docker, logger); err != nil {
+	if err := readproxy.Serve(ctx, *listen, *docker, logger, *socketGroup); err != nil {
 		fmt.Fprintln(stderr, "docker-read-proxy:", err)
 		return 1
 	}
@@ -664,11 +666,24 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 		var o tools.Options
 		// a container node with the host's /proc mounted read-only (system.memory sees the host)
 		o.HostProc = os.Getenv("TOPCOAT_HOST_PROC")
+		// sd_booted(3): a Linux host (or container) without /run/systemd/system has no journal and no
+		// units, so the journal and service capabilities are not offered there
+		if runtime.GOOS == "linux" {
+			if _, err := os.Stat("/run/systemd/system"); err != nil {
+				o.NoSystemd = true
+			}
+		}
 		host, connectorsFile := "", ""
 		if c != nil {
 			host, o.ComposeRoots, connectorsFile = c.DockerHost, c.ComposeRoots, c.ConnectorsFile
 			o.DocsRoots, o.DocsExclude = c.DocsRoots, c.DocsExclude
 			o.ReadRoots = c.ReadRoots
+			// media.probe needs ffprobe (in the tools image) and /proc/self/fd (Linux)
+			if runtime.GOOS == "linux" && len(c.ReadRoots) > 0 {
+				if p, err := exec.LookPath("ffprobe"); err == nil {
+					o.Media = tools.FFprobe{Path: p}
+				}
+			}
 			o.DesktopDeny = c.DesktopDeny
 			o.RestartContainers, o.RestartUnits = c.RestartContainers, c.RestartUnits
 			if c.ShellSocket != "" {
