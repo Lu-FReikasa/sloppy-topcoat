@@ -944,7 +944,13 @@ Checks, in this order: grant → the node allows `capability.invoke` → switche
   excerpt of the output cut to `tool_audit_output_bytes` (default 16 KiB, 0 = none) which is
   replaced by a note if the hub's secret filter flags it. The caller always receives the whole
   output; the audit keeps a cut.
-- Settings: `TOPCOAT_TOOL_TIMEOUT_SECONDS` (45), `TOPCOAT_TOOL_AUDIT_OUTPUT_BYTES` (16384).
+- Settings: `TOPCOAT_TOOL_TIMEOUT_SECONDS` (45), `TOPCOAT_TOOL_AUDIT_OUTPUT_BYTES` (16384),
+  `TOPCOAT_TOOL_RECONNECT_WAIT_SECONDS` (10; 0 = off).
+- A **read-only** call whose node session ends while it runs, or that finds no session because the
+  node left at most 30 s ago, waits up to `TOPCOAT_TOOL_RECONNECT_WAIT_SECONDS` for the node to be
+  back and is sent once more (#397); a state-changing call is never repeated. A call that still finds
+  no node answers `node_offline` with "the node is reconnecting …" (it left a moment ago) or "the
+  node is not connected (offline since …)".
 
 ### Connectors: Uptime Kuma and Omada (E2-04c, ARCHITECTURE D32)
 Read-only capabilities that ask **another system on the network** for a tool node. Their

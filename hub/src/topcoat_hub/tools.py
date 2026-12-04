@@ -20,6 +20,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import jsonschema
@@ -36,6 +37,10 @@ from topcoat_hub.models import CapabilityGrant, Node, NodeInventory, ToolCall, U
 log = logging.getLogger(__name__)
 
 _MASKED = re.compile(r"«masked:[a-z_]+»")
+# #397: a read call whose node dropped its session is repeated once when the node is back within
+# settings.tool_reconnect_wait_seconds; that wait applies only to a node that left at most
+# RECONNECT_GRACE_SECONDS ago (a reconnect), never to one that has been away.
+RECONNECT_GRACE_SECONDS = 30.0
 MAX_INPUT_BYTES = 16 * 1024  # an input is a container name and a few numbers, never a document
 
 ALL = "*"  # a grant for every read-only capability the node enables
@@ -366,6 +371,41 @@ class ToolService:
             log.exception("could not write the tool-call audit row")
             return None
 
+    async def _back_soon(self, node_id: uuid.UUID) -> bool:
+        """After a lost call: is the node connected again, or does it come back within
+        ``tool_reconnect_wait_seconds``? Waited for only when it left a moment ago (a reconnect);
+        a node that has been away longer fails at once."""
+        # connected: the session was replaced while the call ran (wait for its config)
+        if not self.sessions.is_connected(node_id):
+            left = self.sessions.left_ago(node_id)
+            if left is None or left > RECONNECT_GRACE_SECONDS:
+                return False
+        wait = self.settings.tool_reconnect_wait_seconds
+        return wait > 0 and await self.sessions.wait_back(node_id, wait)
+
+    def _offline_text(self, node_id: uuid.UUID, last_seen: datetime | None) -> str:
+        """Why a call found no node: reconnecting (it left a moment ago) or offline since when."""
+        if self.sessions.is_connected(node_id):
+            # a new session whose config did not go out within the wait (or one that cannot
+            # take actions): the node is there, so "offline since" would be wrong
+            return (
+                "the node is reconnecting: it is connected again but not ready yet; "
+                "ask again in a moment"
+            )
+        left = self.sessions.left_ago(node_id)
+        if (
+            left is not None
+            and left <= RECONNECT_GRACE_SECONDS + self.settings.tool_reconnect_wait_seconds
+        ):
+            return (
+                f"the node is reconnecting: its connection ended {int(left)} s ago and it was not "
+                "back in time; ask again in a moment"
+            )
+        if last_seen is not None:
+            since = last_seen.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+            return f"the node is not connected (offline since {since})"
+        return "the node is not connected"
+
     def _excerpt(self, output: Any) -> tuple[int, str | None]:
         """Size of the output and what the audit keeps of it (never anything the secret filter
         flags: the node masks, this is the second line)."""
@@ -420,7 +460,7 @@ class ToolService:
             inv_row = await db.get(NodeInventory, node_id)
             inventory = inv_row.inventory if inv_row else None
             grants = await self.grants_of(db, caller.user_id, node_id)
-            config, node_name = node.config, node.name
+            config, node_name, last_seen = node.config, node.name, node.last_seen
 
         audited_input: dict[str, Any] = tool_input if private is None else {"withheld": private}
 
@@ -515,15 +555,19 @@ class ToolService:
             args["repo"] = spec
 
         started = time.monotonic()
+        timeout = wait_seconds or self.settings.tool_timeout_seconds
         try:
-            result = await self.sessions.dispatch(
-                node_id,
-                ACTION,
-                args,
-                wait_seconds or self.settings.tool_timeout_seconds,
-            )
+            try:
+                result = await self.sessions.dispatch(node_id, ACTION, args, timeout)
+            except NodeOffline:
+                # #397: a node that drops its session and is back within seconds (a reconnect, a
+                # replaced session) is asked once more instead of failing the call. Only a
+                # read-only call is repeated: it changes nothing, so a double run is harmless.
+                if info.get("read_only") is not True or not await self._back_soon(node_id):
+                    raise
+                result = await self.sessions.dispatch(node_id, ACTION, args, timeout)
         except NodeOffline as exc:
-            raise await refuse(409, "node_offline", "the node is not connected") from exc
+            raise await refuse(409, "node_offline", self._offline_text(node_id, last_seen)) from exc
         except NodeReadOnly as exc:
             raise await refuse(
                 409, "upgrade_required", "the node speaks an unsupported protocol"
