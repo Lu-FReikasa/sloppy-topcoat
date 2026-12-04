@@ -133,8 +133,8 @@ func TestFilesSearchReadsARegexWrittenWithoutTheSwitch(t *testing.T) {
 	if out["matches"].(float64) != 1 || out["pattern_read_as"] == nil {
 		t.Errorf("a regex without regex=true: %v", out)
 	}
-	for _, plain := range []string{"LA.mkv", "a+b", "C:\x"} {
-		if looksLikeRegex(plain) && plain != "C:\x" {
+	for _, plain := range []string{"LA.mkv", "a+b", "Plex Media Server"} {
+		if looksLikeRegex(plain) {
 			t.Errorf("%q read as a regex", plain)
 		}
 	}
