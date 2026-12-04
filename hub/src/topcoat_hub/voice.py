@@ -37,6 +37,9 @@ from topcoat_hub.tools import Caller, ToolError, ToolService
 from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_dialogue import (
     DIALOGUE,
+    MIN_PAUSE_MS,
+    PAUSE_MS,
+    ROUTE_HOLD_MS,
     Diag,
     DialogueError,
     Frame,
@@ -159,6 +162,10 @@ class VoiceService:
         # seconds without a first sentence after which a spoken answer goes on in the background
         # (D127; main wires the live setting ``voice_background_after_seconds``; 0 = never)
         self.background_after: Callable[[], float] = lambda: BACKGROUND_AFTER
+        # how long Haru's answer waits for the route of an utterance, and the pause that ends one
+        # (D127 V2, #438; main wires the live settings ``voice_route_hold_ms``/``voice_pause_ms``)
+        self.hold_ms: Callable[[], int] = lambda: ROUTE_HOLD_MS
+        self.pause_ms: Callable[[], int] = lambda: PAUSE_MS
         # the event bus (main): a late answer told in the inbox wakes the person's GUI
         self.bus: Any = None
         # answers that went on in the background and are announced when they end
@@ -402,6 +409,8 @@ class VoiceService:
                     node=str(node_id),
                     voice_missing="voice" in options and "voice" not in attempt,
                     diag=on_diag,
+                    hold_ms=max(0, int(self.hold_ms())),
+                    pause_ms=max(MIN_PAUSE_MS, int(self.pause_ms())),
                 )
                 try:
                     await dialogue.open(attempt)

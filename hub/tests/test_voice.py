@@ -585,10 +585,12 @@ def test_a_live_dialogue_streams_both_ways_and_the_transcript_joins_the_conversa
         ws.send_bytes(LOUD)
         ws.send_bytes(QUIET)
         said = live_messages(ws, "said")
-        assert [m["text"] for m in said if m["type"] == "live_audio"] == ["Es ist ", "drei Uhr."]
         ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
         rest = live_messages(ws, "live_ended")
         assert rest[-1] == {"type": "live_ended", "id": "l1", "frames": 3}
+        # Haru's answer may wait for the route of the person's utterance (D127 V2, #438)
+        heard = [m["text"] for m in said + rest if m["type"] == "live_audio"]
+        assert heard == ["Es ist ", "drei Uhr."]
     [opened_with] = node.dialogues
     assert opened_with["sample_rate"] == 16000 and opened_with["options"]["language"] == "de"
     assert "German" in opened_with["options"]["situation"]

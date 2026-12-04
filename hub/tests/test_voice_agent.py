@@ -410,6 +410,7 @@ def test_an_utterance_the_agent_answers_reports_its_first_word_and_what_haru_los
         "filler": True,
         "background": None,
         "error": None,
+        "held_ms": 0,
         "haru_passed": 1,
         "haru_dropped": 2,
     }
