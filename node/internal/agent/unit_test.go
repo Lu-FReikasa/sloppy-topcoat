@@ -202,6 +202,41 @@ func TestFillLoadIdleTTL(t *testing.T) {
 	}
 }
 
+// A request that runs longer than the TTL (a long streamed answer on a fill load) keeps its
+// model loaded; the clock restarts when it ends.
+func TestIdleUnloadSkipsRunningRequest(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	h := newHarness(t, downURL(t), t.TempDir(), fake.DefaultProfile(), func(o *Options) { o.Now = clock.Now })
+	a := h.agent
+	ctx := context.Background()
+	applyTestConfig(t, a, func(c *protocol.NodeConfig) { c.IdleTTLSeconds = 1800 })
+	if _, perr := execAction(t, a, "models.load", `{"model":"fake-llm-8b-q4","min_context_length":4096,"fill":true}`); perr != nil {
+		t.Fatal(perr)
+	}
+	advance := func(d time.Duration) []string {
+		t.Helper()
+		clock.Advance(d)
+		a.checkIdle(ctx)
+		return loadedNames(t, h.world)
+	}
+	done := a.beginUse("fake-llm-8b-q4")
+	second := a.beginUse("fake-llm-8b-q4")
+	if n := advance(400 * time.Second); len(n) != 1 {
+		t.Fatalf("unloaded under a running request: %v", n)
+	}
+	second()
+	if n := advance(400 * time.Second); len(n) != 1 {
+		t.Fatalf("unloaded while one request still runs: %v", n)
+	}
+	done()
+	if n := advance(299 * time.Second); len(n) != 1 {
+		t.Fatalf("clock did not restart at the request's end: %v", n)
+	}
+	if n := advance(2 * time.Second); len(n) != 0 {
+		t.Fatalf("fill load outlived its TTL after the request: %v", n)
+	}
+}
+
 func TestGameGracePeriod(t *testing.T) {
 	grace := make(chan time.Time)
 	var graceAsked time.Duration

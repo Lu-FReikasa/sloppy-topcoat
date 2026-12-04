@@ -301,6 +301,9 @@ func (a *Agent) checkIdle(ctx context.Context) {
 		if res, ok := cfg.Resident(l.Name); ok && res.Reloads() {
 			continue // residents stay loaded; pressure handling unloads them when needed
 		}
+		if a.inUse[l.Name] > 0 {
+			continue // never under a running request; its end restarts the clock
+		}
 		limit := ttl
 		if t, ok := a.ttl[l.Name]; ok {
 			limit = t
