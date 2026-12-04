@@ -96,11 +96,20 @@ LIST_DESCRIPTION = (
 )
 
 
+# the role words in node names: "node" or "tools" alone names no machine, so it matches no node by
+# its part (it would match every node-* or tools-*)
+_ROLE_WORDS = frozenset({"node", "nodes", "tool", "tools"})
+
+
 def _node_matches(name: str, asked: str) -> bool:
     """A node by its name, or by the machine's name in it: "todesstern" names tools-todesstern and
     node-todesstern (a person names machines, the hub names nodes)."""
     n, a = name.lower(), asked.strip().lower()
-    return n == a or n.endswith("-" + a) or n.startswith(a + "-")
+    if n == a:
+        return True
+    if not a or a in _ROLE_WORDS:
+        return False
+    return n.endswith("-" + a) or n.startswith(a + "-")
 
 
 RUNNING_STATES = ("running", "active", "restarting")
