@@ -1001,11 +1001,15 @@ describe("push to talk (D127)", () => {
     fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
     await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
     fireEvent.pointerUp(key, { pointerId: 1 });
-    await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")
-          ?.body,
-      ).toMatchObject({ content: "Wie spät ist es?" }),
+    // transcript -> new section -> message: several renders of the whole page, which took more
+    // than waitFor's default 1 s on a loaded CI runner (114 ms locally)
+    await waitFor(
+      () =>
+        expect(
+          mock.calls.find((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")
+            ?.body,
+        ).toMatchObject({ content: "Wie spät ist es?" }),
+      { timeout: 5000 },
     );
     expect(await screen.findByText("Es ist zehn Uhr. Schönen Abend!")).toBeTruthy();
     await waitFor(() =>
@@ -1041,8 +1045,9 @@ describe("push to talk (D127)", () => {
     fireEvent.keyDown(box, { code: "Space", key: " ", ctrlKey: true });
     await screen.findByText("Ich höre zu …");
     fireEvent.keyUp(box, { code: "Space", key: " ", ctrlKey: true });
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
+    await waitFor(
+      () => expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
+      { timeout: 5000 }, // as above: the same path, slow on a loaded runner
     );
   });
 
@@ -1090,8 +1095,9 @@ describe("push to talk (D127)", () => {
     fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
     await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
     fireEvent.pointerUp(key, { pointerId: 1 });
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
+    await waitFor(
+      () => expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
+      { timeout: 5000 }, // as above: the same path, slow on a loaded runner
     );
     const posts = mock.calls.filter((c) => c.method !== "GET").map((c) => c.url);
     expect(posts).toEqual(["/api/conversations/c1/section", "/api/conversations/c1/messages"]);
