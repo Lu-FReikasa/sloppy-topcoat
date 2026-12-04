@@ -125,3 +125,25 @@ func TestAHostWithoutSystemdOffersNoJournalAndSaysWhy(t *testing.T) {
 		t.Error("failed units on a host without systemd")
 	}
 }
+
+func TestSystemInfoNamesTheUnraidHostFromAContainer(t *testing.T) {
+	etc := t.TempDir()
+	if err := os.WriteFile(filepath.Join(etc, "unraid-version"), []byte("version=\"7.2.3\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	proc := t.TempDir()
+	for name, content := range map[string]string{"sys/kernel/osrelease": "6.12-Unraid\n", "uptime": "10 5\n", "loadavg": "0.1 0.2 0.3 1/2 3\n", "meminfo": "MemTotal: 1024 kB\nMemAvailable: 512 kB\n"} {
+		p := filepath.Join(proc, filepath.FromSlash(name))
+		_ = os.MkdirAll(filepath.Dir(p), 0o750)
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := invoke(t, Options{ProcRoot: proc, EtcRoot: etc, HostProc: proc, HostName: "unraid-host"}, "system.info", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["hostname"] != "unraid-host" || out["os"] != "Unraid 7.2.3" || out["node_in_container"] != true {
+		t.Errorf("system.info = %v", out)
+	}
+}

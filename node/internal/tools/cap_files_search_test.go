@@ -108,3 +108,17 @@ func TestFilesSearchRefusesOutsideAndBadInput(t *testing.T) {
 		}
 	}
 }
+
+func TestFilesSearchSharesTheShownLinesOverTheFiles(t *testing.T) {
+	dir := searchTree(t)
+	o := Options{ReadRoots: []string{filepath.Dir(dir)}}
+	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": dir, "name": "server*", "pattern": "decision|line 1", "regex": true, "max_matches": 4}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := out["files"].([]any)
+	newest, older := files[0].(map[string]any), files[1].(map[string]any)
+	if len(newest["shown"].([]any)) != 1 || len(older["shown"].([]any)) != 3 {
+		t.Fatalf("the busy older log must share: newest %v, older %d shown of %v", newest["shown"], len(older["shown"].([]any)), older["matches"])
+	}
+}

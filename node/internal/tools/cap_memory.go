@@ -183,7 +183,7 @@ func systemMemory(o Options) capability.Capability {
 				out["virtual_machines_mb"] = byVM
 			}
 			if len(byContainer) > 0 {
-				out["containers_mb"] = byContainer
+				out["containers_mb"] = o.containerNames(ctx, byContainer)
 			}
 			if o.HostProc == "" && inContainer(proc) {
 				out["note"] = "the node runs in a container and sees only its own processes; mount the host's /proc " +
@@ -205,4 +205,31 @@ func inContainer(proc string) bool {
 		return false
 	}
 	return true
+}
+
+// containerNames keys the memory per container by the container's name where Docker can be asked
+// (a model reads "jellyfin 1060", not "f1e1b0367ef3 1060"); an id it cannot name stays an id.
+func (o Options) containerNames(ctx context.Context, byID map[string]int64) map[string]int64 {
+	if o.Docker == nil {
+		return byID
+	}
+	list, err := listContainers(ctx, o.Docker, true)
+	if err != nil {
+		return byID
+	}
+	names := map[string]string{}
+	for _, c := range list {
+		if len(c.ID) >= 12 && len(c.Names) > 0 {
+			names[c.ID[:12]] = strings.TrimPrefix(c.Names[0], "/")
+		}
+	}
+	out := make(map[string]int64, len(byID))
+	for id, mb := range byID {
+		if n := names[id]; n != "" {
+			out[n] += mb
+		} else {
+			out[id] += mb
+		}
+	}
+	return out
 }

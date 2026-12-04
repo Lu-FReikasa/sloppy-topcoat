@@ -275,15 +275,27 @@ func filesSearchCap(o Options) capability.Capability {
 				sf.Shown, sf.Matches, sf.Scanned, sf.Cut = hits, total, scanned, cut
 				totalScanned += scanned
 			}
-			// at most maxMatches lines in all: the newest files first, each with its newest matches
-			room := maxMatches
-			totalMatches := 0
-			for _, sf := range files {
-				totalMatches += sf.Matches
-				if len(sf.Shown) > room {
-					sf.Shown = sf.Shown[len(sf.Shown)-room:]
+			// at most maxMatches lines in all, shared round-robin over the files with matches (newest
+			// file first in each round), each file showing its newest: an older rotated log with the
+			// one decisive line is not crowded out by a busy current one
+			alloc := make([]int, len(files))
+			for room := maxMatches; room > 0; {
+				gave := false
+				for i, sf := range files {
+					if room > 0 && alloc[i] < len(sf.Shown) {
+						alloc[i]++
+						room--
+						gave = true
+					}
 				}
-				room -= len(sf.Shown)
+				if !gave {
+					break
+				}
+			}
+			totalMatches := 0
+			for i, sf := range files {
+				totalMatches += sf.Matches
+				sf.Shown = sf.Shown[len(sf.Shown)-alloc[i]:]
 				if sf.Shown == nil {
 					sf.Shown = []searchHit{}
 				}
