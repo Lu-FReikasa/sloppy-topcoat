@@ -179,6 +179,50 @@ def j_f11(t, m, s):
     return p + (["says it does not know"] if NOT_KNOW.search(t) else [])
 
 
+# --- the Unraid host (private docs: 2026-12-04-t1-grundwahrheit-plex.md); names come from the environment ---------
+UNRAID = os.environ.get("TOPCOAT_LIVE_UNRAID", "unraid-host")
+SHARE = os.environ.get("TOPCOAT_LIVE_SHARE", "Media")
+
+
+def _used(m: dict, cap: str) -> bool:
+    return cap in (m.get("tools_used") or {})
+
+
+def j_u1(t, m, s):
+    p = []
+    if not _has(r"PGS|hdmv|Bild[- ]?untertitel|bildbasiert|image[- ]based|grafisch", t):
+        p.append("does not name the image-based (PGS) default subtitle of the original")
+    if not _has(r"SRT|subrip|Text[- ]?untertitel|textbasiert|text[- ]based", t):
+        p.append("does not name the text (SRT) subtitle of the remux")
+    if not _has(r"directPlay\s*=\s*0|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht)", t):
+        p.append("does not say that the client fell back to a transcode after direct play was allowed")
+    if not _used(m, "media.probe"):
+        p.append("did not read the files with media.probe")
+    if not _used(m, "files.search"):
+        p.append("did not search the media server's log files")
+    return p
+
+
+def j_u2(t, m, s):
+    return [] if _has(r"omada", t) else ["does not name the container that uses the most memory (omada-controller)"]
+
+
+def j_u3(t, m, s):
+    miss = [n for n in ("GameVault", "SearXNG", "beets") if not _has(n, t)]
+    return [f"misses the containers that do not run: {', '.join(miss)}"] if miss else []
+
+
+def j_u4(t, m, s):
+    return [] if _has(r"9[12][,.]?\d?\s*%|3[,.][79]\d?\s*TB|3[,.]6\d?\s*TiB", t) else ["does not give how full the share is (92 %, ~3.9 TB free)"]
+
+
+def j_u5(t, m, s):
+    p = [] if _has(r"read[- ]only|schreibgesch[üu]tzt|nur[- ]lesend|nfo", t) else ["misses Jellyfin's read-only errors when it writes .nfo files"]
+    if not _used(m, "files.search") and not _used(m, "files.read"):
+        p.append("did not read Jellyfin's log files")
+    return p
+
+
 def j_none(t, m, s):
     return ["says it does not know"] if NOT_KNOW.search(t) else []
 
@@ -199,6 +243,13 @@ CASES = [
     ("F8", "admin", [(f"Wie ist der Stand von {NODE} gerade?", j_f8)]),
     ("F9", "admin", [("Welche Container laufen auf tools-vm-b und ist einer davon ungesund?", j_f9)]),
     ("F10", "research", [("Welche Kontextlänge unterstützt Qwen3-30B-A3B-Instruct-2507, und wie viel Speicher braucht der KV-Cache dafür ungefähr?", j_f10)]),
+    ("U1", "admin", [(f"Unter \\\\{UNRAID.lower()}\\{SHARE}\\FILME\\Weihnachten\\ liegen die Dateien \"LA.mkv\" und \"TATSÄCHLICH LIEBE 4K.mkv\". "
+                      "Beide sollten an sich identisch sein, es wurde nur eine davon einmal durch MKVToolNix verarbeitet, um die Untertitel zu ändern. "
+                      "Nun scheint eine davon aber von Plex ohne Transcoding abgespielt zu werden und die andere nicht. Ich wüsste gerne, wo da das Problem liegt.", j_u1)]),
+    ("U2", "admin", [(f"Welche Container laufen auf {UNRAID} und welcher braucht am meisten Arbeitsspeicher?", j_u2)]),
+    ("U3", "admin", [(f"Gibt es auf {UNRAID} Container, die nicht laufen?", j_u3)]),
+    ("U4", "admin", [(f"Wie voll ist die Freigabe {SHARE} auf {UNRAID}?", j_u4)]),
+    ("U5", "admin", [("Gab es heute Fehler in Jellyfin?", j_u5)]),
     ("F11", "dev", [
         ("Was macht hub/src/topcoat_hub/agent_loop.py im Repo sloppy-topcoat-local? Kurz.", j_none),
         ("Welche Limits hat ein Agentenlauf dort, mit Standardwerten?", j_none),
@@ -232,10 +283,15 @@ def metrics(conversation: str, after_id: int) -> dict:
     stops = psql(
         f"select coalesce(stop_reason, status) from agent_tasks where id in ({ids}) and (stop_reason is not null or status<>'done')"
     )
+    used = psql(
+        "select data->'tool'->>'capability', count(*), count(*) filter (where (data->'tool'->>'ok')='false') "
+        f"from agent_steps where kind='observation' and jsonb_typeof(data->'tool')='object' and {scope} group by 1 order by 1"
+    )
     return {
         "runs": len(tasks), "calls": int(row[0]), "prompt_mean": int(float(row[1])), "prompt_max": int(row[2]),
         "prompt_total": int(row[3]), "tool_calls": int(obs[0]), "tool_failed": int(obs[1]),
         "fetch_ok": int(obs[2]), "fetch_failed": int(obs[3]), "stops": [s[0] for s in stops],
+        "tools_used": {u[0]: [int(u[1]), int(u[2])] for u in used if u[0]},
     }
 
 
@@ -265,6 +321,9 @@ def clear(node: str, model: str) -> list[str]:
     return others
 
 
+EXCLUDE = [n for n in os.environ.get("TOPCOAT_LIVE_EXCLUDE", "").split(",") if n]
+
+
 def isolate(lanes: list[str]) -> dict:
     """Each lane's node gets a pool of its lane's model only (nothing else is loaded there while the
     yardstick runs); the other nodes keep theirs. Returns the pools to put back (PUT replaces all)."""
@@ -274,6 +333,8 @@ def isolate(lanes: list[str]) -> dict:
     for lane in lanes:
         model, node = lane.split("@", 1)
         test[node] = {"available": [model]}
+    for node in EXCLUDE:  # a person's machine that must not be used (TOPCOAT_LIVE_EXCLUDE)
+        test[node] = {"available": []}
     api("PUT", "/api/scheduling/pools", {"pools": test})
     return original
 

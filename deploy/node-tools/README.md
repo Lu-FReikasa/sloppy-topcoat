@@ -16,15 +16,18 @@ list/inspect/logs, only the fields the node uses (no environment, no command lin
 ```bash
 docker volume create topcoat-dr
 docker run -d --name topcoat-docker-read --restart unless-stopped \
-  --network none --read-only --user 10001:281 \
+  --network none --read-only --user 10001:10001 --group-add 281 \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v topcoat-dr:/run/dr \
   --entrypoint topcoat-node sloppy-topcoat-node-tools:local \
   docker-read-proxy --listen unix:///run/dr/docker.sock --socket-group 10001 --docker unix:///var/run/docker.sock
 ```
 
-The proxy runs as UID 10001 with Docker's group (to open docker.sock) and makes its socket 0660
-for group 10001, which the node container has.
+The proxy runs as UID/GID 10001 with Docker's group added (to open docker.sock) and makes its
+socket 0660 for group 10001, which the node container has. The image owns `/run/dr` as 10001, so
+a new named volume starts with that owner; a volume that existed before needs
+`chown 10001:10001 "$(docker volume inspect topcoat-dr --format '{{.Mountpoint}}')"`.
+The node's hub URL is the address the host reaches the hub at (as for any other node).
 
 **2. The node** – outbound only, no docker.sock, everything else read-only.
 
