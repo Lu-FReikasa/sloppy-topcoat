@@ -839,7 +839,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 - **`config.tools`** (optional): `docker_host` (`unix:///path` or `tcp://127.0.0.1:port`, default
   `unix:///var/run/docker.sock`; any other address is refused), `compose_roots` (the only
   directories compose/.env files are read from or listed; **empty or missing = none: default
-  deny** — `compose.file` is refused with "no directories are released …", `compose.projects`
+  deny** — `compose.file` is then not offered at all (#394), `compose.projects`
   still shows names, services and state but omits `working_dir`/`config_files` of every project
   outside the roots and says `files_released: false`), `connectors_file` (an absolute path; only
   the path — the credentials are in the file, see "Connectors" below), `timeout_seconds` (1–300,
@@ -867,7 +867,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `docker.logs` | `container`, `lines?` (1–500, default 100), `since?`, `until?` (a duration back from now such as `15m`/`2h`/`3d`, or RFC 3339) | `log` (stdout and stderr with timestamps, newest last), `lines`, `truncated`, `masked` |
 | `compose.logs` | `project`, `service?`, `contains?` (case-insensitive text a line must hold), `lines?` (1–200 **per container**, default 50), `since?`, `until?` | the logs of **every container of one compose project merged by time**, `[service]` in front of each line, newest last; `containers`, `lines`, `truncated`, `masked`, `unreadable` (a container whose log could not be read does not fail the stack); at most 20 containers (`stack_truncated`) |
 | `compose.projects` | – | compose projects from the container labels: services and their state; `working_dir`/`config_files` only for projects inside `compose_roots` (`files_released`) |
-| `compose.file` | `project`, `file?` | one compose or `.env` file of a project, secrets masked; `available` lists the others |
+| `compose.file` | `project`, `file?` | one compose or `.env` file of a project, secrets masked; `available` lists the others. Offered only with `compose_roots`; an unknown project names the projects of the host (those whose files can be read first), a path outside the roots names the roots |
 | `journal.logs` | `unit`, `lines?`, `since?`, `until?`, `priority?` (0–7) | journal lines of one unit (`journalctl -u`) |
 | `service.status` | `unit` | `systemctl show` of one unit: load/active/sub state, result, main PID, exit status, restarts, memory, since |
 | `service.failed` | – | units in the failed state |

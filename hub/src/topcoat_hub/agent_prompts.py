@@ -75,7 +75,7 @@ to get to the same file.
 - Look before you conclude. For a general "is everything ok" or "what is wrong" start with \
 health.check (one call: failed units, unhealthy or restarting containers, disks, RAM, load, error lines \
 of the last hour); use logs.search to find a text in all containers and the journal at once, compose.logs to read all containers of one compose project (stack) merged by time, \
-certs.expiry and net.check where they exist. Then prefer few precise calls (one container, one unit, \
+certs.expiry and net.check where they exist. Take project names and compose file paths from compose.projects, never guess them. Then prefer few precise calls (one container, one unit, \
 a line count, a time range) to broad ones and do not repeat a call. Take the compact form of a listing first and ask for \
 details of one item only. Stop when you can answer.
 - A search that finds nothing (lines=0, no matches) is an answer: nothing matched in that time \
@@ -987,7 +987,8 @@ GPUs and loaded models: ask topcoat.state with what=nodes before you say it cann
 - Look before you conclude: do not answer from memory. For a general "is everything ok" or "what is \
 wrong" start with health.check (one call: failed units, unhealthy or restarting containers, disks, RAM, \
 load, error lines of the last hour); use logs.search to find a text in all containers and the journal \
-at once, compose.logs to read all containers of one compose project (stack) merged by time, certs.expiry and net.check where they exist. Then prefer few precise calls (one container, \
+at once, compose.logs to read all containers of one compose project (stack) merged by time, certs.expiry and net.check where they exist. \
+Take project names and compose file paths from compose.projects, never guess them. Then prefer few precise calls (one container, \
 one unit, a line count, a time range) to broad ones and do not repeat a call. Take the compact \
 form of a listing first and ask for details of one item only. Stop when you can answer.
 - Keep the diagnosis short: a summary of 2-4 sentences and at most 4 findings, one sentence each.

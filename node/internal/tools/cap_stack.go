@@ -181,7 +181,7 @@ func composeLogs(o Options) capability.Capability {
 				members = keep
 			}
 			if len(members) == 0 {
-				return nil, inputErr("no container of compose project %q here (compose.projects lists the projects)", in.Project)
+				return nil, o.noStackMembers(ctx, d, in.Project, in.Service)
 			}
 			truncatedStack := len(members) > maxStackContainers
 			if truncatedStack {
@@ -294,7 +294,7 @@ func composeRestart(o Options) capability.Capability {
 				return nil, err
 			}
 			if len(members) == 0 {
-				return nil, inputErr("no container of compose project %q here (compose.projects lists the projects)", in.Project)
+				return nil, o.noStackMembers(ctx, d, in.Project, "")
 			}
 			// restart only what runs: "docker restart" would also START a stopped container, and a
 			// stack with a service the operator stopped on purpose must keep it stopped
@@ -365,4 +365,38 @@ func nameList(done []map[string]any) string {
 		names[i] = r["container"].(string)
 	}
 	return strings.Join(names, ", ")
+}
+
+// noStackMembers is the error of compose.logs when nothing matched: it names the projects (or the
+// project's services) that exist, so the next call is right instead of a guess (#394).
+func (o Options) noStackMembers(ctx context.Context, d DockerAPI, project, service string) error {
+	ps, err := composeProjects(ctx, d)
+	if err != nil {
+		return inputErr("no container of compose project %q here (compose.projects lists the projects)", project)
+	}
+	for _, p := range ps {
+		if p.Name != project {
+			continue
+		}
+		var names []string
+		seen := map[string]bool{}
+		for _, sv := range p.Services {
+			if n, _ := sv["service"].(string); n != "" && !seen[n] {
+				seen[n] = true
+				names = append(names, n)
+			}
+		}
+		return inputErr("compose project %q has no service %q; its services: %s", project, service, strings.Join(names, ", "))
+	}
+	names := make([]string, 0, len(ps))
+	for _, p := range ps {
+		names = append(names, p.Name)
+	}
+	if len(names) == 0 {
+		return inputErr("no compose project %q here: no compose project runs on this host (docker.ps lists the containers)", project)
+	}
+	if len(names) > maxProjectHint {
+		names = append(names[:maxProjectHint], fmt.Sprintf("and %d more", len(ps)-maxProjectHint))
+	}
+	return inputErr("no compose project %q here; the projects on this host: %s", project, strings.Join(names, ", "))
 }
