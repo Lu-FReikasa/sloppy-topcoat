@@ -80,6 +80,10 @@ type Options struct {
 	StatFS func(path string) (FSStat, error)
 	// Now is the clock (tests).
 	Now func() time.Time
+	// searchTime is the time budget of one files.search call (tests); 0 = FilesSearchTime.
+	searchTime time.Duration
+	// searchAfterFile runs after files.search read a file (tests: let the budget pass).
+	searchAfterFile func()
 }
 
 func (o Options) now() time.Time {

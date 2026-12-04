@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"topcoat/node/internal/restartproxy"
+	"topcoat/node/internal/secretkey"
 )
 
 // version is the optional API version prefix (/v1.45/) clients send.
@@ -179,18 +180,14 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(body) > maxBody {
-		if k == kindInspect {
-			// a cut inspect answer cannot be cleaned; it is not passed on at all
+		if k == kindInspect || k == kindList {
+			// a cut JSON answer cannot be cleaned; it is not passed on at all
 			http.Error(w, "the Docker daemon's answer is too long", http.StatusBadGateway)
 			return
 		}
 		body = body[:maxBody]
 	}
 	if (k == kindInspect || k == kindList) && resp.StatusCode == http.StatusOK {
-		if len(body) > maxBody {
-			http.Error(w, "the Docker daemon's answer is too long", http.StatusBadGateway)
-			return
-		}
 		spec := inspectFields
 		if k == kindList {
 			spec = listFields
@@ -219,12 +216,19 @@ type fields map[string]fields
 // keep is the marker for "pass this value on whole".
 var keep fields
 
+// labels is the marker for a label map: every label passes, but the value of a label whose key
+// names a secret (com.example.api-token, a basic-auth user list) is replaced.
+var labels = fields{"\x00labels": nil}
+
+// maskedLabel replaces the value of a secret-named label.
+const maskedLabel = "«masked:label»"
+
 // inspectFields are what docker.inspect, docker.ps (detail), compose.* and inventory.snapshot read
 // from /containers/<name>/json. Not on the list, among others: Config.Env, Config.Cmd,
 // Config.Entrypoint, Config.Healthcheck, Path, Args, HostConfig apart from the restart policy.
 var inspectFields = fields{
 	"Id": keep, "Name": keep, "Created": keep, "Image": keep, "RestartCount": keep,
-	"Config":          {"Image": keep, "Tty": keep, "Labels": keep},
+	"Config":          {"Image": keep, "Tty": keep, "Labels": labels},
 	"State":           keep, // status, exit code, health with the output (not the command) of its checks
 	"HostConfig":      {"RestartPolicy": keep},
 	"Mounts":          {"Type": keep, "Name": keep, "Source": keep, "Destination": keep, "RW": keep, "Mode": keep},
@@ -234,7 +238,7 @@ var inspectFields = fields{
 // listFields are what the node reads from /containers/json (every element of the array).
 var listFields = fields{
 	"Id": keep, "Names": keep, "Image": keep, "State": keep, "Status": keep, "Created": keep,
-	"Labels": keep, "Ports": keep,
+	"Labels": labels, "Ports": keep,
 }
 
 // keepOnly returns the answer with only the listed fields. An answer of another shape than the
@@ -273,6 +277,20 @@ func isList(spec fields) bool {
 func filterValue(v any, spec fields, at string) (any, error) {
 	if spec == nil || v == nil {
 		return v, nil
+	}
+	if _, ok := spec["\x00labels"]; ok {
+		m, isMap := v.(map[string]any)
+		if !isMap {
+			return nil, fmt.Errorf("unexpected %T at %s", v, at)
+		}
+		out := make(map[string]any, len(m))
+		for k, e := range m {
+			if secretkey.Is(k) {
+				e = maskedLabel
+			}
+			out[k] = e
+		}
+		return out, nil
 	}
 	switch x := v.(type) {
 	case []any:
