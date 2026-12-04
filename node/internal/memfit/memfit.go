@@ -118,6 +118,12 @@ type AutoInput struct {
 	// KeepOnDevice (a fill load, D135): on a discrete GPU that holds the model with the floor
 	// context, grow only as far as the whole model stays on the device.
 	KeepOnDevice bool
+	// DeviceReserveMB (with KeepOnDevice): the device memory a context grown beyond the floor
+	// leaves free when that is more than VRAMMarginMB (the pressure guard's threshold plus its
+	// margin). Whether the model fits the device at the floor is judged by VRAMMarginMB alone,
+	// since that is what the runner's fit leaves free: a larger reserve keeps the floor, it never
+	// lets the context spill into RAM.
+	DeviceReserveMB int64
 }
 
 // AutoResult is the choice: the context per slot and why.
@@ -162,15 +168,16 @@ func AutoContext(in AutoInput) AutoResult {
 		steps = append(steps, limit)
 	}
 
-	eval := func(ctx int) (ramOK, onDevice bool) {
+	evalWith := func(ctx int, margin int64) (ramOK, onDevice bool) {
 		m := in.Model
 		m.Context = ctx * slots
 		need := Estimate(m)
 		ramOK = need.SystemMB+in.ReserveMB <= in.FreeRAMMB
 		onDevice = m.GPU && !m.Integrated && m.FreeVRAMMB > 0 &&
-			need.WeightsMB+need.KVMB+need.OverheadMB+in.VRAMMarginMB <= m.FreeVRAMMB
+			need.WeightsMB+need.KVMB+need.OverheadMB+margin <= m.FreeVRAMMB
 		return ramOK, onDevice
 	}
+	eval := func(ctx int) (bool, bool) { return evalWith(ctx, in.VRAMMarginMB) }
 
 	// A discrete GPU holds what fits and the rest of the model runs from RAM (the runner fits the
 	// layers to the device, see Estimate). So the context grows as far as the free RAM holds
@@ -180,10 +187,17 @@ func AutoContext(in AutoInput) AutoResult {
 	if discrete && in.KeepOnDevice {
 		_, deviceOnly = eval(floor) // a model that spills over at the floor already may grow into RAM
 	}
+	growMargin := max(in.VRAMMarginMB, in.DeviceReserveMB)
 	for i := len(steps) - 1; i >= 0; i-- {
 		ramOK, onDevice := eval(steps[i])
+		if deviceOnly && i > 0 {
+			ramOK, onDevice = evalWith(steps[i], growMargin)
+		}
 		if !ramOK || (deviceOnly && !onDevice && i > 0) {
 			continue
+		}
+		if deviceOnly && i == 0 && len(steps) > 1 {
+			return AutoResult{Context: floor, OnDevice: onDevice, Reason: "the floor: the reserve on the device leaves no room to grow"}
 		}
 		reason := "the largest context the free memory holds"
 		if discrete && onDevice {

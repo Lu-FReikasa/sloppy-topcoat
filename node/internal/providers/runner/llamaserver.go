@@ -1214,7 +1214,7 @@ func (l *LlamaServer) fillContext(ctx context.Context, m modelFile, name string,
 			in.Max = memfit.DefaultMaxAutoContext
 		}
 	}
-	in.VRAMMarginMB = max(in.VRAMMarginMB, vramReserve)
+	in.DeviceReserveMB = vramReserve
 	in.KeepOnDevice = true
 	r := memfit.AutoContext(in)
 	l.log.Info("fill load sized by the node", "model", name, "min", min, "ctx", r.Context, "slots", slots, "on_device", r.OnDevice, "why", r.Reason)

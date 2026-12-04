@@ -270,10 +270,18 @@ func TestAutoContextKeepOnDeviceFillsTheCardNotTheRAM(t *testing.T) {
 		t.Fatalf("test setup: without KeepOnDevice the context should spill past the card, got %+v vs %+v", loose, kept)
 	}
 	// a larger reserve on the card (the pressure guard's threshold) gives a smaller context
-	in.VRAMMarginMB = 3000
-	if tight := AutoContext(in); tight.Context >= kept.Context {
+	in.DeviceReserveMB = 3000
+	if tight := AutoContext(in); tight.Context >= kept.Context || !tight.OnDevice {
 		t.Fatalf("a larger device reserve must shrink the fill load, got %+v vs %+v", tight, kept)
 	}
+	// a reserve that leaves no room above the floor keeps the floor on the card: it must not
+	// count as "spills over at the floor" and grow into RAM (the runner's fit would then fill
+	// the card down to its own margin, past the pressure guard's threshold)
+	in.DeviceReserveMB = 14000
+	if r := AutoContext(in); r.Context != 8192 || !r.OnDevice {
+		t.Fatalf("no room above the floor: the floor on the device, got %+v", r)
+	}
+	in.DeviceReserveMB = 0
 	// a model that spills over at the floor already may still grow into RAM
 	in.VRAMMarginMB = 1024
 	in.Model.FreeVRAMMB = 4000

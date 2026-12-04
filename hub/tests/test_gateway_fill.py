@@ -3,6 +3,7 @@ everyday work gets the floor, an everyday load is reloaded big for heavy work on
 answers nobody else, and a node from before D135 is asked by the floor alone."""
 
 import asyncio
+import time
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -159,6 +160,34 @@ def test_the_fill_reload_gives_up_on_a_node_that_stays_busy(client: TestClient, 
     # the work runs on the everyday load as it is
     assert client.portal.call(go) == "node-a"
     assert node.unloaded == [] and node.load_args == []
+
+
+def test_after_a_give_up_the_next_turns_do_not_wait_again(client: TestClient, connect) -> None:
+    # the turns of a run on a busy node must not each wait the whole bound for the reload
+    node = online_node(client, connect, "node-a", loaded=["small"], context_length=16384)
+    gateway: Gateway = client.app.state.gateway
+    gateway.settings.gateway_fill_wait_seconds = 1.0
+    eventually(lambda: _lists(client, "small"))
+
+    async def turn() -> float:
+        set_context_need(16384, True)
+        started = time.monotonic()
+        up = await gateway.forward("small", "POST", "/v1/chat/completions", CHAT, min_context=16384)
+        up.close()
+        return time.monotonic() - started
+
+    async def go() -> tuple[float, float, float]:
+        key = gateway._track("node-a", "small")
+        try:
+            first, second = await turn(), await turn()
+        finally:
+            gateway._untrack(key)
+        return first, second, await turn()  # idle now: reloaded at once
+
+    first, second, third = client.portal.call(go)
+    assert first >= 1.0 and second < 0.5 and third < 0.5
+    assert node.unloaded == ["small"]
+    assert node.load_args[-1] == {"model": "small", "min_context_length": 16384, "fill": True}
 
 
 def test_a_node_from_before_d135_is_asked_by_the_floor_alone(client: TestClient, connect) -> None:

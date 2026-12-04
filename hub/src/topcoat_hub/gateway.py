@@ -713,6 +713,10 @@ class Gateway:
         self._upsize_locks: dict[tuple[uuid.UUID, str], asyncio.Lock] = {}
         # (node, model) -> (floor, monotonic time, fill) of the last reload for more context
         self._upsize_tried: dict[tuple[uuid.UUID, str], tuple[int, float, bool]] = {}
+        # (node, model) -> monotonic time a fill reload last gave up on a busy node: until
+        # UPSIZE_RETRY_SECONDS later the next heavy request reloads only if the node is idle at
+        # once, so the turns of a run on a busy node do not each wait the whole bound (D135)
+        self._fill_gave_up: dict[tuple[uuid.UUID, str], float] = {}
         self._slots: dict[uuid.UUID, JobQueue] = {}
         # the record of requests (SCH-03 step 3); None = not kept (tests, tools)
         self.job_log: JobLog | None = None
@@ -1513,10 +1517,9 @@ class Gateway:
             return True
         return fill and not cand.fill and cand.node_id not in self._no_fill_nodes
 
-    async def _wait_idle(self, node: str) -> bool:
-        """Wait (at most ``gateway_fill_wait_seconds``) until the node answers nobody else for
-        the hub: a reload never cuts a running request, it queues behind it (D135)."""
-        bound = float(getattr(self.settings, "gateway_fill_wait_seconds", 0) or 0)
+    async def _wait_idle(self, node: str, bound: float) -> bool:
+        """Wait (at most ``bound`` seconds) until the node answers nobody else for the hub: a
+        reload never cuts a running request, it queues behind it (D135)."""
         until = time.monotonic() + bound
         while any(b["node"] == node for b in self._busy.values()):
             if time.monotonic() >= until:
@@ -1545,7 +1548,12 @@ class Gateway:
             return False
         lock = self._upsize_locks.setdefault(key, asyncio.Lock())
         async with lock:
-            if fill and not await self._wait_idle(cand.name):
+            gave_up = self._fill_gave_up.get(key)
+            bound = float(getattr(self.settings, "gateway_fill_wait_seconds", 0) or 0)
+            if gave_up is not None and time.monotonic() - gave_up < UPSIZE_RETRY_SECONDS:
+                bound = 0.0  # it stayed busy a moment ago: only an idle node is reloaded now
+            if fill and not await self._wait_idle(cand.name, bound):
+                self._fill_gave_up[key] = time.monotonic()
                 log.info("gateway: %s on %s stays as it is: the node stayed busy", model, cand.name)
                 return False
             view = next((n for n in await self._nodes() if n.id == cand.node_id), None)
