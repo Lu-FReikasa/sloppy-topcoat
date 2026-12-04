@@ -7,6 +7,7 @@ not open does not exist for them (404, not 403). Changes reach open pages as eve
 (``ui_prefs`` for one person, ``ui_access`` for everybody)."""
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -458,7 +459,8 @@ async def list_users(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
     async with request.app.state.sessionmaker() as db:
-        return {"users": await ProfileStore(db).users()}
+        idle = timedelta(hours=request.app.state.settings.session_idle_hours)
+        return {"users": await ProfileStore(db).users(idle)}
 
 
 class UserProfileBody(BaseModel):

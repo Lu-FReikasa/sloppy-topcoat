@@ -131,4 +131,6 @@ export interface UiUserView {
   name: string;
   role: "admin" | "user";
   profile: string | null;
+  /** live sign-in sessions (OIDC, D130); the admin can end them */
+  sessions: number;
 }

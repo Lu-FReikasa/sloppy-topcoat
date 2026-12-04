@@ -1301,6 +1301,7 @@ async def purge_project(
     user: CurrentUser = Depends(api_user),
 ) -> None:
     _only_the_person(user)
+    await card_nonce.require(request, user, "project_purge", project_id)
     try:
         await _store(request).purge_project(
             user.uuid, project_id, confirm_title=body.confirm_title, mode=body.mode
@@ -1347,6 +1348,7 @@ async def purge_node(
         raise HTTPException(
             422, {"code": "invalid", "message": "a node is deleted keeping the timeline"}
         )
+    await card_nonce.require(request, user, "node_purge", node_id)
     try:
         await _store(request).purge_node(user.uuid, node_id, confirm_title=body.confirm_title)
     except ProjectError as exc:

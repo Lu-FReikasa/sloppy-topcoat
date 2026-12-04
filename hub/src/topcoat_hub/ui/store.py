@@ -7,7 +7,7 @@ only reached from the admin API (and, read-only, to compute what a person is off
 import re
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub.models import (
     PSEUDO_USER_IDS,
     SYSTEM_ID,
+    SignInSession,
     UiGrant,
     UiProfile,
     UiTemplate,
@@ -218,16 +219,32 @@ class ProfileStore:
         await self.db.delete(row)
         await self.db.flush()
 
-    async def users(self) -> list[dict[str, Any]]:
+    async def users(self, idle: timedelta) -> list[dict[str, Any]]:
+        """The people with their profile and how many sign-in sessions they hold (live: not past
+        their end and used within ``idle``; the admin can end them, #343)."""
+        now = datetime.now(UTC)
+        live = (
+            select(func.count())
+            .select_from(SignInSession)
+            .where(
+                SignInSession.user_id == User.id,
+                SignInSession.expires_at > now,
+                SignInSession.last_seen_at > now - idle,
+            )
+            .scalar_subquery()
+        )
         rows = (
             await self.db.execute(
-                select(User.id, User.name, User.role, UiProfile.name)
+                select(User.id, User.name, User.role, UiProfile.name, live)
                 .outerjoin(UiProfile, UiProfile.id == User.profile_id)
                 .where(User.id.notin_(PSEUDO_USER_IDS))
                 .order_by(User.name)
             )
         ).all()
-        return [{"id": str(i), "name": n, "role": r, "profile": p} for i, n, r, p in rows]
+        return [
+            {"id": str(i), "name": n, "role": r, "profile": p, "sessions": int(c or 0)}
+            for i, n, r, p, c in rows
+        ]
 
     async def set_user_profile(self, user_id: uuid.UUID, name: str | None) -> None:
         profile_id = None

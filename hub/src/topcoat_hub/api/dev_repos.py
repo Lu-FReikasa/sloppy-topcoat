@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub import card_nonce
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.devrepos import MODES, TEMPLATES, DevRepoStore, RepoError, view
 from topcoat_hub.proposals import ProposalError
@@ -243,6 +244,7 @@ async def merge_branch(
     """Take a branch into the default branch: the click after seeing the change."""
     if not body.branch:
         raise HTTPException(422, detail={"code": "branch", "message": "name the branch"})
+    await card_nonce.require(request, user, "repo_merge", ref)
     try:
         return await _store(request).merge(Caller.of(user), ref, body.branch, body.message)
     except RepoError as exc:
