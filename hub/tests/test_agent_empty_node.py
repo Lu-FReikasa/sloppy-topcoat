@@ -60,3 +60,18 @@ def test_a_run_says_which_node_it_used(client: TestClient, vm) -> None:  # noqa:
     wait_for(client, start(client).json()["id"], "done")
     assert [c["capability"] for c in node.capability_calls] == ["docker.logs"]
     assert "no node named: used vm-docker" in str(model.calls[1][-1]["content"])
+
+
+def test_a_bare_name_that_fits_two_capabilities_of_one_node_is_never_picked() -> None:
+    # "logs" fits docker.logs and journal.logs on node-amd: that node does not count as "no
+    # match", so node-nvidia's journal.logs is not used silently
+    run = [
+        {"node": "node-amd", "capability": "docker.logs"},
+        {"node": "node-amd", "capability": "journal.logs"},
+        {"node": "node-nvidia", "capability": "journal.logs"},
+    ]
+    node, why = pick_node("logs", run)
+    assert node is None
+    assert "docker.logs on node-amd" in why and "journal.logs on node-nvidia" in why
+    assert pick_node("journal_logs", run)[0] is None  # two nodes
+    assert pick_node("docker_logs", run)[0] == "node-amd"

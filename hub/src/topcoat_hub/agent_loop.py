@@ -285,34 +285,44 @@ def refusal_reason(
     return "you cannot use that."
 
 
-def _offering(capability: str, tools: list[dict[str, Any]]) -> dict[str, str]:
-    """The nodes among ``tools`` that offer ``capability`` (also as ``docker_logs`` or a bare
-    ``list``), each with the capability's real name."""
+def _name_key(name: str) -> str:
+    """A name as models garble it: case and punctuation ignored (as in resolve_capability)."""
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def _offering(capability: str, tools: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """The (node, capability) pairs among ``tools`` that ``capability`` may mean (also written as
+    ``docker_logs`` or a bare ``list``). A bare name that fits several capabilities of one node
+    (``logs`` for docker.logs and journal.logs) gives all of them, so it is never picked."""
     caps: dict[str, list[str]] = {}
     for t in tools:
         caps.setdefault(str(t["node"]), []).append(str(t["capability"]))
-    out: dict[str, str] = {}
-    for node, names in caps.items():
+    raw = capability.strip().strip("`'\"")
+    out: list[tuple[str, str]] = []
+    for node, names in sorted(caps.items()):
         cap, _ = prompts.resolve_capability(capability, names)
         if cap is not None:
-            out[node] = cap
+            out.append((node, cap))
+        elif raw and "." not in raw:
+            end = _name_key(raw)
+            out += [(node, c) for c in sorted(set(names)) if _name_key(c.rsplit(".", 1)[-1]) == end]
     return out
 
 
-def _exists_on(offering: dict[str, str]) -> str:
-    caps = set(offering.values())
+def _exists_on(offering: list[tuple[str, str]]) -> str:
+    caps = {c for _, c in offering}
     if len(caps) == 1:
-        return f"{caps.pop()} exists on: {', '.join(sorted(offering))}"
-    return "it exists as: " + ", ".join(f"{c} on {n}" for n, c in sorted(offering.items()))
+        return f"{caps.pop()} exists on: {', '.join(sorted({n for n, _ in offering}))}"
+    return "it exists as: " + ", ".join(f"{c} on {n}" for n, c in sorted(offering))
 
 
 def pick_node(capability: str, offered: list[dict[str, Any]]) -> tuple[str | None, str]:
     """A call that names no node (live round 5: ``"node": ""`` for docker.logs, refused four times
-    with the whole capability list). Returns (node, note) when exactly one node of the run offers
-    the capability, else (None, why) when several do, or (None, "") when none does."""
+    with the whole capability list). Returns (node, note) when exactly one capability of one node
+    of the run fits, else (None, why) when several do, or (None, "") when none does."""
     offering = _offering(capability, offered)
     if len(offering) == 1:
-        node, cap = next(iter(offering.items()))
+        node, cap = offering[0]
         return node, f"no node named: used {node}, the only server of this run that offers {cap}"
     if offering:
         return (
@@ -331,7 +341,7 @@ def unnamed_refusal(
     if not offering:
         return ""
     run_nodes = {t["node"] for t in offered}
-    inside = {n: c for n, c in offering.items() if n in run_nodes}
+    inside = [(n, c) for n, c in offering if n in run_nodes]
     if inside:
         return (
             f"no node named, and {_exists_on(inside)}, but in a tool group this run does not "
