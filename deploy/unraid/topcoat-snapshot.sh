@@ -38,23 +38,51 @@ die() {
 
 # --- where the snapshot may go ----------------------------------------------------------------
 
+while [ "${#OUT}" -gt 1 ] && [ "${OUT%/}" != "$OUT" ]; do OUT=${OUT%/}; done
 case "$OUT" in
 /*) ;;
 *) die "the output folder must be an absolute path: $OUT" ;;
 esac
+case "$OUT" in
+/) die "refusing /: the run removes every file in its folder that it did not write" ;;
+esac
 case "$OUT/" in
-*/../* | */./*) die "the output folder must be a plain path: $OUT" ;;
-/ | /mnt/* | /boot/* | /root/*)
+*/../* | */./* | *//*) die "the output folder must be a plain path: $OUT" ;;
+/mnt/* | /boot/* | /root/*)
 	die "refusing $OUT: under /mnt (shares, world-writable or exported), /boot (the flash and its secrets) or /root" ;;
 esac
-if [ "$(id -u)" != 0 ] && [ -z "$ROOT" ]; then
+ME=$(id -u)
+if [ "$ME" != 0 ] && [ -z "$ROOT" ]; then
 	die "run it as root (User Scripts does)"
 fi
 if [ -L "$OUT" ]; then
 	die "refusing $OUT: it is a symbolic link"
 fi
+# no folder on the way may be a link (a link could lead the snapshot into a share or onto the flash)
+if [ "$(realpath -m -- "$OUT")" != "$OUT" ]; then
+	die "refusing $OUT: a folder on its path is a symbolic link"
+fi
+# The run removes every file in the folder that it did not write, so it only ever works in a folder
+# it made itself: a new or empty one, or one that holds its marker from an earlier run.
+MARK=.topcoat-snapshot
+if [ -d "$OUT" ] && [ ! -f "$OUT/$MARK" ] && [ -n "$(ls -A -- "$OUT")" ]; then
+	die "refusing $OUT: it holds files that topcoat-snapshot did not write (use a new or empty folder)"
+fi
 mkdir -p "$OUT" || die "cannot create $OUT"
+if [ "$(stat -c %u -- "$OUT")" != "$ME" ]; then
+	die "refusing $OUT: it belongs to another user"
+fi
 chmod 0755 "$OUT"
+# a link or another user's file inside could redirect a root write; nothing but this script writes here
+if [ -n "$(find "$OUT" -mindepth 1 \( -type l -o ! -user "$ME" \) -print -quit)" ]; then
+	die "refusing $OUT: it holds a symbolic link or another user's file"
+fi
+: >>"$OUT/$MARK" || die "cannot write in $OUT"
+# one run at a time (User Scripts may start the next one while a slow run still works)
+if command -v flock >/dev/null 2>&1; then
+	exec 9<"$OUT/$MARK"
+	flock -n 9 || die "another run is still busy"
+fi
 
 START=$SECONDS
 TOTAL=0
@@ -67,26 +95,39 @@ trap 'rm -f "$WRITTEN" "$OUT"/.*.tmp "$OUT"/*/.*.tmp "$OUT"/*/*/.*.tmp 2>/dev/nu
 # POSIX awk only (Unraid has gawk, CI may have mawk): no IGNORECASE, no {n} intervals.
 MASK_AWK='
 BEGIN {
-	SECRET = "(pass|secret|token|key|auth|psk|cred|private|claim|session|cookie|salt|jwt|bearer|signature)"
+	SECRET = "(pass|pw|secret|token|key|auth|psk|cred|private|claim|session|cookie|salt|jwt|bearer|signature|licen[cs]e)"
 	KC = "[a-z0-9_.-]"
-	PAIR = KC "*" SECRET KC "*[ \t]*[=:][ \t]*(\"[^\"]*\"|\047[^\047]*\047|[^ \t,;&<\"\047]+)"
-	FLAG = "--?[a-z0-9_-]*" SECRET "[a-z0-9_-]*[ \t]+[^ \t<-][^ \t<]*"
-	URL = "[a-z][a-z0-9+.-]*://[^/@ \t\"\047]+@"
+	PAIR = KC "*" SECRET KC "*[\"\047]?[ \t]*[=:][ \t]*(\"[^\"]*\"|\047[^\047]*\047|[^ \t<\"\047]+)"
+	# "--token value", and the JSON list form ["--token", "value"] of compose commands
+	FLAG = "--?[a-z0-9_-]*" SECRET "[a-z0-9_-]*([\"\047]?[ \t]*,[ \t]*|[ \t]+)(\"[^\"]*\"|\047[^\047]*\047|[^ \t<\"\047]+)"
+	# a whole line that sets a secret-shaped key (env file, YAML, shell): the rest of the line goes
+	WHOLE = "^[ \t]*(-[ \t]+)?(export[ \t]+)?[\"\047]?" KC "*" SECRET KC "*[\"\047]?[ \t]*[=:]"
+	URL = "[a-z][a-z0-9+.-]*://[^/ \t\"\047]+@"
 	BEARER = "(bearer|basic)[ \t]+[a-z0-9._~+/=-]+"
 	HEX = ""; for (i = 0; i < 32; i++) HEX = HEX "[0-9a-f]"
-	B64 = ""; for (i = 0; i < 40; i++) B64 = B64 "[a-z0-9+_-]"
-	B64 = B64 "[a-z0-9+_-]*=*"
+	B64 = ""; for (i = 0; i < 40; i++) B64 = B64 "[a-z0-9+/_-]"
+	B64 = B64 "[a-z0-9+/_-]*=*"
+	block = -1 # lines mode: the indent of a YAML block scalar under a secret key, -1 when none
+	inq = "" # ini mode: the quote of a value that runs over several lines
 }
 # mask_re replaces every match of re (matched on the lower-case text) in s by a masked form.
-function mask_re(s, re, kind,    l, out, seg, k, at, len) {
+function mask_re(s, re, kind,    l, out, seg, k, at, len, q, rest, e) {
 	out = ""; l = tolower(s)
 	while (match(l, re)) {
 		at = RSTART; len = RLENGTH # the matches below overwrite RSTART and RLENGTH
 		seg = substr(s, at, len)
 		if (kind == "url") { k = index(seg, "://") + 2; seg = substr(seg, 1, k) "***@" }
 		else if (kind == "bearer") { k = match(seg, /[ \t]+/); seg = substr(seg, 1, k + RLENGTH - 1) "***" }
-		else if (kind == "pair") { k = match(seg, /[=:][ \t]*/); seg = substr(seg, 1, k + RLENGTH - 1) "***" }
-		else if (kind == "flag") { k = match(seg, /[ \t]+/); seg = substr(seg, 1, k + RLENGTH - 1) "***" }
+		else if (kind == "pair" || kind == "flag") {
+			if (kind == "pair") k = match(seg, /[=:][ \t]*/); else k = match(seg, /["\047]?[ \t]*,[ \t]*|[ \t]+/)
+			seg = substr(seg, 1, k + RLENGTH - 1) "***"
+			# KEY=value inside a quoted word ("-e \"DB_PASS=two words\""): mask up to the closing quote
+			q = at > 1 ? substr(s, at - 1, 1) : ""
+			if (q == "\"" || q == "\047") {
+				rest = substr(s, at + len); e = index(rest, q)
+				if (e > 0) len += e - 1; else len = length(s) - at + 1
+			}
+		}
 		else if (kind == "b64" && seg !~ /[0-9]/) { }
 		else { seg = "***" }
 		out = out substr(s, 1, at - 1) seg
@@ -101,25 +142,43 @@ function shapes(s) {
 	return mask_re(s, B64, "b64")
 }
 function lines(s) {
+	if (match(tolower(s), WHOLE)) return substr(s, 1, RLENGTH) (substr(s, RLENGTH, 1) == "=" ? "***" : " ***")
 	s = mask_re(s, BEARER, "bearer") # before the pairs: "Authorization: Bearer x" masks x
 	s = mask_re(s, PAIR, "pair")
 	s = mask_re(s, FLAG, "flag")
 	return shapes(s)
 }
+function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
 function attr(s, name,    l) {
 	if (match(s, name "=\"[^\"]*\"")) return tolower(substr(s, RSTART + length(name) + 2, RLENGTH - length(name) - 3))
 	return ""
 }
-mode == "lines" { print lines($0); next }
+mode == "lines" {
+	# the lines of a YAML block scalar ("password: |") under a secret key are masked whole
+	if (block >= 0) {
+		if ($0 ~ /^[ \t]*$/ || indent($0) > block) { print "***"; next }
+		block = -1
+	}
+	if (match(tolower($0), WHOLE) && substr($0, RLENGTH + 1) ~ /^[ \t]*[|>][-+0-9]*[ \t]*$/) block = indent($0)
+	print lines($0); next
+}
 mode == "ini" {
 	line = $0
+	# the further lines of a quoted value over several lines are masked whole
+	if (inq != "") { if (index(line, inq)) inq = ""; print "***"; next }
 	if (line ~ /^[ \t]*$/ || line ~ /^[ \t]*[#;]/) { print lines(line); next }
 	if (line ~ /^[ \t]*\[[^]]*\][ \t]*$/) { print line; next }
 	p = index(line, "=")
 	if (p == 0) { print "***"; next }
 	key = substr(line, 1, p - 1); val = substr(line, p + 1)
+	# a key must look like one (NAME, IPADDR[0], export NAME); anything else is masked whole
+	if (key !~ /^[ \t]*(export[ \t]+)?[A-Za-z0-9_.:\[\]-]+[ \t]*$/ || shapes(key) != key) { print "***"; next }
+	v = val; sub(/^[ \t]+/, "", v); q = substr(v, 1, 1)
+	if ((q == "\"" || q == "\047") && index(substr(v, 2), q) == 0) {
+		inq = q; print key "=" q "***"; next
+	}
 	if (tolower(key) ~ SECRET) {
-		print key "=" (substr(val, 1, 1) == "\"" ? "\"***\"" : "***")
+		print key "=" (q == "\"" ? "\"***\"" : "***")
 	} else {
 		print key "=" lines(val)
 	}
@@ -139,6 +198,11 @@ mode == "xml" {
 			print lines(line)
 		}
 		next
+	}
+	# the older <Environment><Variable><Value> form names the variable after its value: mask every value
+	if (index(line, "<Value>")) {
+		if (line !~ /<Value>[^<]*<\/Value>/) { exit 3 }
+		gsub(/<Value>[^<]*<\/Value>/, "<Value>***</Value>", line)
 	}
 	print lines(line)
 }
@@ -373,7 +437,7 @@ while IFS= read -r rel; do
 done <"$WRITTEN"
 
 # a file whose source is gone goes too (the folder itself stays: the node's mount follows it)
-find "$OUT" -type f ! -name 'manifest.json' ! -name '.*.tmp' | while IFS= read -r f; do
+find "$OUT" -type f ! -name 'manifest.json' ! -name '.*.tmp' ! -name "$MARK" | while IFS= read -r f; do
 	rel=${f#"$OUT"/}
 	grep -qxF "$rel" "$WRITTEN" || rm -f "$f"
 done

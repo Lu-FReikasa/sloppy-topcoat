@@ -805,13 +805,19 @@ scripts), `vms.txt` (`virsh -r`, no domain XML), `syslog.txt` (last 2000 lines),
 
 **What it masks:** values of secret-shaped keys (`pass`, `secret`, `token`, `key`, `auth`, `claim`, … also as
 part of a name like `WG_PRIVKEY`), `--flag value` pairs of the same kind, bearer and basic tokens, user info in
-URLs and long hex/base64 runs, in every format. A Docker template `<Config>` is masked when its `Name`/`Target`
+URLs and long hex/base64 runs, in every format. A line that sets a secret-shaped key (`.env`, YAML, `export`)
+loses the rest of the line, a YAML block (`key: |`) under such a key loses its lines, and a quoted
+`"KEY=value"` is masked to its closing quote. A Docker template `<Config>` is masked when its `Name`/`Target`
 looks secret or it carries `Mask="true"`. User, share and device names stay. It fails closed: an ini line it
-cannot split is masked whole, and a template it cannot walk (CDATA, a value over several lines) is not copied
+cannot split (or whose key does not look like a key) is masked whole, so are the further lines of a quoted value
+over several lines; every `<Value>` of the older `<Environment>` template form is masked; and a template it cannot walk (CDATA, a value over several lines) is not copied
 and `failed` in the manifest. The node masks everything again when it reads it.
 
 **Caps:** 256 KiB per file, 8 MiB in all, 30 s for the run, 5 s per command. It refuses an output folder under
-`/mnt` (shares), `/boot` or `/root`, a relative path and a symbolic link.
+`/mnt` (shares), `/boot` or `/root`, `/`, a relative path, a symbolic link anywhere on the path, a folder of
+another user or with a link inside, and a folder that already holds files it did not write (each run removes
+the files it did not write, so it only works in a folder it made; its marker is `.topcoat-snapshot`). One run
+at a time (`flock`).
 
 **Install** (on the host):
 

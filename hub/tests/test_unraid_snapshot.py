@@ -142,10 +142,97 @@ def test_a_clean_tree_exits_zero_and_a_rerun_drops_stale_files(tree: Path, tmp_p
 
 def test_a_file_the_run_did_not_write_is_removed(tree: Path, tmp_path: Path) -> None:
     out = tmp_path / "snap"
-    (out / "config").mkdir(parents=True)
+    run(tree, out)
     (out / "config" / "id_rsa").write_text("placeholder-secret-planted\n")
     run(tree, out)
     assert not (out / "config" / "id_rsa").exists()  # not in this run's list, so it goes
+
+
+def test_it_never_cleans_a_folder_it_did_not_make(tree: Path, tmp_path: Path) -> None:
+    # the run removes every file it did not write: a folder with other files is refused, not emptied
+    out = tmp_path / "busy"
+    out.mkdir()
+    (out / "keep.txt").write_text("someone else's file\n")
+    assert run(tree, out).returncode == 2
+    assert (out / "keep.txt").exists()
+
+
+def test_it_refuses_a_link_on_the_way_or_inside(tree: Path, tmp_path: Path) -> None:
+    real = tmp_path / "elsewhere"
+    (real / "snap").mkdir(parents=True)
+    (tmp_path / "via").symlink_to(real)
+    assert run(tree, tmp_path / "via" / "snap").returncode == 2
+    assert not any((real / "snap").iterdir())
+    out = tmp_path / "snap"
+    assert run(tree, out).returncode == 1
+    (out / "emhttp" / ".var.ini.tmp").symlink_to(tmp_path / "victim")
+    assert run(tree, out).returncode == 2
+    assert not (tmp_path / "victim").exists()
+
+
+TRICKY = {
+    "var/local/emhttp/var.ini": 'version="7.2.3"\n',
+    "boot/config/ident.cfg": 'NAME="unraid-host"\nIPADDR[0]="10.0.0.2"\nLICENSE_KEY=placeholder-secret-20\n'
+    'MOTD="first line\nplaceholder-secret-21 = second line"\n'
+    "MIIEvQIBADANBgkqhkiG9w0BAQEFAAplaceholdersecret22BKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj=\n",
+    "boot/config/plugins/compose.manager/projects/media/docker-compose.yml": """services:
+  app:
+    environment:
+      MYSQL_PASSWORD: placeholder secret 23
+      ADMIN_PW: placeholder-secret-24
+      TZ: Europe/Berlin
+    command: ["--token", "placeholder secret 25"]
+    labels:
+      - "example.dsn=https://alice:placeholder@secret-26@db.example.lan/x"
+  other:
+    secrets:
+      private_key: |
+        placeholder-secret-27
+        placeholder-secret-28
+    user: bob
+""",
+    "boot/config/plugins/dockerMan/templates-user/my-old.xml": """<?xml version="1.0"?>
+<Container version="2">
+  <Name>old</Name>
+  <ExtraParams>-e "DB_PASS=placeholder secret 29" --restart unless-stopped</ExtraParams>
+  <Environment>
+    <Variable>
+      <Value>placeholder-secret-30</Value>
+      <Name>APP_PASSWORD</Name>
+    </Variable>
+  </Environment>
+  <Config Name="Admin" Target="ADMIN_PW" Default="placeholder-secret-31" Type="Variable">placeholder-secret-32</Config>
+</Container>
+""",
+    "var/log/syslog": 'Dec  4 10:00:00 unraid-host app: {"password": "placeholder secret 33", "user": "alice"}\n',
+}
+
+
+def test_tricky_shapes_do_not_leak(tmp_path: Path) -> None:
+    # values with spaces, quotes around KEY=value, YAML block scalars, @ in a URL password, values over
+    # several ini lines, a stray base64 line, the older <Environment> template form
+    root = tmp_path / "host"
+    for rel, text in TRICKY.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode())
+    out = tmp_path / "snap"
+    run(root, out)
+    text = everything(out)
+    for n in range(20, 34):
+        assert (
+            f"secret-{n}" not in text and f"secret {n}" not in text and f"secret{n}" not in text
+        ), n
+    for kept in (
+        "unraid-host",
+        "10.0.0.2",
+        "Europe/Berlin",
+        "alice",
+        "bob",
+        "unless-stopped",
+        "db.example.lan",
+    ):
+        assert kept in text, kept
 
 
 @pytest.mark.parametrize(
