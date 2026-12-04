@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/providers/fake"
@@ -19,6 +21,7 @@ type fakeVoiceModels struct {
 	checks  error
 	fails   error
 	release chan struct{} // Download waits for it when set
+	hold    bool          // Download waits until its context ends (a cancel)
 	got     []voice.DownloadRequest
 }
 
@@ -36,9 +39,19 @@ func (f *fakeVoiceModels) set(checks, fails error) {
 	f.mu.Unlock()
 }
 
-func (f *fakeVoiceModels) Download(_ context.Context, req voice.DownloadRequest, _ string) (int64, error) {
+func (f *fakeVoiceModels) Download(ctx context.Context, req voice.DownloadRequest, _ string) (int64, error) {
 	if f.release != nil {
 		<-f.release
+	}
+	f.mu.Lock()
+	hold := f.hold
+	f.mu.Unlock()
+	if hold {
+		if req.Progress != nil {
+			req.Progress(3, 10)
+		}
+		<-ctx.Done()
+		return 0, fmt.Errorf("download: %w (resumable)", context.Cause(ctx))
 	}
 	f.mu.Lock()
 	f.got = append(f.got, req)
@@ -164,5 +177,81 @@ func TestVoiceModelDownloadWithoutDownloader(t *testing.T) {
 	hc.handshake(t, bgConfig)
 	if res := hc.action(t, "models.download", voiceArgs("stt", "a/b", "x.bin")); res.OK || res.Error.Code != protocol.ErrNotImplemented {
 		t.Fatalf("%+v", res)
+	}
+}
+
+func TestCancelDownloadOverSession(t *testing.T) {
+	hub := newFakeHub(t)
+	vm := &fakeVoiceModels{hold: true}
+	h := newHarness(t, hub.srv.URL, t.TempDir(), fake.DefaultProfile(), func(o *Options) { o.VoiceModels = vm })
+	h.start(t)
+	hc := hub.accept(t)
+	hc.handshake(t, strings.Replace(bgConfig, `"models.delete",`, `"models.delete","models.cancel_download",`, 1))
+
+	// nothing runs: the refusal says so
+	if res := hc.action(t, "models.cancel_download", `{"model":"ggml-base","kind":"stt"}`); res.OK || res.Error.Code != protocol.ErrInvalidArgs || !strings.Contains(res.Error.Message, "none is") {
+		t.Fatalf("%+v", res)
+	}
+	if res := hc.action(t, "models.download", voiceArgs("dialogue", "org/voice", "haru-q4.gguf")); !res.OK {
+		t.Fatalf("%+v", res.Error)
+	}
+	if d := hc.waitEvent(t, protocol.EventDownloadProgress); d["status"] != "running" {
+		t.Fatalf("%v", d)
+	}
+	// a second start is busy and points at the cancel
+	if res := hc.action(t, "models.download", voiceArgs("dialogue", "org/voice", "haru-q4.gguf")); res.OK || res.Error.Code != protocol.ErrBusy || !strings.Contains(res.Error.Message, "models.cancel_download") {
+		t.Fatalf("%+v", res)
+	}
+	// the wrong kind names what runs
+	if res := hc.action(t, "models.cancel_download", `{"model":"haru-q4"}`); res.OK || !strings.Contains(res.Error.Message, "running: dialogue:haru-q4") {
+		t.Fatalf("%+v", res)
+	}
+	if res := hc.action(t, "models.cancel_download", `{"model":"haru-q4","kind":"image"}`); res.OK || res.Error.Code != protocol.ErrInvalidArgs {
+		t.Fatalf("%+v", res)
+	}
+	res := hc.action(t, "models.cancel_download", `{"model":"haru-q4","kind":"dialogue"}`)
+	if !res.OK || res.Result.(map[string]any)["cancelled"] != true {
+		t.Fatalf("%+v", res)
+	}
+	for {
+		d := hc.waitEvent(t, protocol.EventDownloadProgress)
+		if d["status"] == "running" {
+			continue
+		}
+		if d["status"] != "cancelled" || d["kind"] != "dialogue" || d["model"] != "haru-q4" || d["error"] != nil {
+			t.Fatalf("%v", d)
+		}
+		break
+	}
+	// the name is free again: a new start resumes (the fake finishes it this time)
+	vm.mu.Lock()
+	vm.hold = false
+	vm.mu.Unlock()
+	if res := hc.action(t, "models.download", voiceArgs("dialogue", "org/voice", "haru-q4.gguf")); !res.OK {
+		t.Fatalf("after cancel: %+v", res.Error)
+	}
+	for {
+		if d := hc.waitEvent(t, protocol.EventDownloadProgress); d["status"] == "done" {
+			break
+		}
+	}
+}
+
+func TestRateMeter(t *testing.T) {
+	var m rateMeter
+	t0 := time.Unix(100, 0)
+	if m.add(t0, 0) != 0 {
+		t.Fatal("first sample has no speed")
+	}
+	if got := m.add(t0.Add(2*time.Second), 2<<20); got != 1<<20 {
+		t.Fatalf("got %d", got)
+	}
+	// smoothed: half the old, half the new rate
+	if got := m.add(t0.Add(4*time.Second), 2<<20); got != 1<<19 {
+		t.Fatalf("got %d", got)
+	}
+	// a restart from zero resets
+	if got := m.add(t0.Add(6*time.Second), 0); got != 0 {
+		t.Fatalf("got %d", got)
 	}
 }

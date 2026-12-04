@@ -28,6 +28,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -113,7 +114,46 @@ type Client struct {
 	HTTP    *http.Client
 	// Token is an optional access token (gated repos); read from HF_TOKEN by callers.
 	Token string
+	// Stall decides when a download that crawls or stands still is dropped and resumed on a
+	// fresh connection; the zero value means DefaultStall.
+	Stall StallPolicy
 }
+
+// StallPolicy is the floor below which a running download is dropped and resumed with a Range
+// request on a new connection (a slow CDN edge or a dead connection that never errors).
+type StallPolicy struct {
+	MinBytesPerSec int64         // average over Window below this is a stall
+	Window         time.Duration // how long the average is taken over
+	NoByte         time.Duration // no byte at all for this long is a stall
+	Tries          int           // fresh connections after the first (stalls and read errors)
+	Backoff        time.Duration // wait before the first retry; doubles each time
+}
+
+// DefaultStall drops a connection under 256 KiB/s over 2 minutes or no byte for 60 s, then up to 5 fresh
+// connections, waiting 5 s, 10 s, 20 s ... in between.
+var DefaultStall = StallPolicy{
+	MinBytesPerSec: 256 << 10,
+	Window:         2 * time.Minute,
+	NoByte:         60 * time.Second,
+	Tries:          5,
+	Backoff:        5 * time.Second,
+}
+
+func (c *Client) stall() StallPolicy {
+	if c.Stall == (StallPolicy{}) {
+		return DefaultStall
+	}
+	return c.Stall
+}
+
+// ErrStalled reports a connection that was dropped because it was too slow or stood still.
+var ErrStalled = errors.New("download stalled")
+
+// errResumable marks an error after which the download can go on from the .part file.
+type errResumable struct{ err error }
+
+func (e errResumable) Error() string { return e.err.Error() + " (resumable)" }
+func (e errResumable) Unwrap() error { return e.err }
 
 func (c *Client) base() string {
 	if c.BaseURL == "" {
@@ -217,7 +257,7 @@ func (c *Client) Download(ctx context.Context, src Source, dest string, progress
 		have = 0
 	}
 	if have < info.Size {
-		if err := c.fetch(ctx, src, part, &have, &h, info, progress); err != nil {
+		if err := c.fetchRetrying(ctx, src, part, &have, &h, info, progress); err != nil {
 			return info, err
 		}
 	}
@@ -245,8 +285,81 @@ func newHash(info FileInfo) (hash.Hash, string) {
 	return h, info.GitSHA1
 }
 
-func (c *Client) fetch(ctx context.Context, src Source, part string, have *int64, h *hash.Hash, info FileInfo, progress Progress) error {
+// fetchRetrying runs fetch and, after a stall or a read error, resumes on a fresh connection
+// with a Range request, a few times with a growing pause. A cancelled ctx ends it at once; the
+// .part file stays for a later resume either way.
+func (c *Client) fetchRetrying(ctx context.Context, src Source, part string, have *int64, h *hash.Hash, info FileInfo, progress Progress) error {
+	pol := c.stall()
+	wait := pol.Backoff
+	for try := 0; ; try++ {
+		err := c.fetch(ctx, src, part, have, h, info, progress, pol)
+		var res errResumable
+		if err == nil || ctx.Err() != nil || !errors.As(err, &res) || try >= pol.Tries {
+			if err != nil && ctx.Err() != nil {
+				return fmt.Errorf("download %s: %w (resumable)", src.File, context.Cause(ctx))
+			}
+			return err
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return fmt.Errorf("download %s: %w (resumable)", src.File, context.Cause(ctx))
+		case <-t.C:
+		}
+		wait *= 2
+	}
+}
+
+// watch cancels the attempt (cause ErrStalled) when no byte came for pol.NoByte, or when fewer
+// than pol.MinBytesPerSec arrived on average over a whole pol.Window. It returns when ctx ends.
+func watch(ctx context.Context, cancel context.CancelCauseFunc, got *atomic.Int64, pol StallPolicy) {
+	tick := min(pol.NoByte, pol.Window) / 8
+	if tick <= 0 {
+		tick = time.Second
+	}
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	start := time.Now()
+	lastByte, lastSeen := start, got.Load()
+	winStart, winBytes := start, lastSeen
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			n := got.Load()
+			if n != lastSeen {
+				lastByte, lastSeen = now, n
+			}
+			if pol.NoByte > 0 && now.Sub(lastByte) >= pol.NoByte {
+				cancel(fmt.Errorf("%w: no data for %s", ErrStalled, pol.NoByte))
+				return
+			}
+			if el := now.Sub(winStart); pol.Window > 0 && el >= pol.Window {
+				rate := float64(n-winBytes) / el.Seconds()
+				if rate < float64(pol.MinBytesPerSec) {
+					cancel(fmt.Errorf("%w: %.0f KiB/s over %s, below %d KiB/s", ErrStalled, rate/1024, pol.Window, pol.MinBytesPerSec/1024))
+					return
+				}
+				winStart, winBytes = now, n
+			}
+		}
+	}
+}
+
+func (c *Client) fetch(parent context.Context, src Source, part string, have *int64, h *hash.Hash, info FileInfo, progress Progress, pol StallPolicy) error {
 	size := info.Size
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
+	var got atomic.Int64
+	go watch(ctx, cancel, &got, pol)
+	stalled := func(err error) error {
+		if cause := context.Cause(ctx); parent.Err() == nil && errors.Is(cause, ErrStalled) {
+			return errResumable{fmt.Errorf("download %s: %w", src.File, cause)}
+		}
+		return err
+	}
 	u := fmt.Sprintf("%s/%s/resolve/%s/%s", c.base(), src.Repo, url.PathEscape(src.Revision), src.File)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -258,7 +371,7 @@ func (c *Client) fetch(ctx context.Context, src Source, part string, have *int64
 	}
 	resp, err := c.http().Do(req)
 	if err != nil {
-		return fmt.Errorf("download %s: %w", src.File, err)
+		return stalled(errResumable{fmt.Errorf("download %s: %w", src.File, err)})
 	}
 	defer resp.Body.Close()
 	flags := os.O_CREATE | os.O_WRONLY
@@ -270,6 +383,9 @@ func (c *Client) fetch(ctx context.Context, src Source, part string, have *int64
 		flags |= os.O_TRUNC
 		*h, _ = newHash(info)
 		*have = 0
+	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
+		// a busy or broken edge: another connection may land elsewhere
+		return errResumable{fmt.Errorf("download %s: HTTP %d", src.File, resp.StatusCode)}
 	default:
 		return fmt.Errorf("download %s: HTTP %d", src.File, resp.StatusCode)
 	}
@@ -290,6 +406,7 @@ func (c *Client) fetch(ctx context.Context, src Source, part string, have *int64
 			}
 			_, _ = (*h).Write(buf[:n])
 			*have += int64(n)
+			got.Add(int64(n))
 			if *have > size {
 				_ = f.Close()
 				_ = os.Remove(part)
@@ -303,7 +420,7 @@ func (c *Client) fetch(ctx context.Context, src Source, part string, have *int64
 			break
 		}
 		if rerr != nil {
-			return fmt.Errorf("download %s: %w (resumable)", src.File, rerr)
+			return stalled(errResumable{fmt.Errorf("download %s: %w", src.File, rerr)})
 		}
 	}
 	return f.Close()

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatBytes, percent } from "../format";
-import { downloadsFromEvents, type DownloadInfo } from "../nodeActivity";
+import { downloadSecondsLeft, downloadsFromEvents, type DownloadInfo } from "../nodeActivity";
 import type { NodeEvent } from "../types";
 import { Dialog } from "./Dialog";
 
@@ -123,25 +123,57 @@ export function DownloadDialog({
   );
 }
 
-/** Latest download_progress per model, derived from the live event list. */
-export function DownloadList({ events }: { events: NodeEvent[] }) {
+/** Latest download_progress per model, derived from the live event list. With `api`, a
+ *  running download has a cancel button (models.cancel_download; the node keeps the .part file). */
+export function DownloadList({
+  events,
+  api,
+  nodeId,
+  canCancel = false,
+}: {
+  events: NodeEvent[];
+  api?: ApiClient;
+  nodeId?: string;
+  canCancel?: boolean;
+}) {
   const { t } = useTranslation();
   const downloads = useMemo(() => downloadsFromEvents(events), [events]);
   if (downloads.length === 0) return null;
+  const cancel =
+    api && nodeId && canCancel
+      ? (d: DownloadInfo) =>
+          api.runAction(nodeId, "models.cancel_download", { model: d.model, kind: d.kind })
+      : undefined;
   return (
     <>
       <h3>{t("download.progressHeading")}</h3>
       <ul className="downloads">
         {downloads.map((d) => (
-          <DownloadItem key={d.model} info={d} />
+          <DownloadItem key={`${d.kind}:${d.model}`} info={d} cancel={cancel} />
         ))}
       </ul>
     </>
   );
 }
 
-function DownloadItem({ info }: { info: DownloadInfo }) {
+/** "45 s", "12 min", "1 h 05 min". */
+export function shortDuration(seconds: number): string {
+  if (seconds < 90) return `${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 90) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+}
+
+function DownloadItem({
+  info,
+  cancel,
+}: {
+  info: DownloadInfo;
+  cancel?: (d: DownloadInfo) => Promise<{ ok: boolean; error?: { code: string; message: string } }>;
+}) {
   const { t, i18n } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const locale = i18n.language;
   const total = info.totalBytes;
   const done = info.downloadedBytes;
@@ -156,13 +188,55 @@ function DownloadItem({ info }: { info: DownloadInfo }) {
   } else if (done !== null) {
     amount = formatBytes(done, locale);
   }
+  const left = downloadSecondsLeft(info);
+  const speed =
+    info.status === "running" && info.bytesPerSecond
+      ? formatBytes(info.bytesPerSecond, locale)
+      : "";
   const statusText = t(`download.status.${info.status}`);
+
+  async function onCancel() {
+    if (!cancel) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await cancel(info);
+      if (!res.ok) setError(describeError(res.error ?? { code: "unknown", message: "" }, t, i18n));
+    } catch (err) {
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
+    }
+    setBusy(false);
+  }
+
   return (
     <li className={`download download-${info.status}`}>
       <span className="model-name">{info.model}</span>
       <span className="download-status">{statusText}</span>
       {amount && <span className="usage-value">{amount}</span>}
+      {speed && (
+        <span className="muted small">
+          {left !== null
+            ? t("download.speedLeft", { speed, left: shortDuration(left) })
+            : t("download.speed", { speed })}
+        </span>
+      )}
       {info.status === "failed" && info.error && <span className="error">{info.error}</span>}
+      {info.status === "cancelled" && <span className="muted small">{t("download.cancelledHint")}</span>}
+      {info.status === "running" && cancel && (
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={t("download.cancelLabel", { model: info.model })}
+          onClick={() => void onCancel()}
+        >
+          {t("download.cancel")}
+        </button>
+      )}
+      {error && (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      )}
       {info.status === "running" && (
         <div
           className="usage-track"

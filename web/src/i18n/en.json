@@ -349,10 +349,16 @@
     "submit": "Download",
     "progressHeading": "Downloads",
     "amountOf": "{{done}} / {{total}} ({{pct}} %)",
+    "speed": "{{speed}}/s",
+    "speedLeft": "{{speed}}/s, {{left}} left",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel the download of {{model}}",
+    "cancelledHint": "The part already downloaded stays on the node; downloading the same file again continues from there.",
     "status": {
       "running": "running",
       "done": "done",
-      "failed": "failed"
+      "failed": "failed",
+      "cancelled": "cancelled"
     }
   },
   "hostRead": {

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
+	"strings"
 	"time"
 
 	"topcoat/node/internal/bench"
@@ -94,54 +96,176 @@ func (a *Agent) actModelsDownload(ctx context.Context, args map[string]json.RawM
 			return nil, errorf(protocol.ErrInsufficientDisk, "%v", err), nil
 		}
 	}
-	a.mu.Lock()
-	if a.downloads[name] {
-		a.mu.Unlock()
-		return nil, errorf(protocol.ErrBusy, "model %s is already being downloaded", name), nil
+	dctx, reserved := a.reserveDownload(name)
+	if !reserved {
+		return nil, errorf(protocol.ErrBusy, "model %s is already being downloaded (models.cancel_download stops it)", name), nil
 	}
-	a.downloads[name] = true
-	a.mu.Unlock()
 	return map[string]any{"started": true, "model": name}, nil, func() {
 		a.bg.Add(1)
 		go func() {
 			defer a.bg.Done()
-			a.download(r, req, name)
+			a.download(dctx, r, req, name)
 		}()
 	}
 }
 
-func (a *Agent) download(r runner.ModelRunner, req runner.DownloadRequest, name string) {
-	defer func() {
-		a.mu.Lock()
-		delete(a.downloads, name)
-		a.mu.Unlock()
-	}()
-	ctx := a.ctx()
-	progress := func(status string, done, total int64, err error) {
-		d := map[string]any{"model": name, "status": status, "downloaded_bytes": done, "total_bytes": total}
-		if err != nil {
-			d["error"] = err.Error()
-		}
-		a.emit(protocol.EventDownloadProgress, d)
+// errDownloadCancelled is the cause of a download that models.cancel_download stopped.
+var errDownloadCancelled = errors.New("download cancelled")
+
+// downloadKey is the key of a running download: the name for a model, kind:name for a voice model.
+func downloadKey(kind, name string) string {
+	if kind == "" || kind == "model" {
+		return name
 	}
-	var lastDone, lastTotal int64
-	req.Progress = hf.Throttle(func(done, total int64) {
-		lastDone, lastTotal = done, total
+	return kind + ":" + name
+}
+
+// reserveDownload marks key as being downloaded and returns the context the download runs in
+// (the agent's long-lived one, cancelled by models.cancel_download); false if it already runs.
+func (a *Agent) reserveDownload(key string) (context.Context, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if _, busy := a.downloads[key]; busy {
+		return nil, false
+	}
+	ctx, cancel := context.WithCancelCause(a.baseCtx)
+	a.downloads[key] = cancel
+	return ctx, true
+}
+
+func (a *Agent) releaseDownload(key string) {
+	a.mu.Lock()
+	if cancel, ok := a.downloads[key]; ok {
+		cancel(nil)
+		delete(a.downloads, key)
+	}
+	a.mu.Unlock()
+}
+
+// downloadReport sends the download_progress events of one download: fields are the fixed
+// ones (model, kind), the hf progress is throttled and carries the speed (bytes_per_second).
+type downloadReport struct {
+	a                   *Agent
+	fields              map[string]any
+	lastDone, lastTotal int64
+	meter               rateMeter
+}
+
+func (a *Agent) newDownloadReport(fields map[string]any) *downloadReport {
+	return &downloadReport{a: a, fields: fields}
+}
+
+func (d *downloadReport) send(status string, done, total int64, bps int64, err error) {
+	data := map[string]any{"status": status, "downloaded_bytes": done, "total_bytes": total}
+	for k, v := range d.fields {
+		data[k] = v
+	}
+	if status == "running" && bps > 0 {
+		data["bytes_per_second"] = bps
+	}
+	if err != nil {
+		data["error"] = err.Error()
+	}
+	d.a.emit(protocol.EventDownloadProgress, data)
+}
+
+func (d *downloadReport) progress() hf.Progress {
+	return hf.Throttle(func(done, total int64) {
+		d.lastDone, d.lastTotal = done, total
+		bps := d.meter.add(d.a.opts.Now(), done)
 		if done < total {
-			progress("running", done, total, nil)
+			d.send("running", done, total, bps, nil)
 		}
-	}, DownloadProgressInterval, a.opts.Now)
+	}, DownloadProgressInterval, d.a.opts.Now)
+}
+
+// end reports a failed or cancelled download; a cancel keeps the .part file for a later resume.
+func (d *downloadReport) end(ctx context.Context, err error) {
+	if errors.Is(context.Cause(ctx), errDownloadCancelled) {
+		d.send("cancelled", d.lastDone, d.lastTotal, 0, nil)
+		return
+	}
+	d.send("failed", d.lastDone, d.lastTotal, 0, err)
+}
+
+// rateMeter smooths the download speed over the throttled progress calls (about every 2 s).
+type rateMeter struct {
+	at   time.Time
+	done int64
+	bps  float64
+}
+
+func (m *rateMeter) add(now time.Time, done int64) int64 {
+	if m.at.IsZero() || done < m.done {
+		m.at, m.done, m.bps = now, done, 0
+		return 0
+	}
+	el := now.Sub(m.at).Seconds()
+	if el <= 0 {
+		return int64(m.bps)
+	}
+	r := float64(done-m.done) / el
+	if m.bps == 0 {
+		m.bps = r
+	} else {
+		m.bps = 0.5*m.bps + 0.5*r
+	}
+	m.at, m.done = now, done
+	return int64(m.bps)
+}
+
+func (a *Agent) download(ctx context.Context, r runner.ModelRunner, req runner.DownloadRequest, name string) {
+	defer a.releaseDownload(name)
+	rep := a.newDownloadReport(map[string]any{"model": name})
+	req.Progress = rep.progress()
 	a.log.Info("model download started", "model", name, "repo", req.Repo, "file", req.File)
-	progress("running", 0, 0, nil)
+	rep.send("running", 0, 0, 0, nil)
 	m, err := r.Download(ctx, req)
 	if err != nil {
 		a.log.Error("model download failed", "model", name, "err", err)
-		progress("failed", lastDone, lastTotal, err)
+		rep.end(ctx, err)
 		return
 	}
 	a.log.Info("model downloaded", "model", name, "bytes", m.SizeBytes)
-	progress("done", m.SizeBytes, m.SizeBytes, nil)
-	a.sendInventory(ctx)
+	rep.send("done", m.SizeBytes, m.SizeBytes, 0, nil)
+	a.sendInventory(a.ctx())
+}
+
+// actModelsCancelDownload stops a running download (models.download) of a model or voice model.
+// The .part file stays, so a later models.download of the same file resumes where it stopped.
+func (a *Agent) actModelsCancelDownload(_ context.Context, args map[string]json.RawMessage) (any, *protocol.Error, func()) {
+	if perr := onlyKeys(args, "model", "kind"); perr != nil {
+		return nil, perr, nil
+	}
+	name, ok := argString(args, "model")
+	if !ok || name == "" {
+		return nil, errorf(protocol.ErrInvalidArgs, "args.model must be a non-empty string"), nil
+	}
+	kind := "model"
+	if _, present := args["kind"]; present {
+		if kind, ok = argString(args, "kind"); !ok || (kind != "model" && kind != voice.KindSTT && kind != voice.KindTTS && kind != voice.KindDialogue) {
+			return nil, errorf(protocol.ErrInvalidArgs, "args.kind must be model, stt, tts or dialogue"), nil
+		}
+	}
+	key := downloadKey(kind, name)
+	a.mu.Lock()
+	cancel, running := a.downloads[key]
+	var others []string
+	if !running {
+		for k := range a.downloads {
+			others = append(others, k)
+		}
+	}
+	a.mu.Unlock()
+	if !running {
+		if len(others) == 0 {
+			return nil, errorf(protocol.ErrInvalidArgs, "no download of %s %s is running (none is)", kind, name), nil
+		}
+		sort.Strings(others)
+		return nil, errorf(protocol.ErrInvalidArgs, "no download of %s %s is running; running: %s", kind, name, strings.Join(others, ", ")), nil
+	}
+	cancel(errDownloadCancelled)
+	return map[string]any{"cancelled": true, "model": name, "kind": kind}, nil, nil
 }
 
 // voiceDownload is models.download with target_kind stt or tts (#109): the file goes to
@@ -165,56 +289,36 @@ func (a *Agent) voiceDownload(ctx context.Context, req voice.DownloadRequest) (a
 	case errors.Is(err, voice.ErrInsufficientDisk):
 		return nil, errorf(protocol.ErrInsufficientDisk, "%v", err), nil
 	}
-	key := req.Kind + ":" + name
-	a.mu.Lock()
-	if a.downloads[key] {
-		a.mu.Unlock()
-		return nil, errorf(protocol.ErrBusy, "%s model %s is already being downloaded", req.Kind, name), nil
+	key := downloadKey(req.Kind, name)
+	dctx, reserved := a.reserveDownload(key)
+	if !reserved {
+		return nil, errorf(protocol.ErrBusy, "%s model %s is already being downloaded (models.cancel_download stops it)", req.Kind, name), nil
 	}
-	a.downloads[key] = true
-	a.mu.Unlock()
 	return map[string]any{"started": true, "model": name, "kind": req.Kind}, nil, func() {
 		a.bg.Add(1)
 		go func() {
 			defer a.bg.Done()
-			a.downloadVoice(d, req, name, key)
+			a.downloadVoice(dctx, d, req, name, key)
 		}()
 	}
 }
 
-func (a *Agent) downloadVoice(d VoiceModelDownloader, req voice.DownloadRequest, name, key string) {
-	defer func() {
-		a.mu.Lock()
-		delete(a.downloads, key)
-		a.mu.Unlock()
-	}()
-	ctx := a.ctx()
-	progress := func(status string, done, total int64, err error) {
-		data := map[string]any{"model": name, "kind": req.Kind, "status": status, "downloaded_bytes": done, "total_bytes": total}
-		if err != nil {
-			data["error"] = err.Error()
-		}
-		a.emit(protocol.EventDownloadProgress, data)
-	}
-	var lastDone, lastTotal int64
-	req.Progress = hf.Throttle(func(done, total int64) {
-		lastDone, lastTotal = done, total
-		if done < total {
-			progress("running", done, total, nil)
-		}
-	}, DownloadProgressInterval, a.opts.Now)
+func (a *Agent) downloadVoice(ctx context.Context, d VoiceModelDownloader, req voice.DownloadRequest, name, key string) {
+	defer a.releaseDownload(key)
+	rep := a.newDownloadReport(map[string]any{"model": name, "kind": req.Kind})
+	req.Progress = rep.progress()
 	a.log.Info("voice model download started", "kind", req.Kind, "model", name, "repo", req.Repo, "file", req.File, "revision", req.Revision)
-	progress("running", 0, 0, nil)
+	rep.send("running", 0, 0, 0, nil)
 	size, err := d.Download(ctx, req, name)
 	if err != nil {
 		a.log.Error("voice model download failed", "kind", req.Kind, "model", name, "err", err)
-		progress("failed", lastDone, lastTotal, err)
+		rep.end(ctx, err)
 		return
 	}
 	a.log.Info("voice model downloaded", "kind", req.Kind, "model", name, "bytes", size)
-	progress("done", size, size, nil)
+	rep.send("done", size, size, 0, nil)
 	// the voice capabilities list their models in the inventory
-	a.sendInventory(ctx)
+	a.sendInventory(a.ctx())
 }
 
 func (a *Agent) actModelsDelete(ctx context.Context, args map[string]json.RawMessage) (any, *protocol.Error, func()) {

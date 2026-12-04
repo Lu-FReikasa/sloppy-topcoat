@@ -105,6 +105,7 @@ using the machine, E2-05 B) · `offline` (hub-side only). Precedence when severa
 | `models.unload` | `model` or `all: true` | unload |
 | `models.download` | `source` = `{"type": "huggingface", "repo", "file", optional "revision"}`, optional `target_name`, optional `target_kind` (`model` default, `stt`, `tts`; #109; `dialogue`, #250) | start download in the background, progress via `download_progress` events |
 | `models.delete` | `model` | delete local files (requires `confirm: true`) |
+| `models.cancel_download` | `model`, optional `kind` (`model` default, `stt`, `tts`, `dialogue`) | stop a running `models.download`; the `.part` file stays for a later resume (#424) |
 | `capability.invoke` | `capability`, `input`, `url_origin`? (`"person"`, only for a capability whose inventory entry has `url_origin: true`) | run one read-only capability of a tool node (E2-04, see "Tool nodes"; `url_origin`: see "Web capabilities") |
 | `capability.execute` | `capability`, `input`, `proposal` (uuid), `hash` (SHA-256 hex) | run one **state-changing** capability the user confirmed (E3-01b, see "Proposals and confirmed execution"); the mirror of `capability.invoke` |
 | `build.manage` | `capability`, `input` | run one step of the build service (NS-01, D80; see "Build service"): only a capability named `build.*` with `manage: true`; the hub starts it only on a signed-in admin's click on the Releases page; the build service never signs |
@@ -126,11 +127,24 @@ the hub's action timeout does not apply to the work itself.
 
 - `models.download` → `result: {"started": true, "model": "<name>"}`. The model name is
   `target_name` or the file name without `.gguf`. Events `download_progress` with `data`
-  `{model, status: "running"|"done"|"failed", downloaded_bytes, total_bytes, error?}`
-  (throttled to about one per 2 s while running). The file is stored in
+  `{model, status: "running"|"done"|"failed"|"cancelled", downloaded_bytes, total_bytes, bytes_per_second?, error?}`
+  (throttled to about one per 2 s while running; `bytes_per_second` is the smoothed speed of a
+  running download, left out until it is known). The file is stored in
   `<data dir>/models/<name>.gguf`, resumed from a `.part` file after interruptions and
   verified against the SHA-256 Hugging Face publishes for the file (LFS `oid`); a mismatch
   deletes the partial file and reports `failed`.
+- **Stalls (#424).** A connection that brings no byte for 60 s, or less than 256 KiB/s on average
+  over 2 minutes, is dropped and the download goes on from the `.part` file with a `Range` request on
+  a fresh connection (often another CDN edge). Read errors, HTTP 5xx and 429 take the same path. After
+  5 fresh connections (5 s, 10 s, 20 s … apart) it reports `failed` with an error that ends in
+  `(resumable)`; the `.part` file stays, and a new `models.download` of the same file goes on from it.
+- `models.cancel_download` → args `model`, optional `kind` (the `kind` of the download, `model` by
+  default); `result: {"cancelled": true, "model", "kind"}`. The download ends with a
+  `download_progress` of status `cancelled` (no `error`); the `.part` file stays, so a later
+  `models.download` of the same file resumes. Nothing running under that name and kind is
+  `invalid_args`, and the message names the downloads that do run. A second `models.download` of a
+  running one stays `busy` and names the cancel. A hub adds the action to every node that has
+  `models.download` (migration `dl01`, D14).
 - `models.download` with `target_kind` `stt` or `tts` (#109) fetches a **voice model** instead, the
   same way (resumable `.part`, SHA-256, disk check, `busy`, `insufficient_disk`) into
   `<data dir>/voice-models/<kind>/` (see "Voice capabilities"): `stt` takes a whisper ggml `.bin`
@@ -1347,6 +1361,8 @@ Additive changes in v1 (no version bump):
 - D126 (#44): `config.images`, inventory `images`.
 - D127 (#53): `config.tools.voice`, capabilities `voice.transcribe`, `voice.speak`.
 - #109: `models.download.target_kind` (`stt`, `tts`), `kind` in its result and in `download_progress`.
+- #424: action `models.cancel_download`, default action for nodes with `models.download`;
+  `download_progress` status `cancelled` and field `bytes_per_second` (all additive).
 - #250: messages `dialogue_open`, `dialogue_audio`, `dialogue_hang_up`, `dialogue_frame`, `dialogue_end`;
   `config.tools.voice.dialogue`; capability `voice.dialogue`; `models.download.target_kind` `dialogue` (all additive).
 - E3-05 (hub only): memory notes `kind`, `stage`, `expires_at`, `verify_with`, usage and feedback

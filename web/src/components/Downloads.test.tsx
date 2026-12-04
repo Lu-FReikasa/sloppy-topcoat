@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
 import type { NodeEvent } from "../types";
-import { DownloadDialog, DownloadList, downloadArgs } from "./Downloads";
+import { DownloadDialog, DownloadList, downloadArgs, shortDuration } from "./Downloads";
 
 function setup(actionRoute: unknown = { ok: true, result: { started: true } }) {
   const mock = mockFetch({ "POST /api/nodes/n1/actions": actionRoute });
@@ -98,6 +98,71 @@ describe("DownloadList", () => {
     expect(screen.getByText("fertig")).toBeTruthy();
     expect(screen.getByText("fehlgeschlagen")).toBeTruthy();
     expect(screen.getByText("sha256 mismatch")).toBeTruthy();
+  });
+
+  it("shows speed and time left, and cancels a running download", async () => {
+    const mock = mockFetch({ "POST /api/nodes/n1/actions": { ok: true, result: { cancelled: true } } });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <DownloadList
+        api={api}
+        nodeId="n1"
+        canCancel
+        events={[
+          ev(5, {
+            model: "haru",
+            kind: "dialogue",
+            status: "running",
+            downloaded_bytes: 1_000_000_000,
+            total_bytes: 5_600_000_000,
+            bytes_per_second: 2_000_000,
+          }),
+          // the same name as a runner model is another download
+          ev(4, { model: "haru", status: "cancelled", downloaded_bytes: 10, total_bytes: 100 }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("2 MB/s, noch 38 min")).toBeTruthy();
+    expect(screen.getByText("abgebrochen")).toBeTruthy();
+    const buttons = screen.getAllByRole("button", { name: "Download von haru abbrechen" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    await waitFor(() => expect(mock.calls).toHaveLength(1));
+    expect(mock.calls[0]?.body).toEqual({
+      name: "models.cancel_download",
+      args: { model: "haru", kind: "dialogue" },
+    });
+  });
+
+  it("shows the node's refusal of a cancel", async () => {
+    const mock = mockFetch({
+      "POST /api/nodes/n1/actions": { ok: false, error: { code: "invalid_args", message: "no download" } },
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <DownloadList
+        api={api}
+        nodeId="n1"
+        canCancel
+        events={[ev(1, { model: "a", status: "running", downloaded_bytes: 1, total_bytes: 2 })]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Download von a abbrechen" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Fehler: no download");
+  });
+
+  it("offers no cancel where the node does not allow it", () => {
+    render(
+      <DownloadList events={[ev(1, { model: "a", status: "running", downloaded_bytes: 1, total_bytes: 2 })]} />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("formats the time left", () => {
+    expect(shortDuration(45)).toBe("45 s");
+    expect(shortDuration(720)).toBe("12 min");
+    expect(shortDuration(3900)).toBe("65 min");
+    expect(shortDuration(5580)).toBe("1 h 33 min");
   });
 
   it("renders nothing without downloads", () => {
