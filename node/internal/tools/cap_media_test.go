@@ -2,9 +2,13 @@ package tools
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -145,5 +149,66 @@ func TestSystemInfoNamesTheUnraidHostFromAContainer(t *testing.T) {
 	}
 	if out["hostname"] != "unraid-host" || out["os"] != "Unraid 7.2.3" || out["node_in_container"] != true {
 		t.Errorf("system.info = %v", out)
+	}
+}
+
+// a real ffprobe reads films, but a playlist or script dressed as a film is refused without any
+// request leaving the node
+func TestFFprobeReadsOnlyTheLocalFile(t *testing.T) {
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("no ffprobe")
+	}
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("no ffmpeg")
+	}
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte("secret"))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	film := filepath.Join(dir, "film.mkv")
+	gen := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=1:duration=1",
+		"-f", "lavfi", "-i", "sine=duration=1", "-c:v", "mpeg4", "-c:a", "mp2", film)
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	files := map[string]string{
+		"hls.mkv":     "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\n" + srv.URL + "/a.ts\n#EXT-X-ENDLIST\n",
+		"concat.mkv":  "ffconcat version 1.0\nfile '" + srv.URL + "/a.mkv'\n",
+		"concat2.mkv": "ffconcat version 1.0\nfile 'film.mkv'\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe := func(name string) ([]byte, error) {
+		f, err := os.Open(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		return FFprobe{Path: ffprobe}.Probe(context.Background(), f)
+	}
+
+	raw, err := probe("film.mkv")
+	if err != nil {
+		t.Fatalf("a film must be read: %v", err)
+	}
+	if !strings.Contains(string(raw), `"matroska,webm"`) || !strings.Contains(string(raw), `"codec_type": "audio"`) {
+		t.Fatalf("unexpected probe: %s", raw)
+	}
+	for name := range files {
+		if raw, err := probe(name); err == nil {
+			t.Errorf("%s must be refused, got %s", name, raw)
+		}
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("ffprobe made %d requests", n)
 	}
 }

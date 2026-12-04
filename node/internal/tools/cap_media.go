@@ -40,9 +40,7 @@ type FFprobe struct {
 func (p FFprobe) Probe(ctx context.Context, f *os.File) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, mediaProbeTimeout)
 	defer cancel()
-	// "file:" keeps ffprobe from reading the name as a URL of another protocol
-	cmd := exec.CommandContext(ctx, p.Path, "-hide_banner", "-v", "error", //nolint:gosec // a fixed binary with a fixed argument list
-		"-show_format", "-show_streams", "-of", "json", "file:/proc/self/fd/3")
+	cmd := exec.CommandContext(ctx, p.Path, ffprobeArgs()...) //nolint:gosec // a fixed binary with a fixed argument list
 	cmd.ExtraFiles = []*os.File{f}
 	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
 	out := &cappedBuffer{max: mediaProbeMaxOutput}
@@ -62,6 +60,28 @@ func (p FFprobe) Probe(ctx context.Context, f *os.File) ([]byte, error) {
 		return nil, fmt.Errorf("ffprobe's answer is larger than %d bytes", mediaProbeMaxOutput)
 	}
 	return out.buf.Bytes(), nil
+}
+
+// mediaDemuxers are the containers media.probe reads: films, music and subtitle files. Playlists
+// and scripts (hls, dash, concat, image2, vobsub, ...) are not in it, because they make ffprobe
+// open further files or URLs named inside the file.
+var mediaDemuxers = []string{
+	"matroska", "webm", "mov", "mp4", "m4a", "3gp", "3g2", "mj2", "avi", "mpegts", "mpeg",
+	"mpegvideo", "flv", "asf", "ogg", "rm", "dv", "wav", "w64", "aiff", "caf", "flac", "mp3", "aac",
+	"ac3", "eac3", "dts", "dtshd", "truehd", "mlp", "ape", "wv", "m4v", "h264", "hevc", "vc1",
+	"srt", "ass", "webvtt", "sup",
+}
+
+// ffprobeArgs reads the file on fd 3 and nothing else: "file:" keeps the name from being read as
+// a URL, the protocol whitelist keeps every nested open on local files, and the demuxer whitelist
+// leaves out the formats that open other files at all.
+func ffprobeArgs() []string {
+	return []string{
+		"-hide_banner", "-v", "error",
+		"-protocol_whitelist", "file",
+		"-format_whitelist", strings.Join(mediaDemuxers, ","),
+		"-show_format", "-show_streams", "-of", "json", "file:/proc/self/fd/3",
+	}
 }
 
 func probeErrLine(s string) string {
