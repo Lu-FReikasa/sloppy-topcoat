@@ -35,7 +35,8 @@ COMPARE_MODES = ("pick", "merge", "flag")
 RULES = ("all", "majority")
 # checks without a model that a check block adds to its model's verdict (engine._lint):
 # theme = the hub's format check and css lint of a theme (ui/themes.lint_theme_answer)
-LINTS = ("theme",)
+# persona = the manifest's schema and the building blocks of a persona (persona_draft.py, #57)
+LINTS = ("theme", "persona")
 
 # kind -> (required fields, optional fields); the checks of the values are in _check_block
 CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {

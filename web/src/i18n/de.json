@@ -3380,6 +3380,7 @@
     "programs": {
       "research_report": "Recherchebericht mit Überarbeitung",
       "theme_design": "Desktop-Theme aus einem Prompt: Recherche, Entwurf, Prüfung, Überarbeitung",
+      "persona_design": "Persona aus einer Beschreibung: Text, Sätze je Stimmung, Prüfung, Überarbeitung, Probeantwort",
       "two_node_check": "Zwei Antworten, ein drittes Modell vergleicht",
       "wiki_check": "Eine Wiki-Seite gegen Code, Live-Zustand und topcoat.guide prüfen",
       "doc_section": "Einen Teil des Repositorys aus seinem Code dokumentieren",

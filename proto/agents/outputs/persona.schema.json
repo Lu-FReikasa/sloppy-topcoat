@@ -1,0 +1,370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "topcoat:agents/outputs/persona",
+  "title": "A persona drafted from a prompt (the program 'persona_design', D128, #57): the persona part of a plug-in manifest without its figure, which is an input slot",
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,39}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "label": {
+      "type": "object",
+      "properties": {
+        "de": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "de",
+        "en"
+      ],
+      "additionalProperties": false
+    },
+    "components": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "object",
+          "properties": {
+            "de": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 700
+            },
+            "en": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 700
+            }
+          },
+          "required": [
+            "de",
+            "en"
+          ],
+          "additionalProperties": false
+        },
+        "address": {
+          "enum": [
+            "du",
+            "sie"
+          ]
+        },
+        "humor": {
+          "enum": [
+            0,
+            1,
+            2
+          ]
+        },
+        "length": {
+          "enum": [
+            "short",
+            "long"
+          ]
+        },
+        "ask": {
+          "enum": [
+            "ask_first",
+            "read_first"
+          ]
+        },
+        "transparency": {
+          "type": "boolean"
+        },
+        "emojis": {
+          "type": "boolean"
+        },
+        "evidence": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "role",
+        "address",
+        "humor",
+        "length",
+        "ask",
+        "transparency",
+        "emojis",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "example": {
+      "type": "object",
+      "properties": {
+        "de": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "de",
+        "en"
+      ],
+      "additionalProperties": false
+    },
+    "lines": {
+      "type": "object",
+      "properties": {
+        "idle": {
+          "type": "object",
+          "properties": {
+            "de": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "en": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          },
+          "required": [
+            "de",
+            "en"
+          ],
+          "additionalProperties": false
+        },
+        "thinking": {
+          "type": "object",
+          "properties": {
+            "de": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "en": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          },
+          "required": [
+            "de",
+            "en"
+          ],
+          "additionalProperties": false
+        },
+        "working": {
+          "type": "object",
+          "properties": {
+            "de": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "en": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          },
+          "required": [
+            "de",
+            "en"
+          ],
+          "additionalProperties": false
+        },
+        "done": {
+          "type": "object",
+          "properties": {
+            "de": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "en": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          },
+          "required": [
+            "de",
+            "en"
+          ],
+          "additionalProperties": false
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "de": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "en": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          },
+          "required": [
+            "de",
+            "en"
+          ],
+          "additionalProperties": false
+        },
+        "waiting": {
+          "type": "object",
+          "properties": {
+            "de": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "en": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          },
+          "required": [
+            "de",
+            "en"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "idle",
+        "thinking",
+        "working",
+        "done",
+        "error",
+        "waiting"
+      ],
+      "additionalProperties": false
+    },
+    "queue_lines": {
+      "type": "object",
+      "properties": {
+        "de": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "en": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      },
+      "required": [
+        "de",
+        "en"
+      ],
+      "additionalProperties": false
+    },
+    "props": {
+      "type": "object",
+      "maxProperties": 8,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8
+      }
+    }
+  },
+  "required": [
+    "key",
+    "name",
+    "label",
+    "components",
+    "example",
+    "lines",
+    "queue_lines"
+  ],
+  "additionalProperties": false
+}
