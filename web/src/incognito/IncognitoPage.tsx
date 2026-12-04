@@ -72,10 +72,11 @@ export function IncognitoPage({ api }: Props) {
     };
   }, [api, current]);
 
-  useEffect(
-    () => bottom.current?.scrollIntoView?.({ block: "end" }),
-    [messages, busy],
-  );
+  // a block body: newer browsers return a Promise from scrollIntoView, and an effect must return
+  // nothing or a cleanup function (React calls whatever comes back when the effect re-runs)
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ block: "end" });
+  }, [messages, busy]);
 
   async function create() {
     try {
