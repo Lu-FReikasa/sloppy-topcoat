@@ -1033,6 +1033,7 @@
         "ps": "Containers of this Docker host with state, health, restarts and start time.",
         "inspect": "Status details of one container: state, exit code, restarts, health checks, mounts, networks. Never its environment variables.",
         "logs": "The last log lines of one container, secrets masked.",
+        "stats": "CPU and memory per running container right now, like docker stats; one container at a time is fastest.",
         "restart": "Restart one container that the node's config lists; its service is down for a few seconds."
       },
       "compose": {

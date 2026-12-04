@@ -36,6 +36,7 @@ var dockerPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/containers/json$`),
 	regexp.MustCompile(`^/containers/[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}/json$`),
 	regexp.MustCompile(`^/containers/[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}/logs$`),
+	regexp.MustCompile(`^/containers/[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}/stats$`),
 }
 
 // NewDocker connects to host: "unix:///path/to.sock" (the read proxy, `topcoat-node

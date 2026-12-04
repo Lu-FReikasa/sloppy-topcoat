@@ -62,7 +62,7 @@ func inventoryNames(inv protocol.Inventory) map[string]bool {
 // and inventory.snapshot. None of them needs a released directory, a target or a connectors file.
 var baseCapabilities = []string{
 	"system.info", "system.memory", "disk.usage",
-	"docker.ps", "docker.inspect", "docker.logs",
+	"docker.ps", "docker.inspect", "docker.logs", "docker.stats",
 	"compose.projects", "compose.file", "compose.logs",
 	"journal.logs", "service.status", "service.failed",
 	"health.check", "logs.search",

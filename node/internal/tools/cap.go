@@ -142,7 +142,7 @@ func NewRegistry(o Options) *capability.Registry {
 	}
 	for _, cp := range []capability.Capability{
 		systemInfo(o), systemMemory(o), diskUsage(o),
-		dockerPS(o), dockerInspect(o), dockerLogs(o),
+		dockerPS(o), dockerInspect(o), dockerLogs(o), dockerStats(o),
 		composeProjectsCap(o), composeFileCap(o), composeLogs(o),
 		// collecting capabilities: one call instead of six
 		healthCheck(o), logsSearch(o),

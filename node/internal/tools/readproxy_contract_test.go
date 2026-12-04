@@ -15,6 +15,8 @@ import (
 // the capability then fails on real hosts while its own tests (straight to the fake) stay green.
 func TestEveryDockerReadOfTheCapabilitiesPassesTheReadProxy(t *testing.T) {
 	o, f := healthHost(t)
+	f.stats["aaaaaaaaaaaaffff"] = statsJSON("web", 0, 100, 64, 0)
+	f.stats["web"] = f.stats["aaaaaaaaaaaaffff"]
 	f.inspect["web"] = strings.Replace(f.inspect["web"], `"Tty":false`, `"Tty":false,"Env":["DB_PASSWORD=pa55w0rd"]`, 1)
 	h, err := readproxy.Handler(strings.Replace(f.srv.URL, "http://", "tcp://", 1), nil)
 	if err != nil {
@@ -47,6 +49,8 @@ func TestEveryDockerReadOfTheCapabilitiesPassesTheReadProxy(t *testing.T) {
 		{"docker.inspect", `{"container":"web"}`},
 		{"docker.logs", `{"container":"web","lines":50,"since":"10m","until":"2026-09-30T07:59:30Z"}`},
 		{"docker.logs", `{"container":"db"}`},
+		{"docker.stats", `{}`},
+		{"docker.stats", `{"container":"web"}`},
 		{"health.check", `{}`},
 		{"logs.search", `{"pattern":"out of memory","since":"2h"}`},
 		{"logs.search", `{"pattern":"ERROR","where":"containers","container":"we","since":"2026-09-30T07:00:00Z","until":"2026-09-30T07:59:30Z"}`},

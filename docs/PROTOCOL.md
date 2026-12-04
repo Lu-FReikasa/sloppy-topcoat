@@ -842,7 +842,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
   `proto/desktop/deny.json`. It can only lengthen that list.
 - **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
-  `topcoat-node docker-read-proxy`, which forwards only the three reads below and drops the
+  `topcoat-node docker-read-proxy`, which forwards only the four reads below and drops the
   container's environment from the inspect answer; default `unix:///var/run/docker.sock`;
   `tcp://127.0.0.1:port` is still accepted for one release with a warning in the node's log, then
   refused (#341); any other address is refused), `compose_roots` (the only
@@ -873,6 +873,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `docker.ps` | `all?` (default true), `name?`, `detail?` (default false) | **compact by default** (21 containers were 7 KB in a 16K context): per container name, state, health, `restart_count`, `started_at` (plus `exit_code`/`oom_killed` for one that is not running) and `counts` by state, `compact: true`; `detail: true` adds image, id, status text, ports, compose project/service, finish time |
 | `docker.inspect` | `container` | state, exit code, OOM kill, restart policy/count, health checks with their last outputs, mounts, networks — **no environment variables** |
 | `docker.logs` | `container`, `lines?` (1–500, default 100), `since?`, `until?` (a duration back from now such as `15m`/`2h`/`3d`, or RFC 3339) | `log` (stdout and stderr with timestamps, newest last), `lines`, `truncated`, `masked` |
+| `docker.stats` | `container?`, `top?` (1–50, default 10) | one snapshot per **running** container (`stream=false`, like `docker stats --no-stream`), largest memory first: `name`, `cpu_percent` (100 = one full core, can exceed 100; missing when Docker had no earlier sample), `memory_mb` (usage without the inactive page cache, as the Docker CLI computes it), `memory_limit_mb` (the host's RAM when the container has no limit), `net_rx_mb`/`net_tx_mb`, `block_read_mb`/`block_write_mb` (totals since start), `pids`; `cores`, `running`, `answered`, `more`, `no_answer` (name and reason of each container that did not answer: at most 3 calls at a time, 5 s each, 20 s per call). The read proxy passes `GET /containers/<name>/stats` only with `stream=false` (and `one-shot`) and only these counters (#390) |
 | `compose.logs` | `project`, `service?`, `contains?` (case-insensitive text a line must hold), `lines?` (1–200 **per container**, default 50), `since?`, `until?` | the logs of **every container of one compose project merged by time**, `[service]` in front of each line, newest last; `containers`, `lines`, `truncated`, `masked`, `unreadable` (a container whose log could not be read does not fail the stack); at most 20 containers (`stack_truncated`) |
 | `compose.projects` | – | compose projects from the container labels: services and their state; `working_dir`/`config_files` only for projects inside `compose_roots` (`files_released`) |
 | `compose.file` | `project`, `file?` | one compose or `.env` file of a project, secrets masked; `available` lists the others |

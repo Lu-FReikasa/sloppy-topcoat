@@ -7,6 +7,7 @@
     {"name": "docker.ps", "group": "docker", "roles": ["tools"]},
     {"name": "docker.inspect", "group": "docker", "roles": ["tools"]},
     {"name": "docker.logs", "group": "docker", "roles": ["tools"]},
+    {"name": "docker.stats", "group": "docker", "roles": ["tools"]},
     {"name": "compose.projects", "group": "docker", "roles": ["tools"]},
     {"name": "compose.file", "group": "docker", "roles": ["tools"]},
     {"name": "compose.logs", "group": "docker", "roles": ["tools"]},

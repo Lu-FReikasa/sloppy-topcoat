@@ -338,7 +338,7 @@ func TestDiskUsageSkipsPseudoFilesystemsAndSortsByFullness(t *testing.T) {
 func TestEveryCapabilityIsReadOnlyDescribedAndStrict(t *testing.T) {
 	// with targets configured, so the collecting capabilities that need them are checked too
 	r := NewRegistry(Options{Checks: CheckOptions{CertTargets: []string{"proxy.example.lan:443"}, DNSNames: []string{"example.org"}}})
-	want := []string{"certs.expiry", "compose.file", "compose.logs", "compose.projects", "disk.usage", "docker.inspect", "docker.logs", "docker.ps", "health.check", "inventory.snapshot", "journal.logs", "logs.search", "net.check", "service.failed", "service.status", "system.info", "system.memory"}
+	want := []string{"certs.expiry", "compose.file", "compose.logs", "compose.projects", "disk.usage", "docker.inspect", "docker.logs", "docker.ps", "docker.stats", "health.check", "inventory.snapshot", "journal.logs", "logs.search", "net.check", "service.failed", "service.status", "system.info", "system.memory"}
 	got := r.Names()
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("capabilities: %v", got)

@@ -1033,6 +1033,7 @@
         "ps": "Container dieses Docker-Hosts mit Zustand, Health-Status, Neustarts und Startzeit.",
         "inspect": "Zustandsdetails eines Containers: Zustand, Exit-Code, Neustarts, Health-Checks, Mounts, Netzwerke. Nie seine Umgebungsvariablen.",
         "logs": "Die letzten Log-Zeilen eines Containers, Geheimnisse maskiert.",
+        "stats": "CPU und Arbeitsspeicher je laufendem Container im Moment, wie docker stats; ein einzelner Container geht am schnellsten.",
         "restart": "Einen Container neu starten, den die Konfiguration des Nodes nennt; sein Dienst ist ein paar Sekunden weg."
       },
       "compose": {

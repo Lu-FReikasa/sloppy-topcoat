@@ -11,7 +11,7 @@ docker save sloppy-topcoat-node-tools:local | gzip | ssh <host> 'gunzip | docker
 ```
 
 **1. The Docker read proxy** – the only container that sees docker.sock. It passes on GET of
-list/inspect/logs, only the fields the node uses (no environment, no command lines).
+list/inspect/logs and one stats snapshot (`stream=false`), only the fields the node uses (no environment, no command lines).
 
 ```bash
 docker volume create topcoat-dr
@@ -47,7 +47,7 @@ The data folder must belong to UID 10001 (`chown 10001:10001`). Mount released f
 path as on the host, so paths in answers match what a person sees. Then, in the hub, the node's
 config: `roles: [tools]`, `tools.docker_host: unix:///run/dr/docker.sock`,
 `tools.read_roots: [...]` (the mounted folders) and the capabilities: `system.*`, `disk.usage`,
-`docker.ps/inspect/logs`, `compose.projects`, `inventory.snapshot`, `health.check`, `logs.search`,
+`docker.ps/inspect/logs/stats`, `compose.projects`, `inventory.snapshot`, `health.check`, `logs.search`,
 `files.list`, `files.read`, `files.search`, `media.probe`. Without systemd the journal and service
 capabilities are not offered. Update: build a new image, `docker load`, re-create the two
 containers; the data folder keeps the node's identity.
