@@ -48,6 +48,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: mypy (only errors beyond hub/mypy-baseline.txt fail)
+        run: uv run python scripts/mypy_baseline.py
       - name: migrations up/down and models in sync
         run: |
           uv run alembic upgrade head

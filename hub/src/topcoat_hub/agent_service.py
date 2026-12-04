@@ -489,6 +489,9 @@ class AgentService:
         # for those last lines before it calls the task still running (#114)
         self.tail_wait_seconds = 5.0
         self.coordinator: Any = None  # set by main (E3-08)
+        # the gateway behind the model (GatewayModel): a run's lease on its model ends with the run
+        # (A2-06); a test model has none
+        self.gateway: Gateway | None = getattr(model, "gateway", None)
 
     # --- entry points, all per user --------------------------------------------------------
 
@@ -727,7 +730,8 @@ class AgentService:
             self._running.pop(task_id, None)
             self._limits.pop(task_id, None)
             self._hooks.pop(task_id, None)
-            self.gateway.release_lease(task_id)  # its model may be unloaded again (A2-06)
+            if self.gateway is not None:  # its model may be unloaded again (A2-06)
+                self.gateway.release_lease(task_id)
 
 
 def _resumable(task: AgentTask) -> bool:
