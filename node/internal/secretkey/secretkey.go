@@ -22,7 +22,7 @@ var secretParts = map[string]bool{
 var secretSubstrings = []string{
 	"password", "passwd", "passphrase", "secret", "credential", "privatekey", "apikey", "accesskey",
 	"signingkey", "encryptionkey", "licensekey", "bearer", "cookie", "webhook", "connectionstring",
-	"basicauth", "accesstoken", "refreshtoken", "authtoken", "apitoken", "idtoken", "bottoken",
+	"basicauth", "digestauth", "accesstoken", "refreshtoken", "authtoken", "apitoken", "idtoken", "bottoken",
 }
 
 // Is says a key or variable name names a secret (DB_PASSWORD, apiToken, X-Auth, a label such as
