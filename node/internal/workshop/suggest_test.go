@@ -1,8 +1,10 @@
 package workshop
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A path that is not a file names the closest files of the worktree, never a secret one (#396).
@@ -38,5 +40,22 @@ func TestClosestPathsLeaveOutSecretsAndAreBounded(t *testing.T) {
 		if err != nil && (strings.Contains(err.Error(), "server.key") || strings.Contains(err.Error(), ".env,") || strings.HasSuffix(strings.SplitN(err.Error(), " (", 2)[0], ".env")) {
 			t.Errorf("%s: a secret file was named: %v", asked, err)
 		}
+	}
+}
+
+// A long asked path whose stem is in every name of a large worktree stays quick: before the PR #404
+// review every file's whole path was compared with the whole asked path (3 s for 60,000 files).
+func TestClosestPathsStayQuickOnALargeWorktree(t *testing.T) {
+	files := make([]string, 0, 20000)
+	for i := range 20000 {
+		files = append(files, fmt.Sprintf("pkg%03d/sub/dir/some_module_file_%05d.go", i%500, i))
+	}
+	asked := strings.Repeat("a/", 240) + "some_module.go" // 494 bytes; the schema allows 512
+	start := time.Now()
+	if got := closestPaths(files, asked); len(got) != maxPathSuggestions {
+		t.Fatalf("%v", got)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v", d)
 	}
 }

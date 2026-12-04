@@ -30,8 +30,12 @@ func (w *Workshop) suggestPaths(ctx context.Context, dir, rel string) []string {
 	if err != nil {
 		return nil
 	}
+	// every entry ends with a NUL; git's output is capped (gitOutputLimit), so a last piece without
+	// one may be a name cut short (x.md.env -> x.md) that passes secretName: it is dropped
+	entries := strings.Split(out, "\x00")
+	entries = entries[:len(entries)-1]
 	var files []string
-	for _, f := range strings.Split(out, "\x00") {
+	for _, f := range entries {
 		if f != "" && !secretName(f) {
 			files = append(files, f)
 		}
@@ -54,7 +58,7 @@ func closestPaths(files []string, rel string) []string {
 		}
 		base := strings.ToLower(path.Base(f))
 		fstem := strings.TrimSuffix(base, path.Ext(base))
-		c := cand{name: f, dist: editDistance(strings.ToLower(rel), strings.ToLower(f))}
+		c := cand{name: f}
 		switch {
 		case base == askedBase:
 			c.rank = 0
@@ -68,6 +72,13 @@ func closestPaths(files []string, rel string) []string {
 			continue
 		}
 		cs = append(cs, c)
+	}
+	// the distance of the paths orders candidates of one rank. It is worked out only for them and
+	// on the paths' last bytes: a 512-byte asked path against every file of a large worktree took
+	// seconds (PR #404 review)
+	lrel := pathTail(strings.ToLower(rel))
+	for i := range cs {
+		cs[i].dist = editDistance(lrel, pathTail(strings.ToLower(cs[i].name)))
 	}
 	sort.Slice(cs, func(i, j int) bool {
 		if cs[i].rank != cs[j].rank {
@@ -83,6 +94,17 @@ func closestPaths(files []string, rel string) []string {
 		names = append(names, cs[i].name)
 	}
 	return names
+}
+
+// distTail bounds the bytes of a path that editDistance compares: the end of a path (its file
+// name and nearest directories) says most about what was meant.
+const distTail = 64
+
+func pathTail(p string) string {
+	if len(p) > distTail {
+		return p[len(p)-distTail:]
+	}
+	return p
 }
 
 // editDistance is the Levenshtein distance of two paths (bytes).
