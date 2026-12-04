@@ -696,9 +696,14 @@ def agent_messages(ws: Any, until: str) -> list[dict[str, Any]]:
 
 
 def test_a_question_for_the_agent_is_a_chat_turn_spoken_in_the_personas_voice(
-    client: TestClient, connect: Any
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.fakenode import online_node
+    from topcoat_hub import voice_agent
+
+    # no filler: on a slow runner the first sentence can come after FILLER_AFTER, and the filler
+    # is not part of the answer this test compares (the filler has its own test)
+    monkeypatch.setattr(voice_agent, "FILLER_AFTER", 3600)
     from tests.policy_helpers import use_model_everywhere
 
     model = online_node(client, connect, "node-a", loaded=["small"])
