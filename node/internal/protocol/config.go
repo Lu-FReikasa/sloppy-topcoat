@@ -40,9 +40,9 @@ type RunnerConfig struct {
 	// DefaultContextLength is -c for loads that do not ask for a context (0 = runner
 	// default, 8192). ModelContextLengths overrides it per model name.
 	DefaultContextLength int `json:"default_context_length,omitempty"`
-	// MaxContextLength lets the node grow the context per slot of a load that asks for "at least"
-	// a context (models.load min_context_length), up to this cap, as far as the memory holds;
-	// 0 = no growth: a load gets the context it asks for, the smallest the work needs.
+	// MaxContextLength is the upper bound of a fill load's context per slot (models.load fill,
+	// D135); 0 = the model's trained length. It no longer switches growth on: a load without
+	// fill gets the context it asks for, the smallest the work needs.
 	MaxContextLength    int            `json:"max_context_length,omitempty"`
 	ModelContextLengths map[string]int `json:"model_context_lengths,omitempty"`
 	// NParallel is the number of llama-server slots (-np) a model serves at the same time (0 =

@@ -101,7 +101,7 @@ using the machine, E2-05 B) · `offline` (hub-side only). Precedence when severa
 | name | args | effect |
 |---|---|---|
 | `models.list` | – | refresh model inventory |
-| `models.load` | `model`, optional `context_length`, `n_parallel`, `ttl_seconds` | load a model via the runner |
+| `models.load` | `model`, optional `context_length`, `min_context_length`, `fill` (D135), `n_parallel`, `ttl_seconds` | load a model via the runner |
 | `models.unload` | `model` or `all: true` | unload |
 | `models.download` | `source` = `{"type": "huggingface", "repo", "file", optional "revision"}`, optional `target_name`, optional `target_kind` (`model` default, `stt`, `tts`; #109; `dialogue`, #250) | start download in the background, progress via `download_progress` events |
 | `models.delete` | `model` | delete local files (requires `confirm: true`) |
@@ -300,29 +300,61 @@ the context of **one slot** (one request: prompt plus answer); the node reports 
 heartbeat (`loaded[].context_length`, with `loaded[].n_parallel`) and the hub budgets chat
 prompts against it. All three keys are additive in v1 (256 … 1048576).
 
-### Context sized by the node (`min_context_length`, consolidation step 2)
+### Context sized by the node (`min_context_length`, consolidation step 2; `fill`, D135)
 `models.load` takes one more optional argument, `min_context_length`: "at least this much context
-per slot, as much more as fits". It is the hub's way to say what a use needs (an agent run 16384, a
-chat answer less) without knowing the machine. Without `context_length`, the node then picks the
-largest value from a fixed ladder (4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536 …)
-that is
+per slot". It is the hub's way to say what a use needs (an agent run 16384, a research run 24576, a
+chat answer less) without knowing the machine. Without `context_length` the node loads with the
+floor: the larger of `min_context_length` and what the node's own configuration would have used
+(`residents[].context_length`, `model_context_lengths`, `default_context_length`). An everyday load
+does not grow, whatever the config says: a smaller context is faster (D79).
 
-- at least `min_context_length` and at least what the node's own configuration would have used
-  (`residents[].context_length`, `model_context_lengths`, `default_context_length`),
-- at most `config.runner.max_context_length` (default 32768) and at most what the model was trained
-  for (GGUF `context_length`),
-- on a discrete GPU, small enough that the whole model with its KV cache stays on the device (a
-  larger context that pushes layers into system memory makes the model slower, so the node does
-  not grow it beyond the floor then); on the CPU and on an integrated GPU, small enough for the
-  free memory minus the reserve (the same estimate as the memory guard, which keeps its own mode).
+**Fill loads (`fill: true`, D135).** Heavy work (research, Development and the person's own tasks,
+block programs, reports, the sub-tasks of a large task) adds `fill: true` next to
+`min_context_length` (`fill` without `min_context_length` is `invalid_args`). The node then grows the
+context beyond the floor, picking the largest value from a fixed ladder (4096, 6144, 8192, 12288,
+16384, 24576, 32768, 49152, 65536 …) that is
+
+- at most what the model was trained for (GGUF `context_length`; 32768 when the file does not say)
+  and at most `config.runner.max_context_length` where that is set (an upper bound, no longer the
+  switch that turns growth on),
+- on a discrete GPU that holds the model at the floor, small enough that the whole model with its KV
+  cache stays on the device ("fill the card", not the RAM), with the larger of llama.cpp's fit margin
+  and, when `config.pressure` is enabled, `pressure.unload_below_free_mb + pressure.margin_mb` left
+  free: a load the person's work asked for does not by itself push the card into the pressure guard;
+  a model that spills into system memory at the floor already may grow as far as the free RAM minus
+  the reserve holds the spill-over (D79),
+- on the CPU and on an integrated GPU, small enough for the free memory minus the reserve (the same
+  estimate as the memory guard, which keeps its own mode).
+
+A fill load runs **one slot** (`-np 1`) unless the action names `n_parallel`: all its context goes to
+one request. If the reserve leaves no room above the floor, the floor is used, and the node says so:
+the loaded model carries `fill: true` and `context_reason` (why this context: "the cap (config or
+the model's trained length)", "the largest context that keeps the whole model on the device", "not
+even the floor fits the free memory", …) in the action result and in the heartbeat's `loaded[]`.
+llama-server cannot resize a context or its slots while it runs, so switching between an everyday
+and a fill load is a reload; the hub decides it (below). A node from before D135 answers `fill` with
+`invalid_args` ("unknown args: [fill]"); the hub then asks by the floor alone and remembers the node.
 
 If not even the floor fits, the floor is used and the memory guard answers as it always did
-(`insufficient_memory`). An explicit `context_length` wins over `min_context_length`. The context
-the node settled on is reported as before (`loaded[].context_length`); a model that is already
-loaded is not reloaded by `models.load` (the hub unloads it first when it needs a larger context and
-the node is idle). A node that does not know the argument answers `invalid_args`; the hub then falls
-back to `context_length`. Additive in v1: `models.load.min_context_length`,
-`config.runner.max_context_length`.
+(`insufficient_memory`). An explicit `context_length` wins over `min_context_length` and `fill`. The
+context the node settled on is reported as before (`loaded[].context_length`); a model that is
+already loaded is not reloaded by `models.load` (the hub unloads it first when it needs a larger
+context or a fill load and the node is idle). A node that does not know `min_context_length` answers
+`invalid_args`; the hub then falls back to `context_length`. Additive in v1:
+`models.load.min_context_length`, `config.runner.max_context_length`; `models.load.fill`,
+`loaded[].fill`, `loaded[].context_reason` (D135).
+
+**The hub's side (D135).** An agent run decides once at its start whether it is heavy
+(`context_fill.py`: origins `tasks`, `block`, `report`, `child`, `batch`; applications `research`,
+`dev`; never a second look, memory care or the `admin` application) and what its floor is (its
+limits' `min_context`: a research run's 24576, else `TOPCOAT_AGENT_MIN_CONTEXT`). Its own model
+calls then load with that floor and, when heavy, `fill: true`; requests inside the run that name no
+floor (an embedding) and the hub's chores keep their everyday loads. A chat answer, voice and the
+hub's chores never ask for `fill`. When heavy work finds its model loaded as an everyday load
+(`loaded[].fill` absent), the gateway reloads it as a fill load, but never under a running request:
+it waits up to `TOPCOAT_GATEWAY_FILL_WAIT_SECONDS` (120) for the node to answer nobody else, then
+runs on the everyday load as it is. A fill load stays until the idle TTL or the pressure guard
+unloads it; the next chat loads small again. `TOPCOAT_CONTEXT_FILL=false` turns fill loads off.
 
 ### Slots of a model (`n_parallel`, first hardware tests of E3-01a)
 llama-server started without `-np` runs 4 slots (auto) in **one shared window** of `-c` tokens

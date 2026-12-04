@@ -236,9 +236,75 @@ func TestALoadThatAsksForAtLeastAContextLetsTheRunnerSizeIt(t *testing.T) {
 	if !res.OK {
 		t.Fatalf("load: %+v", res.Error)
 	}
-	// the fake sizes like a roomy machine: twice the floor; never below what was asked
-	if n := loadedContext(t, res); n != 32768 {
-		t.Fatalf("context %d, want 32768", n)
+	// an everyday load gets its floor, however roomy the machine (D135)
+	if n := loadedContext(t, res); n != 16384 {
+		t.Fatalf("context %d, want the floor 16384", n)
+	}
+	out, _ := res.Result.(map[string]any)
+	if loaded, _ := out["loaded"].(map[string]any); loaded["fill"] != nil {
+		t.Fatalf("an everyday load is reported as a fill load: %+v", loaded)
+	}
+}
+
+func TestAFillLoadGrowsAndGivesAllItsContextToOneSlot(t *testing.T) {
+	hub := newFakeHub(t)
+	h := newHarness(t, hub.srv.URL, t.TempDir(), fake.DefaultProfile())
+	h.start(t)
+	hc := hub.accept(t)
+	cfg := strings.Replace(testConfig, `"runner":{"type":"fake"}`, `"runner":{"type":"fake","n_parallel":3}`, 1)
+	if cfg == testConfig {
+		t.Fatal("test config has no runner entry to change")
+	}
+	hc.handshake(t, cfg)
+
+	res := hc.action(t, "models.load", `{"model":"fake-llm-8b-q4","min_context_length":16384,"fill":true}`)
+	if !res.OK {
+		t.Fatalf("load: %+v", res.Error)
+	}
+	out, _ := res.Result.(map[string]any)
+	loaded, _ := out["loaded"].(map[string]any)
+	if n := loadedContext(t, res); n != fake.FillContext {
+		t.Fatalf("context %d, want the fake's fill size %d", n, fake.FillContext)
+	}
+	if loaded["fill"] != true || loaded["context_reason"] == "" || loaded["context_reason"] == nil {
+		t.Fatalf("a fill load must say so and why: %+v", loaded)
+	}
+	// the configured three slots would split the context; a fill load runs one
+	if np, _ := loaded["n_parallel"].(float64); np != 1 {
+		t.Fatalf("n_parallel %v, want 1 for a fill load", loaded["n_parallel"])
+	}
+}
+
+func TestAFillLoadKeepsAnExplicitSlotCount(t *testing.T) {
+	hub := newFakeHub(t)
+	h := newHarness(t, hub.srv.URL, t.TempDir(), fake.DefaultProfile())
+	h.start(t)
+	hc := hub.accept(t)
+	hc.handshake(t, testConfig)
+
+	res := hc.action(t, "models.load", `{"model":"fake-llm-8b-q4","min_context_length":8192,"fill":true,"n_parallel":2}`)
+	if !res.OK {
+		t.Fatalf("load: %+v", res.Error)
+	}
+	out, _ := res.Result.(map[string]any)
+	loaded, _ := out["loaded"].(map[string]any)
+	if np, _ := loaded["n_parallel"].(float64); np != 2 {
+		t.Fatalf("n_parallel %v, want the asked 2", loaded["n_parallel"])
+	}
+}
+
+func TestFillWithoutAFloorIsRefused(t *testing.T) {
+	hub := newFakeHub(t)
+	h := newHarness(t, hub.srv.URL, t.TempDir(), fake.DefaultProfile())
+	h.start(t)
+	hc := hub.accept(t)
+	hc.handshake(t, testConfig)
+
+	for _, args := range []string{`{"model":"fake-llm-8b-q4","fill":true}`, `{"model":"fake-llm-8b-q4","min_context_length":8192,"fill":"yes"}`} {
+		res := hc.action(t, "models.load", args)
+		if res.OK || res.Error == nil || res.Error.Code != protocol.ErrInvalidArgs {
+			t.Fatalf("%s: want invalid_args, got %+v", args, res)
+		}
 	}
 }
 

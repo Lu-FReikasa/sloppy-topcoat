@@ -75,7 +75,7 @@
           "type": "integer",
           "minimum": 256,
           "maximum": 1048576,
-          "description": "the largest context per slot the node picks by itself for a load that asks for 'at least' a context (models.load min_context_length); default 32768. The node also never exceeds what the model was trained for"
+          "description": "the largest context per slot a fill load grows to (models.load fill, D135); absent = the model's trained length (32768 when the file does not say). The node never exceeds what the model was trained for; a load without fill gets its floor whatever this says"
         },
         "model_context_lengths": {
           "type": "object",

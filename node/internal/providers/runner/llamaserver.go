@@ -64,9 +64,8 @@ type LlamaServerOptions struct {
 	RetryInterval time.Duration // runtime install retry, default 1 min
 	// DefaultContext is the context of one slot when a load does not ask for one (default 8192).
 	DefaultContext int
-	// MaxContext lets the runner grow the context per slot beyond a load's "at least" value
-	// (LoadOptions.MinContext), up to this cap, as far as the memory holds. 0 = no growth: a load
-	// gets what it asks for, the smallest context the work needs.
+	// MaxContext is the upper bound of a fill load's context per slot (LoadOptions.Fill, D135);
+	// 0 = the model's trained length. A load without Fill gets its floor, whatever this says.
 	MaxContext int
 	// DefaultParallel is the number of slots (-np) when a load does not ask for a number
 	// (default 1). llama-server's own default is "auto" = 4 slots sharing ONE window (verified
@@ -694,10 +693,12 @@ func (l *LlamaServer) Load(ctx context.Context, name string, opts LoadOptions) (
 		slots = l.opts.DefaultParallel
 	}
 	ctxLen := opts.ContextLength // per slot
+	fill, reason := false, ""
 	if ctxLen <= 0 {
 		ctxLen = max(l.opts.DefaultContext, opts.MinContext)
-		if opts.MinContext > 0 {
-			ctxLen = l.autoContext(ctx, m, name, opts.MinContext, slots, backend, gpuLayers)
+		if opts.MinContext > 0 && opts.Fill {
+			fill = true
+			ctxLen, reason = l.fillContext(ctx, m, name, opts.MinContext, opts.FillVRAMReserveMB, slots, backend, gpuLayers)
 		}
 	}
 	jinja := !opts.NoJinja
@@ -728,6 +729,14 @@ func (l *LlamaServer) Load(ctx context.Context, name string, opts LoadOptions) (
 		}
 		lm, err := l.launch(ctx, pinst, m, name, ctxLen, slots, jinja, plan)
 		if err == nil {
+			if fill {
+				l.mu.Lock()
+				if in, ok := l.loaded[name]; ok {
+					in.lm.Fill, in.lm.ContextReason = true, reason
+					lm = in.lm
+				}
+				l.mu.Unlock()
+			}
 			return lm, nil
 		}
 		lastErr = err
@@ -1175,29 +1184,41 @@ func (l *LlamaServer) serverArgs(path, name string, port, ctxLen, slots int, jin
 	return args
 }
 
-// autoContext sizes the context of a load that asked for "at least min". By default that is the
-// floor itself: the smallest context the work needs, because a smaller context is faster. Only a
-// node with a cap (MaxContext) grows it, to the largest the machine holds judged for the plan the
-// load will try first (memfit.AutoContext). Without a measurement of the free memory there is
-// nothing to size by, and the floor is used.
+// fillContext sizes the context of a fill load (D135): heavy work that may use the whole card.
+// It grows beyond the floor to the largest context the machine holds minus the reserve
+// (memfit.AutoContext), up to the model's trained length and runner.max_context_length where that
+// is set. On a discrete GPU the device keeps the fit margin, or the pressure guard's threshold plus
+// its margin when that is larger, and a model whose floor fits the card grows only as far as the
+// card holds it: "fill the card" must not push layers into system memory. Without a measurement
+// of the free memory there is nothing to size by, and the floor is used. The reason says which
+// bound decided, so a fill load that stayed small for lack of memory says so.
+//
+// A load without Fill gets its floor (D79 as amended by D135): everyday work stays small.
 //
 // UNVERIFIED on real hardware: the growth is tested (memfit) and the wiring against the fake
 // runner, but the sizes it picks have not been compared with the real VRAM use of llama-server on
 // the AMD (Vulkan) and CPU machines yet.
-func (l *LlamaServer) autoContext(ctx context.Context, m modelFile, name string, min, slots int, backend string, gpuLayers *int) int {
+func (l *LlamaServer) fillContext(ctx context.Context, m modelFile, name string, min int, vramReserve int64, slots int, backend string, gpuLayers *int) (int, string) {
 	floor := max(l.opts.DefaultContext, min)
-	if l.opts.MaxContext <= 0 {
-		return floor
-	}
 	in, ok := l.fitInput(ctx, m, floor, slots, backend, gpuLayers)
 	if !ok {
-		return floor
+		return floor, "the free memory could not be measured: the floor"
 	}
 	in.Min = floor
 	in.Max = l.opts.MaxContext
+	if in.Max <= 0 {
+		// the trained length; a model whose header does not say keeps the usual cap, because a
+		// context past what the model was trained for gives worse answers, not better ones
+		in.Max = in.Model.Meta.ContextLength
+		if in.Max <= 0 {
+			in.Max = memfit.DefaultMaxAutoContext
+		}
+	}
+	in.VRAMMarginMB = max(in.VRAMMarginMB, vramReserve)
+	in.KeepOnDevice = true
 	r := memfit.AutoContext(in)
-	l.log.Info("context sized by the node", "model", name, "min", min, "ctx", r.Context, "on_device", r.OnDevice, "why", r.Reason)
-	return r.Context
+	l.log.Info("fill load sized by the node", "model", name, "min", min, "ctx", r.Context, "slots", slots, "on_device", r.OnDevice, "why", r.Reason)
+	return r.Context, r.Reason
 }
 
 // fitInput collects what memfit.AutoContext needs for the plan a load tries first; false when the

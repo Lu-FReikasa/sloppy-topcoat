@@ -684,7 +684,8 @@ func (a *Agent) sendInventory(ctx context.Context) {
 
 func toProtoLoaded(l runner.LoadedModel) protocol.LoadedModel {
 	return protocol.LoadedModel{Name: l.Name, VRAMUsedMB: nonNeg(l.VRAMUsedMB), ContextLength: max(l.ContextLength, 0), NParallel: max(l.NParallel, 0),
-		PID: max(l.PID, 0), Port: max(l.Port, 0), Backend: protoBackend(l.Backend), RAMUsedMB: nonNeg(l.RAMUsedMB)}
+		PID: max(l.PID, 0), Port: max(l.Port, 0), Backend: protoBackend(l.Backend), RAMUsedMB: nonNeg(l.RAMUsedMB),
+		Fill: l.Fill, ContextReason: l.ContextReason}
 }
 
 // protoBackend keeps only backend names the protocol knows.

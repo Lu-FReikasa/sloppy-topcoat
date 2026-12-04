@@ -144,7 +144,8 @@ How a machine joins, protects its owner's use of it and updates itself.
 | [D24](decisions/D24.md) | Local use comes first | Current |
 | [D27](decisions/D27.md) | Node resource guards and prompt order | Current |
 | [D28](decisions/D28.md) | Energy | Current |
-| [D79](decisions/D79.md) | The context of a load is the smallest the work needs; growth is a node's cap | Current |
+| [D79](decisions/D79.md) | The context of a load is the smallest the work needs; growth is a node's cap | Amended |
+| [D135](decisions/D135.md) | The work decides whether a load may fill the card; everyday work stays small | Draft, built |
 | [D50](decisions/D50.md) | A signed update channel for the nodes | Amended |
 | [D51](decisions/D51.md) | Models move directly from node to node | Current |
 | [D64](decisions/D64.md) | A node comes online | Current |

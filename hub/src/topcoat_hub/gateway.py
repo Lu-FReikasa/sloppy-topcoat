@@ -151,6 +151,32 @@ def work(label: str) -> Iterator[None]:
         _WORK_LABEL.reset(token)
 
 
+@dataclass(frozen=True)
+class ContextNeed:
+    """What the work running in this task needs of a load (D135): ``min_context`` is the floor of
+    one slot, ``fill`` asks the node to grow the context as far as the card holds it (heavy work:
+    research, Development and large tasks, block programs), with one slot. Everyday work (a chat
+    answer, voice, the hub's chores) sets nothing and gets loads of its floor."""
+
+    min_context: int = 0
+    fill: bool = False
+
+
+_CONTEXT_NEED: contextvars.ContextVar[ContextNeed | None] = contextvars.ContextVar(
+    "topcoat_context_need", default=None
+)
+
+
+def set_context_need(min_context: int, fill: bool) -> contextvars.Token[ContextNeed | None]:
+    """Name what the gateway requests made from here on (in this task) need of a load: an agent
+    run sets it once at its start (agent_loop), like the job context."""
+    return _CONTEXT_NEED.set(ContextNeed(max(0, int(min_context)), bool(fill)))
+
+
+def context_need() -> ContextNeed:
+    return _CONTEXT_NEED.get() or ContextNeed()
+
+
 # The places in a node's queue (lower goes first, see job_queue.py): a chat request, work that
 # belongs to an answer that has just been given (summary, second look), and all other
 # background work.
@@ -279,6 +305,8 @@ class Candidate:
     # requests the node serves at once: the sum of n_parallel of its loaded models (absent
     # counts 1); None when the node has no loaded model to report from
     slots: int | None = None
+    # the loaded model is a fill load (D135): heavy work needs no reload for more context
+    fill: bool = False
 
 
 @dataclass
@@ -524,6 +552,8 @@ class _NodeView:
     models: dict[str, bool] = field(default_factory=dict)  # name -> loaded
     loading: set[str] = field(default_factory=set)
     contexts: dict[str, int] = field(default_factory=dict)  # loaded model -> context length
+    # loaded models the node sized as fill loads (heartbeat ``loaded[].fill``, D135)
+    fills: set[str] = field(default_factory=set)
     sizes_mb: dict[str, float] = field(default_factory=dict)  # model -> size on disk
     speeds: dict[str, float] = field(default_factory=dict)  # model -> measured tokens per second
     load_speeds: dict[str, float] = field(default_factory=dict)  # model -> measured MB per second
@@ -677,9 +707,12 @@ class Gateway:
         # nodes that refused ``min_context_length`` (older than consolidation step 2): they get
         # the explicit ``context_length`` the hub always sent
         self._legacy_nodes: set[uuid.UUID] = set()
+        # nodes that refused ``fill`` (older than D135): they get the floor alone
+        self._no_fill_nodes: set[uuid.UUID] = set()
         self._resolver: Any = None
         self._upsize_locks: dict[tuple[uuid.UUID, str], asyncio.Lock] = {}
-        self._upsize_tried: dict[tuple[uuid.UUID, str], tuple[int, float]] = {}
+        # (node, model) -> (floor, monotonic time, fill) of the last reload for more context
+        self._upsize_tried: dict[tuple[uuid.UUID, str], tuple[int, float, bool]] = {}
         self._slots: dict[uuid.UUID, JobQueue] = {}
         # the record of requests (SCH-03 step 3); None = not kept (tests, tools)
         self.job_log: JobLog | None = None
@@ -1053,6 +1086,11 @@ class Gateway:
                             for m in summary["models"]
                             if m.get("loaded") and m.get("context_length")
                         },
+                        fills={
+                            m["name"]
+                            for m in summary["models"]
+                            if m.get("loaded") and m.get("fill") is True
+                        },
                         # the header facts, plus the projector the node loads with the model
                         # (D125): model_facts reads "can see" from it
                         gguf={
@@ -1275,6 +1313,7 @@ class Gateway:
                     self._estimate(n, model, rank),
                     n.sizes_mb.get(model),
                     n.slots(),
+                    model in n.fills,
                 )
             )
         if len(out) > 1 and all(c.est_seconds is not None for c in out):
@@ -1444,44 +1483,85 @@ class Gateway:
         per_model = (runner.get("model_context_lengths") or {}).get(model)
         return int(per_model or runner.get("default_context_length") or 0)
 
-    async def _load_args(self, cand: Candidate, model: str, min_context: int) -> dict[str, Any]:
+    async def _load_args(
+        self, cand: Candidate, model: str, min_context: int, fill: bool = False
+    ) -> dict[str, Any]:
         """The arguments of ``models.load``. ``min_context`` is a floor: the node sizes the context
         itself, at least this, at least what its own config would have used (docs/PROTOCOL.md,
-        "Context sized by the node"). A node from before that gets the old explicit value, and only
-        when its own config gives less."""
+        "Context sized by the node"). ``fill`` (heavy work, D135) lets the node grow it as far as
+        the card holds, with one slot. A node from before that gets the old explicit value, and
+        only when its own config gives less."""
         args: dict[str, Any] = {"model": model}
         if min_context <= 0:
             return args
         if cand.node_id not in self._legacy_nodes:
             args["min_context_length"] = min_context
+            if fill and cand.node_id not in self._no_fill_nodes:
+                args["fill"] = True
             return args
         configured = await self.configured_context(cand.node_id, model)
         if (configured or DEFAULT_NODE_CONTEXT) < min_context:
             args["context_length"] = min_context
         return args
 
-    async def upsize(self, cand: Candidate, model: str, min_context: int) -> bool:
-        """Reload a loaded model that has less context than ``min_context``: unload it and load it
-        with the floor, so that the node sizes it again. Only while the node does nothing else for
-        the hub, at most once per ``UPSIZE_RETRY_SECONDS`` for the same need, and if the load
-        fails the model is brought back as it was. Returns True when it was reloaded."""
+    def needs_upsize(self, cand: Candidate, min_context: int, fill: bool) -> bool:
+        """Does a loaded model on ``cand`` fall short of what the work needs: less context than its
+        floor, or an everyday load where heavy work asks for a fill load (D135)?"""
+        if cand.rank != RANK_LOADED or not cand.context_length or not min_context:
+            return False
+        if cand.context_length < min_context:
+            return True
+        return fill and not cand.fill and cand.node_id not in self._no_fill_nodes
+
+    async def _wait_idle(self, node: str) -> bool:
+        """Wait (at most ``gateway_fill_wait_seconds``) until the node answers nobody else for
+        the hub: a reload never cuts a running request, it queues behind it (D135)."""
+        bound = float(getattr(self.settings, "gateway_fill_wait_seconds", 0) or 0)
+        until = time.monotonic() + bound
+        while any(b["node"] == node for b in self._busy.values()):
+            if time.monotonic() >= until:
+                return False
+            await asyncio.sleep(0.5)
+        return True
+
+    async def upsize(
+        self, cand: Candidate, model: str, min_context: int, fill: bool = False
+    ) -> bool:
+        """Reload a loaded model that has less context than ``min_context``, or that heavy work
+        wants as a fill load (``fill``, D135) while it runs as an everyday load: unload it and load
+        it with the floor, so that the node sizes it again. Only while the node does nothing else
+        for the hub (a fill reload waits for running requests to end, up to
+        ``gateway_fill_wait_seconds``), at most once per ``UPSIZE_RETRY_SECONDS`` for the same
+        need, and if the load fails the model is brought back as it was. Returns True when it was
+        reloaded."""
         key = (cand.node_id, model)
         last = self._upsize_tried.get(key)
-        if last and last[0] >= min_context and time.monotonic() - last[1] < UPSIZE_RETRY_SECONDS:
+        if (
+            last
+            and last[0] >= min_context
+            and (last[2] or not fill)
+            and time.monotonic() - last[1] < UPSIZE_RETRY_SECONDS
+        ):
             return False
         lock = self._upsize_locks.setdefault(key, asyncio.Lock())
         async with lock:
+            if fill and not await self._wait_idle(cand.name):
+                log.info("gateway: %s on %s stays as it is: the node stayed busy", model, cand.name)
+                return False
             view = next((n for n in await self._nodes() if n.id == cand.node_id), None)
             if view is None or not view.connected or view.state != "available":
                 return False
             have = view.contexts.get(model)
-            if not have or have >= min_context:
-                return False  # unknown, or somebody was quicker
+            if not have:
+                return False  # unknown
+            unfilled = fill and model not in view.fills and cand.node_id not in self._no_fill_nodes
+            if have >= min_context and not unfilled:
+                return False  # somebody was quicker
             if not {"models.load", "models.unload"} <= view.allowed:
                 return False
             if any(b["node"] == cand.name for b in self._busy.values()):
                 return False  # not while it answers somebody
-            self._upsize_tried[key] = (min_context, time.monotonic())
+            self._upsize_tried[key] = (min_context, time.monotonic(), fill)
             self._load_done.pop((cand.node_id, model), None)
             try:
                 gone = await self.sessions.dispatch(
@@ -1495,15 +1575,16 @@ class Gateway:
             if not gone.get("ok"):
                 return False
             log.info(
-                "gateway: %s on %s had %d tokens of context, loading it for %d",
+                "gateway: %s on %s had %d tokens of context, loading it for %d%s",
                 model,
                 cand.name,
                 have,
                 min_context,
+                " as a fill load" if fill else "",
             )
             failures = (GatewayError, NodeOffline, NodeReadOnly, ActionTimeout)
             try:
-                await self.ensure_loaded(cand, model, min_context)
+                await self.ensure_loaded(cand, model, min_context, fill)
             except failures:
                 with contextlib.suppress(*failures):
                     await self.ensure_loaded(cand, model, 0)  # the way it was
@@ -1621,11 +1702,14 @@ class Gateway:
                         503, "unload_failed", f"could not unload {victim!r}: {reason or 'refused'}"
                     )
 
-    async def ensure_loaded(self, cand: Candidate, model: str, min_context: int = 0) -> None:
+    async def ensure_loaded(
+        self, cand: Candidate, model: str, min_context: int = 0, fill: bool = False
+    ) -> None:
         """Load ``model`` on the node once, however many requests wait for it. The node
         itself also returns the running load if one is in progress (resident reload).
         ``min_context`` (an agent run, a chat with tools): the node is asked for at least this
-        much context per slot and sizes the rest itself (see :meth:`_load_args`)."""
+        much context per slot and sizes the rest itself (see :meth:`_load_args`); ``fill``
+        (heavy work, D135) lets it grow that as far as the card holds."""
         key = (cand.node_id, model)
         pending = self._loads.get(key)
         if pending is not None:
@@ -1636,7 +1720,7 @@ class Gateway:
         self._loads[key] = future
         tracked = self._track(cand.name, model, "load")
         try:
-            args = await self._load_args(cand, model, min_context)
+            args = await self._load_args(cand, model, min_context, fill)
             started = time.monotonic()
             result = await self.sessions.dispatch(
                 cand.node_id,
@@ -1647,11 +1731,26 @@ class Gateway:
             if (
                 not result.get("ok")
                 and (result.get("error") or {}).get("code") == "invalid_args"
+                and "fill" in args
+                and "fill" in str((result.get("error") or {}).get("message") or "")
+            ):
+                # a node from before D135: it sizes by the floor alone
+                self._no_fill_nodes.add(cand.node_id)
+                args = await self._load_args(cand, model, min_context, fill)
+                result = await self.sessions.dispatch(
+                    cand.node_id,
+                    "models.load",
+                    args,
+                    self.settings.gateway_load_timeout_seconds,
+                )
+            if (
+                not result.get("ok")
+                and (result.get("error") or {}).get("code") == "invalid_args"
                 and "min_context_length" in args
             ):
                 # a node from before the argument existed: remember it, ask the old way
                 self._legacy_nodes.add(cand.node_id)
-                args = await self._load_args(cand, model, min_context)
+                args = await self._load_args(cand, model, min_context, fill)
                 result = await self.sessions.dispatch(
                     cand.node_id,
                     "models.load",
@@ -1979,10 +2078,19 @@ class Gateway:
         _model, pin = split_model(requested)
         bound = float(getattr(self.settings, "gateway_pinned_wait_seconds", 0) or 0)
         until = time.monotonic() + (bound if pin and wait_pinned else 0)
+        # what the run this request belongs to needs (D135): its own floor (a research run asks
+        # more than an agent's) and whether it may fill the card
+        # only requests that name a floor themselves (the run's own model turns): a chore inside
+        # the run (a precheck on a small model, an embedding) keeps its everyday load
+        need = context_need()
+        fill = False
+        if min_context and path == "/v1/chat/completions":
+            min_context = max(min_context, need.min_context)
+            fill = need.fill and (_WORK_LABEL.get() or "") not in CHORE_LABELS
         while True:
             try:
                 return await self._forward_once(
-                    requested, method, path, payload, accept, min_context, placement
+                    requested, method, path, payload, accept, min_context, placement, fill
                 )
             except GatewayError as exc:
                 left = until - time.monotonic()
@@ -2014,6 +2122,7 @@ class Gateway:
         accept: str,
         min_context: int,
         placement: Placement | None,
+        fill: bool = False,
     ) -> Upstream:
         model, pin = split_model(requested)
         if path == "/v1/chat/completions":  # embeddings and the like keep their own model
@@ -2064,18 +2173,12 @@ class Gateway:
             tries[cand.node_id] = attempt + 1
             handed = False  # the place is given to _start, which gives it back
             try:
-                if (
-                    min_context
-                    and cand.rank == RANK_LOADED
-                    and cand.context_length
-                    and cand.context_length < min_context
-                    and attempt == 0
-                ):
-                    await self.upsize(cand, model, min_context)
+                if attempt == 0 and self.needs_upsize(cand, min_context, fill):
+                    await self.upsize(cand, model, min_context, fill)
                 if (cand.rank != RANK_LOADED or attempt > 0) and not (
                     attempt == 0 and await self._loaded_meanwhile(cand, model, listed_at)
                 ):
-                    await self.ensure_loaded(cand, model, min_context)
+                    await self.ensure_loaded(cand, model, min_context, fill)
                 handed = True
                 started = await self._start(
                     cand, model, method, path, body, accept, place, asked_mono

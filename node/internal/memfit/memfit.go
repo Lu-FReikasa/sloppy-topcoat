@@ -115,6 +115,9 @@ type AutoInput struct {
 	FreeRAMMB, ReserveMB int64
 	// VRAMMarginMB is the device memory that stays free on a discrete GPU (llama.cpp's fit margin).
 	VRAMMarginMB int64
+	// KeepOnDevice (a fill load, D135): on a discrete GPU that holds the model with the floor
+	// context, grow only as far as the whole model stays on the device.
+	KeepOnDevice bool
 }
 
 // AutoResult is the choice: the context per slot and why.
@@ -127,11 +130,11 @@ type AutoResult struct {
 
 // AutoContext picks the largest context per slot from the ladder that the machine holds.
 //
-//   - Discrete GPU, and the model with the floor context fits on the device: the largest context
-//     that still fits on the device with the margin (a context that pushes layers into system
-//     memory makes every token slower, which is worse than less context).
-//   - Discrete GPU, and the model spills over already at the floor: the floor. Growing would only
-//     move more of it off the device.
+//   - Discrete GPU: the largest context whose spill-over (the part of the model and its KV cache
+//     the device does not take) plus the reserve fits into the free RAM. With KeepOnDevice (a
+//     fill load, D135) and a model that fits the device at the floor: the largest context that
+//     still keeps the whole model on the device with the margin (a context that pushes layers
+//     into system memory makes every token slower, which is worse than less context).
 //   - CPU or integrated GPU: the largest context whose system memory need plus the reserve fits
 //     into the free memory.
 //
@@ -173,9 +176,13 @@ func AutoContext(in AutoInput) AutoResult {
 	// layers to the device, see Estimate). So the context grows as far as the free RAM holds
 	// the spill-over, and a model that does not fit the card at all is not a reason to stay small.
 	discrete := in.Model.GPU && !in.Model.Integrated && in.Model.FreeVRAMMB > 0
+	deviceOnly := false
+	if discrete && in.KeepOnDevice {
+		_, deviceOnly = eval(floor) // a model that spills over at the floor already may grow into RAM
+	}
 	for i := len(steps) - 1; i >= 0; i-- {
 		ramOK, onDevice := eval(steps[i])
-		if !ramOK {
+		if !ramOK || (deviceOnly && !onDevice && i > 0) {
 			continue
 		}
 		reason := "the largest context the free memory holds"
