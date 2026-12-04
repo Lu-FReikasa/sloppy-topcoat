@@ -385,7 +385,7 @@ func filesSearchCap(o Options) capability.Capability {
 			}
 			var cands []cand
 			skipped := 0
-			dirCut := false
+			dirCut, listed := false, 0
 			if pre.Mode().IsRegular() {
 				cands = append(cands, cand{r.real, pre.ModTime()})
 			} else {
@@ -436,12 +436,14 @@ func filesSearchCap(o Options) capability.Capability {
 					}
 				}
 				_ = d.Close()
+				listed = read
 				sort.Slice(cands, func(i, j int) bool { return cands[i].mtime.After(cands[j].mtime) })
 			}
 			// newest first; a file last written before since holds no line of the window, a file whose
 			// first line comes after until neither (the next call after a time cut skips them)
 			var picked []cand
 			more, beforeSince, afterUntil := 0, 0, 0
+			stampCut, timeCut := false, false
 			for _, c := range cands {
 				if q.hasSince && c.mtime.Before(q.since) {
 					beforeSince++
@@ -449,6 +451,20 @@ func filesSearchCap(o Options) capability.Capability {
 				}
 				if len(picked) == maxFiles {
 					more++
+					continue
+				}
+				if q.hasUntil && !stampCut {
+					// opening every file to find its first stamp takes time too (a large folder
+					// whose files all start after until): it stops with the budget
+					if up, err := timeUp(); err != nil {
+						return nil, err
+					} else if up {
+						stampCut = true
+					}
+				}
+				if stampCut {
+					more++
+					timeCut = true
 					continue
 				}
 				if q.hasUntil {
@@ -468,7 +484,7 @@ func filesSearchCap(o Options) capability.Capability {
 			related := in.Related && !counts
 			var files []*searchFile
 			var totalScanned int64
-			budgetCut, timeCut := false, false
+			budgetCut := false
 			// one read of one file through the path checks; nil result when it was not read. A file
 			// larger than the byte budget is read from where its last budget's worth of bytes starts
 			// (newest matches); the main pass sets that start and the related pass keeps it, so line
@@ -670,7 +686,7 @@ func filesSearchCap(o Options) capability.Capability {
 				out["files_after_until"] = afterUntil
 			}
 			if dirCut {
-				out["folder_cut"] = fmt.Sprintf("the folder is too large or took too long to list: only its first %d entries were looked at", filesSearchDirEntries)
+				out["folder_cut"] = fmt.Sprintf("the folder is too large or took too long to list: only its first %d entries were looked at", listed)
 			}
 			if counts {
 				out["per_hour"] = hours
@@ -694,6 +710,8 @@ func filesSearchCap(o Options) capability.Capability {
 					out["searched"] = fmt.Sprintf("searched all %d files; related lines were cut by the time budget of %s", searched, budget)
 				} else if next, ok := nextUntil(files, q); ok {
 					out["next"] = "until=" + next.Format(time.RFC3339) + " (keep the other arguments: the next call goes on with the older files)"
+				} else if searched == 0 && stampCut {
+					out["next"] = "the time budget ended while looking for the files that start before until: narrow name or since"
 				} else if searched == 0 {
 					out["next"] = "the newest file alone takes longer than the time budget: narrow since/until, name or the pattern"
 				} else {

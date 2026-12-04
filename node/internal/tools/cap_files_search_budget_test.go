@@ -214,3 +214,25 @@ func TestLineTimeTakesNoNumberForAZone(t *testing.T) {
 		t.Errorf("a compact zone: %v", tm)
 	}
 }
+
+// looking for the first stamps of the files (until) stops with the time budget too: a large
+// folder whose files all start after until must not run into the hub's timeout
+func TestFilesSearchUntilLookupStopsAtTheTimeBudget(t *testing.T) {
+	files := map[string]string{}
+	for i := range 20 {
+		files[fmt.Sprintf("f%02d.log", i)] = "2026-12-03 08:00:00 needle\n"
+	}
+	dir, o := logDir(t, files)
+	o.searchTime = time.Nanosecond
+	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": dir, "pattern": "needle", "until": "2026-12-01T00:00:00Z"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, _ := out["next"].(string)
+	if out["cut"] != "time" || out["files_searched"].(float64) != 0 || !strings.Contains(next, "start before until") {
+		t.Errorf("want a time cut while looking for files: %s", mustJSON(out))
+	}
+	if n, _ := out["files_after_until"].(float64); n != 0 {
+		t.Errorf("first stamps were read after the budget ended: %s", mustJSON(out))
+	}
+}
