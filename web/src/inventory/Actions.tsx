@@ -13,7 +13,7 @@ export interface Target {
 }
 
 /** The capability and its input for each kind. */
-export function logsCall(target: Target, lines: number, contains: string) {
+function logsCall(target: Target, lines: number, contains: string) {
   if (target.kind === "stack") {
     return {
       capability: "compose.logs",
@@ -23,7 +23,7 @@ export function logsCall(target: Target, lines: number, contains: string) {
   return { capability: "docker.logs", input: { container: target.name, lines } };
 }
 
-export function changeCall(target: Target): { capability: string; input: Record<string, unknown> } {
+function changeCall(target: Target): { capability: string; input: Record<string, unknown> } {
   if (target.kind === "stack") return { capability: "compose.restart", input: { project: target.name } };
   if (target.kind === "service") return { capability: "service.restart", input: { unit: target.name } };
   return { capability: "docker.restart", input: { container: target.name } };

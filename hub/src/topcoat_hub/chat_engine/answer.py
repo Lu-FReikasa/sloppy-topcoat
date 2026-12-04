@@ -624,7 +624,6 @@ async def _answer(
                         message["id"],
                         turn.model,
                         upstream.node,
-                        may_speak=not turn.from_hub,
                     )
             elif turn.continues is None and (
                 explicit_request(turn.last_user_text) is not None or chat.claims_noted(text)
@@ -1828,6 +1827,7 @@ async def _plan_check(
         self_tool="topcoat" in keys,
         github_tool="github" in keys,
         tool_words=chat_tools.topic_words(t["capability"] for t in available),
+        admin=turn.application == "admin",
     )
     if need == "check":
         return "detected", None

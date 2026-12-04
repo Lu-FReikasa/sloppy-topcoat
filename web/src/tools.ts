@@ -25,7 +25,7 @@ export function parseInput(text: string): Record<string, unknown> | null {
   }
 }
 
-export type CapabilityStatus = "usable" | "not_granted" | "off" | "needs_confirmation";
+type CapabilityStatus = "usable" | "not_granted" | "off" | "needs_confirmation";
 
 /** Where a capability stands for the signed-in user. */
 export function capabilityStatus(

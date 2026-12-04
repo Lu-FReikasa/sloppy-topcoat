@@ -440,7 +440,11 @@ function TestRun({ state, output }: { state: string | undefined; output: string 
   return (
     <div className="test-run" data-testid="test-run">
       <p className="small">
-        <strong>{t("issues.tests", { state: state ?? "?" })}</strong>
+        <strong>
+          {t("issues.tests", {
+            state: state ? t(`issues.testState.${state}`, { defaultValue: state }) : "?",
+          })}
+        </strong>
         {parts.length > 0 && ` · ${parts.join(", ")}`}
       </p>
       {firstFailure && (

@@ -6,7 +6,7 @@ import type { DocKind } from "../desktop/docs";
 import type { Artifact, Conversation, Report, ReportStatus } from "../types";
 
 export type ShelfKind = DocKind | "chat";
-export type KindFilter = "all" | "documents" | "chats";
+type KindFilter = "all" | "documents" | "chats";
 
 export interface ShelfItem {
   key: string;
@@ -70,7 +70,7 @@ export function shelfItems(
   return out.sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
 }
 
-export interface ShelfFilter {
+interface ShelfFilter {
   app: string; // "all" or an application
   kind: KindFilter;
   auto: boolean; // show what the hub's own work made

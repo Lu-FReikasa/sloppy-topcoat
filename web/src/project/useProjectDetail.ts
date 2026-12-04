@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import type { ProjectNode } from "./types";
 
-export type DetailTab = "tree" | "timeline" | "sets" | "chains";
+type DetailTab = "tree" | "timeline" | "sets" | "chains";
 
 /** The selected project's detail: which tab is open (tree, timeline, change sets, chains), whether
  *  the scope editor or the "save as template" form is open, and the node opened in the tree. */

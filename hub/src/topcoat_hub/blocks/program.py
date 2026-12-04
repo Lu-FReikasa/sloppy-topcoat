@@ -35,7 +35,8 @@ COMPARE_MODES = ("pick", "merge", "flag")
 RULES = ("all", "majority")
 # checks without a model that a check block adds to its model's verdict (engine._lint):
 # theme = the hub's format check and css lint of a theme (ui/themes.lint_theme_answer)
-LINTS = ("theme",)
+# persona = the manifest's schema and the building blocks of a persona (persona_draft.py, #57)
+LINTS = ("theme", "persona")
 
 # kind -> (required fields, optional fields); the checks of the values are in _check_block
 CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -43,7 +44,7 @@ CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("prompt", "out"),
         ("system", "pick", "max_tokens", "temperature", "think", "as", "role", "on_fail", "schema"),
     ),
-    "agent": (("prompt", "out"), ("app", "depth", "pick", "hooks", "on_fail", "role")),
+    "agent": (("prompt", "out"), ("app", "depth", "pick", "hooks", "on_fail", "role", "report")),
     "check": (("in", "out"), ("question", "pick", "think", "lint", "decides", "max_tokens")),
     "revise": (
         ("draft", "out"),
@@ -261,6 +262,11 @@ class _Walker:
                 raise ProgramError(str(exc)) from exc
             if b.get("on_fail", "stop") not in ("stop", "empty"):
                 raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
+            if "report" in b:
+                if not isinstance(b["report"], bool):
+                    raise ProgramError(f"{where}.report: true or false")
+                if b.get("app", "research") != "research":
+                    raise ProgramError(f"{where}.report: only a research files a report")
             env[_name(b["out"], where)] = "text"
         elif kind == "check":
             self.want(env, b["in"], ("text",), f"{where}.in")

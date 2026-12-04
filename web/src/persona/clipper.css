@@ -690,6 +690,11 @@ html.tc-herald body {
 .clipper-pixel-line.is-failed {
   color: var(--bad);
 }
+/* Clipper's own line sits on fixed light paper in every look: the look's --bad is a light red in
+   Terminal and Leitstand (2.5 to 3:1 there), so the failure takes a dark red (6.6:1) */
+.clipper-pixel-line.is-clipper.is-failed {
+  color: #a61e1e;
+}
 .clipper-pixel-line.is-live {
   opacity: 0.85;
 }

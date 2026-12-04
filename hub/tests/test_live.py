@@ -37,3 +37,26 @@ async def test_sse_stream_frames_and_keepalive() -> None:
     with pytest.raises(StopAsyncIteration):
         await asyncio.wait_for(anext(gen), 1)
     assert bus.subscriber_count == 0
+
+
+async def test_a_sessions_stream_ends_once_the_session_has_ended() -> None:
+    # the admin ended the person's sign-ins (#343) or they signed out: their open stream must not
+    # keep delivering the hub's events with the role they had
+    bus = EventBus()
+    alive = True
+
+    async def never() -> bool:
+        return False
+
+    async def signed_in() -> bool:
+        return alive
+
+    gen = sse_stream(bus, never, 0.02, signed_in=signed_in, recheck_seconds=0.01)
+    assert (await anext(gen)).startswith("retry: 3000")
+    await asyncio.sleep(0.02)
+    assert await anext(gen) == ": ping\n\n"  # checked, still signed in
+    alive = False
+    await asyncio.sleep(0.02)
+    with pytest.raises(StopAsyncIteration):
+        await asyncio.wait_for(anext(gen), 1)
+    assert bus.subscriber_count == 0

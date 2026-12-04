@@ -33,10 +33,17 @@ const TASK_STATUSES: readonly ProjectTaskStatus[] = [
 ];
 const UNITS = ["minute", "hour", "day", "week", "month", "year"] as const;
 
-export type Patch = Omit<ProjectNodePatch, "revision">;
+type Patch = Omit<ProjectNodePatch, "revision">;
+
+/** How the last save of a node ended, in words. */
+export interface SaveNotice {
+  node: string;
+  ok: boolean;
+  text: string;
+}
 
 /** The repeat rule a unit and a count make; months and years stay on their day of the month. */
-export function repeatRule(
+function repeatRule(
   every: number,
   unit: ProjectRepeatRule["unit"],
   zone: string,
@@ -57,6 +64,7 @@ export function NodeDetail({
   nodes,
   zone,
   onSave,
+  saveNotice,
   onMove,
   onAnswer,
   onComplete,
@@ -71,6 +79,7 @@ export function NodeDetail({
   nodes: ProjectNode[];
   zone: string;
   onSave: (patch: Patch) => void;
+  saveNotice?: SaveNotice;
   onMove: (parentId: string | null) => void;
   onAnswer: (answer: string) => void;
   onComplete: (node: ProjectNode) => void;
@@ -322,6 +331,14 @@ export function NodeDetail({
         <button type="button" onClick={save}>
           {t("project.save")}
         </button>
+        {saveNotice && (
+          <span
+            role={saveNotice.ok ? "status" : "alert"}
+            className={saveNotice.ok ? "project-ok" : "project-error"}
+          >
+            {saveNotice.text}
+          </span>
+        )}
         {isTask && node.status !== "done" && node.status !== "dropped" && (
           <button type="button" onClick={() => onComplete(node)}>
             {t("project.complete")}

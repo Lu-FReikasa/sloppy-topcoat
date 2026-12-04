@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     # Empty means "no GUI access at all". Replaced by OIDC in stage 5.
     dev_admin_token: str = ""
 
-    # Directory holding the JSON Schemas of every protocol version (proto/v0, proto/v1, ...).
+    # Directory holding the JSON Schemas of every protocol version (proto/v1, ...).
     proto_root: Path = REPO_ROOT / "proto"
 
     # Built web GUI (web/dist). Served under / when the directory exists.
@@ -117,16 +117,15 @@ class Settings(BaseSettings):
     review_enabled: bool = True
     # a plain acknowledgement (thanks, ok) is answered with an emoji, not a text block
     reactions_enabled: bool = True
-    # each answer gets its second look right after it is given (not only when the chat rests), and
-    # what the look finds reaches the chat's next answer
-    review_after_answer: bool = True
     # A second model reads the agent's draft BEFORE it goes out when the task used one of these
     # tools (comma separated; empty = off): slow (the reviewer is the slow node), for work where a
     # wrong answer costs most.
     review_before_answer_tools: str = "repo.test_start,repo.apply_patch"
     precheck_timeout_seconds: float = 240.0
     review_hours: int = 24
-    review_catchup_minutes: int = 30  # scheduled look, when each answer is reviewed at once
+    # the scheduled look reads only answers of the last ``review_catchup_minutes`` and does not dig
+    # through the chats from before a start (0 = every answer of ``review_hours``)
+    review_catchup_minutes: int = 30
     review_batch: int = 3
     # 0 = no clock: answers are reviewed when a chat is finished (``ChatDigester``). A value > 0
     # adds the old fixed-interval look on top.
@@ -140,11 +139,6 @@ class Settings(BaseSettings):
     chat_digest_enabled: bool = True
     chat_digest_idle_seconds: float = 600.0
     chat_digest_min_messages: int = 4
-    # the author updates the summary at once when it has answered (0), so that it is done before
-    # the next question; a busy node is asked again after the retry spacing
-    chat_digest_summary_delay_seconds: float = 0.0
-    chat_digest_summary_retry_seconds: float = 15.0
-    chat_digest_retries: int = 6  # tries when the nodes are busy (one rest period apart)
     chat_digest_max_learned: int = 3
     chat_digest_catchup_hours: int = 48  # after a restart: unfinished chats of this age are done
     chat_digest_catchup_max: int = 10
@@ -273,6 +267,11 @@ class Settings(BaseSettings):
     agent_model_retry_seconds: float = 10.0  # pause between tries when no node can serve the model
     agent_observation_chars: int = 3500  # what the model sees of one tool output
     agent_context_chars: int = 20000  # the whole prompt; older tool outputs are dropped first
+    # Verwaltung (admin) reads logs, listings and media metadata of whole servers: with the small
+    # frame above a model pages a 20 KB answer in 3.5 KB steps and runs out of turns. Like research
+    # it gets a larger frame; the prompt is still fitted to the loaded model's slot
+    admin_observation_chars: int = 8000
+    admin_context_chars: int = 48000
     agent_max_active_per_user: int = 3
     # block programs (an issue's investigation, its questions, a report) one person may run at once
     programs_max_active_per_user: int = 3

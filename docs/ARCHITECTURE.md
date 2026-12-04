@@ -129,7 +129,7 @@ What Topcoat is built on and what it never does. These rules are the baseline of
 | [D33](decisions/D33.md) | Escalation to an external LLM (removed) | Current |
 | [D93](decisions/D93.md) | Version 1.0 is the goal, and the project is published with it | Replaced |
 | [D122](decisions/D122.md) | The repository is public before version 1.0 | Current |
-| [D130](decisions/D130.md) | Sign-in with OIDC; with it, only a sign-in session is the person's click | Built (sign-in); desktop and card nonce open |
+| [D130](decisions/D130.md) | Sign-in with OIDC; with it, only a sign-in session is the person's click | Built (sign-in, desktop, card nonce, admin follow-ups #343); issuer after a client restart (#303) open |
 
 ### Nodes and hardware
 

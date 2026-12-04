@@ -7,7 +7,7 @@ import type { OrderRelease, ProjectMessageInfo, ProjectNode } from "./types";
 /** A value of a payload as plain text: numbers and words as they are, lists one item per line, and
  *  anything nested as compact JSON. Never markup: a message may come from a stranger, so it is shown
  *  as data and nothing in it is acted on. */
-export function plain(value: unknown): string {
+function plain(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean")
@@ -23,7 +23,7 @@ const ORDER = "project.order";
 
 /** What a message adds to its node: its type, from where to where, its state and round, how far to
  *  trust it, what the code checked, and the payload as the registry saw it. */
-export function MessagePanel({ info }: { info: ProjectMessageInfo }) {
+function MessagePanel({ info }: { info: ProjectMessageInfo }) {
   const { t, i18n } = useTranslation();
   const spec = messageType(info.type);
   return (

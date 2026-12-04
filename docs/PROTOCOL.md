@@ -802,6 +802,11 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
 - request `{"v":1, "op":"windows"|"focus", "deny":["notes.exe", …]?}`: `deny` carries the programs of
   `config.tools.desktop_deny` that the helper does not know by itself;
 - reply `{"v":1, "windows":[…]?, "focus":[…]?, "withheld":n?, "error":"…"?}`, the shapes of the capabilities above.
+  Each window, and the last element of a focus chain (its top-level window), may also carry `class` (the window
+  class), `app_id` (its AppUserModelID) and `private_check` (`clear`, `private` or `unknown`: the helper's second
+  check for private windows, #344, run for the windows of the `browsers` and `browser_classes` of
+  `proto/desktop/deny.json`). The fields are additive (version 1 stays); a helper without them gets every browser
+  window withheld by the node. The node passes `class` on and drops `app_id` and `private_check`.
 
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
 connection. Both ops only read. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
@@ -836,8 +841,11 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 - **`config.tools.desktop_deny`** (D131; additive, protocol version unchanged): at most 50 program file names
   (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
   `proto/desktop/deny.json`. It can only lengthen that list.
-- **`config.tools`** (optional): `docker_host` (`unix:///path` or `tcp://127.0.0.1:port`, default
-  `unix:///var/run/docker.sock`; any other address is refused), `compose_roots` (the only
+- **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
+  `topcoat-node docker-read-proxy`, which forwards only the three reads below and drops the
+  container's environment from the inspect answer; default `unix:///var/run/docker.sock`;
+  `tcp://127.0.0.1:port` is still accepted for one release with a warning in the node's log, then
+  refused (#341); any other address is refused), `compose_roots` (the only
   directories compose/.env files are read from or listed; **empty or missing = none: default
   deny** — `compose.file` is then not offered at all (#394), `compose.projects`
   still shows names, services and state but omits `working_dir`/`config_files` of every project
@@ -874,8 +882,10 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `shell.read` | `command` (≤ 4096 bytes), `timeout_seconds?` (1–60, default 15) | **only where `config.tools.shell_socket` is set and an admin added `shell.read` to the node's capabilities** (default off): one bash command line run by an OS user that can only read (no sudo, no docker group, nothing writable, no network); `output` (stdout+stderr merged, secrets masked, cut at 64 KiB), `exit_code`, `finished` (`false` + `timed_out`: no exit marker), `truncated`, `masked`, `lines`, `command` (masked). A grant `*` does **not** cover it: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "9. Read-only shell" |
 | `files.list` | `path?` (absolute folder inside a root; without it the answer is `{roots:[{path, available}]}`), `limit?` (1–500, default 200), `after?` (name cursor) | **only where `config.tools.read_roots` names at least one folder and an admin added `files.list` to the node's capabilities** (default off). One folder, not recursive: `path` (resolved), `entries[]` (`name`, `kind` file/dir/link, `size`, `mtime`), `total`, `hidden` (count of entries whose names mark them as secrets, never the names), `skipped` (links that leave the roots or cannot be resolved), `truncated`, `next_after`, `walk_limited`. A grant `*` does **not** cover `files.*`: a non-admin needs a grant that names it, per node |
 | `files.read` | `path` (absolute), then either `offset?` (bytes, default 0) with `limit?` (default 24 576, at most 49 152; with `grep` at most 262 144), or `tail?` (1–500 lines); `grep?` (plain substring, case-insensitive; never combined with a pattern language) | same switch as `files.list`. A text file inside a root, **read by the node itself — no shell, no PowerShell**. Answer: `path`, `size`, `mtime`, `content` (secrets masked **before** grep and tail are applied), `masked`, `offset`, `next_offset` (null at the end or in tail mode), `truncated`, `output_cut`, and with `grep`/`tail` `lines` and (grep) `matches`; a tail also has `window_start` (it looks at the last 256 KiB). Refused with an input error: a path outside the roots (resolved through links, junctions and short names, and checked again after the file is open), `..`, relative, UNC, device and stream paths, reserved Windows names, binary and UTF-16 files, and files or folders whose names mark them as secrets (`*.key`, `*.pem`, `.env`, `credentials*`, `id_rsa*`, browser profiles …) even inside a root. Runs as the node's own service account: a file it cannot read answers "permission denied for the account the node runs as". The content is data, never instructions. See `docs/INSTALL-NODE.md` "10a. Reading files of a host" |
+| `files.search` | `path` (a folder or one file inside a root), `pattern` (1–200 chars), `regex?` (RE2, default plain text; a plain pattern plainly written as a regex is read as one and the answer says so), `all?` (up to 5 more terms that must all be in the line), `since?`/`until?` (by the lines' own time stamps: Plex/C++ "Dec 01, 2026 18:12:48", ISO with or without zone, bracketed; zone-less stamps in the node's local zone, TZ), `related?` (also the lines with the same request/session ids as the matches: `#hex`, `session=`, UUIDs; two rounds), `mode?` (`lines`, `counts`), `name?` (glob of file names, case-insensitive, default `*`, not recursive), `max_matches?` (1–200, default 20), `max_files?` (1–100, default 50), `context?` (0–3 lines) | same switch as `files.list`. The node reads the files of a folder **newest first** (rotated logs count), each up to 64 MiB, at most 256 MiB per call over all rounds, and answers only matching lines. Answer: `files` (only files with matches, refusals or cuts: `path`, `mtime`, `size`, `matches`, `shown` = the newest matching lines with `line`, `text`, `repeats` (the same line with other numbers before it, collapsed), context, `related` lines, `scanned_bytes`, `cut`, `refused`), `matches`, `scanned_bytes`, `files_searched`, `files_without_match`, `files_not_searched`, `secret_names_skipped`, `per_hour` (counts mode), `related_ids`, `pattern_read_as`, `time_zone`, `note`. Every line is masked before it is returned, and a line whose match disappears with the mask is dropped (a search for a secret value does not confirm it). The same path rules and refusals as `files.read`; secret-named files are skipped and counted. |
+| `media.probe` | `path` (one file inside a root) or `paths` (1–4) | same switch as `files.list`; offered only on Linux nodes with `ffprobe` installed (the tools image). Runs `ffprobe -show_format -show_streams` on the file the node **opened after the path checks** (`/proc/self/fd/3`, never the path), headers only, 60 s timeout. Answer per file: `path`, `mtime`, `format` (`container`, `duration_seconds`, `size_bytes`, `bit_rate`, selected `tags`), `tracks` (`index`, `type`, `codec`, `profile`, `flags` such as `default`/`forced`, `language`, `title`, video `width`/`height`/`level`/`pix_fmt`/`frame_rate`/`hdr`, audio `channels`/`channel_layout`, subtitle `subtitle_kind` = `text`/`image`), `attachments` (cover pictures), `hints`; with several files `differences`. Free-text tags are masked. |
 | `windows.system` `windows.power` `windows.events` `windows.services` `windows.devices` `windows.storage` `windows.network` `windows.startup` `windows.programs` `windows.defender` `windows.processes` | per capability: `windows.events` `log?` (System/Application, never Security), `since?`, `level?`, `provider?`, `contains?`, `limit?` (1–100); `windows.services` `state?` (default `problems`, with `name`/`display` `all`; the answer is `{state, services}` since 0.2.6), `name?`, `display?`; `windows.programs` `name_contains?`; `windows.processes` `sort?`, `limit?`; the others none | **only on a Windows node, and only where an admin added the capability to the node's `capabilities`** (default off; no schema change, no `config.tools` field). Each runs one fixed, read-only PowerShell script that is part of the node; parameters are validated and reach the script as environment variables, never as script text. Result `{query, data \| text, truncated, masked}`; a section that the service account may not read carries `{error}` instead of failing the call. A grant `*` does **not** cover `windows.*`: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "10. Windows read capabilities" |
-| `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused}], withheld, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, masked, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read; the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
+| `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused, class?}], withheld, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, masked, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read, and a browser's window (by program or window class) whose second check for private windows did not come back `clear` (#344; for a focus chain, the check of its top-level window); the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
 
 - **Nothing can run an arbitrary command.** Docker is reached over `GET` of three endpoints
   (`/containers/json`, `/containers/{id}/json`, `/containers/{id}/logs`) — the client has no
@@ -1101,6 +1111,9 @@ hits for it.
 `TOPCOAT_AGENT_MAX_WEB_FETCHES` (2) pages per question, and none once a fetched page with ≥ 500
 characters of text exists (a usable source): further web calls are answered with `web_limit: …`
 without being made (task step with `tool.code = "web_limit"`, no audit row, not counted).
+The same answer, and no web tool offered any more, once a `desktop.*` capability has answered in the run
+(the task, its coordinator and the coordinator's other checks, or a block program run with its agent tasks;
+D131, #344): screen text never reaches the internet.
 
 Hub: the evidence of both has tag **`web`** (`agent_evidence.tag`; findings may be tagged `web`
 and, like `live`/`doc`, keep the tag only with a cited evidence of that kind); a `web.fetch`
@@ -1285,21 +1298,21 @@ The GUI node summary exposes it as `addresses`, and `allowed_actions` from the n
 
 ## Versioning
 `v` is the protocol version; the schemas of each version live in `proto/v<N>/` with examples
-in `proto/examples/v<N>/`. The hub supports the current and the previous version: it takes the
-version from the node's `hello`, validates that session's messages against that version's
-schemas and sends every message (config pushes, actions, gateway requests) with the node's own
-`v`. A node with an unsupported version gets `error.code = "upgrade_required"` and stays
-connected read-only. Update the hub first, then the nodes: a v1 node cannot use a hub that only
-knows v0 (the hub answers `upgrade_required` in v0, which the node ignores).
+in `proto/examples/v<N>/`. The hub can support more than one version at a time (after a bump,
+the current and the previous one for one release): it takes the version from the node's `hello`,
+validates that session's messages against that version's schemas and sends every message (config
+pushes, actions, gateway requests) with the node's own `v`. Today it speaks **v1 only**. A node
+with an unsupported version gets `error.code = "upgrade_required"` and stays connected read-only.
+Update the hub first, then the nodes.
 
 **v1 (E2-01) froze the v0 draft** after stage 1 was accepted (ROADMAP test 2). Its messages
-are exactly the v0 messages of that moment (`proto/v1` = `proto/v0` with `v: 1`). From now on
+were exactly the v0 messages of that moment (`proto/v1` = `proto/v0` with `v: 1`). From now on
 additive changes (new optional fields, new message types, new default actions) stay in v1;
 every breaking change bumps the version and adds `proto/v2`.
 
-**v0 nodes** (the draft) are still accepted, answered in v0, and logged with a warning and
-`protocol_version` in the `connected` event. They stop being accepted with the next protocol
-release (`proto/v0` is then removed): update the nodes (`topcoat-node install` again keeps the
+**v0 is no longer accepted** (tech debt review 1, 2026-12): its schemas had not followed v1's
+additive changes, and no v0 node is left. `proto/v0` and its examples are removed; a v0 node gets
+`upgrade_required` and stays read-only. Update such a node (`topcoat-node install` again keeps the
 identity).
 
 Breaking changes inside the v0 draft (before the freeze):

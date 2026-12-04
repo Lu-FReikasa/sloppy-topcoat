@@ -118,3 +118,33 @@ async def test_a_run_may_let_its_own_model_go_for_another_it_needs() -> None:
     one_turn(gw, run)  # the context stays the run's
     await gw._make_room(CAND, "other")  # type: ignore[arg-type]
     assert unloaded == ["coder"]
+
+
+@pytest.mark.asyncio
+async def test_the_agent_service_releases_the_lease_when_its_run_ends() -> None:
+    """The run's end reaches the gateway: AgentService knew no ``gateway`` before (an
+    AttributeError in ``_run``'s ``finally``), so a lease only ever lapsed."""
+    from topcoat_hub.agent_service import AgentService, GatewayModel
+    from topcoat_hub.config import Settings
+
+    gw, unloaded = gateway()
+    run = uuid.uuid4()
+    one_turn(gw, run)
+    set_job_context(task_id=None)
+    model = GatewayModel.__new__(GatewayModel)
+    model.gateway = gw
+    svc = AgentService(None, model, None, lambda *_a: None, Settings())  # type: ignore[arg-type]
+
+    async def no(*_a: Any) -> bool:
+        return False
+
+    async def loop_run(*_a: Any) -> None:
+        return None
+
+    svc._is_coordinator = no  # type: ignore[method-assign]
+    svc._is_origin = no  # type: ignore[method-assign]
+    svc.loop = SimpleNamespace(run=loop_run)  # type: ignore[assignment]
+    await svc._run(run, uuid.uuid4())
+    assert run not in gw._leases
+    await gw._make_room(CAND, "other")  # type: ignore[arg-type]
+    assert unloaded == ["coder"]

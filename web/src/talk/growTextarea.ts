@@ -13,9 +13,9 @@ const NORMAL_LINE_HEIGHT = 1.2;
 const ROUNDING_PX = 1;
 /** the box takes at most this share of the height of its room (the chat window), so the messages
     stay visible in a small window */
-export const ROOM_SHARE = 0.5;
+const ROOM_SHARE = 0.5;
 
-export interface BoxMetrics {
+interface BoxMetrics {
   /** scrollHeight of the box measured with `height: auto`: text plus vertical padding */
   scrollHeight: number;
   lineHeight: number;

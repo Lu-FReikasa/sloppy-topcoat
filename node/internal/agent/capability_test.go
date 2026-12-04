@@ -244,6 +244,44 @@ func TestCallsAreTimeLimitedBoundedInNumberAndReadOnly(t *testing.T) {
 	close(block)
 }
 
+type panickyCap struct{}
+
+func (panickyCap) Name() string                 { return "test.panic" }
+func (panickyCap) InputSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (panickyCap) Info() capability.Info {
+	return capability.Info{Description: "panics", ReadOnly: true}
+}
+func (panickyCap) Invoke(_ context.Context, input json.RawMessage) (json.RawMessage, error) {
+	lines := strings.Split("a\nb\nc", "\n")
+	first := len(input) // a slice bound from the input, as in the repo.read panic of #308
+	return json.Marshal(lines[first:1])
+}
+
+// A capability that panics fails its own call; the node keeps running and answers the next one.
+func TestAPanickingCapabilityFailsItsCallNotTheNode(t *testing.T) {
+	reg := capability.NewRegistry()
+	for _, c := range []capability.Capability{panickyCap{}, slowCap{make(chan struct{})}} {
+		if err := reg.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, hc, _ := toolsSetup(t, toolsConfig(`"test.panic","test.slow"`, `"capability.invoke"`), func(o *Options) {
+		o.NewCapabilities = func(*protocol.ToolsConfig) *capability.Registry { return reg }
+	})
+	for range maxConcurrentCapabilities + 1 { // the slot of a panicked call is given back too
+		res := invokeCap(t, hc, "test.panic", `{}`)
+		if res.OK || res.Error.Code != protocol.ErrCapabilityFailed || !strings.Contains(res.Error.Message, "internal error") {
+			t.Fatalf("%+v", res)
+		}
+		if strings.Contains(res.Error.Message, "goroutine") || strings.Contains(res.Error.Message, "slice bounds") {
+			t.Fatalf("the hub got the panic's details: %q", res.Error.Message)
+		}
+	}
+	if res := hc.action(t, "capability.invoke", `{"capability":"nope","input":{}}`); res.OK || res.Error.Code != protocol.ErrNotAllowed {
+		t.Fatalf("the node should still answer: %+v", res)
+	}
+}
+
 // A web input with private data is refused with its own code, and neither the node's log nor the
 // answer holds what was refused (E3-04).
 func TestAWebInputWithPrivateDataIsRefusedWithItsOwnCodeAndNotLogged(t *testing.T) {

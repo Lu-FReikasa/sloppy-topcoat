@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import type { Measurements, QualityCounters } from "../types";
+import { useTabList } from "../components/useTabList";
 
 /** The applications that have a tile, in the order of the menu; the title key of each. */
 const APPLICATIONS: [string, string][] = [
@@ -13,7 +14,7 @@ const APPLICATIONS: [string, string][] = [
   ["project", "workspace.project"],
 ];
 
-export interface Tile {
+interface Tile {
   application: string;
   titleKey: string;
   requests: number;
@@ -85,6 +86,7 @@ function ApplicationDetail({
   measure: Measurements;
   onBack: () => void;
 }) {
+  const tabList = useTabList();
   const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<Tab>("overview");
   const number = (value: number, digits = 1) =>
@@ -97,7 +99,7 @@ function ApplicationDetail({
         {t("applications.back")}
       </button>
       <h3>{tile.titleKey ? t(tile.titleKey) : tile.application}</h3>
-      <div role="tablist" aria-label={t("applications.tabs")}>
+      <div role="tablist" {...tabList} aria-label={t("applications.tabs")}>
         {(["overview", "measurements"] as Tab[]).map((key) => (
           <button
             key={key}

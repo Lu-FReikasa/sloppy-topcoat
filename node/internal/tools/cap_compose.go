@@ -157,7 +157,7 @@ func (o Options) projectHint(ps []*composeProject) string {
 }
 
 // rootsHint names the released directories for an error text.
-func (o Options) rootsHint() string {
+func (o Options) composeRootsHint() string {
 	return "the released directories (config.tools.compose_roots) are " + strings.Join(o.ComposeRoots, ", ")
 }
 
@@ -198,7 +198,7 @@ func (o Options) resolveComposeFile(p *composeProject, file string) (string, err
 				return "", inputErr("only YAML compose files and .env files are read")
 			}
 			if !o.composeRootsOK(f) {
-				return "", inputErr("that file is outside the directories this node may read: %s", o.rootsHint())
+				return "", inputErr("that file is outside the directories this node may read: %s", o.composeRootsHint())
 			}
 			return f, nil
 		}
@@ -210,7 +210,7 @@ func (o Options) resolveComposeFile(p *composeProject, file string) (string, err
 		return "", inputErr("project %q has no working directory", p.Name)
 	}
 	if !o.composeRootsOK(p.WorkingDir) {
-		return "", inputErr("the directory of project %q is outside the directories this node may read: %s; compose.logs still reads its containers", p.Name, o.rootsHint())
+		return "", inputErr("the directory of project %q is outside the directories this node may read: %s; compose.logs still reads its containers", p.Name, o.composeRootsHint())
 	}
 	dir, err := filepath.EvalSymlinks(p.WorkingDir)
 	if err != nil {

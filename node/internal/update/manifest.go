@@ -56,9 +56,6 @@ var (
 	versionRe = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]{1,32})?$`)
 )
 
-// ValidChannel reports whether name is a legal channel name.
-func ValidChannel(name string) bool { return channelRe.MatchString(name) }
-
 // ParseManifest decodes and validates manifest bytes. Unknown fields are refused: a signed
 // document is read strictly.
 func ParseManifest(b []byte) (*Manifest, error) {

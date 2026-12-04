@@ -84,7 +84,7 @@ def clean_db(migrated_db: str) -> Iterator[str]:
                 "dev_repos, setting_changes, "
                 "ui_templates, ui_themes, inbox_items, handovers, plugins, plugin_changes, "
                 "project_events, project_node_versions, project_views, project_labels, "
-                "project_change_sets, project_changes, project_templates, "
+                "project_change_sets, project_templates, "
                 "project_nodes, "
                 "model_ratings, setlist_items, setlists, card_nonces, sessions, "
                 "projects CASCADE"
@@ -133,7 +133,7 @@ def settings(clean_db: str, tmp_path: Path) -> Settings:
         retention_tick_seconds=0,  # the tests call the pruning themselves
         project_reminder_tick_seconds=0,  # the tests of 04h call the tick with a fake clock
         memory_note_wait_seconds=5.0,
-        review_after_answer=False,  # on only in the tests of the second look right after an answer
+        review_catchup_minutes=0,  # every answer of review_hours, not only the last half hour
         wake_timeout_seconds=0,  # no waking on demand; test_wake_on_demand.py switches it on
         secretary_routing=False,  # one more model call per Chat turn; test_secretary.py has it
     )

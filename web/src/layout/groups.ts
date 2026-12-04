@@ -20,7 +20,7 @@ export const TOOL_GROUPS = [
 
 /** Groups a workspace may already name although no tool exists yet (the office, music and image
  *  workspaces need them). */
-export const PLANNED_GROUPS = ["docs", "mail", "image", "chords"] as const;
+const PLANNED_GROUPS = ["docs", "mail", "image", "chords"] as const;
 
 export const ALL_GROUPS: readonly string[] = [...TOOL_GROUPS, ...PLANNED_GROUPS];
 

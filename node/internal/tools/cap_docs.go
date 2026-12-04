@@ -54,12 +54,6 @@ func DocsExcluded(rel string, extra []string) bool {
 	return false
 }
 
-// ValidDocsGlob reports whether g is a usable exclude glob (used by the config check).
-func ValidDocsGlob(g string) bool {
-	_, err := path.Match(g, "x")
-	return err == nil && strings.TrimSpace(g) != ""
-}
-
 var errDocsNotAvailable = inputErr("that file is not available")
 
 // docsRoot picks the released root the caller means: exactly one of DocsRoots (an absolute path

@@ -15,6 +15,7 @@ import { MemoryPage } from "../memory/MemoryPage";
 import { inClient, setShellChoice, useWantsNav } from "../webshell/shell";
 import { useLook } from "./lookContext";
 import { SECTIONS, SETTINGS, isSection, searchSettings, type SectionKey } from "./registry";
+import { useTabList } from "../components/useTabList";
 
 interface Props {
   api: ApiClient;
@@ -32,6 +33,7 @@ interface Props {
  *  ones that existed before, each showing only its part here. A jump from outside (the ⚙ of a
  *  window, the palette) mounts it anew (render.tsx keys it by section, app and focus). */
 export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
+  const tabList = useTabList();
   const { t } = useTranslation();
   const inClient = clientConfig() !== null;
   const sections = SECTIONS.filter((s) => s !== "client" || inClient);
@@ -148,7 +150,7 @@ export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
               <p className="muted">{t("settingsApp.noApps")}</p>
             ) : (
               <>
-                <div className="settings-apps" role="tablist" aria-label={t("settingsApp.section.apps")}>
+                <div className="settings-apps" role="tablist" {...tabList} aria-label={t("settingsApp.section.apps")}>
                   {apps.map((w) => (
                     <button
                       key={w.key}

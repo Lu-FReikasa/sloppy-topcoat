@@ -32,7 +32,7 @@
         "service.restart"
       ],
       "tools": {
-        "docker_host": "tcp://127.0.0.1:2375",
+        "docker_host": "unix:///run/topcoat-docker-read.sock",
         "docker_write_host": "unix:///run/topcoat-docker-restart.sock",
         "restart_containers": [
           "web",

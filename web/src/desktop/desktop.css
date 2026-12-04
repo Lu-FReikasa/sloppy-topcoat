@@ -10,7 +10,8 @@
   --text: hsl(var(--ws-hue) calc(var(--ws-sat) * 0.3) 84%);
   --muted: hsl(var(--ws-hue) calc(var(--ws-sat) * 0.2) 58%);
   --border: hsl(var(--ws-hue) calc(var(--ws-sat) * 0.44) 26%);
-  --accent: hsl(var(--ws-hue) var(--ws-sat) 64%);
+  /* 68 %: at 64 % the blue hues (220-260) left the accent under 4.5:1 with any text on it */
+  --accent: hsl(var(--ws-hue) var(--ws-sat) 68%);
   --accent-text: hsl(var(--ws-hue) calc(var(--ws-sat) * 0.5) 6%);
   --track: hsl(var(--ws-hue) calc(var(--ws-sat) * 0.3) 14%);
   --ok: #7be08a;
@@ -1188,4 +1189,15 @@ html.tc-dragging .dt-program {
 }
 .dt-root.dt-engine-single .dt-task {
   color: var(--text);
+}
+
+/* the taskbar's clock in every look; a look or a theme dresses it further. It is never taller than
+   a slim bar: one pixel more and the whole page scrolls */
+.dt-clock {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 0 0.6rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }

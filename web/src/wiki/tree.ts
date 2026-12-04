@@ -12,7 +12,7 @@ export interface WikiFolder {
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
-export const folderOf = (p: WikiPage): string => p.folder ?? p.section;
+const folderOf = (p: WikiPage): string => p.folder ?? p.section;
 
 /** The tree of the pages that pass `keep`; folders without such a page are left out. */
 export function buildWikiTree(tree: WikiTree, keep: (p: WikiPage) => boolean = () => true): WikiFolder {

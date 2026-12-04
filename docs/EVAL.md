@@ -253,8 +253,8 @@ project row, except the two `live_*` scripts, which make `TEST` chats.
 | `param_sweep.py` (run, compare) and `run-sweep.sh` | the same questions over models and request-parameter variants, scored by rules, compared between runs | see the section below; synthetic example cases only |
 | `deploy-overlay.sh` | not a measurement: the 10-second way onto the hub ([DEVELOPMENT.md](DEVELOPMENT.md)) | |
 
-Rules that held every time: use the chats and the project with the prefix `TEST`; **count both change tables**
-(`project_changes` and `project_change_sets`) before writing "nothing was prepared"; unload the other models of the
+Rules that held every time: use the chats and the project with the prefix `TEST`; **count the prepared changes**
+(`project_change_sets`: single changes are sets of one `call` since X4) before writing "nothing was prepared"; unload the other models of the
 node before a timing; say in the report what ran on a fake and what on the real machine.
 
 ## The parameter sweep: `param_sweep.py` (2026-11-03)

@@ -15,7 +15,7 @@ const LETTER_MM: [number, number] = [215.9, 279.4];
 const PAPER_MM: Record<Paper, [number, number]> = { a4: A4_MM, letter: LETTER_MM };
 
 /** The page margin in millimetres (the @page rule and the content box agree on it). */
-export const MARGIN_MM = 10;
+const MARGIN_MM = 10;
 
 const CSS_PX_PER_INCH = 96;
 const MM_PER_INCH = 25.4;

@@ -13,6 +13,7 @@ from urllib.parse import urlsplit, urlunsplit
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import screen_reads
 from topcoat_hub.config import Settings
 from topcoat_hub.models import Node, User
 from topcoat_hub.redaction import private_kinds
@@ -250,9 +251,14 @@ class WebBudget:
     # web.fetch is checked in ToolService.invoke (``url_refusal``: after the private-data guard, and
     # audited); the picture of research.report.image, a hub tool, here
     origins: WebOrigins = field(default_factory=WebOrigins)
+    # the run has read the person's screen (a desktop.* call answered): nothing of it goes to the
+    # internet any more (D131, screen_reads.py)
+    screen_read: bool = False
 
     def refusal(self, capability: str, call_input: Any = None) -> str | None:
         """Why the call may not be made, or ``None``."""
+        if self.screen_read and screen_reads.leaves_network(capability):
+            return screen_reads.REFUSAL
         if capability == IMAGES and self.image_searches >= MAX_IMAGE_SEARCHES:
             return (
                 f"you already made {self.image_searches} picture searches: place one of the hits "
@@ -304,6 +310,8 @@ class WebBudget:
         """Is every call of this capability refused from now on? Then it is not offered any more:
         a model that is offered a refused tool calls it again (live 2026-11-12: three refused
         searches in a row, and the run ended as "no progress" with the answer in hand)."""
+        if self.screen_read and screen_reads.leaves_network(capability):
+            return True
         if not is_web(capability):
             return False
         if self.attempts >= self.max_attempts or (self.usable is not None and self.stop_at_usable):
@@ -347,7 +355,10 @@ class WebBudget:
             self.fetches -= 1
 
     def note_result(self, capability: str, output: Any, ref: str, call_input: Any = None) -> None:
-        """A call returned: a page with enough text is a usable source."""
+        """A call returned: a page with enough text is a usable source; a read of the screen
+        closes the internet for the rest of the run."""
+        if screen_reads.reads_screen(capability):
+            self.screen_read = True
         self.origins.note(capability, output)
         url = _url_of(call_input)
         if capability == FETCH and url and isinstance(output, dict):

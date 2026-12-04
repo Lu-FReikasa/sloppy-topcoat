@@ -1,6 +1,6 @@
 // The folder tree of a repository, built from the flat list of its files (`repo.list`).
 
-export interface TreeNode {
+interface TreeNode {
   name: string;
   /** Relative to the repository, with `/`; "" for the root. */
   path: string;
@@ -8,7 +8,7 @@ export interface TreeNode {
   children: TreeNode[];
 }
 
-export interface Row {
+interface Row {
   node: TreeNode;
   depth: number;
 }

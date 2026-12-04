@@ -1,5 +1,5 @@
 """A single change is a change set of one call (X4, D83 over D43): one stored object, one hash, one
-claim; ``/api/project/changes`` stays one release as a view over those sets."""
+claim; the old ``/api/project/changes`` view went with #348."""
 
 import importlib.util
 import json
@@ -71,11 +71,11 @@ async def test_the_change_set_api_applies_a_single_change_through_its_tool(
         DEV_ADMIN_ID, project_id
     )
     assert project.status == "paused"
-    # the same object answers the deprecated view: decided once, for both ways in
-    again = client.post(f"/api/project/changes/{change}/apply", headers=AUTH)
+    # decided once: a second click finds it applied
+    again = client.post(
+        f"/api/project/changesets/{change}/apply", headers=AUTH, json={"selection": [0]}
+    )
     assert again.status_code == 409
-    [old] = client.get(f"/api/project/changes?task_id={task}", headers=AUTH).json()
-    assert old["id"] == change and old["status"] == "applied"
 
 
 async def test_a_changed_call_fails_its_hash_and_is_not_run(client: TestClient) -> None:
@@ -90,7 +90,9 @@ async def test_a_changed_call_fails_its_hash_and_is_not_run(client: TestClient) 
             {"id": uuid.UUID(change)},
         )
         await db.commit()
-    tampered = client.post(f"/api/project/changes/{change}/apply", headers=AUTH)
+    tampered = client.post(
+        f"/api/project/changesets/{change}/apply", headers=AUTH, json={"selection": [0]}
+    )
     assert tampered.status_code == 409 and tampered.json()["detail"]["error"] == "tampered"
     project = await ProjectStore(client.app.state.sessionmaker).get_project(
         DEV_ADMIN_ID, project_id
@@ -109,10 +111,6 @@ async def test_a_set_of_operations_is_no_single_change(client: TestClient) -> No
         task_id=task,
     )
     assert not is_call(row)
-    assert client.get(f"/api/project/changes?task_id={task}", headers=AUTH).json() == []
-    for verb in ("apply", "refuse"):
-        got = client.post(f"/api/project/changes/{row.id}/{verb}", headers=AUTH)
-        assert got.status_code == 404
 
 
 async def test_a_call_outside_a_project_is_refused_without_a_line_in_any_akte(
@@ -152,6 +150,15 @@ async def test_the_migration_copies_waiting_and_recent_single_changes(client: Te
     ids = {name: uuid.uuid4() for name in rows}
     engine = create_engine(TEST_DB_URL)
     with engine.begin() as conn:
+        # the old table went with #348 (xc01): made again here for the copy, then dropped
+        conn.execute(
+            text(
+                "CREATE TABLE project_changes (id uuid PRIMARY KEY, user_id uuid, task_id uuid, "
+                "capability varchar(60) NOT NULL, input jsonb NOT NULL, preview jsonb NOT NULL, "
+                "content_hash varchar(64) NOT NULL, status varchar(10) NOT NULL, result jsonb, "
+                "created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz)"
+            )
+        )
         for name, (capability, args, status, age) in rows.items():
             at = now - timedelta(days=age)
             conn.execute(
@@ -172,6 +179,7 @@ async def test_the_migration_copies_waiting_and_recent_single_changes(client: Te
             mock.patch.object(module.op, "get_bind", lambda: conn),
         ):
             module.upgrade()
+        conn.execute(text("DROP TABLE project_changes"))
     engine.dispose()
 
     sets = ChangeSetStore(client.app.state.sessionmaker)

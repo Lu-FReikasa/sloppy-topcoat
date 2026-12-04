@@ -140,12 +140,55 @@ func TestTheListsAreTheProtoFile(t *testing.T) {
 		Processes           []string `json:"processes"`
 		Own                 []string `json:"own"`
 		PrivateTitleMarkers []string `json:"private_title_markers"`
+		Browsers            []string `json:"browsers"`
+		BrowserClasses      []string `json:"browser_classes"`
+		PrivateAppIDMarkers []string `json:"private_app_id_markers"`
+		PrivateArgs         []string `json:"private_args"`
 	}
 	if err := json.Unmarshal(b, &f); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(f.Processes, DefaultProcesses) || !slices.Equal(f.Own, OwnProcesses) ||
-		!slices.Equal(f.PrivateTitleMarkers, PrivateTitleMarkers) {
+		!slices.Equal(f.PrivateTitleMarkers, PrivateTitleMarkers) || !slices.Equal(f.Browsers, Browsers) ||
+		!slices.Equal(f.BrowserClasses, BrowserClasses) || !slices.Equal(f.PrivateAppIDMarkers, PrivateAppIDMarkers) ||
+		!slices.Equal(f.PrivateArgs, PrivateArgs) {
 		t.Fatal("node/internal/deskhelper and proto/desktop/deny.json differ")
+	}
+}
+
+// The cases the helper's tests run too (desktop/helper/src/rules.rs): both sides decide alike.
+func TestTheSharedPrivateWindowCases(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "proto", "desktop", "private-cases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct {
+		Windows []struct {
+			Why      string `json:"why"`
+			Window   Window `json:"window"`
+			Withheld bool   `json:"withheld"`
+		} `json:"windows"`
+		Focus []struct {
+			Why      string    `json:"why"`
+			Chain    []Element `json:"chain"`
+			Withheld bool      `json:"withheld"`
+		} `json:"focus"`
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases.Windows) == 0 || len(cases.Focus) == 0 {
+		t.Fatal("no cases")
+	}
+	r := NewRules(nil)
+	for _, c := range cases.Windows {
+		if _, withheld := r.FilterWindows([]Window{c.Window}); (withheld == 1) != c.Withheld {
+			t.Errorf("%s: withheld %v, want %v", c.Why, withheld == 1, c.Withheld)
+		}
+	}
+	for _, c := range cases.Focus {
+		if _, withheld := r.FilterFocus(c.Chain); withheld != c.Withheld {
+			t.Errorf("%s: withheld %v, want %v", c.Why, withheld, c.Withheld)
+		}
 	}
 }

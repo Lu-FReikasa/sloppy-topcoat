@@ -1,7 +1,6 @@
 """FastAPI application factory. Run with ``uvicorn topcoat_hub.main:app``."""
 
 import asyncio
-import functools
 import logging
 import uuid
 from collections.abc import AsyncIterator
@@ -362,7 +361,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.reviewer = ChatReviewer(
             app.state.sessionmaker, app.state.gateway, app.state.memory, settings
         )
-        app.state.reviewer.speak = functools.partial(chat.speak_up, app)
         # a freed node place starts the chats the digester waits with (chat_digest.py: no timer)
         app.state.gateway.free_listeners.append(lambda: app.state.digester.kick())
         app.state.gateway.free_listeners.append(lambda: spawn(app.state.project_runs.kick_all()))

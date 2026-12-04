@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import "./clipper.css";
 import { labelOf, lineOf, queueLineOf, type FigureData, type FigureLayer, type FigureSprite, type Mood } from "./figures";
 
-export { moodOf, ticketNumber, type Mood, type MoodInput } from "./figures";
+export { moodOf, ticketNumber } from "./figures";
 
 /** How many clips ahead in the queue are drawn at most. */
 const LINE_SHOWN = 5;

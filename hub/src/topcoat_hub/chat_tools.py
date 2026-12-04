@@ -310,6 +310,7 @@ def check_need(
     self_tool: bool = False,
     github_tool: bool = False,
     tool_words: frozenset[str] = frozenset(),
+    admin: bool = False,
 ) -> str:
     """Does this message need a look at the user's own servers? ``"check"`` — it clearly asks
     about them: a tool node's name, or one's own systems ("mein Server", "bei mir") with a
@@ -338,6 +339,10 @@ def check_need(
             return "check"
     if _WEB.search(text):
         return "check"  # the web tools are among the tools the check may use
+    if admin and not _HOWTO.search(text) and (_ASKS.search(text) or "?" in text):
+        # Verwaltung is for the state of the person's machines: a question there is looked into,
+        # not offered (live 2026-12-04: "Gab es heute Fehler in Jellyfin?" got "Soll ich?")
+        return "check"
     if not _TOPIC.search(text) and not _names_a_tool_topic(text, tool_words):
         return ""
     own, asks, howto = bool(_OWN.search(text)), bool(_ASKS.search(text)), bool(_HOWTO.search(text))
@@ -834,8 +839,10 @@ class ToolCheck:
         application: str | None = None,
         hooks: dict[str, Any] | None = None,
         person_text: str | None = None,
+        screen_read: bool = False,
     ) -> None:
         self.application = application
+        self.screen_read = screen_read
         self.hooks = hooks
         self.person_text = person_text
         self.origin = origin
@@ -866,6 +873,7 @@ class ToolCheck:
                 application=self.application,
                 hooks=self.hooks,
                 person_text=self.person_text,
+                screen_read=self.screen_read,
             )
         except AgentError as exc:
             self.result.error = exc.message

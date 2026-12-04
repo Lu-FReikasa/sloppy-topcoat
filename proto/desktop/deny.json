@@ -1,5 +1,5 @@
 {
-  "$comment": "What the desktop helper never reads and never acts in (D131). The helper (desktop/helper) compiles this file in; the node (node/internal/deskhelper) holds the same lists and a test keeps them equal. Process names are compared case-insensitively; a title marker anywhere in a window title (case-insensitive) withholds the window. A person adds programs per node with config.tools.desktop_deny; nobody can shorten these lists.",
+  "$comment": "What the desktop helper never reads and never acts in (D131). The helper (desktop/helper) compiles this file in; the node (node/internal/deskhelper) holds the same lists and a test keeps them equal. Process names are compared case-insensitively; a title marker anywhere in a window title (case-insensitive) withholds the window. A private window is also recognised without its title: a window of a program in `browsers` or of a class in `browser_classes` is read only when the helper's second check (`private_check`) came back \"clear\": its program was not started with one of `private_args`, its AppUserModelID holds none of `private_app_id_markers`, and none of its own controls (outside the page and the tab titles) is named with a title marker. Anything the check cannot decide is withheld. A person adds programs per node with config.tools.desktop_deny; nobody can shorten these lists.",
   "processes": [
     "keepass.exe",
     "keepassxc.exe",
@@ -26,5 +26,40 @@
     "Privates Surfen",
     "Incognito",
     "Inkognito"
+  ],
+  "browsers": [
+    "chrome.exe",
+    "msedge.exe",
+    "firefox.exe",
+    "brave.exe",
+    "opera.exe",
+    "vivaldi.exe",
+    "chromium.exe",
+    "librewolf.exe",
+    "waterfox.exe",
+    "floorp.exe"
+  ],
+  "browser_classes": [
+    "Chrome_WidgetWin_1",
+    "MozillaWindowClass"
+  ],
+  "private_app_id_markers": [
+    "PrivateBrowsing",
+    "InPrivate",
+    "Incognito"
+  ],
+  "private_args": [
+    "--incognito",
+    "-incognito",
+    "--inprivate",
+    "-inprivate",
+    "--private",
+    "-private",
+    "--private-window",
+    "-private-window",
+    "/incognito",
+    "/inprivate",
+    "/private",
+    "/private-window"
   ]
 }

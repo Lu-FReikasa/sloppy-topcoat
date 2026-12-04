@@ -270,7 +270,7 @@ const STYLE_KEYS = ["left", "top", "width", "height", "zIndex", "--talk-share", 
 
 /** Draws again only for what this window shows (redraw.ts); the handlers are stable per program
  *  (Desktop.tsx), so they are compared as they are. */
-export function samePropsForWindow(a: Props, b: Props): boolean {
+function samePropsForWindow(a: Props, b: Props): boolean {
   return (
     a.program === b.program &&
     sameView(a.view, b.view) &&

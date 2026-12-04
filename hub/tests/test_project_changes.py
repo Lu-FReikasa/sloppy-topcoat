@@ -8,6 +8,7 @@ is prepared; the reading tools work as before; the tools of the application coun
 
 import uuid
 from dataclasses import replace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -127,19 +128,30 @@ async def _prepare(client: TestClient, project_id: str) -> str:
     return str(out["output"]["change_id"])
 
 
+def _listed(client: TestClient, task: uuid.UUID, headers: dict[str, str]) -> list[Any]:
+    got = client.get(f"/api/project/changesets?task_id={task}", headers=headers)
+    return list(got.json()["change_sets"])
+
+
+def _apply(client: TestClient, change: str, headers: dict[str, str]) -> Any:
+    return client.post(
+        f"/api/project/changesets/{change}/apply", headers=headers, json={"selection": [0]}
+    )
+
+
 async def test_a_click_applies_a_change_once(client: TestClient) -> None:
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(DEV_ADMIN_ID, title="Trial")
     change = await _prepare(client, str(project.id))
 
-    listed = client.get(f"/api/project/changes?task_id={uuid.UUID(int=5)}", headers=AUTH).json()
+    listed = _listed(client, uuid.UUID(int=5), AUTH)
     assert [(c["id"], c["status"]) for c in listed] == [(change, "pending")]
 
-    done = client.post(f"/api/project/changes/{change}/apply", headers=AUTH)
+    done = _apply(client, change, AUTH)
     assert done.status_code == 200 and done.json()["status"] == "applied"
     assert (await store.get_project(DEV_ADMIN_ID, project.id)).status == "paused"
 
-    again = client.post(f"/api/project/changes/{change}/apply", headers=AUTH)
+    again = _apply(client, change, AUTH)
     assert again.status_code == 409  # a second click finds it decided
 
 
@@ -147,10 +159,10 @@ async def test_a_refused_change_stays_unapplied(client: TestClient) -> None:
     store = ProjectStore(client.app.state.sessionmaker)
     project = await store.create_project(DEV_ADMIN_ID, title="Trial")
     change = await _prepare(client, str(project.id))
-    refused = client.post(f"/api/project/changes/{change}/refuse", headers=AUTH)
+    refused = client.post(f"/api/project/changesets/{change}/refuse", headers=AUTH)
     assert refused.json()["status"] == "refused"
     assert (await store.get_project(DEV_ADMIN_ID, project.id)).status == "active"
-    assert client.post(f"/api/project/changes/{change}/apply", headers=AUTH).status_code == 409
+    assert _apply(client, change, AUTH).status_code == 409
 
 
 async def test_a_change_that_no_longer_fits_is_marked_failed(client: TestClient) -> None:
@@ -158,7 +170,7 @@ async def test_a_change_that_no_longer_fits_is_marked_failed(client: TestClient)
     project = await store.create_project(DEV_ADMIN_ID, title="Trial")
     change = await _prepare(client, str(project.id))
     await store.update_project(DEV_ADMIN_ID, project.id, revision=1, title="Renamed")
-    done = client.post(f"/api/project/changes/{change}/apply", headers=AUTH).json()
+    done = _apply(client, change, AUTH).json()
     assert done["status"] == "failed" and done["result"]["error"] == "conflict"
     assert (await store.get_project(DEV_ADMIN_ID, project.id)).status == "active"
 
@@ -169,10 +181,10 @@ async def test_another_person_cannot_see_or_decide_a_change(client: TestClient) 
     change = await _prepare(client, str(project.id))
     _, other = make_user(TEST_DB_URL, "mallory")
     # a key never applies anything (only a click does), and the change is not hers to refuse
-    assert client.post(f"/api/project/changes/{change}/apply", headers=other).status_code == 403
-    assert client.post(f"/api/project/changes/{change}/refuse", headers=other).status_code == 404
-    listed = client.get(f"/api/project/changes?task_id={uuid.UUID(int=5)}", headers=other)
-    assert listed.json() == []
+    assert _apply(client, change, other).status_code == 403
+    refused = client.post(f"/api/project/changesets/{change}/refuse", headers=other)
+    assert refused.status_code == 403
+    assert _listed(client, uuid.UUID(int=5), other) == []
 
 
 def test_the_tools_of_the_application_count_for_its_chat() -> None:
@@ -198,15 +210,13 @@ async def test_a_new_entry_shows_the_entry_it_goes_under_by_number_and_title(
             "parent_id": str(topic.id),
         },
     )
-    [listed] = client.get(f"/api/project/changes?task_id={uuid.UUID(int=6)}", headers=AUTH).json()
-    assert listed["preview"]["parent"] == {"ref": "Topcoat 1", "title": "Imagetools"}
-    refused = client.post(f"/api/project/changes/{listed['id']}/refuse", headers=AUTH).json()
-    assert refused["preview"]["parent"]["title"] == "Imagetools"
+    [listed] = _listed(client, uuid.UUID(int=6), AUTH)
+    assert listed["preview"][0]["call"]["parent"] == {"ref": "Topcoat 1", "title": "Imagetools"}
+    refused = client.post(f"/api/project/changesets/{listed['id']}/refuse", headers=AUTH).json()
+    assert refused["preview"][0]["call"]["parent"]["title"] == "Imagetools"
     # another person's list never resolves an entry that is not theirs
     _, other = make_user(TEST_DB_URL, "eve")
-    assert (
-        client.get(f"/api/project/changes?task_id={uuid.UUID(int=6)}", headers=other).json() == []
-    )
+    assert _listed(client, uuid.UUID(int=6), other) == []
 
 
 async def test_a_single_task_of_the_chat_passes_the_checks_of_a_plan(
@@ -223,10 +233,16 @@ async def test_a_single_task_of_the_chat_passes_the_checks_of_a_plan(
         )
         await db.commit()
     project = await store.create_project(DEV_ADMIN_ID, title="Machines")
-    body = f"Zielanwendung: research\nErgebnisform: Frage | Antwort\n- [ ] Modelle auf {name}?"
-    args = {"project_id": str(project.id), "kind": "task", "title": "Modelle", "body": body}
+    run = {"application": "research", "result": ["Frage", "Antwort"]}
+    args = {
+        "project_id": str(project.id),
+        "kind": "task",
+        "title": "Modelle",
+        "body": f"- [ ] Modelle auf {name}?",
+        "run": run,
+    }
     with pytest.raises(ToolError, match=r"run\.application 'admin'"):
         await tools.run_tool(chat_run(), "project.node.create", args)
-    ok = {**args, "body": body.replace("research", "admin")}
+    ok = {**args, "run": {**run, "application": "admin"}}
     out = await tools.run_tool(chat_run(), "project.node.create", ok)
     assert out["output"]["staged"] is True

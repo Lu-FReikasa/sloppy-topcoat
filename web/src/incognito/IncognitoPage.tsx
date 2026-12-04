@@ -15,6 +15,7 @@ import type { IncognitoMessage, IncognitoTab } from "../types";
 import { reducedMotion } from "../motion";
 import { Burning } from "./Burning";
 import { MIN_LINES, useGrowingTextarea } from "../talk/growTextarea";
+import { useTabList } from "../components/useTabList";
 
 interface Props {
   api: ApiClient;
@@ -24,6 +25,7 @@ interface Props {
  *  They live in the memory of the hub only, know nothing of the person but what is said in the
  *  tab, may use the web (switchable per tab) and stay until they are burnt or the hub restarts. */
 export function IncognitoPage({ api }: Props) {
+  const tabList = useTabList();
   const { t } = useTranslation();
   const [tabs, setTabs] = useState<IncognitoTab[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -33,6 +35,9 @@ export function IncognitoPage({ api }: Props) {
   const [burning, setBurning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  // counts the questions sent on this page: a tab's messages that were read before the latest
+  // question went out are older than what the page shows, so they must not replace it (#346)
+  const sent = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
   useGrowingTextarea(box, draft);
   // D125: images of the next question; the hub keeps them in the tab, in memory only
@@ -63,19 +68,22 @@ export function IncognitoPage({ api }: Props) {
   useEffect(() => {
     if (!current) return;
     let alive = true;
+    const before = sent.current;
+    const fresh = () => alive && sent.current === before;
     api.incognitoTab(current).then(
-      (x) => alive && setMessages(x.messages ?? []),
-      () => alive && setMessages([]),
+      (x) => fresh() && setMessages(x.messages ?? []),
+      () => fresh() && setMessages([]),
     );
     return () => {
       alive = false;
     };
   }, [api, current]);
 
-  useEffect(
-    () => bottom.current?.scrollIntoView?.({ block: "end" }),
-    [messages, busy],
-  );
+  // a block body: newer browsers return a Promise from scrollIntoView, and an effect must return
+  // nothing or a cleanup function (React calls whatever comes back when the effect re-runs)
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ block: "end" });
+  }, [messages, busy]);
 
   async function create() {
     try {
@@ -96,6 +104,7 @@ export function IncognitoPage({ api }: Props) {
     pictures.clear();
     setBusy(true);
     setError(null);
+    sent.current += 1;
     const shown = images.map((i) => ({ id: i.key, width: 0, height: 0, src: i.preview }));
     setMessages((m) => [
       ...m,
@@ -150,18 +159,20 @@ export function IncognitoPage({ api }: Props) {
         <button type="button" className="primary" onClick={() => void create()}>
           {t("incognito.new")}
         </button>
-        {tabs.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            aria-selected={x.id === current}
-            className={x.id === current ? "primary" : undefined}
-            onClick={() => choose(x.id)}
-          >
-            {x.title || t("incognito.untitled")}
-          </button>
-        ))}
+        <div className="incognito-tabs" role="tablist" {...tabList} aria-label={t("incognito.title")}>
+          {tabs.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="tab"
+              aria-selected={x.id === current}
+              className={x.id === current ? "primary" : undefined}
+              onClick={() => choose(x.id)}
+            >
+              {x.title || t("incognito.untitled")}
+            </button>
+          ))}
+        </div>
       </div>
       {error && (
         <p className="bad" role="alert">

@@ -183,26 +183,36 @@ const SystemdListen = "systemd"
 // Serve listens on listen and serves until ctx ends. listen is "unix:///path/to.sock" (created
 // with mode 0600, owned by this process's user) or "systemd" (the one socket systemd passed on,
 // see docs/INSTALL-NODE.md). A TCP address is refused.
-func Serve(ctx context.Context, listen, upstream string, allow []string, logger *slog.Logger) error {
+func Serve(ctx context.Context, listen, upstream string, allow []string, logger *slog.Logger, socketGroup int) error {
 	h, err := Handler(upstream, allow, logger)
 	if err != nil {
 		return err
 	}
-	ln, err := Listen(listen)
+	ln, err := ListenShared(listen, socketGroup)
 	if err != nil {
 		return err
 	}
-	return serveOn(ctx, ln, h)
+	return ServeOn(ctx, ln, h)
 }
 
-// Listen opens the proxy's socket (see Serve).
-func Listen(listen string) (net.Listener, error) {
+// Listen opens the proxy's socket (see Serve). The Docker read proxy (package readproxy) listens
+// the same way.
+func Listen(listen string) (net.Listener, error) { return ListenShared(listen, -1) }
+
+// ListenShared is Listen with a group: socketGroup >= 0 makes a unix:// socket 0660 and gives it
+// to that group (a numeric GID), so a node running as another user in that group can connect.
+// This is for hosts without systemd (two containers sharing a volume, #387); with systemd the
+// .socket unit sets the owner. A negative socketGroup keeps the socket 0600 for the proxy's user.
+func ListenShared(listen string, socketGroup int) (net.Listener, error) {
 	if listen == SystemdListen {
+		if socketGroup >= 0 {
+			return nil, errors.New("--socket-group applies to a unix:// socket; with systemd its .socket unit sets SocketGroup")
+		}
 		return systemdListener()
 	}
 	sock, ok := strings.CutPrefix(listen, "unix://")
 	if !ok || !strings.HasPrefix(sock, "/") {
-		return nil, fmt.Errorf("listen %q: the restart proxy listens on a Unix socket only (unix:///path/to.sock or %q), no TCP port", listen, SystemdListen)
+		return nil, fmt.Errorf("listen %q: the proxy listens on a Unix socket only (unix:///path/to.sock or %q), no TCP port", listen, SystemdListen)
 	}
 	_ = os.Remove(sock) // a socket left by an earlier run
 	// the socket is created with no access for others: the umask is set around the bind, so it is
@@ -214,6 +224,17 @@ func Listen(listen string) (net.Listener, error) {
 	if err := os.Chmod(sock, 0o600); err != nil {
 		_ = ln.Close()
 		return nil, err
+	}
+	if socketGroup >= 0 {
+		// the group first, then the group's right: never readable by a group it was not meant for
+		if err := os.Chown(sock, -1, socketGroup); err != nil {
+			_ = ln.Close()
+			return nil, fmt.Errorf("give the socket to group %d: %w", socketGroup, err)
+		}
+		if err := os.Chmod(sock, 0o660); err != nil { //nolint:gosec // group access for one named group (#387), never for others
+			_ = ln.Close()
+			return nil, err
+		}
 	}
 	return ln, nil
 }
@@ -236,7 +257,8 @@ func systemdListener() (net.Listener, error) {
 	return ln, nil
 }
 
-func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
+// ServeOn serves h on ln until ctx ends.
+func ServeOn(ctx context.Context, ln net.Listener, h http.Handler) error {
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: 16 << 10}
 	go func() {
 		<-ctx.Done()

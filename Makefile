@@ -9,7 +9,7 @@ LDFLAGS    := -s -w -X topcoat/node/internal/version.Version=$(VERSION) \
               -X topcoat/node/internal/version.UpdateKeys=$(UPDATE_KEYS)
 
 .PHONY: help dev dev-down db hub-run web-run node-build node-cross fake-node pair \
-        check check-fast test test-hub test-node test-web e2e lint lint-hub lint-node lint-web audit-desktop
+        check check-fast test test-hub test-node test-web e2e lint lint-hub lint-node lint-web audit audit-desktop
 
 check: ## everything CI runs except Windows tests and the docker image (scripts/dev/local-ci.sh)
 	scripts/dev/local-ci.sh
@@ -71,13 +71,19 @@ e2e: node-build ## end-to-end test: real hub + two fake nodes (needs Postgres)
 lint: lint-hub lint-node lint-web ## run all linters
 
 lint-hub:
-	cd hub && uv run ruff check . && uv run ruff format --check .
+	cd hub && uv run ruff check . && uv run ruff format --check . && uv run python scripts/mypy_baseline.py
 
 lint-node:
 	cd node && go vet ./... && golangci-lint run ./...
 
 lint-web:
 	cd web && npm run lint && npm run typecheck
+
+audit: ## known advisories: web runtime packages, hub lock, node (needs network to the advisory databases)
+	cd web && npm audit --omit=dev --audit-level=high
+	cd hub && uv export --frozen --no-hashes --no-emit-project --format requirements-txt -o .audit-req.txt \
+	  && uvx pip-audit@2.10.1 --strict --disable-pip --no-deps -r .audit-req.txt; rc=$$?; rm -f .audit-req.txt; exit $$rc
+	cd node && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
 audit-desktop: ## check the desktop client's pinned crates (cargo install cargo-audit --locked)
 	cd desktop/src-tauri && cargo audit

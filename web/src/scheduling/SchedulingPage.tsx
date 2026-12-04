@@ -18,8 +18,8 @@ const PAUSES = [30, 120, 480];
 /** Background jobs the admin can start by hand. */
 const TASKS: BackgroundTask[] = ["digest", "care", "consolidate"];
 /** The values of a row that stand for something instead of a name (D85). */
-export const SAME_AS_ANSWER = "same_as_answer";
-export const ALL_NODES = "all";
+const SAME_AS_ANSWER = "same_as_answer";
+const ALL_NODES = "all";
 
 type Rows = Record<string, ApplicationRow>;
 

@@ -34,7 +34,6 @@ KINDS = frozenset(
         "proposal",  # an agent's proposal (execute)
         "memory_proposal",  # a proposal of the memory (accept)
         "handover",  # a hand-over dossier (send)
-        "change",  # one prepared change of a project (apply)
         "change_set",  # a set of changes (apply)
         "request",  # a request the project agent made under a confirm grant (decide)
         "message_proposal",  # a proposal an application made (accept)
@@ -44,6 +43,11 @@ KINDS = frozenset(
         "run_scope",  # the start card of a project run (D83)
         "rollout",  # the roll-out of a passed fix (D104)
         "issue_confirm",  # "it works" / "it does not" after a fix
+        # the admin's clicks that cannot be taken back (#343)
+        "repo_merge",  # take a branch into a repository's default branch (D76)
+        "release_rollout",  # roll the hub out to a built image
+        "project_purge",  # delete a project for good
+        "node_purge",  # delete a project node for good
     }
 )
 

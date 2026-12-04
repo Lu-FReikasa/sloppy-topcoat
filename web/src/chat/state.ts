@@ -103,7 +103,7 @@ export const initialChatState: ChatState = {
   verifying: {},
 };
 
-export type ChatAction =
+type ChatAction =
   | { type: "list_loaded"; conversations: Conversation[] }
   | { type: "conversation_upserted"; conversation: Conversation }
   | { type: "conversation_removed"; id: string }
@@ -118,7 +118,7 @@ export type ChatAction =
 
 let localId = 0;
 /** Ids below zero mark messages the server has not confirmed yet. */
-export function nextLocalId(): number {
+function nextLocalId(): number {
   localId -= 1;
   return localId;
 }

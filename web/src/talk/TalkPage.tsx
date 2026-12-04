@@ -54,7 +54,7 @@ import { LiveTalkButton, LiveTalkLine, useLiveTalk } from "../voice/useLiveTalk"
 /** What the user sees of the history: what was said, an emoji answer, the card of a request that
  *  was handed to the queue, and the result cards of checks (folded), not the run behind it. */
 /** An activity note on the images of an answer (D125): `vision_routed` or `vision_blind`. */
-export function isVisionNote(item: ActivityItem): boolean {
+function isVisionNote(item: ActivityItem): boolean {
   const event = item.data?.event;
   return item.kind === "note" && typeof event === "string" && event.startsWith("vision_");
 }
@@ -91,7 +91,7 @@ const DEFAULT_APPLICATION = "chat";
 /** Where a new section starts in the visible history: the index of the first visible message
  *  that belongs to it, the summary of the section before, and how long the rest was. A section
  *  the user asked for ("new section") has no pause worth naming (under a minute). */
-export interface SectionBreak {
+interface SectionBreak {
   index: number;
   summary: string | null;
   pauseMinutes: number;
