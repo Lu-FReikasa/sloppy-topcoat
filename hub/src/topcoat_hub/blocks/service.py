@@ -17,12 +17,15 @@ from topcoat_hub import (
     model_facts,
     model_profiles,
     node_chain,
+    report_pool,
+    report_service,
     report_splice,
     research_profile,
     screen_reads,
     tool_groups,
 )
 from topcoat_hub.agent_service import ORIGIN_BLOCK, AgentService
+from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.bench.service import latest_ratings
 from topcoat_hub.blocks import bindings, builtin
@@ -36,11 +39,13 @@ from topcoat_hub.blocks.engine import (
     RunResult,
     ToolOutcome,
 )
+from topcoat_hub.build_info import BUILD
 from topcoat_hub.chat import hub_language
 from topcoat_hub.chat_tools import ToolCheck
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import CUT, ROOM_CODES, Gateway, GatewayError
-from topcoat_hub.report_store import ReportError, ReportStore
+from topcoat_hub.report_doc import ReportInput, build_document
+from topcoat_hub.report_store import ReportError, ReportStore, utcnow
 from topcoat_hub.tools import Caller, ToolError
 
 log = logging.getLogger(__name__)
@@ -432,11 +437,111 @@ class HubBlockPorts:
         call = {"capability": capability, "node": entry.get("node"), "input": tool_input}
         return ToolOutcome(text, str(entry.get("node") or ""), call)
 
-    async def file_report(self, title: str, body: str) -> str | None:
+    async def pool_sources(
+        self, texts: list[str], tasks: list[list[str]]
+    ) -> tuple[str, report_pool.Pool]:
+        """The evidence of the part tasks as one source list (D136). Only the person's own tasks
+        are read (AgentStore is scoped by user_id): a task id of anyone else is skipped."""
+        parts: list[report_pool.Part] = []
+        async with self.sessionmaker() as db:
+            agents = AgentStore(db, self.user.uuid)
+            for i, text in enumerate(texts):
+                loaded: list[report_pool.PartTask] = []
+                for raw in tasks[i] if i < len(tasks) else []:
+                    try:
+                        task_id = uuid.UUID(str(raw))
+                    except ValueError:
+                        continue
+                    task = await agents.get(task_id)
+                    if task is None:
+                        continue
+                    evidence = list(await agents.evidence(task_id))
+                    diagnosis: dict[str, Any] = task.diagnosis or {}
+                    failed = [c for c in diagnosis.get("failed_calls") or [] if isinstance(c, dict)]
+                    loaded.append(
+                        report_pool.PartTask(
+                            task_id=str(task_id),
+                            evidence=evidence,
+                            findings=[
+                                f for f in diagnosis.get("findings") or [] if isinstance(f, dict)
+                            ],
+                            failed=failed,
+                            calls=report_service.call_log(evidence, failed),
+                            # the task is the person's (checked above): its model records too
+                            models=await report_service._models(db, task_id),
+                            started_at=task.started_at,
+                            finished_at=task.finished_at,
+                            steps=task.step_count,
+                            tool_calls=task.tool_calls,
+                            stop_reason=task.stop_reason,
+                        )
+                    )
+                parts.append(report_pool.Part(text, loaded))
+        pooled = report_pool.pool_parts(parts)
+        language = hub_language("", "\n".join(texts)[:2000])
+        return report_pool.pooled_text(pooled, language), pooled
+
+    async def _file_pooled(
+        self, store: ReportStore, title: str, body: str, pooled: report_pool.Pool, author: str
+    ) -> uuid.UUID:
+        """The report of a run built from the pooled evidence of its parts (D136): sources, claims
+        and the backed share come from all part tasks; the text is the program's draft."""
+        question = title or "Report"
+        language = hub_language("", question)
+        data = ReportInput(
+            title=report_service.title_of(question, question),
+            question=question,
+            language=language,
+            depth="thorough",
+            summary="",
+            sections=report_pool.sections_of(body, report_service.title_of(question, question)),
+            claims=[{"claim": c["claim"], "evidence": c["evidence"]} for c in pooled.claims],
+            evidence=pooled.rows,
+            open_points=[str(c["claim"]) for c in pooled.claims if c.get("tag") == "assumption"],
+            failed=pooled.failed,
+            created_at=utcnow(),
+            started_at=pooled.started_at,
+            finished_at=utcnow(),
+            author_model=author.split(",")[0].partition("@")[0] or None,
+            steps=pooled.steps,
+            tool_calls=pooled.tool_calls,
+            models=pooled.models,
+            calls=pooled.calls,
+            build=BUILD,
+            extra_limits=pooled.limits(language),
+        )
+        if self.report_id is not None:  # an agent block of this run filed one: its next version
+            report = await store.get(self.report_id)
+            data.title, data.version = report.title, report.current_version + 1
+            doc, meta = build_document(data)
+            meta = {**meta, "by": "block program", "pool": pooled.meta()}
+            await store.add_version(self.report_id, body=doc, meta=meta, kind="revision")
+            return self.report_id
+        doc, meta = build_document(data)
+        meta = {**meta, "by": "block program", "pool": pooled.meta()}
+        created = await store.create(
+            title=data.title,
+            question=question,
+            language=language,
+            depth="thorough",
+            body=doc,
+            meta=meta,
+        )
+        return created.id
+
+    async def file_report(
+        self,
+        title: str,
+        body: str,
+        sources: report_pool.Pool | None = None,
+        author: str = "",
+    ) -> str | None:
         async with self.sessionmaker() as db:
             store = ReportStore(db, self.user.uuid)
             try:
-                if self.report_id is not None:
+                if sources is not None:
+                    report_id = await self._file_pooled(store, title, body, sources, author)
+                elif self.report_id is not None:
                     # the model revised the whole document: only its own parts are taken, the
                     # code's parts (title page, facts, sources, origin) stay (report_splice.py)
                     report = await store.get(self.report_id)

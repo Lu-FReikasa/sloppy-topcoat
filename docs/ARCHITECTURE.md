@@ -265,7 +265,8 @@ Research runs and the reports they end in.
 | # | Decision | Status |
 |---|---|---|
 | [D101](decisions/D101.md) | Research is run by three frames, not by the limits of a server check | Amended |
-| [D102](decisions/D102.md) | A thorough research is a report: a versioned document in the Ablage, Markdown as source, HTML as view | Current |
+| [D102](decisions/D102.md) | A thorough research is a report: a versioned document in the Ablage, Markdown as source, HTML as view | Amended |
+| [D136](decisions/D136.md) | A report may rest on the pooled evidence of several tasks of one run | Decided, built |
 
 ### Interface, desktop and themes
 

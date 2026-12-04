@@ -57,7 +57,8 @@ CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "compare": (("in", "out"), ("mode", "rule", "pick", "think")),
     "for_each": (("in", "as", "stack"), ("collect", "into", "append", "max_parallel")),
     "stop": ((), ("reason",)),
-    "file_report": (("in",), ("title",)),
+    "file_report": (("in",), ("title", "sources")),
+    "pool": (("in", "out"), ()),
     "tool": (("capability", "out"), ("input", "node", "app", "on_fail", "lines", "field", "ref")),
     "choose": (("in", "field", "cases", "out"), ("found",)),
     "ranges": (("in", "size", "out"), ("at",)),
@@ -87,6 +88,8 @@ def _stack(value: Any, where: str) -> list[dict[str, Any]]:
 class _Walker:
     def __init__(self) -> None:
         self.count = 0
+        self.gathered: set[str] = set()  # lists a for_each gathered with into (their tasks kept)
+        self.pools: set[str] = set()  # texts a pool block wrote (file_report's sources)
 
     def stack(self, blocks: Any, env: dict[str, str], path: str, depth: int) -> dict[str, str]:
         if depth > MAX_DEPTH:
@@ -374,6 +377,7 @@ class _Walker:
                 if b["collect"] not in written(b["stack"]):
                     raise ProgramError(f"{where}.collect: a text the stack of the loop writes")
                 env[_name(b["into"], f"{where}.into")] = "texts"
+                self.gathered.add(b["into"])
             if not isinstance(b.get("append", False), bool):
                 raise ProgramError(f"{where}.append: true or false")
             limit = b.get("max_parallel", 1)
@@ -388,6 +392,19 @@ class _Walker:
             self.want(env, b["in"], ("text",), f"{where}.in")
             if "title" in b:
                 self.template(b["title"], env, f"{where}.title")
+            if "sources" in b:  # the report rests on the pooled evidence of several tasks (D136)
+                self.want(env, b["sources"], ("text",), f"{where}.sources")
+                if b["sources"] not in self.pools:
+                    raise ProgramError(f"{where}.sources: a text that a pool block wrote")
+        elif kind == "pool":
+            # no model: the evidence of the tasks a for_each gathered, as one source list (D136)
+            self.want(env, b["in"], ("texts",), f"{where}.in")
+            if b["in"] not in self.gathered:
+                raise ProgramError(f"{where}.in: a list that a for_each gathered with into")
+            env[_name(b["out"], where)] = "text"
+            self.pools.add(b["out"])
+        if kind != "pool" and isinstance(b.get("out"), str):
+            self.pools.discard(b["out"])  # written again by another block: no pool any more
         return env
 
 
