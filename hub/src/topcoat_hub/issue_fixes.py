@@ -738,10 +738,18 @@ class FixService:
     async def outline_live(self, user_id: uuid.UUID, path: str) -> list[dict[str, Any]]:
         """The workshop's map of ``path`` in the live code (``repo.outline``, plan step 1.11): its
         files with their named places and lines; [] when no workshop or a node without the
-        capability is there (it needs a node release, D123)."""
+        capability is there (it needs a node release, D123) or the node does not switch it on."""
         caller = Caller(user_id, True, "agent", application="dev")
         try:
             node = await self._dev_node(caller)
+            # #396: a dev node whose config does not switch repo.outline on (one paired before the
+            # capability existed) is not asked: the call could only be refused, and every refusal
+            # was an audit row (95 capability_disabled in three weeks)
+            if not any(
+                t.get("capability") == "repo.outline" and t.get("node_id") == str(node)
+                for t in await self.tools.usable_tools(caller)
+            ):
+                return []
             out = await self._read(caller, node, "repo.outline", {"repo": LIVE_REPO, "path": path})
         except Exception:
             log.info("fix check: no outline of %s", path, exc_info=True)
