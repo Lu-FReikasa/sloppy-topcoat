@@ -1,6 +1,7 @@
 """Tool nodes (E2-04): pairing with role tools, capabilities, grants (D20), audit (D15)."""
 
 import json
+import threading
 import uuid
 from typing import Any
 
@@ -186,7 +187,38 @@ def test_an_offline_node_is_a_409(client: TestClient, connect) -> None:
     eventually(offline)
     r = run(client, node_id, "docker.ps")
     assert r.status_code == 409 and r.json()["detail"]["code"] == "node_offline"
+    # it left a moment ago and was waited for (#397): the answer says so
+    assert "reconnecting" in r.json()["detail"]["message"]
     assert audit_rows(node_id)[-1]["code"] == "node_offline"
+
+
+def test_a_read_call_survives_a_replaced_session(client: TestClient, connect) -> None:
+    """#397: the node opens a new session while a read call runs on the old one (a reconnect);
+    the hub ends the old session, and the call is asked once more on the new one instead of
+    failing with node_offline."""
+    node_id, key = pair(client, "vm-docker", role="tools")
+    first = connect(node_id, key)
+    first.inventory = tools_inventory()
+    first.handshake()
+    result: dict[str, Any] = {}
+    caller = threading.Thread(target=lambda: result.update(r=run(client, node_id, "docker.ps")))
+    caller.start()
+
+    def asked() -> None:  # the call reached the first session, which never answers it
+        message = first.recv()
+        assert message["type"] == "action", message
+
+    eventually(asked)
+    second = connect(node_id, key)
+    second.inventory = tools_inventory()
+    second.capability_answers["docker.ps"] = PS_OUTPUT
+    second.handshake()
+    second.serve()
+    caller.join(10)
+    r = result["r"]
+    assert r.status_code == 200, r.text
+    assert r.json()["output"] == PS_OUTPUT
+    assert second.capability_calls == [{"capability": "docker.ps", "input": {}}]
 
 
 # --- who may (D20) -----------------------------------------------------------------------

@@ -173,6 +173,9 @@ class Settings(BaseSettings):
     # Tool nodes (E2-04): how long the hub waits for a capability call, and how much of a call's
     # output the audit log keeps (0 = none; the caller always gets the whole output).
     tool_timeout_seconds: float = 45.0
+    # A read call whose node dropped its session a moment ago waits this long for the node to
+    # be back and is then asked once more (#397); 0 = never wait.
+    tool_reconnect_wait_seconds: float = 10.0
     tool_audit_output_bytes: int = 16 * 1024
     # Old rows leave the tables that only grow (retention.py): what the nodes reported, and the
     # audit log of capability calls. 0 days = keep for ever; the tick is how often the hub looks

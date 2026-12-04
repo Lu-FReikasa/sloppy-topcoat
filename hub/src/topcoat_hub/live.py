@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -86,6 +87,8 @@ class NodeSession:
     # Gateway streams (E1-05): stream_id -> queue of proxy_chunk / proxy_end messages.
     streams: dict[str, asyncio.Queue[dict[str, Any]]] = field(default_factory=dict)
     _send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # set once the node has its config: from then on an action reaches a node that can run it
+    ready: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def send(self, message: dict[str, Any]) -> None:
         if message.get("v") != self.version:
@@ -144,6 +147,10 @@ class NodeSessions:
         self._sessions: dict[uuid.UUID, NodeSession] = {}
         # called when a node connects: work that waited for a node may start now
         self.on_connect: list[Callable[[], None]] = []
+        # when a node's session last ended (monotonic seconds), until it is back (#397)
+        self._left: dict[uuid.UUID, float] = {}
+        # calls that wait for a node to come back (wait_back)
+        self._waiting: dict[uuid.UUID, list[asyncio.Event]] = {}
 
     def get(self, node_id: uuid.UUID) -> NodeSession | None:
         return self._sessions.get(node_id)
@@ -158,6 +165,7 @@ class NodeSessions:
         """Register a session; returns the previous session of the same node, if any."""
         previous = self._sessions.get(session.node_id)
         self._sessions[session.node_id] = session
+        self._left.pop(session.node_id, None)
         for listener in list(self.on_connect):
             listener()
         return previous
@@ -166,10 +174,49 @@ class NodeSessions:
         """Remove ``session`` if it is still the current one for its node."""
         if self._sessions.get(session.node_id) is session:
             del self._sessions[session.node_id]
+            self._left[session.node_id] = time.monotonic()
             session.fail_all()
             return True
         session.fail_all()
         return False
+
+    def mark_ready(self, session: NodeSession) -> None:
+        """The node of ``session`` has its config: calls that wait for it may go (wait_back)."""
+        session.ready.set()
+        if self._sessions.get(session.node_id) is session:
+            for event in self._waiting.pop(session.node_id, []):
+                event.set()
+
+    def _ready(self, node_id: uuid.UUID) -> bool:
+        session = self._sessions.get(node_id)
+        return session is not None and session.ready.is_set()
+
+    def left_ago(self, node_id: uuid.UUID) -> float | None:
+        """Seconds since the node's last session ended while it is not back; None when it is
+        connected or this hub has not seen it leave (since its start)."""
+        if node_id in self._sessions:
+            return None
+        left = self._left.get(node_id)
+        return None if left is None else time.monotonic() - left
+
+    async def wait_back(self, node_id: uuid.UUID, timeout_seconds: float) -> bool:
+        """Wait at most ``timeout_seconds`` for the node to be connected and to have its config
+        (mark_ready); True when it is."""
+        if self._ready(node_id):
+            return True
+        event = asyncio.Event()
+        self._waiting.setdefault(node_id, []).append(event)
+        try:
+            await asyncio.wait_for(event.wait(), timeout_seconds)
+        except TimeoutError:
+            pass
+        finally:
+            waiting = self._waiting.get(node_id)
+            if waiting is not None and event in waiting:
+                waiting.remove(event)
+                if not waiting:
+                    del self._waiting[node_id]
+        return self._ready(node_id)
 
     async def dispatch(
         self, node_id: uuid.UUID, name: str, args: dict[str, Any], timeout_seconds: float
