@@ -334,6 +334,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sheet-transpose-reset {
+  margin-left: 0.25rem;
+}
+
+/* "(+2 from G)" after the key: the way the sheet is shown, not part of the key itself */
+.sheet-transposed {
+  opacity: 0.75;
+  font-weight: normal;
+}
+
 .sheet-flow {
   display: flex;
   flex-wrap: wrap;
@@ -528,6 +538,12 @@
   z-index: 1;
 }
 
+/* the desktop client's overlay keeps its taskbar in a layer of its own above the windows
+   (.dt-screen, z-index 5): the stage's bar lay under it there, every tool covered */
+.dt-root.dt-overlay .dt-stage:has(.sheet-stage) {
+  z-index: 6;
+}
+
 /* the Leitstand look cuts its windows' corners with a clip-path, which clips a fixed child too:
    the stage showed only inside the window's shape (the look's rule has the same weight and loads later) */
 .dt-root .dt-program:has(.sheet-stage) {
@@ -595,6 +611,22 @@
   line-height: 1;
 }
 
+/* − and + are hit with a finger between two songs: as big as the arrows' height */
+.sheet-stage-transpose button {
+  min-height: 44px;
+}
+
+.sheet-stage-transpose > button:not(.sheet-transpose-reset) {
+  min-width: 44px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.sheet-stage-transpose .sheet-transpose {
+  min-width: 2.5rem;
+  font-size: 1.1rem;
+}
+
 .sheet-stage-tools:hover,
 .sheet-stage-tools:focus-within {
   opacity: 1;
@@ -619,8 +651,8 @@
     flex: 1 1 100%;
   }
 
-  /* the arrows and "Collapse repeats" on one row (its words may go on two lines), "Leave" in the
-     corner below them: the order on screen stays the order of the keyboard */
+  /* the arrows and "Collapse repeats" on one row (its words may go on two lines), the transposition
+     and "Leave" below them: the order on screen stays the order of the keyboard */
   .sheet-stage-tools {
     flex: 1 1 100%;
     margin-left: 0;
@@ -634,9 +666,24 @@
     white-space: normal;
   }
 
-  .sheet-stage-tools > :nth-child(4) {
+  .sheet-stage-tools > .sheet-stage-transpose {
     grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .sheet-stage-tools > :nth-child(5) {
+    grid-column: 3;
+    grid-row: 2;
     justify-self: end;
+  }
+}
+
+/* a phone: "Original key" and "Leave" do not fit one row beside − and +; "Leave" goes below */
+@container sheet-stage (max-width: 459.98px) {
+  .sheet-stage-tools > :nth-child(5) {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
 }
 
