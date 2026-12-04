@@ -20,6 +20,7 @@ type fakeDocker struct {
 	mu      sync.Mutex
 	seen    []string
 	inspect string
+	list    string
 }
 
 const inspectWithEnv = `{"Id":"abc","Name":"/web-1","Path":"/run.sh","Args":["--password=hunter2"],"Config":{"Image":"nginx","Env":["DB_PASSWORD=hunter2","TOKEN=s3cr3t"],"Cmd":["--token=s3cr3t"],"Entrypoint":["/run.sh"],"Healthcheck":{"Test":["CMD","curl","-u","admin:hunter2","http://localhost"]},"Labels":{"com.docker.compose.project":"shop"},"Tty":false},"State":{"Status":"running"},"RestartCount":2,"HostConfig":{"RestartPolicy":{"Name":"always"},"Binds":["/srv:/srv"]}}`
@@ -30,7 +31,11 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/containers/json"):
-		_, _ = io.WriteString(w, `[{"Id":"abc","Names":["/web-1"]}]`)
+		body := f.list
+		if body == "" {
+			body = `[{"Id":"abc","Names":["/web-1"]}]`
+		}
+		_, _ = io.WriteString(w, body)
 	case strings.HasSuffix(r.URL.Path, "/json"):
 		body := f.inspect
 		if body == "" {
@@ -291,5 +296,33 @@ func TestADockerThatIsNotThereIsAGatewayError(t *testing.T) {
 	defer px.Close()
 	if c, _ := do(t, "GET", px.URL+"/containers/json", ""); c != http.StatusBadGateway {
 		t.Fatalf("%d", c)
+	}
+}
+
+func TestSecretNamedLabelsAreMasked(t *testing.T) {
+	px, fd := setup(t)
+	labels := `{"com.docker.compose.project":"shop","com.example.api-token":"s3cr3t","traefik.http.middlewares.a.basicauth.users":"admin:$apr1$hash"}`
+	fd.inspect = `{"Id":"abc","Name":"/web-1","Config":{"Image":"nginx","Labels":` + labels + `}}`
+	fd.list = `[{"Id":"abc","Names":["/web-1"],"Labels":` + labels + `}]`
+	for _, u := range []string{"/containers/web-1/json", "/containers/json"} {
+		code, body := do(t, http.MethodGet, px.URL+u, "")
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %s", u, code, body)
+		}
+		if strings.Contains(body, "s3cr3t") || strings.Contains(body, "apr1") {
+			t.Errorf("%s: a secret label value passed: %s", u, body)
+		}
+		if !strings.Contains(body, `"com.docker.compose.project":"shop"`) || !strings.Contains(body, "com.example.api-token") {
+			t.Errorf("%s: the labels themselves must stay: %s", u, body)
+		}
+	}
+}
+
+func TestATooLongListIsRefusedNotCut(t *testing.T) {
+	px, fd := setup(t)
+	fd.list = `[{"Id":"abc","Names":["/web-1"],"Status":"` + strings.Repeat("x", maxBody) + `"}]`
+	code, body := do(t, http.MethodGet, px.URL+"/containers/json", "")
+	if code != http.StatusBadGateway || !strings.Contains(body, "too long") {
+		t.Fatalf("want 502 too long, got %d %.200s", code, body)
 	}
 }
