@@ -285,6 +285,36 @@ def refusal_reason(
     return "you cannot use that."
 
 
+# input keys a model writes for the tool itself, not as an input of it
+_TOOL_KEYS = ("node", "capability", "tool")
+
+
+def drop_stray_keys(
+    node: str, capability: str, call_input: dict[str, Any], schema: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """Input keys that only repeat the tool's own name (#409, live round 5: inventory.list with
+    ``{"inventory": "inventory"}`` failed as invalid_input and cost two steps). A key the schema
+    does not know is dropped when it is the node's name or the capability's family or name, or
+    when it is ``node``/``capability``/``tool`` and holds this node or capability. Keys the schema
+    knows are never touched; without a schema nothing is dropped."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict):
+        return call_input, []
+    names = {node.casefold(), capability.casefold(), capability.split(".", 1)[0].casefold()}
+    dropped = [
+        k
+        for k, v in call_input.items()
+        if k not in props
+        and (
+            k.casefold() in names
+            or (k.casefold() in _TOOL_KEYS and str(v).strip().casefold() in names)
+        )
+    ]
+    if not dropped:
+        return call_input, []
+    return {k: v for k, v in call_input.items() if k not in dropped}, dropped
+
+
 def call_key(node: str, capability: str, call_input: dict[str, Any]) -> str:
     """What makes two tool calls "the same call": the node, the capability and the input as it
     reads after normalisation (a shell command without display flags and ``| head``, a search
@@ -1645,6 +1675,16 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "unknown_tool"},
             )
             return
+        if isinstance(a.input, dict):
+            a.input, dropped = drop_stray_keys(
+                a.node, a.capability, a.input, match.get("input_schema")
+            )
+            if dropped:
+                notes.append(
+                    f"left out the input {', '.join(repr(k) for k in dropped)}: it names the "
+                    "tool, it is no input of it"
+                )
+                info = {**info, "input": a.input}
         raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
         if _ID_START.search(raw_input):
             seen = "\n".join(str(m.get("content") or "") for m in s.transcript)
@@ -1823,7 +1863,9 @@ class AgentLoop:
             await self._observe(
                 s,
                 "error",
-                prompts.observation(None, label, f"{exc.code}: {exc.message}")
+                prompts.observation(
+                    None, label, f"{exc.code}: {exc.message}", note=" · ".join(notes)
+                )
                 + (s.hits.listing(a.capability) if exc.code in MISSED_CODES else ""),
                 tool={**info, "ok": False, "code": exc.code},
             )
@@ -1871,7 +1913,10 @@ class AgentLoop:
                 s,
                 "error",
                 prompts.observation(
-                    None, label, f"{err.get('code', 'error')}: {err.get('message', '')}"
+                    None,
+                    label,
+                    f"{err.get('code', 'error')}: {err.get('message', '')}",
+                    note=" · ".join(notes),
                 )
                 + (s.hits.listing(a.capability) if err.get("code") in MISSED_CODES else ""),
                 tool={
