@@ -21,9 +21,16 @@ from topcoat_hub.blocks import program as prog
 
 BINDINGS_KEY = "program_bindings"  # hub_settings: {function: saved program name}
 CUSTOM_KEY = "block_programs"  # hub_settings: {name: program} (the saved programs)
-# the functions an admin may bind (X3: the research report and the issue programs whose
-# result is one text); issue_fix and issue_steps follow with the output schemas of X2 step 2
-BINDABLE = ("research_report", "issue_check", "issue_investigate", "issue_plan")
+# the functions an admin may bind (X3: the research report and the issue programs; issue_fix and
+# issue_steps since their answers are the forms fix and plan_v2, X2 step 2, #345)
+BINDABLE = (
+    "research_report",
+    "issue_check",
+    "issue_investigate",
+    "issue_plan",
+    "issue_fix",
+    "issue_steps",
+)
 RESULT = "draft"  # the variable the hub reads from every bindable function's run
 RESULT_TYPE = "text"
 TOOL_BLOCKS = ("agent", "tool")  # the blocks that work under an application's tool ceiling
