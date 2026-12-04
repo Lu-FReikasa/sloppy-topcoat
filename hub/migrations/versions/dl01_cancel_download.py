@@ -1,7 +1,7 @@
 """dl01: default action models.cancel_download for nodes that download models (#424, D14)
 
 Revision ID: dl01_cancel_download
-Revises: xc01_drop_project_changes
+Revises: sh03_sheet_view_transpose
 Create Date: 2026-12-04
 
 Data only: nodes that may run ``models.download`` get ``models.cancel_download`` too, with a
@@ -16,7 +16,7 @@ from alembic import op
 from topcoat_hub.configmigrate import add_default_actions
 
 revision: str = "dl01_cancel_download"
-down_revision: str | None = "xc01_drop_project_changes"
+down_revision: str | None = "sh03_sheet_view_transpose"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

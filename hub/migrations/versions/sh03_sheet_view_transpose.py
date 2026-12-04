@@ -1,7 +1,7 @@
 """sheets.view_transpose: the transposition a sheet opens with (program Sheets)
 
 Revision ID: sh03_sheet_view_transpose
-Revises: xc01_drop_project_changes
+Revises: ds01_docker_stats
 Create Date: 2026-12-04
 
 A view choice like ``instrument`` and ``capo_view``: the person's sheet opens moved by this many
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "sh03_sheet_view_transpose"
-down_revision: str | None = "xc01_drop_project_changes"
+down_revision: str | None = "ds01_docker_stats"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
