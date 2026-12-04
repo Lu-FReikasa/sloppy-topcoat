@@ -224,10 +224,10 @@ var keep fields
 // Config.Entrypoint, Config.Healthcheck, Path, Args, HostConfig apart from the restart policy.
 var inspectFields = fields{
 	"Id": keep, "Name": keep, "Created": keep, "Image": keep, "RestartCount": keep,
-	"Config":     {"Image": keep, "Tty": keep, "Labels": keep},
-	"State":      keep, // status, exit code, health with the output (not the command) of its checks
-	"HostConfig": {"RestartPolicy": keep},
-	"Mounts":     {"Type": keep, "Name": keep, "Source": keep, "Destination": keep, "RW": keep, "Mode": keep},
+	"Config":          {"Image": keep, "Tty": keep, "Labels": keep},
+	"State":           keep, // status, exit code, health with the output (not the command) of its checks
+	"HostConfig":      {"RestartPolicy": keep},
+	"Mounts":          {"Type": keep, "Name": keep, "Source": keep, "Destination": keep, "RW": keep, "Mode": keep},
 	"NetworkSettings": {"Networks": {"*": {"IPAddress": keep}}},
 }
 

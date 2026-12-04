@@ -38,14 +38,14 @@ type searchHit struct {
 }
 
 type searchFile struct {
-	Path      string      `json:"path"`
-	Mtime     string      `json:"mtime"`
-	Size      int64       `json:"size"`
-	Matches   int         `json:"matches"`
-	Shown     []searchHit `json:"shown"`
-	Scanned   int64       `json:"scanned_bytes"`
-	Cut       bool        `json:"cut,omitempty"` // the per-file or per-call budget ended the read
-	Refused   string      `json:"refused,omitempty"`
+	Path    string      `json:"path"`
+	Mtime   string      `json:"mtime"`
+	Size    int64       `json:"size"`
+	Matches int         `json:"matches"`
+	Shown   []searchHit `json:"shown"`
+	Scanned int64       `json:"scanned_bytes"`
+	Cut     bool        `json:"cut,omitempty"` // the per-file or per-call budget ended the read
+	Refused string      `json:"refused,omitempty"`
 }
 
 func clip(s string) string {
