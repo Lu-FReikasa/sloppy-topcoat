@@ -463,6 +463,17 @@ def main() -> int:
         api("PUT", "/api/scheduling/pools", {"pools": original})
         if table_before is not None:
             api("PUT", "/api/scheduling/applications", {"rows": table_before})
+        # a run that was stopped leaves its agent tasks running in the hub; they would load their
+        # model in the middle of the next measurement (2026-12-04)
+        for (tid,) in psql(
+            "select t.id from agent_tasks t join messages m on m.agent_task_id=t.id join conversations c "
+            "on c.id=m.conversation_id where c.title like 'TEST yard %s %%' and t.status in ('queued','running')"
+            % args.round
+        ):
+            try:
+                api("POST", f"/api/agent/tasks/{tid}/cancel", {})
+            except Exception:  # noqa: BLE001
+                pass
         api("POST", "/api/scheduling/pause", {"minutes": 0})
     text = table(results)
     (OUT / f"{args.round}_table.md").write_text(text + "\n")
