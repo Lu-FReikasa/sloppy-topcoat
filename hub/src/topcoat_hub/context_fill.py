@@ -4,7 +4,8 @@ A load's context is the floor the work needs; only heavy work asks the node to g
 the card holds (``models.load`` ``fill``), with one slot. Heavy is decided by the kind of run,
 not by the node: research (it reads whole pages), Development and the person's own tasks (a chat
 hand-over included), block programs, reports and the sub-tasks of a large task (D109). Everyday
-work stays small: chat answers and the checks of a chat answer (origin ``chat``), second looks
+work stays small: chat answers and the checks of a chat answer (origin ``chat``), also for the
+research and Development applications (a chat question must not take the whole card), second looks
 (``review``), memory care (``care``), the project planner and proposals, voice, and the hub's
 chores, which never run as agent tasks of these origins.
 """
@@ -13,8 +14,8 @@ chores, which never run as agent tasks of these origins.
 FILL_ORIGINS = frozenset({"tasks", "block", "report", "child", "batch"})
 # runs of these applications are heavy unless they are a second look or memory care
 FILL_APPLICATIONS = frozenset({"research", "dev"})
-# never heavy: a second look at a message, memory care
-NEVER_ORIGINS = frozenset({"review", "care"})
+# never heavy: a chat answer (whatever its application), a second look at a message, memory care
+NEVER_ORIGINS = frozenset({"chat", "review", "care"})
 # never heavy: quick admin answers
 NEVER_APPLICATIONS = frozenset({"admin"})
 
