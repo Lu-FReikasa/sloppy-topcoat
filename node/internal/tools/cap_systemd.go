@@ -137,6 +137,9 @@ func serviceFailed(o Options) capability.Capability {
 
 // failedUnits lists the units in the failed state.
 func failedUnits(ctx context.Context, o Options) ([]map[string]string, error) {
+	if o.NoSystemd {
+		return nil, errNoSystemd
+	}
 	out, err := o.Commander.Run(ctx, "systemctl", "list-units", "--failed", "--no-legend", "--plain", "--no-pager")
 	if err != nil {
 		return nil, err

@@ -35,6 +35,8 @@ type Options struct {
 	// HostProc is the host's /proc mounted into a container node (TOPCOAT_HOST_PROC): system.memory
 	// reads the processes there. Empty = ProcRoot.
 	HostProc string
+	// HostName is the host's name for a container node (TOPCOAT_HOST_NAME); empty = os.Hostname.
+	HostName string
 	// ComposeRoots are the only directories compose and .env files are read from or listed. Empty
 	// means none: the default is deny.
 	ComposeRoots []string
@@ -45,6 +47,12 @@ type Options struct {
 	// ReadRoots are the only directories files.list and files.read look into (HOST-01); empty means
 	// none: the capabilities are not offered at all.
 	ReadRoots []string
+	// NoSystemd marks a host without systemd (Unraid, a container): journal.logs and service.* are
+	// not offered, and inventory, health.check and logs.search say so instead of failing.
+	NoSystemd bool
+	// Media reads the metadata of media files with ffprobe (media.probe); nil = not offered. It
+	// works only inside ReadRoots, like files.read.
+	Media MediaProber
 	// winRules applies the Windows path rules; set by NewRegistry on Windows and by tests.
 	winRules bool
 	// Shell runs shell.read through the readshell socket unit (an unprivileged OS user); nil =
@@ -136,7 +144,6 @@ func NewRegistry(o Options) *capability.Registry {
 		systemInfo(o), systemMemory(o), diskUsage(o),
 		dockerPS(o), dockerInspect(o), dockerLogs(o),
 		composeProjectsCap(o), composeFileCap(o), composeLogs(o),
-		journalLogs(o), serviceStatus(o), serviceFailed(o),
 		// collecting capabilities: one call instead of six
 		healthCheck(o), logsSearch(o),
 		// what runs here, for the hub's inventory
@@ -145,6 +152,11 @@ func NewRegistry(o Options) *capability.Registry {
 		if err := r.Register(cp); err != nil {
 			panic(err) // a duplicate name is a programming error caught by the tests
 		}
+	}
+	if !o.NoSystemd {
+		mustRegister(r, journalLogs(o))
+		mustRegister(r, serviceStatus(o))
+		mustRegister(r, serviceFailed(o))
 	}
 	// The knowledge base's file access exists only where directories are released (default deny)
 	if len(o.DocsRoots) > 0 {
@@ -155,6 +167,10 @@ func NewRegistry(o Options) *capability.Registry {
 	if len(o.ReadRoots) > 0 {
 		mustRegister(r, filesListCap(o))
 		mustRegister(r, filesReadCap(o))
+		mustRegister(r, filesSearchCap(o))
+		if o.Media != nil {
+			mustRegister(r, mediaProbeCap(o))
+		}
 	}
 	if o.Web.SearxngURL != "" {
 		mustRegister(r, webSearch(o))

@@ -88,9 +88,20 @@ func systemInfo(o Options) capability.Capability {
 				return nil, errors.New("system.info reads /proc and is only available on Linux nodes")
 			}
 			host, _ := os.Hostname()
+			if o.HostName != "" {
+				host = o.HostName // a container node names the host it looks at, not itself
+			}
 			out := map[string]any{"hostname": host, "arch": runtime.GOARCH, "cpus": runtime.NumCPU(), "time": o.now().UTC().Format("2006-01-02T15:04:05Z")}
 			if t, err := readText(filepath.Join(o.etc(), "os-release")); err == nil {
 				out["os"] = osPrettyName(t)
+			}
+			if t, err := readText(filepath.Join(o.etc(), "unraid-version")); err == nil {
+				if v := strings.Trim(strings.TrimPrefix(strings.TrimSpace(t), "version="), `"`); v != "" {
+					out["os"] = "Unraid " + v
+				}
+			}
+			if o.HostProc != "" {
+				out["node_in_container"] = true // load, memory and uptime are the host's; the files mounted are what it may read
 			}
 			if t, err := readText(filepath.Join(o.proc(), "sys/kernel/osrelease")); err == nil {
 				out["kernel"] = strings.TrimSpace(t)

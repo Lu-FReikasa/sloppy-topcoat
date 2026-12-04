@@ -270,6 +270,11 @@ class Settings(BaseSettings):
     agent_model_retry_seconds: float = 10.0  # pause between tries when no node can serve the model
     agent_observation_chars: int = 3500  # what the model sees of one tool output
     agent_context_chars: int = 20000  # the whole prompt; older tool outputs are dropped first
+    # Verwaltung (admin) reads logs, listings and media metadata of whole servers: with the small
+    # frame above a model pages a 20 KB answer in 3.5 KB steps and runs out of turns. Like research
+    # it gets a larger frame; the prompt is still fitted to the loaded model's slot
+    admin_observation_chars: int = 8000
+    admin_context_chars: int = 48000
     agent_max_active_per_user: int = 3
     # block programs (an issue's investigation, its questions, a report) one person may run at once
     programs_max_active_per_user: int = 3
