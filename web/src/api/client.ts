@@ -672,7 +672,8 @@ export class ApiClient {
     const q = new URLSearchParams();
     if (params.instrument) q.set("instrument", params.instrument);
     if (params.capo_view !== undefined) q.set("capo_view", String(params.capo_view));
-    if (params.transpose) q.set("transpose", String(params.transpose));
+    // 0 is sent too: it is the original key, while a left-out value is the sheet's remembered one
+    if (params.transpose !== undefined) q.set("transpose", String(params.transpose));
     const qs = q.toString();
     return this.request<SheetDetail>("GET", `/api/sheets/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`);
   }

@@ -137,13 +137,24 @@ class SheetStore:
         capo_view: bool | None = None,
         capo: int | None = None,
         transpose: int = 0,
+        view_transpose: int | None = None,
         title: str | None = None,
         artist: str | None = None,
         version_note: str | None = None,
     ) -> SheetRow:
         """Change a sheet. ``capo`` moves the capo and keeps the sound (other shapes);
-        ``transpose`` moves the sound itself (the sheet is rewritten in the new key)."""
+        ``transpose`` moves the sound itself (the sheet is rewritten in the new key);
+        ``view_transpose`` is the transposition the sheet opens with, a view choice."""
         row = await self.get(sheet_id)
+        if view_transpose is not None:
+            if not -11 <= view_transpose <= 11:
+                raise SheetError(422, "invalid", "the transposition is between -11 and 11")
+            row.view_transpose = view_transpose
+        changes = (text, instrument, capo_view, capo, title, artist, version_note)
+        if all(c is None for c in changes) and not transpose % 12:
+            # only the key it opens in: the sheet is not changed (nor moved up in the list)
+            await self.db.flush()
+            return row
         sheet = read(text, fmt) if text is not None else chordpro.parse(row.chordpro)
         if text is not None and not sheet.title:
             sheet.title = row.title

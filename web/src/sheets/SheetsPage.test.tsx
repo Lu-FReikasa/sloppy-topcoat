@@ -15,11 +15,18 @@ const SUMMARY: SheetSummary = {
   key: "A",
   capo: 2,
   capo_view: true,
+  view_transpose: 0,
   version_note: "studio",
   sources: 2,
   report_id: "r1",
   updated_at: null,
 };
+
+/** The sheet moved by `n` semitones (capo shapes shown): `key` is the shape key it shows. */
+function transposed(n: number, chords: [string, string], key: string): SheetDetail {
+  const d = detail(true, chords);
+  return { ...d, view_transpose: n, view: { ...d.view, transpose: n, shown_key: key, original_key: "G" } };
+}
 
 function detail(capoView: boolean, chords: [string, string]): SheetDetail {
   return {
@@ -35,6 +42,7 @@ function detail(capoView: boolean, chords: [string, string]): SheetDetail {
       capo: 2,
       capo_view: capoView,
       transpose: 0,
+      original_key: "G",
       flow: [
         { index: 0, kind: "verse", label: "Verse 1", repeat_of: null },
         { index: 1, kind: "chorus", label: "Chorus", repeat_of: null },
@@ -236,12 +244,15 @@ describe("Sheets", () => {
     dock.remove();
   });
 
-  it("transposes only the view and compares a source", async () => {
+  it("remembers the transposition for the sheet, goes back to the original key and compares a source", async () => {
     const { api, calls } = client({
       "GET /api/sheets": { sheets: [SUMMARY] },
       "GET /api/sheets/research": { jobs: [] },
       "GET /api/sheets/s1": detail(true, ["G", "D"]),
-      "GET /api/sheets/s1?transpose=1": detail(true, ["G#", "D#"]),
+      "GET /api/sheets/s1?transpose=1": transposed(1, ["G#", "D#"], "G#"),
+      "GET /api/sheets/s1?transpose=2": transposed(2, ["A", "E"], "A"),
+      "GET /api/sheets/s1?transpose=0": detail(true, ["G", "D"]),
+      "PATCH /api/sheets/s1": SUMMARY,
       "GET /api/sheets/s1/compare?source=1": {
         against: { source: 1 },
         key_a: "A",
@@ -258,9 +269,24 @@ describe("Sheets", () => {
     render(<SheetsPage api={api} id="s1" />);
     const sheet = await screen.findByTestId("sheet");
     await waitFor(() => expect(chordsOf(sheet)).toEqual(["G", "D", "C"]));
-    fireEvent.click(within(sheet).getByRole("button", { name: /semitone up|Halbton höher/i }));
-    await waitFor(() => expect(chordsOf(sheet)).toEqual(["G#", "D#", "C"]));
-    expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+    const reset = within(sheet).getByTestId("sheet-transpose-reset") as HTMLButtonElement;
+    expect(reset.disabled).toBe(true);
+    // two quick clicks: both count, and the second one is what the sheet opens with next time
+    const up = within(sheet).getByRole("button", { name: /semitone up|Halbton höher/i });
+    fireEvent.click(up);
+    fireEvent.click(up);
+    expect(within(sheet).getByTestId("sheet-transpose").textContent).toBe("+2");
+    await waitFor(() => expect(chordsOf(sheet)).toEqual(["A", "E", "C"]));
+    expect(within(sheet).getByTestId("sheet-transposed").textContent).toMatch(/\+2 (from|von) G/);
+    const saves = () => calls.filter((c) => c.method !== "GET").map((c) => [c.method, c.body]);
+    await waitFor(() => expect(saves()).toEqual([["PATCH", { view_transpose: 1 }], ["PATCH", { view_transpose: 2 }]]));
+    // the way back: the original key, asked for as 0 (not left out, which is the remembered one)
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(reset);
+    await waitFor(() => expect(chordsOf(sheet)).toEqual(["G", "D", "C"]));
+    expect(within(sheet).queryByTestId("sheet-transposed")).toBeNull();
+    await waitFor(() => expect(saves()).toHaveLength(3));
+    expect(saves()[2]).toEqual(["PATCH", { view_transpose: 0 }]);
     fireEvent.click(within(sheet).getByRole("tab", { name: /Sources|Quellen/ }));
     fireEvent.click(within(sheet).getAllByRole("button", { name: /Compare|Vergleichen/ })[1]!);
     const cmp = await screen.findByTestId("sheet-compare");
@@ -411,6 +437,73 @@ describe("Sheets", () => {
     expect(screen.queryByTestId("sheet-stage")).toBeNull();
     // leaving opens the song paged to in the normal view
     expect(window.location.hash).toBe("#/sheets/s9");
+  });
+
+  it("opens a song on the stage in its remembered key, transposes it there and remembers that", async () => {
+    const other = { ...SUMMARY, id: "s9", title: "Zebra Song" };
+    const { api, calls } = client({
+      "GET /api/sheets": { sheets: [SUMMARY, other] },
+      "GET /api/sheets/research": { jobs: [] },
+      "GET /api/sheets/s1": transposed(2, ["A", "E"], "A"),
+      "GET /api/sheets/s1?transpose=3": transposed(3, ["A#", "F"], "A#"),
+      "GET /api/sheets/s9": { ...detail(true, ["G", "D"]), id: "s9", view: { ...detail(true, ["G", "D"]).view, title: "Zebra Song" } },
+      "PATCH /api/sheets/s1": SUMMARY,
+    });
+    window.location.hash = "#/sheets/s1";
+    render(<SheetsPage api={api} id="s1" />);
+    fireEvent.click(await screen.findByTestId("sheet-stage-open"));
+    const stage = await screen.findByTestId("sheet-stage");
+    await waitFor(() => expect(chordsOf(stage)).toEqual(["A", "E", "C"]));
+    // the key next to the title says how far the song is moved, and from where
+    expect(within(stage).getByTestId("sheet-stage-key").textContent).toMatch(/A \(\+2 (from|von) G\)/);
+    fireEvent.click(within(stage).getByRole("button", { name: /semitone up|Halbton höher/i }));
+    await waitFor(() => expect(chordsOf(stage)).toEqual(["A#", "F", "C"]));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH").map((c) => [c.url, c.body])).toEqual([["/api/sheets/s1", { view_transpose: 3 }]]));
+    // the next song opens in its own remembered key, not in this one's
+    fireEvent.keyDown(window, { key: "PageDown" });
+    await waitFor(() => expect(within(screen.getByTestId("sheet-stage")).queryByText("Zebra Song")).not.toBeNull());
+    expect(calls.some((c) => c.url === "/api/sheets/s9")).toBe(true);
+    expect(calls.some((c) => c.url.startsWith("/api/sheets/s9?"))).toBe(false);
+    expect(within(screen.getByTestId("sheet-stage")).getByTestId("sheet-transpose").textContent).toBe("0");
+    fireEvent.keyDown(window, { key: "Escape" });
+  });
+
+  it("opens the sheet after leaving the stage in the key just set there, also while the save is on its way", async () => {
+    let saved: () => void = () => undefined;
+    let stored = 2;
+    const { api, calls } = client({
+      "GET /api/sheets": { sheets: [SUMMARY] },
+      "GET /api/sheets/research": { jobs: [] },
+      // the hub answers with what is stored at the moment of the read
+      "GET /api/sheets/s1": () =>
+        Promise.resolve(new Response(JSON.stringify(stored === 3 ? transposed(3, ["A#", "F"], "A#") : transposed(2, ["A", "E"], "A")))),
+      "GET /api/sheets/s1?transpose=3": transposed(3, ["A#", "F"], "A#"),
+      // a slow save: it lands only when the test says so
+      "PATCH /api/sheets/s1": () =>
+        new Promise<Response>((done) => {
+          saved = () => {
+            stored = 3;
+            done(new Response(JSON.stringify(SUMMARY)));
+          };
+        }),
+    });
+    window.location.hash = "#/sheets/s1";
+    render(<SheetsPage api={api} id="s1" />);
+    fireEvent.click(await screen.findByTestId("sheet-stage-open"));
+    const stage = await screen.findByTestId("sheet-stage");
+    await waitFor(() => expect(chordsOf(stage)).toEqual(["A", "E", "C"]));
+    fireEvent.click(within(stage).getByRole("button", { name: /semitone up|Halbton höher/i }));
+    await waitFor(() => expect(chordsOf(stage)).toEqual(["A#", "F", "C"]));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    const reads = calls.filter((c) => c.url === "/api/sheets/s1").length;
+    fireEvent.click(within(stage).getByRole("button", { name: /^(Leave|Verlassen)/ }));
+    // the editor's read of the remembered key waits for the save
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter((c) => c.url === "/api/sheets/s1").length).toBe(reads);
+    saved();
+    const sheet = await screen.findByTestId("sheet");
+    await waitFor(() => expect(chordsOf(sheet)).toEqual(["A#", "F", "C"]));
+    expect(within(sheet).getByTestId("sheet-transpose").textContent).toBe("+3");
   });
 
   it("plays a setlist on the stage: the pedal pages in setlist order, the version in use, a song twice", async () => {

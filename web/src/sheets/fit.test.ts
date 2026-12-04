@@ -45,7 +45,7 @@ describe("chooseFit", () => {
 });
 
 const sheet = (id: string, title: string, artist: string, created: string): SheetSummary => ({
-  id, title, artist, instrument: "guitar", key: null, capo: 0, capo_view: false, version_note: "",
+  id, title, artist, instrument: "guitar", key: null, capo: 0, capo_view: false, view_transpose: 0, version_note: "",
   sources: 0, report_id: null, updated_at: null, created_at: created,
 });
 const LIST = [
