@@ -868,6 +868,7 @@ class RunService:
             if busy:  # no place now: the task waits for the next free one, like a busy node
                 raise ProgramsBusy(str(exc)) from exc
             raise RunError(f"the program {name} did not start: {exc}") from exc
+        _works_for(run, task.id)
         self._programs[task.id] = run
         if name in (programs.STEPS_PROGRAM, programs.INVESTIGATE_PROGRAM):
             self._step_questions[task.id] = str(inputs.get("question") or "")
@@ -1263,6 +1264,7 @@ class RunService:
             run = self._start_run(
                 await self._user(user_id), "", program, inputs, None, screen_read=marked
             )
+            _works_for(run, getattr(node, "task_id", None))  # its row lands in the task's result
             await run.task
         except Exception as exc:  # no place, a refused program: the item keeps its refusal
             log.info("item of %s did not run again: %s", node.number, exc)
@@ -1447,6 +1449,8 @@ class RunService:
             for _ in range(STEP_WAITS):  # the person's places may all be taken for a while
                 try:
                     run = self._start_run(user, name, program, inputs, note, screen_read=marked)
+                    # its answer goes into the task's result
+                    _works_for(run, getattr(node, "task_id", None))
                     break
                 except Exception as exc:
                     if getattr(exc, "code", "") != "too_many_runs":
@@ -2867,3 +2871,12 @@ __all__ = [
     "result_problem",
     "run_prompt",
 ]
+
+
+def _works_for(run: Any, task_id: uuid.UUID | None) -> None:
+    """A read of the screen in ``run`` marks the project task it works for at once, not only when
+    the run ends (#462 review). Called right after the start: the run's first block has not run
+    yet."""
+    ports = getattr(getattr(run, "engine", None), "ports", None)
+    if task_id is not None and ports is not None and hasattr(ports, "task_id"):
+        ports.task_id = task_id

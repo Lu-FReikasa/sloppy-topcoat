@@ -17,6 +17,7 @@ from tests.fakenode import FakeNode
 from tests.test_agent import audit, start, task, tool, use, wait_for
 from tests.test_tools import run, set_config, tools_node
 from tests.users import make_user
+from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.proposals import ProposalError
 from topcoat_hub.tools import Caller
@@ -199,6 +200,43 @@ def test_an_instruction_in_a_log_cannot_make_the_agent_propose_something(
     _, t = diagnose(client, proposal(input={"container": "prod-db"}))
     assert t["proposals"] == []  # the log said it; no tool result *showed* such a container
     assert node.execute_calls == []
+
+
+def test_a_run_cannot_propose_an_action_outside_its_scope(client: TestClient, connect, vm) -> None:
+    """The person may confirm docker.restart on both nodes, but this run was given vm-docker
+    only: a restart on the other node is dropped, though its container name was shown (H6)."""
+    other_id, other = tools_node(client, connect, "vm-other")
+    set_config(
+        client,
+        other_id,
+        lambda c: (
+            c["allowed_actions"].append("capability.execute"),
+            c["capabilities"].append("docker.restart"),
+        ),
+    )
+    use(
+        client,
+        tool("vm-docker", "docker.ps"),
+        tool("vm-docker", "docker.logs", container="web"),
+        finish_with(proposal(node="vm-other"), proposal()),
+    )
+
+    async def create() -> uuid.UUID:
+        async with client.app.state.sessionmaker() as db:
+            t = await AgentStore(db, DEV_ADMIN_ID).create_task(
+                "why does web restart?", None, "gui", scope={"nodes": ["vm-docker"]}
+            )
+            return t.id
+
+    task_id = client.portal.call(create)
+    client.portal.call(client.app.state.agents.recover)
+    t = wait_for(client, str(task_id), "done")
+    assert [p["node"] for p in t["proposals"]] == ["vm-docker"]
+    assert any(
+        "docker.restart on vm-other is not an action you may confirm" in n
+        for n in t["diagnosis"]["notes"]
+    ), t["diagnosis"]["notes"]
+    assert other.execute_calls == []
 
 
 def test_a_new_diagnosis_replaces_the_pending_proposals_of_the_task(client: TestClient, vm) -> None:

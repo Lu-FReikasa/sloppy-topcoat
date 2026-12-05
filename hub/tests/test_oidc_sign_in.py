@@ -3,6 +3,7 @@ reached through the injectable fetch (no network)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 import urllib.parse
@@ -19,10 +20,12 @@ from starlette.websockets import WebSocketDisconnect
 
 from tests.conftest import DEV_TOKEN, assert_clean_shutdown
 from topcoat_hub import oidc
+from topcoat_hub.api import voice as voice_api
 from topcoat_hub.auth import origin_ok
 from topcoat_hub.config import Settings
 from topcoat_hub.main import create_app
 from topcoat_hub.oidc import pkce_challenge, safe_next
+from topcoat_hub.ratelimit import AddressLimiter
 
 ISSUER = "https://auth.example.lan/realms/topcoat"
 HUB = "https://hub.example.lan"
@@ -285,6 +288,63 @@ def test_a_flood_of_logins_does_not_lock_out_a_new_one(
     assert len(hub.app.state.oidc._logins) <= 3
 
 
+def test_a_flood_from_one_address_pushes_out_only_its_own_logins(
+    fake: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(oidc, "MAX_PENDING", 6)
+    monkeypatch.setattr(oidc, "MAX_PENDING_PER_ADDRESS", 3)
+    issuer = oidc.Issuer(
+        issuer=ISSUER,
+        client_id=CLIENT,
+        client_secret="s",
+        redirect_uri=HUB + "/api/auth/callback",
+        fetch=fake,
+    )
+
+    async def flood() -> None:
+        await issuer.start("/", "10.0.0.2")  # the person
+        for _ in range(20):  # one address
+            await issuer.start("/", "10.0.0.9")
+        for n in range(10, 14):  # a few more, each with one start
+            await issuer.start("/", f"10.0.0.{n}")
+
+    asyncio.run(flood())
+    addresses = [login.address for login in issuer._logins.values()]
+    assert addresses.count("10.0.0.2") == 1  # still waiting: its callback works
+    assert addresses.count("10.0.0.9") <= 3
+    assert len(addresses) <= 6
+
+
+def test_endpoints_of_the_discovery_document_must_be_https(fake: FakeIssuer) -> None:
+    async def plain_keys(method: str, url: str, form: dict[str, str] | None) -> tuple[int, bytes]:
+        status, body = await fake(method, url, form)
+        if url.endswith("/.well-known/openid-configuration"):
+            meta = json.loads(body)
+            meta["jwks_uri"] = "http://auth.example.lan/certs"
+            body = json.dumps(meta).encode()
+        return status, body
+
+    issuer = oidc.Issuer(
+        issuer=ISSUER,
+        client_id=CLIENT,
+        client_secret="s",
+        redirect_uri=HUB + "/api/auth/callback",
+        fetch=plain_keys,
+    )
+    with pytest.raises(oidc.OidcError) as refused:
+        asyncio.run(issuer.metadata())
+    assert refused.value.code == "issuer_error"
+
+
+def test_starting_logins_is_limited_per_address(hub: TestClient) -> None:
+    hub.app.state.login_starts = AddressLimiter(2, 60.0)
+    for _ in range(2):
+        r = hub.get("/api/auth/login", follow_redirects=False)
+        assert r.headers["location"].startswith(AUTHORIZE)
+    refused = hub.get("/api/auth/login", follow_redirects=False)
+    assert error_of(refused) == "too_many_attempts"
+
+
 @pytest.mark.parametrize(
     ("public_url", "origin", "ok"),
     [
@@ -360,6 +420,23 @@ def test_the_voice_socket_takes_the_session_from_our_own_page(
     foreign = {"origin": "https://evil.example", "cookie": cookie}
     with hub.websocket_connect("/api/voice/ws", headers=foreign) as ws:
         ws.send_text(json.dumps({"type": "auth", "token": "x"}))
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_text()
+    assert closed.value.code == 4401
+
+
+def test_the_voice_socket_closes_once_its_session_has_ended(
+    hub: TestClient, fake: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(voice_api, "RECHECK_SECONDS", 0.05)
+    sign_in(hub, fake)
+    cookie = "__Host-topcoat_session=" + str(hub.cookies.get("__Host-topcoat_session"))
+    with hub.websocket_connect("/api/voice/ws", headers={"origin": HUB, "cookie": cookie}) as ws:
+        assert ws.receive_json()["type"] == "ready"
+        time.sleep(0.2)  # several checks while the session holds: the socket stays
+        ws.send_text(json.dumps({"type": "ping"}))
+        assert ws.receive_json() == {"type": "pong"}
+        assert hub.delete("/api/auth/sessions", headers={"origin": HUB}).status_code == 204
         with pytest.raises(WebSocketDisconnect) as closed:
             ws.receive_text()
     assert closed.value.code == 4401
