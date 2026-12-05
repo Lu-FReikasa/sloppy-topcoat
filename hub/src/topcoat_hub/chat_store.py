@@ -260,6 +260,7 @@ class ChatStore:
                 "prompt_hash",
                 "persona_ref",
                 "kind",
+                "origin",
                 "report",
                 "activity",
             )

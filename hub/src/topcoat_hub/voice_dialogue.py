@@ -56,6 +56,7 @@ from typing import Any
 
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.live import STREAM_LOST, NodeSession
+from topcoat_hub.models import VOICE_ORIGIN
 from topcoat_hub.personas import PersonaStore, render
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import Caller
@@ -888,10 +889,10 @@ async def role_of(
 async def keep_message(
     sessionmaker: Any, user_id: uuid.UUID, conversation_id: uuid.UUID, role: str, text: str
 ) -> None:
-    """One line of the transcript as a message of the person's conversation (LookupError for a
-    conversation that is not theirs)."""
+    """One line of the transcript as a message of the person's conversation, marked as heard by the
+    voice (LookupError for a conversation that is not theirs)."""
     async with sessionmaker() as db:
-        await ChatStore(db, user_id).add_message(conversation_id, role, text)
+        await ChatStore(db, user_id).add_message(conversation_id, role, text, origin=VOICE_ORIGIN)
         await db.commit()
 
 
