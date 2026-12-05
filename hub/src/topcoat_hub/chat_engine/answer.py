@@ -1256,7 +1256,12 @@ async def _research_offer_events(
         text,
         status="complete",
         error=None,
-        report={"research_offer": {"question": turn.last_user_text[:2000]}},
+        report={
+            "research_offer": {
+                "question": turn.last_user_text[:2000],
+                **({"spoken": True} if turn.spoken else {}),
+            }
+        },
     )
     yield chat.sse("delta", {"text": text})
     yield chat.sse("done", {"message": message})

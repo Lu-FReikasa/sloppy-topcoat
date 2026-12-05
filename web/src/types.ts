@@ -374,6 +374,8 @@ export interface ChatMessage {
   /** D131, #440: written by a run that read the person's screen (or from a conversation that
    *  did): this conversation makes no web call any more. */
   screen_read?: boolean;
+  /** D127: "voice" for a line the live voice wrote (heard, not typed); null for a typed one. */
+  origin?: "voice" | null;
   report?: ReportCard | null;
   /** E7-01: what the hub did to produce this answer, in order (thoughts, calls, checks …). */
   activity?: ActivityItem[];

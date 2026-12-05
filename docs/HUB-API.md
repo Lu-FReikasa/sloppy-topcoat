@@ -507,7 +507,11 @@ a note file has `source_type=kb`, `source_ref {path, sha256, source, verified, c
 **Voice conversations (D127 V5).** `POST /api/conversations` takes `channel` (`text`, the default, or `voice`);
 every conversation view carries it, a new section keeps it, and `GET /api/conversations?channel=voice` lists only
 those (the program Voice). A voice conversation is a chat like any other (the chat's assistant and rights): the
-channel only says where it is listed and that the chat lists mark it with a microphone.
+channel only says where it is listed and that the chat lists mark it with a microphone. Every line the live voice
+writes (the person's heard utterances, Haru's answers, an utterance the agent answers) carries `origin: "voice"`;
+a typed message has `null`, and a client cannot set it. A heard line is not what the person wrote (speech
+recognition hears the room too), so no URL in it is fetched without a search hit of the same run, and a research
+offer made of a spoken question says `spoken: true` and passes the same rule on.
 
 **Conversations and messages.** `POST/PATCH /api/conversations` take `persona_ref` (a persona id; `null` on
 `PATCH` = none; unknown or another user's `404`); a new conversation without one pins the user's default.

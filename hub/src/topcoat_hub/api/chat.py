@@ -1132,12 +1132,16 @@ async def start_research_in_chat(
                 return _error(409, why, "this offer was started already")
             return _error(404, why, "no research offer in this conversation")
         # the question the offer stored (the person's own message), not the client's copy (S6)
-        question = str(offer.report["research_offer"]["question"]).strip()[:2000]
+        stored = (offer.report or {})["research_offer"]
+        question = str(stored["question"]).strip()[:2000]
+        # a question the live voice heard is not what the person wrote (D127): no URL of it is
+        # fetched without a search hit
+        spoken = {"spoken": True} if stored.get("spoken") else {}
         # claimed before the run starts, so a second click gets 409 instead of a second run
         await store.update_message(
             conversation_id,
             offer.id,
-            report={"research_offer": {"question": question, "started": "starting"}},
+            report={"research_offer": {"question": question, **spoken, "started": "starting"}},
         )
         await db.commit()
     language = hub_language("", question)
@@ -1146,12 +1150,15 @@ async def start_research_in_chat(
             user,
             research_chat.PROGRAM,
             {"question": question},
-            person_text=question,  # the person's own words, as the hub stored them
+            # the person's own words, as the hub stored them
+            person_text="" if spoken else question,
         )
     except BlockError as exc:
         async with state.sessionmaker() as db:  # the offer stays open for another click
             await ChatStore(db, user.uuid).update_message(
-                conversation_id, offer.id, report={"research_offer": {"question": question}}
+                conversation_id,
+                offer.id,
+                report={"research_offer": {"question": question, **spoken}},
             )
             await db.commit()
         return _error(exc.status, exc.code, exc.message)
@@ -1160,7 +1167,7 @@ async def start_research_in_chat(
         await store.update_message(
             conversation_id,
             offer.id,
-            report={"research_offer": {"question": question, "started": str(run.run_id)}},
+            report={"research_offer": {"question": question, **spoken, "started": str(run.run_id)}},
         )
         msg = await store.add_message(
             conversation_id, "assistant", _RESEARCH_LINE[language], status="running"
