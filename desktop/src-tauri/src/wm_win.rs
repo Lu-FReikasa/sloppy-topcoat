@@ -26,8 +26,8 @@ use windows::Win32::UI::HiDpi::{
     SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumWindows, GetAncestor, GetForegroundWindow, GetMessageW, GetWindow,
-    GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    DispatchMessageW, EnumWindows, GetAncestor, GetForegroundWindow, GetMessageW, GetShellWindow,
+    GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, SetForegroundWindow, TranslateMessage, EVENT_OBJECT_CLOAKED,
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_UNCLOAKED,
     EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
@@ -123,8 +123,6 @@ unsafe fn read(hwnd: HWND) -> Win {
         .unwrap_or(false);
     let tool = (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32) & WS_EX_TOOLWINDOW.0 != 0;
     let framed = (GetWindowLongW(hwnd, GWL_STYLE) as u32) & WS_CAPTION.0 == WS_CAPTION.0;
-    let mut buf = [0u16; 256];
-    let n = GetWindowTextW(hwnd, &mut buf);
     let rect = Rect {
         x: r.left,
         y: r.top,
@@ -133,11 +131,12 @@ unsafe fn read(hwnd: HWND) -> Win {
     };
     Win {
         hwnd: hwnd.0 as isize,
-        title: String::from_utf16_lossy(&buf[..n.max(0) as usize]),
         rect,
         visible: IsWindowVisible(hwnd).as_bool(),
         minimized: IsIconic(hwnd).as_bool(),
-        not_app: owned || tool || GetWindowTextLengthW(hwnd) == 0,
+        // only whether it has a title, never the title (private windows); the desktop's own
+        // window ("Program Manager") covers the screen and is no program
+        not_app: owned || tool || GetWindowTextLengthW(hwnd) == 0 || hwnd == GetShellWindow(),
         cloaked: cloaked != 0,
         elevated: elevated(hwnd),
         fullscreen: !framed && covers_monitor(hwnd, &r),

@@ -344,8 +344,6 @@ fn hide_selector(app: AppHandle) {
     }
 }
 
-/// The global key: the overlay on the screen of the mouse (or on every screen with `all`), or the
-/// selector (no hub yet, or the mode "windows").
 const TRAY: &str = "tray";
 
 /// The direction of a Ctrl+Alt+arrow key, or None for any other key.
@@ -375,11 +373,16 @@ fn focus_step(app: &AppHandle, dir: wm::Dir) {
     #[cfg(windows)]
     if let Some(say) = wm_win::step(dir) {
         if let Some(tray) = app.tray_by_id(TRAY) {
+            // only the newest notice resets the tooltip: an older timer must not cut it short
+            static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = SAID.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             let _ = tray.set_tooltip(Some(say));
             let tray = tray.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(10));
-                let _ = tray.set_tooltip(Some("Topcoat"));
+                if SAID.load(std::sync::atomic::Ordering::SeqCst) == n {
+                    let _ = tray.set_tooltip(Some("Topcoat"));
+                }
             });
         }
     }
@@ -387,6 +390,8 @@ fn focus_step(app: &AppHandle, dir: wm::Dir) {
     let _ = (app, dir);
 }
 
+/// The global key: the overlay on the screen of the mouse (or on every screen with `all`), or the
+/// selector (no hub yet, or the mode "windows").
 fn on_key(app: &AppHandle, all: bool) {
     if overlay_mode(app) {
         hide_selector(app.clone());

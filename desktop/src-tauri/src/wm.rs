@@ -61,12 +61,13 @@ pub struct Rect {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Win {
     pub hwnd: isize,
-    pub title: String,
     /// Its real bounds (`DWMWA_EXTENDED_FRAME_BOUNDS`, without the invisible resize border).
     pub rect: Rect,
     pub visible: bool,
     pub minimized: bool,
-    /// A tool window, an owned window (a dialog) or one without a title: not an Alt+Tab window.
+    /// A tool window, an owned window (a dialog), one without a title or the desktop itself
+    /// (the shell window): not an Alt+Tab window. The title itself is never read or kept: only
+    /// whether there is one, so no private window's title sits in the client's memory.
     pub not_app: bool,
     /// DWM cloaks windows of another virtual desktop (and suspended store apps).
     pub cloaked: bool,
@@ -100,7 +101,9 @@ impl Skip {
 }
 
 /// What a window is to the focus walk: a candidate, left alone (and why), or nothing (hidden,
-/// minimised, a dialog or tool window).
+/// minimised, a dialog or tool window). A cloaked window (another virtual desktop, a suspended
+/// store app) is not on this screen, so it never stops the walk: `Tracker::step` names it only
+/// at the edge.
 pub fn classify(w: &Win) -> Option<Result<(), Skip>> {
     if !w.visible || w.minimized || w.not_app || w.rect.w <= 0 || w.rect.h <= 0 {
         return None;
@@ -245,34 +248,49 @@ impl Tracker {
         if let Some(Some(Err(Skip::FullScreen))) = front.map(classify) {
             return Step::Skipped(Skip::FullScreen);
         }
+        // the windows on this screen, and the cloaked ones apart (they never stop the walk)
         let mut all: Vec<(isize, Rect)> = Vec::new();
+        let mut cloaked: Vec<(isize, Rect)> = Vec::new();
         let mut kind: HashMap<isize, Result<(), Skip>> = HashMap::new();
         // newest in front first: the start of a walk without a window in front
         for h in self.order.iter().rev() {
             let Some(w) = self.wins.get(h) else { continue };
-            if let Some(c) = classify(w) {
-                all.push((w.hwnd, w.rect));
-                kind.insert(w.hwnd, c);
+            match classify(w) {
+                None => {}
+                Some(Err(Skip::OtherDesktop)) => cloaked.push((w.hwnd, w.rect)),
+                Some(c) => {
+                    all.push((w.hwnd, w.rect));
+                    kind.insert(w.hwnd, c);
+                }
             }
         }
-        let from = self
-            .foreground
-            .filter(|h| kind.contains_key(h))
-            .unwrap_or(0);
-        if from == 0 {
+        let Some(from) = self.foreground.filter(|h| kind.contains_key(h)) else {
             // nothing usable in front: the newest candidate
             return all
                 .iter()
                 .find(|(h, _)| kind.get(h) == Some(&Ok(())))
                 .map(|(h, _)| Step::Focus(*h))
                 .unwrap_or(Step::Edge);
-        }
+        };
         match neighbour(&all, &from, dir) {
-            None => Step::Edge,
             Some(h) => match kind.get(&h) {
                 Some(Err(s)) => Step::Skipped(*s),
                 _ => Step::Focus(h),
             },
+            None => {
+                // at the edge: say so if a window of another desktop lies that way
+                let f = all.iter().find(|(h, _)| *h == from).copied();
+                let beyond = f.and_then(|f| {
+                    let mut with = cloaked.clone();
+                    with.push(f);
+                    neighbour(&with, &from, dir)
+                });
+                if beyond.is_some() {
+                    Step::Skipped(Skip::OtherDesktop)
+                } else {
+                    Step::Edge
+                }
+            }
         }
     }
 }
@@ -341,7 +359,6 @@ mod tests {
     fn win(hwnd: isize, x: i32, y: i32) -> Win {
         Win {
             hwnd,
-            title: format!("w{hwnd}"),
             rect: Rect {
                 x,
                 y,
@@ -380,16 +397,36 @@ mod tests {
     }
 
     #[test]
-    fn an_elevated_or_cloaked_window_that_way_is_left_alone_and_said() {
+    fn an_elevated_window_that_way_is_left_alone_and_said() {
         let mut admin = win(2, 110, 0);
         admin.elevated = true;
         let t = tracker(vec![win(1, 0, 0), admin, win(3, 220, 0)], 1);
         assert_eq!(t.step(Dir::Right), Step::Skipped(Skip::Elevated));
+        assert!(Skip::Elevated.say().contains("administrator"));
+    }
+
+    #[test]
+    fn a_cloaked_window_never_stops_the_walk_and_is_said_only_at_the_edge() {
+        // a window of another desktop (or a suspended store app, which can cover the whole
+        // screen) between 1 and 3 is not on this screen: the walk goes on to 3
         let mut other = win(2, 110, 0);
         other.cloaked = true;
-        let t = tracker(vec![win(1, 0, 0), other, win(3, 220, 0)], 1);
+        let t = tracker(vec![win(1, 0, 0), other.clone(), win(3, 220, 0)], 1);
+        assert_eq!(t.step(Dir::Right), Step::Focus(3));
+        let mut screen = win(4, 0, 0);
+        screen.rect = Rect {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+        };
+        screen.cloaked = true;
+        let t = tracker(vec![win(1, 0, 0), screen, win(3, 220, 0)], 1);
+        assert_eq!(t.step(Dir::Right), Step::Focus(3));
+        // nothing on this screen that way, but a window of another desktop: said
+        let t = tracker(vec![win(1, 0, 0), other], 1);
         assert_eq!(t.step(Dir::Right), Step::Skipped(Skip::OtherDesktop));
-        assert!(Skip::Elevated.say().contains("administrator"));
+        assert_eq!(t.step(Dir::Left), Step::Edge);
     }
 
     #[test]
