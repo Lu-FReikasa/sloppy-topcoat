@@ -2033,6 +2033,16 @@ class AgentLoop:
             )
             return
         s.refused_writes.pop(a.capability, None)  # it went through after all
+        if not s.web.screen_read and a.capability.startswith(screen_reads.READ_PREFIXES):
+            # a stored result with screen text (a marked project's node, a marked report in the
+            # knowledge base) is in this run now: nothing of it goes to the internet (#461)
+            async with self.sessionmaker() as db:
+                if await screen_reads.result_marked(
+                    db, s.user_id, a.capability, a.input, result.get("output")
+                ):
+                    await screen_reads.mark_task(db, s.user_id, s.task_id)
+                    await db.commit()
+                    s.web.screen_read = True
         if writes(a.capability):
             s.wrote = True
         full = prompts.output_text(result.get("output"))

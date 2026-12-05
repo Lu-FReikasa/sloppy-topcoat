@@ -73,7 +73,9 @@ export function usePushToTalk(
       setPtt(null);
     };
   }, [api, can.transcribe, makeDeps]);
-  useEffect(() => {
+  // in the commit, not after it: the key is enabled in the same commit that brings the chat, and
+  // a press before a later passive effect would start in no chat (the said text was dropped)
+  useLayoutEffect(() => {
     ptt?.retarget(targetRef.current);
   });
 

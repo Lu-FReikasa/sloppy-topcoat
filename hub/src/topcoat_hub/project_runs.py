@@ -933,6 +933,13 @@ class RunService:
             if node is not None and node.status == "in_progress":
                 break
             await asyncio.sleep(0.1)
+        ports = getattr(getattr(run, "engine", None), "ports", None)
+        if getattr(ports, "screen_read", False) is True:
+            # the program read the screen or a stored result with screen text: its task, and so
+            # the result it leaves in the project, carries the mark (D131, #461)
+            async with self._sessionmaker() as db:
+                await screen_reads.mark_task(db, user_id, task_id)
+                await db.commit()
         try:
             await self._finish_program(user_id, task_id, name, run.result)
         finally:

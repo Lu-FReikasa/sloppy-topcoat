@@ -20,6 +20,7 @@ from topcoat_hub import (
     project_mandates,
     project_scope,
     research_profile,
+    screen_reads,
 )
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
@@ -207,6 +208,10 @@ class MessageService:
         no call that leaves the network (D131, #440)."""
         if node.msg_state != "sent" or node.task_id is not None:
             return node, ""
+        if screen_read:
+            # the request's text came from screen text: the node marks its project even when no
+            # task ever takes it (the queue refused it), so the project's runs start marked (#461)
+            node = await self._mark_node(user_id, node)
         if self.agents is None or node.target_app is None:
             return node, "the agent queue is not available"
         if node.message_type == "project.order" and (node.stats or {}).get("mandate_id"):
@@ -241,6 +246,17 @@ class MessageService:
             user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
         )
         return node, ""
+
+    async def _mark_node(self, user_id: uuid.UUID, node: ProjectNode) -> ProjectNode:
+        async with self.store._sessionmaker() as db:
+            row = await db.get(ProjectNode, node.id)
+            if row is None or row.user_id != user_id:
+                return node
+            if not (row.stats or {}).get(screen_reads.SCOPE_KEY):
+                row.stats = {**(row.stats or {}), screen_reads.SCOPE_KEY: True}
+                await db.commit()
+            node.stats = row.stats
+        return node
 
     # --- stopping -------------------------------------------------------------------------------
 
@@ -952,17 +968,26 @@ class MessageService:
         return (await self._as(SYSTEM).create_project(user_id, title=title)).id
 
     async def receive_unsolicited(
-        self, user_id: uuid.UUID, *, sender: str, kind: str, payload: dict[str, Any]
+        self,
+        user_id: uuid.UUID,
+        *,
+        sender: str,
+        kind: str,
+        payload: dict[str, Any],
+        agent_task_id: uuid.UUID | None = None,
     ) -> ProjectNode:
         """File a message nobody asked for in the Inbox project. It is received, never acted on:
         a proposal waits as a card for the person's click, and a sorting run is started that can
-        only prepare where the message belongs (``origin`` ``planner``)."""
+        only prepare where the message belongs (``origin`` ``planner``). ``agent_task_id``: the
+        run that sent it, named in the Akte, so a run that read the screen marks the Inbox
+        (D131, #461)."""
         type_ = f"{sender}.{kind}"
         if kind not in ("changelog", "proposal"):
             raise Invalid("only a changelog or a proposal can arrive on its own")
         payload = message_check.clean(payload)
         project_id = await self.inbox_project(user_id)
-        node = await self._as(Actor("app", app=sender)).add_message(
+        actor = Actor("app", app=sender, agent_task_id=agent_task_id)
+        node = await self._as(actor).add_message(
             user_id, project_id, type=type_, sender=sender, receiver="project", payload=payload,
             state="awaiting_click" if kind == "proposal" else "accepted",
         )  # fmt: skip

@@ -433,6 +433,12 @@ class HubBlockPorts:
         if screen_reads.reads_screen(capability):
             self.screen_read = True
         output = res.get("output", res)
+        if not self.screen_read and capability.startswith(screen_reads.READ_PREFIXES):
+            # a stored result with screen text (a marked project or report, #461) is in the run
+            async with self.sessionmaker() as db:
+                self.screen_read = await screen_reads.result_marked(
+                    db, self.user.uuid, capability, tool_input, output
+                )
         text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
         call = {"capability": capability, "node": entry.get("node"), "input": tool_input}
         return ToolOutcome(text, str(entry.get("node") or ""), call)

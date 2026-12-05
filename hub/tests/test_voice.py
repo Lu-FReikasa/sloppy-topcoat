@@ -541,10 +541,11 @@ def test_the_person_is_cut_at_pauses_and_a_cough_is_no_utterance() -> None:
     from topcoat_hub.voice_dialogue import Segmenter
 
     seg = Segmenter(16000)
-    assert seg.feed(QUIET) is None and seg.buf == bytearray()  # quiet before speech: not kept
+    assert seg.feed(QUIET) is None and seg.buf == bytearray()  # quiet before speech: not cut
     assert seg.feed(LOUD) is None
     done = seg.feed(QUIET)
-    assert done is not None and len(done) == len(LOUD) + len(QUIET)
+    # the last 300 ms of the quiet before go with it (a soft first sound)
+    assert done is not None and len(done) == 2 * 4800 + len(LOUD) + len(QUIET)
     assert seg.feed(struct.pack("<h", 3000) * 800) is None  # 50 ms: a cough
     assert seg.feed(QUIET) is None and seg.buf == bytearray()
 
