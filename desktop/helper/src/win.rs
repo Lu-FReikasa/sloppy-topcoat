@@ -338,15 +338,17 @@ unsafe fn cached_node(
         name: if is_password {
             String::new()
         } else {
-            e.CachedName().map(|s| s.to_string()).unwrap_or_default()
+            e.CachedName()
+                .map(|s| String::from_utf16_lossy(&s))
+                .unwrap_or_default()
         },
         automation_id: e
             .CachedAutomationId()
-            .map(|s| s.to_string())
+            .map(|s| String::from_utf16_lossy(&s))
             .unwrap_or_default(),
         class: e
             .CachedClassName()
-            .map(|s| s.to_string())
+            .map(|s| String::from_utf16_lossy(&s))
             .unwrap_or_default(),
         process,
         is_password,
