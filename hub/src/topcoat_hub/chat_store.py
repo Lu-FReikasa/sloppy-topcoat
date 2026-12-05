@@ -16,7 +16,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import agent_contract
+from topcoat_hub import agent_contract, screen_reads
 from topcoat_hub.models import (
     HOUSEHOLD_ID,
     Conversation,
@@ -256,6 +256,8 @@ class ChatStore:
                 "activity",
             )
         }
+        if await self._screen_read(meta):
+            allowed["screen_read"] = True
         msg = Message(
             conversation_id=conversation_id,
             user_id=self.user_id,
@@ -272,6 +274,16 @@ class ChatStore:
         )
         await self.db.refresh(msg)
         return msg
+
+    async def _screen_read(self, meta: dict[str, Any]) -> bool:
+        """Does the text carry the screen-read mark (D131, #440): the caller says so (a dossier
+        from a marked conversation), or the answer's task ran marked or read the screen?"""
+        if meta.get("screen_read") is True:
+            return True
+        task_id = meta.get("agent_task_id")
+        return isinstance(task_id, uuid.UUID) and await screen_reads.task_marked(
+            self.db, self.user_id, task_id
+        )
 
     async def update_message(
         self, conversation_id: uuid.UUID, message_id: int, **fields: Any
@@ -305,6 +317,8 @@ class ChatStore:
                 "activity",
             )
         }
+        if await self._screen_read(fields):
+            allowed["screen_read"] = True  # a mark is never taken back
         if allowed:
             await self.db.execute(
                 update(Message)

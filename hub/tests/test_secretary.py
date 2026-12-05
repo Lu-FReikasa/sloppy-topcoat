@@ -541,3 +541,59 @@ def test_in_chat_a_refused_hand_on_says_so_instead_of_handed(
     done = events[-1][1]["message"]["content"]
     assert "could not hand this on" in done and "too many tasks" in done
     assert "I handed this" not in done
+
+
+# --- the screen-read mark (D131, #440) -----------------------------------------------------------
+
+
+async def _mark(client: TestClient, conv: uuid.UUID) -> None:
+    """An earlier answer of the conversation was written by a run that read the screen."""
+    async with client.app.state.sessionmaker() as db:
+        await ChatStore(db, DEV_ADMIN_ID).add_message(conv, "assistant", "x", screen_read=True)
+        await db.commit()
+
+
+async def test_a_task_handed_on_from_a_marked_conversation_starts_marked(
+    client: TestClient,
+) -> None:
+    fake = QueueFake(client.app.state.sessionmaker)
+    conv = await _conversation(client)
+    await _mark(client, conv)
+    decision = secretary.Route("hand_on", "research", "Compare two backup tools", (), True)
+    handed = await secretary.hand_on(_service(client, fake), DEV_ADMIN_ID, True, conv, decision)
+    assert fake.calls[0].get("screen_read") is True
+    # its report comes back with the mark, and so does the employee's own conversation
+    await _answer(client, handed, fake)
+    assert [m.screen_read for m in await _messages(client, conv)] == [True, True]
+    body = client.post(f"/api/orders/{handed.order.id}/direct", headers=AUTH).json()
+    seen = client.get(f"/api/conversations/{body['conversation_id']}", headers=AUTH).json()
+    assert seen["messages"][0]["screen_read"] is True
+
+
+async def test_a_report_of_a_task_that_read_the_screen_carries_the_mark(
+    client: TestClient,
+) -> None:
+    from topcoat_hub.models import ToolCall
+
+    handed, fake, conv = await _hand_on(client, report=True)
+    assert "screen_read" not in fake.calls[0]  # an unmarked conversation hands on unmarked
+    async with client.app.state.sessionmaker() as db:
+        request = await ProjectStore(client.app.state.sessionmaker).get_node(
+            DEV_ADMIN_ID, handed.message.id
+        )
+        db.add(
+            ToolCall(
+                user_id=DEV_ADMIN_ID, node_name="n", input={}, via="agent",
+                capability="desktop.windows", task_id=request.task_id, ok=True,
+            )
+        )  # fmt: skip
+        await db.commit()
+    await _answer(client, handed, fake)
+    said = await _messages(client, conv)
+    assert len(said) == 1 and said[0].screen_read is True
+
+
+async def test_an_unmarked_order_reports_unmarked(client: TestClient) -> None:
+    handed, fake, conv = await _hand_on(client, report=True)
+    await _answer(client, handed, fake)
+    assert [m.screen_read for m in await _messages(client, conv)] == [False]

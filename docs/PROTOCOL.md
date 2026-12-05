@@ -1177,7 +1177,7 @@ characters of text exists (a usable source): further web calls are answered with
 without being made (task step with `tool.code = "web_limit"`, no audit row, not counted).
 The same answer, and no web or `github.*` tool offered any more (#362), once a `desktop.*` capability has answered in the run
 (the task, its coordinator and the coordinator's other checks, or a block program run with its agent tasks;
-D131, #344): screen text never reaches the internet.
+D131, #344), and for every later run whose prompt carries an answer of such a run (the same conversation and its sections, a hand-over from it: `messages.screen_read`, #440): screen text never reaches the internet.
 
 Hub: the evidence of both has tag **`web`** (`agent_evidence.tag`; findings may be tagged `web`
 and, like `live`/`doc`, keep the tag only with a cited evidence of that kind); a `web.fetch`

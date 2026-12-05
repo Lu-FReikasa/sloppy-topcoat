@@ -36,14 +36,26 @@ class QueueFake:
         self.canceled: list[uuid.UUID] = []
 
     async def start(
-        self, user: Any, prompt: str, model: Any, application: str | None = None, **_: Any
+        self,
+        user: Any,
+        prompt: str,
+        model: Any,
+        application: str | None = None,
+        screen_read: bool = False,
+        **_: Any,
     ) -> AgentTask:
         if self.refuse:
             raise AgentError(503, "agent_disabled", self.refuse)
         self.calls.append({"user": user.id, "prompt": prompt, "application": application})
+        if screen_read:
+            self.calls[-1]["screen_read"] = True
         async with self.sessionmaker() as db:
             task = await AgentStore(db, user.uuid).create_task(
-                prompt, None, "gui", application=application
+                prompt,
+                None,
+                "gui",
+                application=application,
+                scope={"screen_read": True} if screen_read else None,
             )
             await db.commit()
             return task

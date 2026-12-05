@@ -200,9 +200,11 @@ class MessageService:
         return await self.queue(user_id, admin, node) if confirm else (node, "")
 
     async def queue(
-        self, user_id: uuid.UUID, admin: bool, node: ProjectNode
+        self, user_id: uuid.UUID, admin: bool, node: ProjectNode, *, screen_read: bool = False
     ) -> tuple[ProjectNode, str]:
-        """Put a sent request into the agent queue of its target application."""
+        """Put a sent request into the agent queue of its target application. ``screen_read``: the
+        request was written from a conversation that read the person's screen, so its task makes
+        no call that leaves the network (D131, #440)."""
         if node.msg_state != "sent" or node.task_id is not None:
             return node, ""
         if self.agents is None or node.target_app is None:
@@ -229,6 +231,7 @@ class MessageService:
                 request_prompt(project.title, node),
                 None,
                 application=node.target_app,
+                screen_read=screen_read,
             )
         except Exception as exc:  # the queue refused: the request stays sent, and says why
             reason = getattr(exc, "message", None) or str(exc) or type(exc).__name__
