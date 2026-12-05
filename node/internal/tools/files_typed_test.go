@@ -142,6 +142,11 @@ func TestAShareWithSlashesMapsLikeTheSharePath(t *testing.T) {
 	wantRefused(t, err, "'..' through the share form")
 	// a first part that is a directory of this host is a real path, not a share: used as given
 	base := filepath.Dir(filepath.Dir(media))
+	// a link inside the share that leads out of it stays refused after the mapping
+	if os.Symlink(filepath.Join(base, "private"), filepath.Join(media, "out")) == nil {
+		_, err = invoke(t, o, "files.read", pathArg("/unraid-host/Media/out/diary.txt"))
+		wantRefused(t, err, "a link out of the share through the share form")
+	}
 	if _, err := invoke(t, o, "files.list", pathArg(filepath.Join(base, "private"))); err == nil {
 		t.Error("a folder outside the released ones was listed")
 	}

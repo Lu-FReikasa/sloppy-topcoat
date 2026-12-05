@@ -115,8 +115,8 @@ func (o Options) hostSharePath(in string, roots []releasedRoot) (string, string,
 		}
 	}
 	segs, err := typedSegments(in)
-	if err != nil || len(segs) < 2 {
-		return in, "", nil // ".." and the like: the form check refuses them as before
+	if err != nil || len(segs) < 2 || o.formRefused(in) != nil {
+		return in, "", nil // "..", NUL and the like: the form check refuses them before any probe
 	}
 	if _, err := os.Lstat("/" + segs[0]); err == nil {
 		return in, "", nil
