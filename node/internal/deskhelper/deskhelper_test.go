@@ -77,8 +77,8 @@ func TestFilterWindowsWithholdsDeniedOwnAndPrivateWindows(t *testing.T) {
 		{Title: "no process"},
 		{Title: strings.Repeat("ä", MaxText+5), Process: "editor.exe"},
 	}
-	out, withheld := r.FilterWindows(in)
-	if withheld != 5 || len(out) != 2 || out[0].Process != "olk.exe" {
+	out, withheld, unverified := r.FilterWindows(in)
+	if withheld != 5 || unverified != 1 || len(out) != 2 || out[0].Process != "olk.exe" {
 		t.Fatalf("%d withheld, kept %+v", withheld, out)
 	}
 	if n := len([]rune(out[1].Title)); n != MaxText+1 { // the cut and its ellipsis
@@ -91,7 +91,7 @@ func TestFilterWindowsCapsTheList(t *testing.T) {
 	for i := range in {
 		in[i] = Window{Title: "w", Process: "app.exe"}
 	}
-	out, withheld := NewRules(nil).FilterWindows(in)
+	out, withheld, _ := NewRules(nil).FilterWindows(in)
 	if len(out) != MaxWindows || withheld != 0 {
 		t.Fatalf("%d kept, %d withheld", len(out), withheld)
 	}
@@ -141,6 +141,7 @@ func TestTheListsAreTheProtoFile(t *testing.T) {
 		Own                 []string `json:"own"`
 		PrivateTitleMarkers []string `json:"private_title_markers"`
 		Browsers            []string `json:"browsers"`
+		BrowsersVerified    []string `json:"browsers_verified"`
 		BrowserClasses      []string `json:"browser_classes"`
 		PrivateAppIDMarkers []string `json:"private_app_id_markers"`
 		PrivateArgs         []string `json:"private_args"`
@@ -150,9 +151,15 @@ func TestTheListsAreTheProtoFile(t *testing.T) {
 	}
 	if !slices.Equal(f.Processes, DefaultProcesses) || !slices.Equal(f.Own, OwnProcesses) ||
 		!slices.Equal(f.PrivateTitleMarkers, PrivateTitleMarkers) || !slices.Equal(f.Browsers, Browsers) ||
+		f.BrowsersVerified == nil || !slices.Equal(f.BrowsersVerified, BrowsersVerified) ||
 		!slices.Equal(f.BrowserClasses, BrowserClasses) || !slices.Equal(f.PrivateAppIDMarkers, PrivateAppIDMarkers) ||
 		!slices.Equal(f.PrivateArgs, PrivateArgs) {
 		t.Fatal("node/internal/deskhelper and proto/desktop/deny.json differ")
+	}
+	for _, v := range BrowsersVerified {
+		if !slices.Contains(Browsers, v) {
+			t.Errorf("%s is verified but no listed browser", v)
+		}
 	}
 }
 
@@ -164,14 +171,18 @@ func TestTheSharedPrivateWindowCases(t *testing.T) {
 	}
 	var cases struct {
 		Windows []struct {
-			Why      string `json:"why"`
-			Window   Window `json:"window"`
-			Withheld bool   `json:"withheld"`
+			Why        string   `json:"why"`
+			Verified   []string `json:"verified"`
+			Window     Window   `json:"window"`
+			Withheld   bool     `json:"withheld"`
+			Unverified bool     `json:"unverified"`
 		} `json:"windows"`
 		Focus []struct {
-			Why      string    `json:"why"`
-			Chain    []Element `json:"chain"`
-			Withheld bool      `json:"withheld"`
+			Why        string    `json:"why"`
+			Verified   []string  `json:"verified"`
+			Chain      []Element `json:"chain"`
+			Withheld   bool      `json:"withheld"`
+			Unverified bool      `json:"unverified"`
 		} `json:"focus"`
 	}
 	if err := json.Unmarshal(b, &cases); err != nil {
@@ -182,11 +193,17 @@ func TestTheSharedPrivateWindowCases(t *testing.T) {
 	}
 	r := NewRules(nil)
 	for _, c := range cases.Windows {
-		if _, withheld := r.FilterWindows([]Window{c.Window}); (withheld == 1) != c.Withheld {
-			t.Errorf("%s: withheld %v, want %v", c.Why, withheld == 1, c.Withheld)
+		r.verified = lower(c.Verified)
+		_, withheld, unverified := r.FilterWindows([]Window{c.Window})
+		if (withheld == 1) != c.Withheld || (unverified == 1) != c.Unverified {
+			t.Errorf("%s: withheld %v unverified %v, want %v %v", c.Why, withheld == 1, unverified == 1, c.Withheld, c.Unverified)
 		}
 	}
 	for _, c := range cases.Focus {
+		r.verified = lower(c.Verified)
+		if r.UnverifiedChain(c.Chain) != c.Unverified {
+			t.Errorf("%s: unverified %v, want %v", c.Why, !c.Unverified, c.Unverified)
+		}
 		if _, withheld := r.FilterFocus(c.Chain); withheld != c.Withheld {
 			t.Errorf("%s: withheld %v, want %v", c.Why, withheld, c.Withheld)
 		}

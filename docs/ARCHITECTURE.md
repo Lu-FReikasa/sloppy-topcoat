@@ -173,7 +173,7 @@ Which model and which node do a piece of work, in which order, and who checks it
 | [D88](decisions/D88.md) | One machine is a full setup | Current |
 | [D90](decisions/D90.md) | Speed decides on its own, quality only suggests | Shelved |
 | [D92](decisions/D92.md) | Model quality is rated continuously from the second look, with a floor as default | Shelved |
-| [D134](decisions/D134.md) | Topcoat finds, fetches and tests models; every step that changes a node is a click | Draft (#425) |
+| [D134](decisions/D134.md) | Topcoat finds, fetches and tests models; every step that changes a node is a click | Decided, cancel built (#426) |
 
 ### Applications and how they work together
 
@@ -230,7 +230,7 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D30](decisions/D30.md) | The agent loop | Amended |
 | [D31](decisions/D31.md) | The chat uses the agent loop | Replaced |
 | [D44](decisions/D44.md) | The coordinator | Current |
-| [D133](decisions/D133.md) | A deterministic log collector feeds a scheduled lab digest; agents read the digest and ask sub-agents | Draft (#410) |
+| [D133](decisions/D133.md) | A deterministic log collector feeds a scheduled lab digest; agents read the digest and ask sub-agents | Decided, not built |
 | [D45](decisions/D45.md) | The inventory | Current |
 | [D46](decisions/D46.md) | Stacks and the inventory's buttons | Current |
 | [D47](decisions/D47.md) | The identity view | Current |
