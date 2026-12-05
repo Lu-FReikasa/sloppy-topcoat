@@ -57,7 +57,7 @@ from typing import Any
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.live import STREAM_LOST, NodeSession
 from topcoat_hub.models import VOICE_ORIGIN
-from topcoat_hub.personas import PersonaStore, render
+from topcoat_hub.personas import PersonaStore, lang_of, parts_of
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import Caller
 from topcoat_hub.voice_agent import agent_reason, is_confirmation, topic_rule
@@ -272,6 +272,26 @@ def artefact(text: str) -> bool:
     return words(text) == 0 or bool(_ARTEFACT.match(text.strip()))
 
 
+# what of a persona the speech model gets: who it is, nothing more. The text agent's persona also
+# holds an example answer and rules about evidence, numbers and questions; a base speech model
+# takes those as text to go on with (live test 2026-12-05: it spoke Clipper's example "Na gut, ich
+# hab nachgesehen. Der Container läuft." as its answer, a check that never ran, and recited the
+# role as a monologue).
+MAX_ROLE_CHARS = 400
+
+
+def speech_role(components: dict[str, Any], language: str) -> str:
+    """The persona's role for the speech model: the role block alone (or the first sentences of a
+    persona that is just a text), at most ``MAX_ROLE_CHARS``, cut at a sentence end."""
+    free = " ".join(str(components.get("free_text") or "").split())
+    text = free or parts_of(components, "", lang_of(language)).get("role", "")
+    if len(text) <= MAX_ROLE_CHARS:
+        return text
+    cut = text[:MAX_ROLE_CHARS]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[: end + 1] if end > 0 else cut
+
+
 def role_options(
     persona: Any | None, language: str, voice: str | None = None, person: str = ""
 ) -> dict[str, Any]:
@@ -286,7 +306,7 @@ def role_options(
         gender = (persona.defaults or {}).get("gender")
         if gender in GENDERS:
             opts["gender"] = gender
-        text = render(persona.components or {}, persona.example or {}, lang).text
+        text = speech_role(persona.components or {}, lang)
     opts["persona"] = clean(f"{text} {speak}")[:MAX_TEXT]
     who = f" with {clean(person)[:MAX_NAME]}" if person.strip() else ""
     opts["situation"] = clean(
