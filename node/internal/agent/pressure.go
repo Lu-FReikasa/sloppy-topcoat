@@ -291,8 +291,20 @@ func (a *Agent) reloadModel(ctx context.Context, r runner.ModelRunner, act press
 		if err != nil {
 			perr := loadError(act.Model, err)
 			if perr.Code != protocol.ErrCanceled { // canceled = someone unloaded it on purpose
-				a.press.ReloadFailed(act.Model, a.opts.Now())
-				a.log.Error("automatic load failed", "model", act.Model, "err", err)
+				wait := a.press.ReloadFailed(act.Model, a.opts.Now(), pressureShortfall(err))
+				if short, ok := shortfallOf(err); ok {
+					// the memory guard refused it: a state, reported once per verdict (#488)
+					if a.refusedOnce(act.Model, short) {
+						a.log.Warn("automatic load refused for lack of memory", "model", act.Model, "err", err, "retry_in", wait)
+						data := map[string]any{"model": act.Model, "code": perr.Code, "message": perr.Message, "reason": act.Reason}
+						addShortfall(data, short)
+						a.emit(protocol.EventModelLoadFailed, data)
+					} else {
+						a.log.Info("automatic load refused again for lack of memory", "model", act.Model, "retry_in", wait)
+					}
+					return lm, perr
+				}
+				a.log.Error("automatic load failed", "model", act.Model, "err", err, "retry_in", wait)
 				a.emit(protocol.EventError, map[string]any{"message": "automatic load of " + act.Model + " failed: " + err.Error()})
 			}
 			return lm, perr
@@ -305,6 +317,7 @@ func (a *Agent) reloadModel(ctx context.Context, r runner.ModelRunner, act press
 			return lm, errorf(protocol.ErrBusy, "a game started while loading %s; it was unloaded again", act.Model)
 		}
 		a.touch(act.Model)
+		a.loadedNow(act.Model)
 		// an ask left from hub mode is answered by this reload: a later models.load of the model
 		// is a person's again and lifts the flap guard's pause (D129)
 		_, _ = a.takeAsked(act.Model)

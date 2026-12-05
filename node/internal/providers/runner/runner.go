@@ -234,6 +234,22 @@ var ErrUnknownModel = errors.New("unknown model")
 // ErrInsufficientMemory is returned (wrapped) when a load would not fit into the free RAM.
 var ErrInsufficientMemory = errors.New("insufficient memory")
 
+// MemoryShortfall is the error of a load the memory guard refused (errors.Is ErrInsufficientMemory):
+// what the load needs, what was free and what must stay free, so the caller can tell when the
+// verdict changes and when trying again makes sense (#488).
+type MemoryShortfall struct {
+	NeedMB, FreeMB, ReserveMB int64
+	Message                   string
+}
+
+func (e *MemoryShortfall) Error() string { return ErrInsufficientMemory.Error() + ": " + e.Message }
+
+// Is makes errors.Is(err, ErrInsufficientMemory) true.
+func (e *MemoryShortfall) Is(target error) bool { return target == ErrInsufficientMemory }
+
+// MissingMB is how much more free memory the load would need.
+func (e *MemoryShortfall) MissingMB() int64 { return max(e.NeedMB+e.ReserveMB-e.FreeMB, 0) }
+
 // ErrInsufficientDisk is returned (wrapped) when a download would not fit onto the drive.
 var ErrInsufficientDisk = errors.New("insufficient disk space")
 

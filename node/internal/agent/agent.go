@@ -183,6 +183,11 @@ type Agent struct {
 	// with the reason of the ask, until the hub's models.load for them ends.
 	askedMu sync.Mutex
 	asked   map[string]string
+
+	// refusedMu guards refused: the last memory-guard refusal per model that was reported as an
+	// event, so the same verdict is reported once and not at every try (#488).
+	refusedMu sync.Mutex
+	refused   map[string]refusal
 }
 
 // New validates options and creates an Agent.

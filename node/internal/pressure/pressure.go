@@ -33,8 +33,10 @@ const (
 	FlapWindow = 30 * time.Minute
 	FlapLimit  = 3
 	FlapPause  = 60 * time.Minute
-	// RetryAfterFailure delays the next automatic load of a model whose load failed.
-	RetryAfterFailure = 5 * time.Minute
+	// RetryAfterFailure delays the next automatic load of a model whose load failed. Each
+	// further failure in a row doubles the delay, up to RetryMaxAfterFailure (#488).
+	RetryAfterFailure    = 5 * time.Minute
+	RetryMaxAfterFailure = 30 * time.Minute
 	// EvictedKeep: how long a model a game unloaded stays a reload candidate.
 	EvictedKeep = 12 * time.Hour
 )
@@ -171,10 +173,12 @@ type Controller struct {
 	gaveVoice map[string]bool
 	// evicted: models a game unloaded that are no resident (the hub had loaded them on
 	// demand); they come back like a resident once the game is over (reload candidates).
-	evicted   map[string]time.Time
-	history   map[string][]time.Time
-	paused    map[string]time.Time
-	retry     map[string]time.Time
+	evicted map[string]time.Time
+	history map[string][]time.Time
+	paused  map[string]time.Time
+	retry   map[string]retryWait
+	// failures counts the failed automatic loads of a model in a row (the backoff's exponent)
+	failures  map[string]int
 	lastVRAM  map[string]int64
 	lastRAM   map[string]int64
 	lastOff   time.Time
@@ -194,7 +198,8 @@ func New(cfg protocol.Pressure, residents []protocol.Resident) *Controller {
 		evicted:   map[string]time.Time{},
 		history:   map[string][]time.Time{},
 		paused:    map[string]time.Time{},
-		retry:     map[string]time.Time{},
+		retry:     map[string]retryWait{},
+		failures:  map[string]int{},
 		lastVRAM:  map[string]int64{},
 		lastRAM:   map[string]int64{},
 	}
@@ -507,8 +512,11 @@ func (c *Controller) reloadCandidates(s Sample) []protocol.Resident {
 		if until, ok := c.paused[r.Model]; ok && s.Now.Before(until) {
 			continue
 		}
-		if until, ok := c.retry[r.Model]; ok && s.Now.Before(until) {
-			continue
+		if w, ok := c.retry[r.Model]; ok && s.Now.Before(w.until) {
+			if !w.memoryGrew(s) {
+				continue
+			}
+			delete(c.retry, r.Model) // the free RAM grew by what was missing: try at once
 		}
 		out = append(out, r)
 	}
@@ -639,6 +647,7 @@ func (c *Controller) Reloaded(model string, vramMB, ramMB int64) {
 	delete(c.gaveVoice, model)
 	delete(c.evicted, model)
 	delete(c.retry, model)
+	delete(c.failures, model)
 	if vramMB > 0 {
 		c.lastVRAM[model] = vramMB
 	}
@@ -647,12 +656,47 @@ func (c *Controller) Reloaded(model string, vramMB, ramMB int64) {
 	}
 }
 
-// ReloadFailed delays the next automatic load of model.
-func (c *Controller) ReloadFailed(model string, now time.Time) {
+// Shortfall describes a load the memory guard refused: the free RAM then and how much more the
+// load would have needed. The zero value means the load failed for another reason.
+type Shortfall struct {
+	FreeMB, MissingMB int64
+}
+
+// retryWait is the delay after a failed automatic load.
+type retryWait struct {
+	until time.Time
+	short Shortfall
+}
+
+// memoryGrew reports whether the free RAM grew by at least what the refused load was missing.
+func (w retryWait) memoryGrew(s Sample) bool {
+	if w.short.MissingMB <= 0 || s.RAMTotalMB <= 0 {
+		return false
+	}
+	return s.RAMTotalMB-s.RAMUsedMB >= w.short.FreeMB+w.short.MissingMB
+}
+
+// RetryDelay is the wait after the n-th failed automatic load in a row (n >= 1): RetryAfterFailure,
+// doubled for each further failure, at most RetryMaxAfterFailure.
+func RetryDelay(n int) time.Duration {
+	d := RetryAfterFailure
+	for i := 1; i < n && d < RetryMaxAfterFailure; i++ {
+		d *= 2
+	}
+	return min(d, RetryMaxAfterFailure)
+}
+
+// ReloadFailed delays the next automatic load of model, longer after each failure in a row.
+// A refused load (short.MissingMB > 0) is tried at once again when the free RAM grew by what was
+// missing. It returns the delay.
+func (c *Controller) ReloadFailed(model string, now time.Time, short Shortfall) time.Duration {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.retry[model] = now.Add(RetryAfterFailure)
+	c.failures[model]++
+	d := RetryDelay(c.failures[model])
+	c.retry[model] = retryWait{until: now.Add(d), short: short}
 	c.notReady()
+	return d
 }
 
 // ManualLoad lifts a flap-guard pause and retry delay (the user wants the model).
@@ -661,6 +705,7 @@ func (c *Controller) ManualLoad(model string) {
 	defer c.mu.Unlock()
 	delete(c.paused, model)
 	delete(c.retry, model)
+	delete(c.failures, model)
 	delete(c.yielded, model)
 	delete(c.gaveVoice, model)
 	delete(c.evicted, model)

@@ -161,6 +161,7 @@
     "residentPaused": "paused (unloaded manually) – “Load” turns it on again",
     "residentHint": "“Keep ready”: the node loads the model by itself as soon as enough VRAM is free and gives the memory back when other programs need it.",
     "residentsMissing": "Kept ready but not present on the node:",
+    "refusedLoad": "{{model}} is not loaded: not enough free RAM. It needs about {{need}} GB and {{reserve}} GB must stay free, but only {{free}} GB were free ({{time}}).",
     "residentRemove": "Stop keeping {{model}} ready",
     "residentRemoveShort": "Remove",
     "pausedUntil": "until {{time}} (yielded too often)",
