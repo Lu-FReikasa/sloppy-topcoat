@@ -5,8 +5,8 @@
 Runs on the hub host next to hubapi.py (same token handling: read from hub.env, never printed),
 with the hub's own Python (it needs ``websockets``, which the hub ships), e.g. inside the hub
 container. It makes a scratch conversation titled "TEST voice check", opens a live dialogue in it,
-streams each WAV at real time followed by silence (as a microphone would), collects what comes
-back and the hub's diagnostics (``diag``, sent to admins only; the token is the admin's), and
+streams each WAV at real time followed by silence (as a microphone would; after a turn for the
+agent, until its answer has played), collects what comes back and the hub's diagnostics (``diag``, sent to admins only; the token is the admin's), and
 prints one row per turn. The conversation is deleted afterwards unless ``--keep``.
 
     voice_dialogue_check.py --make-case /tmp/voice-case [--language de]   (render the case once)
@@ -62,6 +62,8 @@ FRAGMENT_WORDS = 3
 # gap longer than BURST_MS starts a new answer (Haru is silent between answers)
 LATE_SLACK_MS = 20
 BURST_MS = 1000
+# how long after a turn the check waits for the agent's answer to it to play out
+AGENT_WAIT_S = 60.0
 
 
 class Turn(NamedTuple):
@@ -288,6 +290,31 @@ def stream(ws: Any, pcm: bytes, rate: int, seconds_of_silence: float) -> None:
             time.sleep(wait)
 
 
+def played_until(got: list[tuple[float, dict[str, Any]]], since: float) -> float | None:
+    """When the agent's answer that began after ``since`` has played out at the client (its
+    sentences play one after the other, each from when it came or when the one before ended), or
+    ``None`` while no sentence of it came."""
+    until: float | None = None
+    for at, m in list(got):
+        if at >= since and m.get("type") == "agent_audio":
+            until = max(at, until or at) + float(m.get("_ms") or 0.0) / 1000
+    return until
+
+
+def settle(ws: Any, collector: "Collector", rate: int, since: float, agent: bool) -> None:
+    """Keep the microphone open (silence) until the agent's answer to the turn that ended at
+    ``since`` has played, plus a second, so it is not taken for the next turn's (no longer than
+    AGENT_WAIT_S; a turn not meant for the agent waits only for an answer that already came)."""
+    limit = since + AGENT_WAIT_S
+    while time.monotonic() < limit and not collector.ended.is_set():
+        until = played_until(collector.got, since)
+        if until is None and not agent:
+            return
+        if until is not None and time.monotonic() >= until + 1.0:
+            return
+        stream(ws, b"", rate, 0.5)
+
+
 def words(text: str) -> int:
     return len([w for w in text.split() if any(c.isalnum() for c in w)])
 
@@ -379,10 +406,11 @@ def check(
         collector = Collector(ws)
         collector.start()
         marks: list[float] = []  # when each turn's audio ended
-        for pcm, _ in turns:
+        for i, (pcm, _) in enumerate(turns):
             stream(ws, pcm, rate, 0)
             marks.append(time.monotonic())
             stream(ws, b"", rate, gap)
+            settle(ws, collector, rate, marks[-1], i < len(expect) and expect[i] == "agent")
         ws.send(json.dumps({"type": "live_end", "id": rid}))
         collector.ended.wait(90)
         got = collector.got
@@ -393,6 +421,8 @@ def check(
     start = next((d for d in diag if d["event"] == "start"), {})
     end = next((d for d in diag if d["event"] == "end"), {})
     utterances = [d for d in diag if d["event"] == "utterance"]
+    # a cut that was read as nothing (silence, an artefact) is no turn of the person's
+    heard = [u for u in utterances if u.get("route") != "none"]
     if not start:
         failures.append("no diagnostics came: is the token an admin's, and the hub new enough?")
     print(f"dialogue {start.get('dialogue')} on {start.get('node')}: model {start.get('model')}, "
@@ -409,7 +439,7 @@ def check(
         agent = sum(1 for m in after if m["type"] == "agent_audio")
         haru_spoke |= words(haru) > 0
         agent_spoke |= agent > 0
-        u = utterances[i] if i < len(utterances) else {}
+        u = heard[i] if i < len(heard) else {}
         verdict = []
         if words(haru) >= 2 and agent:
             verdict.append("two answers")

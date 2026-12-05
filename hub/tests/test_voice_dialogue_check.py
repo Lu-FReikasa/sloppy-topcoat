@@ -5,7 +5,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -183,6 +183,7 @@ def test_a_dialogue_is_judged_by_route_and_reason_and_recorded_without_its_words
     )
     monkeypatch.setattr(check, "socket", lambda: hub)
     monkeypatch.setattr(check, "call", lambda *a: {"messages": []})
+    monkeypatch.setattr(check, "settle", lambda *a: None)  # the fake answers at the end
     turn = (b"\x00\x00" * 1600, 16000)  # 0.1 s
     code, rec = check.check("c1", [turn, turn], 16000, ["haru", "agent"], ["small_talk", "wake"],
                             "de", 0)  # fmt: skip
@@ -191,3 +192,64 @@ def test_a_dialogue_is_judged_by_route_and_reason_and_recorded_without_its_words
     assert rec["start"]["load_ms"] == 21000 and rec["end"]["gap_max_ms"] == 140
     assert rec["client"]["frames"] == 1 and rec["ready_ms"] >= 0
     assert "Mir geht" not in json.dumps(rec)  # nothing spoken goes into --out
+
+
+def test_a_cut_read_as_nothing_does_not_shift_the_turns(monkeypatch: pytest.MonkeyPatch) -> None:
+    diag = {"type": "diag", "dialogue": "abcd1234"}
+    hub = FakeSocket(
+        [
+            {**diag, "event": "start", "node": "node-nvidia"},
+            {**diag, "event": "utterance", "n": 1, "route": "haru", "reason": "small_talk"},
+            {**diag, "event": "utterance", "n": 2, "route": "none", "reason": "artefact"},
+            {**diag, "event": "utterance", "n": 3, "route": "agent", "reason": "wake"},
+            {"type": "live_ended"},
+        ]
+    )
+    monkeypatch.setattr(check, "socket", lambda: hub)
+    monkeypatch.setattr(check, "call", lambda *a: {"messages": []})
+    monkeypatch.setattr(check, "settle", lambda *a: None)  # the fake answers at the end
+    turn = (b"\x00\x00" * 1600, 16000)
+    code, rec = check.check("c1", [turn, turn], 16000, ["haru", "agent"], ["small_talk", "wake"],
+                            "de", 0)  # fmt: skip
+    assert (code, rec["failures"]) == (0, [])
+    assert len(rec["utterances"]) == 3  # the summary still sees every cut
+
+
+def test_the_agents_answer_plays_out_before_the_next_turn() -> None:
+    def agent(at: float, ms: float) -> tuple[float, dict[str, Any]]:
+        return at, {"type": "agent_audio", "_ms": ms}
+
+    # before the turn ended: not this turn's; then two sentences, the second comes while the
+    # first still plays, so it plays after it
+    got = [agent(1.0, 5000), audio(10.5), agent(11.0, 2000), agent(12.0, 3000)]
+    assert check.played_until(got, 10.0) == 16.0
+    assert check.played_until([audio(11.0)], 10.0) is None
+
+
+class Clock:
+    """time.monotonic and a silence stream that moves it on, for settle()."""
+
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def stream(self, ws: Any, pcm: bytes, rate: int, seconds: float) -> None:
+        self.now += seconds
+
+
+def test_settle_waits_for_the_answer_only_where_one_is_meant(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = Clock()
+    monkeypatch.setattr(check, "time", SimpleNamespace(monotonic=clock.monotonic))
+    monkeypatch.setattr(check, "stream", clock.stream)
+    collector = check.Collector(None)
+    check.settle(None, collector, 16000, 100.0, agent=False)
+    assert clock.now == 100.0  # a turn for Haru: nothing to wait for
+    collector.got.append((101.0, {"type": "agent_audio", "_ms": 4000}))
+    check.settle(None, collector, 16000, 100.0, agent=True)
+    assert clock.now == 106.0  # played 101-105, plus a second
+    check.settle(None, collector, 16000, 200.0, agent=True)
+    assert clock.now == 100.0 + 100.0 + check.AGENT_WAIT_S  # no answer came: up to the limit
