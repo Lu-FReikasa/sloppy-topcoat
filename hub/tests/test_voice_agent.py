@@ -393,7 +393,7 @@ def test_an_utterance_the_agent_answers_reports_its_first_word_and_what_haru_los
         yielding[0] = True
         await d._frame({"seq": 1, "text": "Also", "pcm": ""})
         await d._frame({"seq": 2, "text": "ja", "pcm": ""})
-        await d._read(1, 1200, "", b"\x00\x00", time.monotonic())
+        await d._read(1, 1200, 0, b"\x00\x00", time.monotonic())
 
     asyncio.run(go())
     [event] = events
@@ -432,7 +432,7 @@ def test_an_utterance_whisper_could_not_read_is_reported_as_such() -> None:
         None, "s", 16000, "de", None, False, nothing, nothing, nothing, broken,  # type: ignore[arg-type]
         diag=diag,
     )  # fmt: skip
-    asyncio.run(d._read(3, 500, "", b"\x00\x00", time.monotonic()))
+    asyncio.run(d._read(3, 500, 0, b"\x00\x00", time.monotonic()))
     assert events[0]["route"] == "none" and events[0]["reason"] == "no_transcript"
     assert events[0]["n"] == 3
 
@@ -455,7 +455,7 @@ def test_a_log_line_of_the_diagnostics_stays_one_line_of_pairs(
         None, "s", 16000, "de", uuid.uuid4(), False, nothing, nothing, nothing,  # type: ignore[arg-type]
         transcribe, agent=agent,
     )  # fmt: skip
-    asyncio.run(d._read(1, 900, "", b"\x00\x00", time.monotonic()))
+    asyncio.run(d._read(1, 900, 0, b"\x00\x00", time.monotonic()))
     lines = [r.getMessage() for r in caplog.records]
     [line] = [m for m in lines if "voice dialogue utterance" in m]
     assert "\n" not in line
