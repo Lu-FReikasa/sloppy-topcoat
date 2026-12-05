@@ -75,6 +75,17 @@ windows, recording while the overlay is hidden. If WebView2 refuses without aski
 
 `TOPCOAT_HUB_URL` overrides the address.
 
+## Focus across windows (#320, D131)
+
+**Ctrl+Alt+arrow** (AltGr+arrow on a German keyboard) moves the focus to the neighbouring window in that direction,
+Topcoat's own or any other program's, by the same rule as the web desktop's Ctrl+arrow keys
+(`web/src/desktop/spatial.ts`; both run `proto/ui/spatial-cases.json`). It is a global key, so it needs Alt as well: a
+global Ctrl+arrow would take the word jump from every text field. The client follows the windows with
+`SetWinEventHook` (`src/wm.rs`, `src/wm_win.rs`), with their real bounds (`DWMWA_EXTENDED_FRAME_BOUNDS`, per-monitor
+DPI aware v2) and without cloaked ones. Windows of an elevated program, of another virtual desktop, and a program in
+full screen in front (a game) are left alone: the tray icon's tooltip says why for ten seconds. `"focus_keys": false`
+in `client.json` leaves the four keys to other programs.
+
 ## Build (on the Linux test host, for Windows)
 
 ```bash

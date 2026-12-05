@@ -16,6 +16,9 @@
 mod nav;
 mod devtools;
 mod overlay;
+mod wm;
+#[cfg(windows)]
+mod wm_win;
 
 use std::{
     fs,
@@ -60,6 +63,14 @@ struct Config {
     /// The global key that attaches Clipper to the window in front (AltGr = ctrl+alt on Windows).
     #[serde(default = "default_clipper_key")]
     clipper_key: String,
+    /// Ctrl+Alt+arrow moves the focus to the neighbouring window, Topcoat's or another program's
+    /// (`wm.rs`, #320). On by default; `false` leaves the four keys to other programs.
+    #[serde(default = "default_true")]
+    focus_keys: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_clipper_key() -> String {
@@ -80,6 +91,7 @@ impl Config {
             all_key: default_all_key(),
             fps: false,
             clipper_key: default_clipper_key(),
+            focus_keys: true,
         }
     }
 }
@@ -334,6 +346,47 @@ fn hide_selector(app: AppHandle) {
 
 /// The global key: the overlay on the screen of the mouse (or on every screen with `all`), or the
 /// selector (no hub yet, or the mode "windows").
+const TRAY: &str = "tray";
+
+/// The direction of a Ctrl+Alt+arrow key, or None for any other key.
+fn focus_dir(shortcut: &Shortcut) -> Option<wm::Dir> {
+    wm::Dir::ALL
+        .into_iter()
+        .find(|d| d.key().parse::<Shortcut>().map(|s| s == *shortcut).unwrap_or(false))
+}
+
+/// Registers Ctrl+Alt+arrow and starts following the windows (Windows only).
+fn start_focus_keys(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        wm_win::start();
+        for d in wm::Dir::ALL {
+            if let Err(e) = app.global_shortcut().register(d.key()) {
+                eprintln!("the key {} could not be registered: {e}", d.key());
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Moves the focus; a window that is left alone is said in the tray icon's tooltip for a while.
+fn focus_step(app: &AppHandle, dir: wm::Dir) {
+    #[cfg(windows)]
+    if let Some(say) = wm_win::step(dir) {
+        if let Some(tray) = app.tray_by_id(TRAY) {
+            let _ = tray.set_tooltip(Some(say));
+            let tray = tray.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(10));
+                let _ = tray.set_tooltip(Some("Topcoat"));
+            });
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, dir);
+}
+
 fn on_key(app: &AppHandle, all: bool) {
     if overlay_mode(app) {
         hide_selector(app.clone());
@@ -371,7 +424,11 @@ pub fn run() {
                     if event.state != ShortcutState::Pressed {
                         return;
                     }
-                    if *shortcut == overlay::esc() {
+                    if let Some(dir) = focus_dir(shortcut) {
+                        // at once, inside the hotkey's own handling: only then may the client
+                        // bring another program's window forward
+                        focus_step(app, dir);
+                    } else if *shortcut == overlay::esc() {
                         // Esc is registered only while the overlay is up; the page closes its
                         // own palette or dialog first and asks to hide only when it has none
                         // (outside this handler: hiding unregisters a key from its own event)
@@ -413,11 +470,14 @@ pub fn run() {
                     }
                 });
             }
+            if load_config(&handle).map(|c| c.focus_keys).unwrap_or(true) {
+                start_focus_keys(&handle);
+            }
             let show = MenuItem::with_id(app, "overlay", "Overlay", true, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Programm wählen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &open, &quit])?;
-            let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("Topcoat");
+            let mut tray = TrayIconBuilder::with_id(TRAY).menu(&menu).tooltip("Topcoat");
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }
