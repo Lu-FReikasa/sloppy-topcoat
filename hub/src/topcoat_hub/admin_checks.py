@@ -583,6 +583,7 @@ def _decision_calls(results: list[Result]) -> tuple[Call, ...]:
         if (
             call.capability != "files.search"
             or not ref
+            or not text
             or "plex" not in str(call.input.get("path", "")).lower()
         ):
             continue
