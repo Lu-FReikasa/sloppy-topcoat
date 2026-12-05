@@ -1965,6 +1965,7 @@ class AgentLoop:
                 if exc.code == "private_data"
                 else exc.message,
             )
+            notes += self._describe(s, a.capability, tools)
             await self._observe(
                 s,
                 "error",
@@ -2006,6 +2007,7 @@ class AgentLoop:
                 return
             s.web.note_failure(a.capability)
             s.web.note_refused(a.input, str(err.get("message", "")))
+            notes += self._describe(s, a.capability, tools)
             self._failure(
                 s,
                 a,
@@ -2145,6 +2147,7 @@ class AgentLoop:
             s.file_reads.setdefault(file_key, []).append(ev.ref)
         s.web.note_result(a.capability, result.get("output"), ev.ref, a.input)
         s.hits.note(a.capability, result.get("output"), ev.ref)
+        notes += self._describe(s, a.capability, tools)
         await self._observe(
             s,
             "tool",
@@ -2169,6 +2172,15 @@ class AgentLoop:
             tool={**info, "ok": True, "call_id": result.get("call_id")},
         )
         await self._step_check(s, a.capability, True, "", full, a.input)
+
+    def _describe(self, s: "_Run", capability: str, tools: list[dict[str, Any]]) -> list[str]:
+        """The whole description of a capability, once per run, with its first result or refusal:
+        the catalogue the model reads each step holds only the first sentence (H4)."""
+        if capability in s.described:
+            return []
+        s.described.add(capability)
+        rest = prompts.full_description(capability, tools)
+        return [f"what {capability} does: {rest}"] if rest else []
 
     async def _step_check(
         self,
@@ -2558,6 +2570,9 @@ class _Run:
     pending_call: str | None = None  # the id of a native call that still wants its answer
     scope: dict[str, Any] | None = None  # nodes / tool groups the task may use (E3-04)
     proposable: list[dict[str, Any]] = field(default_factory=list)  # E3-01b
+    # the capabilities whose whole description the model has read (the catalogue holds only the
+    # first sentence; the rest comes with the first result or refusal of each, H4)
+    described: set[str] = field(default_factory=set)
     web: web_access.WebBudget = field(default_factory=web_access.WebBudget)
     # the screen-read mark is stored on this task already (a desktop.* call answered, #462)
     screen_mark_stored: bool = False
