@@ -201,6 +201,93 @@ def test_the_error_note_counts_the_lines_with_their_references() -> None:
     assert "Finish now" in note
 
 
+# --- U1: why a file transcodes --------------------------------------------------------------
+
+MEDIA = FILES + [
+    {"node": "tools-unraid-host", "capability": c, "node_id": "tools-unraid-host"}
+    for c in ("media.probe", "media.history")
+]
+FILM = "\\\\unraid-host\\Media\\Filme\\Der Film (2020)\\Der Film (2020).mkv"
+
+
+def test_a_transcode_question_probes_the_file_and_finds_the_servers_decision() -> None:
+    question = f"Warum transkodiert Plex {FILM} auf dem Fernseher?"
+    plan = admin_checks.route(question, MEDIA)
+    assert plan is not None and plan.shape == "transcode"
+    assert [(c.capability, c.input) for c in plan.calls] == [
+        ("media.probe", {"path": FILM}),
+        ("files.list", {}),
+        ("media.history", {"source": "plex", "kind": "views", "title": "Der Film", "limit": 10}),
+    ]
+    listed = [(plan.calls[1], "E2", json.dumps(ROOTS))]
+    more = admin_checks.more_calls(plan, listed)
+    assert [(c.capability, c.input) for c in more] == [
+        (
+            "files.search",
+            {
+                "path": ROOTS["roots"][2]["path"],
+                "name": "*.log*",
+                "pattern": "Der Film (2020).mkv",
+                "related": True,
+                "max_matches": 20,
+            },
+        )
+    ]
+    # without a server named, the log folders of both are searched
+    plain = admin_checks.route(f"Why does {FILM} not direct play?", MEDIA)
+    assert plain is not None and [c.capability for c in plain.calls] == [
+        "media.probe",
+        "files.list",
+    ]
+    paths = [c.input["path"] for c in admin_checks.more_calls(plain, listed)]
+    assert paths == [ROOTS["roots"][1]["path"], ROOTS["roots"][2]["path"]]
+
+
+@pytest.mark.parametrize(
+    ("text", "paths"),
+    [
+        (f"why does {FILM} transcode", [FILM]),
+        (
+            "compare /mnt/user/Media/a b.mkv and /mnt/user/Media/c.mp4",
+            ["/mnt/user/Media/a b.mkv", "/mnt/user/Media/c.mp4"],
+        ),
+        ("Der Film.mkv transcodes", []),  # a name alone: the loop finds the file first
+        ("see https://example.org/x.mp4", []),
+    ],
+)
+def test_media_paths_are_read_as_a_person_copies_them(text: str, paths: list[str]) -> None:
+    assert admin_checks.media_paths(text) == paths
+
+
+@pytest.mark.parametrize(
+    ("path", "title"),
+    [
+        ("/x/Der Film (2020).mkv", "Der Film"),
+        ("/x/Show - S01E02 - Pilot.mkv", "Show"),
+        ("/x/Movie.Name.2019.2160p.mkv", "Movie Name"),
+    ],
+)
+def test_the_history_is_asked_for_the_title_not_the_file_name(path: str, title: str) -> None:
+    assert admin_checks.title_of(path) == title
+
+
+def test_a_transcode_question_without_a_path_or_machine_is_the_loops() -> None:
+    assert admin_checks.route("Warum transkodiert Plex Der Film?", MEDIA) is None
+    two = [*MEDIA, {"node": "vm-docker", "capability": "media.probe", "node_id": "vm-docker"}]
+    path = "/mnt/user/Media/x.mkv"
+    assert admin_checks.route(f"Why does {path} transcode?", two) is None
+    assert admin_checks.route(f"Why does {path} transcode on unraid-host?", two) is not None
+
+
+def test_the_transcode_note_says_when_the_decision_is_missing() -> None:
+    plan = admin_checks.route(f"Why does {FILM} transcode in Plex?", MEDIA)
+    assert plan is not None
+    probe = (plan.calls[0], "E1", json.dumps({"files": [{"container": "matroska"}]}))
+    note = admin_checks.hub_note(plan, [probe, (plan.calls[1], "E2", json.dumps({"roots": []}))])
+    assert "media.probe (E1): 1 file(s) read" in note
+    assert "the decision itself is not in these results" in note
+
+
 # --- through the real hub -----------------------------------------------------------------------
 
 PS = {
@@ -320,3 +407,31 @@ def test_the_hub_finds_the_log_folder_and_searches_it_before_the_model(
     assert "2 error lines in 1 file(s)" in sent
     notes = [s["data"].get("text", "") for s in t["steps"] if s["kind"] == "note"]
     assert any("Known shape 'app_errors'" in n for n in notes)
+
+
+def test_the_hub_probes_and_reads_the_plex_log_before_the_model(client: TestClient, connect):
+    node_id, node = tools_node(client, connect, "tools-unraid-host", files=True, media=True)
+    set_config(
+        client,
+        node_id,
+        lambda c: c["capabilities"].extend(
+            ["files.list", "files.search", "media.probe", "media.history"]
+        ),
+    )
+    node.capability_answers["files.list"] = ROOTS
+    node.capability_answers["media.probe"] = {"files": [{"container": "matroska"}]}
+    node.capability_answers["media.history"] = {"rows": [], "count": 0}
+    node.capability_answers["files.search"] = {"matches": 3, "files": [], "related_ids": ["s1"]}
+    model = use(client, finish("Plex burns in a forced picture subtitle."))
+    t = wait_for(client, start(client, f"Warum transkodiert Plex {FILM}?").json()["id"], "done")
+    assert len(model.calls) == 1
+    assert [c["capability"] for c in node.capability_calls] == [
+        "media.probe",
+        "files.list",
+        "media.history",
+        "files.search",
+    ]
+    sent = json.dumps(model.calls[0], ensure_ascii=False)
+    assert "3 lines name the file, with the lines of the same requests" in sent
+    notes = [s["data"].get("text", "") for s in t["steps"] if s["kind"] == "note"]
+    assert any("Known shape 'transcode'" in n for n in notes)

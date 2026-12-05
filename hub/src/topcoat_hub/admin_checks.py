@@ -131,9 +131,15 @@ def _docker_nodes(tools: list[dict[str, Any]]) -> list[str]:
 def route(prompt: str, tools: list[dict[str, Any]]) -> Plan | None:
     """The check for this task, or ``None`` when no shape fits (the loop runs as before)."""
     question = question_of(prompt)
-    if not question or len(question) > 400 or _HOWTO.search(question):
+    if not question or len(question) > 400:
         return None
     follow_up = follows_up(prompt)
+    # "why does X transcode" is a why, but one with a fixed first look: the file and the logs
+    transcode = _transcode(question, tools)
+    if transcode is not None:
+        return transcode
+    if _HOWTO.search(question):
+        return None
     return _containers(question, tools, follow_up) or _app_errors(question, tools, follow_up)
 
 
@@ -142,6 +148,8 @@ def more_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
     application's log folder is one of the folders the first call names); ``()`` for none."""
     if plan.shape == "app_errors":
         return _app_error_calls(plan, results)
+    if plan.shape == "transcode":
+        return _transcode_calls(plan, results)
     return ()
 
 
@@ -336,6 +344,152 @@ def _app_error_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
     return tuple(calls)
 
 
+# "why does this file transcode on Plex" (U1): the answer has two halves, what in the file can make
+# a player give up direct play (media.probe) and what the server decided and why (its own log
+# files, one search by the file name with related=true shows a whole playback); the play history
+# says who played it on which device. The question must name the file by its path: a share path
+# (\\host\Share\...) or an absolute one, as a person copies it.
+_TRANSCODE = re.compile(
+    r"\b(transcod\w*|transkodier\w*|direct\s*play\w*|direct\s*stream\w*|direktwiedergabe|"
+    r"umgewandelt|umwandel\w*)",
+    re.I,
+)
+_MEDIA_EXT = r"(?:mkv|mp4|m4v|avi|mov|ts|m2ts|webm|wmv|mpg|mpeg|flac|mp3|m4a|ogg|opus)"
+# a path from its start (\\host\, a drive or "/") to the first media extension; spaces allowed
+_MEDIA_PATH = re.compile(
+    rf"(?:\\\\|(?<![\w.])[A-Za-z]:\\|(?<![\w.:/])/)[^\n\"<>|*?]*?\.{_MEDIA_EXT}(?![\w])",
+    re.I,
+)
+MEDIA_SERVERS = ("plex", "jellyfin")
+TRANSCODE_INSTRUCTION = (
+    "Answer with both halves: what in the file can make a player give up direct play (video "
+    "codec and profile, HDR or Dolby Vision form, audio codec and channels, a picture subtitle "
+    "that is forced or on by default has to be burned in), and what the server's log lines say "
+    'it decided and why (Plex: "Reached Decision" and "MDE:" lines; a second decision of '
+    "the same session with directPlay=0 means the client gave up; Jellyfin: the "
+    "FFmpeg.Transcode log names the reason). Say who played it on which device if the history "
+    "shows it. Say plainly which half the results do not show."
+)
+
+
+def media_paths(question: str) -> list[str]:
+    """The media files a question names by their path, in order (at most 4: media.probe's limit)."""
+    out: list[str] = []
+    for m in _MEDIA_PATH.finditer(question):
+        path = m.group(0).strip()
+        if path not in out:
+            out.append(path)
+    return out[:4]
+
+
+def _basename(path: str) -> str:
+    return re.split(r"[\\/]", path)[-1]
+
+
+def title_of(path: str) -> str:
+    """What a media server's history calls the file, as near as words allow: the file name
+    without extension, year, release tags or episode part ("Der Film (2020).mkv" -> "Der Film")."""
+    stem = _basename(path).rsplit(".", 1)[0]
+    stem = re.split(r"\s*[(\[]|\s+-\s+|[. ](?:S\d{1,2}E\d{1,3}|\d{4}[. ]|2160p|1080p|720p)", stem)[
+        0
+    ]
+    return stem.replace(".", " ").replace("_", " ").strip()[:100]
+
+
+def _server_of(question: str) -> str:
+    for server in MEDIA_SERVERS:
+        if re.search(rf"\b{server}\b", question, re.I):
+            return server
+    return ""
+
+
+def _transcode(question: str, tools: list[dict[str, Any]]) -> Plan | None:
+    if not _TRANSCODE.search(question):
+        return None
+    paths = media_paths(question)
+    if not paths:
+        return None  # no file named by its path: the loop finds it first
+    offered = {(str(t["node"]), str(t["capability"])) for t in tools}
+    nodes = sorted({n for n, c in offered if c == "media.probe"})
+    if not nodes:
+        return None
+    named = named_nodes(question, nodes)
+    if named:
+        node, why = named[0], f"the question names {named[0]}"
+    elif len(nodes) == 1:
+        node, why = nodes[0], f"the one machine that reads media files: {nodes[0]}"
+    else:
+        return None  # which machine holds the file: the loop asks files.list
+    probe: dict[str, Any] = {"path": paths[0]} if len(paths) == 1 else {"paths": paths}
+    calls = [Call(node, "media.probe", probe, "what the file holds: codecs, HDR, subtitles")]
+    if (node, "files.list") in offered and (node, "files.search") in offered:
+        calls.append(Call(node, "files.list", {}, "the released folders: the server's log folder"))
+    server = _server_of(question)
+    if server and (node, "media.history") in offered:
+        title = title_of(paths[0])
+        if title:
+            calls.append(
+                Call(
+                    node,
+                    "media.history",
+                    {
+                        "source": server,
+                        "kind": "views" if server == "plex" else "activity",
+                        "title": title,
+                        "limit": 10,
+                    },
+                    "who played it, on which device",
+                )
+            )
+    since = _since(question)
+    return Plan(
+        "transcode",
+        tuple(calls),
+        TRANSCODE_INSTRUCTION,
+        ("media.probe", "files.search", "files.list", "files.read", "media.history"),
+        why,
+        (node,),
+        question=question,
+        since=since if since != "24h" else "",
+    )
+
+
+def _transcode_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
+    server = _server_of(plan.question)
+    servers = (server,) if server else MEDIA_SERVERS
+    name = _basename(media_paths(plan.question)[0])[:200]
+    calls: list[Call] = []
+    for call, ref, text in results:
+        if call.capability != "files.list" or not ref or not text:
+            continue
+        out = _parse(text)
+        roots = out.get("roots") if isinstance(out, dict) else None
+        if not isinstance(roots, list):
+            continue
+        for r in roots:
+            if not isinstance(r, dict) or r.get("available") is False:
+                continue
+            path = str(r.get("path") or "")
+            found = next((s for s in servers if _word_in(s, path)), "")
+            if not path or not found:
+                continue
+            search: dict[str, Any] = {
+                "path": path,
+                "name": "*.log*",
+                "pattern": name,
+                "related": True,
+                "max_matches": 20,
+            }
+            if plan.since:
+                search["since"] = plan.since
+            calls.append(
+                Call(call.node, "files.search", search, f"what {found} did with this file")
+            )
+            if len(calls) >= len(servers):
+                break
+    return tuple(calls)
+
+
 # --- what the hub tells the model on top of the raw results ------------------------------------
 
 
@@ -353,7 +507,48 @@ def summary(plan: Plan, results: list[Result]) -> str:
         return _containers_summary(results)
     if plan.shape == "app_errors":
         return _app_errors_summary(plan, results)
+    if plan.shape == "transcode":
+        return _transcode_summary(results)
     return ""
+
+
+def _transcode_summary(results: list[Result]) -> str:
+    lines: list[str] = []
+    logs = False
+    for call, ref, text in results:
+        node, cap = call.node, call.capability
+        if not ref:
+            lines.append(f"- {node} {cap}: could not be read (see the failed call)")
+            continue
+        out = _parse(text) if text else None
+        if cap == "files.list":
+            continue
+        if cap == "media.probe":
+            files = out.get("files") if isinstance(out, dict) else None
+            n = len(files) if isinstance(files, list) else "the"
+            part = f"- media.probe ({ref}): {n} file(s) read"
+            if isinstance(out, dict) and out.get("differences"):
+                part += "; the differences between them are listed"
+            lines.append(part)
+        elif cap == "files.search":
+            logs = True
+            where = call.input.get("path", "")
+            n = out.get("matches", 0) if isinstance(out, dict) else "?"
+            part = f"- files.search {where} ({ref}): "
+            part += f"{n} lines name the file" if n else "no line names the file"
+            if isinstance(out, dict) and out.get("related_ids"):
+                part += ", with the lines of the same requests and sessions"
+            lines.append(part)
+        elif cap == "media.history":
+            rows = out.get("rows") if isinstance(out, dict) else None
+            count = f"{len(rows)} rows" if isinstance(rows, list) else "rows"
+            lines.append(f"- media.history ({ref}): {count} (a title match, not the exact file)")
+    if not logs:
+        lines.append(
+            "- the server's log folder is not among the released folders (or was not found): "
+            "the decision itself is not in these results; say so"
+        )
+    return "\n".join(lines)
 
 
 def _containers_summary(results: list[Result]) -> str:

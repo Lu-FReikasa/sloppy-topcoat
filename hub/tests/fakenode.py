@@ -760,6 +760,7 @@ def tools_inventory(
     with_shell: bool = False,
     extra: tuple[str, ...] = (),
     files: bool = False,
+    media: bool = False,
 ) -> dict[str, Any]:
     """The inventory of a tool node (E2-04): read-only capabilities and one that is not."""
     caps = [
@@ -801,6 +802,7 @@ def tools_inventory(
                     pattern=text,
                     regex={"type": "boolean"},
                     since=text,
+                    related={"type": "boolean"},
                     max_matches={"type": "integer"},
                 ),
             ),
@@ -815,6 +817,29 @@ def tools_inventory(
                     where=text,
                     container=text,
                     max_matches={"type": "integer"},
+                ),
+            ),
+        ]
+    if media:  # media files in the released folders, and the media servers' play history
+        caps += [
+            (
+                "media.probe",
+                True,
+                _schema(
+                    [],
+                    path={"type": "string"},
+                    paths={"type": "array", "items": {"type": "string"}},
+                ),
+            ),
+            (
+                "media.history",
+                True,
+                _schema(
+                    ["source", "kind"],
+                    source={"type": "string"},
+                    kind={"type": "string"},
+                    title={"type": "string"},
+                    limit={"type": "integer"},
                 ),
             ),
         ]
