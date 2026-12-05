@@ -2229,6 +2229,8 @@
     }
   },
   "talk": {
+    "screenRead": "Bildschirm gelesen: kein Internet, kein Gedächtnis",
+    "screenReadHint": "Eine Antwort in diesem Chat hat deinen Bildschirm gelesen. Bildschirmtext bleibt in deinem Netz, darum sucht dieser Chat nicht im Internet und merkt sich nichts. Frag in einem neuen Chat nach dem Internet.",
     "reference": "Referenz kopieren",
     "copied": "Kopiert",
     "investigate": "In Entwicklung untersuchen",
@@ -4641,6 +4643,7 @@
       "new": "Neues Sprachgespräch",
       "list": "Sprachgespräche",
       "none": "Noch kein Sprachgespräch. Drück Sprechen, um eins zu beginnen.",
+      "noneOff": "Noch kein Sprachgespräch.",
       "assistant": "Assistent",
       "openText": "Als Text öffnen",
       "you": "Du",

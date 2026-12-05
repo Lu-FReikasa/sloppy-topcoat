@@ -202,6 +202,29 @@ describe("TalkPage", () => {
     expect(stream.contains(action)).toBe(false);
   });
 
+  it("says in the header from the first answer that read the screen on: no internet, no memory (D131)", async () => {
+    setup({
+      ...CONV,
+      messages: [
+        msg(1, "user", "Was ist offen?"),
+        msg(2, "assistant", "Ich sehe den Editor.", { screen_read: true }),
+        msg(3, "user", "Und jetzt?"),
+      ],
+    });
+    const mark = await screen.findByTestId("screen-read-mark");
+    expect(mark.textContent).toBe("Bildschirm gelesen: kein Internet, kein Gedächtnis");
+    expect(screen.getByTestId("talk-head").contains(mark)).toBe(true);
+    // the origin beside it says what holds now, not "internet on"
+    expect(screen.getByTestId("talk-head").textContent).toContain("Internet aus");
+    expect(screen.getByTestId("talk-head").textContent).not.toContain("Internet an");
+  });
+
+  it("shows no screen mark in a chat that never read the screen", async () => {
+    setup({ ...CONV, messages: [msg(1, "user", "Hello?"), msg(2, "assistant", "Hi", { screen_read: false })] });
+    await screen.findByText("Hi");
+    expect(screen.queryByTestId("screen-read-mark")).toBeNull();
+  });
+
   it("asks nothing about reviews while no chat is open yet", async () => {
     const mock = mockFetch({
       "GET /api/conversations": [],

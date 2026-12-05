@@ -716,3 +716,20 @@
     min-height: 40px;
   }
 }
+
+/* D131: this chat read the screen, so no internet and no memory (#456). Its own line under the
+   origin and the window's actions (it never squeezes them); the head's own colours and a sign, not a
+   warning: nothing went wrong */
+.talk-screen-mark {
+  order: 3;
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0.3rem;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.talk-screen-mark::before {
+  content: "▣ " / "";
+  color: var(--muted);
+}

@@ -482,6 +482,9 @@ export function TalkPage({
     }
   }
 
+  // D131 (#440, #456): from its first answer that read the screen on, this chat makes no internet
+  // call and feeds no memory; the head says so instead of leaving it to a refusal sentence
+  const screenRead = detail?.messages.some((m) => m.screen_read === true) ?? false;
   const showText = running && (stream?.text ?? "") !== "";
   // what can be done with the last answer: ask for it again, or let a cut-off one go on
   const lastAnswer = lastShown?.role === "assistant" ? lastShown : undefined;
@@ -495,11 +498,18 @@ export function TalkPage({
             <ChatOrigin
               application={ownApp}
               overview={overview}
-              internet={internetOn(overview, detail.tool_scope, settings?.user.internet ?? true)}
+              // a chat that read the screen searches nothing (D131): the head says what holds, not
+              // the switch's stored choice, so it never says "internet on" beside the mark
+              internet={!screenRead && internetOn(overview, detail.tool_scope, settings?.user.internet ?? true)}
               pinned={detail.pinned}
               onPin={(pinned) => void update(detail.id, { pinned })}
               onDone={() => void update(detail.id, { done: true })}
             />
+          )}
+          {screenRead && (
+            <p className="talk-screen-mark" data-testid="screen-read-mark" title={t("talk.screenReadHint")}>
+              {t("talk.screenRead")}
+            </p>
           )}
           {headerActions && <div className="talk-head-actions">{headerActions}</div>}
         </header>

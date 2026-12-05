@@ -87,7 +87,21 @@
 
 .voice-head h1 {
   margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
+  /* a title said aloud can be a long sentence: two lines, the rest on hover (the title attribute) */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* "Open as text" stays one line beside a long title; desktop targets at least 28 px high */
+.voice-head .link {
+  flex: none;
+  white-space: nowrap;
+  min-height: 28px;
 }
 
 .voice-control {
@@ -252,6 +266,11 @@
   overflow-y: auto;
 }
 
+.voice-details > summary {
+  padding-block: 0.3rem;
+  cursor: pointer;
+}
+
 .voice-diag {
   margin: 0.4rem 0 0;
   padding-left: 1.5rem;
@@ -261,6 +280,49 @@
 .voice-diag code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Schreibtisch: the look's accent is its red ink, which on paper means an error; the Talk key is the
+   ink of the slip (blue-black) with paper-coloured text */
+.dt-look-schreibtisch .dt-program .voice-talk {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+/* a window at its opening size (about 760x510 on a 1366x768 screen): a smaller title and Talk key,
+   so the transcript keeps several lines. A size container only where the page has a fixed height
+   (above 760 px; below it the page grows with its content) */
+@media (min-width: 761px) {
+  .voice-page {
+    container: voice-page / size;
+  }
+}
+
+@container voice-page (max-height: 640px) {
+  .voice-head h1 {
+    font-size: 1.15rem;
+  }
+
+  .voice-control {
+    margin: 0.6rem 0 0.25rem;
+  }
+
+  .voice-talk {
+    width: 5.75rem;
+    height: 5.75rem;
+    gap: 0.2rem;
+    font-size: 0.95rem;
+  }
+
+  .voice-talk-sign {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+
+  .voice-transcript {
+    margin-top: 0.5rem;
+  }
 }
 
 .channel-mark {

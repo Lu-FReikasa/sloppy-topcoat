@@ -11,5 +11,7 @@ html, body { margin: 0; height: 100%; background: rgba(12, 14, 18, 0.82); color:
 .tile .covered { position: absolute; left: 12px; right: 12px; top: 40%; text-align: center; color: #b8c0cc; }
 /* the 2 px border is BORDER_CSS in arrange_win.rs: the thumbnail stays inside it */
 /* the client keeps a strip at the bottom free of tiles (HINT_CSS in arrange_win.rs), sent as --hint */
+/* read aloud only: the chosen window, said once per step (not the whole list on every redraw) */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .hint { position: absolute; left: 0; right: 0; bottom: 0; height: var(--hint, 28px); line-height: var(--hint, 28px); margin: 0; text-align: center; color: #9aa4b2;
   font-size: 12px; }
