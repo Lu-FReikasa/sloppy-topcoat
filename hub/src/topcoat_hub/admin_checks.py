@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any
 
 # the role words a node name starts with: "tools-unraid-host" is the machine "unraid-host"
@@ -52,6 +53,15 @@ class Plan:
     since: str = ""
     # the machines whose container logs can be searched too (logs.search)
     logs_nodes: tuple[str, ...] = field(default_factory=tuple)
+
+
+# the hub's own rounds of one check at most (the first and the ones that read its results)
+MAX_ROUNDS = 3
+
+
+def call_key(call: Call) -> str:
+    """What makes two calls the same call (a round never repeats one of an earlier round)."""
+    return json.dumps([call.node, call.capability, call.input], sort_keys=True, ensure_ascii=False)
 
 
 # what one of the hub's calls gave: the call, the reference of its result ("" when it failed) and
@@ -491,10 +501,33 @@ def _transcode(question: str, tools: list[dict[str, Any]]) -> Plan | None:
     )
 
 
+def _re2_escape(text: str) -> str:
+    """A literal for the node's RE2 search: only its metacharacters escaped (Python's re.escape
+    also escapes spaces, which RE2 does not accept)."""
+    return "".join("\\" + c if c in _RE2_META else c for c in text)
+
+
+_RE2_META = frozenset("\\.+*?()|[]{}^$")
+
+
+# the line in which Plex writes what it decided for a playback (it names the media id, not the
+# file: the decision is found by the time of the playback, see _decision_calls)
+PLEX_DECISION = "Reached Decision"
+# a time stamp of a Plex log line: "Dec 01, 2026 12:27:52.739"
+_PLEX_TIME = re.compile(r"^([A-Z][a-z]{2}) (\d{2}), (\d{4}) (\d{2}):(\d{2}):(\d{2})")
+_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MAX_PLAYBACKS = 3  # the newest playbacks whose decision is looked up
+PLAYBACK_GAP = timedelta(minutes=10)  # lines further apart belong to two playbacks
+
+
 def _transcode_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
+    """The rounds after the first: the server's log folder searched for the file names, then the
+    decision lines of the playbacks those lines show."""
+    if any(c.capability == "files.search" for c, _r, _t in results):
+        return _decision_calls(results)
     server = _server_of(plan.question)
     servers = (server,) if server else MEDIA_SERVERS
-    name = _basename(media_paths(plan.question)[0])[:200]
+    names = [_basename(p)[:200] for p in media_paths(plan.question)]
     calls: list[Call] = []
     done: set[str] = set()
     for call, ref, text in results:
@@ -514,13 +547,13 @@ def _transcode_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
             done.add(
                 found
             )  # one log folder per server: two Plex folders must not crowd out Jellyfin
-            search: dict[str, Any] = {
-                "path": path,
-                "name": "*.log*",
-                "pattern": name,
-                "related": True,
-                "max_matches": 20,
-            }
+            search: dict[str, Any] = {"path": path, "name": "*.log*", "max_matches": 20}
+            if len(names) > 1:  # every file the question names, in one search
+                search["pattern"] = "|".join(_re2_escape(n) for n in names)
+                search["regex"] = True
+            else:
+                search["pattern"] = names[0]
+            search["related"] = True
             if plan.since:
                 search["since"] = plan.since
             calls.append(
@@ -528,6 +561,60 @@ def _transcode_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
             )
             if len(calls) >= len(servers):
                 break
+    return tuple(calls)
+
+
+def _plex_time(line: str) -> datetime | None:
+    m = _PLEX_TIME.match(line)
+    if m is None or m.group(1) not in _MONTHS:
+        return None
+    mon, day, year, hh, mm, ss = m.groups()
+    return datetime(int(year), _MONTHS.index(mon) + 1, int(day), int(hh), int(mm), int(ss))
+
+
+def _decision_calls(results: list[Result]) -> tuple[Call, ...]:
+    """Plex's decision of each of the newest playbacks of the file: the lines that name the file
+    give the times of the playbacks, and "Reached Decision" is searched a little before and after
+    each of them (a decision names the media id, never the file)."""
+    if any(c.input.get("pattern") == PLEX_DECISION for c, _r, _t in results):
+        return ()  # looked already
+    calls: list[Call] = []
+    for call, ref, text in results:
+        if (
+            call.capability != "files.search"
+            or not ref
+            or "plex" not in str(call.input.get("path", "")).lower()
+        ):
+            continue
+        out = _parse(text)
+        times: list[datetime] = []
+        for f in out.get("files", []) if isinstance(out, dict) else []:
+            for hit in f.get("shown") or [] if isinstance(f, dict) else []:
+                t = _plex_time(str(hit.get("text", ""))) if isinstance(hit, dict) else None
+                if t is not None:
+                    times.append(t)
+        starts: list[datetime] = []
+        for t in sorted(times, reverse=True):  # newest first; one start per playback
+            if not starts or starts[-1] - t > PLAYBACK_GAP:
+                starts.append(t)
+            else:
+                starts[-1] = t
+        for t in starts[:MAX_PLAYBACKS]:
+            calls.append(
+                Call(
+                    call.node,
+                    "files.search",
+                    {
+                        "path": call.input["path"],
+                        "name": "*.log*",
+                        "pattern": PLEX_DECISION,
+                        "since": (t - timedelta(minutes=3)).isoformat(timespec="seconds"),
+                        "until": (t + timedelta(minutes=2)).isoformat(timespec="seconds"),
+                        "max_matches": 6,
+                    },
+                    f"Plex's decision for the playback at {t:%Y-%m-%d %H:%M}",
+                )
+            )
     return tuple(calls)
 
 
@@ -575,6 +662,17 @@ def _transcode_summary(results: list[Result]) -> str:
             logs = True
             where = call.input.get("path", "")
             n = out.get("matches", 0) if isinstance(out, dict) else "?"
+            if call.input.get("pattern") == PLEX_DECISION:
+                when = call.input.get("since", "")
+                lines.append(
+                    f"- Plex's decision near {when} ({ref}): "
+                    + (
+                        f"{n} decision line(s); their MDE codes say what Plex chose"
+                        if n
+                        else "no decision line in that window"
+                    )
+                )
+                continue
             part = f"- files.search {where} ({ref}): "
             part += f"{n} lines name the file" if n else "no line names the file"
             if isinstance(out, dict) and out.get("related_ids"):
