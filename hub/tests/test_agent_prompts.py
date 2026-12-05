@@ -483,3 +483,34 @@ def test_a_quote_of_json_values_in_the_models_own_order_holds_and_a_made_up_valu
     assert p.quoted_in("jellyfin: 808 MB, mongod: 124 MB", text)
     assert not p.quoted_in("vm-a: 9999 MB, vm-b: 7391 MB", text)  # one made up
     assert not p.quoted_in("vm-a vm-b", text)  # no number: a quote must be verbatim then
+
+
+def test_readable_sizes_names_big_mib_figures():
+    # r6 on 2026-12-05: both models read "avail_mb":3941246 as "4 GB"; it is 3.76 TiB
+    fs = {"mount": "/mnt/user/Share", "avail_mb": 3941246, "used_mb": 512, "used_percent": 92.1}
+    out = p.readable_sizes({"filesystems": [fs]})
+    fs = out["filesystems"][0]
+    assert fs["avail_size"] == "3.76 TiB"
+    assert "used_size" not in fs  # below a GiB the MiB figure is plain enough
+    assert fs["avail_mb"] == 3941246 and fs["used_percent"] == 92.1
+    assert p.readable_sizes({"memory_mb": 1803.6})["memory_size"] == "1.76 GiB"
+    assert p.readable_sizes({"x_mb": True, "x_size": "kept"}) == {"x_mb": True, "x_size": "kept"}
+    assert p.readable_sizes("text") == "text"
+
+
+def test_a_search_with_alternatives_is_read_as_a_regex() -> None:
+    # live r8 U5: "error|fail|exception" as plain text found nothing in a log full of [ERR] lines
+    sent, note = p.search_input("logs.search", {"pattern": "error|fail", "since": "today"})
+    assert sent == {"pattern": "error|fail", "since": "today", "regex": True}
+    assert "regex=true" in note
+    # an explicit choice, another tool, or a plain pattern stays as the model wrote it
+    for cap, inp in (
+        ("logs.search", {"pattern": "error|fail", "regex": False}),
+        ("files.search", {"pattern": "a|b", "regex": True}),
+        ("docker.logs", {"pattern": "a|b"}),
+        ("files.search", {"pattern": "error"}),
+        ("files.search", {"pattern": "|"}),
+    ):
+        assert p.search_input(cap, inp) == (inp, "")
+    sent, _ = p.search_input("files.search", {"pattern": "ERR|WRN", "path": "/log"})
+    assert sent["regex"] is True
