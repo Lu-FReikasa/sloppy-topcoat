@@ -692,9 +692,9 @@ beside `next`. Regenerating removes everything the last question got (bubbles, c
 ### Honesty by mechanism (E3-07 D4, ARCHITECTURE D42)
 
 Hub and GUI only; no migration. The `memory` event of a chat answer (after `done`) gets `not_noted`
-(`secret` | `no_statement` | `too_long` | `nothing_found` | `memory_off` | `pending` | `failed` | `on_request`) when the user
+(`secret` | `no_statement` | `too_long` | `nothing_found` | `memory_off` | `pending` | `failed` | `on_request` | `screen_read`) when the user
 asked to note something (or the answer claimed to have done so) and nothing was noted (`on_request`: the answer
-claimed a note the user never asked for; since D1 of 2026-11-30 an ordinary answer is not read for notes); it is also sent when
+claimed a note the user never asked for; `screen_read`: the conversation read the screen and feeds no memory, D131; since D1 of 2026-11-30 an ordinary answer is not read for notes); it is also sent when
 nothing else happened to say so (`remembered`, `confirmed` … empty). A user who asked outright waits up to four
 times `TOPCOAT_MEMORY_NOTE_WAIT_SECONDS` for the result. The agent's diagnosis carries `coverage`
 `{asked: [node], not_asked: [node]}` (and `impact` / `rollback` with `next`, D41); a finding's `claim` that says

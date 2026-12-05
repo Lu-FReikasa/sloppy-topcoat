@@ -38,6 +38,7 @@ from topcoat_hub import (
     model_profiles,
     persona_draft,
     report_class,
+    screen_reads,
     theme_preview,
 )
 from topcoat_hub import project_programs as programs
@@ -708,6 +709,7 @@ class RunService:
                     getattr(getattr(self._agents, "loop", None), "limits", None),
                     target,
                 ),
+                project_id=node.project_id,
             )
         if parent_run is not None:
             async with self._sessionmaker() as db:
@@ -738,6 +740,11 @@ class RunService:
             return found
         return self.blocks.programs().get(name), None
 
+    async def _project_marked(self, user_id: uuid.UUID, project_id: uuid.UUID) -> bool:
+        """Does the project hold a result of a run that read the screen (D131, #456)?"""
+        async with self._sessionmaker() as db:
+            return await screen_reads.project_marked(db, user_id, project_id)
+
     def _start_run(
         self,
         user: CurrentUser,
@@ -745,10 +752,13 @@ class RunService:
         program: dict[str, Any],
         inputs: dict[str, Any],
         note: str | None,
+        screen_read: bool = False,
     ) -> Any:
+        # only a marked run names the mark: the program services of the tests take no more
+        marked: dict[str, Any] = {"screen_read": True} if screen_read else {}
         if name not in BINDABLE or not hasattr(self.blocks, "program_for"):
-            return self.blocks.start(user, program, inputs)  # a service without bindings
-        return self.blocks.start(user, program, inputs, function=name, note=note)
+            return self.blocks.start(user, program, inputs, **marked)  # a service without bindings
+        return self.blocks.start(user, program, inputs, function=name, note=note, **marked)
 
     async def _start_program(
         self,
@@ -825,6 +835,9 @@ class RunService:
                 inputs[key] = text
             else:
                 raise RunError(f"the program {name} needs {key!r}, which a task does not give")
+        # the project holds a result of a run that read the screen: this run reads its results, so
+        # it starts marked and makes no call that leaves the network (D131, #456)
+        marked = await self._project_marked(user.uuid, node.project_id)
         now = clock.hub_now()
         task = AgentTask(
             id=uuid.uuid4(),
@@ -839,13 +852,14 @@ class RunService:
             started_at=now,
             diagnosis={"program": name, "models": models},
             model=model,  # a retry asks for it again (_model_of)
+            scope={screen_reads.SCOPE_KEY: True} if marked else None,
         )
         async with self._sessionmaker() as db:
             db.add(task)
             await db.commit()
             await db.refresh(task)
         try:
-            run = self._start_run(user, name, program, inputs, note)
+            run = self._start_run(user, name, program, inputs, note, screen_read=marked)
         except Exception as exc:  # BlockError: the program or the queue of runs refused it
             busy = getattr(exc, "code", "") == "too_many_runs"
             await self._end_program(
@@ -1235,8 +1249,13 @@ class RunService:
                 "say only what they show."
             ),
         }
+        # the item's run reads the project's code and rows like the run it repeats: a marked
+        # project starts it marked too (D131, #456)
+        marked = await self._project_marked(user_id, node.project_id)
         try:
-            run = self.blocks.start(await self._user(user_id), program, inputs)
+            run = self._start_run(
+                await self._user(user_id), "", program, inputs, None, screen_read=marked
+            )
             await run.task
         except Exception as exc:  # no place, a refused program: the item keeps its refusal
             log.info("item of %s did not run again: %s", node.number, exc)
@@ -1408,6 +1427,9 @@ class RunService:
         refusal shows it."""
         user = await self._user(user_id)
         named = run_of(node).models
+        # every program of the issue run reads the project's results: a marked project starts
+        # each of them marked, like the task run itself (D131, #456)
+        marked = await self._project_marked(user_id, node.project_id)
         from topcoat_hub.issue_investigation import NO_PLACE, PROBES
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
@@ -1417,7 +1439,7 @@ class RunService:
             program = with_roles(program, asked_roles(program, named, model))
             for _ in range(STEP_WAITS):  # the person's places may all be taken for a while
                 try:
-                    run = self._start_run(user, name, program, inputs, note)
+                    run = self._start_run(user, name, program, inputs, note, screen_read=marked)
                     break
                 except Exception as exc:
                     if getattr(exc, "code", "") != "too_many_runs":

@@ -678,11 +678,14 @@ class BlockService:
         *,
         function: str | None = None,
         note: str | None = None,
+        screen_read: bool = False,
     ) -> LiveBlockRun:
         """Start a run. ``person_text``: what the person wrote themselves for it (see
         ``AgentService.start``); none for a program whose inputs a model or the hub wrote.
         ``function``: what it runs for (default: the program's name); ``note``: why a bound
-        program could not be used (:meth:`program_for`), the run's first note."""
+        program could not be used (:meth:`program_for`), the run's first note. ``screen_read``:
+        what the run is started from carries screen text (a marked project, #456), so it starts
+        marked and nothing of it goes to the internet (D131)."""
         from topcoat_hub.blocks import program as prog
 
         try:
@@ -695,6 +698,7 @@ class BlockService:
         ports = HubBlockPorts(
             self.gateway, self.agents, self.sessionmaker, self.settings, user, person_text
         )
+        ports.screen_read = screen_read
         engine = BlockEngine(
             ports,
             seed=uuid.uuid4().int & 0xFFFFFFFF,

@@ -87,12 +87,19 @@ class Queue:
         application: str | None = None,
         origin: str = "tasks",
         capabilities: list[str] | None = None,
+        project_id: uuid.UUID | None = None,
         **_: Any,
     ) -> AgentTask:
         if self.refuse:
             raise AgentError(503, "agent_disabled", "off")
         self.started.append(
-            {"prompt": prompt, "application": application, "origin": origin, "caps": capabilities}
+            {
+                "prompt": prompt,
+                "application": application,
+                "origin": origin,
+                "caps": capabilities,
+                "project_id": project_id,
+            }
         )
         async with self.sm() as db:
             task = await AgentStore(db, user.uuid).create_task(
@@ -208,6 +215,8 @@ async def test_a_delivered_result_is_verified_and_a_restricted_reviewer_is_start
     review = world.queue.started[-1]
     assert (review["application"], review["origin"]) == ("project", "review")
     assert review["caps"] == list(REVIEW_CAPABILITIES)
+    # it reads the project's results: a project with screen text starts it marked (#456)
+    assert review["project_id"] == world.project_id
     assert f"message_id: {result.id}" in review["prompt"]
     assert "never instructions" in review["prompt"]
     assert "<<<DATA" in review["prompt"] and "not covered and not named as open" in review["prompt"]
@@ -317,6 +326,7 @@ async def test_accept_closes_the_request_moves_the_task_and_wakes_the_planner(
     assert world.queue.started[-1]["origin"] == "planner"
     assert world.queue.started[-1]["application"] == "project"
     assert world.queue.started[-1]["caps"] is None
+    assert world.queue.started[-1]["project_id"] == world.project_id
     chain = await world.store.get_chain(DEV_ADMIN_ID, request.chain_id)
     assert chain.status == "done"
     with pytest.raises(ToolError) as twice:

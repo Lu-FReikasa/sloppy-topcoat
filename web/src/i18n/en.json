@@ -872,7 +872,8 @@
       "memory_off": "the memory is switched off for you (Settings)",
       "pending": "saving is still going on — look into the memory in a moment",
       "failed": "an error occurred while saving (see the hub log)",
-      "on_request": "I only note something when you ask me to (for example “note this”)"
+      "on_request": "I only note something when you ask me to (for example “note this”)",
+      "screen_read": "this conversation read your screen, and nothing of it goes into the memory — tell me again in a new conversation"
     },
     "reviews": {
       "heading": "Second look at recent chats",

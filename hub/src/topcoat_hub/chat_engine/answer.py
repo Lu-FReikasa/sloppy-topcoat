@@ -610,12 +610,21 @@ async def _answer(
                 async for ev in after_done(message):
                     yield ev
             if turn.memory_enabled and turn.policy.write_memory and turn.continues is None:
-                note = await _remember(request, user, turn, message["id"], text, recalled)
-                if note is not None:
-                    yield chat.sse("memory", note)
-                # the running summary follows this answer (a new chat reads its key terms), and
-                # when the chat rests it is checked by a second model
-                request.app.state.digester.after_answer(user.uuid, turn.conversation_id)
+                # a conversation that read the person's screen feeds no memory: a note or the
+                # running summary would carry screen text into later, unmarked chats (D131, #456)
+                screen_marked = bool(message.get("screen_read")) or await _screen_read(
+                    request, user, turn
+                )
+                if screen_marked:
+                    noted = _not_noted_marked(turn, message["id"], text)
+                else:
+                    noted = await _remember(request, user, turn, message["id"], text, recalled)
+                if noted is not None:
+                    yield chat.sse("memory", noted)
+                if not screen_marked:
+                    # the running summary follows this answer (a new chat reads its key terms),
+                    # and when the chat rests it is checked by a second model
+                    request.app.state.digester.after_answer(user.uuid, turn.conversation_id)
                 # the hub checks this answer's citations now, without a model (chat_review,
                 # citation_check); the chat policy may turn it off at this effort
                 if turn.policy.wants_review(True):
@@ -666,6 +675,20 @@ async def _second_look_block(request: Request, user: CurrentUser, turn: Turn) ->
     except Exception:
         log.exception("chat: could not read the findings of the second look")
         return ""
+
+
+async def _screen_read(request: Request, user: CurrentUser, turn: Turn) -> bool:
+    """Does this conversation carry the screen-read mark (D131, #440)?"""
+    async with request.app.state.sessionmaker() as db:
+        return await screen_reads.conversation_marked(db, user.uuid, turn.conversation_id)
+
+
+def _not_noted_marked(turn: Turn, message_id: int, answer: str) -> dict[str, Any] | None:
+    """A marked conversation notes nothing (#456); the person who asked for a note, or an answer
+    that claims one, is told why."""
+    if explicit_request(turn.last_user_text) is not None or chat.claims_noted(answer):
+        return _not_noted(message_id, "screen_read")
+    return None
 
 
 async def _remember(

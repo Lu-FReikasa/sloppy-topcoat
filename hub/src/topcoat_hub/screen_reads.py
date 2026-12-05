@@ -22,11 +22,12 @@ the web in a new conversation.
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub.models import AgentTask, Conversation, Message, ToolCall
+from topcoat_hub.models import AgentTask, Conversation, Message, ProjectNode, Report, ToolCall
 
 PREFIX = "desktop."
 # the scope key a block program sets on an agent task it starts after it read the screen
@@ -130,6 +131,15 @@ async def conversation_marked(
             ),
         ),
     )
+    return await _tree_read(db, user_id, tasks, started_marked=False)
+
+
+async def _tree_read(
+    db: AsyncSession, user_id: uuid.UUID, tasks: Select[Any], *, started_marked: bool = True
+) -> bool:
+    """Did the run of one of ``tasks`` (each task with its coordinator and the coordinator's other
+    checks) read the screen: a ``desktop.*`` call answered in it, or (``started_marked``) one of
+    its tasks started marked (``scope["screen_read"]``)?"""
     roots = select(func.coalesce(AgentTask.parent_id, AgentTask.id)).where(
         AgentTask.user_id == user_id, AgentTask.id.in_(tasks)
     )
@@ -137,6 +147,18 @@ async def conversation_marked(
         AgentTask.user_id == user_id,
         or_(AgentTask.id.in_(roots), AgentTask.parent_id.in_(roots)),
     )
+    if started_marked:
+        flagged = await db.scalar(
+            select(AgentTask.id)
+            .where(
+                AgentTask.user_id == user_id,
+                AgentTask.id.in_(tree),
+                AgentTask.scope[SCOPE_KEY].as_boolean().is_(True),
+            )
+            .limit(1)
+        )
+        if flagged is not None:
+            return True
     found = await db.scalar(
         select(ToolCall.id)
         .where(
@@ -148,3 +170,36 @@ async def conversation_marked(
         .limit(1)
     )
     return found is not None
+
+
+async def report_marked(db: AsyncSession, user_id: uuid.UUID, report: Report) -> bool:
+    """Does a report carry screen text (#456): the task that filed it ran marked or read the
+    screen, or the conversation it was asked from holds the mark? A run started from the report
+    (a revision) has its text in the prompt, so it starts marked."""
+    if report.user_id != user_id:
+        return False
+    if report.task_id is not None and await task_marked(db, user_id, report.task_id):
+        return True
+    return report.conversation_id is not None and await conversation_marked(
+        db, user_id, report.conversation_id
+    )
+
+
+async def project_marked(db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID) -> bool:
+    """Does a project hold a result of a run that read the screen (#456): a request, a review or
+    a run of one of its nodes (``task_id``, ``run_id``), or a run started on its page
+    (``scope["project"]``), that started marked or made an ``ok`` ``desktop.*`` call? A run of
+    the project reads its results (the project tools, the results of the tasks it waits for), so
+    it starts marked, like a turn of a marked conversation."""
+    nodes = select(ProjectNode).where(
+        ProjectNode.user_id == user_id, ProjectNode.project_id == project_id
+    )
+    tasks = select(AgentTask.id).where(
+        AgentTask.user_id == user_id,
+        or_(
+            AgentTask.id.in_(nodes.with_only_columns(ProjectNode.task_id)),
+            AgentTask.id.in_(nodes.with_only_columns(ProjectNode.run_id)),
+            AgentTask.scope["project"].astext == str(project_id),
+        ),
+    )
+    return await _tree_read(db, user_id, tasks)

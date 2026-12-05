@@ -31,6 +31,10 @@ def picks(program: dict[str, Any]) -> dict[str, list[Any]]:
     return found
 
 
+async def unmarked(_uid: uuid.UUID, _project_id: uuid.UUID) -> bool:
+    return False
+
+
 def test_the_asked_model_takes_every_round_role_but_the_reviewer_and_the_named_ones() -> None:
     for name in ("issue_area", "investigate_round", "review_plan", "fix_step"):
         program = builtin.PROGRAMS[name]
@@ -76,7 +80,8 @@ def test_the_rounds_of_a_run_ask_its_model_whatever_the_policy_picks() -> None:
         return SimpleNamespace(uuid=_uid, is_admin=True)
 
     svc._user = user  # type: ignore[method-assign]
-    node = SimpleNamespace(body="", run={"program": "issue_investigate"})
+    svc._project_marked = unmarked  # type: ignore[method-assign]
+    node = SimpleNamespace(body="", run={"program": "issue_investigate"}, project_id=uuid.uuid4())
 
     async def go() -> tuple[str, str]:
         ask = await svc._asker(uuid.uuid4(), node, ASKED)  # type: ignore[arg-type]
@@ -117,7 +122,8 @@ def test_a_probe_whose_agent_found_no_place_is_not_an_answer() -> None:
         return SimpleNamespace(uuid=_uid, is_admin=True)
 
     svc._user = user  # type: ignore[method-assign]
-    node = SimpleNamespace(body="", run={"program": "issue_investigate"})
+    svc._project_marked = unmarked  # type: ignore[method-assign]
+    node = SimpleNamespace(body="", run={"program": "issue_investigate"}, project_id=uuid.uuid4())
 
     async def go(name: str) -> str:
         ask = await svc._asker(uuid.uuid4(), node)  # type: ignore[arg-type]
@@ -128,3 +134,52 @@ def test_a_probe_whose_agent_found_no_place_is_not_an_answer() -> None:
     assert asyncio.run(go("probe_dev")) == NO_PLACE
     assert asyncio.run(go("probe_admin")) == NO_PLACE
     assert asyncio.run(go("investigate_round")) == ""  # only probes are asked again
+
+
+def test_the_rounds_of_a_marked_project_start_marked() -> None:
+    """D131, #456: the programs of an issue run (probes, rounds, fix steps) read the project's
+    results like the task run itself, so a project that holds a result of a run that read the
+    screen starts each of them marked, and an unmarked one names no mark."""
+    marks: list[dict[str, Any]] = []
+
+    class Blocks:
+        def programs(self) -> dict[str, dict[str, Any]]:
+            return builtin.PROGRAMS
+
+        def start(
+            self, user: Any, program: dict[str, Any], inputs: dict[str, Any], **kw: Any
+        ) -> Any:
+            marks.append(kw)
+
+            async def done() -> None:
+                return None
+
+            result = SimpleNamespace(status="ok", vars={"draft": "{}"}, authors={})
+            return SimpleNamespace(task=asyncio.ensure_future(done()), result=result)
+
+    marked_project = uuid.uuid4()
+    asked: list[uuid.UUID] = []
+
+    async def project_marked(_uid: uuid.UUID, project_id: uuid.UUID) -> bool:
+        asked.append(project_id)
+        return project_id == marked_project
+
+    svc = object.__new__(RunService)
+    svc.blocks = Blocks()
+
+    async def user(_uid: uuid.UUID) -> Any:
+        return SimpleNamespace(uuid=_uid, is_admin=True)
+
+    svc._user = user  # type: ignore[method-assign]
+    svc._project_marked = project_marked  # type: ignore[method-assign]
+
+    async def go(project_id: uuid.UUID) -> None:
+        node = SimpleNamespace(body="", run={"program": "issue_investigate"}, project_id=project_id)
+        ask = await svc._asker(uuid.uuid4(), node)  # type: ignore[arg-type]
+        await ask("probe_dev", {"task": "t", "question": "q"})
+
+    other = uuid.uuid4()
+    asyncio.run(go(marked_project))
+    asyncio.run(go(other))
+    assert asked == [marked_project, other]
+    assert [m.get("screen_read", False) for m in marks] == [True, False]
