@@ -90,11 +90,12 @@ describe("live mode", () => {
       link.frame("", testWav(80, 0)); // Haru's silent frame queues play time, says nothing
       link.frame("Ja", testWav(400, 0.3));
       expect(talk.state.speaker).toBe("you");
-      await vi.advanceTimersByTimeAsync(100); // the loud frame starts after the silent one
+      // the player starts after a gap PLAY_LEAD_S ahead: the silent frame at 200 ms, the loud one at 280
+      await vi.advanceTimersByTimeAsync(300);
       expect(talk.state.speaker).toBe("both");
-      await vi.advanceTimersByTimeAsync(300); // the person stopped 350 ms ago
+      await vi.advanceTimersByTimeAsync(100); // the person stopped 350 ms ago
       expect(talk.state.speaker).toBe("assistant");
-      await vi.advanceTimersByTimeAsync(200); // the frame has been played out
+      await vi.advanceTimersByTimeAsync(300); // the frame has been played out (at 680 ms)
       expect(talk.state.speaker).toBeNull();
       talk.dispose();
     } finally {
