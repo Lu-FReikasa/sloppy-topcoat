@@ -5,6 +5,7 @@ use std::io::{BufRead, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::registry::{self, RegKey};
 use crate::rules::Rules;
 
 pub const VERSION: u32 = 1;
@@ -19,6 +20,9 @@ pub struct Request {
     /// The window a `tree` request reads, as `windows` named it (`0x1a2b`).
     #[serde(default)]
     pub handle: String,
+    /// The key of the person's hive a `registry` request reads, below HKCU (#317).
+    #[serde(default)]
+    pub path: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -124,6 +128,11 @@ pub struct Reply {
     /// not exposed to UI Automation (the D131 spike: Edge, also with accessibility forced on).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub page_hidden: bool,
+    /// `registry`: the key, or `missing` when it does not exist.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<RegKey>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missing: bool,
     #[serde(skip_serializing_if = "is_zero")]
     pub withheld: usize,
     /// How many of the withheld windows (for a focus chain: 1) belong to a listed browser whose
@@ -156,6 +165,9 @@ pub trait Desktop {
     fn first_read(&self, handle: &str) -> bool;
     /// Waits for such a tree to be built before it is read again.
     fn settle(&self);
+    /// One key below HKCU, the person's own hive (#317); None when it does not exist. Asked only
+    /// for paths [`registry::allowed`] lets through.
+    fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String>;
 }
 
 /// The window class of every Chromium-based program (Chrome, Edge, Electron).
@@ -292,6 +304,14 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
             Err(e) => reply.error = e,
         },
         "tree" => answer_tree(&req.handle, &rules, desktop, &mut reply),
+        "registry" if !registry::allowed(&req.path) => {
+            reply.error = "this key is not on the list of what may be read".into();
+        }
+        "registry" => match desktop.registry_key(&req.path) {
+            Ok(Some(k)) => reply.key = Some(registry::cap(k)),
+            Ok(None) => reply.missing = true,
+            Err(e) => reply.error = e,
+        },
         _ => reply.error = "unknown request".into(),
     }
     reply
@@ -378,6 +398,20 @@ mod tests {
         }
         fn settle(&self) {
             self.settled.set(self.settled.get() + 1);
+        }
+        fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String> {
+            self.asked.borrow_mut().push(path.to_string());
+            if path.ends_with("RunOnce") {
+                return Ok(None);
+            }
+            Ok(Some(RegKey {
+                values: vec![registry::RegValue {
+                    name: "OneDrive".into(),
+                    kind: "string".into(),
+                    data: serde_json::json!("onedrive.exe /background"),
+                }],
+                subkeys: vec![],
+            }))
         }
     }
 
@@ -751,5 +785,35 @@ mod tests {
         assert_eq!(got[0]["page_hidden"], true);
         assert!(got[0].get("building").is_none());
         assert_eq!(f.settled.get(), 1, "only the first contact waits");
+    }
+
+    #[test]
+    fn a_registry_key_is_read_only_from_the_list() {
+        let f = fake();
+        let got = ask(
+            &f,
+            concat!(
+                r#"{"v":1,"op":"registry","path":"Software\\Microsoft\\Windows\\CurrentVersion\\Run"}"#,
+                "\n",
+                r#"{"v":1,"op":"registry","path":"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"}"#,
+                "\n",
+                r#"{"v":1,"op":"registry","path":"Software\\Microsoft\\Protect"}"#,
+                "\n",
+                r#"{"v":1,"op":"registry"}"#,
+                "\n",
+            ),
+        );
+        assert_eq!(got[0]["key"]["values"][0]["name"], "OneDrive");
+        assert_eq!(got[0]["key"]["values"][0]["type"], "string");
+        assert_eq!(got[1]["missing"], true);
+        assert!(got[2]["error"]
+            .as_str()
+            .unwrap()
+            .contains("not on the list"));
+        assert!(got[3]["error"]
+            .as_str()
+            .unwrap()
+            .contains("not on the list"));
+        assert_eq!(f.asked.borrow().len(), 2, "a refused path is never read");
     }
 }

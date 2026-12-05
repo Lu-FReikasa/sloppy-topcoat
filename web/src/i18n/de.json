@@ -1122,6 +1122,7 @@
         "storage": "Volumes und physische Datenträger mit Größe, freiem Platz und Zustand.",
         "network": "Netzwerkadapter, IPv4-Adressen, DNS-Server, Routen und das Netzwerkprofil.",
         "processes": "Die Prozesse mit der meisten CPU-Zeit oder dem meisten Speicher.",
+        "registry": "Eine feste Liste von Registry-Schlüsseln: was bei der Anmeldung startet, installierte Programme, Richtlinien, Dateizuordnungen, ein Dienst, Netzwerkprofile, Update-Richtlinien, Anzeigeskalierung. Nie ein anderer Schlüssel, nie Geheimnisse.",
         "programs": "Installierte Programme mit Version und Herausgeber.",
         "startup": "Was von selbst startet: Autostart-Befehle und geplante Aufgaben.",
         "defender": "Status von Microsoft Defender und die registrierten Virenschutzprodukte.",

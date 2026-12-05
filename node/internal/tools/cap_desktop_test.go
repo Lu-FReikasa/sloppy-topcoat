@@ -10,6 +10,7 @@ import (
 
 	"topcoat/node/internal/deskhelper"
 	"topcoat/node/internal/providers/capability"
+	"topcoat/node/internal/winreg"
 )
 
 type fakeDesktop struct {
@@ -269,5 +270,136 @@ func TestDesktopTreeSaysWhenTheHelperIsTooOld(t *testing.T) {
 	f := &fakeDesktop{err: errors.New("desktop helper: unknown request")}
 	if _, err := treeCall(t, Options{Desktop: f}, `{"handle":"0x10"}`); err == nil || !strings.Contains(err.Error(), "update it") {
 		t.Fatal(err)
+	}
+}
+
+// regDesktop is a desktop helper that answers registry requests from a map of HKCU keys.
+type regDesktop struct {
+	keys  map[string]deskhelper.RegKey
+	asked []string
+	err   error
+}
+
+func (d *regDesktop) Ask(_ context.Context, req deskhelper.Request) (deskhelper.Reply, error) {
+	if req.Op != deskhelper.OpRegistry {
+		return deskhelper.Reply{}, errors.New("unexpected op " + req.Op)
+	}
+	d.asked = append(d.asked, req.Path)
+	if d.err != nil {
+		return deskhelper.Reply{}, d.err
+	}
+	k, ok := d.keys[req.Path]
+	if !ok {
+		return deskhelper.Reply{V: 1, Missing: true}, nil
+	}
+	return deskhelper.Reply{V: 1, Key: &k}, nil
+}
+
+type regLocal map[string]winreg.KeyData
+
+func (l regLocal) Key(_ context.Context, path string) (winreg.KeyData, error) {
+	k, ok := l[path]
+	if !ok {
+		return winreg.KeyData{}, winreg.ErrNotFound
+	}
+	return k, nil
+}
+
+func registryCall(t *testing.T, o Options, input string) (map[string]any, error) {
+	t.Helper()
+	o.Windows = &fakePS{}
+	c, ok := NewRegistry(o).Get("windows.registry")
+	if !ok {
+		t.Fatal("windows.registry is not registered")
+	}
+	if info, ok := c.(interface{ Info() capability.Info }); !ok || !info.Info().ReadOnly {
+		t.Fatal("windows.registry must be read-only")
+	}
+	raw, err := c.Invoke(context.Background(), json.RawMessage(input))
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out, nil
+}
+
+const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+
+func TestWindowsRegistryReadsHKLMItselfAndHKCUThroughTheHelper(t *testing.T) {
+	local := regLocal{runKey: {Values: []winreg.Value{{Name: "SecurityHealth", Type: "string", Data: `C:\Windows\system32\SecurityHealthSystray.exe`}}}}
+	d := &regDesktop{keys: map[string]deskhelper.RegKey{runKey: {Values: []deskhelper.RegValue{
+		{Name: "OneDrive", Type: "string", Data: json.RawMessage(`"onedrive.exe /background"`)},
+		{Name: "Weird", Type: "binary", Data: json.RawMessage(`"0300"`)},
+		{Name: "Token", Type: "string", Data: json.RawMessage(`"app.exe --token=ghp_0123456789abcdefghijABCDEFGHIJ012345"`)},
+	}}}}
+	out, err := registryCall(t, Options{Registry: local, Desktop: d}, `{"key":"startup.run"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hives := out["hives"].([]any)
+	hklm, hkcu := hives[0].(map[string]any), hives[1].(map[string]any)
+	if hklm["hive"] != "HKLM" || hkcu["hive"] != "HKCU" {
+		t.Fatalf("%v", out)
+	}
+	if v := hklm["entries"].([]any)[0].(map[string]any)["values"].(map[string]any); v["SecurityHealth"] == nil {
+		t.Fatalf("HKLM %v", hklm)
+	}
+	v := hkcu["entries"].([]any)[0].(map[string]any)["values"].(map[string]any)
+	if v["OneDrive"] != "onedrive.exe /background" || v["Weird"] != "hex:0300" || strings.Contains(v["Token"].(string), "ghp_") {
+		t.Fatalf("HKCU %v", v)
+	}
+	if out["masked"].(float64) < 1 {
+		t.Fatalf("%v", out)
+	}
+	if !slices.Equal(d.asked, []string{runKey, `Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run`}) {
+		t.Fatalf("asked the helper %v", d.asked)
+	}
+}
+
+func TestWindowsRegistryWithoutAHelperStillAnswersHKLM(t *testing.T) {
+	local := regLocal{runKey: {Values: []winreg.Value{{Name: "A", Type: "string", Data: "a.exe"}}}}
+	for _, o := range []Options{
+		{Registry: local},
+		{Registry: local, Desktop: &regDesktop{err: deskhelper.ErrNoHelper}},
+	} {
+		out, err := registryCall(t, o, `{"key":"startup.run"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hives := out["hives"].([]any)
+		if len(hives[0].(map[string]any)["entries"].([]any)) != 1 || hives[1].(map[string]any)["error"] == "" {
+			t.Fatalf("%v", out)
+		}
+	}
+}
+
+func TestWindowsRegistryTakesOnlyListedKeysAndCheckedParams(t *testing.T) {
+	d := &regDesktop{}
+	for _, in := range []string{
+		`{}`, `{"key":"SAM"}`, `{"key":"service"}`, `{"key":"service","param":"Spooler\\..\\..\\SAM"}`,
+		`{"key":"startup.run","param":"x"}`, `{"key":"startup.run","path":"SAM"}`,
+	} {
+		if _, err := registryCall(t, Options{Registry: regLocal{}, Desktop: d}, in); err == nil {
+			t.Errorf("%s was accepted", in)
+		}
+	}
+	if len(d.asked) != 0 {
+		t.Fatalf("the helper was asked %v", d.asked)
+	}
+	out, err := registryCall(t, Options{Registry: regLocal{}, Desktop: d}, `{"key":"service","param":"Spooler"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out["hives"].([]any)) != 1 || len(d.asked) != 0 {
+		t.Fatalf("service is an HKLM key only: %v %v", out, d.asked)
+	}
+}
+
+func TestWindowsRegistryIsOfferedOnlyWithARegistry(t *testing.T) {
+	if _, ok := NewRegistry(Options{Windows: &fakePS{}}).Get("windows.registry"); ok {
+		t.Fatal("offered without Options.Registry")
 	}
 }
