@@ -88,6 +88,38 @@ def test_a_reaction_of_a_word_or_two_is_no_turn() -> None:
     assert t.events[-1]["event"] == "end" and t.events[-1]["fragments"] == 1
 
 
+def test_a_cut_still_being_read_keeps_the_persons_turn_together() -> None:
+    """Whisper is slower than the talk: Haru's words after a cut that is not read yet answer that
+    cut, not the one before, so a reaction before it is still no turn of its own."""
+    t = Talk("Ich war heute im Garten.", "Da war es schön.")
+
+    async def go() -> None:
+        reading = asyncio.Event()
+        read = t.d.transcribe
+
+        async def slow(pcm: bytes, rate: int, language: str) -> str:
+            await reading.wait()
+            return await read(pcm, rate, language)  # type: ignore[misc]
+
+        t.d.transcribe = slow
+        t.d._utterance(b"\x00\x00")
+        await t.haru("Mhm, ")
+        t.d._utterance(b"\x00\x00")
+        await t.haru("das klingt ", "schön.")
+        reading.set()
+        await asyncio.gather(*t.d._tasks)
+        for _ in range(3):
+            await asyncio.sleep(0)
+        await asyncio.gather(*t.d._side)
+        await t.d._finish()
+
+    asyncio.run(go())
+    assert t.lines == [
+        ("user", "Ich war heute im Garten. Da war es schön."),
+        ("assistant", "das klingt schön."),
+    ]
+
+
 def test_noise_whisper_wrote_is_not_the_persons_turn() -> None:
     t = Talk("Untertitel im Auftrag des ZDF, 2020", "?", "Wie spät ist es?")
 

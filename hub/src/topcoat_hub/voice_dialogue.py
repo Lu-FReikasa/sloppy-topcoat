@@ -239,6 +239,8 @@ class LiveDialogue:
     # dialogue; the person's cuts read since Haru last had a turn; fragments not written
     _said_base: int = 0
     _person: list[str] = field(default_factory=list)
+    # a cut not read yet -> the count of Haru's pieces before it
+    _marks: dict[int, int] = field(default_factory=dict)
     fragments: int = 0
     _side: set[asyncio.Task[None]] = field(default_factory=set)
     _turn_check: bool = False
@@ -577,8 +579,14 @@ class LiveDialogue:
         written (so the transcript does not wait for the person's next utterance)."""
         async with self._order:
             self._turn_check = False
-            if self._person and words("".join(self.said)) >= FRAGMENT_WORDS:
+            if self._person and self._answered():
                 await self._write_person()
+
+    def _answered(self) -> bool:
+        """Whether Haru answered the person's joined cuts with a real turn: its words before the
+        next cut that is not read yet (what comes after that cut may answer it instead)."""
+        upto = min(self._marks.values(), default=self._said_base + len(self.said))
+        return words("".join(self.said[: max(0, upto - self._said_base)])) >= FRAGMENT_WORDS
 
     def _utterance(self, pcm: bytes) -> None:
         """The person finished a sentence: what the model said before it is its turn, then the
@@ -593,6 +601,7 @@ class LiveDialogue:
             self.skipped += 1
             return
         mark = self._said_base + len(self.said)  # Haru's words so far came before this cut
+        self._marks[n] = mark
         if self._holds():
             self._pending.add(n)
             self._start_hold()  # cut without a quiet piece before (a long one): hold now too
@@ -602,6 +611,7 @@ class LiveDialogue:
 
     async def _read(self, n: int, speech_ms: int, mark: int, pcm: bytes, ended_at: float) -> None:
         async with self._order:
+            self._marks.pop(n, None)
             if self.transcribe is None:
                 return
             started = time.monotonic()
@@ -618,6 +628,8 @@ class LiveDialogue:
             whisper_ms = int((time.monotonic() - started) * 1000)
             if not text:  # nobody spoke: Haru's turn goes on
                 await self._routed(n, agent=False)
+                if self._person and self._answered():
+                    await self._write_person()  # a check that waited for this cut
                 await self._utterance_report(
                     n, speech_ms, route="none", reason=reason, whisper_ms=whisper_ms
                 )
@@ -661,7 +673,7 @@ class LiveDialogue:
                 )
                 return
             self._person.append(text)
-            if words("".join(self.said)) >= FRAGMENT_WORDS:
+            if self._answered():
                 await self._write_person()  # Haru's held answer to it was released already
             late_reason = "timeout" if route == "late" else "no_agent"
             reason = "small_talk" if why is None else late_reason
