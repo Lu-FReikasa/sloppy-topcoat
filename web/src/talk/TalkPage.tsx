@@ -498,7 +498,9 @@ export function TalkPage({
             <ChatOrigin
               application={ownApp}
               overview={overview}
-              internet={internetOn(overview, detail.tool_scope, settings?.user.internet ?? true)}
+              // a chat that read the screen searches nothing (D131): the head says what holds, not
+              // the switch's stored choice, so it never says "internet on" beside the mark
+              internet={!screenRead && internetOn(overview, detail.tool_scope, settings?.user.internet ?? true)}
               pinned={detail.pinned}
               onPin={(pinned) => void update(detail.id, { pinned })}
               onDone={() => void update(detail.id, { done: true })}

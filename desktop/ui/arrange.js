@@ -74,6 +74,9 @@ window.arrangeShow = (state) => {
   tiles = state.tiles || [];
   strips = { titleStrip: state.titleStrip ?? 26, hintStrip: state.hintStrip ?? 28 };
   on = Math.max(0, tiles.findIndex((t) => t.hwnd === state.on));
+  // a new view from the client (opened again, zoomed in or out): the page stays loaded while the
+  // arranger is hidden, so say the chosen window again even if it is the one said last time
+  said = null;
   draw();
 };
 

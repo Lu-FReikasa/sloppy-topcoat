@@ -214,6 +214,9 @@ describe("TalkPage", () => {
     const mark = await screen.findByTestId("screen-read-mark");
     expect(mark.textContent).toBe("Bildschirm gelesen: kein Internet, kein Gedächtnis");
     expect(screen.getByTestId("talk-head").contains(mark)).toBe(true);
+    // the origin beside it says what holds now, not "internet on"
+    expect(screen.getByTestId("talk-head").textContent).toContain("Internet aus");
+    expect(screen.getByTestId("talk-head").textContent).not.toContain("Internet an");
   });
 
   it("shows no screen mark in a chat that never read the screen", async () => {
