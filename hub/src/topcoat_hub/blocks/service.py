@@ -436,7 +436,12 @@ class HubBlockPorts:
             raise BlockFailure(f"{capability}: {screen_reads.REFUSAL}")
         try:
             res = await self.agents.tools.invoke(
-                caller, uuid.UUID(str(entry["node_id"])), capability, tool_input
+                caller,
+                uuid.UUID(str(entry["node_id"])),
+                capability,
+                tool_input,
+                # a workshop run with a network is refused after a screen read (D131)
+                offline=self.screen_read and screen_reads.may_leave_network(capability),
             )
         except ToolError as exc:
             raise BlockFailure(f"{capability}: {exc.message}") from exc

@@ -1529,18 +1529,7 @@ class RunService:
         async def outline(path: str) -> list[dict[str, Any]]:
             return await self.fixes.outline_live(user_id, path)
 
-        # tries only under the person's probe mandate (issue_probes.py, D83); the runner checks it
-        # again on every try, so a revoked mandate stops the next one
-        from topcoat_hub.issue_probes import ProbeRunner
-        from topcoat_hub.project_store import ProjectStore
-
-        runner = ProbeRunner(self.fixes, ProjectStore(self._sessionmaker, self._store.actor))
-        try_run = None
-        if await runner.mandate(user_id, node.project_id, node.number) is not None:
-
-            async def try_run(n: int, content: str) -> str:
-                return await runner.run(user_id, node.project_id, node.number, n, content)
-
+        try_run = await self._try_runner(user_id, node)
         budget = float(
             getattr(getattr(self.blocks, "settings", None), "programs_time_budget_seconds", 0) or 0
         )
@@ -1559,6 +1548,28 @@ class RunService:
             await self._brief_issue(user_id, node.id, inv.title, inv.checks)
         failed = [inv.failed] if inv.failed else []
         return issue_investigation.with_log(inv), inv.plan, failed, node.id, inv.draft, inv.outcome
+
+    async def _try_runner(
+        self, user_id: uuid.UUID, node: ProjectNode
+    ) -> Callable[[int, str], Awaitable[str]] | None:
+        """The investigation's tries: only under the person's probe mandate (issue_probes.py, D83);
+        the runner checks it again on every try, so a revoked mandate stops the next one. A try is
+        model-written code: in a project that holds what a screen read left (D131) its test gets
+        no network (asked on every try: the project can become marked meanwhile)."""
+        from topcoat_hub.issue_probes import ProbeRunner
+        from topcoat_hub.project_store import ProjectStore
+
+        runner = ProbeRunner(self.fixes, ProjectStore(self._sessionmaker, self._store.actor))
+        if await runner.mandate(user_id, node.project_id, node.number) is None:
+            return None
+
+        async def try_run(n: int, content: str) -> str:
+            offline = await self._project_marked(user_id, node.project_id)
+            return await runner.run(
+                user_id, node.project_id, node.number, n, content, offline=offline
+            )
+
+        return try_run
 
     async def _wiki_for(self, user_id: uuid.UUID, text: str) -> str:
         """The wiki paragraphs about the files and names ``text`` mentions (the person's wiki,

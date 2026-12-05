@@ -393,6 +393,7 @@ class ToolsAdapter:
         task_id: uuid.UUID | None = None,
         person_url: bool = False,
         url_refusal: str | None = None,
+        offline: bool = False,
     ) -> dict[str, Any]:
         if (
             caller.allowed_capabilities is not None
@@ -442,6 +443,7 @@ class ToolsAdapter:
             task_id,
             person_url=person_url,
             url_refusal=url_refusal,
+            offline=offline,
         )
 
     async def _github_plugin(self, caller: Caller) -> uuid.UUID | None:

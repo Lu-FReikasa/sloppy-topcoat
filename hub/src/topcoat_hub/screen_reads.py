@@ -43,15 +43,43 @@ from topcoat_hub.models import (
 PREFIX = "desktop."
 # the scope key a block program sets on an agent task it starts after it read the screen
 SCOPE_KEY = "screen_read"
+REFUSED_CODE = "screen_read"  # the tool service's code for a networked workshop run it refuses
 
 REFUSAL = (
     "this run, or the conversation it answers, has read the person's screen (desktop.*) or a "
     "stored result that came from such a read (a marked conversation, project or report): screen "
     "text may be personal and is untrusted, so nothing of it goes to the internet any more (no "
-    "web.* or github.* call, D131). Answer from what you have and say what would need the web; "
-    "the person can ask for that in a new conversation"
+    "web.* or github.* call, no workshop test or build with a network, D131). Answer from what "
+    "you have and say what would need the web; the person can ask for that in a new conversation"
 )
 CHAIN_MAX = 30  # sections of a continuous conversation that are followed back (chat_engine)
+
+
+# the workshop's runs: the worktree's tests or build run in a container, which has a network when
+# the node's runner gives the template one (config.tools.workshop.runner.network +
+# network_templates). Code the model wrote could then send what it holds out of the network, so
+# such a run counts as leaving it; without a network it does not (the tool service decides per
+# call, it knows the node's config and the repository's template).
+NETWORKED_RUNS = ("repo.test", "repo.test_start", "repo.build_node")
+BUILD_TEMPLATE = "build-node"  # the runner's key for repo.build_node
+
+
+def may_leave_network(capability: str) -> bool:
+    """A workshop run: it leaves the network when its template has one (run_has_network)."""
+    return capability in NETWORKED_RUNS
+
+
+def run_has_network(config: dict[str, Any] | None, capability: str, template: str | None) -> bool:
+    """Does this workshop run get a network on this node (its runner's ``network`` and the
+    template among ``network_templates``)?"""
+    if capability not in NETWORKED_RUNS:
+        return False
+    tools = (config or {}).get("tools") or {}
+    runner = ((tools.get("workshop") or {}) if isinstance(tools, dict) else {}).get("runner") or {}
+    if not isinstance(runner, dict) or not runner.get("network"):
+        return False
+    key = BUILD_TEMPLATE if capability == "repo.build_node" else template
+    return bool(key) and key in (runner.get("network_templates") or [])
 
 
 def reads_screen(capability: str) -> bool:

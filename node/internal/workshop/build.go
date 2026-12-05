@@ -41,6 +41,52 @@ var versionRe = regexp.MustCompile(versionPatternS)
 // (never spliced into the command line). The script is the one `make build` and the maintainer use.
 var buildCmd = []string{"sh", "-c", `cd node && bash ../scripts/build-node-release.sh "$0" /work/.out`}
 
+// A build with a network (build-node in network_templates) runs in two steps, so that nothing of
+// the worktree ever runs with a network: the worktree's script, its go.mod and its code are the
+// model's, and the Go module proxy fetches any module path it is asked for, from any host.
+//  1. modules: only the default branch's node/go.mod and node/go.sum (from origin, which only the
+//     person changes), `go mod download` into a module cache, with the network;
+//  2. build: the worktree with that cache and no network at all, GOFLAGS=-mod=readonly and
+//     GOPROXY=off: a module the default branch does not list fails the build instead of being
+//     fetched.
+const modCacheDir = ".gomodcache"
+
+var modDownloadCmd = []string{"sh", "-c", "cd /work && go mod download"}
+
+// modEnv is the environment of the module step: no workspace file (a go.work could add modules),
+// the toolchain of the image, a cache the node can remove afterwards.
+var modEnv = []string{"GOWORK=off", "GOTOOLCHAIN=local", "GOFLAGS=-modcacherw", "GOMODCACHE=/work/" + modCacheDir}
+
+// offlineBuildEnv is the environment of the build step after a module step.
+var offlineBuildEnv = []string{
+	"GOTOOLCHAIN=local", "GOPROXY=off", "GOFLAGS=-mod=readonly -modcacherw",
+	"GOMODCACHE=/work/" + modCacheDir,
+}
+
+// defaultModules writes the default branch's node/go.mod and node/go.sum (when it has one) into
+// to, and says whether the worktree's differ from them.
+func (w *Workshop) defaultModules(ctx context.Context, dir, branch, to string) (changed bool, err error) {
+	ref := "origin/" + branch
+	mod, err := w.git(ctx, dir, nil, "", "show", ref+":node/go.mod")
+	if err != nil {
+		return false, inputErr("the default branch %s has no node/go.mod: a build with a network gets its modules from there", branch)
+	}
+	if err := os.MkdirAll(to, 0o755); err != nil { //nolint:gosec // G301: mounted into the module container like the worktree copy
+		return false, err
+	}
+	if err := os.WriteFile(filepath.Join(to, "go.mod"), []byte(mod), 0o644); err != nil { //nolint:gosec // G306: read by the container's user
+		return false, err
+	}
+	if sum, err := w.git(ctx, dir, nil, "", "show", ref+":node/go.sum"); err == nil {
+		if err := os.WriteFile(filepath.Join(to, "go.sum"), []byte(sum), 0o644); err != nil { //nolint:gosec // G306: as above
+			return false, err
+		}
+	}
+	// the worktree against the default branch (committed or not)
+	_, diffErr := w.git(ctx, dir, nil, "", "diff", "--quiet", ref, "--", "node/go.mod", "node/go.sum")
+	return diffErr != nil, nil
+}
+
 // artifact is one file a build produced.
 type artifact struct {
 	Name   string `json:"name"`
@@ -87,7 +133,7 @@ func (w *Workshop) capBuildNode() capability.Capability {
 			}
 			network := ""
 			if rc.Network != "" && slices.Contains(rc.NetworkTemplates, buildKey) {
-				network = rc.Network // Go modules are downloaded
+				network = rc.Network // for the module step only
 			}
 			unlock := w.lock(in.Repo)
 			defer unlock()
@@ -99,26 +145,63 @@ func (w *Workshop) capBuildNode() capability.Capability {
 			if err := os.MkdirAll(filepath.Join(run, ".out"), 0o755); err != nil { //nolint:gosec // G301: mounted into the build container like the worktree copy (copyWorktree, 0755)
 				return nil, err
 			}
-			job := Job{
-				Template: buildKey, Image: image, Cmd: append(append([]string{}, buildCmd...), in.Version),
-				Dir: w.hostPath(run), Network: network,
-				MemoryMB: orDefault(rc.MemoryMB, defaultTestMemoryMB), CPUMilli: orDefault(rc.CPUMilli, defaultTestCPUMilli),
-				Timeout: time.Duration(orDefault(rc.TimeoutSeconds, buildSeconds)) * time.Second,
+			limits := func(j Job) Job {
+				j.Template, j.Image = buildKey, image
+				j.MemoryMB, j.CPUMilli = orDefault(rc.MemoryMB, defaultTestMemoryMB), orDefault(rc.CPUMilli, defaultTestCPUMilli)
+				j.Timeout = time.Duration(orDefault(rc.TimeoutSeconds, buildSeconds)) * time.Second
+				return j
+			}
+			reply := map[string]any{
+				"repo": in.Repo, "version": in.Version, "branch": w.currentBranch(ctx, dir),
+				"built": false, "signed": false, "network": network != "", "base": spec.Branch,
+			}
+			masked := func(s string) string {
+				out, _ := tools.Mask(s)
+				if len(out) > testOutputBytes {
+					out = "[… earlier output left out]\n" + out[len(out)-testOutputBytes:]
+				}
+				return out
+			}
+			job := limits(Job{Cmd: append(append([]string{}, buildCmd...), in.Version), Dir: w.hostPath(run)})
+			if network != "" {
+				// step 1: the default branch's modules, with the network; nothing of the worktree
+				deps := run + "-modules"
+				defer os.RemoveAll(deps)
+				changed, err := w.defaultModules(ctx, dir, spec.Branch, deps)
+				if err != nil {
+					return nil, err
+				}
+				res, err := w.o.Runner.Run(ctx, limits(Job{Cmd: modDownloadCmd, Dir: w.hostPath(deps), Network: network, Env: modEnv}))
+				if err != nil {
+					return nil, fmt.Errorf("the module download could not start: %w", err)
+				}
+				if res.ExitCode != 0 || res.TimedOut {
+					reply["step"] = "modules"
+					reply["exit_code"], reply["timed_out"] = res.ExitCode, res.TimedOut
+					reply["duration_ms"], reply["output"] = res.Duration.Milliseconds(), masked(res.Output)
+					return reply, nil
+				}
+				// a .gomodcache of the worktree's own is replaced by the one just downloaded
+				if err := os.RemoveAll(filepath.Join(run, modCacheDir)); err != nil {
+					return nil, err
+				}
+				if err := os.Rename(filepath.Join(deps, modCacheDir), filepath.Join(run, modCacheDir)); err != nil {
+					return nil, fmt.Errorf("the module cache could not be moved: %w", err)
+				}
+				defer os.RemoveAll(filepath.Join(run, modCacheDir))
+				// step 2: the build, without a network
+				job.Env = offlineBuildEnv
+				if changed {
+					reply["modules_note"] = "node/go.mod or node/go.sum differ from " + spec.Branch +
+						": the build gets only the default branch's modules (a module it does not list fails the build)"
+				}
 			}
 			res, err := w.o.Runner.Run(ctx, job)
 			if err != nil {
 				return nil, fmt.Errorf("the build could not start: %w", err)
 			}
-			out, _ := tools.Mask(res.Output)
-			if len(out) > testOutputBytes {
-				out = "[… earlier output left out]\n" + out[len(out)-testOutputBytes:]
-			}
-			reply := map[string]any{
-				"repo": in.Repo, "version": in.Version, "branch": w.currentBranch(ctx, dir),
-				"exit_code": res.ExitCode, "timed_out": res.TimedOut, "built": false,
-				"signed": false, "duration_ms": res.Duration.Milliseconds(), "network": network != "",
-				"output": out, "base": spec.Branch,
-			}
+			reply["exit_code"], reply["timed_out"] = res.ExitCode, res.TimedOut
+			reply["duration_ms"], reply["output"] = res.Duration.Milliseconds(), masked(res.Output)
 			if res.ExitCode != 0 || res.TimedOut {
 				return reply, nil
 			}

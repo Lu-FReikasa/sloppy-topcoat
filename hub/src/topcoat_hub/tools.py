@@ -27,7 +27,7 @@ import jsonschema
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import memory_filter
+from topcoat_hub import memory_filter, screen_reads
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.config import Settings
@@ -437,6 +437,7 @@ class ToolService:
         wait_seconds: float | None = None,
         person_url: bool = False,
         url_refusal: str | None = None,
+        offline: bool = False,
     ) -> dict[str, Any]:
         """Run one read-only capability. ``quiet`` is for the hub's own periodic reads (the
         inventory, E3-10): a call that works leaves no audit row (it would be one per node per
@@ -451,7 +452,10 @@ class ToolService:
         person makes by hand (GUI, API) always is (finding 03, :data:`URL_ORIGIN_CAPABILITIES`).
         ``url_refusal``: the run's reason why the URL may not be read (it came from no search hit
         of the run and not from the person, ``web_access.WebOrigins``); checked after the
-        private-data guard, refused as ``url_not_given`` and audited without the input."""
+        private-data guard, refused as ``url_not_given`` and audited without the input.
+        ``offline``: the run has read the person's screen (D131), so nothing may leave the network;
+        a workshop test or build whose template gets a network on this node is refused
+        (:func:`screen_reads.run_has_network`)."""
         audit = self._skip_audit if unrecorded else self._audit
         async with self.sessionmaker() as db:
             node = await db.get(Node, node_id)
@@ -545,6 +549,9 @@ class ToolService:
                 spec = await self.repo_spec(caller.user_id, capability, tool_input.get("repo"))
             except ToolError as exc:
                 raise await refuse(exc.status, exc.code, exc.message) from exc
+            if offline and screen_reads.run_has_network(config, capability, spec.get("template")):
+                # code in the worktree runs with a network: it could send what the run read
+                raise await refuse(403, screen_reads.REFUSED_CODE, screen_reads.REFUSAL)
             pinned = spec.pop("node_id", "")
             if pinned and pinned != str(node_id):
                 # a local repository lives in the workshop of one dev node (D76)

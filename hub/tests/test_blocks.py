@@ -969,7 +969,9 @@ def test_a_tool_block_waits_for_its_node_to_connect_again(monkeypatch: Any) -> N
                 }
             ]
 
-        async def invoke(self, caller: Any, node_id: Any, capability: str, given: Any) -> Any:
+        async def invoke(
+            self, caller: Any, node_id: Any, capability: str, given: Any, **kw: Any
+        ) -> Any:
             return {"ok": True, "output": {"files": ["a.py"]}}
 
     class Agents:
