@@ -2027,7 +2027,7 @@ class AgentLoop:
         s.refused_writes.pop(a.capability, None)  # it went through after all
         if writes(a.capability):
             s.wrote = True
-        full = prompts.output_text(result.get("output"))
+        full = prompts.output_text(prompts.readable_sizes(result.get("output")))
         window = (
             prompts.read_window(
                 result.get("output"),
