@@ -5,6 +5,8 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
+# spatial.test.ts reads the cases it shares with the desktop client (../../../proto/ui from src/desktop).
+COPY proto/ui/ /proto/ui/
 RUN npm run build
 
 FROM python:3.12-slim
