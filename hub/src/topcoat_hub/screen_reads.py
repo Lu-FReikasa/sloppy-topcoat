@@ -328,7 +328,10 @@ async def projects_marked(
     a project's nodes and page, a run that wrote into the project counts (its line in the Akte
     names the agent task: a node it made or changed, a change set the person applied, a message
     it filed, #461), so a marked run cannot carry its text into an unmarked project."""
-    ids = list(project_ids)
+    found = await with_sources(db, user_id, project_ids)
+    if found is None:
+        return True
+    ids = list(found)
     if not ids:
         return False
     nodes = select(ProjectNode).where(
@@ -360,8 +363,41 @@ async def projects_marked(
     return await _tree_read(db, user_id, tasks)
 
 
-# the lines of a project's Akte that write its title or description
-TITLE_EVENTS = ("project.created", "project.updated", "project.from_template")
+# the lines of a project's Akte that write its title or description (``project.archived`` is an
+# update that drops the project, and may change the title or description in the same call)
+TITLE_EVENTS = ("project.created", "project.updated", "project.archived", "project.from_template")
+# copies of copies followed back to their first source; a longer chain counts as marked
+COPY_DEPTH = 16
+
+
+async def with_sources(
+    db: AsyncSession, user_id: uuid.UUID, project_ids: set[uuid.UUID] | list[uuid.UUID]
+) -> set[uuid.UUID] | None:
+    """The projects and every project they were duplicated from (``project.duplicate`` copies the
+    description and the nodes; the copy's Akte names the run that copied, not the one that wrote
+    the text). None when the chain is longer than :data:`COPY_DEPTH` (it counts as marked)."""
+    found = set(project_ids)
+    frontier = set(found)
+    for _ in range(COPY_DEPTH):
+        if not frontier:
+            return found
+        sources = await db.scalars(
+            select(ProjectEvent.payload["duplicate_of"].astext).where(
+                ProjectEvent.user_id == user_id,
+                ProjectEvent.project_id.in_(list(frontier)),
+                ProjectEvent.kind == "project.from_template",
+                ProjectEvent.payload["duplicate_of"].astext.is_not(None),
+            )
+        )
+        new: set[uuid.UUID] = set()
+        for source in sources:
+            try:
+                new.add(uuid.UUID(str(source)))
+            except ValueError:
+                continue
+        frontier = new - found
+        found |= frontier
+    return found if not frontier else None
 
 
 async def titles_marked(
@@ -369,7 +405,10 @@ async def titles_marked(
 ) -> bool:
     """Did a run that read the screen (or started marked) write the title or description of one
     of these projects? Its Akte names the run that created or changed the project."""
-    ids = list(project_ids)
+    found = await with_sources(db, user_id, project_ids)
+    if found is None:
+        return True
+    ids = list(found)
     if not ids:
         return False
     writers = select(ProjectEvent.agent_task_id).where(

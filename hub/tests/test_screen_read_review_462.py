@@ -174,3 +174,139 @@ def test_the_title_events_are_events_of_the_akte() -> None:
     from topcoat_hub.project_events import KINDS
 
     assert set(screen_reads.TITLE_EVENTS) <= set(KINDS)
+
+
+# --- review of PR #472 ----------------------------------------------------------------------------
+
+
+def _marked_writer(client: TestClient) -> uuid.UUID:
+    from topcoat_hub.agent_store import AgentStore
+
+    async def reader(db: Any) -> uuid.UUID:
+        t = await AgentStore(db, DEV_ADMIN_ID).create_task("p", None, "gui")
+        t.status = "done"
+        _desktop_read(db, DEV_ADMIN_ID, t.id)
+        return t.id
+
+    return _call(client, reader)
+
+
+def _listed(client: TestClient, *ids: uuid.UUID) -> bool:
+    out = {"projects": [{"id": str(i), "title": "t"} for i in ids]}
+
+    async def work(db: Any) -> bool:
+        return await screen_reads.result_marked(db, DEV_ADMIN_ID, "project.list", {}, out)
+
+    return _call(client, work)
+
+
+def test_project_list_marks_a_title_a_marked_run_wrote_while_dropping_the_project(
+    client: TestClient,
+) -> None:
+    """An update that drops the project is filed as ``project.archived``, and can change the
+    title and description in the same call."""
+    from topcoat_hub.project_events import Actor
+    from topcoat_hub.project_store import ProjectStore
+
+    pid = _project(client)
+    assert not _listed(client, pid)
+    by_agent = ProjectStore(
+        client.app.state.sessionmaker, Actor("agent", agent_task_id=_marked_writer(client))
+    )
+    project = client.portal.call(lambda: by_agent.get_project(DEV_ADMIN_ID, pid))
+    client.portal.call(
+        lambda: by_agent.update_project(
+            DEV_ADMIN_ID,
+            pid,
+            revision=project.revision,
+            title=f"From the screen {pid.hex[:6]}",
+            status="dropped",
+        )
+    )
+    assert _listed(client, pid)
+
+
+def test_a_copy_of_a_marked_project_is_marked(client: TestClient) -> None:
+    """``project.duplicate`` copies the description and the nodes; the copy's Akte names the one
+    who copied, not the run that wrote the text."""
+    from topcoat_hub.project_events import Actor
+    from topcoat_hub.project_store import ProjectStore
+    from topcoat_hub.project_templates import TemplateStore
+
+    by_agent = ProjectStore(
+        client.app.state.sessionmaker, Actor("agent", agent_task_id=_marked_writer(client))
+    )
+    titled = client.portal.call(
+        lambda: by_agent.create_project(
+            DEV_ADMIN_ID, title=f"Screen {uuid.uuid4().hex[:6]}", description="from the screen"
+        )
+    ).id
+    results_only = _project(client)
+    _node_with_task(client, results_only, "task_id", read=True)
+    plain = _project(client)
+    templates = TemplateStore(client.app.state.sessionmaker)  # the person copies
+
+    def copy(pid: uuid.UUID) -> uuid.UUID:
+        title = f"Copy {uuid.uuid4().hex[:6]}"
+        return client.portal.call(lambda: templates.duplicate(DEV_ADMIN_ID, pid, title=title))
+
+    copy_of_titled = copy(copy(titled))  # a copy of a copy too
+    copy_of_results = copy(results_only)
+    copy_of_plain = copy(plain)
+    assert _listed(client, copy_of_titled)
+    assert not _listed(client, copy_of_plain)
+
+    async def marked(db: Any, pid: uuid.UUID) -> bool:
+        return await screen_reads.project_marked(db, DEV_ADMIN_ID, pid)
+
+    assert _call(client, lambda db: marked(db, copy_of_results))
+    assert not _call(client, lambda db: marked(db, copy_of_plain))
+
+
+def test_the_runs_a_project_task_asks_mark_that_task_at_the_read() -> None:
+    """The issue run's rounds and probes (``_asker``) are runs of their own: a read of the screen
+    in one of them marks the project task whose result their answer goes into."""
+    import asyncio
+
+    from topcoat_hub.blocks import builtin
+    from topcoat_hub.project_runs import RunService
+
+    ports = SimpleNamespace(task_id=None, screen_read=False)
+
+    class Blocks:
+        def programs(self) -> dict[str, dict[str, Any]]:
+            return builtin.PROGRAMS
+
+        def start(self, user: Any, program: dict[str, Any], inputs: dict[str, Any]) -> Any:
+            async def done() -> None:
+                return None
+
+            result = SimpleNamespace(status="ok", vars={"draft": "{}"}, authors={})
+            return SimpleNamespace(
+                task=asyncio.ensure_future(done()),
+                result=result,
+                engine=SimpleNamespace(ports=ports),
+            )
+
+    svc = object.__new__(RunService)
+    svc.blocks = Blocks()
+
+    async def user(_uid: uuid.UUID) -> Any:
+        return SimpleNamespace(uuid=_uid, is_admin=True)
+
+    async def unmarked(_uid: uuid.UUID, _pid: uuid.UUID) -> bool:
+        return False
+
+    svc._user = user  # type: ignore[method-assign]
+    svc._project_marked = unmarked  # type: ignore[method-assign]
+    task_id = uuid.uuid4()
+    node = SimpleNamespace(
+        body="", run={"program": "issue_investigate"}, project_id=uuid.uuid4(), task_id=task_id
+    )
+
+    async def go() -> None:
+        ask = await svc._asker(uuid.uuid4(), node)  # type: ignore[arg-type]
+        await ask("investigate_round", {})
+
+    asyncio.run(go())
+    assert ports.task_id == task_id
