@@ -95,6 +95,25 @@ func TestAVoiceTheNodeHasIsKeptAsItIs(t *testing.T) {
 	}
 }
 
+// On Windows a file name is not case-sensitive: making "thorsten" would replace "Thorsten.wav".
+func TestAVoiceThatDiffersOnlyInCaseIsNotReplaced(t *testing.T) {
+	s := &Speech{DataDir: t.TempDir()}
+	if err := os.MkdirAll(s.voiceDir(), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(s.voiceDir(), "Thorsten.wav")
+	if err := os.WriteFile(own, []byte("placed by hand"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sp := &toneSpeaker{seconds: 4}
+	if err := s.MakeVoice(context.Background(), "thorsten", "de", sp); !errors.Is(err, ErrNoReference) || len(sp.asked) != 0 {
+		t.Fatalf("err %v asked %v", err, sp.asked)
+	}
+	if b, _ := os.ReadFile(own); string(b) != "placed by hand" {
+		t.Fatalf("the recording was replaced")
+	}
+}
+
 func TestTheReferenceTextFollowsTheLanguage(t *testing.T) {
 	if ReferenceText("de") == ReferenceText("en") || ReferenceText("fr") != ReferenceText("en") {
 		t.Fatal("de and en differ, an unknown language reads English")

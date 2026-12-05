@@ -178,15 +178,27 @@ func wavOf(pcm []byte, rate int) []byte {
 
 // MakeVoice makes the reference recording of a dialogue voice from the Piper voice of the same
 // name when the node has none yet (D127 V1). A voice the node has already is kept as it is: a
-// recording someone placed by hand wins.
+// recording someone placed by hand wins, also one whose name differs only in case: on Windows
+// the rename would replace it.
 func (s *Speech) MakeVoice(ctx context.Context, name, language string, sp Speaker) error {
-	if slices.Contains(s.Voices(), name) {
-		return nil
+	have := func() (bool, error) {
+		for _, v := range s.Voices() {
+			if v == name {
+				return true, nil
+			}
+			if strings.EqualFold(v, name) {
+				return false, fmt.Errorf("%w: the recording %q differs from %q only in case", ErrNoReference, v, name)
+			}
+		}
+		return false, nil
+	}
+	if ok, err := have(); ok || err != nil {
+		return err
 	}
 	s.making.Lock()
 	defer s.making.Unlock() // two dialogues opening at once make it once
-	if slices.Contains(s.Voices(), name) {
-		return nil
+	if ok, err := have(); ok || err != nil {
+		return err
 	}
 	return MakeReference(ctx, sp, name, language, s.voiceDir())
 }
