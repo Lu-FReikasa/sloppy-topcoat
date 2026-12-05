@@ -1036,7 +1036,9 @@ def test_an_admin_hears_each_utterance_of_the_dialogue_without_its_words(
     assert [e["event"] for e in events] == ["start", "utterance", "end"]
     start, utterance, end = events
     assert start["id"] == "l1" and start["node"] == node.node_id  # type: ignore[attr-defined]
-    assert start["voice"] == "own" and start["voice_missing"] is False
+    assert start["voice"] == "default" and start["voice_missing"] is False
+    # the agent's answers are spoken on the dialogue's own node: one voice (D127 V1)
+    assert start["speak_node"] == node.node_id and start["one_voice"] is True  # type: ignore[attr-defined]
     assert start["transcript"] is True and start["load_ms"] >= 0
     assert utterance["route"] == "haru" and utterance["reason"] == "small_talk"
     assert utterance["n"] == 1 and utterance["words"] == 4 and utterance["speech_ms"] == 400

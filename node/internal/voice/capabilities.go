@@ -83,6 +83,9 @@ type speakCap struct{ s Speaker }
 
 func (speakCap) Name() string { return "voice.speak" }
 
+// Speaker is the engine (Piper): the live dialogue makes its reference recordings with it (D127 V1).
+func (c speakCap) Speaker() Speaker { return c.s }
+
 func (c speakCap) Info() capability.Info {
 	return capability.Info{
 		Description:    "Text to speech (Piper): a text in, a WAV recording out. Voices: " + strings.Join(c.s.Voices(), ", "),
