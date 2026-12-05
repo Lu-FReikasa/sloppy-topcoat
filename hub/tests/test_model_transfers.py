@@ -526,11 +526,13 @@ def test_no_progress_for_too_long_fails_with_timeout(world: World) -> None:
 def test_progress_keeps_a_transfer_alive_past_the_timeout(world: World) -> None:
     import time
 
-    world.client.app.state.transfers.timeout_seconds = 0.6
+    # progress every 0.2 s for 3 s against a 1.5 s timeout: well past the timeout, with room for
+    # a loaded CI runner (0.25 s steps against 0.6 s timed out there)
+    world.client.app.state.transfers.timeout_seconds = 1.5
     laptop = world.nodes["node-laptop"][1]
     tid = _started(world)["id"]
-    for _ in range(5):
-        time.sleep(0.25)
+    for _ in range(15):
+        time.sleep(0.2)
         laptop.progress(tid, "receive", "running")
     assert world.get(tid)["status"] != "failed"
     laptop.progress(tid, "receive", "done")
