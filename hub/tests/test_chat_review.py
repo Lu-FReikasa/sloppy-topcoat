@@ -1,5 +1,6 @@
 """The second look at recent chats: another model reads answers, an error needs evidence."""
 
+import asyncio
 import json
 import time
 import uuid
@@ -16,7 +17,7 @@ from tests.test_chat import new_conv, use_model
 from tests.test_core import store_call
 from tests.test_memory import chat_once
 from tests.users import make_user
-from topcoat_hub import chat_review
+from topcoat_hub import chat_review, gateway
 
 A_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
 LONG = (
@@ -33,6 +34,21 @@ def confirm_reply(req: dict) -> str | None:
     if req["messages"][0]["content"].startswith(CONFIRM):
         return json.dumps({"relation": RELATION[0]})
     return None
+
+
+def settle(client: TestClient) -> None:
+    """Wait until the work an answer left running in the background has ended (the hub's citation
+    check, ``spawn``). A test that changes the answer afterwards would race it: the check could
+    read the change, store its own review and leave nothing for the look under test."""
+
+    async def wait() -> None:
+        loop = asyncio.get_running_loop()
+        mine = [t for t in gateway._background if t.get_loop() is loop and not t.done()]
+        if mine:
+            _, pending = await asyncio.wait(mine, timeout=10)
+            assert not pending, "background work of the answer did not end"
+
+    client.portal.call(wait)
 
 
 def models(*entries: tuple[str, bool]) -> list[dict[str, Any]]:
@@ -549,6 +565,7 @@ def test_the_reviewer_reads_the_tool_results_behind_an_answer(client: TestClient
     _, _, rv, seen = world
     conv = new_conv(client)
     chat_once(client, "Was steht in der README?", conv)
+    settle(client)  # the hub's own check of the answer must not see the evidence added below
     task = uuid.uuid4()
     engine = create_engine(client.app.state.settings.database_url)
     with engine.begin() as c:
@@ -621,6 +638,7 @@ def test_the_reviewer_reads_the_conversation_not_the_hubs_own_lines() -> None:
 
 def _answer_with_evidence(client: TestClient, conv: str, excerpts: dict[str, str]) -> int:
     """The last answer of ``conv`` as if a check with these results stood behind it."""
+    settle(client)  # the hub's own check of the answer ran before the evidence below exists
     task = uuid.uuid4()
     engine = create_engine(client.app.state.settings.database_url)
     with engine.begin() as c:
