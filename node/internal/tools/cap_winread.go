@@ -180,6 +180,38 @@ func oneOf(name, v string, def string, allowed ...string) (string, error) {
 	return "", inputErr("%s must be one of %s", name, strings.Join(allowed, ", "))
 }
 
+// eventFilter is what a windows.events preset sets (#317). The wlan preset reads WLAN-AutoConfig's
+// own log, which a caller cannot name otherwise. UNVERIFIED on real hardware: the provider names
+// and ids are Microsoft's documented ones, not seen on a machine here.
+type eventFilter struct {
+	log, level string
+	providers  []string
+	ids        []int
+}
+
+var eventPresets = map[string]eventFilter{
+	"app_crash":      {log: "Application", level: "information", providers: []string{"Application Error", "Windows Error Reporting"}, ids: []int{1000, 1001}},
+	"kernel_power":   {log: "System", level: "information", providers: []string{"Microsoft-Windows-Kernel-Power"}, ids: []int{41}},
+	"disk":           {log: "System", level: "warning", providers: []string{"disk", "Ntfs", "Microsoft-Windows-Ntfs", "volmgr"}},
+	"wlan":           {log: "Microsoft-Windows-WLAN-AutoConfig/Operational", level: "warning", providers: []string{"Microsoft-Windows-WLAN-AutoConfig"}},
+	"windows_update": {log: "System", level: "information", providers: []string{"Microsoft-Windows-WindowsUpdateClient"}, ids: []int{20, 31}},
+}
+
+// eventPreset checks a preset against the fields it sets itself.
+func eventPreset(name, log, provider string, ids []int) (eventFilter, error) {
+	if name == "" {
+		return eventFilter{}, nil
+	}
+	p, ok := eventPresets[name]
+	switch {
+	case !ok:
+		return eventFilter{}, inputErr("preset must be one of app_crash, kernel_power, disk, wlan, windows_update")
+	case log != "" || provider != "" || len(ids) > 0:
+		return eventFilter{}, inputErr("preset sets log, provider and ids itself: leave them out")
+	}
+	return p, nil
+}
+
 func windowsCaps(o Options) []capability.Capability {
 	var out []capability.Capability
 	for _, w := range winCaps {
@@ -221,22 +253,44 @@ var winCaps = []winCap{
 			`"level":{"type":"string","enum":["critical","error","warning","information"],"description":"this severity and worse; default warning"},` +
 			`"provider":{"type":"string","maxLength":100,"description":"the exact event source name as Windows has it, wildcard * allowed, e.g. Microsoft-Windows-Kernel-Power, volmgr or Microsoft-Windows-Kernel-PnP. A word such as audio is not a source name: use contains for words (audio devices: provider Microsoft-Windows-Kernel-PnP, or contains audio)"},` +
 			`"contains":{"type":"string","maxLength":100,"description":"text that must appear in the message, case-insensitive, plain text (no regex). Only the newest 1000 events of the window are searched, so keep since short for text searches"},` +
-			`"limit":{"type":"integer","minimum":1,"maximum":100,"description":"default 30"}}}`,
+			`"limit":{"type":"integer","minimum":1,"maximum":100,"description":"default 30"},` +
+			`"ids":{"type":"array","maxItems":10,"items":{"type":"integer","minimum":1,"maximum":65535},"description":"only these event ids"},` +
+			`"preset":{"type":"string","enum":["app_crash","kernel_power","disk","wlan","windows_update"],"description":"a common fault: app_crash (Application Error 1000, Windows Error Reporting 1001), kernel_power (Kernel-Power 41, the PC lost power or hung), disk (disk, NTFS and volume errors), wlan (WLAN-AutoConfig, its own log), windows_update (WindowsUpdateClient 20 install failed, 31 download failed). It sets log, provider and ids; level defaults to information"}}}`,
 		params: func(raw json.RawMessage, o Options) (map[string]string, error) {
 			var in struct {
-				Log, Since, Level, Provider, Contains string
-				Limit                                 int
+				Log, Since, Level, Provider, Contains, Preset string
+				Limit                                         int
+				IDs                                           []int `json:"ids"`
 			}
 			if err := decodeInput(raw, &in); err != nil {
 				return nil, err
 			}
-			log, err := oneOf("log", in.Log, "System", "System", "Application")
+			preset, err := eventPreset(in.Preset, in.Log, in.Provider, in.IDs)
 			if err != nil {
 				return nil, err
 			}
-			level, err := oneOf("level", in.Level, "warning", "critical", "error", "warning", "information")
+			logDefault, levelDefault := "System", "warning"
+			if in.Preset != "" {
+				logDefault, levelDefault = preset.log, preset.level
+			}
+			log, err := oneOf("log", in.Log, logDefault, "System", "Application")
 			if err != nil {
 				return nil, err
+			}
+			level, err := oneOf("level", in.Level, levelDefault, "critical", "error", "warning", "information")
+			if err != nil {
+				return nil, err
+			}
+			ids := in.IDs
+			if in.Preset != "" {
+				ids = preset.ids
+			}
+			idList := make([]string, 0, len(ids))
+			for _, id := range ids {
+				if id < 1 || id > 65535 {
+					return nil, inputErr("ids must be 1..65535")
+				}
+				idList = append(idList, fmt.Sprint(id))
 			}
 			since := in.Since
 			if since == "" {
@@ -261,15 +315,20 @@ var winCaps = []winCap{
 			levels := map[string]string{"critical": "1", "error": "1,2", "warning": "1,2,3", "information": "1,2,3,4"}[level]
 			// The text is passed only as an environment variable, never inside the script text.
 			return map[string]string{"TC_LOG": log, "TC_SINCE": t.UTC().Format("2006-01-02T15:04:05Z"), "TC_LEVELS": levels,
-				"TC_PROVIDER": in.Provider, "TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains}, nil
+				"TC_PROVIDER": in.Provider, "TC_PROVIDERS": strings.Join(preset.providers, "|"), "TC_IDS": strings.Join(idList, ","),
+				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains}, nil
 		},
 		// A provider that never writes to this log makes Get-WinEvent fail with LogsAndProvidersDontOverlap;
 		// that means "no events", not an error. With contains, the newest 1000 events are scanned first.
 		script: `$f=@{LogName=$env:TC_LOG;StartTime=[datetime]::Parse($env:TC_SINCE,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind);` +
 			`Level=[int[]]($env:TC_LEVELS -split ',')};if($env:TC_PROVIDER){$f.ProviderName=$env:TC_PROVIDER};` +
+			`if($env:TC_IDS){$f.Id=[int[]]($env:TC_IDS -split ',')};` +
 			`$scan=if($env:TC_CONTAINS){1000}else{[int]$env:TC_LIMIT};` +
 			// an unknown provider name (a word like "audio" given as a provider) is no events, not a failure (0.2.5)
 			`$known=$true;if($env:TC_PROVIDER -and -not $env:TC_PROVIDER.Contains('*')){$known=[bool](Get-WinEvent -ListProvider $env:TC_PROVIDER -ErrorAction SilentlyContinue)};` +
+			// a preset names several providers (#317): only those this machine has, none = no events
+			`if($env:TC_PROVIDERS){$ps=@(($env:TC_PROVIDERS -split '\|')|Where-Object{Get-WinEvent -ListProvider $_ -ErrorAction SilentlyContinue});` +
+			`if($ps.Count){$f.ProviderName=[string[]]$ps}else{$known=$false}};` +
 			`$e=@();if($known){try{$e=@(Get-WinEvent -FilterHashtable $f -MaxEvents $scan)}` +
 			// a wildcard provider has no pre-check: no provider of that pattern is no events too (0.2.6)
 			`catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*' -or $_.FullyQualifiedErrorId -like 'LogsAndProvidersDontOverlap*' -or ` +

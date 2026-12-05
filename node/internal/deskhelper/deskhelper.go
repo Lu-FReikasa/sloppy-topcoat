@@ -31,6 +31,8 @@ const (
 	OpFocus   = "focus"
 	// OpTree reads the UI Automation tree of one window that OpWindows lists (#316).
 	OpTree = "tree"
+	// OpRegistry reads one key of the person's own hive, HKCU (#317): the service cannot.
+	OpRegistry = "registry"
 )
 
 const (
@@ -65,6 +67,23 @@ type Request struct {
 	Deny []string `json:"deny,omitempty"`
 	// Handle names the window an OpTree request reads, as OpWindows named it.
 	Handle string `json:"handle,omitempty"`
+	// Path is the key below HKCU an OpRegistry request reads; the helper reads only the paths of
+	// proto/windows/registry.json.
+	Path string `json:"path,omitempty"`
+}
+
+// RegValue is one registry value as the helper sends it: Type is string, number, strings, binary
+// (Data is hex) or other (Data says which type and how long).
+type RegValue struct {
+	Name string          `json:"name"`
+	Type string          `json:"type"`
+	Data json.RawMessage `json:"data"`
+}
+
+// RegKey is one key: its values and the names of its subkeys.
+type RegKey struct {
+	Values  []RegValue `json:"values"`
+	Subkeys []string   `json:"subkeys"`
 }
 
 // Bounds is a rectangle in screen pixels.
@@ -147,6 +166,9 @@ type Reply struct {
 	Truncated  bool       `json:"truncated,omitempty"`
 	Building   bool       `json:"building,omitempty"`
 	PageHidden bool       `json:"page_hidden,omitempty"`
+	// OpRegistry: the key, or Missing when it does not exist.
+	Key     *RegKey `json:"key,omitempty"`
+	Missing bool    `json:"missing,omitempty"`
 }
 
 // Ask sends one request and reads one reply.

@@ -699,6 +699,13 @@ files can be read by a separate, opt-in capability that is not a script: `files.
 release one by one, see section 10a. User profiles and browser data stay closed there too. Output goes
 through the same secret mask as every other capability and is cut at 64 KiB.
 
+**`windows.registry`** (#317) is not a script: it reads a fixed list of registry keys
+(`proto/windows/registry.json`: startup entries, installed apps, policies, Explorer options, file
+associations, a service's key, network profiles, update policies, display scaling), named by id, never a
+path. The machine's part (HKLM) is read by the service; your own settings (HKCU) only through the desktop
+helper (section on D131), because the service account cannot read your hive. Without the helper you get
+the machine's part only.
+
 **Set up (elevated PowerShell on the PC, once):** the service account is a low-rights virtual
 account. For the event log it needs the builtin group *Event Log Readers* (the name is localized,
 so it is looked up by SID):

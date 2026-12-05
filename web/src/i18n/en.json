@@ -1122,6 +1122,7 @@
         "storage": "Volumes and physical disks with size, free space and health.",
         "network": "Network adapters, IPv4 addresses, DNS servers, routes and the network profile.",
         "processes": "The processes using the most CPU time or memory.",
+        "registry": "A fixed list of registry keys: what starts at sign-in, installed programs, policies, file associations, a service, network profiles, update policies, display scaling. Never any other key, never secrets.",
         "programs": "Installed programs with version and publisher.",
         "startup": "What starts by itself: startup commands and scheduled tasks.",
         "defender": "Microsoft Defender status and the registered antivirus products.",

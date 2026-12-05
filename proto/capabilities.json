@@ -88,6 +88,7 @@
     {"name": "windows.network", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},
     {"name": "windows.power", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},
     {"name": "windows.processes", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},
+    {"name": "windows.registry", "group": "windows", "roles": [], "note": "offered only on Windows nodes; the person's own settings (HKCU) need the desktop helper (D131)"},
     {"name": "windows.programs", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},
     {"name": "windows.services", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},
     {"name": "windows.startup", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},

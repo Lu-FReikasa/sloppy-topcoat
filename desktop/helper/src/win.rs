@@ -12,6 +12,7 @@
 //! subtree scope returns the whole control view in one round trip, that the render widget child
 //! (`Chrome_RenderWidgetHostHWND`) of a Chromium window gives its page when the frame does not,
 //! and that a store app's window (ApplicationFrameHost) names its app through its CoreWindow child.
+//! The HKCU read for `windows.registry` (#317) is UNVERIFIED too.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -20,8 +21,8 @@ use std::io::{BufReader, Read, Write};
 use windows::core::{w, BOOL, PCWSTR, PWSTR};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
 use windows::Win32::Foundation::{
-    CloseHandle, LocalFree, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, HWND, LPARAM, PROPERTYKEY, RECT,
-    UNICODE_STRING,
+    CloseHandle, LocalFree, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_PIPE_CONNECTED,
+    HANDLE, HLOCAL, HWND, LPARAM, PROPERTYKEY, RECT, UNICODE_STRING,
 };
 use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
@@ -47,6 +48,11 @@ use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
     PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegQueryInfoKeyW, HKEY,
+    HKEY_CURRENT_USER, KEY_READ, KEY_WOW64_64KEY, REG_BINARY, REG_DWORD, REG_EXPAND_SZ,
+    REG_MULTI_SZ, REG_QWORD, REG_SZ, REG_VALUE_TYPE,
+};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
@@ -66,6 +72,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::protocol::{serve, Bounds, Desktop, Element, TreeNode, Window, CLEAR, PRIVATE, UNKNOWN};
+use crate::registry::{RegKey, RegValue, MAX_SUBKEYS, MAX_VALUES};
 use crate::rules::Rules;
 
 /// The most parents walked from the focused element to the root (D131: all of them are checked).
@@ -705,6 +712,151 @@ impl Desktop for Uia {
 
     fn settle(&self) {
         std::thread::sleep(SETTLE);
+    }
+
+    fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String> {
+        unsafe { read_hkcu(path) }
+    }
+}
+
+/// One key below HKCU (this helper runs as the person, so HKCU is their own hive), 64-bit view.
+unsafe fn read_hkcu(path: &str) -> Result<Option<RegKey>, String> {
+    let name = wide(path.trim_matches('\\'));
+    let mut key = HKEY::default();
+    let rc = RegOpenKeyExW(
+        HKEY_CURRENT_USER,
+        PCWSTR(name.as_ptr()),
+        None,
+        KEY_READ | KEY_WOW64_64KEY,
+        &mut key,
+    );
+    if rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND {
+        return Ok(None);
+    }
+    rc.ok().map_err(|e| format!("registry: {e}"))?;
+    let out = read_key(key);
+    let _ = RegCloseKey(key);
+    out.map(Some)
+}
+
+unsafe fn read_key(key: HKEY) -> Result<RegKey, String> {
+    let (mut subkeys, mut max_sub, mut values, mut max_name, mut max_data) =
+        (0u32, 0u32, 0u32, 0u32, 0u32);
+    RegQueryInfoKeyW(
+        key,
+        None,
+        None,
+        None,
+        Some(&mut subkeys),
+        Some(&mut max_sub),
+        None,
+        Some(&mut values),
+        Some(&mut max_name),
+        Some(&mut max_data),
+        None,
+        None,
+    )
+    .ok()
+    .map_err(|e| format!("registry: {e}"))?;
+    let mut out = RegKey::default();
+    let mut name = vec![0u16; max_name as usize + 1];
+    let mut data = vec![0u8; max_data as usize + 2];
+    for i in 0..values.min(MAX_VALUES as u32 * 10) {
+        let mut name_len = name.len() as u32;
+        let mut data_len = data.len() as u32;
+        let mut kind = REG_VALUE_TYPE::default();
+        if RegEnumValueW(
+            key,
+            i,
+            Some(PWSTR(name.as_mut_ptr())),
+            &mut name_len,
+            None,
+            Some(&mut kind.0),
+            Some(data.as_mut_ptr()),
+            Some(&mut data_len),
+        )
+        .is_err()
+        {
+            continue; // the key changed while it was read: this value is left out
+        }
+        let n = String::from_utf16_lossy(&name[..name_len as usize]);
+        out.values
+            .push(reg_value(n, kind, &data[..data_len as usize]));
+    }
+    let mut sub = vec![0u16; max_sub as usize + 1];
+    for i in 0..subkeys.min(MAX_SUBKEYS as u32) {
+        let mut len = sub.len() as u32;
+        if RegEnumKeyExW(
+            key,
+            i,
+            Some(PWSTR(sub.as_mut_ptr())),
+            &mut len,
+            None,
+            None,
+            None,
+            None,
+        )
+        .is_err()
+        {
+            continue;
+        }
+        out.subkeys
+            .push(String::from_utf16_lossy(&sub[..len as usize]));
+    }
+    Ok(out)
+}
+
+fn utf16z(b: &[u8]) -> String {
+    let u: Vec<u16> = b
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    let end = u.iter().position(|c| *c == 0).unwrap_or(u.len());
+    String::from_utf16_lossy(&u[..end])
+}
+
+/// A value as the node reads it: string, number, strings, binary (hex) or other (its type).
+fn reg_value(name: String, kind: REG_VALUE_TYPE, b: &[u8]) -> RegValue {
+    let (k, data) = match kind {
+        REG_SZ | REG_EXPAND_SZ => ("string", serde_json::json!(utf16z(b))),
+        REG_DWORD if b.len() >= 4 => (
+            "number",
+            serde_json::json!(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+        ),
+        REG_QWORD if b.len() >= 8 => {
+            let mut q = [0u8; 8];
+            q.copy_from_slice(&b[..8]);
+            ("number", serde_json::json!(u64::from_le_bytes(q)))
+        }
+        REG_MULTI_SZ => {
+            let u: Vec<u16> = b
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_le_bytes(*c))
+                .collect();
+            let list: Vec<String> = u
+                .split(|c| *c == 0)
+                .filter(|s| !s.is_empty())
+                .map(String::from_utf16_lossy)
+                .collect();
+            ("strings", serde_json::json!(list))
+        }
+        REG_BINARY => (
+            "binary",
+            serde_json::json!(b.iter().map(|x| format!("{x:02x}")).collect::<String>()),
+        ),
+        _ => (
+            "other",
+            serde_json::json!(format!("<type {}, {} bytes>", kind.0, b.len())),
+        ),
+    };
+    RegValue {
+        name,
+        kind: k.into(),
+        data,
     }
 }
 

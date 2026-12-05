@@ -69,7 +69,9 @@ type Options struct {
 	// Desktop asks the desktop helper in the person's session (D131); nil = desktop.* is not
 	// offered (set on Windows nodes; it runs only where config.capabilities lists it).
 	// DesktopDeny are the programs a person added to the fixed list of what is never read.
-	Desktop     DesktopAPI
+	Desktop DesktopAPI
+	// Registry reads HKLM for windows.registry (#317); HKCU goes through Desktop.
+	Registry    RegistryAPI
 	DesktopDeny []string
 	// Web switches the web capabilities on (web.search needs the SearXNG URL, web.fetch an explicit
 	// opt-in): they are not offered otherwise.
@@ -213,6 +215,9 @@ func NewRegistry(o Options) *capability.Registry {
 	if o.Windows != nil {
 		for _, cp := range windowsCaps(o) {
 			mustRegister(r, cp)
+		}
+		if o.Registry != nil {
+			mustRegister(r, windowsRegistry(o))
 		}
 	}
 	// the desktop read capabilities exist only where a desktop helper can be asked (Windows)
