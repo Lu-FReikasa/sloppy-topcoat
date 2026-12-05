@@ -1001,3 +1001,63 @@ def test_a_spoken_answer_uses_the_voice_row_and_falls_back_to_the_chat_row(
     view = client.get("/api/scheduling/applications", headers=AUTH).json()
     assert view["preview"]["voice"]["model"] == "small"
     assert node.capability_calls  # the voice node spoke
+
+
+# --- diagnostics of the live dialogue (D127 "One conversation" V4, #438) ----------------------
+
+
+def diag_events(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [m for m in messages if m["type"] == "diag"]
+
+
+def test_an_admin_hears_each_utterance_of_the_dialogue_without_its_words(
+    client: TestClient, connect: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="topcoat_hub.voice_dialogue")
+    node = voice_node(client, connect, dialogue=True)
+    node.dialogue_texts = ["Gut, ", "danke."]
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "live", "id": "l1", "conversation_id": conv["id"]}))
+        seen = live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        seen += live_messages(ws, "said")
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        seen += live_messages(ws, "live_ended")
+    events = diag_events(seen)
+    assert [e["event"] for e in events] == ["start", "utterance", "end"]
+    start, utterance, end = events
+    assert start["id"] == "l1" and start["node"] == node.node_id  # type: ignore[attr-defined]
+    assert start["voice"] == "own" and start["voice_missing"] is False
+    assert start["transcript"] is True and start["load_ms"] >= 0
+    assert utterance["route"] == "haru" and utterance["reason"] == "small_talk"
+    assert utterance["n"] == 1 and utterance["words"] == 4 and utterance["speech_ms"] == 400
+    assert utterance["whisper_ms"] >= 0 and utterance["haru_dropped"] == 0
+    assert end["frames"] == 3 and end["passed"] == 3 and end["utterances"] == 1
+    assert end["error"] is None
+    # never the spoken words, neither to the client nor into the log
+    for said in ("wie spät", "Gut", "danke"):
+        assert said not in json.dumps(events)
+        assert said not in caplog.text
+    assert "voice dialogue utterance" in caplog.text and "route=haru" in caplog.text
+
+
+def test_a_person_who_is_no_admin_gets_no_diagnostics(
+    client: TestClient, connect: Any, settings: Any
+) -> None:
+    node = voice_node(client, connect, dialogue=True)
+    other_id, other = make_user(settings.database_url, "other")
+    client.put(
+        f"/api/nodes/{node.node_id}/grants/{other_id}",  # type: ignore[attr-defined]
+        headers=AUTH,
+        json={"capabilities": ["voice.dialogue", "voice.transcribe"]},
+    )
+    with opened(client, other["Authorization"].split(" ", 1)[1]) as ws:
+        assert ws.receive_json()["dialogue"] is True
+        ws.send_text(json.dumps({"type": "live", "id": "l1", "incognito": True}))
+        seen = live_messages(ws, "live_ready")
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        seen += live_messages(ws, "live_ended")
+    assert seen[-1].get("error") is None and diag_events(seen) == []

@@ -1403,3 +1403,133 @@ def test_a_part_carries_its_header_line_and_waits_for_no_report(monkeypatch: Any
     looked.clear()
     asyncio.run(ports.agent("What is X?", "research", "thorough", None))
     assert prompts[-1] == "depth: thorough\nWhat is X?" and len(looked) > 1  # waits for it
+
+
+# --- one report on the pooled evidence of the parts (#354 step 2, D136) ---------------------------
+
+PARTS = {
+    "b": "for_each",
+    "in": "subs",
+    "as": "sub",
+    "collect": "found",
+    "into": "parts",
+    "max_parallel": 2,
+    "stack": [
+        {"b": "agent", "prompt": "{{sub}}", "report": False, "on_fail": "empty", "out": "found"}
+    ],
+}
+SUBS = {"b": "ask", "prompt": "split {{question}}", "as": "texts", "out": "subs"}
+POOL_BLOCK = {"b": "pool", "in": "parts", "out": "pooled"}
+WRITE = {"b": "ask", "prompt": "write from {{pooled}}", "out": "draft"}
+FILE = {"b": "file_report", "in": "draft", "title": "{{question}}", "sources": "pooled"}
+
+
+class PoolingPorts(FakePorts):
+    def __init__(self) -> None:
+        super().__init__(
+            lambda m, msgs: (
+                '["a", "b", "c"]' if "split" in msgs[-1]["content"] else "the draft [S1]"
+            )
+        )
+        self.pooled: list[tuple[list[str], list[list[str]]]] = []
+        self.filed_with: list[dict[str, Any]] = []
+
+    async def agent(self, prompt, application, depth, picked, hooks=None, progress=None, **kw):  # type: ignore[no-untyped-def]
+        if prompt == "b":  # one part fails: its round gathers an empty text
+            return AgentOutcome(False, error="node gone", task_id="task-b")
+        return AgentOutcome(True, f"found {prompt} (E1)", model="m", task_id=f"task-{prompt}")
+
+    async def pool_sources(self, texts: list[str], tasks: list[list[str]]) -> tuple[str, Any]:
+        self.pooled.append((texts, tasks))
+        return "POOLED [S1]", {"pool": len(texts)}
+
+    async def file_report(self, title: str, body: str, **kw: Any) -> str | None:  # type: ignore[override]
+        self.filed_with.append(kw)
+        return await super().file_report(title, body)
+
+
+def test_a_pool_hands_the_parts_and_their_tasks_to_the_port_and_the_report_gets_it() -> None:
+    ports = PoolingPorts()
+    result = run(ports, prog(SUBS, PARTS, POOL_BLOCK, WRITE, FILE))
+    assert result.status == "ok", result.error
+    # in the order of the items, whatever order they ended in; the failed part keeps its task
+    assert ports.pooled == [
+        (["found a (E1)", "", "found c (E1)"], [["task-a"], ["task-b"], ["task-c"]])
+    ]
+    assert result.vars["pooled"] == "POOLED [S1]"
+    assert ports.filed_with == [{"sources": {"pool": 3}, "author": "default"}]
+    assert any(s["event"] == "pool" and s["tasks"] == 3 for s in result.steps)
+
+
+def test_a_port_that_cannot_pool_ends_the_run_with_a_reason() -> None:
+    class Plain(PoolingPorts):
+        pool_sources = None  # type: ignore[assignment]
+
+    result = run(Plain(), prog(SUBS, PARTS, POOL_BLOCK, WRITE, FILE))
+    assert result.status == "failed" and "cannot be pooled" in result.error
+
+
+@pytest.mark.parametrize(
+    ("stack", "error"),
+    [
+        ([SUBS, {"b": "pool", "in": "subs", "out": "p"}], "a for_each gathered with into"),
+        (
+            [
+                SUBS,
+                PARTS,
+                {"b": "set", "value": "x", "out": "p"},
+                {**WRITE, "prompt": "{{p}}"},
+                {**FILE, "sources": "p"},
+            ],
+            "a text that a pool block wrote",
+        ),
+        (
+            [SUBS, PARTS, POOL_BLOCK, {"b": "set", "value": "x", "out": "pooled"}, WRITE, FILE],
+            "a text that a pool block wrote",
+        ),
+        (  # a part that files its own report: one report per run (D136)
+            [
+                SUBS,
+                {**PARTS, "stack": [{**PARTS["stack"][0], "report": True}]},
+                POOL_BLOCK,
+                WRITE,
+                FILE,
+            ],
+            "needs report: false",
+        ),
+        (  # nested in an if of the loop, report left out (a thorough research files one)
+            [
+                SUBS,
+                {
+                    **PARTS,
+                    "stack": [
+                        {
+                            "b": "if",
+                            "cond": "subs",
+                            "then": [{"b": "agent", "prompt": "{{sub}}", "out": "found"}],
+                            "else": [{"b": "set", "value": "none", "out": "found"}],
+                        }
+                    ],
+                },
+                POOL_BLOCK,
+                WRITE,
+                FILE,
+            ],
+            "needs report: false",
+        ),
+    ],
+)
+def test_a_pool_reads_a_gathered_list_and_a_report_names_a_pool(
+    stack: list[dict[str, Any]], error: str
+) -> None:
+    with pytest.raises(ProgramError, match=error):
+        program.validate(prog(*stack))
+
+
+def test_a_report_without_sources_is_filed_as_before() -> None:
+    ports = PoolingPorts()
+    result = run(
+        ports,
+        prog(SUBS, PARTS, POOL_BLOCK, WRITE, {k: v for k, v in FILE.items() if k != "sources"}),
+    )
+    assert result.status == "ok" and ports.filed_with == [{}]

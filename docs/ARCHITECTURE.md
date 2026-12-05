@@ -173,7 +173,7 @@ Which model and which node do a piece of work, in which order, and who checks it
 | [D88](decisions/D88.md) | One machine is a full setup | Current |
 | [D90](decisions/D90.md) | Speed decides on its own, quality only suggests | Shelved |
 | [D92](decisions/D92.md) | Model quality is rated continuously from the second look, with a floor as default | Shelved |
-| [D134](decisions/D134.md) | Topcoat finds, fetches and tests models; every step that changes a node is a click | Draft (#425) |
+| [D134](decisions/D134.md) | Topcoat finds, fetches and tests models; every step that changes a node is a click | Decided, cancel built (#426) |
 
 ### Applications and how they work together
 
@@ -230,7 +230,7 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D30](decisions/D30.md) | The agent loop | Amended |
 | [D31](decisions/D31.md) | The chat uses the agent loop | Replaced |
 | [D44](decisions/D44.md) | The coordinator | Current |
-| [D133](decisions/D133.md) | A deterministic log collector feeds a scheduled lab digest; agents read the digest and ask sub-agents | Draft (#410) |
+| [D133](decisions/D133.md) | A deterministic log collector feeds a scheduled lab digest; agents read the digest and ask sub-agents | Decided, not built |
 | [D45](decisions/D45.md) | The inventory | Current |
 | [D46](decisions/D46.md) | Stacks and the inventory's buttons | Current |
 | [D47](decisions/D47.md) | The identity view | Current |
@@ -265,7 +265,8 @@ Research runs and the reports they end in.
 | # | Decision | Status |
 |---|---|---|
 | [D101](decisions/D101.md) | Research is run by three frames, not by the limits of a server check | Amended |
-| [D102](decisions/D102.md) | A thorough research is a report: a versioned document in the Ablage, Markdown as source, HTML as view | Current |
+| [D102](decisions/D102.md) | A thorough research is a report: a versioned document in the Ablage, Markdown as source, HTML as view | Amended |
+| [D136](decisions/D136.md) | A report may rest on the pooled evidence of several tasks of one run | Decided, built |
 
 ### Interface, desktop and themes
 
@@ -290,7 +291,7 @@ Seeing images in the chat, making images locally, and talking to Topcoat.
 |---|---|---|
 | [D125](decisions/D125.md) | The chat sees images the person gives it | Current |
 | [D126](decisions/D126.md) | Images are made locally by a second runner on a node | Decided, not built |
-| [D127](decisions/D127.md) | Voice: a live conversation with an agent (Haru-4B in front, the agent's voice behind) | Decided, push to talk built |
+| [D127](decisions/D127.md) | Voice: a live conversation with an agent (Haru-4B in front, the agent's voice behind) | Decided, push to talk and live dialogue built; amendment *One conversation* drafted (#438) |
 
 ### Development, workshop and releases
 

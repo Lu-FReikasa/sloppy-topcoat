@@ -113,6 +113,10 @@ def test_the_security_core_is_found_on_every_header_line() -> None:
     assert fx.core_paths(
         "diff --git a/hub/src/topcoat_hub/issue_fixes.py b/hub/src/topcoat_hub/issue_fixes.py\n"
     )
+    # so does the click machinery: the approval-card nonce (D130)
+    assert fx.core_paths(
+        "diff --git a/hub/src/topcoat_hub/card_nonce.py b/hub/src/topcoat_hub/card_nonce.py\n"
+    )
     assert (
         fx.core_paths("diff --git a/hub/src/topcoat_hub/auth.pyx b/hub/src/topcoat_hub/auth.pyx\n")
         == []

@@ -182,7 +182,8 @@ LABELS: dict[str, dict[str, str]] = {
 }
 
 _FOREWORD = re.compile(r"^\s*(vorwort|vorbemerkung|preface|foreword)\s*$", re.IGNORECASE)
-_MARKS = re.compile(r"\[(E\d{1,4}(?:\s*[,;]\s*E\d{1,4})*)\]")
+# E1 … are the evidence rows of one task; S1 … the pooled sources of several tasks (D136)
+_MARKS = re.compile(r"\[([ES]\d{1,4}(?:\s*[,;]\s*[ES]\d{1,4})*)\]")
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$", re.MULTILINE)
 EXCERPT_CHARS = 280
 # the title of the section that holds what a model wrote in plain text after the run was stopped
