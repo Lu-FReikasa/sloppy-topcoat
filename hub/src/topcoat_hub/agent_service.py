@@ -513,6 +513,7 @@ class AgentService:
         person_text: str | None = None,
         project_scope: uuid.UUID | None = None,
         screen_read: bool = False,
+        project_id: uuid.UUID | None = None,
     ) -> AgentTask:
         """Queue a task. ``origin="chat"``: a check that a chat answer is based on (kept out of the
         Tasks list); ``limits``: this task's own limits (a chat check is short); ``scope``: the
@@ -522,7 +523,9 @@ class AgentService:
         one project a run started from its page may change (the scope its start card showed,
         D83), kept with the task as ``scope["project"]``; ``screen_read``: the block program that
         starts it has read the person's screen, so the task makes no web call (D131, kept as
-        ``scope["screen_read"]``, screen_reads.py)."""
+        ``scope["screen_read"]``, screen_reads.py); ``project_id``: the project whose results the
+        task reads (a task run, a review, a planner run): one that holds a result of a run that
+        read the screen starts it marked as well (#456; ``project_scope`` counts the same)."""
         if not self.settings.agent_enabled:
             raise AgentError(503, "agent_disabled", "the agent is switched off on this hub")
         if kind == "coordinator" and not self.settings.coordinator_enabled:
@@ -557,6 +560,11 @@ class AgentService:
             if not screen_read and parent_id is not None:
                 parent = await store.get(parent_id)
                 screen_read = bool(parent and (parent.scope or {}).get(screen_reads.SCOPE_KEY))
+            # a project's results may carry screen text that reached it from a marked
+            # conversation (a request handed on, its review): its runs start marked (#456)
+            for project in {p for p in (project_id, project_scope) if p is not None}:
+                if not screen_read:
+                    screen_read = await screen_reads.project_marked(db, user.uuid, project)
             if project_scope is not None:
                 stored = {**(stored or {}), "project": str(project_scope)}
             if screen_read:

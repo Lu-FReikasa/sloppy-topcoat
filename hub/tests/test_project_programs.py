@@ -1008,3 +1008,50 @@ async def test_a_theme_without_a_browser_stays_a_theme_without_pictures(
 
     assert [c for c, _ in tools.calls] == ["browser.open"]  # nothing to close: it never opened
     assert "Vorschau" not in filed.body and "xp-luna" in filed.body
+
+
+@pytest.mark.asyncio
+async def test_a_program_run_of_a_project_with_a_marked_result_starts_marked(
+    client: TestClient,
+) -> None:
+    """D131, #456: a request handed on from a conversation that read the screen left its result in
+    the project; a program run of the project reads its results, so it starts marked."""
+    from topcoat_hub import screen_reads
+
+    runs = client.app.state.project_runs
+    runs.second_look = FakeLook()
+    marks: list[bool] = []
+
+    class MarkedBlocks(FakeBlocks):
+        def start(self, user: Any, program: Any, inputs: Any, **kw: Any) -> FakeRun:
+            marks.append(kw.get("screen_read", False))
+            return super().start(user, program, inputs)
+
+    runs.blocks = MarkedBlocks(RunResult())
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return "text"
+
+    runs._page_text = page
+    store = ProjectStore(client.app.state.sessionmaker)
+    started: list[uuid.UUID] = []
+    for marked in (True, False):
+        project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+        handed = await store.create_node(USER, project.id, kind="task", title="asked from a chat")
+        async with client.app.state.sessionmaker() as db:
+            scope = {screen_reads.SCOPE_KEY: True} if marked else None
+            request = await AgentStore(db, USER).create_task("p", None, "gui", scope=scope)
+            request.status = "done"
+            (await db.get(ProjectNode, handed.id)).task_id = request.id
+            await db.commit()
+        node = await store.create_node(
+            USER, project.id, kind="task", title="Hub Aufbau", body=BODY, fields={"run": RUN}
+        )
+        await runs.create_batch(USER, project.id, [node.id], max_runs=1)
+        await _settle(runs)
+        async with client.app.state.sessionmaker() as db:
+            started.append((await db.get(ProjectNode, node.id)).task_id)
+    assert marks == [True, False]
+    async with client.app.state.sessionmaker() as db:
+        scopes = [(await db.get(AgentTask, t)).scope or {} for t in started]
+    assert [s.get(screen_reads.SCOPE_KEY, False) for s in scopes] == [True, False]

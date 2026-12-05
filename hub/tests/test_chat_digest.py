@@ -710,3 +710,26 @@ def test_a_message_number_in_a_list_or_with_words_is_still_the_number() -> None:
     )
     ids = [st["message_id"] for st in parse_statements(answer)]
     assert ids == [2715, 2716]
+
+
+def test_a_chat_that_read_the_screen_is_not_digested(client: TestClient, world) -> None:
+    """D131, #456: the summary goes into new chats ("Discussed last") and pass 2 learns notes; a
+    conversation with the screen-read mark feeds neither."""
+    from topcoat_hub.chat_store import ChatStore
+
+    digester, calls = world
+    conv = two_questions(client)
+
+    async def mark() -> None:
+        async with client.app.state.sessionmaker() as db:
+            await ChatStore(db, A_ID).add_message(
+                uuid.UUID(conv), "assistant", "a bank statement", screen_read=True
+            )
+            await db.commit()
+
+    client.portal.call(mark)
+    assert client.portal.call(lambda: digester.close(A_ID, uuid.UUID(conv))) == "skipped"
+    assert client.portal.call(lambda: digester.summarise_now(A_ID, uuid.UUID(conv))) == "skipped"
+    assert not [c for c in calls if c[1] in ("summary", "check")]
+    assert digest_of(client, conv) is None
+    assert not [n for n in notes(client) if n["source_type"] == "chat_digest"]

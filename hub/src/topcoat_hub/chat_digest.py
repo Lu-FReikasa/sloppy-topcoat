@@ -16,6 +16,7 @@ with a short explanation, go into the core block under "Discussed last" (core_ru
 There is no separate hand-over note any more (D100).
 
 Two passes per chat and per rest are the whole budget: the same state is never looked at again.
+A conversation with the screen-read mark (D131, ``screen_reads.py``) gets neither (#456).
 Without a model other than the author's the digest stays at pass 1 (status ``no_checker``). The
 texts pass the secret filter like every note.
 """
@@ -29,7 +30,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import memory_care, memory_filter
+from topcoat_hub import memory_care, memory_filter, screen_reads
 from topcoat_hub.background import Background, current
 from topcoat_hub.chat_review import ChatReviewer, pick_reviewer
 from topcoat_hub.config import Settings
@@ -403,6 +404,8 @@ class ChatDigester:
         rows, enabled, digest = await self._load(user_id, conversation_id)
         if enabled is False or len(rows) < self.settings.chat_digest_min_messages:
             return "skipped"
+        if await self._marked(user_id, conversation_id):
+            return "skipped"
         if not self._bg().step("summary").on:
             return "skipped"
         if digest is not None and digest.last_message_id == rows[-1].id:
@@ -431,6 +434,12 @@ class ChatDigester:
         finally:
             self._active.pop(conversation_id, None)
 
+    async def _marked(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
+        """The conversation read the person's screen (D131): it gets no summary and teaches no
+        notes, since both reach later, unmarked chats (#456)."""
+        async with self.sessionmaker() as db:
+            return await screen_reads.conversation_marked(db, user_id, conversation_id)
+
     async def _load(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> tuple[Any, Any, Any]:
         async with self.sessionmaker() as db:
             rows = (
@@ -452,6 +461,8 @@ class ChatDigester:
     async def _close(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
         rows, enabled, digest = await self._load(user_id, conversation_id)
         if enabled is False or len(rows) < self.settings.chat_digest_min_messages:
+            return "skipped"
+        if await self._marked(user_id, conversation_id):
             return "skipped"
         bg = self._bg()
         if not bg.on or not bg.step("summary").on:

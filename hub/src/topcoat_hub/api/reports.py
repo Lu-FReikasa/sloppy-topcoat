@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub import screen_reads
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.artifact_store import AUTO_ORIGINS
 from topcoat_hub.auth import CurrentUser, api_user
@@ -325,8 +326,17 @@ async def revise(
         # the person's own words are the note and their open comments, not the report body (nor
         # a comment an agent left)
         said = "\n\n".join([body.note, *(c.text for c in comments if c.author == "person")]).strip()
+        # a report written by a run that read the screen (or asked from such a conversation) has
+        # screen text in its body, which is this task's prompt: the task starts marked (#456)
+        marked = await screen_reads.report_marked(db, user.uuid, report)
         task = await agents.start(
-            user, prompt, None, origin="report", application="research", person_text=said
+            user,
+            prompt,
+            None,
+            origin="report",
+            application="research",
+            person_text=said,
+            screen_read=marked,
         )
     except AgentError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.message}) from exc

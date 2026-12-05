@@ -325,6 +325,9 @@ async def test_independent_tasks_run_on_both_nodes_and_a_bad_result_stops_the_ba
     # application, so the batch names neither
     assert [s["model"] for s in fake.started] == [None, None]
     assert [s["application"] for s in fake.started] == ["dev", "dev"]
+    # the run reads the project's results: the agents start it marked when one of them carries
+    # screen text (D131, #456)
+    assert [s["project_id"] for s in fake.started] == [project_id, project_id]
     assert batch.status == "active" and batch.runs == 2
     assert (await _node(client, first)).status == "in_progress"
     assert (await _node(client, second)).status == "in_progress"

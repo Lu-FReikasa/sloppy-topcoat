@@ -232,6 +232,7 @@ class MessageService:
                 None,
                 application=node.target_app,
                 screen_read=screen_read,
+                project_id=node.project_id,
             )
         except Exception as exc:  # the queue refused: the request stays sent, and says why
             reason = getattr(exc, "message", None) or str(exc) or type(exc).__name__
@@ -502,6 +503,7 @@ class MessageService:
                 application="project",
                 origin="review",
                 capabilities=list(REVIEW_CAPABILITIES),
+                project_id=result.project_id,
             )
         except Exception:  # the queue refused: the message waits as ``delivered``
             return result
@@ -670,7 +672,14 @@ class MessageService:
             id=str(user_id), name="", role="admin" if await self._admin(user_id) else "user"
         )
         try:
-            await self.agents.start(user, prompt, None, application="project", origin="planner")
+            await self.agents.start(
+                user,
+                prompt,
+                None,
+                application="project",
+                origin="planner",
+                project_id=request.project_id,
+            )
         except Exception:  # the queue refused: the accepted answer is in the project all the same
             return
 

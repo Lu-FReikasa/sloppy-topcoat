@@ -872,7 +872,8 @@
       "memory_off": "das Gedächtnis für dich ausgeschaltet ist (Einstellungen)",
       "pending": "das Speichern noch läuft — schau gleich im Gedächtnis nach",
       "failed": "beim Speichern ein Fehler aufgetreten ist (siehe Hub-Log)",
-      "on_request": "ich nur notiere, worum du mich bittest (zum Beispiel „notiere das“)"
+      "on_request": "ich nur notiere, worum du mich bittest (zum Beispiel „notiere das“)",
+      "screen_read": "dieses Gespräch deinen Bildschirm gelesen hat und nichts davon ins Gedächtnis kommt — sag es mir in einem neuen Gespräch noch einmal"
     },
     "reviews": {
       "heading": "Nachprüfung kürzlicher Chats",

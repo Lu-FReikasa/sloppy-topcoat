@@ -38,6 +38,7 @@ from topcoat_hub import (
     model_profiles,
     persona_draft,
     report_class,
+    screen_reads,
     theme_preview,
 )
 from topcoat_hub import project_programs as programs
@@ -708,6 +709,7 @@ class RunService:
                     getattr(getattr(self._agents, "loop", None), "limits", None),
                     target,
                 ),
+                project_id=node.project_id,
             )
         if parent_run is not None:
             async with self._sessionmaker() as db:
@@ -745,10 +747,13 @@ class RunService:
         program: dict[str, Any],
         inputs: dict[str, Any],
         note: str | None,
+        screen_read: bool = False,
     ) -> Any:
+        # only a marked run names the mark: the program services of the tests take no more
+        marked: dict[str, Any] = {"screen_read": True} if screen_read else {}
         if name not in BINDABLE or not hasattr(self.blocks, "program_for"):
-            return self.blocks.start(user, program, inputs)  # a service without bindings
-        return self.blocks.start(user, program, inputs, function=name, note=note)
+            return self.blocks.start(user, program, inputs, **marked)  # a service without bindings
+        return self.blocks.start(user, program, inputs, function=name, note=note, **marked)
 
     async def _start_program(
         self,
@@ -825,6 +830,10 @@ class RunService:
                 inputs[key] = text
             else:
                 raise RunError(f"the program {name} needs {key!r}, which a task does not give")
+        # the project holds a result of a run that read the screen: this run reads its results, so
+        # it starts marked and makes no call that leaves the network (D131, #456)
+        async with self._sessionmaker() as db:
+            marked = await screen_reads.project_marked(db, user.uuid, node.project_id)
         now = clock.hub_now()
         task = AgentTask(
             id=uuid.uuid4(),
@@ -839,13 +848,14 @@ class RunService:
             started_at=now,
             diagnosis={"program": name, "models": models},
             model=model,  # a retry asks for it again (_model_of)
+            scope={screen_reads.SCOPE_KEY: True} if marked else None,
         )
         async with self._sessionmaker() as db:
             db.add(task)
             await db.commit()
             await db.refresh(task)
         try:
-            run = self._start_run(user, name, program, inputs, note)
+            run = self._start_run(user, name, program, inputs, note, screen_read=marked)
         except Exception as exc:  # BlockError: the program or the queue of runs refused it
             busy = getattr(exc, "code", "") == "too_many_runs"
             await self._end_program(

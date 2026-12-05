@@ -3146,7 +3146,8 @@ export type ChatEvent =
       blocked: number;
       /** E3-07 D4: the user asked to note something (or the answer claimed it) and nothing was
        *  noted: why (secret | no_statement | too_long | nothing_found | memory_off | pending |
-       *  failed | on_request: the answer claimed a note nobody asked for). */
+       *  failed | on_request: the answer claimed a note nobody asked for | screen_read: the
+       *  conversation read the screen and feeds no memory, D131). */
       not_noted?: string;
       /** Clarification questions opened by this exchange. */
       questions?: number;
