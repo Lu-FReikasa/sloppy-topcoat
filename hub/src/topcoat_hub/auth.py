@@ -9,14 +9,14 @@ import hashlib
 import hmac
 import urllib.parse
 import uuid
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import delete, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.db import get_db
 from topcoat_hub.models import DEV_ADMIN_ID, ApiKey, SignInSession, User
@@ -211,6 +211,40 @@ async def user_of_session(db: AsyncSession, value: str, settings: Any) -> Curren
         oidc=True,
         session_id=sid,
     )
+
+
+def sign_in_check(
+    sessionmaker: async_sessionmaker[AsyncSession], user: CurrentUser, token: str | None = None
+) -> Callable[[], Awaitable[bool]] | None:
+    """For a connection that stays open (a WebSocket, an event stream): a check that the sign-in it
+    was opened with still holds. A session must still exist and not have run out (signed out,
+    ended by the admin, #343); an API key (``token``) must not be revoked. ``None`` for the admin
+    token, which changes only with a restart."""
+    if user.via_session and user.session_id:
+        session_id = user.session_id
+
+        async def session_holds() -> bool:
+            async with sessionmaker() as db:
+                end = await db.scalar(
+                    select(SignInSession.expires_at).where(SignInSession.id == session_id)
+                )
+            return end is not None and end > datetime.now(UTC)
+
+        return session_holds
+    if user.via_key and token:
+        key_hash = hash_secret(token)
+
+        async def key_holds() -> bool:
+            async with sessionmaker() as db:
+                found = await db.scalar(
+                    select(ApiKey.id).where(
+                        ApiKey.key_hash == key_hash, ApiKey.revoked_at.is_(None)
+                    )
+                )
+            return found is not None
+
+        return key_holds
+    return None
 
 
 def hub_origin(settings: Any) -> str | None:
