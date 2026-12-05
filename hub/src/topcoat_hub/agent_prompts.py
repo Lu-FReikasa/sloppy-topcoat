@@ -566,6 +566,29 @@ def _mib_text(mib: float) -> str:
     return f"{value:.2f} {_SIZE_UNITS[unit]}"
 
 
+# the search tools read ``pattern`` as plain text unless ``regex`` is true; a model that writes
+# alternatives ("error|fail|exception") without it searched for that literal text, found nothing and
+# answered "no errors today" (live r8, U5: the Jellyfin log had [ERR] lines)
+_SEARCH_TOOLS = ("logs.search", "files.search")
+
+
+def search_input(capability: str, tool_input: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """A search whose pattern holds ``|`` and that does not say ``regex`` is read as alternatives:
+    ``(input to send, note for the model)``; anything else comes back unchanged with no note."""
+    pattern = tool_input.get("pattern")
+    if (
+        capability not in _SEARCH_TOOLS
+        or "regex" in tool_input
+        or not isinstance(pattern, str)
+        or "|" not in pattern.strip("|")
+    ):
+        return tool_input, ""
+    note = (
+        f'pattern "{pattern}" read as alternatives (regex=true): without it the "|" is plain text'
+    )
+    return {**tool_input, "regex": True}, note
+
+
 def readable_sizes(output: Any) -> Any:
     """``output`` with a readable size next to every ``*_mb`` figure of a GiB or more: the nodes
     count in MiB (``bytes >> 20``) and models misread big numbers (live 2026-12-05, r6: both

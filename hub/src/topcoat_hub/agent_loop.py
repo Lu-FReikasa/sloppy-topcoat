@@ -1706,8 +1706,11 @@ class AgentLoop:
     # --- a tool call -----------------------------------------------------------------------
 
     async def _tool(self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]) -> None:
-        label_in = json.dumps(a.input, ensure_ascii=False, separators=(",", ":"))[:120]
         notes: list[str] = []
+        a.input, said_search = prompts.search_input(a.capability, a.input)
+        if said_search:
+            notes.append(said_search)
+        label_in = json.dumps(a.input, ensure_ascii=False, separators=(",", ":"))[:120]
         if not a.node.strip():
             # no node named: the one node of the run that offers this capability is meant (the
             # project tools live on one node only; a model leaves it out)

@@ -496,3 +496,21 @@ def test_readable_sizes_names_big_mib_figures():
     assert p.readable_sizes({"memory_mb": 1803.6})["memory_size"] == "1.76 GiB"
     assert p.readable_sizes({"x_mb": True, "x_size": "kept"}) == {"x_mb": True, "x_size": "kept"}
     assert p.readable_sizes("text") == "text"
+
+
+def test_a_search_with_alternatives_is_read_as_a_regex() -> None:
+    # live r8 U5: "error|fail|exception" as plain text found nothing in a log full of [ERR] lines
+    sent, note = p.search_input("logs.search", {"pattern": "error|fail", "since": "today"})
+    assert sent == {"pattern": "error|fail", "since": "today", "regex": True}
+    assert "regex=true" in note
+    # an explicit choice, another tool, or a plain pattern stays as the model wrote it
+    for cap, inp in (
+        ("logs.search", {"pattern": "error|fail", "regex": False}),
+        ("files.search", {"pattern": "a|b", "regex": True}),
+        ("docker.logs", {"pattern": "a|b"}),
+        ("files.search", {"pattern": "error"}),
+        ("files.search", {"pattern": "|"}),
+    ):
+        assert p.search_input(cap, inp) == (inp, "")
+    sent, _ = p.search_input("files.search", {"pattern": "ERR|WRN", "path": "/log"})
+    assert sent["regex"] is True
