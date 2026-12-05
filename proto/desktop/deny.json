@@ -68,7 +68,12 @@
     "iexplore.exe",
     "wavebox.exe",
     "sidekick.exe",
-    "mercury.exe"
+    "mercury.exe",
+    "epic.exe",
+    "comet.exe",
+    "falkon.exe",
+    "otter-browser.exe",
+    "qutebrowser.exe"
   ],
   "browsers_verified": [],
   "browser_classes": [
