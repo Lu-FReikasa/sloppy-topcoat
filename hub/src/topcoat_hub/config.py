@@ -244,6 +244,10 @@ class Settings(BaseSettings):
     # the live voice (D127): a spoken answer whose first sentence has not come after this long
     # goes on in the background and is announced when it is done (0 = the voice always waits)
     voice_background_after_seconds: float = 20.0
+    # Haru's frames wait at most this long for the route of an utterance (D127 V2, #438; 0 = no
+    # hold), and this much quiet ends an utterance of the person
+    voice_route_hold_ms: int = 2500
+    voice_pause_ms: int = 700
     # the models can read images, so the agent is offered browser.shot (E6-02); the hub cannot tell
     browser_shot_allowed: bool = False
     agent_model_timeout_seconds: float = 300.0  # the coordinator's planning calls only

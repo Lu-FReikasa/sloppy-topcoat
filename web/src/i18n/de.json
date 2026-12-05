@@ -1298,7 +1298,9 @@
       "programs_loop_ceiling": "Höchstens so viele Runden läuft eine Schleife eines Blockprogramms, auch wenn sie selbst mehr nennt (0 = keine Obergrenze).",
       "programs_time_budget_seconds": "Sekunden, die ein Lauf eines Blockprogramms höchstens dauern darf, Untersuchungsrunden eingeschlossen (0 = keine Grenze).",
       "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert.",
-      "voice_background_after_seconds": "Sekunden, die die Live-Stimme auf den ersten Satz einer Antwort wartet; danach läuft die Antwort im Hintergrund weiter und wird angesagt, wenn sie fertig ist (0 = immer warten)."
+      "voice_background_after_seconds": "Sekunden, die die Live-Stimme auf den ersten Satz einer Antwort wartet; danach läuft die Antwort im Hintergrund weiter und wird angesagt, wenn sie fertig ist (0 = immer warten).",
+      "voice_route_hold_ms": "Millisekunden, die die Live-Stimme die Antwort des Sprachmodells zurückhält, während sie entscheidet, ob der Agent die Äußerung übernimmt (0 = nicht zurückhalten: beide können antworten).",
+      "voice_pause_ms": "Millisekunden Stille, nach denen eine Äußerung der Person in der Live-Stimme zu Ende ist."
     }
   },
   "serverScope": {
