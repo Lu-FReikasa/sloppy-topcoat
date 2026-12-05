@@ -22,6 +22,11 @@ it comes (docs/PROTOCOL.md "Live dialogue"). One dialogue per conversation.
   turn is possible, Haru's frames are held from the person's pause until the utterance is routed
   (at most ``hold_ms``): dropped when the agent takes it, passed on when it stays Haru's (its silent
   frames skipped, so it gets back in step), and Haru's for good once the hold timed out.
+- **The transcript per turn** (D127 *One conversation* V3, #438): a turn is everything one side says
+  until the other has a real utterance. Haru's words become one message when the person next says
+  something whisper can read, not at every pause; the person's cuts are joined while nobody answered
+  between them (an agent turn gets the joined text); a Haru turn under ``FRAGMENT_WORDS`` words and
+  a transcript that is only punctuation or a known whisper artefact are counted, not written.
 - **Diagnostics** (D127 *One conversation* V4, #438): one log line when a dialogue starts, one per
   utterance (its route and why, how long whisper took, the agent's first word, Haru's frames passed
   on and dropped) and one when it ends, without any spoken text; the same events go to an admin's
@@ -74,6 +79,15 @@ MIN_SPEECH_MS = 300
 # read: a client can send audio faster than real time, and each waiting one holds its samples
 MAX_UTTERANCE_BYTES = 2_500_000 - 44
 MAX_WAITING_UTTERANCES = 4
+# a turn of Haru with fewer words is a fragment ("Ja", "Mhm", "Clip"): counted, not written
+FRAGMENT_WORDS = 3
+# what whisper writes for silence or noise (its training subtitles): never the person's words
+_ARTEFACT = re.compile(
+    r"^\W*(untertitel(ung)?\b.*|untertitel\w* im auftrag .*|vielen dank( f(ü|ue)rs zuschauen)?"
+    r"|thanks? (you )?for watching|subtitles by .*|amara\.org.*|\[?musik\]?|\[?music\]?"
+    r"|\*\w+\*)\W*$",
+    re.IGNORECASE,
+)
 GENDERS = ("female", "male")
 LANGUAGE_NAMES = {"de": ("Deutsch", "German"), "en": ("English", "English")}
 _SPACES = re.compile(r"\s+")
@@ -158,6 +172,16 @@ def _logged(value: Any) -> str:
     return text
 
 
+def words(text: str) -> int:
+    """The words of a line (punctuation alone is none)."""
+    return sum(1 for w in text.split() if any(c.isalnum() for c in w))
+
+
+def artefact(text: str) -> bool:
+    """Whether a transcript is no speech: only punctuation, or what whisper writes for noise."""
+    return words(text) == 0 or bool(_ARTEFACT.match(text.strip()))
+
+
 def role_options(
     persona: Any | None, language: str, voice: str | None = None, person: str = ""
 ) -> dict[str, Any]:
@@ -210,7 +234,16 @@ class LiveDialogue:
     model_rate: int = 0
     seq: int = 0
     frames: int = 0
-    said: list[str] = field(default_factory=list)
+    said: list[str] = field(default_factory=list)  # Haru's words not written yet
+    # the transcript per turn (V3): ``said[0]`` is Haru's piece number ``_said_base`` of the
+    # dialogue; the person's cuts read since Haru last had a turn; fragments not written
+    _said_base: int = 0
+    _person: list[str] = field(default_factory=list)
+    # a cut not read yet -> the count of Haru's pieces before it
+    _marks: dict[int, int] = field(default_factory=dict)
+    fragments: int = 0
+    _side: set[asyncio.Task[None]] = field(default_factory=set)
+    _turn_check: bool = False
     segmenter: Segmenter | None = None
     pump: asyncio.Task[None] | None = None
     ended: asyncio.Event = field(default_factory=asyncio.Event)
@@ -454,6 +487,12 @@ class LiveDialogue:
         text = str(body.get("text") or "")
         if text:
             self.said.append(text)
+            if self._person and not self._turn_check:
+                # Haru answers the person: their joined words are a turn of their own now
+                self._turn_check = True
+                task = asyncio.create_task(self._person_turn_if_answered())
+                self._side.add(task)
+                task.add_done_callback(self._side.discard)
         pcm = self._decode(body)
         await self.on_frame(int(body.get("seq", self.frames - 1)), pcm, text, self.model_rate)
 
@@ -485,15 +524,16 @@ class LiveDialogue:
             rest = self.segmenter.flush()
             if rest is not None:
                 self._utterance(rest)
-        if self._tasks:
-            await asyncio.gather(*self._tasks, return_exceptions=True)
+        if self._tasks or self._side:
+            await asyncio.gather(*self._tasks, *self._side, return_exceptions=True)
         async with self._gate:  # what is still held is never heard: the dialogue is over
             self.dropped += len(self._end_hold())
             self._pending.clear()
         if self._hold_timer is not None:
             self._hold_timer.cancel()
         async with self._order:
-            await self._flush_said()
+            await self._write_person()
+            await self._write_haru(self._said_until(self._said_base + len(self.said)))
         await self._report(
             "end",
             frames=self.frames,
@@ -502,17 +542,51 @@ class LiveDialogue:
             skipped_silent=self.skipped_silent,
             utterances=self.utterances,
             skipped=self.skipped,
+            fragments=self.fragments,
             seconds=round(time.monotonic() - self._began, 1) if self._began else 0,
             error=self.error.code if self.error is not None else None,
         )
         self.ended.set()
 
-    async def _flush_said(self) -> None:
-        """What the model said since the last flush, as one message (called under ``_order``)."""
-        text = clean("".join(self.said))
-        self.said.clear()
-        if text:
-            await self._keep("assistant", text)
+    # --- the transcript per turn (V3; all called under ``_order``) -----------------------------
+
+    def _said_until(self, mark: int) -> str:
+        """Haru's words up to its piece number ``mark`` (taken out of ``said``)."""
+        cut = max(0, min(len(self.said), mark - self._said_base))
+        text = clean("".join(self.said[:cut]))
+        del self.said[:cut]
+        self._said_base += cut
+        return text
+
+    async def _write_haru(self, text: str) -> bool:
+        """Haru's turn as one message; a fragment is counted, not written."""
+        if not text:
+            return False
+        if words(text) < FRAGMENT_WORDS:
+            self.fragments += 1
+            return False
+        await self._keep("assistant", text)
+        return True
+
+    async def _write_person(self) -> None:
+        """The person's cuts since Haru last had a turn, as one message."""
+        if self._person:
+            text, self._person = clean(" ".join(self._person)), []
+            await self._keep("person", text)
+
+    async def _person_turn_if_answered(self) -> None:
+        """Haru began to answer: once it said a real turn's worth, the person's joined words are
+        written (so the transcript does not wait for the person's next utterance)."""
+        async with self._order:
+            self._turn_check = False
+            if self._person and self._answered():
+                await self._write_person()
+
+    def _answered(self) -> bool:
+        """Whether Haru answered the person's joined cuts with a real turn: its words before the
+        next cut that is not read yet (what comes after that cut may answer it instead)."""
+        upto = min(self._marks.values(), default=self._said_base + len(self.said))
+        return words("".join(self.said[: max(0, upto - self._said_base)])) >= FRAGMENT_WORDS
 
     def _utterance(self, pcm: bytes) -> None:
         """The person finished a sentence: what the model said before it is its turn, then the
@@ -526,19 +600,18 @@ class LiveDialogue:
             log.info("live dialogue: too many utterances wait to be read, one is skipped")
             self.skipped += 1
             return
-        before = clean("".join(self.said))
-        self.said.clear()
+        mark = self._said_base + len(self.said)  # Haru's words so far came before this cut
+        self._marks[n] = mark
         if self._holds():
             self._pending.add(n)
             self._start_hold()  # cut without a quiet piece before (a long one): hold now too
-        task = asyncio.create_task(self._read(n, speech_ms, before, pcm, time.monotonic()))
+        task = asyncio.create_task(self._read(n, speech_ms, mark, pcm, time.monotonic()))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _read(self, n: int, speech_ms: int, before: str, pcm: bytes, ended_at: float) -> None:
+    async def _read(self, n: int, speech_ms: int, mark: int, pcm: bytes, ended_at: float) -> None:
         async with self._order:
-            if before:
-                await self._keep("assistant", before)
+            self._marks.pop(n, None)
             if self.transcribe is None:
                 return
             started = time.monotonic()
@@ -549,19 +622,32 @@ class LiveDialogue:
                 text, reason = "", "no_transcript"
             else:
                 reason = "empty"
+                if text and artefact(text):
+                    text, reason = "", "artefact"
+                    self.fragments += 1
             whisper_ms = int((time.monotonic() - started) * 1000)
-            if not text:
+            if not text:  # nobody spoke: Haru's turn goes on
                 await self._routed(n, agent=False)
+                if self._person and self._answered():
+                    await self._write_person()  # a check that waited for this cut
                 await self._utterance_report(
                     n, speech_ms, route="none", reason=reason, whisper_ms=whisper_ms
                 )
                 return
-            words = len(text.split())
+            # the person spoke: what Haru said before is its turn; a fragment of it is no answer,
+            # so the person's cuts go on being one turn
+            haru = self._said_until(mark)
+            if words(haru) >= FRAGMENT_WORDS:
+                await self._write_person()  # the person's earlier cuts, then Haru's answer
+            await self._write_haru(haru)
+            count = words(text)
             why = agent_reason(text)
             wants = self.agent is not None and not self.incognito and why is not None
             route = await self._routed(n, agent=wants)
             if route == "agent" and self.agent is not None and why is not None:
-                # the agent answers it as a turn of the chat, which stores the person's message
+                # the agent answers it as a turn of the chat, which stores the person's message:
+                # all of what they said since Haru last had a turn
+                text, self._person = clean(" ".join([*self._person, text])), []
                 out: dict[str, Any] | None = None
                 try:
                     out = await self.agent(text, ended_at)
@@ -579,14 +665,16 @@ class LiveDialogue:
                     route="agent",
                     reason=why,
                     whisper_ms=whisper_ms,
-                    words=words,
+                    words=count,
                     first_word_ms=out.get("first_word_ms"),
                     filler=bool(out.get("filler")),
                     background=out.get("background"),
                     error=out.get("error"),
                 )
                 return
-            await self._keep("person", text)
+            self._person.append(text)
+            if self._answered():
+                await self._write_person()  # Haru's held answer to it was released already
             late_reason = "timeout" if route == "late" else "no_agent"
             reason = "small_talk" if why is None else late_reason
             await self._utterance_report(
@@ -595,7 +683,7 @@ class LiveDialogue:
                 route="haru",
                 reason=reason,
                 whisper_ms=whisper_ms,
-                words=words,
+                words=count,
             )
 
     async def _utterance_report(

@@ -596,12 +596,15 @@ def test_a_live_dialogue_streams_both_ways_and_the_transcript_joins_the_conversa
     assert "German" in opened_with["options"]["situation"]
     heard = b"".join(base64.b64decode(a["pcm"]) for a in node.dialogue_audio)
     assert heard == LOUD + QUIET and node.hung_up == [opened_with["stream_id"]]
-    # the transcript: what the model said up to the person's sentence, then the person's words
+    # the transcript per turn (D127 V3, #438): the model's "Hallo," before the person spoke is a
+    # fragment (under 3 words) and not written; the person's words, then the model's answer
+    # (which of the model's frames came before the person's cut depends on timing here; the
+    # exact turns are tested against fixed timing in test_voice_hold.py)
     lines = conversation_messages(conv["id"])
-    assert ("user", "wie spät ist es") in lines
-    assert "Hallo, Es ist drei Uhr." in " ".join(c for r, c in lines if r == "assistant")
-    # the transcript started no run of the agent: no answer was written beyond what was said
-    assert all(r in ("user", "assistant") for r, _ in lines) and len(lines) <= 3
+    assert ("user", "wie spät ist es") in lines and len(lines) <= 3
+    assistant = [c for r, c in lines if r == "assistant"]
+    assert assistant and all(len(c.split()) >= 3 for c in assistant)
+    assert " ".join(assistant) in "Hallo, Es ist drei Uhr."
 
 
 def test_an_incognito_dialogue_writes_and_reads_nothing(client: TestClient, connect: Any) -> None:
@@ -1025,7 +1028,8 @@ def test_an_admin_hears_each_utterance_of_the_dialogue_without_its_words(
         seen = live_messages(ws, "live_ready")
         ws.send_bytes(LOUD)
         ws.send_bytes(QUIET)
-        seen += live_messages(ws, "said")
+        while not [m for m in seen if m["type"] == "diag" and m["event"] == "utterance"]:
+            seen += live_messages(ws, "diag")
         ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
         seen += live_messages(ws, "live_ended")
     events = diag_events(seen)
@@ -1063,3 +1067,56 @@ def test_a_person_who_is_no_admin_gets_no_diagnostics(
         ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
         seen += live_messages(ws, "live_ended")
     assert seen[-1].get("error") is None and diag_events(seen) == []
+
+
+def test_two_turns_get_one_answer_each_small_talk_from_haru_and_a_question_from_the_agent(
+    client: TestClient, connect: Any
+) -> None:
+    """The scripted two-turn case of scripts/dev/voice_dialogue_check.py against a fake node (D127
+    "One conversation" V6, #438): small talk is Haru's alone, "Topcoat, ..." the agent's alone."""
+    client.app.state.voice.answer = slow_answer(0.0, "Zwei Nodes laufen gerade.")  # type: ignore[attr-defined]
+    node = voice_node(client, connect, transcript="Hallo, wie geht es dir heute?", dialogue=True)
+    # one frame of the model per piece of audio: silent while the person speaks, then its answer
+    node.dialogue_texts = ["", "Gut, danke, und dir?", "", "Das weiß ich leider nicht."]
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+
+    def until_utterance(ws: Any, n: int) -> list[dict[str, Any]]:
+        got: list[dict[str, Any]] = []
+        while not [m for m in got if m["type"] == "diag" and m.get("n") == n]:
+            got += agent_messages(ws, "diag")
+        return got
+
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        first = until_utterance(ws, 1)
+        node.capability_answers["voice.transcribe"] = {
+            "text": "Topcoat, welche Nodes laufen gerade?",
+            "language": "de",
+        }
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        second = until_utterance(ws, 2)
+        if not [m for m in second if m["type"] == "agent_answer"]:
+            second += agent_messages(ws, "agent_answer")
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        rest = agent_messages(ws, "live_ended")
+    turn1 = [m for m in first if m["type"] == "diag" and m["event"] == "utterance"][-1]
+    turn2 = [m for m in second if m["type"] == "diag" and m["event"] == "utterance"][-1]
+    assert turn1["route"] == "haru" and turn1["reason"] == "small_talk"
+    assert turn2["route"] == "agent" and turn2["reason"] == "wake" and turn2["haru_dropped"] >= 1
+    haru = [m["text"] for m in first + second + rest if m["type"] == "live_audio" and m["text"]]
+    agent = [m["text"] for m in first + second + rest if m["type"] == "agent_audio"]
+    # its greeting, then its answer to the small talk; its answer to the question never heard
+    assert haru == ["Hallo, ", "Gut, danke, und dir?"]
+    assert agent == ["Zwei Nodes laufen gerade."]
+    # the transcript per turn (V3): the greeting is a fragment; the agent's chat turn (a fake
+    # here) stores the question and its answer itself
+    assert conversation_messages(conv["id"]) == [
+        ("user", "Hallo, wie geht es dir heute?"),
+        ("assistant", "Gut, danke, und dir?"),
+    ]
