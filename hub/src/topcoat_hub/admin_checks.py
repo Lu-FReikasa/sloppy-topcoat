@@ -672,6 +672,8 @@ def _transcode_summary(results: list[Result]) -> str:
                         else "no decision line in that window"
                     )
                 )
+                if fell_back := _fell_back(out):
+                    lines.append(f"  {fell_back} ({ref})")
                 continue
             part = f"- files.search {where} ({ref}): "
             part += f"{n} lines name the file" if n else "no line names the file"
@@ -688,6 +690,39 @@ def _transcode_summary(results: list[Result]) -> str:
             "the decision itself is not in these results; say so"
         )
     return "\n".join(lines)
+
+
+# a long line comes cut ("… […]"): the closing bracket may be missing
+_DECISION = re.compile(r"Reached Decision id=(\d+) codes=\((?:MDE=(\d+))?([^)]*)")
+
+
+def _fell_back(out: Any) -> str:
+    """What a run of decisions of one playback says when Plex first allowed direct play and then
+    decided again for the same playback: the client asked again (it could not play the file as it
+    is), not Plex refusing it. Empty when the lines do not show that."""
+    seen: dict[str, list[str]] = {}
+    for f in out.get("files", []) if isinstance(out, dict) else []:
+        shown = f.get("shown") if isinstance(f, dict) else None
+        for hit in sorted(
+            shown or [], key=lambda h: h.get("line", 0) if isinstance(h, dict) else 0
+        ):
+            m = _DECISION.search(str(hit.get("text", ""))) if isinstance(hit, dict) else None
+            if m is not None:
+                seen.setdefault(m.group(1), []).append((m.group(2) or "") + m.group(3))
+    for codes in seen.values():
+        later = next((c for c in codes[1:] if _NO_DIRECT.search(c)), "")
+        if codes[0].startswith("1000") and later:
+            why = _NO_DIRECT.search(later)
+            return (
+                "the same playback has two decisions: first direct play OK (MDE=1000), then "
+                f'"{why.group(0) if why else ""}" and a transcode, so the client asked again '
+                "after direct play was allowed and fell back to a transcode; Plex itself allowed "
+                "direct play"
+            )
+    return ""
+
+
+_NO_DIRECT = re.compile(r"App cannot direct play this item|Direct play not available", re.I)
 
 
 def _containers_summary(results: list[Result]) -> str:

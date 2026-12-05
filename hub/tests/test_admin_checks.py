@@ -379,6 +379,26 @@ def test_the_decision_of_each_playback_is_looked_up_by_its_time() -> None:
     assert "Plex's decision near 2026-12-05T20:28:02 (E4): 1 decision line(s)" in note
 
 
+def test_a_second_decision_of_one_playback_is_named_as_the_clients_fall_back() -> None:
+    """r9d: the decision lines were there, but the model read them as "Plex forces a transcode";
+    the second decision of the same id says the app could not direct play after it was allowed."""
+    first = (
+        "Dec 01, 2026 16:56:58.697 DEBUG - [Req#9eaf/Transcode] Streaming Resource: Reached "
+        "Decision id=86569 codes=(MDE=1000,Direct play OK.) media=(id=142973"
+    )
+    second = (
+        "Dec 01, 2026 16:57:06.220 DEBUG - [Req#9edd/Transcode] Streaming Resource: Reached "
+        "Decision id=86569 codes=(General=1001,Direct play not available; Conversion OK. Direct "
+        "Play=3000,App cannot direct play this item. Direct play is disabled. Transcode=1001"
+    )
+    out = {"files": [{"shown": [{"line": 2, "text": second}, {"line": 1, "text": first}]}]}
+    said = admin_checks._fell_back(out)
+    assert "fell back to a transcode" in said and "Plex itself allowed direct play" in said
+    # direct play alone, or a playback that never had direct play, is no fall-back
+    assert admin_checks._fell_back({"files": [{"shown": [{"line": 1, "text": first}]}]}) == ""
+    assert admin_checks._fell_back({"files": [{"shown": [{"line": 2, "text": second}]}]}) == ""
+
+
 def test_a_transcode_question_without_a_path_or_machine_is_the_loops() -> None:
     assert admin_checks.route("Warum transkodiert Plex Der Film?", MEDIA) is None
     two = [*MEDIA, {"node": "vm-docker", "capability": "media.probe", "node_id": "vm-docker"}]
