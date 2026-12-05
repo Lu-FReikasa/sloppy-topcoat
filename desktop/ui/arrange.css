@@ -9,5 +9,6 @@ html, body { margin: 0; height: 100%; background: rgba(12, 14, 18, 0.82); color:
 .tile .title { position: absolute; left: 0; right: 0; top: 0; height: 26px; padding: 4px 8px;
   box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .covered { position: absolute; left: 12px; right: 12px; top: 40%; text-align: center; color: #b8c0cc; }
-.hint { position: absolute; left: 0; right: 0; bottom: 8px; margin: 0; text-align: center; color: #9aa4b2;
+/* the client keeps the bottom 28 px free of tiles (HINT_CSS in arrange_win.rs) */
+.hint { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; color: #9aa4b2;
   font-size: 12px; }

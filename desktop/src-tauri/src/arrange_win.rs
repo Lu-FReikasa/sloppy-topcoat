@@ -13,26 +13,30 @@ use std::time::Instant;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{
-    DwmRegisterThumbnail, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties,
-    DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION,
-    DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE,
+    DwmQueryThumbnailSourceSize, DwmRegisterThumbnail, DwmUnregisterThumbnail,
+    DwmUpdateThumbnailProperties, DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY,
+    DWM_TNP_RECTDESTINATION, DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE,
 };
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowTextW, IsIconic,
-    SetWindowPos, ShowWindow, SWP_NOACTIVATE, SWP_NOZORDER, SW_RESTORE,
+    EnumWindows, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, SetWindowPos, ShowWindow, GUITHREADINFO,
+    GUI_INMOVESIZE, SWP_NOACTIVATE, SWP_NOZORDER, SW_RESTORE,
 };
 
 use crate::arrange::{self, Layout, Moved, Node};
-use crate::wm::{classify, Rect};
+use crate::wm::{classify, Rect, Skip};
 use crate::wm_win;
 
 const LABEL: &str = "arrange";
 /// The title strip of a tile, in CSS pixels; the thumbnail stands below it.
 const TITLE_CSS: f64 = 26.0;
+/// The strip under the tiles that keeps the key hint (`#hint` in `arrange.css`) clear of the
+/// thumbnails, which Windows draws over the page.
+const HINT_CSS: f64 = 28.0;
 
 #[derive(Default)]
 struct State {
@@ -126,11 +130,13 @@ fn open(app: &AppHandle) -> Result<(), String> {
         let mut picked: Vec<(isize, String, bool)> = Vec::new();
         for h in all {
             let w = wm_win::read(h);
-            if Some(w.hwnd) == own || classify(&w).is_none() {
+            // a window of another virtual desktop is not drawn here: it covers nothing
+            let kind = classify(&w);
+            if Some(w.hwnd) == own || kind.is_none() || kind == Some(Err(Skip::OtherDesktop)) {
                 continue;
             }
             let on_screen = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == mon;
-            if on_screen && classify(&w) == Some(Ok(())) {
+            if on_screen && kind == Some(Ok(())) {
                 let blank =
                     arrange::blank_when_covered(&class_of(h), arrange::covered(w.rect, &above));
                 picked.push((w.hwnd, title_of(h), blank));
@@ -139,7 +145,10 @@ fn open(app: &AppHandle) -> Result<(), String> {
         }
         let tree = arrange::build(&picked.iter().map(|p| p.0).collect::<Vec<_>>())
             .ok_or("no window to arrange")?;
-        let scale = GetDpiForWindow(front).max(96) as f64 / 96.0;
+        // the screen's scale, not the front window's: a DPI-unaware program is told 96 everywhere
+        let (mut dx, mut dy) = (96u32, 96u32);
+        let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+        let scale = dx.max(96) as f64 / 96.0;
         let mut s = state().lock().map_err(|e| e.to_string())?;
         s.tree = Some(tree);
         s.zoom.clear();
@@ -183,12 +192,12 @@ pub fn draw(app: &AppHandle) {
             let _ = DwmUnregisterThumbnail(t);
         }
     }
-    // the arranger covers the work area: tiles are relative to it
+    // the arranger covers the work area: tiles are relative to it, above the hint's strip
     let local = Rect {
         x: 0,
         y: 0,
         w: s.area.w,
-        h: s.area.h,
+        h: s.area.h - (HINT_CSS * s.scale).round() as i32,
     };
     let tiles = arrange::tiles(&tree, &s.zoom, local, s.scale);
     let mut out = Vec::new();
@@ -203,16 +212,26 @@ pub fn draw(app: &AppHandle) {
         if !blank {
             unsafe {
                 if let Ok(thumb) = DwmRegisterThumbnail(HWND(dest.0), HWND(*h as *mut _)) {
+                    let room = Rect {
+                        x: r.x + 4,
+                        y: r.y + top,
+                        w: r.w - 8,
+                        h: r.h - top - 4,
+                    };
+                    let p = match DwmQueryThumbnailSourceSize(thumb) {
+                        Ok(size) => arrange::fit(size.cx, size.cy, room),
+                        Err(_) => room,
+                    };
                     let props = DWM_THUMBNAIL_PROPERTIES {
                         dwFlags: DWM_TNP_RECTDESTINATION
                             | DWM_TNP_VISIBLE
                             | DWM_TNP_OPACITY
                             | DWM_TNP_SOURCECLIENTAREAONLY,
                         rcDestination: RECT {
-                            left: r.x + 4,
-                            top: r.y + top,
-                            right: r.x + r.w - 4,
-                            bottom: r.y + r.h - 4,
+                            left: p.x,
+                            top: p.y,
+                            right: p.x + p.w,
+                            bottom: p.y + p.h,
                         },
                         opacity: 255,
                         fVisible: true.into(),
@@ -260,6 +279,13 @@ pub fn zoom(app: &AppHandle, hwnd: isize) {
     let leaf = {
         let Ok(mut s) = state().lock() else { return };
         let Some(tree) = s.tree.clone() else { return };
+        // only a tile on show (the page names windows by number: nothing else may be placed)
+        if !arrange::tiles(&tree, &s.zoom, s.area, s.scale)
+            .iter()
+            .any(|(h, _)| *h == hwnd)
+        {
+            return;
+        }
         let next = arrange::zoom_in(&tree, &s.zoom, hwnd);
         let leaf = matches!(arrange::at(&tree, &next), Some(Node::Leaf(_))) || next == s.zoom;
         if !leaf {
@@ -280,6 +306,7 @@ pub fn zoom(app: &AppHandle, hwnd: isize) {
         .map(|(_, r)| r)
         .unwrap_or(area);
     s.layout.place(hwnd, frame, Instant::now());
+    close(&mut s); // the arranger goes: its thumbnails and titles with it
     drop(s);
     unsafe { place(hwnd, frame) };
     if let Some(w) = app.get_webview_window(LABEL) {
@@ -300,13 +327,9 @@ pub fn zoom_out(app: &AppHandle) {
 /// Topcoat puts back a window another tool moves (`moved`).
 pub fn leave(app: &AppHandle) {
     let Ok(mut s) = state().lock() else { return };
-    unsafe {
-        for t in s.thumbs.drain(..) {
-            let _ = DwmUnregisterThumbnail(t);
-        }
-    }
-    s.info.clear(); // the titles go with the arranger
-    if let Some(tree) = s.tree.clone() {
+    let tree = s.tree.clone();
+    close(&mut s);
+    if let Some(tree) = tree {
         let now = Instant::now();
         let tiles = arrange::tiles(&tree, &[], s.area, s.scale);
         for (h, r) in &tiles {
@@ -320,6 +343,30 @@ pub fn leave(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.hide();
     }
+}
+
+/// The arranger closes: no thumbnails, no titles, no tree left (a stale click places nothing).
+fn close(s: &mut State) {
+    unsafe {
+        for t in s.thumbs.drain(..) {
+            let _ = DwmUnregisterThumbnail(t);
+        }
+    }
+    s.info.clear(); // the titles go with the arranger
+    s.tree = None;
+    s.zoom.clear();
+}
+
+/// Whether the person is dragging or sizing the window right now (its thread is in a move/size loop).
+unsafe fn in_drag(hwnd: isize) -> bool {
+    let thread = GetWindowThreadProcessId(HWND(hwnd as *mut _), None);
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    thread != 0
+        && GetGUIThreadInfo(thread, &mut info).is_ok()
+        && (info.flags & GUI_INMOVESIZE) == GUI_INMOVESIZE
 }
 
 /// From the window hook: a window moved or changed size. A window that another tool keeps moving
@@ -336,7 +383,12 @@ pub fn on_moved(hwnd: isize, frame: Rect) {
 /// Returns what to say when a window is let be.
 fn moved(hwnd: isize, frame: Rect) -> Option<&'static str> {
     let mut s = state().lock().ok()?;
-    if !s.layout.is_active() {
+    if !s.layout.is_active() || !s.layout.has(hwnd) {
+        return None;
+    }
+    if unsafe { in_drag(hwnd) } {
+        // the person drags it: it leaves the layout, Topcoat doesn't fight them
+        s.layout.release(hwnd);
         return None;
     }
     match s.layout.moved(hwnd, frame, Instant::now()) {

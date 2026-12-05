@@ -143,6 +143,23 @@ pub fn window_rect(target: Rect, frame: Rect, window: Rect) -> Rect {
     }
 }
 
+/// A thumbnail of a `src_w` x `src_h` window inside `dest`, its shape kept and centred: DWM stretches
+/// a thumbnail to whatever rectangle it is given.
+pub fn fit(src_w: i32, src_h: i32, dest: Rect) -> Rect {
+    if src_w <= 0 || src_h <= 0 || dest.w <= 0 || dest.h <= 0 {
+        return dest;
+    }
+    let k = (dest.w as f64 / src_w as f64).min(dest.h as f64 / src_h as f64);
+    let w = ((src_w as f64 * k).round() as i32).min(dest.w);
+    let h = ((src_h as f64 * k).round() as i32).min(dest.h);
+    Rect {
+        x: dest.x + (dest.w - w) / 2,
+        y: dest.y + (dest.h - h) / 2,
+        w,
+        h,
+    }
+}
+
 /// How much of `r` the rectangles above it cover, from 0 to 1.
 pub fn covered(r: Rect, above: &[Rect]) -> f64 {
     let area = r.w as i64 * r.h as i64;
@@ -226,6 +243,16 @@ impl Layout {
     pub fn place(&mut self, hwnd: isize, frame: Rect, now: Instant) {
         self.targets.insert(hwnd, frame);
         self.placed.insert(hwnd, now);
+    }
+
+    /// Whether a window belongs to the layout.
+    pub fn has(&self, hwnd: isize) -> bool {
+        self.targets.contains_key(&hwnd)
+    }
+
+    /// The person moves the window themselves: it leaves the layout, Topcoat doesn't fight them.
+    pub fn release(&mut self, hwnd: isize) {
+        self.targets.remove(&hwnd);
     }
 
     /// A new arrangement replaces the old one.
@@ -429,5 +456,50 @@ mod tests {
         assert_eq!(l.moved(1, away, t + Duration::from_secs(1)), Moved::Nothing);
         l.end();
         assert!(!l.is_active());
+    }
+
+    #[test]
+    fn a_window_the_person_drags_leaves_the_layout() {
+        let mut l = Layout::default();
+        let t0 = Instant::now();
+        let target = Rect {
+            x: 0,
+            y: 0,
+            w: 500,
+            h: 500,
+        };
+        l.place(1, target, t0);
+        assert!(l.has(1));
+        l.release(1);
+        assert!(!l.has(1));
+        let away = Rect { x: 300, ..target };
+        assert_eq!(
+            l.moved(1, away, t0 + Duration::from_secs(1)),
+            Moved::Nothing
+        );
+    }
+
+    #[test]
+    fn a_thumbnail_keeps_its_shape() {
+        let tile = Rect {
+            x: 10,
+            y: 20,
+            w: 400,
+            h: 400,
+        };
+        // a wide window in a square tile: full width, centred up and down
+        assert_eq!(
+            fit(1600, 900, tile),
+            Rect {
+                x: 10,
+                y: 107,
+                w: 400,
+                h: 225
+            }
+        );
+        // a tall one: full height, centred across
+        assert_eq!(fit(500, 1000, tile).h, 400);
+        assert_eq!(fit(500, 1000, tile).x, 110);
+        assert_eq!(fit(0, 0, tile), tile, "no size known: the whole tile");
     }
 }

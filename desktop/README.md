@@ -95,7 +95,8 @@ into a group (on a single window it places it there and brings it forward), Back
 at its tile and closes the arranger. Windows the focus keys leave alone (elevated, another desktop, full screen) are
 left out. A covered Chromium window (Chrome, Edge, Electron apps) would show a blank page in its thumbnail, so its
 tile says it is covered instead (spike c). While the arrangement holds, Topcoat puts back a window another tool moves;
-after three put-backs it lets that window be and says so in the tray. Titles are read only while the arranger is open
+after three put-backs it lets that window be and says so in the tray. A window you drag or size yourself leaves the
+arrangement at once. Titles are read only while the arranger is open
 and are shown only on this screen. Layout logic in `src/arrange.rs` (tested), Windows side in `src/arrange_win.rs`
 and the page in `ui/arrange.*`; the Windows side is UNVERIFIED on real hardware.
 
