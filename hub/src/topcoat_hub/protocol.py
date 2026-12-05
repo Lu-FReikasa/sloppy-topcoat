@@ -150,6 +150,8 @@ DEFAULT_ACTIONS = [
     "models.receive",
 ]
 DEFAULT_IDLE_TTL_SECONDS = 1800
+# a fill load (D135) holds the whole card: it goes after 5 minutes unused, not 30 (node default too)
+DEFAULT_FILL_IDLE_TTL_SECONDS = 300
 DEFAULT_WATCHER_COOLDOWN_SECONDS = 60
 
 
@@ -299,6 +301,7 @@ def default_node_config(os_name: str, heartbeat_interval: int) -> dict[str, Any]
         "allowed_actions": list(DEFAULT_ACTIONS),
         "heartbeat_interval_seconds": heartbeat_interval,
         "idle_ttl_seconds": DEFAULT_IDLE_TTL_SECONDS,
+        "fill_idle_ttl_seconds": DEFAULT_FILL_IDLE_TTL_SECONDS,
         "watcher": {
             "grace_seconds": 5,
             "cooldown_seconds": DEFAULT_WATCHER_COOLDOWN_SECONDS,

@@ -421,6 +421,25 @@ func (a *Agent) touch(model string) {
 	a.lastUsed[model] = a.opts.Now()
 }
 
+// beginUse marks a request running on model until the returned func is called; both ends count
+// as a use. The idle watcher skips a model while a request runs on it.
+func (a *Agent) beginUse(model string) func() {
+	a.mu.Lock()
+	a.inUse[model]++
+	a.lastUsed[model] = a.opts.Now()
+	a.mu.Unlock()
+	return func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.inUse[model] <= 1 {
+			delete(a.inUse, model)
+		} else {
+			a.inUse[model]--
+		}
+		a.lastUsed[model] = a.opts.Now()
+	}
+}
+
 func (a *Agent) forget(model string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
