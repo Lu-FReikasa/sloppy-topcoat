@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
@@ -84,6 +84,17 @@ describe("Voice page (D127 V5)", () => {
     expect(screen.getByRole("button", { name: "Als Text öffnen" })).toBeTruthy();
   });
 
+  it("asks the node to load the dialogue model as the page opens, and not without one", async () => {
+    const { link } = setup();
+    await talkKey();
+    expect(link.warmed).toEqual([{ language: "de", conversationId: "v1" }]);
+    expect(link.lives).toHaveLength(0);
+    cleanup();
+    const without = setup({ dialogue: false });
+    await screen.findByText("Zwei Termine.");
+    expect(without.link.warmed).toEqual([]);
+  });
+
   it("the Talk key makes a voice conversation with the chosen persona and talks in it at once", async () => {
     const { mock, link } = setup({ list: [] });
     const key = await talkKey();
@@ -132,5 +143,39 @@ describe("Voice page (D127 V5)", () => {
     expect(await screen.findByText(/Gerade hält keine Maschine Live-Gespräche/)).toBeTruthy();
     expect((screen.getByRole("button", { name: /Sprechen/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText(/Details des Live-Gesprächs/)).toBeNull();
+  });
+
+  it("does not ask to press Talk in an empty list while Talk cannot start", async () => {
+    setup({ list: [], dialogue: false });
+    expect(await screen.findByText("Noch kein Sprachgespräch.")).toBeTruthy();
+    expect(screen.queryByText(/Drück Sprechen, um eins zu beginnen/)).toBeNull();
+  });
+
+  it("asks to press Talk in an empty list once Talk can start", async () => {
+    setup({ list: [] });
+    expect(await screen.findByText("Noch kein Sprachgespräch. Drück Sprechen, um eins zu beginnen.")).toBeTruthy();
+  });
+
+  it("keeps the transcript's end in view when the admin's details open, unless the person scrolled up", async () => {
+    setup({ isAdmin: true });
+    await screen.findByText("Zwei Termine.");
+    const log = screen.getByRole("log");
+    // jsdom has no layout: a transcript of 1000 px in a box of 200 px
+    let top = 800;
+    Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => 1000 });
+    Object.defineProperty(log, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+    const details = document.querySelector(".voice-details") as HTMLDetailsElement;
+    // at the end: the details open and take room, the transcript follows to its end
+    top = 790;
+    fireEvent.scroll(log);
+    top = 600; // what the browser does when the box shrinks: the same top, the end below
+    fireEvent(details, new Event("toggle"));
+    expect(top).toBe(1000);
+    // scrolled up to read: left where it is
+    top = 100;
+    fireEvent.scroll(log);
+    fireEvent(details, new Event("toggle"));
+    expect(top).toBe(100);
   });
 });

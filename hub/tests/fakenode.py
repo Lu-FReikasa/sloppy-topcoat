@@ -139,6 +139,7 @@ class FakeNode:
         self.dialogue_texts: list[str] = []
         self.dialogue_error: dict[str, str] | None = None
         self.dialogue_loading = False  # the model never sends its first frame (it loads)
+        self.warmed: list[dict[str, Any]] = []  # the bodies of dialogue_warm
         self.hung_up: list[str] = []
         self._dialogue_seq: dict[str, int] = {}
         self.state = "available"
@@ -317,6 +318,8 @@ class FakeNode:
                 elif m["type"] == "dialogue_hang_up":
                     self.hung_up.append(m["body"]["stream_id"])
                     self._end_dialogue(m["body"]["stream_id"])
+                elif m["type"] == "dialogue_warm":
+                    self.warmed.append(m["body"])
 
         self._thread = threading.Thread(target=run, daemon=True)
         self._thread.start()
@@ -704,8 +707,10 @@ def online_node(
     loaded: list[str] | None = None,
     context_length: int | None = None,
     projectors: dict[str, str] | None = None,
+    extra_inventory: dict[str, Any] | None = None,
 ) -> FakeNode:
-    """``projectors``: model -> the vision projector the node loads with it (D125)."""
+    """``projectors``: model -> the vision projector the node loads with it (D125);
+    ``extra_inventory``: top-level inventory fields to add (``voice``, D127)."""
     node_id, key = pair(client, name)
     node = connect(node_id, key)
     if projectors:
@@ -714,6 +719,8 @@ def online_node(
             for m, p in projectors.items()
         ]
         node.inventory = {**INVENTORY, "models": [*INVENTORY["models"], *seeing]}
+    if extra_inventory:
+        node.inventory = {**(node.inventory or INVENTORY), **extra_inventory}
     node.handshake()
     node.loaded = [
         {

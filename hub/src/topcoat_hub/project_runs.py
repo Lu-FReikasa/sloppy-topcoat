@@ -868,6 +868,7 @@ class RunService:
             if busy:  # no place now: the task waits for the next free one, like a busy node
                 raise ProgramsBusy(str(exc)) from exc
             raise RunError(f"the program {name} did not start: {exc}") from exc
+        _works_for(run, task.id)
         self._programs[task.id] = run
         if name in (programs.STEPS_PROGRAM, programs.INVESTIGATE_PROGRAM):
             self._step_questions[task.id] = str(inputs.get("question") or "")
@@ -1263,6 +1264,7 @@ class RunService:
             run = self._start_run(
                 await self._user(user_id), "", program, inputs, None, screen_read=marked
             )
+            _works_for(run, getattr(node, "task_id", None))  # its row lands in the task's result
             await run.task
         except Exception as exc:  # no place, a refused program: the item keeps its refusal
             log.info("item of %s did not run again: %s", node.number, exc)
@@ -1447,6 +1449,8 @@ class RunService:
             for _ in range(STEP_WAITS):  # the person's places may all be taken for a while
                 try:
                     run = self._start_run(user, name, program, inputs, note, screen_read=marked)
+                    # its answer goes into the task's result
+                    _works_for(run, getattr(node, "task_id", None))
                     break
                 except Exception as exc:
                     if getattr(exc, "code", "") != "too_many_runs":
@@ -1525,18 +1529,7 @@ class RunService:
         async def outline(path: str) -> list[dict[str, Any]]:
             return await self.fixes.outline_live(user_id, path)
 
-        # tries only under the person's probe mandate (issue_probes.py, D83); the runner checks it
-        # again on every try, so a revoked mandate stops the next one
-        from topcoat_hub.issue_probes import ProbeRunner
-        from topcoat_hub.project_store import ProjectStore
-
-        runner = ProbeRunner(self.fixes, ProjectStore(self._sessionmaker, self._store.actor))
-        try_run = None
-        if await runner.mandate(user_id, node.project_id, node.number) is not None:
-
-            async def try_run(n: int, content: str) -> str:
-                return await runner.run(user_id, node.project_id, node.number, n, content)
-
+        try_run = await self._try_runner(user_id, node)
         budget = float(
             getattr(getattr(self.blocks, "settings", None), "programs_time_budget_seconds", 0) or 0
         )
@@ -1555,6 +1548,28 @@ class RunService:
             await self._brief_issue(user_id, node.id, inv.title, inv.checks)
         failed = [inv.failed] if inv.failed else []
         return issue_investigation.with_log(inv), inv.plan, failed, node.id, inv.draft, inv.outcome
+
+    async def _try_runner(
+        self, user_id: uuid.UUID, node: ProjectNode
+    ) -> Callable[[int, str], Awaitable[str]] | None:
+        """The investigation's tries: only under the person's probe mandate (issue_probes.py, D83);
+        the runner checks it again on every try, so a revoked mandate stops the next one. A try is
+        model-written code: in a project that holds what a screen read left (D131) its test gets
+        no network (asked on every try: the project can become marked meanwhile)."""
+        from topcoat_hub.issue_probes import ProbeRunner
+        from topcoat_hub.project_store import ProjectStore
+
+        runner = ProbeRunner(self.fixes, ProjectStore(self._sessionmaker, self._store.actor))
+        if await runner.mandate(user_id, node.project_id, node.number) is None:
+            return None
+
+        async def try_run(n: int, content: str) -> str:
+            offline = await self._project_marked(user_id, node.project_id)
+            return await runner.run(
+                user_id, node.project_id, node.number, n, content, offline=offline
+            )
+
+        return try_run
 
     async def _wiki_for(self, user_id: uuid.UUID, text: str) -> str:
         """The wiki paragraphs about the files and names ``text`` mentions (the person's wiki,
@@ -2867,3 +2882,12 @@ __all__ = [
     "result_problem",
     "run_prompt",
 ]
+
+
+def _works_for(run: Any, task_id: uuid.UUID | None) -> None:
+    """A read of the screen in ``run`` marks the project task it works for at once, not only when
+    the run ends (#462 review). Called right after the start: the run's first block has not run
+    yet."""
+    ports = getattr(getattr(run, "engine", None), "ports", None)
+    if task_id is not None and ports is not None and hasattr(ports, "task_id"):
+        ports.task_id = task_id

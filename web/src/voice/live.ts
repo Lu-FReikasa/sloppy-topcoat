@@ -15,7 +15,7 @@ import { VoiceError, type AgentAnswer, type DiagEvent, type LiveCall, type Voice
 export type LiveState = "off" | "connecting" | "on";
 
 /** What went wrong, as an i18n key under `voice.problem`. */
-export type LiveProblem = "micDenied" | "noNode" | "busy" | "connection" | "failed";
+export type LiveProblem = "micDenied" | "noNode" | "busy" | "gpuMissing" | "connection" | "failed";
 
 export interface LiveSnapshot {
   state: LiveState;
@@ -49,6 +49,7 @@ const PROBLEMS: Record<string, LiveProblem> = {
   not_implemented: "noNode",
   node_offline: "noNode",
   busy: "busy",
+  gpu_missing: "gpuMissing",
   closed: "connection",
   unauthorized: "connection",
 };
@@ -106,6 +107,13 @@ export class LiveTalk {
     this.target = target; // a running dialogue stays with the conversation it began in
   }
 
+  /** Have the node load the dialogue model now, so the first talk does not wait for it (D127
+   *  speed plan: the Voice page opened). An incognito page asks for nothing. */
+  warm(): void {
+    if (this.target.incognito) return;
+    this.deps.link.warm({ language: this.target.language, conversationId: this.target.conversationId });
+  }
+
   /** Switch live mode on, or off again. */
   toggle(): void {
     if (this.snapshot.state === "off") this.start();
@@ -115,6 +123,7 @@ export class LiveTalk {
   start(): void {
     if (this.call) return;
     this.speakers.silenced();
+    this.deps.player.takeStats?.(); // the player's diagnostics count this dialogue only
     this.set({ state: "connecting", problem: null, agent: null, speaker: null, diag: [] });
     const call = this.deps.link.live(
       {
@@ -176,8 +185,18 @@ export class LiveTalk {
     this.deps.mic.stop();
     this.speakers.silenced();
     this.follow();
-    // the diagnostics stay readable after the dialogue ended; the next one starts them afresh
-    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null, speaker: null });
+    // the diagnostics stay readable after the dialogue ended; the next one starts them afresh. An
+    // admin (who got the hub's) also sees how the frames played here: gaps the hub's frame stats
+    // do not explain are the network's or the player's
+    const stats = this.deps.player.takeStats?.();
+    const diag =
+      stats && this.snapshot.diag.length > 0
+        ? [
+            ...this.snapshot.diag,
+            { event: "player", frames: stats.frames, underruns: stats.underruns, gap_max_ms: stats.gapMaxMs },
+          ].slice(-DIAG_KEPT)
+        : this.snapshot.diag;
+    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null, speaker: null, diag });
   }
 
   dispose(): void {

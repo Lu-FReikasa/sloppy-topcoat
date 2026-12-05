@@ -4,6 +4,7 @@ run on every try and a revoked mandate stops the next one."""
 
 import json
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -13,10 +14,13 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
 from topcoat_hub import issue_investigation as ii
 from topcoat_hub import issue_probes as ip
+from topcoat_hub import screen_reads
 from topcoat_hub.issue_fixes import LIVE_REPO, WEB_MARK
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_events import PERSON
+from topcoat_hub.project_runs import RunService
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.tools import ToolError
 
 
 class Workshop:
@@ -26,12 +30,20 @@ class Workshop:
         self.node = uuid.uuid4()
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.confirmed: list[tuple[uuid.UUID, str]] = []
+        self.offline: list[str] = []  # the calls made with the run's screen-read mark (D131)
+        self.refuse_offline = False  # the tool service: the template gets a network on the node
 
     async def proposable_tools(self, caller: Any) -> list[dict[str, Any]]:
         return [{"capability": "repo.edit", "node_id": str(self.node)}]
 
-    async def invoke(self, caller: Any, node: Any, cap: str, data: dict[str, Any]) -> Any:
+    async def invoke(
+        self, caller: Any, node: Any, cap: str, data: dict[str, Any], offline: bool = False
+    ) -> Any:
         self.calls.append((cap, data))
+        if offline:
+            self.offline.append(cap)
+            if self.refuse_offline:
+                raise ToolError(403, screen_reads.REFUSED_CODE, screen_reads.REFUSAL)
         out: dict[str, Any] = {}
         if cap == "repo.status":
             out = {"clean": True, "head": "abc"}
@@ -113,6 +125,49 @@ async def test_no_try_without_the_persons_mandate_then_one_file_one_test(
     await store.revoke_mandate(USER, mandate.id)
     assert "kein aktives" in await runner.run(USER, issue.project_id, issue.number, 4, test)
     assert shop.calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_try_in_a_marked_project_gets_no_network(client: TestClient) -> None:
+    """D131 (#476): a try is model-written code. When the project holds what a screen read left,
+    its test goes to the tool service with the mark, which refuses it where the template gets a
+    network; the refusal is said to the investigation and the workshop goes back to the live
+    code. In an unmarked project the try runs as before. The mark is asked on every try."""
+    store, issue = await _issue(client)
+    shop = Workshop()
+    svc = object.__new__(RunService)
+    svc.fixes = Fixes(shop)
+    svc._sessionmaker = client.app.state.sessionmaker
+    svc._store = SimpleNamespace(actor=PERSON)
+    marked = {"now": False}
+
+    async def project_marked(_uid: uuid.UUID, project_id: uuid.UUID) -> bool:
+        assert project_id == issue.project_id
+        return marked["now"]
+
+    svc._project_marked = project_marked  # type: ignore[method-assign]
+    assert await svc._try_runner(USER, issue) is None  # no mandate, no tries
+
+    await store.create_mandate(
+        USER, issue.project_id, repo=LIVE_REPO, branch=ip.probe_branch(issue.number),
+        actions=[ip.ACTION], push=False, text=ip.probe_scope(issue.number), days=ip.DAYS,
+    )  # fmt: skip
+    try_run = await svc._try_runner(USER, issue)
+    assert try_run is not None
+    test = "def test_x():\n    assert 1 == 2, 'got 1'\n"
+    assert (await try_run(1, test)).startswith("Testlauf: failed")
+    assert shop.offline == []
+
+    marked["now"] = True  # the project became marked during the investigation
+    shop.calls.clear()
+    assert (await try_run(2, test)).startswith("Testlauf: failed")  # no network: it runs
+    assert shop.offline == ["repo.test_start"]  # only the test carries the mark
+
+    shop.calls.clear()
+    shop.refuse_offline = True
+    out = await try_run(3, test)
+    assert "D131" in out and "Testlauf" not in out
+    assert shop.calls[-1] == ("repo.start", {"repo": LIVE_REPO, "topic": "live", "discard": True})
 
 
 def test_a_probe_mandate_covers_no_order_and_no_push() -> None:

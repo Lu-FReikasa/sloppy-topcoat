@@ -143,7 +143,7 @@ func createBody(j Job, uid, gid int) map[string]any {
 		"Cmd":             j.Cmd,
 		"WorkingDir":      "/work",
 		"User":            fmt.Sprintf("%d:%d", uid, gid),
-		"Env":             []string{"HOME=/tmp", "CI=1"},
+		"Env":             append([]string{"HOME=/tmp", "CI=1"}, j.Env...),
 		"NetworkDisabled": j.Network == "",
 		"HostConfig":      host,
 		"Labels":          map[string]string{"topcoat.workshop": "test-run"},

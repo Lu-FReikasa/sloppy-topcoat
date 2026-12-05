@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sloppy-topcoat.example/proto/v1/dialogue_warm.schema.json",
+  "title": "dialogue_warm",
+  "description": "Direction: hub -> node. Load the dialogue model ahead of a conversation (the Voice page opened, D127 speed plan): the node starts its speech.cpp worker with this model and voice and keeps it for tools.voice.dialogue.warm_ttl_seconds; no answer, the inventory's voice.dialogue shows the state. Ignored while a conversation runs, when warm_ttl_seconds is 0, or when voice.dialogue is not assigned.",
+  "allOf": [
+    {
+      "$ref": "envelope.schema.json"
+    }
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "dialogue_warm"
+    },
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "description": "a dialogue model of the node; default its first"
+        },
+        "voice": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "description": "the voice the conversation will use (voice-models/dialogue-voices/<name>.wav); a Piper voice of the node gets its reference recording first, as in dialogue_open"
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
+          "description": "the language of a reference recording that has to be made"
+        }
+      }
+    }
+  }
+}

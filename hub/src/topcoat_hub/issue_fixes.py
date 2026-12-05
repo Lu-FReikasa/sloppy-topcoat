@@ -87,8 +87,32 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/ui/access.py",
     "hub/src/topcoat_hub/app_scope.py",
     "hub/src/topcoat_hub/project_scope.py",
+    # what nothing of a run may do after it read the screen (D131)
+    "hub/src/topcoat_hub/screen_reads.py",
+    # the provenance rule: which text is the person's (person_text)
+    "hub/src/topcoat_hub/chat_tools.py",
+    # the applications a saved program may reach
+    "hub/src/topcoat_hub/blocks/bindings.py",
+    # uploads are decoded and re-encoded, and served in a sandbox
+    "hub/src/topcoat_hub/ui/assets.py",
+    "hub/src/topcoat_hub/api/assets.py",
+    # where a click (card nonce, the person's own request) or a sign-in is checked; the guard test
+    # test_issue_fixes.test_every_module_that_checks_a_click_or_a_sign_in_is_core finds new ones
+    "hub/src/topcoat_hub/api/agent.py",
+    "hub/src/topcoat_hub/api/core.py",
+    "hub/src/topcoat_hub/api/dev_repos.py",
+    "hub/src/topcoat_hub/api/gui.py",
+    "hub/src/topcoat_hub/api/handovers.py",
+    "hub/src/topcoat_hub/api/mandates.py",
+    "hub/src/topcoat_hub/api/messages.py",
+    "hub/src/topcoat_hub/api/project.py",
+    "hub/src/topcoat_hub/api/releases.py",
+    "hub/src/topcoat_hub/api/voice.py",
+    "hub/src/topcoat_hub/api/vorhaben.py",
     "hub/migrations/",
     "web/src/auth.ts",
+    # sends the card nonce with every confirming request
+    "web/src/api/client.ts",
     "web/src/desktop/theme.ts",
     "web/src/desktop/themeAssets.ts",
 )

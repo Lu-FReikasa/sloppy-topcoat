@@ -125,6 +125,18 @@ func (w *Whisper) dir() string { return filepath.Join(w.o.DataDir, "voice-models
 // Models implements Transcriber: ggml-*.bin files, named without the extension.
 func (w *Whisper) Models() []string { return listFiles(w.dir(), ".bin", "") }
 
+// Installed reports whether the whisper.cpp build is there (the inventory's voice section).
+func (w *Whisper) Installed() bool {
+	if w.o.Whisper == nil {
+		return false
+	}
+	_, ok := w.o.Whisper.Installed(w.o.Whisper.Manifest.Default, w.o.WhisperBackend)
+	return ok
+}
+
+// Backend is the whisper.cpp build's backend (cpu or cuda).
+func (w *Whisper) Backend() string { return w.o.WhisperBackend }
+
 // Transcribe implements Transcriber.
 // UNVERIFIED on real hardware: through a node (verified by hand with the pinned Linux build).
 func (w *Whisper) Transcribe(ctx context.Context, wav []byte, model, language string) (Transcript, error) {
@@ -196,6 +208,15 @@ func (p *Piper) dir() string { return filepath.Join(p.o.DataDir, "voice-models",
 
 // Voices implements Speaker: *.onnx files that have their *.onnx.json next to them.
 func (p *Piper) Voices() []string { return listFiles(p.dir(), ".onnx", ".json") }
+
+// Installed reports whether the Piper build is there (the inventory's voice section).
+func (p *Piper) Installed() bool {
+	if p.o.Piper == nil {
+		return false
+	}
+	_, ok := p.o.Piper.Installed(p.o.Piper.Manifest.Default, llamacpp.BackendCPU)
+	return ok
+}
 
 // Speak implements Speaker and returns a WAV file.
 // UNVERIFIED on real hardware: through a node (verified by hand with the pinned Linux build).

@@ -30,7 +30,10 @@ it comes (docs/PROTOCOL.md "Live dialogue"). One dialogue per conversation.
 - **Diagnostics** (D127 *One conversation* V4, #438): one log line when a dialogue starts, one per
   utterance (its route and why, how long whisper took, the agent's first word, Haru's frames passed
   on and dropped) and one when it ends, without any spoken text; the same events go to an admin's
-  client (``diag``).
+  client (``diag``). The ``end`` event also says how evenly Haru's frames reached the hub
+  (``FrameClock``): the mean and largest gap between two frames, how many came later than the
+  previous frame's own length (plus ``LATE_SLACK_MS``), and how far the stream fell behind real
+  time at most. A player needs at least that much lead to play without a gap.
 
 The capability ``voice.dialogue`` is granted per person and node like every capability; the node
 checks again that it is assigned. Real audio is UNVERIFIED on real hardware: the tests drive a fake
@@ -98,6 +101,54 @@ _ARTEFACT = re.compile(
 GENDERS = ("female", "male")
 LANGUAGE_NAMES = {"de": ("Deutsch", "German"), "en": ("English", "English")}
 _SPACES = re.compile(r"\s+")
+
+
+# a frame that comes this much later than the previous frame lasts counts as late (jitter below it
+# is the network's and the scheduler's, and the player's lead covers it)
+LATE_SLACK_MS = 20
+
+
+@dataclass
+class FrameClock:
+    """When Haru's frames reach the hub (#438): the gaps between them and how far the stream falls
+    behind real time, for the diagnostics. Haru gives one frame per frame it hears, so on a fast
+    enough GPU the frames come as evenly as the person's audio; anything else shows here."""
+
+    frames: int = 0
+    late: int = 0
+    _gap_sum: float = 0.0
+    _gap_max: float = 0.0
+    _lag_max: float = 0.0
+    _audio_ms: float = 0.0  # the audio of the frames so far
+    _first: float | None = None
+    _last: float = 0.0
+    _last_ms: float = 0.0
+
+    def arrived(self, at: float, ms: float) -> None:
+        """A frame of ``ms`` of audio came at ``at`` (seconds, monotonic)."""
+        if self._first is None:
+            self._first = at
+        else:
+            gap = (at - self._last) * 1000
+            self._gap_sum += gap
+            self._gap_max = max(self._gap_max, gap)
+            if gap > self._last_ms + LATE_SLACK_MS:
+                self.late += 1
+            # the audio before this frame should have lasted until now
+            self._lag_max = max(self._lag_max, (at - self._first) * 1000 - self._audio_ms)
+        self.frames += 1
+        self._audio_ms += ms
+        self._last, self._last_ms = at, ms
+
+    def report(self) -> dict[str, Any]:
+        gaps = self.frames - 1
+        return {
+            "frame_ms": round(self._last_ms),
+            "gap_mean_ms": round(self._gap_sum / gaps) if gaps > 0 else None,
+            "gap_max_ms": round(self._gap_max) if gaps > 0 else None,
+            "late_frames": self.late,
+            "lag_max_ms": round(self._lag_max) if gaps > 0 else None,
+        }
 
 
 class DialogueError(Exception):
@@ -307,6 +358,7 @@ class LiveDialogue:
     _load_ms: int = 0
     _began: float = 0.0
     _mark: tuple[int, int] = (0, 0)  # (passed, dropped) at the last utterance's event
+    clock: FrameClock = field(default_factory=FrameClock)  # when the frames after the first came
     # the hold (V2): ms at most (0 = never), the pause that ends an utterance, Haru's frames held,
     # since when, the utterances not routed yet and those whose hold timed out (Haru's for good)
     hold_ms: int = 0
@@ -513,6 +565,12 @@ class LiveDialogue:
         except ValueError:
             return b""
 
+    def _frame_ms(self, body: dict[str, Any]) -> float:
+        """How long a frame plays, from its base64 length (16-bit mono at the model's rate)."""
+        pcm = str(body.get("pcm") or "")
+        size = len(pcm) * 3 // 4 - pcm[-2:].count("=")
+        return size / 2 / self.model_rate * 1000 if self.model_rate else 0.0
+
     def _silent(self, body: dict[str, Any]) -> bool:
         return not str(body.get("text") or "").strip() and rms(self._decode(body)) < SILENCE_LEVEL
 
@@ -556,6 +614,7 @@ class LiveDialogue:
                     self.error = DialogueError("node_offline", "the node went away")
                     return
                 if msg["type"] == "dialogue_frame":
+                    self.clock.arrived(time.monotonic(), self._frame_ms(msg["body"]))
                     await self._frame(msg["body"])
                 elif msg["type"] == "dialogue_end":
                     over = True
@@ -595,6 +654,7 @@ class LiveDialogue:
             fragments=self.fragments,
             lost=self.segmenter.lost if self.segmenter is not None else None,
             seconds=round(time.monotonic() - self._began, 1) if self._began else 0,
+            **self.clock.report(),
             error=self.error.code if self.error is not None else None,
         )
         self.ended.set()

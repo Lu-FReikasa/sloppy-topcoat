@@ -109,6 +109,34 @@ export interface NodeUpdate {
   action_allowed: boolean;
 }
 
+/** inventory.hardware.gpu_problem: why the node runs on the CPU although it should not. */
+export interface GpuProblem {
+  code: "detection_failed" | "no_gpu_for_backend";
+  message: string;
+}
+
+/** inventory.voice.dialogue.state */
+export type DialogueState = "off" | "loading" | "warm" | "talking";
+
+/** inventory.voice: the voice models of a node and what runs now (D127). */
+export interface VoiceInfo {
+  transcribe?: { engine?: string; backend?: string; installed: boolean; models: string[] };
+  speak?: { installed: boolean; voices: string[] };
+  dialogue?: {
+    installed: boolean;
+    backend?: string;
+    device?: string;
+    models: string[];
+    voices: string[];
+    warm_ttl_seconds?: number;
+    state: DialogueState;
+    model?: string;
+    voice?: string;
+    since?: string;
+    warm_until?: string;
+  };
+}
+
 export interface NodeSummary {
   id: string;
   name: string;
@@ -130,6 +158,10 @@ export interface NodeSummary {
   network?: NetworkInterface[];
   /** Unicast IP addresses of the node (E2-07). */
   addresses?: string[];
+  /** The node cannot use a GPU it should have and runs on the CPU (D127 speed plan); null = fine. */
+  gpu_problem?: GpuProblem | null;
+  /** The voice models and what runs now (D127); null = voice is off on this node. */
+  voice?: VoiceInfo | null;
   /** config.allowed_actions, when the hub exposes it in the summary. */
   allowed_actions?: string[];
   /** config.roles: "gpu" = compute node (holds models), "tools" = tool node, "dev" = dev workshop node. */

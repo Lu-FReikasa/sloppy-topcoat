@@ -26,6 +26,7 @@ from topcoat_hub import (
     chat_images,
     conversation_context,
     research_chat,
+    screen_reads,
     secretary,
     tool_groups,
 )
@@ -1137,6 +1138,9 @@ async def start_research_in_chat(
         # a question the live voice heard is not what the person wrote (D127): no URL of it is
         # fetched without a search hit
         spoken = {"spoken": True} if stored.get("spoken") else {}
+        # a conversation that read the screen sends nothing of it to the internet: the research
+        # runs marked, without the web (D131, maintainer on the #462 review)
+        marked = await screen_reads.conversation_marked(db, user.uuid, conversation_id)
         # claimed before the run starts, so a second click gets 409 instead of a second run
         await store.update_message(
             conversation_id,
@@ -1152,6 +1156,7 @@ async def start_research_in_chat(
             {"question": question},
             # the person's own words, as the hub stored them
             person_text="" if spoken else question,
+            screen_read=marked,
         )
     except BlockError as exc:
         async with state.sessionmaker() as db:  # the offer stays open for another click

@@ -35,6 +35,12 @@ export class FakeVoiceLink implements VoiceLink {
   lives: { opts: LiveOptions; handlers: LiveHandlers; heard: number; ended: "" | "hung up" | "cancelled" }[] = [];
   /** the error the next live dialogue ends with at once */
   failLive: VoiceError | null = null;
+  /** the warm-ups asked for (the Voice page opened) */
+  warmed: { language?: string; conversationId?: string }[] = [];
+
+  warm(opts: { language?: string; conversationId?: string }): void {
+    this.warmed.push(opts);
+  }
 
   live(opts: LiveOptions, handlers: LiveHandlers): LiveCall {
     const entry = { opts, handlers, heard: 0, ended: "" as "" | "hung up" | "cancelled" };

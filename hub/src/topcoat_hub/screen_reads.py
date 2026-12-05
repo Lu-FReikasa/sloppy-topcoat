@@ -43,15 +43,43 @@ from topcoat_hub.models import (
 PREFIX = "desktop."
 # the scope key a block program sets on an agent task it starts after it read the screen
 SCOPE_KEY = "screen_read"
+REFUSED_CODE = "screen_read"  # the tool service's code for a networked workshop run it refuses
 
 REFUSAL = (
     "this run, or the conversation it answers, has read the person's screen (desktop.*) or a "
     "stored result that came from such a read (a marked conversation, project or report): screen "
     "text may be personal and is untrusted, so nothing of it goes to the internet any more (no "
-    "web.* or github.* call, D131). Answer from what you have and say what would need the web; "
-    "the person can ask for that in a new conversation"
+    "web.* or github.* call, no workshop test or build with a network, D131). Answer from what "
+    "you have and say what would need the web; the person can ask for that in a new conversation"
 )
 CHAIN_MAX = 30  # sections of a continuous conversation that are followed back (chat_engine)
+
+
+# the workshop's runs: the worktree's tests or build run in a container, which has a network when
+# the node's runner gives the template one (config.tools.workshop.runner.network +
+# network_templates). Code the model wrote could then send what it holds out of the network, so
+# such a run counts as leaving it; without a network it does not (the tool service decides per
+# call, it knows the node's config and the repository's template).
+NETWORKED_RUNS = ("repo.test", "repo.test_start", "repo.build_node")
+BUILD_TEMPLATE = "build-node"  # the runner's key for repo.build_node
+
+
+def may_leave_network(capability: str) -> bool:
+    """A workshop run: it leaves the network when its template has one (run_has_network)."""
+    return capability in NETWORKED_RUNS
+
+
+def run_has_network(config: dict[str, Any] | None, capability: str, template: str | None) -> bool:
+    """Does this workshop run get a network on this node (its runner's ``network`` and the
+    template among ``network_templates``)?"""
+    if capability not in NETWORKED_RUNS:
+        return False
+    tools = (config or {}).get("tools") or {}
+    runner = ((tools.get("workshop") or {}) if isinstance(tools, dict) else {}).get("runner") or {}
+    if not isinstance(runner, dict) or not runner.get("network"):
+        return False
+    key = BUILD_TEMPLATE if capability == "repo.build_node" else template
+    return bool(key) and key in (runner.get("network_templates") or [])
 
 
 def reads_screen(capability: str) -> bool:
@@ -131,6 +159,15 @@ async def result_marked(
         return False
     if capability.startswith("topcoat."):
         return capability == "topcoat.state" and await _topcoat_marked(db, user_id, call_input)
+    if capability == "project.list":
+        # the list shows each project's title and description only: it carries screen text only
+        # where a marked run wrote one of them (maintainer on the #462 review)
+        listed: set[str] = set()
+        try:
+            _ids(output, listed, ("id",))
+        except _TooMany:
+            return True
+        return await titles_marked(db, user_id, {uuid.UUID(i) for i in listed})
     if capability.startswith("project."):
         ids: set[str] = set()
         try:
@@ -319,7 +356,10 @@ async def projects_marked(
     a project's nodes and page, a run that wrote into the project counts (its line in the Akte
     names the agent task: a node it made or changed, a change set the person applied, a message
     it filed, #461), so a marked run cannot carry its text into an unmarked project."""
-    ids = list(project_ids)
+    found = await with_sources(db, user_id, project_ids)
+    if found is None:
+        return True
+    ids = list(found)
     if not ids:
         return False
     nodes = select(ProjectNode).where(
@@ -348,4 +388,62 @@ async def projects_marked(
             AgentTask.scope["project"].astext.in_([str(p) for p in ids]),
         ),
     )
+    return await _tree_read(db, user_id, tasks)
+
+
+# the lines of a project's Akte that write its title or description (``project.archived`` is an
+# update that drops the project, and may change the title or description in the same call)
+TITLE_EVENTS = ("project.created", "project.updated", "project.archived", "project.from_template")
+# copies of copies followed back to their first source; a longer chain counts as marked
+COPY_DEPTH = 16
+
+
+async def with_sources(
+    db: AsyncSession, user_id: uuid.UUID, project_ids: set[uuid.UUID] | list[uuid.UUID]
+) -> set[uuid.UUID] | None:
+    """The projects and every project they were duplicated from (``project.duplicate`` copies the
+    description and the nodes; the copy's Akte names the run that copied, not the one that wrote
+    the text). None when the chain is longer than :data:`COPY_DEPTH` (it counts as marked)."""
+    found = set(project_ids)
+    frontier = set(found)
+    for _ in range(COPY_DEPTH):
+        if not frontier:
+            return found
+        sources = await db.scalars(
+            select(ProjectEvent.payload["duplicate_of"].astext).where(
+                ProjectEvent.user_id == user_id,
+                ProjectEvent.project_id.in_(list(frontier)),
+                ProjectEvent.kind == "project.from_template",
+                ProjectEvent.payload["duplicate_of"].astext.is_not(None),
+            )
+        )
+        new: set[uuid.UUID] = set()
+        for source in sources:
+            try:
+                new.add(uuid.UUID(str(source)))
+            except ValueError:
+                continue
+        frontier = new - found
+        found |= frontier
+    return found if not frontier else None
+
+
+async def titles_marked(
+    db: AsyncSession, user_id: uuid.UUID, project_ids: set[uuid.UUID] | list[uuid.UUID]
+) -> bool:
+    """Did a run that read the screen (or started marked) write the title or description of one
+    of these projects? Its Akte names the run that created or changed the project."""
+    found = await with_sources(db, user_id, project_ids)
+    if found is None:
+        return True
+    ids = list(found)
+    if not ids:
+        return False
+    writers = select(ProjectEvent.agent_task_id).where(
+        ProjectEvent.user_id == user_id,
+        ProjectEvent.project_id.in_(ids),
+        ProjectEvent.kind.in_(TITLE_EVENTS),
+        ProjectEvent.agent_task_id.is_not(None),
+    )
+    tasks = select(AgentTask.id).where(AgentTask.user_id == user_id, AgentTask.id.in_(writers))
     return await _tree_read(db, user_id, tasks)

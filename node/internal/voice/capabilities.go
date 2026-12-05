@@ -33,6 +33,9 @@ type transcribeCap struct{ t Transcriber }
 
 func (transcribeCap) Name() string { return "voice.transcribe" }
 
+// Transcriber is the engine (the inventory's voice section reads its models).
+func (c transcribeCap) Transcriber() Transcriber { return c.t }
+
 func (c transcribeCap) Info() capability.Info {
 	return capability.Info{
 		Description: "Speech to text (whisper.cpp): a WAV recording in, its text and language out. Models: " +

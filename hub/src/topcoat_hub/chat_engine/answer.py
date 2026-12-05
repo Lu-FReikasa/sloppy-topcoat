@@ -1299,11 +1299,14 @@ async def _research_start_events(
     state = request.app.state
     language = hub_language(turn.language, turn.last_user_text)
     try:
+        # a conversation that read the screen sends nothing of it to the internet: its research
+        # job runs marked, without the web (D131, maintainer on the #462 review)
         run = await state.blocks.start_function(
             user,
             research_chat.PROGRAM,
             {"question": turn.last_user_text},
             person_text=turn.person_text,
+            screen_read=await _screen_read(request, user, turn),
         )
     except BlockError as exc:
         text = research_chat.failed_line(exc.message, language)

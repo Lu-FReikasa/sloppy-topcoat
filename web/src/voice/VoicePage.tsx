@@ -19,6 +19,9 @@ interface Props {
   id?: string;
 }
 
+/** Pixels from the transcript's end that still count as "at the end" (rounding, a half line). */
+const END_SLACK = 24;
+
 /** "de" of "de-DE": the language the speech model is asked for. */
 const LANGUAGE_CODE = 2;
 
@@ -49,6 +52,8 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   const [persona, setPersona] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  // the transcript shows its end (it follows new lines); set by the person's own scrolling
+  const atEnd = useRef(true);
   // a Talk key pressed again while its conversation is still being made starts nothing more
   const making = useRef(false);
 
@@ -77,8 +82,11 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   }, [api]);
 
   const language = (i18n.language || "de").slice(0, LANGUAGE_CODE);
-  const live = useLiveTalk(api, { conversationId: current ?? undefined, language }, () =>
-    setTick((n) => n + 1),
+  const live = useLiveTalk(
+    api,
+    { conversationId: current ?? undefined, language },
+    () => setTick((n) => n + 1),
+    true,
   );
   const talking = live.state !== "off";
 
@@ -105,7 +113,13 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   useEffect(() => {
     const log = transcript.current;
     if (log) log.scrollTop = log.scrollHeight;
+    atEnd.current = true;
   }, [lines.length]);
+  // something below the transcript took room (the admin's details): keep its end in view
+  const keepEnd = useCallback(() => {
+    const log = transcript.current;
+    if (log && atEnd.current) log.scrollTop = log.scrollHeight;
+  }, []);
 
   async function create(): Promise<string | null> {
     try {
@@ -161,7 +175,9 @@ export function VoicePage({ api, isAdmin, id }: Props) {
         </div>
         <h2 className="voice-side-head small muted">{t("voice.page.list")}</h2>
         {chats === null && <p className="muted small">{t("app.loading")}</p>}
-        {chats?.length === 0 && <p className="muted small">{t("voice.page.none")}</p>}
+        {chats?.length === 0 && (
+          <p className="muted small">{t(live.available ? "voice.page.none" : "voice.page.noneOff")}</p>
+        )}
         {chats !== null && chats.length > 0 && (
           <ul className="voice-list">
             {chats.map((c) => (
@@ -183,7 +199,10 @@ export function VoicePage({ api, isAdmin, id }: Props) {
 
       <div className="voice-stage">
         <header className="voice-head">
-          <h1>{detail?.title || (current ? t("chat.untitled") : t("voice.page.title"))}</h1>
+          {/* two lines at most (the Talk key and the transcript need the room); whole on hover */}
+          <h1 title={detail?.title || undefined}>
+            {detail?.title || (current ? t("chat.untitled") : t("voice.page.title"))}
+          </h1>
           {current && (
             <button
               type="button"
@@ -219,14 +238,23 @@ export function VoicePage({ api, isAdmin, id }: Props) {
           </p>
         )}
 
-        <div className="voice-transcript" role="log" aria-label={t("voice.page.transcript")} ref={transcript}>
+        <div
+          className="voice-transcript"
+          role="log"
+          aria-label={t("voice.page.transcript")}
+          ref={transcript}
+          onScroll={(e) => {
+            const log = e.currentTarget;
+            atEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < END_SLACK;
+          }}
+        >
           {current && detail && lines.length === 0 && <p className="muted">{t("voice.page.empty")}</p>}
           {lines.map((m) => (
             <Line key={m.id} message={m} api={api} persona={personaName} you={t("voice.page.you")} />
           ))}
         </div>
 
-        {isAdmin && <Details events={live.diag} />}
+        {isAdmin && <Details events={live.diag} onToggle={keepEnd} />}
       </div>
     </section>
   );
@@ -305,10 +333,10 @@ function Line({
 const DIAG_FIRST = ["event", "n", "route", "reason", "speech_ms", "held_ms", "transcribe_ms", "first_word_ms"];
 
 /** The dialogue's diagnostics for an admin (#438): routes and timings, never what was said. */
-function Details({ events }: { events: readonly DiagEvent[] }) {
+function Details({ events, onToggle }: { events: readonly DiagEvent[]; onToggle: () => void }) {
   const { t } = useTranslation();
   return (
-    <details className="voice-details">
+    <details className="voice-details" onToggle={onToggle}>
       <summary>{t("voice.page.details")}</summary>
       {events.length === 0 ? (
         <p className="muted small">{t("voice.page.detailsNone")}</p>

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -760,15 +761,30 @@ func TestPushRefusesSecrets(t *testing.T) {
 	}
 }
 
-// buildRunner stands in for the container: it "builds" by writing files into /work/.out.
+// buildRunner stands in for the container: it "builds" by writing files into /work/.out; the
+// module step (a network build's first container) writes a module cache and keeps the go.mod it saw.
 type buildRunner struct {
-	jobs  []Job
-	files map[string]string
-	exit  int
+	jobs    []Job
+	files   map[string]string
+	exit    int
+	modExit int
+	goMod   string
+	// what the build step found in /work/.gomodcache
+	cacheSeen bool
 }
 
 func (r *buildRunner) Run(_ context.Context, j Job) (Result, error) {
 	r.jobs = append(r.jobs, j)
+	if slices.Equal(j.Cmd, modDownloadCmd) {
+		mod, _ := os.ReadFile(filepath.Join(j.Dir, "go.mod"))
+		r.goMod = string(mod)
+		if err := os.MkdirAll(filepath.Join(j.Dir, modCacheDir, "example.com"), 0o755); err != nil {
+			return Result{}, err
+		}
+		return Result{ExitCode: r.modExit, Output: "downloading\n"}, nil
+	}
+	_, err := os.Stat(filepath.Join(j.Dir, modCacheDir, "example.com"))
+	r.cacheSeen = err == nil
 	if r.exit == 0 {
 		for name, text := range r.files {
 			if err := os.WriteFile(filepath.Join(j.Dir, ".out", name), []byte(text), 0o644); err != nil {
@@ -788,6 +804,8 @@ func TestBuildNodeKeepsUnsignedArtefactsOfTheWorktree(t *testing.T) {
 		o.RunnerConfig.NetworkTemplates = []string{"build-node"}
 	})
 	write(t, f.src, "node/cmd/topcoat-node/main.go", "package main\n")
+	write(t, f.src, "node/go.mod", "module topcoat/node\n\ngo 1.27\n")
+	write(t, f.src, "node/go.sum", "example.com/x v1.0.0 h1:abc=\n")
 	write(t, f.src, "scripts/build-node-release.sh", "#!/usr/bin/env bash\n")
 	run(t, f.src, "add", "-A")
 	run(t, f.src, "commit", "-q", "-m", "node")
@@ -804,11 +822,21 @@ func TestBuildNodeKeepsUnsignedArtefactsOfTheWorktree(t *testing.T) {
 	if got["built"] != true || got["signed"] != false || got["network"] != true {
 		t.Fatalf("build: %v", got)
 	}
-	if len(r.jobs) != 1 || r.jobs[0].Image != "golang:1.27" || r.jobs[0].Network != "build-net" {
-		t.Fatalf("job: %+v", r.jobs)
+	// two containers: the default branch's modules with the network, then the build without one
+	if len(r.jobs) != 2 || r.jobs[0].Image != "golang:1.27" || r.jobs[0].Network != "build-net" || r.jobs[1].Network != "" {
+		t.Fatalf("jobs: %+v", r.jobs)
+	}
+	if !slices.Contains(r.jobs[0].Env, "GOWORK=off") || r.jobs[0].Dir == r.jobs[1].Dir {
+		t.Fatalf("module step: %+v", r.jobs[0])
+	}
+	if !slices.Contains(r.jobs[1].Env, "GOPROXY=off") || !slices.Contains(r.jobs[1].Env, "GOFLAGS=-mod=readonly -modcacherw") || !r.cacheSeen {
+		t.Fatalf("build step: %+v (cache seen: %v)", r.jobs[1], r.cacheSeen)
+	}
+	if got["modules_note"] != nil {
+		t.Fatalf("go.mod is unchanged, yet: %v", got["modules_note"])
 	}
 	// the version is an argument of the script, never part of the command line
-	last := r.jobs[0].Cmd
+	last := r.jobs[1].Cmd
 	if last[len(last)-1] != "0.1.6-dev1" || strings.Contains(last[2], "0.1.6") {
 		t.Fatalf("cmd: %v", last)
 	}
@@ -832,6 +860,74 @@ func TestBuildNodeKeepsUnsignedArtefactsOfTheWorktree(t *testing.T) {
 	// the worktree is untouched by the build (only the change made before)
 	if st := f.must(t, "repo.status", repoIn{"repo": "demo"}); len(toStrings(st["changed"])) != 1 {
 		t.Fatalf("status: %v", st)
+	}
+}
+
+func TestBuildNodeWithANetworkFetchesOnlyTheDefaultBranchsModules(t *testing.T) {
+	r := &buildRunner{files: map[string]string{"topcoat-node-linux-amd64": "ELF"}}
+	f := newFixture(t, func(o *Options) {
+		o.Runner = r
+		o.RunnerConfig.Images = map[string]string{"build-node": "golang:1.27"}
+		o.RunnerConfig.Network = "build-net"
+		o.RunnerConfig.NetworkTemplates = []string{"build-node"}
+	})
+	write(t, f.src, "node/cmd/topcoat-node/main.go", "package main\n")
+	write(t, f.src, "node/go.mod", "module topcoat/node\n\ngo 1.27\n")
+	run(t, f.src, "add", "-A")
+	run(t, f.src, "commit", "-q", "-m", "node")
+	f.must(t, "repo.sync", repoIn{"repo": "demo"})
+	f.must(t, "repo.start", repoIn{"repo": "demo", "topic": "new module"})
+	// the worktree asks for a module the default branch does not list, and brings a go.work and
+	// a module cache of its own
+	f.must(t, "repo.write", repoIn{"repo": "demo", "path": "node/go.mod", "content": "module topcoat/node\n\ngo 1.27\n\nrequire evil.example/x v1.0.0\n"})
+	f.must(t, "repo.write", repoIn{"repo": "demo", "path": "go.work", "content": "go 1.27\n\nuse ./node\n"})
+	f.must(t, "repo.write", repoIn{"repo": "demo", "path": ".gomodcache/evil.txt", "content": "x\n"})
+
+	got := f.must(t, "repo.build_node", repoIn{"repo": "demo", "version": "1"})
+	if strings.Contains(r.goMod, "evil.example") || !strings.Contains(r.goMod, "module topcoat/node") {
+		t.Fatalf("the module step saw the worktree's go.mod: %q", r.goMod)
+	}
+	if note, _ := got["modules_note"].(string); !strings.Contains(note, "default branch") {
+		t.Fatalf("no note on the changed go.mod: %v", got)
+	}
+	if len(r.jobs) != 2 || r.jobs[1].Network != "" {
+		t.Fatalf("jobs: %+v", r.jobs)
+	}
+	// the module step's directory holds nothing of the worktree
+	if r.jobs[0].Dir == r.jobs[1].Dir || strings.HasPrefix(r.jobs[0].Dir, r.jobs[1].Dir+string(os.PathSeparator)) {
+		t.Fatalf("module step mounted the worktree copy: %q", r.jobs[0].Dir)
+	}
+	if !r.cacheSeen {
+		t.Fatal("the build step did not get the downloaded cache")
+	}
+	if ents, _ := os.ReadDir(filepath.Join(f.w.dir, ".runs")); len(ents) > 0 {
+		t.Fatalf("scratch left behind: %v", ents)
+	}
+
+	// a failing module step stops before the build
+	r.jobs, r.modExit = nil, 1
+	got = f.must(t, "repo.build_node", repoIn{"repo": "demo", "version": "2"})
+	if got["built"] != false || got["step"] != "modules" || len(r.jobs) != 1 {
+		t.Fatalf("module failure: %v %+v", got, r.jobs)
+	}
+}
+
+func TestBuildNodeWithANetworkNeedsGoModOnTheDefaultBranch(t *testing.T) {
+	r := &buildRunner{}
+	f := newFixture(t, func(o *Options) {
+		o.Runner = r
+		o.RunnerConfig.Images = map[string]string{"build-node": "golang:1.27"}
+		o.RunnerConfig.Network = "build-net"
+		o.RunnerConfig.NetworkTemplates = []string{"build-node"}
+	})
+	write(t, f.src, "node/cmd/topcoat-node/main.go", "package main\n")
+	run(t, f.src, "add", "-A")
+	run(t, f.src, "commit", "-q", "-m", "node")
+	f.must(t, "repo.sync", repoIn{"repo": "demo"})
+	_, err := f.call(t, "repo.build_node", repoIn{"repo": "demo", "version": "1"})
+	refused(t, err, "node/go.mod")
+	if len(r.jobs) != 0 {
+		t.Fatalf("a container ran: %+v", r.jobs)
 	}
 }
 

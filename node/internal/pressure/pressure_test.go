@@ -761,3 +761,27 @@ func TestReloadSinceRestartsAfterSelfActivity(t *testing.T) {
 		t.Fatalf("since after the node's own activity: %+v", a)
 	}
 }
+
+// D127 speed plan: a resident unloaded for the voice dialogue waits while the voice holds the
+// card, comes back after it, and the unload is no yield of the flap guard.
+func TestAResidentGivenToTheVoiceComesBackWhenTheVoiceLetsGo(t *testing.T) {
+	r := newRig()
+	cfg := defaults()
+	cfg.MinOff, cfg.ReloadAfter = 0, 0
+	c := New(cfg, []protocol.Resident{resident("a", 50, true)})
+	for i := 0; i < FlapLimit+1; i++ { // more often than the flap guard allows a yield
+		at := time.Duration(i) * 10 * time.Minute // all inside the flap guard's window
+		r.unload("a")
+		c.GaveToVoice("a", t0.Add(at))
+		if c.Active(t0.Add(at)) { // "yielded" would refuse every dialogue and model request as busy
+			t.Fatal("the node counts as yielded after giving its card to the voice")
+		}
+		s := r.sample(t0.Add(at + time.Second))
+		s.VoiceHolds = true
+		wantNone(t, c.Step(s))
+		back := at + 2*time.Second
+		a := step(t, c, r, back)
+		wantReload(t, a, "a", ReasonPressureCleared)
+		apply(t, c, r, a, back)
+	}
+}

@@ -47,6 +47,19 @@ def test_other_origins_and_a_hub_without_proposals_propose_nothing() -> None:
     assert asyncio.run(loop(enabled=False)._proposable(object(), "chat")) == []
 
 
+def test_a_run_proposes_only_within_its_scope() -> None:
+    # live r6: a Verwaltung run (no workshop among its groups) proposed a workshop edit
+    admin = {"nodes": None, "groups": ["docker", "host", "journal"], "internet": None}
+    assert names(asyncio.run(loop()._proposable(object(), "tasks", admin))) == ["docker.restart"]
+    assert asyncio.run(loop()._proposable(object(), "chat", admin)) == []
+    dev = {"nodes": None, "groups": ["workshop"], "internet": None}
+    got = asyncio.run(loop()._proposable(object(), "chat", dev))
+    assert names(got) == ["repo.edit", "repo.write", "repo.apply_patch"]
+    # a choice of servers bounds them too
+    one = {"nodes": ["dev"], "groups": None, "internet": None}
+    assert "docker.restart" not in names(asyncio.run(loop()._proposable(object(), "tasks", one)))
+
+
 def test_the_proposals_of_a_check_are_read_for_the_report_card() -> None:
     task = uuid.uuid4()
 
