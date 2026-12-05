@@ -102,7 +102,11 @@ def test_an_update_and_a_rollback_change_figure_and_persona_live(client: TestCli
     assert t is not None and t["components"]["humor"] == 0 and t["version"] == 2
     assert t["defaults"]["voice"] == "gravel"
 
-    r = client.post("/api/plugins/clipper/rollback", headers=AUTH, json={"version": "1.0.0"})
+    r = client.post(
+        "/api/plugins/clipper/rollback",
+        headers=AUTH,
+        json={"version": shipped_clipper()["version"]},
+    )
     assert r.status_code == 200, r.text
     assert offered(client)["clipper"]["persona"]["lines"]["idle"]["en"][0] != "Updated."
     t = template()

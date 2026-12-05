@@ -264,6 +264,20 @@ def test_a_transcode_question_probes_the_file_and_finds_the_servers_decision() -
             },
         )
     ]
+    # the live U1 question: a folder and two quoted names, both files are probed at once
+    u1 = admin_checks.route(
+        'Unter \\\\unraid-host\\Media\\FILME\\Weihnachten\\ liegen die Dateien "LA.mkv" und '
+        '"TATSÄCHLICH LIEBE 4K.mkv". Nun scheint eine davon von Plex ohne Transcoding abgespielt '
+        "zu werden und die andere nicht. Ich wüsste gerne, wo da das Problem liegt.",
+        MEDIA,
+    )
+    assert u1 is not None and u1.calls[0].capability == "media.probe"
+    assert u1.calls[0].input == {
+        "paths": [
+            "\\\\unraid-host\\Media\\FILME\\Weihnachten\\LA.mkv",
+            "\\\\unraid-host\\Media\\FILME\\Weihnachten\\TATSÄCHLICH LIEBE 4K.mkv",
+        ]
+    }
     # without a server named, the log folders of both are searched
     plain = admin_checks.route(f"Why does {FILM} not direct play?", MEDIA)
     assert plain is not None and [c.capability for c in plain.calls] == [
@@ -290,6 +304,21 @@ def test_a_transcode_question_probes_the_file_and_finds_the_servers_decision() -
         ("why does %HOME%/x.mkv transcode", []),
         ("why does \\\\?\\C:\\x.mkv transcode", []),
         ("why does C:\\Films\\a b.mkv transcode", ["C:\\Films\\a b.mkv"]),
+        # a folder and the files in it by their quoted names (live U1, r9b)
+        (
+            'Unter \\\\host\\Media\\FILME\\Weihnachten\\ liegen die Dateien "LA.mkv" und '
+            '"TATSÄCHLICH LIEBE 4K.mkv". Plex transcodiert eine davon.',
+            [
+                "\\\\host\\Media\\FILME\\Weihnachten\\LA.mkv",
+                "\\\\host\\Media\\FILME\\Weihnachten\\TATSÄCHLICH LIEBE 4K.mkv",
+            ],
+        ),
+        (
+            "in /mnt/user/Media/ liegt „Der Film (2020).mkv“",
+            ["/mnt/user/Media/Der Film (2020).mkv"],
+        ),
+        ('Der Ordner ~/Filme/ hat "a.mkv"', []),  # a home path stays the loop's
+        ('"a.mkv" transcodiert', []),  # a quoted name without a folder: the loop finds it
     ],
 )
 def test_media_paths_are_read_as_a_person_copies_them(text: str, paths: list[str]) -> None:
@@ -306,6 +335,68 @@ def test_media_paths_are_read_as_a_person_copies_them(text: str, paths: list[str
 )
 def test_the_history_is_asked_for_the_title_not_the_file_name(path: str, title: str) -> None:
     assert admin_checks.title_of(path) == title
+
+
+def test_the_decision_of_each_playback_is_looked_up_by_its_time() -> None:
+    """r9c: Plex's "Reached Decision" lines name the media id, never the file, so the search for
+    the file name never showed them and the model searched on until the run ended. The hub now
+    searches them a little before and after each playback that the file's lines show."""
+    question = (
+        'Unter \\\\unraid-host\\Media\\FILME\\ liegen "LA.mkv" und "LIEBE (4K).mkv". '
+        "Plex transcodiert eine davon."
+    )
+    plan = admin_checks.route(question, MEDIA)
+    assert plan is not None and plan.shape == "transcode"
+    listed = (plan.calls[1], "E2", json.dumps(ROOTS))
+    (search,) = admin_checks.more_calls(plan, [listed])
+    # both files in one search, as RE2 reads it (spaces stay plain, parentheses are escaped)
+    assert search.input["pattern"] == "LA\\.mkv|LIEBE \\(4K\\)\\.mkv" and search.input["regex"]
+    plex = ROOTS["roots"][2]["path"]
+    found = {
+        "matches": 4,
+        "files": [
+            {
+                "path": plex + "/Plex Media Server.log",
+                "shown": [
+                    {"text": "Dec 05, 2026 20:36:40.100 DEBUG - Content-Length of LA.mkv"},
+                    {"text": "Dec 05, 2026 20:31:02.100 DEBUG - [Req#1/Transcode] LA.mkv"},
+                    {"text": "Dec 01, 2026 12:27:52.739 DEBUG - [Req#2bd2/Transcode] LA.mkv"},
+                    {"text": "no time stamp in this line"},
+                ],
+            }
+        ],
+    }
+    results = [listed, (search, "E3", json.dumps(found))]
+    decisions = admin_checks.more_calls(plan, results)
+    # two playbacks (20:31-20:36 is one, ten minutes apart is another), newest first
+    assert [(c.input["pattern"], c.input["since"], c.input["until"]) for c in decisions] == [
+        ("Reached Decision", "2026-12-05T20:28:02", "2026-12-05T20:33:02"),
+        ("Reached Decision", "2026-12-01T12:24:52", "2026-12-01T12:29:52"),
+    ]
+    results += [(c, f"E{4 + i}", json.dumps({"matches": 1})) for i, c in enumerate(decisions)]
+    assert admin_checks.more_calls(plan, results) == ()  # looked once, never again
+    note = admin_checks.hub_note(plan, results)
+    assert "Plex's decision near 2026-12-05T20:28:02 (E4): 1 decision line(s)" in note
+
+
+def test_a_second_decision_of_one_playback_is_named_as_the_clients_fall_back() -> None:
+    """r9d: the decision lines were there, but the model read them as "Plex forces a transcode";
+    the second decision of the same id says the app could not direct play after it was allowed."""
+    first = (
+        "Dec 01, 2026 16:56:58.697 DEBUG - [Req#9eaf/Transcode] Streaming Resource: Reached "
+        "Decision id=86569 codes=(MDE=1000,Direct play OK.) media=(id=142973"
+    )
+    second = (
+        "Dec 01, 2026 16:57:06.220 DEBUG - [Req#9edd/Transcode] Streaming Resource: Reached "
+        "Decision id=86569 codes=(General=1001,Direct play not available; Conversion OK. Direct "
+        "Play=3000,App cannot direct play this item. Direct play is disabled. Transcode=1001"
+    )
+    out = {"files": [{"shown": [{"line": 2, "text": second}, {"line": 1, "text": first}]}]}
+    said = admin_checks._fell_back(out)
+    assert "fell back to a transcode" in said and "Plex itself allowed direct play" in said
+    # direct play alone, or a playback that never had direct play, is no fall-back
+    assert admin_checks._fell_back({"files": [{"shown": [{"line": 1, "text": first}]}]}) == ""
+    assert admin_checks._fell_back({"files": [{"shown": [{"line": 2, "text": second}]}]}) == ""
 
 
 def test_a_transcode_question_without_a_path_or_machine_is_the_loops() -> None:

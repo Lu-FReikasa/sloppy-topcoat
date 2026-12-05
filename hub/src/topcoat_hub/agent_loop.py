@@ -1217,8 +1217,17 @@ class AgentLoop:
         )
         results: list[admin_checks.Result] = []
         await self._check_calls(s, plan.calls, tools, results)
-        more = admin_checks.more_calls(plan, results)
-        if more:
+        # later rounds read what the earlier ones found (the transcode shape: the log folder, then
+        # the lines that name the file, then the server's decisions); a call is never made twice
+        for _ in range(admin_checks.MAX_ROUNDS - 1):
+            made = {admin_checks.call_key(c) for c, _r, _t in results}
+            more = tuple(
+                c
+                for c in admin_checks.more_calls(plan, results)
+                if admin_checks.call_key(c) not in made
+            )
+            if not more:
+                break
             await self._check_calls(s, more, tools, results)
         await self._observe(s, "note", admin_checks.hub_note(plan, results))
         wanted = set(plan.capabilities)
