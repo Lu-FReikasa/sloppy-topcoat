@@ -562,7 +562,11 @@ class MessageTools:
                 if not isinstance(tool_input.get(kind), dict):
                     raise ToolError(422, "invalid_input", f"a {kind} needs its fields")
                 node = await service.receive_unsolicited(
-                    user_id, sender=app, kind=kind, payload=tool_input[kind]
+                    user_id,
+                    sender=app,
+                    kind=kind,
+                    payload=tool_input[kind],
+                    agent_task_id=caller.task_id,
                 )
                 return self._answer(node)
             if request is None:

@@ -1,5 +1,5 @@
 //! The Windows side of the window manager (#320): `SetWinEventHook` on a thread of its own feeds
-//! the tracker of `wm.rs`, and Ctrl+Alt+arrow brings the chosen window forward.
+//! the tracker of `wm.rs`, and Alt+Shift+arrow brings the chosen window forward.
 //!
 //! UNVERIFIED on real hardware: written and type-checked for the Windows target without a Windows
 //! machine. In particular: that the hook's events arrive for every top-level window (out of
@@ -187,7 +187,7 @@ unsafe fn elevated(hwnd: HWND) -> bool {
     !ok || e.TokenIsElevated != 0
 }
 
-/// Ctrl+Alt+arrow: decide on the tracked windows, then bring the window forward. Called from the
+/// Alt+Shift+arrow: decide on the tracked windows, then bring the window forward. Called from the
 /// hotkey's own handler, so Windows lets this process set the foreground window. Returns what to
 /// say when a window is left alone.
 /// Brings a window forward (the arranger, after its key).
@@ -204,6 +204,8 @@ pub fn step(dir: crate::wm::Dir) -> Option<&'static str> {
             let hwnd = HWND(h as *mut _);
             if !SetForegroundWindow(hwnd).as_bool() {
                 eprintln!("the window could not be brought forward");
+                // said in the tray: Windows refused the focus change (its foreground rule)
+                return Some("Windows did not let Topcoat bring the next window forward.");
             }
             None
         },

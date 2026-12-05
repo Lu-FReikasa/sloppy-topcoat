@@ -33,6 +33,7 @@ const (
 	TypeDialogueOpen   = "dialogue_open"
 	TypeDialogueAudio  = "dialogue_audio"
 	TypeDialogueHangUp = "dialogue_hang_up"
+	TypeDialogueWarm   = "dialogue_warm"
 	TypeDialogueFrame  = "dialogue_frame"
 	TypeDialogueEnd    = "dialogue_end"
 )
@@ -122,6 +123,9 @@ const (
 	ErrInsufficientMemory = "insufficient_memory"
 	// ErrInsufficientDisk: a download would not fit onto the model drive (D27).
 	ErrInsufficientDisk = "insufficient_disk"
+	// ErrGPUMissing: voice.dialogue would run on a GPU the node cannot see right now (D127): a
+	// conversation on the CPU is far too slow, so it does not start.
+	ErrGPUMissing = "gpu_missing"
 )
 
 // Envelope is the frame around every message.
@@ -266,6 +270,20 @@ type Hardware struct {
 	// Addresses are the unicast IPs of this node (no loopback, no link-local): the candidates
 	// for a direct model transfer (E2-07).
 	Addresses []string `json:"addresses,omitempty"`
+	// GPUProblem: the node cannot use a GPU it should have (D127 speed plan); nil = none.
+	GPUProblem *GPUProblem `json:"gpu_problem,omitempty"`
+}
+
+// GPU problem codes (inventory.hardware.gpu_problem.code).
+const (
+	GPUDetectionFailed = "detection_failed"
+	GPUNoneForBackend  = "no_gpu_for_backend"
+)
+
+// GPUProblem is why the node runs on the CPU although it should not.
+type GPUProblem struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 // NetIface is one physical network interface.
@@ -298,6 +316,52 @@ type Inventory struct {
 	Update *UpdateInfo `json:"update,omitempty"`
 	// Images is the image runner (D126); absent = switched off.
 	Images *ImagesInfo `json:"images,omitempty"`
+	// Voice is the voice models and what runs now (D127); absent = config.tools.voice off.
+	Voice *VoiceInfo `json:"voice,omitempty"`
+}
+
+// VoiceInfo is inventory.voice: the voice models of the node and what runs now.
+type VoiceInfo struct {
+	Transcribe *VoiceTranscribe `json:"transcribe,omitempty"`
+	Speak      *VoiceSpeak      `json:"speak,omitempty"`
+	Dialogue   *VoiceDialogue   `json:"dialogue,omitempty"`
+}
+
+// VoiceTranscribe is voice.transcribe (whisper.cpp).
+type VoiceTranscribe struct {
+	Engine    string   `json:"engine,omitempty"`
+	Backend   string   `json:"backend,omitempty"`
+	Installed bool     `json:"installed"`
+	Models    []string `json:"models"`
+}
+
+// VoiceSpeak is voice.speak (Piper).
+type VoiceSpeak struct {
+	Installed bool     `json:"installed"`
+	Voices    []string `json:"voices"`
+}
+
+// Dialogue worker states (inventory.voice.dialogue.state).
+const (
+	DialogueStateOff     = "off"
+	DialogueStateLoading = "loading"
+	DialogueStateWarm    = "warm"
+	DialogueStateTalking = "talking"
+)
+
+// VoiceDialogue is voice.dialogue (the speech.cpp worker).
+type VoiceDialogue struct {
+	Installed      bool     `json:"installed"`
+	Backend        string   `json:"backend,omitempty"`
+	Device         string   `json:"device,omitempty"`
+	Models         []string `json:"models"`
+	Voices         []string `json:"voices"`
+	WarmTTLSeconds int      `json:"warm_ttl_seconds"`
+	State          string   `json:"state"`
+	Model          string   `json:"model,omitempty"`
+	Voice          string   `json:"voice,omitempty"`
+	Since          string   `json:"since,omitempty"`
+	WarmUntil      string   `json:"warm_until,omitempty"`
 }
 
 // ImagesInfo describes the image runner: its pinned build, the image models on disk and the one
@@ -428,6 +492,13 @@ type DialogueAudio struct {
 // DialogueHangUp ends a conversation once the model heard the audio sent (hub -> node).
 type DialogueHangUp struct {
 	StreamID string `json:"stream_id"`
+}
+
+// DialogueWarm loads the dialogue model ahead of a conversation (hub -> node, no answer).
+type DialogueWarm struct {
+	Model    string `json:"model,omitempty"`
+	Voice    string `json:"voice,omitempty"`
+	Language string `json:"language,omitempty"`
 }
 
 // DialogueFrame is one frame of the model (node -> hub): PCM at SampleRate (sent with seq 0) and

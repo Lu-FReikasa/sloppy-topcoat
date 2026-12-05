@@ -119,6 +119,19 @@ class HubBlockPorts:
         # a block of this run has read the person's screen (a desktop.* call answered, also inside
         # an agent block's task): nothing of the run goes to the internet any more (D131)
         self.screen_read = False
+        # the task the run works for (a project task's program, project_runs): it gets the mark at
+        # the read itself (#462 review)
+        self.task_id: uuid.UUID | None = None
+        self.task_marked = False
+
+    async def _keep_mark(self) -> None:
+        """The run read the screen (or a stored result with screen text): the task it works for
+        keeps the mark from the read on, not only when the run ends (#462 review)."""
+        if self.screen_read and self.task_id is not None and not self.task_marked:
+            async with self.sessionmaker() as db:
+                await screen_reads.mark_task(db, self.user.uuid, self.task_id)
+                await db.commit()
+            self.task_marked = True
 
     async def candidates(self) -> list[picks.Candidate]:
         out: list[picks.Candidate] = []
@@ -359,6 +372,7 @@ class HubBlockPorts:
         if task is not None and not self.screen_read:
             async with self.sessionmaker() as db:
                 self.screen_read = await screen_reads.read_in_run(db, self.user.uuid, task.id)
+            await self._keep_mark()
         if task is None or task.status != "done":
             err = check.result.error or (task.error if task else None) or "the task did not finish"
             return AgentOutcome(False, error=err, task_id=str(task.id) if task else "")
@@ -422,7 +436,12 @@ class HubBlockPorts:
             raise BlockFailure(f"{capability}: {screen_reads.REFUSAL}")
         try:
             res = await self.agents.tools.invoke(
-                caller, uuid.UUID(str(entry["node_id"])), capability, tool_input
+                caller,
+                uuid.UUID(str(entry["node_id"])),
+                capability,
+                tool_input,
+                # a workshop run with a network is refused after a screen read (D131)
+                offline=self.screen_read and screen_reads.may_leave_network(capability),
             )
         except ToolError as exc:
             raise BlockFailure(f"{capability}: {exc.message}") from exc
@@ -433,6 +452,13 @@ class HubBlockPorts:
         if screen_reads.reads_screen(capability):
             self.screen_read = True
         output = res.get("output", res)
+        if not self.screen_read and capability.startswith(screen_reads.READ_PREFIXES):
+            # a stored result with screen text (a marked project or report, #461) is in the run
+            async with self.sessionmaker() as db:
+                self.screen_read = await screen_reads.result_marked(
+                    db, self.user.uuid, capability, tool_input, output
+                )
+        await self._keep_mark()
         text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
         call = {"capability": capability, "node": entry.get("node"), "input": tool_input}
         return ToolOutcome(text, str(entry.get("node") or ""), call)
@@ -645,10 +671,16 @@ class BlockService:
         function: str,
         inputs: dict[str, Any],
         person_text: str | None = None,
+        *,
+        screen_read: bool = False,
     ) -> LiveBlockRun:
-        """Start the program bound to a function (:meth:`program_for`)."""
+        """Start the program bound to a function (:meth:`program_for`). ``screen_read``: see
+        :meth:`start`."""
         program, note = await self.program_for(function)
-        return self.start(user, program, inputs, person_text, function=function, note=note)
+        return self.start(
+            user, program, inputs, person_text, function=function, note=note,
+            screen_read=screen_read,
+        )  # fmt: skip
 
     def runs_of(self, user_id: uuid.UUID, program: str | None = None) -> list[LiveBlockRun]:
         """This person's runs the hub still holds (running, or finished a little while ago),

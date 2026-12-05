@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PLAY_LEAD_S } from "./audio";
 import { pcmLevel, Speakers, testWav, wavInfo, YOU_HANGOVER_MS } from "./level";
 
 describe("speech levels (V5)", () => {
@@ -12,9 +13,12 @@ describe("speech levels (V5)", () => {
 
   it("queues the assistant's frames behind each other, as the player does", () => {
     let now = 1000;
+    const lead = PLAY_LEAD_S * 1000;
     const s = new Speakers(() => now);
     s.played(testWav(200, 0.3));
     s.played(testWav(200, 0.3));
+    expect(s.speaker).toBeNull(); // the player starts the first frame after a gap ahead
+    now += lead;
     expect(s.speaker).toBe("assistant");
     now += 390;
     expect(s.speaker).toBe("assistant");

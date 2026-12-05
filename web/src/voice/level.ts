@@ -6,6 +6,7 @@
  * UNVERIFIED on real hardware: the threshold suits a headset; a room microphone that hears the
  * loudspeakers will count the assistant as the person too (the headphones hint says why).
  */
+import { PLAY_LEAD_S } from "./audio";
 
 /** RMS (0..1) above which a piece of audio counts as speech: about -34 dBFS. */
 export const SPEECH_LEVEL = 0.02;
@@ -81,7 +82,9 @@ export class Speakers {
   played(wav: ArrayBuffer): void {
     const info = wavInfo(wav);
     if (!info) return;
-    const start = Math.max(this.now(), this.playEnd);
+    // after a gap the player starts the frame PLAY_LEAD_S ahead (#438), so the light waits as long
+    const now = this.now();
+    const start = this.playEnd > now ? this.playEnd : now + PLAY_LEAD_S * 1000;
     this.playEnd = start + info.ms;
     if (info.level < SPEECH_LEVEL) return;
     if (start > this.loudUntil) this.loudFrom = start;

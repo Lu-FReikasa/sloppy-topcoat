@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "dialogue_warm",
+  "id": "7b1e9f00-0000-4000-8000-000000000603",
+  "ts": "2026-01-01T12:00:00Z",
+  "body": {
+    "model": "haru-4b-q4",
+    "voice": "thorsten",
+    "language": "de"
+  }
+}

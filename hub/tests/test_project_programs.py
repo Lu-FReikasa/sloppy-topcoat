@@ -1055,3 +1055,42 @@ async def test_a_program_run_of_a_project_with_a_marked_result_starts_marked(
     async with client.app.state.sessionmaker() as db:
         scopes = [(await db.get(AgentTask, t)).scope or {} for t in started]
     assert [s.get(screen_reads.SCOPE_KEY, False) for s in scopes] == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_a_program_that_read_the_screen_leaves_its_task_marked(client: TestClient) -> None:
+    """D131, #461: a program run that read the screen (or a marked stored result) during the run
+    hands the mark to its task, so the result it leaves in the project carries it."""
+    from topcoat_hub import screen_reads
+
+    runs = client.app.state.project_runs
+    runs.second_look = FakeLook()
+
+    class ReadingBlocks(FakeBlocks):
+        def __init__(self, result: RunResult, read: bool) -> None:
+            super().__init__(result)
+            self.read = read
+
+        def start(self, user: Any, program: Any, inputs: Any, **kw: Any) -> FakeRun:
+            run = super().start(user, program, inputs)
+            run.engine = SimpleNamespace(ports=SimpleNamespace(screen_read=self.read))
+            return run
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return "text"
+
+    runs._page_text = page
+    store = ProjectStore(client.app.state.sessionmaker)
+    marks: list[bool] = []
+    for read in (True, False):
+        runs.blocks = ReadingBlocks(RunResult(), read)
+        project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+        node = await store.create_node(
+            USER, project.id, kind="task", title="Hub Aufbau", body=BODY, fields={"run": RUN}
+        )
+        await runs.create_batch(USER, project.id, [node.id], max_runs=1)
+        await _settle(runs)
+        async with client.app.state.sessionmaker() as db:
+            task_id = (await db.get(ProjectNode, node.id)).task_id
+            marks.append(await screen_reads.task_marked(db, USER, task_id))
+    assert marks == [True, False]

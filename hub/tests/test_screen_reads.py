@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import AUTH
 from tests.fakenode import FakeNode, eventually, pair, tools_inventory
 from tests.test_agent import finish, tool, use, wait_for
+from tests.test_dev_workshop import repos as repos  # a fixture
 from tests.test_web_access import FETCHED, SEARCHED
 from topcoat_hub import screen_reads, web_access
 from topcoat_hub.blocks.engine import BlockFailure
@@ -42,6 +43,32 @@ def test_what_leaves_the_network() -> None:
         assert screen_reads.leaves_network(cap), cap
     for cap in ("desktop.windows", "docker.ps", "repo.status", "research.report", "githubx.read"):
         assert not screen_reads.leaves_network(cap), cap
+
+
+def test_which_workshop_runs_have_a_network() -> None:
+    def config(network: str, templates: list[str]) -> dict[str, Any]:
+        runner = {"type": "docker", "network": network, "network_templates": templates}
+        return {"tools": {"workshop": {"runner": runner}}}
+
+    on = config("workshop-net", ["pytest", "build-node"])
+    for cap in ("repo.test", "repo.test_start"):
+        assert screen_reads.may_leave_network(cap)
+        assert screen_reads.run_has_network(on, cap, "pytest")
+        assert not screen_reads.run_has_network(on, cap, "make-check")
+        assert not screen_reads.run_has_network(on, cap, None)
+    # the build's key is the runner's build-node, whatever the repository's test template
+    assert screen_reads.run_has_network(on, "repo.build_node", "make-check")
+    assert not screen_reads.run_has_network(
+        config("workshop-net", ["pytest"]), "repo.build_node", ""
+    )
+    # no network at all, no workshop config, a capability that runs no code
+    assert not screen_reads.run_has_network(config("", ["pytest"]), "repo.test", "pytest")
+    assert not screen_reads.run_has_network({}, "repo.test", "pytest")
+    assert not screen_reads.run_has_network(None, "repo.test", "pytest")
+    assert not screen_reads.run_has_network({"tools": {"workshop": None}}, "repo.test", "pytest")
+    for cap in ("repo.test_status", "repo.read", "repo.diff", "web.search"):
+        assert not screen_reads.may_leave_network(cap)
+        assert not screen_reads.run_has_network(on, cap, "pytest")
 
 
 def a_screen_node(client: TestClient, connect) -> tuple[str, FakeNode]:
@@ -188,6 +215,44 @@ def test_a_screen_read_of_one_check_closes_the_web_for_the_coordinators_other_ch
     }
 
 
+def test_a_run_that_read_the_screen_runs_no_workshop_test_with_a_network(
+    client: TestClient, connect, repos
+) -> None:
+    from tests.test_dev_workshop import _runner, dev_node
+    from tests.test_tools import set_config
+
+    _, screen = a_screen_node(client, connect)
+    repos("app", "acme/app", "test-branch", "pytest")
+    dev_id, dev = dev_node(client, connect)
+    dev.capability_answers["repo.test_start"] = {"job_id": "j1", "state": "running"}
+    set_config(client, dev_id, _runner("workshop-net", ["pytest"]))
+    use(
+        client,
+        tool("tools-alpha", "desktop.windows"),
+        tool("dev-alpha", "repo.test_start", repo="app"),
+        finish("A bank statement is open."),
+    )
+    t = wait_for(client, _start(client), "done")
+    assert [c["capability"] for c in screen.capability_calls] == ["desktop.windows"]
+    assert not any(c["capability"] == "repo.test_start" for c in dev.capability_calls)
+    obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
+    refused = [o for o in obs if (o.get("tool") or {}).get("code") == screen_reads.REFUSED_CODE]
+    assert len(refused) == 1 and "read the person's screen" in refused[0]["text"]
+
+    # without a network for its template the same test runs
+    set_config(client, dev_id, _runner("workshop-net", ["make-check"]))
+    use(
+        client,
+        tool("tools-alpha", "desktop.windows"),
+        tool("dev-alpha", "repo.test_start", repo="app"),
+        finish("A bank statement is open."),
+    )
+    wait_for(client, _start(client), "done")
+    assert [
+        c["capability"] for c in dev.capability_calls if c["capability"] == "repo.test_start"
+    ] == ["repo.test_start"]
+
+
 def test_a_block_program_asks_the_web_nothing_after_it_read_the_screen(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -199,11 +264,14 @@ def test_a_block_program_asks_the_web_nothing_after_it_read_the_screen(
         async def available(self, caller: Any) -> list[dict[str, Any]]:
             return [
                 {"capability": c, "node": "pc", "node_id": "00000000-0000-0000-0000-000000000001"}
-                for c in ("desktop.windows", "web.search")
+                for c in ("desktop.windows", "web.search", "repo.test")
             ]
 
-        async def invoke(self, caller: Any, node_id: Any, capability: str, given: Any) -> Any:
+        async def invoke(
+            self, caller: Any, node_id: Any, capability: str, given: Any, **kw: Any
+        ) -> Any:
             invoked.append(capability)
+            offline.append(kw.get("offline", False))
             return {"ok": True, "output": WINDOWS if capability.startswith("desktop.") else {}}
 
     class Agents:
@@ -212,6 +280,7 @@ def test_a_block_program_asks_the_web_nothing_after_it_read_the_screen(
         async def _within_application(self, user: Any, app: Any, scope: Any) -> None:
             return None
 
+    offline: list[bool] = []
     monkeypatch.setattr(service.tool_groups, "apply_scope", lambda usable, scope: usable)
     settings = SimpleNamespace(agent_tools_wait_seconds=60.0)
     person = SimpleNamespace(uuid="u", is_admin=True, via_key=False)
@@ -219,13 +288,17 @@ def test_a_block_program_asks_the_web_nothing_after_it_read_the_screen(
 
     async def run() -> None:
         await ports.tool("web.search", {"query": "x"}, None, "dev")  # before: allowed
+        await ports.tool("repo.test", {"repo": "app"}, None, "dev")
         out = await ports.tool("desktop.windows", {}, None, "dev")
         assert json.loads(out.text) == WINDOWS
         with pytest.raises(BlockFailure, match="read the person's screen"):
             await ports.tool("web.search", {"query": "Bank statement"}, None, "dev")
+        # the tool service decides whether this node runs it with a network
+        await ports.tool("repo.test", {"repo": "app"}, None, "dev")
 
     asyncio.run(run())
-    assert invoked == ["web.search", "desktop.windows"]
+    assert invoked == ["web.search", "repo.test", "desktop.windows", "repo.test"]
+    assert offline == [False, False, False, True]
     assert ports.screen_read
 
 

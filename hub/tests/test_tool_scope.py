@@ -476,3 +476,46 @@ def test_a_node_choice_keeps_the_github_plug_in_like_the_hub_view() -> None:
         with_plugin, {"nodes": None, "groups": ["docker"], "internet": False}
     )
     assert "github.read" not in {t["capability"] for t in only_docker}
+
+
+def test_a_topic_in_the_question_does_not_take_the_workshop_edits_away(
+    client: TestClient, connect, world
+) -> None:
+    """H6: a chat check proposes only within its scope, but the scope from before a topic narrowed
+    the tools: a question about containers keeps the workshop's file changes to propose."""
+    from tests.fakenode import pair, tools_inventory
+    from tests.test_tools import set_config
+
+    client.app.state.settings.proposals_enabled = True
+    node_id, key = pair(client, "dev-node", role="tools")
+    dev = connect(node_id, key)
+    dev.inventory = tools_inventory(extra=("omada.devices",))
+    dev.inventory["capabilities"].append(
+        {
+            "name": "repo.edit",
+            "description": "repo.edit (test)",
+            "read_only": False,
+            "scratch": True,
+            "input_schema": {"type": "object"},
+        }
+    )
+    dev.handshake()
+    dev.serve()
+
+    def stored() -> None:
+        assert client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+
+    test_chat_tools.eventually(stored)
+    set_config(
+        client,
+        node_id,
+        lambda c: (
+            c["allowed_actions"].append("capability.execute"),
+            c["capabilities"].append("repo.edit"),
+        ),
+    )
+    scripted = use(client, finish("Alles ruhig.", FINDINGS[:1], ""))
+    ask_with(client, new_conv(client), "Prüf mal meine Container", "on")
+    system = scripted.calls[0][0]["content"]
+    assert "docker.logs" in system and "omada.devices" not in system  # the topic narrowed ...
+    assert "dev-node: repo.edit(" in system  # ... the tools, not what the check may propose

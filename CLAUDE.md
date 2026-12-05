@@ -84,6 +84,10 @@ privacy of the repo stay strict; everything else is a default you may bend when 
   an agent may propose an action and ask for a retry; it never creates, widens or confirms an approval.
 - Data leaves the network only through the `web.*` tools under the provenance rule (#220, #257: no
   private data in a query or URL, and a page is fetched only when the person wrote its URL or a search
-  of the same run returned it). Every new outbound path needs a decision first.
+  of the same run returned it). Every new outbound path needs a decision first. A known second path:
+  a workshop test or build whose template is in the runner's `network_templates` runs code the model
+  wrote with a network (and the Go module proxy fetches from any host); it counts as leaving the
+  network (after a screen read it is refused, D131), and the node build fetches only the modules of
+  the default branch's `go.sum`.
 - The hub makes no calls to external LLM APIs (the escalation was removed, ARCHITECTURE D33).
   A new one needs a decision first and must go through the redaction layer (`hub/src/topcoat_hub/redaction.py`).

@@ -157,6 +157,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sign_ins = sign_in_limiter()
         # sign-in with OIDC (D130); None when TOPCOAT_OIDC_ISSUER is empty
         app.state.oidc = oidc.issuer_of(settings)
+        app.state.login_starts = AddressLimiter(signin_api.LOGIN_STARTS_PER_MINUTE, 60.0)
         app.state.pairings = AddressLimiter(node.PAIRINGS_PER_MINUTE, 60.0)
         app.state.challenge_limit = AddressLimiter(node.CHALLENGES_PER_MINUTE, 60.0)
         app.state.updates = UpdateStore(
@@ -352,6 +353,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.voice.hold_ms = lambda: app.state.settings.voice_route_hold_ms
         app.state.voice.pause_ms = lambda: app.state.settings.voice_pause_ms
         app.state.voice.bus = app.state.bus
+        # no fill reload of a model while someone talks (D127, speed and residency)
+        app.state.gateway.voice_talking = app.state.voice.talking
         app.state.blocks = BlockService(
             app.state.gateway, app.state.agents, app.state.sessionmaker, settings
         )

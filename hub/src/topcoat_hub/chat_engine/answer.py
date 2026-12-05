@@ -1269,10 +1269,12 @@ async def _write_research_message(
     message_id: int,
     content: str,
     status: str,
+    *,
+    screen_read: bool = False,
 ) -> None:
     async with app.state.sessionmaker() as db:
         await ChatStore(db, user.uuid).update_message(
-            conversation_id, message_id, content=content, status=status
+            conversation_id, message_id, content=content, status=status, screen_read=screen_read
         )
         await db.commit()
     app.state.bus.publish(
@@ -1292,11 +1294,14 @@ async def _research_start_events(
     state = request.app.state
     language = hub_language(turn.language, turn.last_user_text)
     try:
+        # a conversation that read the screen sends nothing of it to the internet: its research
+        # job runs marked, without the web (D131, maintainer on the #462 review)
         run = await state.blocks.start_function(
             user,
             research_chat.PROGRAM,
             {"question": turn.last_user_text},
             person_text=turn.person_text,
+            screen_read=await _screen_read(request, user, turn),
         )
     except BlockError as exc:
         text = research_chat.failed_line(exc.message, language)
@@ -1371,6 +1376,10 @@ async def _research_watch(
                     app, user, conversation_id, message_id, line, "running"
                 )
         result = run.result
+        # the run read the screen or a stored result with screen text (a marked report in the
+        # knowledge base, #461): its report and the summary below carry that text, so the
+        # conversation keeps the mark from here on (D131)
+        marked = getattr(getattr(run.engine, "ports", None), "screen_read", False) is True
         if result.status == "ok" and result.filed:
             title = question.strip()[:120]
             await _write_research_message(
@@ -1380,6 +1389,7 @@ async def _research_watch(
                 message_id,
                 research_chat.done_line(title, str(result.filed[-1]), language),
                 "complete",
+                screen_read=marked,
             )
         else:
             why = result.error or result.reason or research_chat.NO_REPORT[language]
@@ -1390,6 +1400,7 @@ async def _research_watch(
                 message_id,
                 research_chat.failed_line(why, language),
                 "complete",
+                screen_read=marked,
             )
             return
     except asyncio.CancelledError:
@@ -1798,7 +1809,14 @@ async def _plan_check(
     own = agent_contract.long(
         turn.application, chat.hub_language(turn.language, turn.last_user_text)
     )
-    if own and chat_tools.asks_about_abilities(turn.last_user_text):
+    if (
+        own
+        and chat_tools.asks_about_abilities(turn.last_user_text)
+        # "Welche Container laufen auf tools-x?" names a machine: a check, not "what can you do"
+        and not chat_tools.names_a_node(
+            turn.last_user_text, await _machines(state, available), ability_tails=False
+        )
+    ):
         # "what can you do": the contract answers it, in words, without a check (1.9)
         turn.accepted_hint = chat_tools.abilities_hint(own)
         return None, None
@@ -1842,9 +1860,7 @@ async def _plan_check(
         return "detected", None
     # every node Topcoat knows (a model node too): "Wie ist der Stand von node-nvidia?" is a state
     # question its tools answer (live 2026-11-11: the model only offered to look)
-    machines = {t["node"] for t in available}
-    async with state.sessionmaker() as db:
-        machines |= {n for (n,) in (await db.execute(select(Node.name))).all()}
+    machines = await _machines(state, available)
     need = chat_tools.check_need(
         turn.last_user_text,
         machines,
@@ -1866,6 +1882,14 @@ async def _plan_check(
         return None, None
     turn.check_offer = need == "offer"
     return None, None
+
+
+async def _machines(state: Any, available: list[dict[str, Any]]) -> set[str]:
+    """Every node Topcoat knows (a model node too), and those of the tools on offer."""
+    machines = {str(t["node"]) for t in available}
+    async with state.sessionmaker() as db:
+        machines |= {n for (n,) in (await db.execute(select(Node.name))).all()}
+    return machines
 
 
 # The most of the check's results put in front of the answer (about 1500 tokens).

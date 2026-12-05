@@ -46,6 +46,16 @@ func scriptedWorker(t *testing.T, first string, reply func(in map[string]any) []
 
 const readyLine = `{"type":"ready","protocol":4,"version":"0.11.2","defaults":{},"model":{"task":"dialogue","sample_rate":24000}}`
 
+// openOn starts a worker on the pipes and its first conversation.
+func openOn(t *testing.T, w io.WriteCloser, r io.Reader, rate int, opts DialogueOptions) (*workerDialogue, error) {
+	t.Helper()
+	k, err := startWorker(context.Background(), w, r, nil)
+	if err != nil {
+		return nil, err
+	}
+	return k.dialogue(rate, opts, nil)
+}
+
 func frameLine(seq int, pcm []byte, text string) string {
 	b, _ := json.Marshal(map[string]any{"type": "chunk", "id": "d", "seq": seq, "pcm": base64.StdEncoding.EncodeToString(pcm), "text": text})
 	return string(b)
@@ -64,8 +74,7 @@ func TestAWorkerConversationStartsWithTheOptionsAndEndsOnHangUp(t *testing.T) {
 		}
 		return nil
 	})
-	d, err := startWorkerDialogue(context.Background(), w, r, 48000,
-		DialogueOptions{Language: "de", Name: "Mira", Gender: "female", Voice: "mira"}, nil)
+	d, err := openOn(t, w, r, 48000, DialogueOptions{Language: "de", Name: "Mira", Gender: "female", Voice: "mira"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +117,7 @@ func TestAWorkerThatCannotStartOrSpeaksAnotherProtocolIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, r, _ := scriptedWorker(t, first, func(map[string]any) []string { return nil })
-			if _, err := startWorkerDialogue(context.Background(), w, r, 24000, DialogueOptions{}, nil); err == nil {
+			if _, err := startWorker(context.Background(), w, r, nil); err == nil {
 				t.Fatal("started")
 			}
 		})
@@ -123,7 +132,7 @@ func TestAnErrorOfTheConversationEndsIt(t *testing.T) {
 		}
 		return nil
 	})
-	d, err := startWorkerDialogue(context.Background(), w, r, 24000, DialogueOptions{}, nil)
+	d, err := openOn(t, w, r, 24000, DialogueOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +154,7 @@ func TestACancelledConversationEndsAsCancelled(t *testing.T) {
 		}
 		return nil
 	})
-	d, err := startWorkerDialogue(context.Background(), w, r, 24000, DialogueOptions{}, nil)
+	d, err := openOn(t, w, r, 24000, DialogueOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

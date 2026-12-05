@@ -552,6 +552,20 @@ type DialogueConfig struct {
 	// Device of speech.cpp: auto (default: the first GPU, else the CPU), gpu, cpu, or a device name
 	// that `speech devices` lists (Vulkan0, ...).
 	Device string `json:"device,omitempty"`
+	// WarmTTLSeconds: how long the worker stays loaded after a conversation or a dialogue_warm
+	// (D127 speed plan); nil = DefaultWarmTTLSeconds, 0 = it stops after each conversation.
+	WarmTTLSeconds *int `json:"warm_ttl_seconds,omitempty"`
+}
+
+// DefaultWarmTTLSeconds is the warm time of the dialogue worker when the config names none.
+const DefaultWarmTTLSeconds = 300
+
+// WarmTTL is how long the dialogue worker stays loaded.
+func (c *DialogueConfig) WarmTTL() time.Duration {
+	if c == nil || c.WarmTTLSeconds == nil {
+		return DefaultWarmTTLSeconds * time.Second
+	}
+	return time.Duration(max(0, min(*c.WarmTTLSeconds, 3600))) * time.Second
 }
 
 // DialogueOn reports whether voice.dialogue is switched on.
@@ -958,6 +972,9 @@ func (c *NodeConfig) Validate() error {
 		}
 		if d := c.Tools.Voice.Dialogue; d != nil && d.Device != "" && !dialogueDeviceRe.MatchString(d.Device) {
 			return fmt.Errorf("config: tools.voice.dialogue.device must be auto, gpu, cpu or a device name")
+		}
+		if d := c.Tools.Voice.Dialogue; d != nil && d.WarmTTLSeconds != nil && (*d.WarmTTLSeconds < 0 || *d.WarmTTLSeconds > 3600) {
+			return fmt.Errorf("config: tools.voice.dialogue.warm_ttl_seconds must be 0..3600")
 		}
 	}
 	if c.Images != nil {

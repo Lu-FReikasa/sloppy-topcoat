@@ -41,6 +41,7 @@ MESSAGE_TYPES = (
     "dialogue_open",
     "dialogue_audio",
     "dialogue_hang_up",
+    "dialogue_warm",
     "dialogue_frame",
     "dialogue_end",
 )

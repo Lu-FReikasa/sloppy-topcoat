@@ -8,26 +8,38 @@ const de = (navigator.language || "").toLowerCase().startsWith("de");
 const T = de
   ? {
       covered: "Verdeckt: ein Chromium-Fenster zeigt seine Seite erst, wenn es vorne ist.",
+      list: "Fenster",
       hint: "Pfeile wählen · Enter zoomt hinein · Rücktaste zoomt heraus · Esc ordnet die Fenster so an und endet",
     }
   : {
       covered: "Covered: a Chromium window shows its page only when it is in front.",
+      list: "Windows",
       hint: "Arrows choose · Enter zooms in · Backspace zooms out · Esc places the windows like this and ends",
     };
 document.documentElement.lang = de ? "de" : "en";
 document.getElementById("hint").textContent = T.hint;
+document.getElementById("nest").setAttribute("aria-label", T.list);
 
+// tiles and strips in physical pixels, as Windows places the thumbnails
 let tiles = [];
+let strips = { titleStrip: 26, hintStrip: 28 };
 let on = 0;
 
 function draw() {
+  // physical to CSS pixels by this page's own ratio (it follows the screen the window is on)
+  const k = window.devicePixelRatio || 1;
+  const css = (v) => v / k + "px";
+  const root = document.documentElement.style;
+  root.setProperty("--title", css(strips.titleStrip));
+  root.setProperty("--hint", css(strips.hintStrip));
   const nest = document.getElementById("nest");
   nest.replaceChildren();
   tiles.forEach((t, i) => {
     const el = document.createElement("div");
     el.className = "tile" + (i === on ? " on" : "");
-    Object.assign(el.style, { left: t.x + "px", top: t.y + "px", width: t.w + "px", height: t.h + "px" });
-    el.setAttribute("aria-current", i === on ? "true" : "false");
+    Object.assign(el.style, { left: css(t.x), top: css(t.y), width: css(t.w), height: css(t.h) });
+    el.setAttribute("role", "option");
+    el.setAttribute("aria-selected", i === on ? "true" : "false");
     const title = document.createElement("div");
     title.className = "title";
     title.textContent = t.title; // window titles are other programs' text: text only, never HTML
@@ -41,12 +53,30 @@ function draw() {
     el.addEventListener("click", () => invoke("arrange_zoom", { hwnd: t.hwnd }));
     nest.append(el);
   });
+  say();
 }
 
-// called by the client: {tiles: [{hwnd, title, x, y, w, h, covered}], on: hwnd?}
+// a screen reader hears the chosen window once, when the choice changes (the list itself is no live
+// region: it is drawn anew on every key)
+let said = null;
+function say() {
+  const t = tiles[on];
+  // with its place (2/5): two windows of the same title still sound like two steps
+  const text = t ? `${t.title} (${on + 1}/${tiles.length})${t.covered ? `. ${T.covered}` : ""}` : "";
+  if (text === said) return;
+  said = text;
+  document.getElementById("said").textContent = text;
+}
+
+// called by the client: {tiles: [{hwnd, title, x, y, w, h, covered}], titleStrip, hintStrip, on: hwnd?},
+// all sizes in physical pixels of the arranger's window
 window.arrangeShow = (state) => {
   tiles = state.tiles || [];
+  strips = { titleStrip: state.titleStrip ?? 26, hintStrip: state.hintStrip ?? 28 };
   on = Math.max(0, tiles.findIndex((t) => t.hwnd === state.on));
+  // a new view from the client (opened again, zoomed in or out): the page stays loaded while the
+  // arranger is hidden, so say the chosen window again even if it is the one said last time
+  said = null;
   draw();
 };
 
@@ -82,6 +112,9 @@ document.addEventListener("keydown", (e) => {
   }
   e.preventDefault();
 });
+
+// a move to a screen of another scale changes the ratio (and the size): lay the tiles out again
+window.addEventListener("resize", draw);
 
 // the client draws the tiles once the page can take them
 invoke("arrange_ready");

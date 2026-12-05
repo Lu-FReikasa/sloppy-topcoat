@@ -22,8 +22,15 @@ export interface LiveTalkHandle extends LiveSnapshot {
   startWith: (target: LiveTarget) => void;
 }
 
-/** Live mode for one page (#251); `onSaid` hears that the hub wrote a line of the transcript. */
-export function useLiveTalk(api: ApiClient, target: LiveTarget, onSaid: () => void): LiveTalkHandle {
+/** Live mode for one page (#251); `onSaid` hears that the hub wrote a line of the transcript.
+ *  `warmOnOpen`: the page is about talking (the Voice page), so the node loads its dialogue model
+ *  as soon as live mode is offered (D127 speed plan). */
+export function useLiveTalk(
+  api: ApiClient,
+  target: LiveTarget,
+  onSaid: () => void,
+  warmOnOpen = false,
+): LiveTalkHandle {
   const makeDeps = useContext(VoiceDepsContext) ?? realDeps;
   const [can, setCan] = useState(false);
   useEffect(() => {
@@ -53,13 +60,16 @@ export function useLiveTalk(api: ApiClient, target: LiveTarget, onSaid: () => vo
   useEffect(() => {
     if (!can) return;
     const made = new LiveTalk(makeDeps(api), targetRef.current, () => saidRef.current());
+    if (warmOnOpen) made.warm();
     setTalk(made);
     return () => {
       made.dispose();
       setTalk(null);
     };
-  }, [api, can, makeDeps]);
-  useEffect(() => {
+  }, [api, can, makeDeps, warmOnOpen]);
+  // in the commit, not after it: the switch is enabled in the same commit that brings the chat,
+  // and a click before a later passive effect would start the dialogue in no chat
+  useLayoutEffect(() => {
     talk?.retarget(targetRef.current);
   });
 

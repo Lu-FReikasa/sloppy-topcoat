@@ -6,9 +6,12 @@ html, body { margin: 0; height: 100%; background: rgba(12, 14, 18, 0.82); color:
 .tile { position: absolute; box-sizing: border-box; border: 2px solid #3a4150; border-radius: 6px;
   background: #1b1f27; cursor: pointer; }
 .tile.on { border-color: #6aa8ff; box-shadow: 0 0 0 2px #6aa8ff55; }
-.tile .title { position: absolute; left: 0; right: 0; top: 0; height: 26px; padding: 4px 8px;
+.tile .title { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--title, 26px) - 2px); padding: 4px 8px;
   box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .covered { position: absolute; left: 12px; right: 12px; top: 40%; text-align: center; color: #b8c0cc; }
-/* the client keeps the bottom 28 px free of tiles (HINT_CSS in arrange_win.rs) */
-.hint { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; color: #9aa4b2;
+/* the 2 px border is BORDER_CSS in arrange_win.rs: the thumbnail stays inside it */
+/* the client keeps a strip at the bottom free of tiles (HINT_CSS in arrange_win.rs), sent as --hint */
+/* read aloud only: the chosen window, said once per step (not the whole list on every redraw) */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hint { position: absolute; left: 0; right: 0; bottom: 0; height: var(--hint, 28px); line-height: var(--hint, 28px); margin: 0; text-align: center; color: #9aa4b2;
   font-size: 12px; }

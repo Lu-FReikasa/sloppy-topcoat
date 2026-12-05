@@ -922,6 +922,9 @@ class AgentLoop:
             project_scope=project_scope_of(scope),
         )
 
+        # what the task may reach before a topic narrows its tools: the application's ceiling and
+        # the person's choice of servers and groups, which bound its proposals as well
+        task_scope = scope
         narrowed: list[str] = []
         if origin == "chat" and self.auto_groups:
             scope, narrowed = tool_groups.auto_scope(
@@ -1003,7 +1006,7 @@ class AgentLoop:
                     f"tool groups: {', '.join(narrowed)}."
                 },
             )
-        state.proposable = await self._proposable(caller, origin)
+        state.proposable = await self._proposable(caller, origin, task_scope)
         if application == "project":  # Projekte writes tasks: which application can do what
             async with self.sessionmaker() as db:
                 state.catalogue = app_catalogue.section(await app_catalogue.catalogue(db))
@@ -1416,12 +1419,16 @@ class AgentLoop:
         changes the chat's assistant may offer (#223)."""
         return await self._proposable(caller, "chat")
 
-    async def _proposable(self, caller: Caller, origin: str) -> list[dict[str, Any]]:
+    async def _proposable(
+        self, caller: Caller, origin: str, scope: dict[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
         """The state-changing actions this task's user could confirm (E3-01b), only when the hub
         has proposals switched on. A task from the tasks page may propose all of them (the card
         is on that page). A check of a chat may propose the file changes of the workshop (D99):
         the report card under the answer shows each with its diff and the one click (TaskProposals);
-        a restart or any other action stays with the tasks page."""
+        a restart or any other action stays with the tasks page. Either way only within the task's
+        ``scope`` (its application's ceiling and the chosen servers and groups), like its reads: a
+        Verwaltung run proposed a workshop edit it could never have read for (live r6)."""
         port = getattr(self.tools, "proposable", None)
         if (
             self.proposals is None
@@ -1435,6 +1442,7 @@ class AgentLoop:
         except Exception:
             log.exception("agent: could not list the actions that may be proposed")
             return []
+        found = tool_groups.apply_scope(found, scope)
         if origin == "chat":
             return [t for t in found if t.get("capability") in agent_workshop.CHANGES]
         return found
@@ -1900,7 +1908,10 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "workshop_rule"},
             )
             return
-        if screen_reads.leaves_network(a.capability) and not s.web.screen_read:
+        networked = screen_reads.leaves_network(a.capability) or screen_reads.may_leave_network(
+            a.capability
+        )
+        if networked and not s.web.screen_read:
             # another task of this run (the coordinator, a sibling check) may have read the screen
             async with self.sessionmaker() as db:
                 s.web.screen_read = await screen_reads.read_in_run(db, s.user_id, s.task_id)
@@ -1935,6 +1946,8 @@ class AgentLoop:
                 s.task_id,
                 **({"person_url": True} if vouched else {}),
                 **({"url_refusal": not_given} if not_given else {}),
+                # a workshop run with a network is refused by the tool service after a screen read
+                **({"offline": True} if s.web.screen_read and networked else {}),
             )
             if polling and result.get("ok"):
                 result = await self._wait_for_test(s, match["node_id"], a, result)
@@ -2028,6 +2041,23 @@ class AgentLoop:
             )
             return
         s.refused_writes.pop(a.capability, None)  # it went through after all
+        if screen_reads.reads_screen(a.capability) and not s.screen_mark_stored:
+            # the mark is stored on the task at the read itself, not only found in the audit
+            # later (the audit is pruned after a year; maintainer, #462 review)
+            async with self.sessionmaker() as db:
+                await screen_reads.mark_task(db, s.user_id, s.task_id)
+                await db.commit()
+            s.screen_mark_stored = True
+        if not s.web.screen_read and a.capability.startswith(screen_reads.READ_PREFIXES):
+            # a stored result with screen text (a marked project's node, a marked report in the
+            # knowledge base) is in this run now: nothing of it goes to the internet (#461)
+            async with self.sessionmaker() as db:
+                if await screen_reads.result_marked(
+                    db, s.user_id, a.capability, a.input, result.get("output")
+                ):
+                    await screen_reads.mark_task(db, s.user_id, s.task_id)
+                    await db.commit()
+                    s.web.screen_read = True
         if writes(a.capability):
             s.wrote = True
         full = prompts.output_text(prompts.readable_sizes(result.get("output")))
@@ -2249,7 +2279,9 @@ class AgentLoop:
         others = await self._propose_sets(s, f.proposals or [], diagnosis)
         if others and self.proposals is not None:
             diagnosis["notes"].extend(
-                await self.proposals.create_from_finish(s.caller, s.task_id, others, s.tags)
+                await self.proposals.create_from_finish(
+                    s.caller, s.task_id, others, s.tags, allowed=s.proposable
+                )
             )
         await self._step(s.user_id, s.task_id, "note", {"text": "diagnosis written"})
         await self._finish(
@@ -2527,6 +2559,8 @@ class _Run:
     scope: dict[str, Any] | None = None  # nodes / tool groups the task may use (E3-04)
     proposable: list[dict[str, Any]] = field(default_factory=list)  # E3-01b
     web: web_access.WebBudget = field(default_factory=web_access.WebBudget)
+    # the screen-read mark is stored on this task already (a desktop.* call answered, #462)
+    screen_mark_stored: bool = False
     # Research: its frame (quick, default, thorough) and the progress guard (a model turn that
     # brings no new evidence counts as stalled)
     research_depth: str | None = None
