@@ -59,7 +59,7 @@ def test_a_block_run_hands_the_mark_to_its_task_at_the_read(
 
         async def invoke(
             self, caller: Any, node_id: Any, capability: str, given: Any, **_: Any
-        ) -> Any:  # the keywords of ToolService.invoke (offline, …) change nothing here
+        ) -> Any:
             return {"ok": True, "output": WINDOWS if capability.startswith("desktop.") else {}}
 
     class Agents:
