@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import cases from "../../../proto/ui/spatial-cases.json";
 import { arrowDirection, neighbour, type Box } from "./spatial";
 
 // boxes on a grid of cells: one cell is CELL px, a gap between windows is GAP px
@@ -57,5 +58,18 @@ describe("neighbour", () => {
     expect(arrowDirection("ArrowLeft")).toBe("left");
     expect(arrowDirection("ArrowDown")).toBe("down");
     expect(arrowDirection("Enter")).toBeNull();
+  });
+});
+
+// The cases the desktop client's window manager runs too (desktop/src-tauri/src/wm.rs, #320).
+
+describe("the shared spatial cases", () => {
+  type Dir = "left" | "right" | "up" | "down";
+  type Case = { from: string; dir: string; to: string | null };
+  it.each([
+    ...cases.cases.map((c: Case) => [cases.boxes, c] as const),
+    ...cases.rows.cases.map((c: Case) => [cases.rows.boxes, c] as const),
+  ])("%#", (list, c) => {
+    expect(neighbour(list as Box[], c.from, c.dir as Dir)).toBe(c.to);
   });
 });

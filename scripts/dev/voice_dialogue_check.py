@@ -18,8 +18,8 @@ persona's voice; the WAVs stay outside the repository. The check fails (exit 1) 
 
 - a turn got two answers (Haru spoke after the person's turn *and* the agent's answer played),
 - a turn went another way than ``--expect`` says (``haru`` / ``agent``),
-- the dialogue was heard in two voices (Haru's own voice while the agent speaks with Piper:
-  ``voice`` is ``own`` or the persona's voice was missing on the node, and both spoke),
+- the dialogue was heard in two voices (the persona's voice was missing on the node, or the
+  agent's answers are spoken on another node than Haru's, and both spoke),
 - the transcript holds a fragment (a message of fewer than 3 words).
 
 Audio is not stored by the hub; this script keeps nothing either.
@@ -279,9 +279,12 @@ def check(
               f"{', '.join(verdict) or 'ok'}")  # fmt: skip
     if len(utterances) != len(marks):
         print(f"note: the hub cut {len(utterances)} utterances from {len(marks)} turns")
-    own = start.get("voice") == "own" or start.get("voice_missing")
-    if own and haru_spoke and agent_spoke:
-        failures.append("two voices: Haru spoke in its own voice and the agent with voice.speak")
+    two = start.get("voice_missing") or not start.get("one_voice")
+    if two and haru_spoke and agent_spoke:
+        failures.append(
+            "two voices: Haru and the agent's answers do not come from the same Piper voice"
+            f" (voice {start.get('voice')}, speech on {start.get('speak_node')})"
+        )
 
     messages = call("GET", f"/api/conversations/{cid}").get("messages", [])
     fragments = [m for m in messages if m.get("role") in ("user", "assistant")

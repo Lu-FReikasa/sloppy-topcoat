@@ -349,6 +349,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.voice.answer = lambda user, conv, text: chat.voice_turn(app, user, conv, text)
         # read when a hand-over starts, so a change of the live setting reaches the next one
         app.state.voice.background_after = lambda: app.state.settings.voice_background_after_seconds
+        app.state.voice.hold_ms = lambda: app.state.settings.voice_route_hold_ms
+        app.state.voice.pause_ms = lambda: app.state.settings.voice_pause_ms
         app.state.voice.bus = app.state.bus
         app.state.blocks = BlockService(
             app.state.gateway, app.state.agents, app.state.sessionmaker, settings

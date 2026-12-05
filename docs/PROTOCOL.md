@@ -68,7 +68,7 @@ same node replaces the first one (close code 4409). Other close codes: 4400 prot
 | Direction | type | body (summary) |
 |---|---|---|
 | node → hub | `hello` | `node_id`, `agent_version`, `protocol_version`, `config_hash` |
-| hub → node | `config` | full desired config (roles, model dirs, runner incl. `backend` / `llamacpp_release` / `threads` / `default_context_length` / `model_context_lengths`, watcher rules, capabilities, idle TTL, `residents`, `pressure`) + `config_hash` |
+| hub → node | `config` | full desired config (roles, model dirs, runner incl. `backend` / `llamacpp_release` / `threads` / `default_context_length` / `model_context_lengths`, watcher rules, capabilities, idle TTL (`idle_ttl_seconds`, `fill_idle_ttl_seconds`), `residents`, `pressure`) + `config_hash` |
 | node → hub | `inventory` | hardware (CPU incl. P/E-core counts, RAM, GPUs with VRAM total; iGPUs flagged `integrated` with `shared_total_mb`), runner type + llama.cpp backend/release/threads, downloaded models (with `own`: in the node's own models directory or in a configured `model_dirs` entry), loaded models (pid, port, backend, measured memory) |
 | node → hub | `heartbeat` | every 10 s: RAM used, `cpu_util` (all logical processors together in percent since the previous heartbeat, when known; optional, an older node sends none), per-GPU VRAM used (and `shared_used_mb` for iGPUs; `gpu_util` = utilisation of the whole GPU in percent, when known; `foreign_vram_used_mb` / `foreign_gpu_util` = other programs, `foreign_shared_max_mb` = largest shared-memory use of one other program, when known), loaded models, `loading` = models being loaded right now, node state |
 | hub → node | `action` | `name` + `args` (see below) |
@@ -356,7 +356,7 @@ already loaded is not reloaded by `models.load` (the hub unloads it first when i
 context or a fill load and the node is idle). A node that does not know `min_context_length` answers
 `invalid_args`; the hub then falls back to `context_length`. Additive in v1:
 `models.load.min_context_length`, `config.runner.max_context_length`; `models.load.fill`,
-`loaded[].fill`, `loaded[].context_reason` (D135).
+`loaded[].fill`, `loaded[].context_reason`, `config.fill_idle_ttl_seconds` (D135).
 
 **The hub's side (D135).** An agent run decides once at its start whether it is heavy
 (`context_fill.py`: origins `tasks`, `block`, `report`, `child`, `batch`; applications `research`,
@@ -367,8 +367,12 @@ floor (an embedding) and the hub's chores keep their everyday loads. A chat answ
 hub's chores never ask for `fill`. When heavy work finds its model loaded as an everyday load
 (`loaded[].fill` absent), the gateway reloads it as a fill load, but never under a running request:
 it waits up to `TOPCOAT_GATEWAY_FILL_WAIT_SECONDS` (120) for the node to answer nobody else, then
-runs on the everyday load as it is. A fill load stays until the idle TTL or the pressure guard
-unloads it; the next chat loads small again. `TOPCOAT_CONTEXT_FILL=false` turns fill loads off.
+runs on the everyday load as it is. A fill load stays until its idle TTL or the pressure guard
+unloads it; the next chat loads small again. **A fill load's idle TTL is shorter**:
+`config.fill_idle_ttl_seconds` (absent = 300 s; 0 = none of its own) applies to every loaded model
+with `fill: true` when it is shorter than the everyday limit (`idle_ttl_seconds` or the load's
+`ttl_seconds`), also when `idle_ttl_seconds` is 0. Residents with `auto_reload` stay exempt. A node from
+before this field ignores it (fill loads keep the everyday TTL), so the hub may send it to every node. `TOPCOAT_CONTEXT_FILL=false` turns fill loads off.
 
 ### Slots of a model (`n_parallel`, first hardware tests of E3-01a)
 llama-server started without `-np` runs 4 slots (auto) in **one shared window** of `-c` tokens
@@ -449,6 +453,17 @@ build not installed yet), `invalid_args` (options, unknown model or voice), `bus
 worker's own error, e.g. `out_of_range` of `max_seconds`). Models: `<data dir>/voice-models/dialogue/*.gguf`, placed
 by hand or downloaded with `models.download` and `target_kind` `dialogue`; voices: reference recordings
 `voice-models/dialogue-voices/<name>.wav` (3 s to 3 min). Audio is not stored.
+
+**One voice per conversation** (D127 *One conversation* V1, #438; additive, no new message). Where the hub has
+assigned `voice.speak` to the same node, the dialogue speaks in a Piper voice of that node: the `voice` asked for, or
+the node's first Piper voice (the default of `voice.speak`) when none is asked for. A Piper voice without a reference
+recording gets one on first use: the node reads a fixed text compiled into its binary (one per language; German or
+English) with Piper, cuts the silence at both ends (at least 3 s of sound must stay) and writes it to
+`dialogue-voices/<name>.wav` (a temporary file, then renamed). A recording placed there by hand is kept. Without
+`voice.speak` assigned nothing changes: a voice the node has no recording for is `invalid_args`, none means the
+model's own voice. The hub speaks the agent's answers in a dialogue with `voice.speak` on the dialogue's own node
+when that node offers it to the person, so both come from the same Piper voice. How close the model's clone of a
+Piper recording sounds is UNVERIFIED on real hardware.
 
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
 `agent_tool_modes`, `GET/PUT /api/agent/settings` (PUT admin) — to `native` (one function per

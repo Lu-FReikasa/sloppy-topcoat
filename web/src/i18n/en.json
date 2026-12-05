@@ -1299,7 +1299,9 @@
       "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
       "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
       "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place.",
-      "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait)."
+      "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait).",
+      "voice_route_hold_ms": "Milliseconds the live voice holds the speech model's answer while it decides whether the agent takes the utterance (0 = no hold: both may answer).",
+      "voice_pause_ms": "Milliseconds of quiet that end an utterance of the person in the live voice."
     }
   },
   "serverScope": {

@@ -16,8 +16,60 @@ import (
 // dialogue_audio, dialogue_hang_up from the hub; dialogue_frame, dialogue_end from the node).
 const CapVoiceDialogue = "voice.dialogue"
 
+// CapVoiceSpeak is text to speech (Piper); the live dialogue borrows its voices (D127 V1).
+const CapVoiceSpeak = "voice.speak"
+
 // dialogueSource is the capability that carries the engine (voice.RegisterDialogue).
 type dialogueSource interface{ Dialoguer() voice.Dialoguer }
+
+// speakerSource is the capability that carries the text to speech engine (voice.Register).
+type speakerSource interface{ Speaker() voice.Speaker }
+
+// voiceMaker makes a dialogue voice from a Piper voice (voice.Speech).
+type voiceMaker interface {
+	MakeVoice(ctx context.Context, name, language string, sp voice.Speaker) error
+}
+
+// dialogueVoice gives the conversation the voice the agent's answers are spoken in (D127 "One
+// conversation" V1, #438): the Piper voice asked for, or the node's first Piper voice when none
+// was, with its reference recording made on first use. Only where the hub assigned voice.speak
+// to this node too; otherwise, or when the recording cannot be made, the options stay as they came
+// (a voice the node lacks is refused by Open, none means the model's own).
+func (a *Agent) dialogueVoice(ctx context.Context, eng voice.Dialoguer, opts voice.DialogueOptions) voice.DialogueOptions {
+	cfg, _, _ := a.config()
+	a.mu.Lock()
+	reg := a.caps
+	a.mu.Unlock()
+	if cfg == nil || reg == nil || !slices.Contains(cfg.Capabilities, CapVoiceSpeak) {
+		return opts
+	}
+	c, ok := reg.Get(CapVoiceSpeak)
+	src, isSrc := c.(speakerSource)
+	maker, canMake := eng.(voiceMaker)
+	if !ok || !isSrc || !canMake || src.Speaker() == nil {
+		return opts
+	}
+	sp := src.Speaker()
+	name := opts.Voice
+	if name == "" {
+		piper := sp.Voices()
+		if len(piper) == 0 {
+			return opts
+		}
+		name = piper[0] // the default of voice.speak, so the agent's answers sound the same
+	}
+	if !slices.Contains(eng.Voices(), name) {
+		if !slices.Contains(sp.Voices(), name) {
+			return opts
+		}
+		if err := maker.MakeVoice(ctx, name, opts.Language, sp); err != nil {
+			a.log.Warn("dialogue voice not made from Piper", "voice", name, "err", err)
+			return opts
+		}
+	}
+	opts.Voice = name
+	return opts
+}
 
 // dialoguer returns the engine when the hub assigned voice.dialogue and this node offers it.
 func (a *Agent) dialoguer() (voice.Dialoguer, *protocol.Error) {
@@ -79,6 +131,7 @@ func (a *Agent) startDialogue(ctx context.Context, s *session, env protocol.Enve
 		defer s.actionsWG.Done()
 		defer s.removeStream(req.StreamID)
 		defer cancel()
+		opts = a.dialogueVoice(sctx, eng, opts)
 		d, err := eng.Open(sctx, req.Model, req.SampleRate, opts)
 		if err != nil {
 			end(dialogueError(err))
