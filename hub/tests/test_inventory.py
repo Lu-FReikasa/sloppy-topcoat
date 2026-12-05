@@ -440,3 +440,68 @@ def test_inventory_list_finds_a_machine_by_its_name_and_what_does_not_run():
     assert _state_matches("created", "not_running") and _state_matches("exited", "not running")
     assert not _state_matches("running", "not_running")
     assert _state_matches("exited", "exited") and not _state_matches("created", "exited")
+
+
+def test_stopped_down_and_alternatives_mean_what_does_not_run():
+    from topcoat_hub.inventory import _state_matches
+
+    for word in ("stopped", "Stopped", "down", "not running", "not-running"):
+        assert _state_matches("exited", word) and not _state_matches("running", word)
+    assert _state_matches("dead", "exited|dead") and _state_matches("exited", "exited, dead")
+    assert not _state_matches("created", "exited|dead") and not _state_matches("running", "|")
+
+
+def test_a_named_node_without_a_usable_look_is_loud_not_none(
+    client: TestClient, connect: Any
+) -> None:
+    node_id, node = inventory_node(client, connect, snapshot([container("plex", "exited")]))
+    refresh(client, node_id)
+    out = run_tool(client, admin_caller(), node="vm-docker", state="stopped")
+    assert [i["name"] for i in out["items"]] == ["plex"] and out["count"] == 1
+    assert "warning" not in out
+    # Docker does not answer: the containers list may miss what is there, "none" is not an answer
+    node.capability_answers["inventory.snapshot"] = snapshot(
+        containers={"ok": False, "code": "error", "error": "Docker API answered 500"}
+    )
+    refresh(client, node_id)
+    out = run_tool(client, admin_caller(), node="vm-docker", query="nothing-like-this")
+    assert out["count"] is None and next(iter(out)) == "warning"
+    assert "containers could not be read" in out["warning"]
+    # the services were read: a question about services only is not blind
+    out = run_tool(client, admin_caller(), node="vm-docker", kind="service")
+    assert out["count"] == 1 and "warning" not in out
+    # a machine the hub does not know: no count either
+    out = run_tool(client, admin_caller(), node="unraid-host")
+    assert out["count"] is None and "unraid-host" in out["warning"]
+    # without node= the list over all nodes keeps its count (the caveats say the rest)
+    assert run_tool(client, admin_caller(), query="plex")["count"] == 1
+
+
+def test_locate_finds_a_name_on_the_nodes_the_caller_may_see(
+    client: TestClient, connect: Any
+) -> None:
+    node_id, _ = inventory_node(
+        client, connect, snapshot([container("Plex")], [service("plexmediaserver.service")])
+    )
+    refresh(client, node_id)
+    svc = client.app.state.inventory
+    found = client.portal.call(svc.locate, admin_caller(), "plex")
+    assert [(r["node"], r["kind"], r["name"]) for r in found] == [
+        ("vm-docker", "container", "Plex")
+    ]
+    found = client.portal.call(svc.locate, admin_caller(), "plexmediaserver")
+    assert [r["kind"] for r in found] == ["service"]
+    bob_id, _bob = make_user(TEST_DB_URL, "bob")
+    assert client.portal.call(svc.locate, Caller(bob_id, False, "agent"), "plex") == []
+
+
+def test_the_agent_gets_inventory_list_not_the_raw_snapshot(
+    client: TestClient, connect: Any
+) -> None:
+    from topcoat_hub.agent_service import ToolsAdapter
+
+    node_id, _ = inventory_node(client, connect)
+    refresh(client, node_id)
+    adapter = ToolsAdapter(client.app.state.tools, inventory=client.app.state.inventory)
+    caps = {t["capability"] for t in client.portal.call(adapter.available, admin_caller())}
+    assert "inventory.list" in caps and "inventory.snapshot" not in caps
