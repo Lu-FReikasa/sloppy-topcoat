@@ -124,6 +124,8 @@ class FakeNode:
         self.load_args: list[dict[str, Any]] = []  # the arguments of every models.load
         self.legacy = False  # True: refuses min_context_length like a node from before step 2
         self.auto_context = 0  # what the node picks for min_context_length (at least the minimum)
+        self.fill_context = 65536  # what a fill load (D135) grows to
+        self.no_fill = False  # True: refuses fill like a node from before D135
         self.unloaded: list[str] = []
         self.unload_error: str | None = None  # the node refuses to unload with this message
         self.load_delay = 0.0
@@ -431,16 +433,24 @@ class FakeNode:
             err = {"code": "invalid_args", "message": "unknown argument min_context_length"}
             self.send(msg("action_result", {"ok": False, "error": err}, re=action["id"]))
             return
+        if self.no_fill and "fill" in args:  # a node from before D135
+            err = {"code": "invalid_args", "message": "unknown args: [fill]"}
+            self.send(msg("action_result", {"ok": False, "error": err}, re=action["id"]))
+            return
         if not any(m["name"] == args["model"] for m in self.loaded):
             self.loads += 1
             ctx = args.get("context_length")
+            fill = bool(args.get("fill")) and not ctx and bool(args.get("min_context_length"))
             if not ctx and args.get("min_context_length"):
                 ctx = max(args["min_context_length"], self.auto_context)  # the node sizes it
+                if fill:
+                    ctx = max(ctx, self.fill_context)
             self.loaded.append(
                 {
                     "name": args["model"],
                     "vram_used_mb": 4000,
                     **({"context_length": ctx} if ctx else {}),
+                    **({"fill": True, "n_parallel": 1} if fill else {}),
                 }
             )
         self.send(msg("action_result", {"ok": True, "result": {}}, re=action["id"]))
@@ -709,6 +719,10 @@ def online_node(
         r = client.get(f"/api/nodes/{node_id}", headers=AUTH).json()
         assert r["state"] == node.state
         assert [m["name"] for m in r["loaded"]] == (loaded or [])
+        # the state is "available" from the hello on and an empty "loaded" matches before any
+        # heartbeat: only a heartbeat's figures show that the inventory (sent before it) is stored,
+        # without it the gateway may not yet know the models on disk
+        assert r["ram_used_mb"] is not None
 
     eventually(ready)
     return node

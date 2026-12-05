@@ -36,7 +36,8 @@ After an `if`, only what both branches define exists.
 | `compare` | the third agent: verdicts by a fixed rule (`all`, `majority`), texts by a judge model that did not write them (anonymous, order shuffled; `pick` runs twice with the order swapped and counts only a winner of both rounds; `merge`, `flag`) | verdict / compare |
 | `for_each` | a body per item of a `texts` | body |
 | `stop` | ends the run with a reason | |
-| `file_report` | files `in` in the Ablage (a new version of the report the agent filed, else a new report) | |
+| `file_report` | files `in` in the Ablage (a new version of the report the agent filed, else a new report); with `sources` (a `pool`'s variable) the report is built on the pooled evidence: its sources, key claims and backed share come from all part tasks, the text gives foreword (before the first `##`) and chapters (D136) | |
+| `pool` | no model: the evidence of the agent tasks a `for_each … into` gathered in `in` (every agent block of that loop has `report: false`: one report per run) as one source list `S1`, `S2` … (de-duplicated by URL, search query or tool call); writes each item's text with its marks rewritten to S-ids and the cited sources with short excerpts, for writers who cite `[S#]` and never fetch (D136) | text |
 | `tool` | one named read-only capability (`capability`, `input`, `node`, `app`; `lines` reads a range, `field` keeps one field of the JSON answer); the answer becomes a source (`ref` holds its mark) | text |
 | `choose` | no model: the variable that `cases` names for the value of `field` in the JSON object `in` (`found` says whether a case matched) | text |
 | `ranges` | no model: line ranges of `size` lines over a file read that names `total_lines`; with `at` (a search's `path:line:def` lines) a range starts where a definition starts | texts |

@@ -75,7 +75,7 @@
           "type": "integer",
           "minimum": 256,
           "maximum": 1048576,
-          "description": "the largest context per slot the node picks by itself for a load that asks for 'at least' a context (models.load min_context_length); default 32768. The node also never exceeds what the model was trained for"
+          "description": "the largest context per slot a fill load grows to (models.load fill, D135); absent = the model's trained length (32768 when the file does not say). The node never exceeds what the model was trained for; a load without fill gets its floor whatever this says"
         },
         "model_context_lengths": {
           "type": "object",
@@ -212,6 +212,11 @@
       "type": "integer",
       "minimum": 0,
       "description": "0 disables idle unload"
+    },
+    "fill_idle_ttl_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "idle TTL of a fill load (models.load fill, D135) when shorter than the everyday one; absent = 300, 0 = fill loads use idle_ttl_seconds. Applies also when idle_ttl_seconds is 0"
     },
     "watcher": {
       "type": "object",
@@ -454,8 +459,8 @@
       "properties": {
         "docker_host": {
           "type": "string",
-          "pattern": "^(unix:///.+|tcp://(127\\.0\\.0\\.1|localhost|\\[::1\\]):[0-9]{1,5})$",
-          "description": "Docker API for the read-only docker.* capabilities: the unix socket of the read proxy (topcoat-node docker-read-proxy, protected by file permissions); a tcp:// loopback address is still accepted for one release, with a warning, and then refused (#341). Default unix:///var/run/docker.sock"
+          "pattern": "^unix:///.+$",
+          "description": "Docker API for the read-only docker.* capabilities: the unix socket of the read proxy (topcoat-node docker-read-proxy, protected by file permissions). tcp:// is refused since #388; stored tcp:// values were moved to unix:///run/topcoat-docker-read.sock by the hub's migration dh01. Default unix:///var/run/docker.sock (the daemon's own socket: the node warns and the node page says so)"
         },
         "docker_write_host": {
           "type": "string",
@@ -561,6 +566,15 @@
           },
           "uniqueItems": true,
           "description": "the only directories files.list and files.read look into (HOST-01, D89); empty or missing releases none and the capabilities are not offered (default deny). Not a filesystem root, no UNC or device path. Files whose names mark them as secrets are refused even inside a root"
+        },
+        "media_databases": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "plex": {"type": "string", "maxLength": 512, "pattern": "^/[^?#%]+$"},
+            "jellyfin": {"type": "string", "maxLength": 512, "pattern": "^/[^?#%]+$"}
+          },
+          "description": "the SQLite databases of media servers that media.history reads with fixed queries (#400): the database file of each, inside one of read_roots (com.plexapp.plugins.library.db, jellyfin.db). The caller never names a path; without an entry media.history is not offered"
         },
         "desktop_deny": {
           "type": "array",

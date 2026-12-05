@@ -119,7 +119,8 @@ func TestFilesRefuseDotDotRelativeAndOutsidePaths(t *testing.T) {
 		"dotdot":          filepath.Join(root, "sub", "..", "..", "private", "diary.txt"),
 		"dotdot to root":  root + "/../private/diary.txt",
 		"outside":         filepath.Join(outside, "diary.txt"),
-		"relative":        "logs/app.log",
+		"relative":        "private/diary.txt", // "logs/app.log" is read in the root (#408)
+		"relative dotdot": "../private/diary.txt",
 		"empty":           "",
 		"nul":             filepath.Join(root, "app.log") + "\x00.txt",
 		"filesystem root": "/",

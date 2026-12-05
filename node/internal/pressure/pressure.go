@@ -112,6 +112,9 @@ type Sample struct {
 	SelfActivity bool
 	// RunnerDown: the runner is unhealthy; nothing can be loaded.
 	RunnerDown bool
+	// Paused: the node ducks for local use (D24). Nothing is reloaded meanwhile: the server would
+	// start frozen and stay "loading" for the rest of the pause.
+	Paused bool
 }
 
 // Kind is the type of an Action.
@@ -514,7 +517,7 @@ func primary(gpus []GPU) (GPU, bool) {
 }
 
 func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
-	if s.RunnerDown || (s.RuleActive && !c.cfg.ReloadWhileRuleMatches) {
+	if s.RunnerDown || s.Paused || (s.RuleActive && !c.cfg.ReloadWhileRuleMatches) {
 		return false
 	}
 	if !c.lastOff.IsZero() && s.Now.Sub(c.lastOff) < c.cfg.MinOff {

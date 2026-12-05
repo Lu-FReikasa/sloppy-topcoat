@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "event",
+  "id": "7b1e9f00-0000-4000-8000-000000000721",
+  "ts": "2026-01-01T12:00:00Z",
+  "body": {
+    "kind": "download_progress",
+    "data": {
+      "model": "fake-llm-8b-q4",
+      "status": "running",
+      "downloaded_bytes": 1073741824,
+      "total_bytes": 4683073056,
+      "bytes_per_second": 2516582
+    }
+  }
+}

@@ -8,7 +8,8 @@ package tools
 import (
 	"regexp"
 	"strings"
-	"unicode"
+
+	"topcoat/node/internal/secretkey"
 )
 
 // Marker replaces a secret. It names the rule so a reader knows what was there, never the value.
@@ -59,42 +60,10 @@ var inlinePair = regexp.MustCompile(`(^|[^A-Za-z0-9_.\-])(\\*["']?)([A-Za-z0-9_.
 var authSchemes = map[string]bool{"bearer": true, "basic": true, "token": true, "digest": true, "negotiate": true, "ntlm": true}
 
 var (
-	camelBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
-	schemeToken   = regexp.MustCompile(`^\s+([^\s"';&]+)`)
+	schemeToken = regexp.MustCompile(`^\s+([^\s"';&]+)`)
 )
 
-// secretParts are key-name words that say the value is a secret when they stand alone
-// (DB_PASS, apiPw, X-Auth); as substrings they would hide "passed", "author" or "n_tokens".
-var secretParts = map[string]bool{
-	"pass": true, "pw": true, "pwd": true, "auth": true, "authorization": true, "authorisation": true,
-	"salt": true, "jwt": true, "dsn": true, "psk": true, "token": true,
-}
-
-// secretSubstrings are specific enough to count inside a longer name (OPENVPN_PASSWORD,
-// WIREGUARD_PRIVATE_KEY, clientSecret); matched against the name without separators.
-var secretSubstrings = []string{
-	"password", "passwd", "passphrase", "secret", "credential", "privatekey", "apikey", "accesskey",
-	"signingkey", "encryptionkey", "licensekey", "bearer", "cookie", "webhook", "connectionstring",
-	"accesstoken", "refreshtoken", "authtoken", "apitoken", "idtoken", "bottoken",
-}
-
-func secretKey(key string) bool {
-	parts := strings.FieldsFunc(strings.ToLower(camelBoundary.ReplaceAllString(key, "${1}_${2}")), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	})
-	for _, p := range parts {
-		if secretParts[p] {
-			return true
-		}
-	}
-	joined := strings.Join(parts, "")
-	for _, w := range secretSubstrings {
-		if strings.Contains(joined, w) {
-			return true
-		}
-	}
-	return false
-}
+func secretKey(key string) bool { return secretkey.Is(key) }
 
 // harmlessValue says a value of a secret-looking key is no secret: empty, a reference to another
 // variable (compose's ${DB_PASSWORD}), null, a block scalar indicator or a value that is already

@@ -14,17 +14,19 @@ import (
 
 // Action names.
 const (
-	ActionModelsList        = "models.list"
-	ActionModelsLoad        = "models.load"
-	ActionModelsUnload      = "models.unload"
-	ActionModelsDownload    = "models.download"
-	ActionModelsDelete      = "models.delete"
-	ActionCapabilityInvoke  = "capability.invoke"
-	ActionCapabilityExecute = "capability.execute"
-	ActionNodeBenchmark     = "node.benchmark"
-	ActionNodeSleep         = "node.sleep"
-	ActionModelsSend        = "models.send"
-	ActionModelsReceive     = "models.receive"
+	ActionModelsList     = "models.list"
+	ActionModelsLoad     = "models.load"
+	ActionModelsUnload   = "models.unload"
+	ActionModelsDownload = "models.download"
+	ActionModelsDelete   = "models.delete"
+	// ActionModelsCancelDownload stops a running models.download; the .part file stays.
+	ActionModelsCancelDownload = "models.cancel_download"
+	ActionCapabilityInvoke     = "capability.invoke"
+	ActionCapabilityExecute    = "capability.execute"
+	ActionNodeBenchmark        = "node.benchmark"
+	ActionNodeSleep            = "node.sleep"
+	ActionModelsSend           = "models.send"
+	ActionModelsReceive        = "models.receive"
 	// ActionWorkshopManage runs one management capability of the dev workshop (create a local
 	// repository, branch, merge, publish …) that the person started on the hub's page (D76).
 	ActionWorkshopManage = "workshop.manage"
@@ -55,6 +57,8 @@ func (a *Agent) actionHandler(name string) (actionFunc, bool) {
 		return a.actModelsDownload, true
 	case ActionModelsDelete:
 		return a.actModelsDelete, true
+	case ActionModelsCancelDownload:
+		return a.actModelsCancelDownload, true
 	case ActionModelsSend:
 		return a.actModelsSend, true
 	case ActionModelsReceive:
@@ -180,7 +184,7 @@ func (a *Agent) actModelsList(ctx context.Context, args map[string]json.RawMessa
 }
 
 func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessage) (any, *protocol.Error, func()) {
-	if perr := onlyKeys(args, "model", "context_length", "min_context_length", "n_parallel", "ttl_seconds"); perr != nil {
+	if perr := onlyKeys(args, "model", "context_length", "min_context_length", "fill", "n_parallel", "ttl_seconds"); perr != nil {
 		return nil, perr, nil
 	}
 	model, ok := argString(args, "model")
@@ -201,6 +205,24 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 			return nil, errorf(protocol.ErrInvalidArgs, "args.min_context_length must be an integer >= 1"), nil
 		}
 		opts.MinContext = int(n)
+	}
+	if raw, present := args["fill"]; present {
+		fill, ok := parseBool(raw)
+		if !ok {
+			return nil, errorf(protocol.ErrInvalidArgs, "args.fill must be a boolean"), nil
+		}
+		if fill {
+			if _, ok := args["min_context_length"]; !ok {
+				return nil, errorf(protocol.ErrInvalidArgs, "args.fill needs args.min_context_length"), nil
+			}
+		}
+		opts.Fill = fill
+		if cfg, _, _ := a.config(); fill && cfg != nil {
+			// the card keeps what the pressure guard needs to stay quiet (D135)
+			if p := cfg.EffectivePressure(); p.Enabled {
+				opts.FillVRAMReserveMB = p.UnloadBelowFreeMB + p.MarginMB
+			}
+		}
 	}
 	if raw, present := args["n_parallel"]; present {
 		n, ok := parseInt(raw)
@@ -233,6 +255,9 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 	}
 	if opts.NParallel == 0 {
 		opts.NParallel = a.configuredParallel(model)
+		if opts.Fill && opts.ContextLength == 0 {
+			opts.NParallel = 1 // a fill load gives all its context to one request (D135)
+		}
 	}
 	opts.NoJinja = a.configuredNoJinja(model)
 	r, perr := a.runner()
@@ -394,6 +419,25 @@ func (a *Agent) touch(model string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.lastUsed[model] = a.opts.Now()
+}
+
+// beginUse marks a request running on model until the returned func is called; both ends count
+// as a use. The idle watcher skips a model while a request runs on it.
+func (a *Agent) beginUse(model string) func() {
+	a.mu.Lock()
+	a.inUse[model]++
+	a.lastUsed[model] = a.opts.Now()
+	a.mu.Unlock()
+	return func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.inUse[model] <= 1 {
+			delete(a.inUse, model)
+		} else {
+			a.inUse[model]--
+		}
+		a.lastUsed[model] = a.opts.Now()
+	}
 }
 
 func (a *Agent) forget(model string) {

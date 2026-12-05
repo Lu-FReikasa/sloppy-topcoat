@@ -383,9 +383,13 @@ export class ApiClient {
 
   // --- chat (E2-01) ----------------------------------------------------------------------
 
-  listConversations(q?: string): Promise<Conversation[]> {
-    const query = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
-    return this.request<Conversation[]>("GET", `/api/conversations${query}`);
+  /** `channel`: only text or only voice conversations (D127 V5). */
+  listConversations(q?: string, channel?: "text" | "voice"): Promise<Conversation[]> {
+    const params = new URLSearchParams();
+    if (q?.trim()) params.set("q", q.trim());
+    if (channel) params.set("channel", channel);
+    const query = params.toString();
+    return this.request<Conversation[]>("GET", `/api/conversations${query ? `?${query}` : ""}`);
   }
 
   createConversation(
@@ -398,6 +402,8 @@ export class ApiClient {
       tool_scope?: ToolScope | null;
       /** The workspace (application) the conversation is started in. */
       application?: string | null;
+      /** A voice conversation (D127 V5); text when left out. */
+      channel?: "text" | "voice";
       /** Where it was started: a desktop window's view, ids and title (Clipper at a window). */
       context?: { module: string; props: Record<string, string | number | boolean>; title: string };
     } = {},
@@ -672,7 +678,8 @@ export class ApiClient {
     const q = new URLSearchParams();
     if (params.instrument) q.set("instrument", params.instrument);
     if (params.capo_view !== undefined) q.set("capo_view", String(params.capo_view));
-    if (params.transpose) q.set("transpose", String(params.transpose));
+    // 0 is sent too: it is the original key, while a left-out value is the sheet's remembered one
+    if (params.transpose !== undefined) q.set("transpose", String(params.transpose));
     const qs = q.toString();
     return this.request<SheetDetail>("GET", `/api/sheets/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`);
   }

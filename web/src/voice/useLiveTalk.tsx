@@ -12,12 +12,14 @@ function realDeps(api: ApiClient): VoiceDeps {
   return { link: new WsVoiceLink(url, token), mic: new WebMicrophone(), player: new WebPlayer() };
 }
 
-const OFF: LiveSnapshot = { state: "off", problem: null, agent: null };
+const OFF: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, diag: [] };
 
-interface LiveTalkHandle extends LiveSnapshot {
+export interface LiveTalkHandle extends LiveSnapshot {
   /** A node holds live dialogues for this person: the switch is offered only then. */
   available: boolean;
   toggle: () => void;
+  /** Start at once with this target (a conversation the page has just made, V5). */
+  startWith: (target: LiveTarget) => void;
 }
 
 /** Live mode for one page (#251); `onSaid` hears that the hub wrote a line of the transcript. */
@@ -62,7 +64,16 @@ export function useLiveTalk(api: ApiClient, target: LiveTarget, onSaid: () => vo
   });
 
   const snapshot = useSyncExternalStore(talk?.subscribe ?? noSubscribe, () => talk?.state ?? OFF);
-  return { ...snapshot, available: talk !== null, toggle: () => talk?.toggle() };
+  return {
+    ...snapshot,
+    available: talk !== null,
+    toggle: () => talk?.toggle(),
+    startWith: (next) => {
+      targetRef.current = next;
+      talk?.retarget(next);
+      talk?.start();
+    },
+  };
 }
 
 const noSubscribe = () => () => undefined;
@@ -109,11 +120,15 @@ export function LiveTalkLine({ live }: { live: LiveTalkHandle }) {
       <p className="voice-live-hint muted small">{t("voice.live.headphones")}</p>
       {agent && (
         <p className="voice-live-agent muted small" role="status">
-          {agent.error
-            ? t("voice.live.agentFailed")
-            : agent.firstWordMs === null
-              ? t("voice.live.agentSilent")
-              : t("voice.live.agentAnswered", { seconds: (agent.firstWordMs / 1000).toFixed(1) })}
+          {agent.background === "moved"
+            ? t("voice.live.agentBackground")
+            : agent.error
+              ? t("voice.live.agentFailed")
+              : agent.background === "done"
+                ? t("voice.live.agentLate")
+                : agent.firstWordMs === null
+                  ? t("voice.live.agentSilent")
+                  : t("voice.live.agentAnswered", { seconds: (agent.firstWordMs / 1000).toFixed(1) })}
           {agent.card && ` ${t("voice.live.agentCard")}`}
         </p>
       )}

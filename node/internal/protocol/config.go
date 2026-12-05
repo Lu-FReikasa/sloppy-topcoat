@@ -40,9 +40,9 @@ type RunnerConfig struct {
 	// DefaultContextLength is -c for loads that do not ask for a context (0 = runner
 	// default, 8192). ModelContextLengths overrides it per model name.
 	DefaultContextLength int `json:"default_context_length,omitempty"`
-	// MaxContextLength lets the node grow the context per slot of a load that asks for "at least"
-	// a context (models.load min_context_length), up to this cap, as far as the memory holds;
-	// 0 = no growth: a load gets the context it asks for, the smallest the work needs.
+	// MaxContextLength is the upper bound of a fill load's context per slot (models.load fill,
+	// D135); 0 = the model's trained length. It no longer switches growth on: a load without
+	// fill gets the context it asks for, the smallest the work needs.
 	MaxContextLength    int            `json:"max_context_length,omitempty"`
 	ModelContextLengths map[string]int `json:"model_context_lengths,omitempty"`
 	// NParallel is the number of llama-server slots (-np) a model serves at the same time (0 =
@@ -279,13 +279,16 @@ func (w WatcherConfig) Cooldown() int {
 
 // NodeConfig is the desired node configuration sent by the hub (node_config.schema.json).
 type NodeConfig struct {
-	Roles                    []string      `json:"roles"`
-	Runner                   RunnerConfig  `json:"runner"`
-	AllowedActions           []string      `json:"allowed_actions"`
-	HeartbeatIntervalSeconds int           `json:"heartbeat_interval_seconds"`
-	IdleTTLSeconds           int           `json:"idle_ttl_seconds"`
-	Watcher                  WatcherConfig `json:"watcher"`
-	Capabilities             []string      `json:"capabilities"`
+	Roles                    []string     `json:"roles"`
+	Runner                   RunnerConfig `json:"runner"`
+	AllowedActions           []string     `json:"allowed_actions"`
+	HeartbeatIntervalSeconds int          `json:"heartbeat_interval_seconds"`
+	IdleTTLSeconds           int          `json:"idle_ttl_seconds"`
+	// FillIdleTTLSeconds is the shorter idle TTL of fill loads (D135); nil = the default, 0 = no
+	// shorter TTL (fill loads use idle_ttl_seconds like every load).
+	FillIdleTTLSeconds *int          `json:"fill_idle_ttl_seconds,omitempty"`
+	Watcher            WatcherConfig `json:"watcher"`
+	Capabilities       []string      `json:"capabilities"`
 	// Residents are kept loaded whenever possible (E1-06).
 	Residents []Resident `json:"residents,omitempty"`
 	// Pressure configures yielding memory to other programs (E1-06); nil = off.
@@ -381,8 +384,8 @@ func (c *NodeConfig) UpdateChannel() string {
 // ToolsConfig mirrors config.tools: where the capabilities find Docker and which directories
 // compose files may be read from.
 type ToolsConfig struct {
-	// DockerHost is unix:///path/to.sock or tcp://127.0.0.1:port (a read-only socket proxy on the
-	// loopback); empty = unix:///var/run/docker.sock.
+	// DockerHost is unix:///path/to.sock, the read proxy's socket (tcp:// is refused since #388);
+	// empty = unix:///var/run/docker.sock, the daemon's own socket (the node warns).
 	DockerHost string `json:"docker_host,omitempty"`
 	// DockerWriteHost is a second socket proxy that allows exactly "restart a container" (E3-01b);
 	// empty = docker.restart is not offered. RestartContainers and RestartUnits are glob lists of
@@ -405,6 +408,10 @@ type ToolsConfig struct {
 	// person names them per node on the hub. Empty or missing releases none and the two
 	// capabilities are not offered. A root is never a filesystem root, a UNC or a device path.
 	ReadRoots []string `json:"read_roots,omitempty"`
+	// MediaDatabases are the SQLite databases of media servers that media.history reads with fixed
+	// queries (#400): "plex" and/or "jellyfin" to the database file, each inside a read root. The
+	// caller never names a path; without an entry media.history is not offered.
+	MediaDatabases map[string]string `json:"media_databases,omitempty"`
 	// DesktopDeny names programs (image names such as notes.exe) whose windows desktop.* never
 	// reads, beyond the fixed list of proto/desktop/deny.json (D131). It only lengthens that list.
 	DesktopDeny []string `json:"desktop_deny,omitempty"`
@@ -594,7 +601,7 @@ func (t *ToolsConfig) Equal(o *ToolsConfig) bool {
 		a.SearxngURL != b.SearxngURL || a.WebFetch != b.WebFetch || !sameStrings(a.PrivateNames, b.PrivateNames) ||
 		!sameStrings(a.ComposeRoots, b.ComposeRoots) || !sameStrings(a.DocsRoots, b.DocsRoots) ||
 		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
-		!sameStrings(a.DesktopDeny, b.DesktopDeny) ||
+		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) ||
 		!sameStrings(a.CertTargets, b.CertTargets) || !sameNetTargets(a.NetTargets, b.NetTargets) ||
 		!reflect.DeepEqual(a.Workshop, b.Workshop) || !reflect.DeepEqual(a.Voice, b.Voice) {
 		return false
@@ -619,6 +626,20 @@ func sameStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// DefaultFillIdleTTLSeconds is the idle TTL of a fill load when the config names none (D135):
+// long enough for the pauses inside a heavy run and between the runs of a batch (tool calls,
+// sub-tasks on other nodes, the gateway's own fill wait of 120 s), short enough that a desktop
+// card gets its memory back a few minutes after the work, not after the everyday 30 minutes.
+const DefaultFillIdleTTLSeconds = 300
+
+// FillIdleTTL is the idle TTL of a fill load: 0 = none of its own (the everyday TTL applies).
+func (c *NodeConfig) FillIdleTTL() time.Duration {
+	if c.FillIdleTTLSeconds == nil {
+		return DefaultFillIdleTTLSeconds * time.Second
+	}
+	return time.Duration(*c.FillIdleTTLSeconds) * time.Second
 }
 
 // DefaultToolTimeoutSeconds bounds one capability call.
@@ -1006,6 +1027,17 @@ func (c *NodeConfig) Validate() error {
 				return fmt.Errorf("config: tools.read_roots: %w", err)
 			}
 		}
+		for k, p := range c.Tools.MediaDatabases {
+			if k != "plex" && k != "jellyfin" {
+				return fmt.Errorf("config: tools.media_databases: %q is not plex or jellyfin", k)
+			}
+			if err := ValidReadRoot(p); err != nil {
+				return fmt.Errorf("config: tools.media_databases.%s: %w", k, err)
+			}
+			if strings.ContainsAny(p, "?#%") {
+				return fmt.Errorf("config: tools.media_databases.%s: the path must not hold ?, # or %%", k)
+			}
+		}
 		if len(c.Tools.DesktopDeny) > 50 {
 			return fmt.Errorf("config: tools.desktop_deny has at most 50 entries")
 		}
@@ -1089,6 +1121,9 @@ func (c *NodeConfig) Validate() error {
 	}
 	if c.IdleTTLSeconds < 0 {
 		return fmt.Errorf("config: idle_ttl_seconds must be >= 0")
+	}
+	if c.FillIdleTTLSeconds != nil && *c.FillIdleTTLSeconds < 0 {
+		return fmt.Errorf("config: fill_idle_ttl_seconds must be >= 0")
 	}
 	if c.Watcher.GraceSeconds < 0 {
 		return fmt.Errorf("config: watcher.grace_seconds must be >= 0")

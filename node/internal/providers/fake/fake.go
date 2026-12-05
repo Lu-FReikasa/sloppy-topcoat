@@ -151,7 +151,12 @@ type loadedEntry struct {
 	ctxLen  int
 	slots   int
 	ordinal int
+	fill    bool
+	reason  string
 }
+
+// FillContext is the most a fill load of the fake grows to (D135).
+const FillContext = 65536
 
 // Other simulates programs outside the node on one fake GPU (E1-06): VRAM
 // they allocate, how much of our model memory the driver paged out to shared
@@ -319,12 +324,19 @@ func (w *World) load(name string, opts runner.LoadOptions) (runner.LoadedModel, 
 		return runner.LoadedModel{}, fmt.Errorf("%w: %s", runner.ErrUnknownModel, name)
 	}
 	if l, ok := w.loaded[name]; ok {
-		return runner.LoadedModel{Name: name, VRAMUsedMB: l.vram, ContextLength: l.ctxLen, NParallel: l.slots}, nil
+		return runner.LoadedModel{Name: name, VRAMUsedMB: l.vram, ContextLength: l.ctxLen, NParallel: l.slots, Fill: l.fill, ContextReason: l.reason}, nil
 	}
 	ctxLen := opts.ContextLength
+	fill, reason := false, ""
 	if ctxLen <= 0 && opts.MinContext > 0 {
-		// "at least": the fake sizes like a roomy machine would, twice the floor up to 32768
-		ctxLen = max(opts.MinContext, min(opts.MinContext*2, 32768))
+		// "at least": an everyday load gets its floor (D79, D135); a fill load grows like a
+		// roomy machine would, four times the floor up to FillContext
+		ctxLen = opts.MinContext
+		if opts.Fill {
+			fill = true
+			ctxLen = max(opts.MinContext, min(opts.MinContext*4, FillContext))
+			reason = "the largest context the free memory holds (fake)"
+		}
 	}
 	for i, g := range w.profile.GPUs {
 		capacity := g.VRAMTotalMB
@@ -333,8 +345,8 @@ func (w *World) load(name string, opts runner.LoadOptions) (runner.LoadedModel, 
 		}
 		if capacity-w.usedOn(i) >= m.VRAMMB {
 			w.seq++
-			w.loaded[name] = loadedEntry{gpu: i, vram: m.VRAMMB, ctxLen: ctxLen, slots: max(opts.NParallel, 1), ordinal: w.seq}
-			return runner.LoadedModel{Name: name, VRAMUsedMB: m.VRAMMB, ContextLength: ctxLen, NParallel: max(opts.NParallel, 1)}, nil
+			w.loaded[name] = loadedEntry{gpu: i, vram: m.VRAMMB, ctxLen: ctxLen, slots: max(opts.NParallel, 1), ordinal: w.seq, fill: fill, reason: reason}
+			return runner.LoadedModel{Name: name, VRAMUsedMB: m.VRAMMB, ContextLength: ctxLen, NParallel: max(opts.NParallel, 1), Fill: fill, ContextReason: reason}, nil
 		}
 	}
 	return runner.LoadedModel{}, fmt.Errorf("not enough free VRAM to load %s (%d MB needed)", name, m.VRAMMB)
@@ -349,7 +361,7 @@ func (w *World) loadedList() []runner.LoadedModel {
 	out := make([]runner.LoadedModel, 0, len(names))
 	for _, n := range names {
 		l := w.loaded[n]
-		out = append(out, runner.LoadedModel{Name: n, VRAMUsedMB: l.vram, ContextLength: l.ctxLen, NParallel: l.slots})
+		out = append(out, runner.LoadedModel{Name: n, VRAMUsedMB: l.vram, ContextLength: l.ctxLen, NParallel: l.slots, Fill: l.fill, ContextReason: l.reason})
 	}
 	return out
 }

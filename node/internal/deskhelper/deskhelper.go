@@ -25,10 +25,14 @@ import (
 // Version of the wire format.
 const Version = 1
 
-// Operations of version 1. Both only read.
+// Operations of version 1. All only read.
 const (
 	OpWindows = "windows"
 	OpFocus   = "focus"
+	// OpTree reads the UI Automation tree of one window that OpWindows lists (#316).
+	OpTree = "tree"
+	// OpRegistry reads one key of the person's own hive, HKCU (#317): the service cannot.
+	OpRegistry = "registry"
 )
 
 const (
@@ -40,6 +44,10 @@ const (
 	MaxChain = 32
 	// MaxText is the most characters of a title, name, class or automation id.
 	MaxText = 300
+	// MaxTreeDepth is the most levels of a window's tree below the window (#316).
+	MaxTreeDepth = 8
+	// MaxTree is the most elements of a window's tree.
+	MaxTree = 400
 )
 
 // ErrNoHelper says nothing answers on the console session's pipe: nobody is logged on, the helper
@@ -57,6 +65,25 @@ type Request struct {
 	V    int      `json:"v"`
 	Op   string   `json:"op"`
 	Deny []string `json:"deny,omitempty"`
+	// Handle names the window an OpTree request reads, as OpWindows named it.
+	Handle string `json:"handle,omitempty"`
+	// Path is the key below HKCU an OpRegistry request reads; the helper reads only the paths of
+	// proto/windows/registry.json.
+	Path string `json:"path,omitempty"`
+}
+
+// RegValue is one registry value as the helper sends it: Type is string, number, strings, binary
+// (Data is hex) or other (Data says which type and how long).
+type RegValue struct {
+	Name string          `json:"name"`
+	Type string          `json:"type"`
+	Data json.RawMessage `json:"data"`
+}
+
+// RegKey is one key: its values and the names of its subkeys.
+type RegKey struct {
+	Values  []RegValue `json:"values"`
+	Subkeys []string   `json:"subkeys"`
 }
 
 // Bounds is a rectangle in screen pixels.
@@ -106,6 +133,19 @@ type Element struct {
 	PrivateCheck string `json:"private_check,omitempty"`
 }
 
+// TreeNode is one element of a window's UI Automation tree (#316), in document order: Depth 0 is
+// the window, its children 1, and so on. Like Element there is no value, and a password field keeps
+// no name. Process is the element's own program (a window can host another program's elements).
+type TreeNode struct {
+	Depth        int    `json:"depth"`
+	ControlType  string `json:"control_type"`
+	Name         string `json:"name"`
+	AutomationID string `json:"automation_id,omitempty"`
+	Class        string `json:"class,omitempty"`
+	Process      string `json:"process,omitempty"`
+	IsPassword   bool   `json:"is_password,omitempty"`
+}
+
 // Reply is the helper's answer. Withheld counts what its rules left out, so the person can be told
 // that something was not read and why it could not be.
 type Reply struct {
@@ -113,7 +153,22 @@ type Reply struct {
 	Windows  []Window  `json:"windows,omitempty"`
 	Focus    []Element `json:"focus,omitempty"`
 	Withheld int       `json:"withheld,omitempty"`
-	Error    string    `json:"error,omitempty"`
+	// BrowsersUnverified counts the withheld windows (for a focus chain: 1) of a listed browser
+	// whose private-window marker is not yet confirmed on a real machine (#362).
+	BrowsersUnverified int    `json:"browsers_unverified,omitempty"`
+	Error              string `json:"error,omitempty"`
+	// OpTree: the window the tree belongs to, with the facts the helper's rules decided on, and
+	// its tree. Truncated says the caps left something out; Building that a Chromium-based window
+	// gave no page on the first contact (Electron builds its tree seconds after the first
+	// request); PageHidden that it gave none again (a browser shows only its frame).
+	Window     *Window    `json:"window,omitempty"`
+	Tree       []TreeNode `json:"tree,omitempty"`
+	Truncated  bool       `json:"truncated,omitempty"`
+	Building   bool       `json:"building,omitempty"`
+	PageHidden bool       `json:"page_hidden,omitempty"`
+	// OpRegistry: the key, or Missing when it does not exist.
+	Key     *RegKey `json:"key,omitempty"`
+	Missing bool    `json:"missing,omitempty"`
 }
 
 // Ask sends one request and reads one reply.
@@ -171,16 +226,17 @@ func readLine(r *bufio.Reader, max int) ([]byte, error) {
 
 // Rules is what is never read (D131): programs by image name, Topcoat's own programs, and private
 // browser windows: by a marker in the title or the AppUserModelID, or because the helper's second
-// check did not come back clear for a browser's window.
+// check did not come back clear for a browser's window, or because the browser is not yet verified.
 type Rules struct {
 	processes      []string
 	titleMarkers   []string
 	browsers       []string
+	verified       []string
 	browserClasses []string
 	appIDMarkers   []string
 }
 
-// DefaultProcesses, OwnProcesses, PrivateTitleMarkers, Browsers, BrowserClasses,
+// DefaultProcesses, OwnProcesses, PrivateTitleMarkers, Browsers, BrowsersVerified, BrowserClasses,
 // PrivateAppIDMarkers and PrivateArgs are the fixed lists of proto/desktop/deny.json;
 // TestTheListsAreTheProtoFile keeps them equal. PrivateArgs is the helper's alone: the node cannot
 // read a program's command line.
@@ -196,6 +252,9 @@ var (
 		"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "chromium.exe",
 		"librewolf.exe", "waterfox.exe", "floorp.exe",
 	}
+	// BrowsersVerified are the browsers whose private-window marker was confirmed on a real
+	// machine (#362); every other program of Browsers is withheld whole. Empty until then.
+	BrowsersVerified    = []string{}
 	BrowserClasses      = []string{"Chrome_WidgetWin_1", "MozillaWindowClass"}
 	PrivateAppIDMarkers = []string{"PrivateBrowsing", "InPrivate", "Incognito"}
 	PrivateArgs         = []string{
@@ -224,6 +283,7 @@ func NewRules(extra []string) Rules {
 	}
 	r.titleMarkers = lower(PrivateTitleMarkers)
 	r.browsers, r.browserClasses, r.appIDMarkers = lower(Browsers), lower(BrowserClasses), lower(PrivateAppIDMarkers)
+	r.verified = lower(BrowsersVerified)
 	return r
 }
 
@@ -260,6 +320,19 @@ func (r Rules) NeedsPrivateCheck(process, class string) bool {
 		(class != "" && slices.Contains(r.browserClasses, strings.ToLower(class)))
 }
 
+// UnverifiedBrowser says whether a program is a listed browser whose private-window marker is not
+// yet confirmed on a real machine (#362): every window of it is withheld whole, whatever the
+// helper's second check says.
+func (r Rules) UnverifiedBrowser(process string) bool {
+	p := image(process)
+	return slices.Contains(r.browsers, p) && !slices.Contains(r.verified, p)
+}
+
+// UnverifiedChain says whether a focus chain lies in (or touches) an unverified browser.
+func (r Rules) UnverifiedChain(in []Element) bool {
+	return slices.ContainsFunc(in, func(e Element) bool { return r.UnverifiedBrowser(e.Process) })
+}
+
 func (r Rules) privateAppID(id string) bool {
 	id = strings.ToLower(id)
 	if id == "" {
@@ -284,12 +357,16 @@ func (r Rules) privateTitle(t string) bool {
 }
 
 // FilterWindows drops what the rules withhold, caps the list and its texts, and says how many
-// windows were withheld. A window without a process name is withheld: it cannot be checked.
-func (r Rules) FilterWindows(in []Window) ([]Window, int) {
+// windows were withheld and how many of those because their browser is unverified. A window
+// without a process name is withheld: it cannot be checked.
+func (r Rules) FilterWindows(in []Window) ([]Window, int, int) {
 	out := make([]Window, 0, min(len(in), MaxWindows))
-	withheld := 0
+	withheld, unverified := 0, 0
 	for _, w := range in {
-		if w.Process == "" || r.deniedProcess(w.Process) || r.privateTitle(w.Title) || r.privateAppID(w.AppID) ||
+		if r.UnverifiedBrowser(w.Process) {
+			unverified++
+		}
+		if w.Process == "" || r.UnverifiedBrowser(w.Process) || r.deniedProcess(w.Process) || r.privateTitle(w.Title) || r.privateAppID(w.AppID) ||
 			w.PrivateCheck == CheckPrivate || (r.NeedsPrivateCheck(w.Process, w.Class) && w.PrivateCheck != CheckClear) {
 			withheld++
 			continue
@@ -300,15 +377,18 @@ func (r Rules) FilterWindows(in []Window) ([]Window, int) {
 		w.Title, w.Process, w.Class = cut(w.Title), cut(w.Process), cut(w.Class)
 		out = append(out, w)
 	}
-	return out, withheld
+	return out, withheld, unverified
 }
 
 // FilterFocus withholds the whole chain when any element of it belongs to a program the rules
 // withhold (the focused element of a password manager tells too much by its parents) or to a
 // program without a name (it cannot be checked; the helper names no elevated process), or when it
 // lies in a browser whose top-level window (the last element) did not pass the helper's second
-// check; and blanks the name of a password field.
+// check, or when it touches an unverified browser; and blanks the name of a password field.
 func (r Rules) FilterFocus(in []Element) ([]Element, bool) {
+	if r.UnverifiedChain(in) {
+		return nil, true
+	}
 	topCheck := ""
 	if len(in) > 0 {
 		topCheck = in[len(in)-1].PrivateCheck
@@ -355,4 +435,36 @@ func cut(s string) string {
 		return s
 	}
 	return string([]rune(s)[:MaxText]) + "…"
+}
+
+// FilterTree withholds the whole tree when any element of it belongs to a program the rules
+// withhold or to a program without a name, or is a window or pane named like a private one (a
+// window can host another program's elements); then cuts it to MaxTreeDepth levels and MaxTree
+// elements, blanks the name of a password field and cuts the texts. All elements are checked before
+// the tree is cut. The second result says the tree was withheld, the third that the caps cut it.
+func (r Rules) FilterTree(in []TreeNode) ([]TreeNode, bool, bool) {
+	for _, n := range in {
+		if n.Process == "" || r.deniedProcess(n.Process) {
+			return nil, true, false
+		}
+		if (n.ControlType == "Window" || n.ControlType == "Pane") && r.privateTitle(n.Name) {
+			return nil, true, false
+		}
+	}
+	out := make([]TreeNode, 0, min(len(in), MaxTree))
+	for _, n := range in {
+		if n.Depth > MaxTreeDepth {
+			continue
+		}
+		if len(out) == MaxTree {
+			break
+		}
+		if n.IsPassword {
+			n.Name = ""
+		}
+		n.ControlType, n.Name, n.AutomationID, n.Class, n.Process =
+			cut(n.ControlType), cut(n.Name), cut(n.AutomationID), cut(n.Class), cut(n.Process)
+		out = append(out, n)
+	}
+	return out, false, len(out) < len(in)
 }

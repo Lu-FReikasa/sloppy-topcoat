@@ -25,16 +25,22 @@ import struct
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.chat_store import ChatStore
+from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.tools import Caller, ToolError, ToolService
-from topcoat_hub.voice_agent import Handoff, Play
+from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_dialogue import (
     DIALOGUE,
+    MIN_PAUSE_MS,
+    PAUSE_MS,
+    ROUTE_HOLD_MS,
+    Diag,
     DialogueError,
     Frame,
     LiveDialogue,
@@ -63,6 +69,15 @@ SPEAK_TIMEOUT = 60.0
 # the base64 of the largest WAV plus the few other fields
 TRANSCRIBE_INPUT_BYTES = (MAX_WAV_BYTES * 4) // 3 + 4096
 PRIVATE = "voice: audio and speech are not kept (D127)"
+# a spoken answer without a first sentence after this long goes on in the background (D127); the
+# live setting ``voice_background_after_seconds`` overrides it
+BACKGROUND_AFTER = 20.0
+# the inbox note of a late answer when the dialogue was over by then
+LATER_TITLE = {"de": "Antwort auf deine Frage: {asked}", "en": "Answer to your question: {asked}"}
+LATER_FAILED = {
+    "de": "Keine Antwort auf deine Frage: {asked}",
+    "en": "No answer to your question: {asked}",
+}
 
 VOICE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 LANGUAGE = re.compile(r"^(auto|[a-z]{2,3})$")
@@ -144,13 +159,32 @@ class VoiceService:
         # the text agent of the chat for the live voice (#253): (user, conversation, utterance) ->
         # its answer as events (main wires api/chat.voice_turn); None = Haru answers everything
         self.answer: Callable[[Any, uuid.UUID, str], AsyncIterator[tuple[str, Any]]] | None = None
+        # seconds without a first sentence after which a spoken answer goes on in the background
+        # (D127; main wires the live setting ``voice_background_after_seconds``; 0 = never)
+        self.background_after: Callable[[], float] = lambda: BACKGROUND_AFTER
+        # how long Haru's answer waits for the route of an utterance, and the pause that ends one
+        # (D127 V2, #438; main wires the live settings ``voice_route_hold_ms``/``voice_pause_ms``)
+        self.hold_ms: Callable[[], int] = lambda: ROUTE_HOLD_MS
+        self.pause_ms: Callable[[], int] = lambda: PAUSE_MS
+        # the event bus (main): a late answer told in the inbox wakes the person's GUI
+        self.bus: Any = None
+        # answers that went on in the background and are announced when they end
+        self._later: set[asyncio.Task[None]] = set()
 
-    async def _node(self, caller: Caller, capability: str) -> uuid.UUID | None:
-        """A connected node that offers the capability and that this person may use there."""
-        for entry in await self.tools.usable_tools(caller):
-            if entry["capability"] == capability:
-                return uuid.UUID(entry["node_id"])
-        return None
+    async def _node(
+        self, caller: Caller, capability: str, prefer: uuid.UUID | None = None
+    ) -> uuid.UUID | None:
+        """A connected node that offers the capability and that this person may use there;
+        ``prefer`` when it is one of them (the live dialogue's own node speaks the agent's answers,
+        D127 V1)."""
+        nodes = [
+            uuid.UUID(entry["node_id"])
+            for entry in await self.tools.usable_tools(caller)
+            if entry["capability"] == capability
+        ]
+        if prefer is not None and prefer in nodes:
+            return prefer
+        return nodes[0] if nodes else None
 
     async def available(self, caller: Caller) -> Availability:
         usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
@@ -165,8 +199,9 @@ class VoiceService:
         incognito: bool,
         wait_seconds: float,
         max_input_bytes: int | None = None,
+        prefer: uuid.UUID | None = None,
     ) -> dict[str, Any]:
-        node_id = await self._node(caller, capability)
+        node_id = await self._node(caller, capability, prefer)
         if node_id is None:
             raise VoiceError(
                 "no_voice_node",
@@ -215,16 +250,27 @@ class VoiceService:
         return {"text": str(out.get("text", "")).strip(), "language": str(out.get("language", ""))}
 
     async def speak(
-        self, caller: Caller, text: str, voice: str | None = None, incognito: bool = False
+        self,
+        caller: Caller,
+        text: str,
+        voice: str | None = None,
+        incognito: bool = False,
+        node: uuid.UUID | None = None,
     ) -> bytes:
-        """One piece (at most 600 characters) as a WAV. A persona's voice that the node does not
-        have is not a failure: the node's own voice speaks then."""
+        """One piece (at most 600 characters) as a WAV, on ``node`` when it offers voice.speak to
+        this person. A persona's voice that the node does not have is not a failure: the node's own
+        voice speaks then."""
         tool_input: dict[str, Any] = {"text": text[:MAX_PIECE_CHARS]}
         if voice:
             tool_input["voice"] = voice
         try:
             out = await self._call(
-                caller, SPEAK, tool_input, incognito=incognito, wait_seconds=SPEAK_TIMEOUT
+                caller,
+                SPEAK,
+                tool_input,
+                incognito=incognito,
+                wait_seconds=SPEAK_TIMEOUT,
+                prefer=node,
             )
         except VoiceError as exc:
             if not voice or exc.code in ("no_voice_node", "not_granted", "node_offline"):
@@ -236,6 +282,7 @@ class VoiceService:
                 {"text": tool_input["text"]},
                 incognito=incognito,
                 wait_seconds=SPEAK_TIMEOUT,
+                prefer=node,
             )
         try:
             return base64.b64decode(str(out.get("audio_base64", "")), validate=True)
@@ -277,6 +324,7 @@ class VoiceService:
         user: Any = None,
         on_agent_audio: Play | None = None,
         on_agent_answer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+        on_diag: Diag | None = None,
     ) -> LiveDialogue:
         """Open a live dialogue on a node that offers ``voice.dialogue`` to this person, in the
         role of the conversation's persona. A voice the node lacks is dropped (its own speaks)."""
@@ -300,6 +348,8 @@ class VoiceService:
             self.sessionmaker, caller.user_id, conversation_id, language, person
         )
         has_reader = TRANSCRIBE in {e["capability"] for e in await self.tools.usable_tools(caller)}
+        # where the agent's answers are spoken: the dialogue's own node when it can (one voice)
+        speaker = await self._node(caller, SPEAK, prefer=node_id)
 
         async def read(pcm: bytes, at: int, lang: str) -> str:
             return (await self.transcribe(caller, pcm, at, lang))["text"]
@@ -315,26 +365,52 @@ class VoiceService:
             and not incognito
             and on_agent_audio is not None
         )
-        current: list[Handoff] = []  # the hand-over that plays (at most one at a time)
+        # the hand-overs that play or wait in the background; one speaks at a time (``floor``)
+        current: list[Handoff] = []
+        floor = Floor()
+        live_now: list[LiveDialogue] = []
 
         def muted() -> bool:
-            return bool(current) and current[0].muted()
+            return any(h.muted() for h in current)
 
-        async def agent(text: str, ended_at: float) -> None:
+        def live() -> bool:
+            return bool(live_now) and not live_now[0].ended.is_set()
+
+        async def agent(text: str, ended_at: float) -> dict[str, Any] | None:
             answer, conv = self.answer, conversation_id
             if answer is None or on_agent_audio is None or conv is None:
-                return  # only set when all three are there (handing_over)
+                return None  # only set when all three are there (handing_over)
 
             async def speak(piece: str) -> bytes:
-                return await self.speak(caller, piece, options.get("voice"))
+                # the dialogue's own node, whose Piper voice Haru speaks in too (D127 V1)
+                return await self.speak(caller, piece, options.get("voice"), node=node_id)
+
+            async def told(asked: str, out: dict[str, Any]) -> None:
+                await self._tell_later(caller.user_id, conv, asked, out, language)
 
             handoff = Handoff(
-                lambda said: answer(user, conv, said), speak, on_agent_audio, language
+                lambda said: answer(user, conv, said),
+                speak,
+                on_agent_audio,
+                language,
+                background_after=max(0.0, float(self.background_after())),
+                live=live,
+                told=told,
+                floor=floor,
             )
-            current[:] = [handoff]
-            out = await handoff.run(text, ended_at)
-            if on_agent_answer is not None:
-                await on_agent_answer(out)
+            current[:] = [h for h in current if h.background] + [handoff]
+            try:
+                out = await handoff.run(text, ended_at)
+                if on_agent_answer is not None:
+                    await on_agent_answer(out)
+            finally:
+                if handoff.later is None:
+                    current.remove(handoff)
+            if handoff.later is not None:
+                watch = asyncio.create_task(self._announce_later(handoff, current, on_agent_answer))
+                self._later.add(watch)
+                watch.add_done_callback(self._later.discard)
+            return out
 
         self.live[key] = placeholder = LiveDialogue(  # holds the place while the model loads
             session, "", rate, language, conversation_id, incognito, on_frame, on_said, write, None
@@ -354,6 +430,12 @@ class VoiceService:
                     read if has_reader else None,
                     agent=agent if handing_over else None,
                     muted=muted,
+                    node=str(node_id),
+                    speak_node=str(speaker) if speaker is not None else "",
+                    voice_missing="voice" in options and "voice" not in attempt,
+                    diag=on_diag,
+                    hold_ms=max(0, int(self.hold_ms())),
+                    pause_ms=max(MIN_PAUSE_MS, int(self.pause_ms())),
                 )
                 try:
                     await dialogue.open(attempt)
@@ -364,6 +446,7 @@ class VoiceService:
                         continue
                     raise
                 self.live[key] = dialogue
+                live_now[:] = [dialogue]
                 watch = asyncio.create_task(self._forget_when_ended(key, dialogue))
                 self._watchers.add(watch)
                 watch.add_done_callback(self._watchers.discard)
@@ -372,6 +455,59 @@ class VoiceService:
         finally:
             if self.live.get(key) is placeholder:
                 del self.live[key]
+
+    async def _announce_later(
+        self,
+        handoff: Handoff,
+        current: list[Handoff],
+        on_answer: Callable[[dict[str, Any]], Awaitable[None]] | None,
+    ) -> None:
+        """An answer that went on in the background: tell the client when it was announced in the
+        voice (the dialogue still goes on); otherwise ``Handoff.told`` left an inbox note."""
+        try:
+            out = await handoff.later if handoff.later is not None else None
+            if out is not None and on_answer is not None:
+                await on_answer(out)
+        except Exception:
+            log.exception("voice: a late answer could not be told")
+        finally:
+            if handoff in current:
+                current.remove(handoff)
+
+    async def _tell_later(
+        self,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        asked: str,
+        out: dict[str, Any],
+        language: str,
+    ) -> None:
+        """The dialogue is over when a late answer ends: a note in the person's inbox that opens
+        the conversation (the answer itself is a message there already)."""
+        lang = language if language in LATER_TITLE else "en"
+        failed = out.get("error") is not None and not str(out.get("content") or "").strip()
+        said = " ".join(asked.split())
+        said = said if len(said) <= 80 else said[:79].rstrip() + "…"
+        title = (LATER_FAILED if failed else LATER_TITLE)[lang].format(asked=said)
+        stamp = datetime.now(UTC).isoformat(timespec="seconds")
+        async with self.sessionmaker() as db:
+            conv = await ChatStore(db, user_id).get_conversation(conversation_id)
+            if conv is None:
+                return  # deleted meanwhile: nothing to point at
+            await InboxStore(db, user_id).add(
+                Candidate(
+                    kind="voice_answer",
+                    source_type="voice_answer",
+                    source_ref=f"{conversation_id}:{stamp}",
+                    title=title,
+                    summary=speakable(str(out.get("content") or ""))[:500],
+                    application=conv.application or "chat",
+                    ref={"module": "page.chat", "props": {"id": str(conversation_id)}},
+                )
+            )
+            await db.commit()
+        if self.bus is not None:
+            self.bus.publish("inbox", {"_user": str(user_id)})
 
     async def _forget_when_ended(self, key: str, dialogue: LiveDialogue) -> None:
         await dialogue.ended.wait()

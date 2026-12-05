@@ -245,6 +245,11 @@ type LoadedModel struct {
 	Port      int    `json:"port,omitempty"`
 	Backend   string `json:"backend,omitempty"`
 	RAMUsedMB int64  `json:"ram_used_mb,omitempty"`
+	// Fill marks a fill load (models.load fill, D135): sized for heavy work.
+	Fill bool `json:"fill,omitempty"`
+	// ContextReason says why a fill load got its context (trained length, cap, or free memory
+	// minus the reserve); absent for other loads.
+	ContextReason string `json:"context_reason,omitempty"`
 }
 
 // Hardware is the hardware part of the inventory.

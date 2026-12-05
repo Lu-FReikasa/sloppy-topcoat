@@ -138,8 +138,7 @@ func (a *Agent) startProxy(ctx context.Context, s *session, env protocol.Envelop
 
 // forward sends the request upstream and relays the response as chunks.
 func (a *Agent) forward(ctx context.Context, s *session, req protocol.ProxyRequest, target runner.ProxyTarget) {
-	a.touch(req.Model)
-	defer a.touch(req.Model)
+	defer a.beginUse(req.Model)()
 	end := func(status int, perr *protocol.Error) {
 		a.sendProxy(s, protocol.TypeProxyEnd, protocol.ProxyEnd{StreamID: req.StreamID, Status: status, Error: perr})
 	}

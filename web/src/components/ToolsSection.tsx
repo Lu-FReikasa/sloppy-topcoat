@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime, formatInt } from "../format";
+import { dockerHostOf, readsTheDaemonSocket } from "../dockerHost";
 import { capabilityDescription } from "../i18n/shipped";
 import { oneLine } from "../summaries";
 import { capabilityStatus, inputTemplate, outputText, parseInput, toggleGrant } from "../tools";
@@ -67,6 +68,11 @@ export function ToolsSection({ api, node }: Props) {
     <>
       <h2>{t("tools.heading")}</h2>
       <p className="muted small">{t("tools.hint")}</p>
+      {readsTheDaemonSocket(node.config) && (
+        <p className="warn-text" role="status">
+          {t("tools.daemonSocket", { host: dockerHostOf(node.config) })}
+        </p>
+      )}
       {caps.offered.length === 0 ? (
         <p className="muted">{t("tools.noneOffered")}</p>
       ) : (

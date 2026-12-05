@@ -66,8 +66,10 @@ role, by measured speed). An application may have its own lists. `model_resolver
 only code that answers the question and returns the reason. Settings: page *Administration → Models
 and roles*; stored in `hub_settings.node_policy`.
 
-The hub says only what a use *needs* (`min_context_length`); the node sizes the context itself
-(`memfit.AutoContext`) and reloads when a loaded model has too little and the node is idle.
+The hub says only what a use *needs* (`min_context_length`); everyday work gets that floor, and heavy
+work (research, Development, tasks, block programs) adds `fill`, so the node grows the context as far
+as the card holds it, with one slot (`memfit.AutoContext`, D135). The hub reloads when a loaded model
+has too little, or is an everyday load that heavy work needs filled, and the node is idle.
 
 The queue (SCH-03, D94): every node has one queue in the hub, as large as the node says (the sum of `n_parallel`
 of its loaded models), served by place (chat, after an answer, other) and arrival; a chat answer lets the gateway

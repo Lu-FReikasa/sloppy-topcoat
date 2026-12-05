@@ -131,10 +131,13 @@ type Agent struct {
 	// bench is the running benchmark, if any.
 	bench    *benchRun
 	lastUsed map[string]time.Time
+	// inUse counts the proxy requests running on each model: the idle watcher never unloads a
+	// model under a request (a long answer on a fill load outlasts its short TTL, D135).
+	inUse map[string]int
 	// ttl holds per-model idle TTLs from models.load ttl_seconds.
 	ttl map[string]time.Duration
-	// downloads holds model names being downloaded.
-	downloads map[string]bool
+	// downloads holds the running downloads (key: downloadKey) and how to cancel each.
+	downloads map[string]context.CancelCauseFunc
 	// baseCtx outlives hub sessions (background downloads / benchmarks).
 	baseCtx context.Context
 	// press decides about VRAM/RAM pressure and resident models (E1-06);
@@ -232,8 +235,9 @@ func New(opts Options) (*Agent, error) {
 		queue:        opts.Queue,
 		gaming:       map[string]watcher.Event{},
 		lastUsed:     map[string]time.Time{},
+		inUse:        map[string]int{},
 		ttl:          map[string]time.Duration{},
-		downloads:    map[string]bool{},
+		downloads:    map[string]context.CancelCauseFunc{},
 		baseCtx:      context.Background(),
 		cfgChanged:   make(chan struct{}, 1),
 		capSem:       make(chan struct{}, maxConcurrentCapabilities),
@@ -684,7 +688,8 @@ func (a *Agent) sendInventory(ctx context.Context) {
 
 func toProtoLoaded(l runner.LoadedModel) protocol.LoadedModel {
 	return protocol.LoadedModel{Name: l.Name, VRAMUsedMB: nonNeg(l.VRAMUsedMB), ContextLength: max(l.ContextLength, 0), NParallel: max(l.NParallel, 0),
-		PID: max(l.PID, 0), Port: max(l.Port, 0), Backend: protoBackend(l.Backend), RAMUsedMB: nonNeg(l.RAMUsedMB)}
+		PID: max(l.PID, 0), Port: max(l.Port, 0), Backend: protoBackend(l.Backend), RAMUsedMB: nonNeg(l.RAMUsedMB),
+		Fill: l.Fill, ContextReason: l.ContextReason}
 }
 
 // protoBackend keeps only backend names the protocol knows.

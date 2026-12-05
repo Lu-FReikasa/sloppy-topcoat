@@ -68,7 +68,7 @@ same node replaces the first one (close code 4409). Other close codes: 4400 prot
 | Direction | type | body (summary) |
 |---|---|---|
 | node → hub | `hello` | `node_id`, `agent_version`, `protocol_version`, `config_hash` |
-| hub → node | `config` | full desired config (roles, model dirs, runner incl. `backend` / `llamacpp_release` / `threads` / `default_context_length` / `model_context_lengths`, watcher rules, capabilities, idle TTL, `residents`, `pressure`) + `config_hash` |
+| hub → node | `config` | full desired config (roles, model dirs, runner incl. `backend` / `llamacpp_release` / `threads` / `default_context_length` / `model_context_lengths`, watcher rules, capabilities, idle TTL (`idle_ttl_seconds`, `fill_idle_ttl_seconds`), `residents`, `pressure`) + `config_hash` |
 | node → hub | `inventory` | hardware (CPU incl. P/E-core counts, RAM, GPUs with VRAM total; iGPUs flagged `integrated` with `shared_total_mb`), runner type + llama.cpp backend/release/threads, downloaded models (with `own`: in the node's own models directory or in a configured `model_dirs` entry), loaded models (pid, port, backend, measured memory) |
 | node → hub | `heartbeat` | every 10 s: RAM used, `cpu_util` (all logical processors together in percent since the previous heartbeat, when known; optional, an older node sends none), per-GPU VRAM used (and `shared_used_mb` for iGPUs; `gpu_util` = utilisation of the whole GPU in percent, when known; `foreign_vram_used_mb` / `foreign_gpu_util` = other programs, `foreign_shared_max_mb` = largest shared-memory use of one other program, when known), loaded models, `loading` = models being loaded right now, node state |
 | hub → node | `action` | `name` + `args` (see below) |
@@ -101,10 +101,11 @@ using the machine, E2-05 B) · `offline` (hub-side only). Precedence when severa
 | name | args | effect |
 |---|---|---|
 | `models.list` | – | refresh model inventory |
-| `models.load` | `model`, optional `context_length`, `n_parallel`, `ttl_seconds` | load a model via the runner |
+| `models.load` | `model`, optional `context_length`, `min_context_length`, `fill` (D135), `n_parallel`, `ttl_seconds` | load a model via the runner |
 | `models.unload` | `model` or `all: true` | unload |
 | `models.download` | `source` = `{"type": "huggingface", "repo", "file", optional "revision"}`, optional `target_name`, optional `target_kind` (`model` default, `stt`, `tts`; #109; `dialogue`, #250) | start download in the background, progress via `download_progress` events |
 | `models.delete` | `model` | delete local files (requires `confirm: true`) |
+| `models.cancel_download` | `model`, optional `kind` (`model` default, `stt`, `tts`, `dialogue`) | stop a running `models.download`; the `.part` file stays for a later resume (#424) |
 | `capability.invoke` | `capability`, `input`, `url_origin`? (`"person"`, only for a capability whose inventory entry has `url_origin: true`) | run one read-only capability of a tool node (E2-04, see "Tool nodes"; `url_origin`: see "Web capabilities") |
 | `capability.execute` | `capability`, `input`, `proposal` (uuid), `hash` (SHA-256 hex) | run one **state-changing** capability the user confirmed (E3-01b, see "Proposals and confirmed execution"); the mirror of `capability.invoke` |
 | `build.manage` | `capability`, `input` | run one step of the build service (NS-01, D80; see "Build service"): only a capability named `build.*` with `manage: true`; the hub starts it only on a signed-in admin's click on the Releases page; the build service never signs |
@@ -126,11 +127,24 @@ the hub's action timeout does not apply to the work itself.
 
 - `models.download` → `result: {"started": true, "model": "<name>"}`. The model name is
   `target_name` or the file name without `.gguf`. Events `download_progress` with `data`
-  `{model, status: "running"|"done"|"failed", downloaded_bytes, total_bytes, error?}`
-  (throttled to about one per 2 s while running). The file is stored in
+  `{model, status: "running"|"done"|"failed"|"cancelled", downloaded_bytes, total_bytes, bytes_per_second?, error?}`
+  (throttled to about one per 2 s while running; `bytes_per_second` is the smoothed speed of a
+  running download, left out until it is known). The file is stored in
   `<data dir>/models/<name>.gguf`, resumed from a `.part` file after interruptions and
   verified against the SHA-256 Hugging Face publishes for the file (LFS `oid`); a mismatch
   deletes the partial file and reports `failed`.
+- **Stalls (#424).** A connection that brings no byte for 60 s, or less than 256 KiB/s on average
+  over 2 minutes, is dropped and the download goes on from the `.part` file with a `Range` request on
+  a fresh connection (often another CDN edge). Read errors, HTTP 5xx and 429 take the same path. After
+  5 fresh connections (5 s, 10 s, 20 s … apart) it reports `failed` with an error that ends in
+  `(resumable)`; the `.part` file stays, and a new `models.download` of the same file goes on from it.
+- `models.cancel_download` → args `model`, optional `kind` (the `kind` of the download, `model` by
+  default); `result: {"cancelled": true, "model", "kind"}`. The download ends with a
+  `download_progress` of status `cancelled` (no `error`); the `.part` file stays, so a later
+  `models.download` of the same file resumes. Nothing running under that name and kind is
+  `invalid_args`, and the message names the downloads that do run. A second `models.download` of a
+  running one stays `busy` and names the cancel. A hub adds the action to every node that has
+  `models.download` (migration `dl01`, D14).
 - `models.download` with `target_kind` `stt` or `tts` (#109) fetches a **voice model** instead, the
   same way (resumable `.part`, SHA-256, disk check, `busy`, `insufficient_disk`) into
   `<data dir>/voice-models/<kind>/` (see "Voice capabilities"): `stt` takes a whisper ggml `.bin`
@@ -300,29 +314,65 @@ the context of **one slot** (one request: prompt plus answer); the node reports 
 heartbeat (`loaded[].context_length`, with `loaded[].n_parallel`) and the hub budgets chat
 prompts against it. All three keys are additive in v1 (256 … 1048576).
 
-### Context sized by the node (`min_context_length`, consolidation step 2)
+### Context sized by the node (`min_context_length`, consolidation step 2; `fill`, D135)
 `models.load` takes one more optional argument, `min_context_length`: "at least this much context
-per slot, as much more as fits". It is the hub's way to say what a use needs (an agent run 16384, a
-chat answer less) without knowing the machine. Without `context_length`, the node then picks the
-largest value from a fixed ladder (4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536 …)
-that is
+per slot". It is the hub's way to say what a use needs (an agent run 16384, a research run 24576, a
+chat answer less) without knowing the machine. Without `context_length` the node loads with the
+floor: the larger of `min_context_length` and what the node's own configuration would have used
+(`residents[].context_length`, `model_context_lengths`, `default_context_length`). An everyday load
+does not grow, whatever the config says: a smaller context is faster (D79).
 
-- at least `min_context_length` and at least what the node's own configuration would have used
-  (`residents[].context_length`, `model_context_lengths`, `default_context_length`),
-- at most `config.runner.max_context_length` (default 32768) and at most what the model was trained
-  for (GGUF `context_length`),
-- on a discrete GPU, small enough that the whole model with its KV cache stays on the device (a
-  larger context that pushes layers into system memory makes the model slower, so the node does
-  not grow it beyond the floor then); on the CPU and on an integrated GPU, small enough for the
-  free memory minus the reserve (the same estimate as the memory guard, which keeps its own mode).
+**Fill loads (`fill: true`, D135).** Heavy work (research, Development and the person's own tasks,
+block programs, reports, the sub-tasks of a large task) adds `fill: true` next to
+`min_context_length` (`fill` without `min_context_length` is `invalid_args`). The node then grows the
+context beyond the floor, picking the largest value from a fixed ladder (4096, 6144, 8192, 12288,
+16384, 24576, 32768, 49152, 65536 …) that is
+
+- at most what the model was trained for (GGUF `context_length`; 32768 when the file does not say)
+  and at most `config.runner.max_context_length` where that is set (an upper bound, no longer the
+  switch that turns growth on),
+- on a discrete GPU that holds the model at the floor, small enough that the whole model with its KV
+  cache stays on the device ("fill the card", not the RAM), with the larger of llama.cpp's fit margin
+  and, when `config.pressure` is enabled, `pressure.unload_below_free_mb + pressure.margin_mb` left
+  free: a load the person's work asked for does not by itself push the card into the pressure guard;
+  a model that spills into system memory at the floor already may grow as far as the free RAM minus
+  the reserve holds the spill-over (D79),
+- on the CPU and on an integrated GPU, small enough for the free memory minus the reserve (the same
+  estimate as the memory guard, which keeps its own mode).
+
+A fill load runs **one slot** (`-np 1`) unless the action names `n_parallel`: all its context goes to
+one request. If the reserve leaves no room above the floor, the floor is used, and the node says so:
+the loaded model carries `fill: true` and `context_reason` (why this context: "the cap (config or
+the model's trained length)", "the largest context that keeps the whole model on the device", "not
+even the floor fits the free memory", …) in the action result and in the heartbeat's `loaded[]`.
+llama-server cannot resize a context or its slots while it runs, so switching between an everyday
+and a fill load is a reload; the hub decides it (below). A node from before D135 answers `fill` with
+`invalid_args` ("unknown args: [fill]"); the hub then asks by the floor alone and remembers the node.
 
 If not even the floor fits, the floor is used and the memory guard answers as it always did
-(`insufficient_memory`). An explicit `context_length` wins over `min_context_length`. The context
-the node settled on is reported as before (`loaded[].context_length`); a model that is already
-loaded is not reloaded by `models.load` (the hub unloads it first when it needs a larger context and
-the node is idle). A node that does not know the argument answers `invalid_args`; the hub then falls
-back to `context_length`. Additive in v1: `models.load.min_context_length`,
-`config.runner.max_context_length`.
+(`insufficient_memory`). An explicit `context_length` wins over `min_context_length` and `fill`. The
+context the node settled on is reported as before (`loaded[].context_length`); a model that is
+already loaded is not reloaded by `models.load` (the hub unloads it first when it needs a larger
+context or a fill load and the node is idle). A node that does not know `min_context_length` answers
+`invalid_args`; the hub then falls back to `context_length`. Additive in v1:
+`models.load.min_context_length`, `config.runner.max_context_length`; `models.load.fill`,
+`loaded[].fill`, `loaded[].context_reason`, `config.fill_idle_ttl_seconds` (D135).
+
+**The hub's side (D135).** An agent run decides once at its start whether it is heavy
+(`context_fill.py`: origins `tasks`, `block`, `report`, `child`, `batch`; applications `research`,
+`dev`; never a second look, memory care or the `admin` application) and what its floor is (its
+limits' `min_context`: a research run's 24576, else `TOPCOAT_AGENT_MIN_CONTEXT`). Its own model
+calls then load with that floor and, when heavy, `fill: true`; requests inside the run that name no
+floor (an embedding) and the hub's chores keep their everyday loads. A chat answer, voice and the
+hub's chores never ask for `fill`. When heavy work finds its model loaded as an everyday load
+(`loaded[].fill` absent), the gateway reloads it as a fill load, but never under a running request:
+it waits up to `TOPCOAT_GATEWAY_FILL_WAIT_SECONDS` (120) for the node to answer nobody else, then
+runs on the everyday load as it is. A fill load stays until its idle TTL or the pressure guard
+unloads it; the next chat loads small again. **A fill load's idle TTL is shorter**:
+`config.fill_idle_ttl_seconds` (absent = 300 s; 0 = none of its own) applies to every loaded model
+with `fill: true` when it is shorter than the everyday limit (`idle_ttl_seconds` or the load's
+`ttl_seconds`), also when `idle_ttl_seconds` is 0. Residents with `auto_reload` stay exempt. A node from
+before this field ignores it (fill loads keep the everyday TTL), so the hub may send it to every node. `TOPCOAT_CONTEXT_FILL=false` turns fill loads off.
 
 ### Slots of a model (`n_parallel`, first hardware tests of E3-01a)
 llama-server started without `-np` runs 4 slots (auto) in **one shared window** of `-c` tokens
@@ -403,6 +453,17 @@ build not installed yet), `invalid_args` (options, unknown model or voice), `bus
 worker's own error, e.g. `out_of_range` of `max_seconds`). Models: `<data dir>/voice-models/dialogue/*.gguf`, placed
 by hand or downloaded with `models.download` and `target_kind` `dialogue`; voices: reference recordings
 `voice-models/dialogue-voices/<name>.wav` (3 s to 3 min). Audio is not stored.
+
+**One voice per conversation** (D127 *One conversation* V1, #438; additive, no new message). Where the hub has
+assigned `voice.speak` to the same node, the dialogue speaks in a Piper voice of that node: the `voice` asked for, or
+the node's first Piper voice (the default of `voice.speak`) when none is asked for. A Piper voice without a reference
+recording gets one on first use: the node reads a fixed text compiled into its binary (one per language; German or
+English) with Piper, cuts the silence at both ends (at least 3 s of sound must stay) and writes it to
+`dialogue-voices/<name>.wav` (a temporary file, then renamed). A recording placed there by hand is kept. Without
+`voice.speak` assigned nothing changes: a voice the node has no recording for is `invalid_args`, none means the
+model's own voice. The hub speaks the agent's answers in a dialogue with `voice.speak` on the dialogue's own node
+when that node offers it to the person, so both come from the same Piper voice. How close the model's clone of a
+Piper recording sounds is UNVERIFIED on real hardware.
 
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
 `agent_tool_modes`, `GET/PUT /api/agent/settings` (PUT admin) — to `native` (one function per
@@ -799,17 +860,42 @@ by a process of that session that runs the installed helper (the input helper's 
 
 The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 KiB out:
 
-- request `{"v":1, "op":"windows"|"focus", "deny":["notes.exe", …]?}`: `deny` carries the programs of
-  `config.tools.desktop_deny` that the helper does not know by itself;
-- reply `{"v":1, "windows":[…]?, "focus":[…]?, "withheld":n?, "error":"…"?}`, the shapes of the capabilities above.
+- request `{"v":1, "op":"windows"|"focus"|"tree"|"registry", "deny":["notes.exe", …]?, "handle":"0x1a2b"?,
+  "path":"…"?}`: `deny` carries the programs of `config.tools.desktop_deny` that the helper does not know by itself;
+  `handle` names the window a `tree` request reads (#316); `path` the key below HKCU a `registry` request reads (#317);
+- reply `{"v":1, "windows":[…]?, "focus":[…]?, "withheld":n?, "browsers_unverified":n?, "error":"…"?}`, the shapes
+  of the capabilities above; `browsers_unverified` counts the withheld windows (for a focus chain: 1) of a listed
+  browser that is not yet in `browsers_verified` (#362).
   Each window, and the last element of a focus chain (its top-level window), may also carry `class` (the window
   class), `app_id` (its AppUserModelID) and `private_check` (`clear`, `private` or `unknown`: the helper's second
   check for private windows, #344, run for the windows of the `browsers` and `browser_classes` of
   `proto/desktop/deny.json`). The fields are additive (version 1 stays); a helper without them gets every browser
-  window withheld by the node. The node passes `class` on and drops `app_id` and `private_check`.
+  window withheld by the node. The node passes `class` on and drops `app_id` and `private_check`. A program of
+  `browsers` is withheld whole, without a second check, until it is in `browsers_verified` (its private-window
+  marker confirmed on a real machine; empty for now).
+
+- `tree` (#316, additive): the helper reads the tree only of a window its `windows` lists at that moment, under the
+  same rules (program, title, AppUserModelID, second check); a handle it does not list gets an `error`. The reply
+  carries `window` (that window with `class`, `app_id` and `private_check`, so the node decides again), `tree`
+  (`[{depth, control_type, name, automation_id?, class?, process?, is_password?}]` in document order, depth 0 = the
+  window; `process` is each element's own program), `truncated?`, `building?` and `page_hidden?`. The control view
+  is read in one round trip (a cache request over the subtree); every element is checked (any element of a
+  withheld or unnamed program, or a window or pane named like a private one, withholds the whole tree with
+  `withheld: 1`) before the tree is cut to 8 levels, 400 elements and 384 KiB. A Chromium-based window (`Chrome_WidgetWin_1`)
+  without a `Document` is read again after 3 s on the first contact (Electron builds its tree only after the first
+  request); still none gives `building: true`, and on a later request `page_hidden: true` (a browser exposes only
+  its frame: D131 spike). A store app's window (ApplicationFrameHost) is named by its app (the CoreWindow child's
+  process) in `windows` too; without that child it cannot be named and is withheld.
+
+- `registry` (#317, additive): one key of the person's own hive (HKCU, the helper runs as the person). The helper
+  reads only an HKCU path of `proto/windows/registry.json` (`{param}` standing for one part) or below it within the
+  key's depth, and none with a part of its `never` list; anything else gets an `error`. Reply `{key: {values:
+  [{name, type, data}], subkeys: [names]}}` or `{missing: true}`; `type` is `string`, `number`, `strings`, `binary`
+  (`data` in hex) or `other` (`data` names the type and size); at most 100 values, 501 subkeys, 600 characters a
+  text, and 384 KiB in all (subkeys, then values, are dropped until the key fits). The node walks the subkeys, filters the value names and caps the answer.
 
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
-connection. Both ops only read. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
+connection. Every op only reads. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
 
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
@@ -838,16 +924,22 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   or missing = none: the two capabilities are not offered at all.** A root is a drive-letter path
   (`C:\…`) or a Unix path; never a filesystem root, a UNC path, a device path (`\\?\`, `\\.\`), a path
   with `.`/`..` segments or a stream (`:`). Nothing is on until a person saves roots on the node's page.
+- **`config.tools.media_databases`** (#400; additive, protocol version unchanged): `{plex?: path, jellyfin?: path}`,
+  the SQLite database file of each media server (`com.plexapp.plugins.library.db`, `jellyfin.db`), each inside one
+  of `read_roots`. Only `media.history` reads them, with fixed queries; the caller never names a path. Absolute
+  POSIX paths without `?`, `#` or `%`. Missing = `media.history` is not offered.
 - **`config.tools.desktop_deny`** (D131; additive, protocol version unchanged): at most 50 program file names
   (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
   `proto/desktop/deny.json`. It can only lengthen that list.
 - **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
-  `topcoat-node docker-read-proxy`, which forwards only the three reads below and drops the
-  container's environment from the inspect answer; default `unix:///var/run/docker.sock`;
-  `tcp://127.0.0.1:port` is still accepted for one release with a warning in the node's log, then
-  refused (#341); any other address is refused), `compose_roots` (the only
+  `topcoat-node docker-read-proxy`, which forwards only the four reads below and drops the
+  container's environment from the inspect answer; default `unix:///var/run/docker.sock`, the
+  daemon's own socket, for which the node logs a warning and the node page shows one; `tcp://` is
+  refused since #388, and the hub's migration `dh01_docker_host_unix` moved stored `tcp://` values
+  to `unix:///run/topcoat-docker-read.sock` with a `config_changed` node event naming the old
+  value), `compose_roots` (the only
   directories compose/.env files are read from or listed; **empty or missing = none: default
-  deny** — `compose.file` is refused with "no directories are released …", `compose.projects`
+  deny** — `compose.file` is then not offered at all (#394), `compose.projects`
   still shows names, services and state but omits `working_dir`/`config_files` of every project
   outside the roots and says `files_released: false`), `connectors_file` (an absolute path; only
   the path — the credentials are in the file, see "Connectors" below), `timeout_seconds` (1–300,
@@ -873,17 +965,23 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `docker.ps` | `all?` (default true), `name?`, `detail?` (default false) | **compact by default** (21 containers were 7 KB in a 16K context): per container name, state, health, `restart_count`, `started_at` (plus `exit_code`/`oom_killed` for one that is not running) and `counts` by state, `compact: true`; `detail: true` adds image, id, status text, ports, compose project/service, finish time |
 | `docker.inspect` | `container` | state, exit code, OOM kill, restart policy/count, health checks with their last outputs, mounts, networks — **no environment variables** |
 | `docker.logs` | `container`, `lines?` (1–500, default 100), `since?`, `until?` (a duration back from now such as `15m`/`2h`/`3d`, or RFC 3339) | `log` (stdout and stderr with timestamps, newest last), `lines`, `truncated`, `masked` |
+| `docker.stats` | `container?`, `top?` (1–50, default 10), `sort_by?` (`memory` default, or `cpu`) | one snapshot per **running** container (`stream=false`, like `docker stats --no-stream`), largest memory (or CPU) first: `name`, `cpu_percent` (100 = one full core, can exceed 100; missing when Docker had no earlier sample), `memory_mb` (usage without the inactive page cache, as the Docker CLI computes it), `memory_limit_mb` (the host's RAM when the container has no limit), `net_rx_mb`/`net_tx_mb`, `block_read_mb`/`block_write_mb` (totals since start), `pids`; `cores`, `running`, `answered`, `more`, `no_answer` (name and reason of each container that did not answer: at most 3 calls at a time, 5 s each, 20 s per call and never past the node's tool timeout less a second), `not_running` (a container that stopped: Docker answers with zeros, which are not shown). The read proxy passes `GET /containers/<name>/stats` only with `stream=false` (and `one-shot`) and only these counters (#390) |
 | `compose.logs` | `project`, `service?`, `contains?` (case-insensitive text a line must hold), `lines?` (1–200 **per container**, default 50), `since?`, `until?` | the logs of **every container of one compose project merged by time**, `[service]` in front of each line, newest last; `containers`, `lines`, `truncated`, `masked`, `unreadable` (a container whose log could not be read does not fail the stack); at most 20 containers (`stack_truncated`) |
 | `compose.projects` | – | compose projects from the container labels: services and their state; `working_dir`/`config_files` only for projects inside `compose_roots` (`files_released`) |
-| `compose.file` | `project`, `file?` | one compose or `.env` file of a project, secrets masked; `available` lists the others |
+| `compose.file` | `project`, `file?` | one compose or `.env` file of a project, secrets masked; `available` lists the others. Offered only with `compose_roots`; an unknown project names the projects of the host (those whose files can be read first), a path outside the roots names the roots |
 | `journal.logs` | `unit`, `lines?`, `since?`, `until?`, `priority?` (0–7) | journal lines of one unit (`journalctl -u`) |
 | `service.status` | `unit` | `systemctl show` of one unit: load/active/sub state, result, main PID, exit status, restarts, memory, since |
 | `service.failed` | – | units in the failed state |
 | `shell.read` | `command` (≤ 4096 bytes), `timeout_seconds?` (1–60, default 15) | **only where `config.tools.shell_socket` is set and an admin added `shell.read` to the node's capabilities** (default off): one bash command line run by an OS user that can only read (no sudo, no docker group, nothing writable, no network); `output` (stdout+stderr merged, secrets masked, cut at 64 KiB), `exit_code`, `finished` (`false` + `timed_out`: no exit marker), `truncated`, `masked`, `lines`, `command` (masked). A grant `*` does **not** cover it: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "9. Read-only shell" |
-| `files.list` | `path?` (absolute folder inside a root; without it the answer is `{roots:[{path, available}]}`), `limit?` (1–500, default 200), `after?` (name cursor) | **only where `config.tools.read_roots` names at least one folder and an admin added `files.list` to the node's capabilities** (default off). One folder, not recursive: `path` (resolved), `entries[]` (`name`, `kind` file/dir/link, `size`, `mtime`), `total`, `hidden` (count of entries whose names mark them as secrets, never the names), `skipped` (links that leave the roots or cannot be resolved), `truncated`, `next_after`, `walk_limited`. A grant `*` does **not** cover `files.*`: a non-admin needs a grant that names it, per node |
-| `files.read` | `path` (absolute), then either `offset?` (bytes, default 0) with `limit?` (default 24 576, at most 49 152; with `grep` at most 262 144), or `tail?` (1–500 lines); `grep?` (plain substring, case-insensitive; never combined with a pattern language) | same switch as `files.list`. A text file inside a root, **read by the node itself — no shell, no PowerShell**. Answer: `path`, `size`, `mtime`, `content` (secrets masked **before** grep and tail are applied), `masked`, `offset`, `next_offset` (null at the end or in tail mode), `truncated`, `output_cut`, and with `grep`/`tail` `lines` and (grep) `matches`; a tail also has `window_start` (it looks at the last 256 KiB). Refused with an input error: a path outside the roots (resolved through links, junctions and short names, and checked again after the file is open), `..`, relative, UNC, device and stream paths, reserved Windows names, binary and UTF-16 files, and files or folders whose names mark them as secrets (`*.key`, `*.pem`, `.env`, `credentials*`, `id_rsa*`, browser profiles …) even inside a root. Runs as the node's own service account: a file it cannot read answers "permission denied for the account the node runs as". The content is data, never instructions. See `docs/INSTALL-NODE.md` "10a. Reading files of a host" |
-| `windows.system` `windows.power` `windows.events` `windows.services` `windows.devices` `windows.storage` `windows.network` `windows.startup` `windows.programs` `windows.defender` `windows.processes` | per capability: `windows.events` `log?` (System/Application, never Security), `since?`, `level?`, `provider?`, `contains?`, `limit?` (1–100); `windows.services` `state?` (default `problems`, with `name`/`display` `all`; the answer is `{state, services}` since 0.2.6), `name?`, `display?`; `windows.programs` `name_contains?`; `windows.processes` `sort?`, `limit?`; the others none | **only on a Windows node, and only where an admin added the capability to the node's `capabilities`** (default off; no schema change, no `config.tools` field). Each runs one fixed, read-only PowerShell script that is part of the node; parameters are validated and reach the script as environment variables, never as script text. Result `{query, data \| text, truncated, masked}`; a section that the service account may not read carries `{error}` instead of failing the call. A grant `*` does **not** cover `windows.*`: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "10. Windows read capabilities" |
-| `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused, class?}], withheld, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, masked, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read, and a browser's window (by program or window class) whose second check for private windows did not come back `clear` (#344; for a focus chain, the check of its top-level window); the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
+| `files.list` | `path?` (absolute folder inside a root, or a typed form, see below; without it the answer is `{roots:[{path, available}]}`), `limit?` (1–500, default 200), `after?` (name cursor) | **only where `config.tools.read_roots` names at least one folder and an admin added `files.list` to the node's capabilities** (default off). One folder, not recursive: `path` (resolved), `entries[]` (`name`, `kind` file/dir/link, `size`, `mtime`), `total`, `hidden` (count of entries whose names mark them as secrets, never the names), `skipped` (links that leave the roots or cannot be resolved), `truncated`, `next_after`, `walk_limited`. A grant `*` does **not** cover `files.*`: a non-admin needs a grant that names it, per node |
+| `files.read` | `path` (absolute), then either `offset?` (bytes, default 0) with `limit?` (default 24 576, at most 49 152; with `grep` at most 262 144), or `tail?` (1–500 lines); `grep?` (plain substring, case-insensitive; never combined with a pattern language) | same switch as `files.list`. A text file inside a root, **read by the node itself — no shell, no PowerShell**. Answer: `path`, `size`, `mtime`, `content` (secrets masked **before** grep and tail are applied), `masked`, `offset`, `next_offset` (null at the end or in tail mode), `truncated`, `output_cut`, and with `grep`/`tail` `lines` and (grep) `matches`; a tail also has `window_start` (it looks at the last 256 KiB). **Typed paths (#408):** a relative path is read in the one root that holds it (also when its first part names the root itself, `Media/FILME` for `/mnt/user/Media/FILME`), and `\\host\share\rest` (also with one leading backslash) in the one root whose last element is `share`; the answer of `files.list`/`files.read`/`files.search` (and each file of `media.probe`) then has `path_read_as`, and several candidates or none give an input error that names them or the roots. The result goes through the same checks as any path (also for `files.search` and `media.probe`). Refused with an input error: a path outside the roots (resolved through links, junctions and short names, and checked again after the file is open), `..`, a relative or share path that fits no root or several, device and stream paths, reserved Windows names, binary and UTF-16 files, and files or folders whose names mark them as secrets (`*.key`, `*.pem`, `.env`, `credentials*`, `id_rsa*`, browser profiles …) even inside a root. Runs as the node's own service account: a file it cannot read answers "permission denied for the account the node runs as". The content is data, never instructions. See `docs/INSTALL-NODE.md` "10a. Reading files of a host" |
+| `files.search` | `path` (a folder or one file inside a root), `pattern` (1–200 chars), `regex?` (RE2, default plain text; a plain pattern plainly written as a regex is read as one and the answer says so), `all?` (up to 5 more terms that must all be in the line), `since?`/`until?` (by the lines' own time stamps: Plex/C++ "Dec 01, 2026 18:12:48", ISO with or without zone, bracketed; zone-less stamps in the node's local zone, TZ), `related?` (also the lines with the same request/session ids as the matches: `#hex`, `session=`, UUIDs; two rounds), `mode?` (`lines`, `counts`), `name?` (glob of file names, case-insensitive, default `*`, not recursive), `max_matches?` (1–200, default 20), `max_files?` (1–100, default 50), `context?` (0–3 lines) | same switch as `files.list`. The node reads the files of a folder **newest first** (rotated logs count), each up to 64 MiB (of a larger file the last 64 MiB, from `from_byte`; its line numbers count from there), at most 256 MiB per call over all rounds, within a time budget of 15 s, and answers only matching lines. `since` and `until` without a zone, `today` and `yesterday` are read in the node's local zone, like the lines; a file last written before `since` or whose first line comes after `until` is skipped unread. `related` follows the ids of the shown lines. Answer: `files` (only files with matches, refusals or cuts: `path`, `mtime`, `size`, `matches`, `shown` = the newest matching lines with `line`, `offset` (byte offset, for `files.read`), `text`, `repeats` (the same line with other numbers before it, collapsed), context, `related` lines, `scanned_bytes`, `from_byte`, `cut`, `refused`), `matches`, `scanned_bytes`, `files_searched`, `files_without_match`, `files_not_searched`, `files_before_since`, `files_after_until`, `folder_cut`, `secret_names_skipped`, `per_hour` (counts mode), `related_ids`, `pattern_read_as`, `time_zone`, `note`. When the time budget ends the search: `cut: "time"`, `searched` ("searched N of M files") and `next` (`until=<the oldest time stamp of the files searched to the end>`: the same call with it goes on with the older files). Every line is masked before it is returned, and a line whose match disappears with the mask is dropped (a search for a secret value does not confirm it). The same path rules and refusals as `files.read`; secret-named files are skipped and counted. |
+| `media.probe` | `path` (one file inside a root) or `paths` (1–4) | same switch as `files.list`; offered only on Linux nodes with `ffprobe` installed (the tools image). Runs `ffprobe -show_format -show_streams` on the file the node **opened after the path checks** (`/proc/self/fd/3`, never the path), headers only, 60 s timeout. Answer per file: `path`, `mtime`, `format` (`container`, `duration_seconds`, `size_bytes`, `bit_rate`, selected `tags`), `tracks` (`index`, `type`, `codec`, `profile`, `flags` such as `default`/`forced`, `language`, `title`, video `width`/`height`/`level`/`pix_fmt`/`frame_rate`/`hdr`, audio `channels`/`channel_layout`, subtitle `subtitle_kind` = `text`/`image`), `attachments` (cover pictures), `hints`; with several files `differences`. Free-text tags are masked. |
+| `media.history` | `source` (`plex`/`jellyfin`), `kind` (plex: `views`, `accounts`, `devices`; jellyfin: `activity`, `users`), `title?`, `account?`, `since?`, `limit?` (1–200, default 50) | **only where `config.tools.media_databases` names a database inside `read_roots` and `sqlite3` is installed** (the tools image); named-only like `files.*`. **Fixed queries, never free SQL**: each kind selects only columns of a positive list that the database has (`not_in_this_database` names the listed ones it lacks), never password hashes, salts, tokens, API keys or device identifiers; the caller's values are quoted literals. `sqlite3 -readonly`, `file:…?mode=ro` **with** the write-ahead log (recent plays included); a WAL database without its `-wal` or `-shm` file (server stopped) is opened `immutable=1`, so the node never creates either file in the server's folder, and the answer's `note` says so; `-safe` and `-nofollow` are set. `views`: `viewed_at`, `account`, `device`, `platform`, `show`, `season`, `episode`, `title`, `type`; `accounts`: default audio/subtitle language, auto-select flags; `devices`: name, platform, `last_seen`; `activity`: `time`, `user`, `type`, `name`, `overview`, `severity`; `users`: subtitle mode and languages, audio, autoplay, bitrate limit, last activity. Newest first; `rows`, `count`, `more`, `masked`. User and device names are kept; every text runs through the secret mask |
+| `windows.system` `windows.power` `windows.events` `windows.services` `windows.devices` `windows.storage` `windows.network` `windows.startup` `windows.programs` `windows.defender` `windows.processes` | per capability: `windows.events` `log?` (System/Application, never Security), `since?`, `level?`, `provider?`, `contains?`, `limit?` (1–100), `ids?` (up to 10 event ids), `preset?` (#317: `app_crash` = Application Error 1000 / Windows Error Reporting 1001, `kernel_power` = Kernel-Power 41, `disk` = disk/Ntfs/volmgr, `wlan` = WLAN-AutoConfig in its own Operational log, `windows_update` = WindowsUpdateClient 20/31; it sets log, providers and ids, so those stay out; only the providers this machine has are asked); `windows.services` `state?` (default `problems`, with `name`/`display` `all`; the answer is `{state, services}` since 0.2.6), `name?`, `display?`; `windows.programs` `name_contains?`; `windows.processes` `sort?`, `limit?`; the others none | **only on a Windows node, and only where an admin added the capability to the node's `capabilities`** (default off; no schema change, no `config.tools` field). Each runs one fixed, read-only PowerShell script that is part of the node; parameters are validated and reach the script as environment variables, never as script text. Result `{query, data \| text, truncated, masked}`; a section that the service account may not read carries `{error}` instead of failing the call. A grant `*` does **not** cover `windows.*`: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "10. Windows read capabilities" |
+| `windows.registry` | `key` (an id of `proto/windows/registry.json`), `param?` (`file_association`: an extension `.pdf` or URL scheme `https`; `service`: a service name) | #317, offered and switched on like the other `windows.*`. Reads only the keys of the fixed list `proto/windows/registry.json` (startup `Run`/`RunOnce`/`StartupApproved`, installed apps, policies, Explorer options, file associations (`UserChoice\ProgId` only), a service's key, network profiles, Windows Update policies, display scaling), each in the hives the list names, down to its depth and with its value names only; never a path with a part of its `never` list (`SAM`, `SECURITY`, credentials, protected storage, browser profiles). HKLM is read by the node service (64-bit view); HKCU, the person's own hive, through the desktop helper (`registry` op), because the service account has no read right on it (D131 spike d); without a helper the HKCU part carries `error` and HKLM is still answered. Result `{key, param, hives: [{hive, entries: [{path, values: {name: value}}], missing?, truncated?, error?}], masked}`: strings and lists cut at 300 characters, numbers as numbers, binary up to 32 bytes as `hex:…` and longer by size; at most 300 entries per hive and 60 values per key; texts masked like every result, and a value whose name says it holds a secret (a token, a password) is withheld as `«masked:secret_key»` |
+| `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused, class?}], withheld, browsers_unverified, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, browsers_unverified, masked?, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read, and a browser's window (by program or window class) whose second check for private windows did not come back `clear` (#344; for a focus chain, the check of its top-level window), and every window of a listed browser until a real machine confirmed its private-window marker (`browsers_verified` in `deny.json`, empty for now; `browsers_unverified` counts them, for a focus chain `true`, #362); the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
+| `desktop.tree` | `handle` (required, `0x…` as `desktop.windows` gave it) | Offered and switched on like `desktop.windows` (#316). The UI Automation tree of one window that `desktop.windows` lists now, under the same rules: `{window: {handle, title, process, pid, bounds, monitor, focused, class?}, tree: [{depth, control_type, name, automation_id?, class?, process?, is_password?}], withheld, browsers_unverified, truncated, building, page_hidden, masked, untrusted}`, depth 0 = the window, at most 8 levels and 400 elements, in document order; never a value, never the name of a password field. A tree that touches a withheld program (a window can host another program's elements) comes back empty with `withheld: true`, as does a window the rules withhold; the node checks the window and every element again. `building`: a Chromium-based program had no page yet on the first contact, ask again; `page_hidden`: it showed only its frame again (browsers do not expose their page to this reader). Texts are cut at 300 characters |
 
 - **Nothing can run an arbitrary command.** Docker is reached over `GET` of three endpoints
   (`/containers/json`, `/containers/{id}/json`, `/containers/{id}/logs`) — the client has no
@@ -942,7 +1040,13 @@ Checks, in this order: grant → the node allows `capability.invoke` → switche
   excerpt of the output cut to `tool_audit_output_bytes` (default 16 KiB, 0 = none) which is
   replaced by a note if the hub's secret filter flags it. The caller always receives the whole
   output; the audit keeps a cut.
-- Settings: `TOPCOAT_TOOL_TIMEOUT_SECONDS` (45), `TOPCOAT_TOOL_AUDIT_OUTPUT_BYTES` (16384).
+- Settings: `TOPCOAT_TOOL_TIMEOUT_SECONDS` (45), `TOPCOAT_TOOL_AUDIT_OUTPUT_BYTES` (16384),
+  `TOPCOAT_TOOL_RECONNECT_WAIT_SECONDS` (10; 0 = off).
+- A **read-only** call whose node session ends while it runs, or that finds no session because the
+  node left at most 30 s ago, waits up to `TOPCOAT_TOOL_RECONNECT_WAIT_SECONDS` for the node to be
+  back and is sent once more (#397); a state-changing call is never repeated. A call that still finds
+  no node answers `node_offline` with "the node is reconnecting …" (it left a moment ago) or "the
+  node is not connected (offline since …)".
 
 ### Connectors: Uptime Kuma and Omada (E2-04c, ARCHITECTURE D32)
 Read-only capabilities that ask **another system on the network** for a tool node. Their
@@ -1109,9 +1213,9 @@ hits for it.
 `TOPCOAT_AGENT_MAX_WEB_FETCHES` (2) pages per question, and none once a fetched page with ≥ 500
 characters of text exists (a usable source): further web calls are answered with `web_limit: …`
 without being made (task step with `tool.code = "web_limit"`, no audit row, not counted).
-The same answer, and no web tool offered any more, once a `desktop.*` capability has answered in the run
+The same answer, and no web or `github.*` tool offered any more (#362), once a `desktop.*` capability has answered in the run
 (the task, its coordinator and the coordinator's other checks, or a block program run with its agent tasks;
-D131, #344): screen text never reaches the internet.
+D131, #344), and for every later run whose prompt carries an answer of such a run (the same conversation and its sections, a hand-over from it: `messages.screen_read`, #440): screen text never reaches the internet.
 
 Hub: the evidence of both has tag **`web`** (`agent_evidence.tag`; findings may be tagged `web`
 and, like `live`/`doc`, keep the tag only with a cited evidence of that kind); a `web.fetch`
@@ -1345,6 +1449,8 @@ Additive changes in v1 (no version bump):
 - D126 (#44): `config.images`, inventory `images`.
 - D127 (#53): `config.tools.voice`, capabilities `voice.transcribe`, `voice.speak`.
 - #109: `models.download.target_kind` (`stt`, `tts`), `kind` in its result and in `download_progress`.
+- #424: action `models.cancel_download`, default action for nodes with `models.download`;
+  `download_progress` status `cancelled` and field `bytes_per_second` (all additive).
 - #250: messages `dialogue_open`, `dialogue_audio`, `dialogue_hang_up`, `dialogue_frame`, `dialogue_end`;
   `config.tools.voice.dialogue`; capability `voice.dialogue`; `models.download.target_kind` `dialogue` (all additive).
 - E3-05 (hub only): memory notes `kind`, `stage`, `expires_at`, `verify_with`, usage and feedback
@@ -1360,6 +1466,10 @@ Additive changes in v1 (no version bump):
 - E3-01a fixes: `config.runner.n_parallel`, `config.runner.model_n_parallel`,
   `loaded[].n_parallel`, `models.load` argument `n_parallel`, hub error code `context_full`;
   `loaded[].context_length` is the context of one slot.
+- #388: `config.tools.docker_host` accepts only `unix:///…` (a loopback `tcp://` address was accepted
+  for one release, #341). No version bump: the hub's migration `dh01_docker_host_unix` moves stored
+  `tcp://` values to `unix:///run/topcoat-docker-read.sock` before it sends a config, and older nodes
+  already accept `unix://`.
 
 
 ## Build service (NS-01, D80)

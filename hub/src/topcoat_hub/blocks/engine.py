@@ -20,6 +20,8 @@ watches and is kept on the :class:`RunResult`.
 * ``ask`` with ``as: texts`` wants a JSON list and writes it as a list of texts.
 * ``for_each`` with ``collect``/``into`` gathers a text of every round into a list; the agent
   tasks of each round are kept with it, so a caller can find the sources of each item.
+* ``pool`` hands those tasks to the port, which numbers their sources as one list (S1, S2 ...);
+  ``file_report`` with ``sources`` files one report on that pool (D136).
 """
 
 import asyncio
@@ -139,8 +141,14 @@ class Ports(Protocol):
         ...
 
     async def file_report(self, title: str, body: str) -> str | None:
-        """File a text in the Ablage: the report id, or ``None`` where that cannot be done."""
+        """File a text in the Ablage: the report id, or ``None`` where that cannot be done. A
+        block with ``sources`` passes ``sources`` (what ``pool_sources`` returned) and ``author``
+        (the model that wrote the text) too: the report rests on the pooled evidence (D136)."""
         ...
+
+    # optional (read with getattr, so older ports stay valid): ``async pool_sources(texts, tasks) ->
+    # (text, pool)``, the evidence of the agent tasks of each gathered item as one source list
+    # (D136): the text the writers read, and the pool itself for ``file_report``'s ``sources``
 
     async def tool(
         self, capability: str, tool_input: dict[str, Any], node: str | None, application: str
@@ -167,6 +175,8 @@ class RunResult:
     )  # the agent tasks of agent blocks, in order
     # for_each ... into: per list, per item, the agent tasks that worked on it
     collected_tasks: dict[str, list[list[str]]] = field(default_factory=dict)
+    # pool blocks: per variable, what the port pooled (file_report's sources, D136)
+    pools: dict[str, Any] = field(default_factory=dict)
     started: float = field(default_factory=time.time)
     finished: float | None = None
 
@@ -792,11 +802,34 @@ class BlockEngine:
 
     async def _b_file_report(self, b: dict[str, Any], where: str) -> None:
         title = self._text(b["title"]) if "title" in b else ""
-        report_id = await self.ports.file_report(title[:200], str(self._var(b["in"])))
+        extra: dict[str, Any] = {}
+        if "sources" in b:  # one report on the pooled evidence of several tasks (D136)
+            if b["sources"] not in self.result.pools:
+                raise BlockFailure(f"{where}.sources: {b['sources']} holds no pool of this run")
+            extra = {"sources": self.result.pools[b["sources"]], "author": self._author(b["in"])}
+        report_id = await self.ports.file_report(title[:200], str(self._var(b["in"])), **extra)
         if report_id:
             self.result.filed.append(report_id)
         else:
             self.result.notes.append(f"{where}: nothing was filed (no Ablage here)")
+
+    async def _b_pool(self, b: dict[str, Any], where: str) -> None:
+        """No model: the sources of every task the for_each gathered into ``in`` as one list
+        (S1, S2 ...); the text names each item's findings with them (D136)."""
+        name = b["in"]
+        if name not in self.result.collected_tasks:
+            raise BlockFailure(f"{where}.in: {name} was not gathered by a for_each with into")
+        pool = getattr(self.ports, "pool_sources", None)
+        if pool is None:
+            raise BlockFailure(f"{where}: sources cannot be pooled here")
+        texts = [templating.as_text(t) for t in list(self._var(name) or [])]
+        tasks = [list(t) for t in self.result.collected_tasks[name]]
+        text, pooled = await pool(texts, tasks)
+        self.result.pools[b["out"]] = pooled
+        self._event(
+            "pool", {"path": where, "items": len(texts), "tasks": sum(len(t) for t in tasks)}
+        )
+        self._set(b["out"], text)
 
     # --- compare: the third agent -------------------------------------------------------------
 

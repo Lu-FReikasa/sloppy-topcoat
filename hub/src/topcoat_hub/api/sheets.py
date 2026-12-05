@@ -36,6 +36,7 @@ def summary(row: SheetRow) -> dict[str, Any]:
         "key": row.key,
         "capo": row.capo,
         "capo_view": row.capo_view,
+        "view_transpose": row.view_transpose,
         "version_note": row.version_note,
         "sources": len(row.sources or []),
         "report_id": str(row.report_id) if row.report_id else None,
@@ -48,14 +49,14 @@ def full(
     row: SheetRow,
     instrument: str | None = None,
     capo_view: bool | None = None,
-    transpose: int = 0,
+    transpose: int | None = None,
 ) -> dict[str, Any]:
     """The sheet as its view shows it (the stored choices unless the call names others)."""
     shown = render(
         chordpro.parse(row.chordpro),
         instrument or row.instrument,
         row.capo_view if capo_view is None else capo_view,
-        transpose,
+        row.view_transpose if transpose is None else transpose,
     )
     sources = [
         {k: s.get(k) for k in ("url", "title", "version", "note")} for s in (row.sources or [])
@@ -260,12 +261,13 @@ async def get_sheet(
     sheet_id: uuid.UUID,
     instrument: Instrument | None = None,
     capo_view: bool | None = None,
-    transpose: int = Query(default=0, ge=-11, le=11),
+    transpose: int | None = Query(default=None, ge=-11, le=11),
     user: CurrentUser = Depends(api_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """A sheet as a view shows it; ``instrument``, ``capo_view`` and ``transpose`` only change
-    this view, not the stored sheet."""
+    this view, not the stored sheet. Left out, they are the stored choices (``transpose``: the
+    sheet's ``view_transpose``, the key it opens in)."""
     try:
         row = await SheetStore(db, user.uuid).get(sheet_id)
     except SheetError as exc:
@@ -275,7 +277,8 @@ async def get_sheet(
 
 class SheetUpdate(BaseModel):
     """Only the fields that are present change. ``capo`` keeps the sound (other shapes);
-    ``transpose`` rewrites the sheet in another key."""
+    ``transpose`` rewrites the sheet in another key; ``view_transpose`` only remembers the
+    transposition the sheet opens with (the chords stay as stored, 0 is the original key)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -285,6 +288,7 @@ class SheetUpdate(BaseModel):
     capo_view: bool | None = None
     capo: int | None = Field(None, ge=0, le=12)
     transpose: int = Field(0, ge=-11, le=11)
+    view_transpose: int | None = Field(None, ge=-11, le=11)
     title: str | None = Field(None, min_length=1, max_length=200)
     artist: str | None = Field(None, max_length=200)
     version_note: str | None = Field(None, max_length=300)
@@ -306,6 +310,7 @@ async def update_sheet(
             capo_view=body.capo_view,
             capo=body.capo,
             transpose=body.transpose,
+            view_transpose=body.view_transpose,
             title=body.title,
             artist=body.artist,
             version_note=body.version_note,

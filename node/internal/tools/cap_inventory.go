@@ -135,6 +135,9 @@ func inventoryContainers(ctx context.Context, o Options) section {
 // that are enabled (an enabled service that is not running is exactly what an inventory is for).
 // Loaded-but-static idle units (the bulk of `--all`) are left out.
 func inventoryServices(ctx context.Context, o Options) section {
+	if o.NoSystemd {
+		return section{Code: "not_offered", Error: errNoSystemd.Error()}
+	}
 	out, err := o.Commander.Run(ctx, "systemctl", "list-units", "--type=service", "--all", "--no-legend", "--plain", "--no-pager")
 	if err != nil {
 		return failed(err)

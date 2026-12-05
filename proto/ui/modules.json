@@ -13,6 +13,11 @@
       "admin": false
     },
     {
+      "id": "page.voice",
+      "kind": "page",
+      "admin": false
+    },
+    {
       "id": "page.incognito",
       "kind": "page",
       "admin": false

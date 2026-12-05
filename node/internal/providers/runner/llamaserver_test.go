@@ -1454,10 +1454,10 @@ func TestEmbeddingModelsStartAsEmbeddingServers(t *testing.T) {
 	}
 }
 
-// A load that asks for "at least" a context gets that context: the node grows it only when the
-// config names a cap (max_context_length), so a small need is served at its smallest size.
-func TestAWorkThatAsksForAtLeastGetsItsFloorUnlessTheNodeHasACap(t *testing.T) {
-	perSlot := func(t *testing.T, mutate func(*LlamaServerOptions)) int {
+// A load that asks for "at least" a context gets that context, whatever cap the config names: only
+// a fill load (heavy work, D135) grows it, up to the cap or the model's trained length.
+func TestAWorkThatAsksForAtLeastGetsItsFloorUnlessItAsksToFill(t *testing.T) {
+	perSlot := func(t *testing.T, fill bool, mutate func(*LlamaServerOptions)) (int, LoadedModel) {
 		fs := &fakeStarter{}
 		l, data := newTestServer(t, "cpu", fs, func(o *LlamaServerOptions) {
 			o.SysInfo = fixedSys{total: 65536, used: 1024}
@@ -1466,7 +1466,8 @@ func TestAWorkThatAsksForAtLeastGetsItsFloorUnlessTheNodeHasACap(t *testing.T) {
 			}
 		})
 		ggufModel(t, filepath.Join(data, "models"), "m.gguf")
-		if _, err := l.Load(context.Background(), "m", LoadOptions{MinContext: 16384}); err != nil {
+		lm, err := l.Load(context.Background(), "m", LoadOptions{MinContext: 16384, Fill: fill})
+		if err != nil {
 			t.Fatal(err)
 		}
 		args := fs.started[0].args
@@ -1476,12 +1477,41 @@ func TestAWorkThatAsksForAtLeastGetsItsFloorUnlessTheNodeHasACap(t *testing.T) {
 			slots, _ = strconv.Atoi(np)
 		}
 		total, _ := strconv.Atoi(c)
-		return total / slots
+		loaded, _ := l.Loaded(context.Background())
+		if len(loaded) != 1 || loaded[0].Fill != lm.Fill || loaded[0].ContextReason != lm.ContextReason {
+			t.Fatalf("Loaded() does not report what Load returned: %+v vs %+v", loaded, lm)
+		}
+		return total / slots, lm
 	}
-	if got := perSlot(t, nil); got != 16384 {
-		t.Fatalf("no cap: the floor the work asked for, got %d", got)
+	if got, lm := perSlot(t, false, nil); got != 16384 || lm.Fill || lm.ContextReason != "" {
+		t.Fatalf("no fill: the floor the work asked for, got %d (%+v)", got, lm)
 	}
-	if got := perSlot(t, func(o *LlamaServerOptions) { o.MaxContext = 32768 }); got <= 16384 {
-		t.Fatalf("with a cap and free memory the node grows the context, got %d", got)
+	if got, _ := perSlot(t, false, func(o *LlamaServerOptions) { o.MaxContext = 65536 }); got != 16384 {
+		t.Fatalf("a cap alone no longer grows an everyday load, got %d", got)
+	}
+	got, lm := perSlot(t, true, nil)
+	if got <= 16384 || !lm.Fill || lm.ContextReason == "" {
+		t.Fatalf("a fill load on a roomy machine grows and says why, got %d (%+v)", got, lm)
+	}
+	if got, _ := perSlot(t, true, func(o *LlamaServerOptions) { o.MaxContext = 24576 }); got != 24576 {
+		t.Fatalf("max_context_length bounds a fill load, got %d", got)
+	}
+}
+
+// A fill load on a machine whose free memory minus the reserve holds no more than the floor stays
+// at the floor and says so, instead of failing or eating the reserve.
+func TestAFillLoadWithoutRoomStaysAtTheFloorAndSaysSo(t *testing.T) {
+	fs := &fakeStarter{}
+	l, data := newTestServer(t, "cpu", fs, func(o *LlamaServerOptions) {
+		o.SysInfo = fixedSys{total: 8192, used: 5000}
+		o.GuardMode = "off"
+	})
+	ggufModel(t, filepath.Join(data, "models"), "m.gguf")
+	lm, err := l.Load(context.Background(), "m", LoadOptions{MinContext: 16384, Fill: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lm.ContextLength != 16384 || !lm.Fill || lm.ContextReason == "" {
+		t.Fatalf("want the floor, marked as fill with a reason, got %+v", lm)
 	}
 }

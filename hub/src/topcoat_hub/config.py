@@ -173,6 +173,9 @@ class Settings(BaseSettings):
     # Tool nodes (E2-04): how long the hub waits for a capability call, and how much of a call's
     # output the audit log keeps (0 = none; the caller always gets the whole output).
     tool_timeout_seconds: float = 45.0
+    # A read call whose node dropped its session a moment ago waits this long for the node to
+    # be back and is then asked once more (#397); 0 = never wait.
+    tool_reconnect_wait_seconds: float = 10.0
     tool_audit_output_bytes: int = 16 * 1024
     # Old rows leave the tables that only grow (retention.py): what the nodes reported, and the
     # audit log of capability calls. 0 days = keep for ever; the tick is how often the hub looks
@@ -238,6 +241,13 @@ class Settings(BaseSettings):
     research_observation_chars: int = 8000  # what the model sees of one page or search result
     research_context_chars: int = 48000  # the whole prompt of a research run
     research_min_context: int = 24576  # the slot a research run needs (tokens)
+    # the live voice (D127): a spoken answer whose first sentence has not come after this long
+    # goes on in the background and is announced when it is done (0 = the voice always waits)
+    voice_background_after_seconds: float = 20.0
+    # Haru's frames wait at most this long for the route of an utterance (D127 V2, #438; 0 = no
+    # hold), and this much quiet ends an utterance of the person
+    voice_route_hold_ms: int = 2500
+    voice_pause_ms: int = 700
     # the models can read images, so the agent is offered browser.shot (E6-02); the hub cannot tell
     browser_shot_allowed: bool = False
     agent_model_timeout_seconds: float = 300.0  # the coordinator's planning calls only
@@ -267,6 +277,11 @@ class Settings(BaseSettings):
     agent_model_retry_seconds: float = 10.0  # pause between tries when no node can serve the model
     agent_observation_chars: int = 3500  # what the model sees of one tool output
     agent_context_chars: int = 20000  # the whole prompt; older tool outputs are dropped first
+    # Verwaltung (admin) reads logs, listings and media metadata of whole servers: with the small
+    # frame above a model pages a 20 KB answer in 3.5 KB steps and runs out of turns. Like research
+    # it gets a larger frame; the prompt is still fitted to the loaded model's slot
+    admin_observation_chars: int = 8000
+    admin_context_chars: int = 48000
     agent_max_active_per_user: int = 3
     # block programs (an issue's investigation, its questions, a report) one person may run at once
     programs_max_active_per_user: int = 3
@@ -301,6 +316,11 @@ class Settings(BaseSettings):
     # diagnosis need room. 0 = do not ask. A model that is already loaded with less is only
     # reported (a note in the task), never reloaded.
     agent_min_context: int = 16384
+    # Heavy work may fill the card (D135): an agent run of a heavy kind (context_fill.py: research,
+    # Development, tasks, block programs, reports, sub-tasks of a large task) asks the node for a
+    # fill load, as much context as the card holds, one slot. Chat answers, voice and the hub's
+    # chores never do. False = every load gets its floor.
+    context_fill: bool = True
     # the effort level (fast, balanced, thorough) whose entry of ``chat_effort`` the agent's own
     # model calls send, e.g. the switch that turns thinking off for gemma; no entry = nothing sent
     agent_effort: str = "fast"
@@ -330,6 +350,10 @@ class Settings(BaseSettings):
     # no waiting ends (model not on the node, node kept free by the node policy) is answered at
     # once. A chat answer or a /v1 client pinned to a busy node hears 503 at once.
     gateway_pinned_wait_seconds: float = 900.0
+    # A fill load for heavy work replaces an everyday load of the same model only while the node
+    # answers nobody else: the reload waits this long for running requests to end, then the work
+    # runs on the everyday load as it is (D135).
+    gateway_fill_wait_seconds: float = 120.0
     # A running agent run leases the model on the node it works on: between its turns (a tool
     # call, a workshop test) the model is not unloaded for another load (A2-06). A lease lapses
     # this long after the run's last request (a run the hub lost track of).

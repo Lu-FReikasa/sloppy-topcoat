@@ -26,6 +26,9 @@ type fakeHub struct {
 	ranges   []string
 	noLFS    bool
 	metaCode int
+	// hang: these GETs (1-based) send cutAt bytes and then nothing until the client goes;
+	// trickle: these GETs send one byte every 5 ms after cutAt
+	hang, trickle map[int]bool
 }
 
 func (f *fakeHub) handler(t *testing.T) http.Handler {
@@ -56,6 +59,22 @@ func (f *fakeHub) handler(t *testing.T) http.Handler {
 			w.WriteHeader(http.StatusPartialContent)
 		}
 		body := f.content[start:]
+		if f.hang[f.gets] || f.trickle[f.gets] {
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+			_, _ = w.Write(body[:f.cutAt])
+			w.(http.Flusher).Flush()
+			for i := f.cutAt; f.trickle[f.gets] && i < len(body); i++ {
+				select {
+				case <-r.Context().Done():
+					return
+				case <-time.After(5 * time.Millisecond):
+				}
+				_, _ = w.Write(body[i : i+1])
+				w.(http.Flusher).Flush()
+			}
+			<-r.Context().Done()
+			return
+		}
 		if f.gets == 1 && f.cutAt > 0 {
 			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 			_, _ = w.Write(body[:f.cutAt])
@@ -89,11 +108,12 @@ func TestDownloadResumesAndVerifies(t *testing.T) {
 	content := []byte(strings.Repeat("gguf-data-", 50000))
 	f, c := newHub(t, content)
 	f.cutAt = 12345
+	c.Stall = StallPolicy{MinBytesPerSec: 1, Window: time.Hour, NoByte: time.Hour, Tries: 0}
 	dest := filepath.Join(t.TempDir(), "m.gguf")
 
 	_, err := c.Download(context.Background(), src, dest, nil)
-	if err == nil {
-		t.Fatal("expected interrupted download to fail")
+	if err == nil || !strings.Contains(err.Error(), "(resumable)") {
+		t.Fatalf("expected interrupted download to fail resumable, got %v", err)
 	}
 	if st, err := os.Stat(dest + ".part"); err != nil || st.Size() != 12345 {
 		t.Fatalf("part file: %v", err)
@@ -115,6 +135,76 @@ func TestDownloadResumesAndVerifies(t *testing.T) {
 	}
 	if _, err := os.Stat(dest + ".part"); !os.IsNotExist(err) {
 		t.Fatal("part file left")
+	}
+}
+
+// fastStall is a stall policy for tests: tens of milliseconds instead of minutes.
+func fastStall(tries int) StallPolicy {
+	return StallPolicy{MinBytesPerSec: 1 << 20, Window: 150 * time.Millisecond, NoByte: 80 * time.Millisecond, Tries: tries, Backoff: time.Millisecond}
+}
+
+func TestDownloadResumesOnAFreshConnection(t *testing.T) {
+	content := []byte(strings.Repeat("gguf-data-", 50000))
+	for name, set := range map[string]func(f *fakeHub){
+		"cut":     func(f *fakeHub) {},
+		"no byte": func(f *fakeHub) { f.hang = map[int]bool{1: true} },
+		"slow":    func(f *fakeHub) { f.trickle = map[int]bool{1: true} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, c := newHub(t, content)
+			f.cutAt = 12345
+			set(f)
+			c.Stall = fastStall(2)
+			dest := filepath.Join(t.TempDir(), "m.gguf")
+			if _, err := c.Download(context.Background(), src, dest, nil); err != nil {
+				t.Fatal(err)
+			}
+			if f.gets != 2 || f.ranges[0] != "" || !strings.HasPrefix(f.ranges[1], "bytes=") {
+				t.Fatalf("gets %d ranges %v", f.gets, f.ranges)
+			}
+			if b, _ := os.ReadFile(dest); string(b) != string(content) {
+				t.Fatal("content differs")
+			}
+		})
+	}
+}
+
+func TestDownloadGivesUpResumable(t *testing.T) {
+	content := []byte(strings.Repeat("z", 100000))
+	f, c := newHub(t, content)
+	f.cutAt = 1000
+	f.hang = map[int]bool{1: true, 2: true, 3: true}
+	c.Stall = fastStall(1)
+	dest := filepath.Join(t.TempDir(), "m.gguf")
+	_, err := c.Download(context.Background(), src, dest, nil)
+	if !errors.Is(err, ErrStalled) || !strings.Contains(err.Error(), "(resumable)") {
+		t.Fatalf("got %v", err)
+	}
+	if f.gets != 2 {
+		t.Fatalf("gets %d, want 1 + 1 retry", f.gets)
+	}
+	if st, err := os.Stat(dest + ".part"); err != nil || st.Size() != 2000 {
+		t.Fatalf("part file kept with both attempts' bytes: %v %v", st, err)
+	}
+}
+
+func TestDownloadCancelKeepsPart(t *testing.T) {
+	content := []byte(strings.Repeat("c", 100000))
+	f, c := newHub(t, content)
+	f.cutAt = 777
+	f.hang = map[int]bool{1: true}
+	c.Stall = StallPolicy{MinBytesPerSec: 1, Window: time.Hour, NoByte: time.Hour, Tries: 3, Backoff: time.Hour}
+	dest := filepath.Join(t.TempDir(), "m.gguf")
+	stop := errors.New("cancelled by the person")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	time.AfterFunc(100*time.Millisecond, func() { cancel(stop) })
+	start := time.Now()
+	_, err := c.Download(ctx, src, dest, nil)
+	if !errors.Is(err, stop) || time.Since(start) > 5*time.Second {
+		t.Fatalf("got %v after %s", err, time.Since(start))
+	}
+	if st, err := os.Stat(dest + ".part"); err != nil || st.Size() != 777 {
+		t.Fatalf("part file: %v %v", st, err)
 	}
 }
 

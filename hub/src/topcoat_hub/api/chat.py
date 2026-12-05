@@ -144,6 +144,8 @@ class ConversationCreate(BaseModel):
     application: str | None = Field(None, max_length=40, pattern="^[a-z0-9][a-z0-9-]*$")
     # where it was started: the desktop window Clipper is attached to (conversation_context.py)
     context: ConversationContext | None = None
+    # D127 V5: a voice conversation is its own kind, listed on the Voice page
+    channel: Literal["text", "voice"] = "text"
 
 
 class ConversationUpdate(BaseModel):
@@ -248,6 +250,7 @@ def conversation_view(c: Conversation, message_count: int | None = None) -> dict
         "tool_scope": c.tool_scope,
         "persona_ref": c.persona_ref,
         "application": c.application,
+        "channel": c.channel or "text",
         "context": c.context,
         "continues_id": str(c.continues_id) if c.continues_id else None,
         "created_at": _iso(c.created_at),
@@ -268,11 +271,12 @@ def conversation_view(c: Conversation, message_count: int | None = None) -> dict
 async def list_conversations(
     request: Request,
     q: str | None = Query(None, max_length=200),
+    channel: Literal["text", "voice"] | None = None,
     user: CurrentUser = Depends(api_user),
 ) -> list[dict[str, Any]]:
     async with request.app.state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
-        rows = await store.list_conversations(q)
+        rows = await store.list_conversations(q, channel=channel)
         running = await store.running_conversations()
     return [{**conversation_view(c, n), "running": c.id in running} for c, n in rows]
 
@@ -303,6 +307,7 @@ async def create_conversation(
             application,
             body.quality,
             context,
+            body.channel,
         )
         await db.commit()
         return conversation_view(conv, 0)
@@ -854,7 +859,7 @@ async def voice_turn(
     ``("error", why)`` and at last ``("done", the stored answer)``."""
     request: Any = SimpleNamespace(app=app)
     try:
-        turn = await turn_prep.prepare(request, user, conversation_id, content)
+        turn = await turn_prep.prepare(request, user, conversation_id, content, spoken=True)
     except HTTPException as exc:
         detail = exc.detail
         yield "error", str(detail.get("message") if isinstance(detail, dict) else detail)

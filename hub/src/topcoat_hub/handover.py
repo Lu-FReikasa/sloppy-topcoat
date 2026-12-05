@@ -26,7 +26,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import handover_file, memory_scope, plugin_registry, report_class
+from topcoat_hub import handover_file, memory_scope, plugin_registry, report_class, screen_reads
 from topcoat_hub import report as report_card
 from topcoat_hub.agent_service import AgentError, AgentService
 from topcoat_hub.auth import CurrentUser
@@ -459,8 +459,15 @@ class HandoverService:
                 application=h.to_application,
             )
             # the dossier opens the chat as the request, but the person did not write it: a later
-            # check in this chat must not take its URLs as the person's (finding 03)
-            await store.add_message(conv.id, "user", dossier_text(h), kind=DOSSIER_KIND)
+            # check in this chat must not take its URLs as the person's (finding 03). Written
+            # from a conversation that read the screen, it carries the mark there (D131, #440),
+            # and the task below starts marked through it
+            marked = h.conversation_id is not None and await screen_reads.conversation_marked(
+                db, user.uuid, h.conversation_id
+            )
+            await store.add_message(
+                conv.id, "user", dossier_text(h), kind=DOSSIER_KIND, screen_read=marked
+            )
             await db.commit()
             conv_id, text = conv.id, dossier_text(h)
         try:

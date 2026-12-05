@@ -1,5 +1,6 @@
 """The voice path (D127, issue #55): the WebSocket from a client to the node's voice services."""
 
+import asyncio
 import base64
 import contextlib
 import json
@@ -584,21 +585,26 @@ def test_a_live_dialogue_streams_both_ways_and_the_transcript_joins_the_conversa
         ws.send_bytes(LOUD)
         ws.send_bytes(QUIET)
         said = live_messages(ws, "said")
-        assert [m["text"] for m in said if m["type"] == "live_audio"] == ["Es ist ", "drei Uhr."]
         ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
         rest = live_messages(ws, "live_ended")
         assert rest[-1] == {"type": "live_ended", "id": "l1", "frames": 3}
+        # Haru's answer may wait for the route of the person's utterance (D127 V2, #438)
+        heard = [m["text"] for m in said + rest if m["type"] == "live_audio"]
+        assert heard == ["Es ist ", "drei Uhr."]
     [opened_with] = node.dialogues
     assert opened_with["sample_rate"] == 16000 and opened_with["options"]["language"] == "de"
     assert "German" in opened_with["options"]["situation"]
     heard = b"".join(base64.b64decode(a["pcm"]) for a in node.dialogue_audio)
     assert heard == LOUD + QUIET and node.hung_up == [opened_with["stream_id"]]
-    # the transcript: what the model said up to the person's sentence, then the person's words
+    # the transcript per turn (D127 V3, #438): the model's "Hallo," before the person spoke is a
+    # fragment (under 3 words) and not written; the person's words, then the model's answer
+    # (which of the model's frames came before the person's cut depends on timing here; the
+    # exact turns are tested against fixed timing in test_voice_hold.py)
     lines = conversation_messages(conv["id"])
-    assert ("user", "wie spät ist es") in lines
-    assert "Hallo, Es ist drei Uhr." in " ".join(c for r, c in lines if r == "assistant")
-    # the transcript started no run of the agent: no answer was written beyond what was said
-    assert all(r in ("user", "assistant") for r, _ in lines) and len(lines) <= 3
+    assert ("user", "wie spät ist es") in lines and len(lines) <= 3
+    assistant = [c for r, c in lines if r == "assistant"]
+    assert assistant and all(len(c.split()) >= 3 for c in assistant)
+    assert " ".join(assistant) in "Hallo, Es ist drei Uhr."
 
 
 def test_an_incognito_dialogue_writes_and_reads_nothing(client: TestClient, connect: Any) -> None:
@@ -695,9 +701,14 @@ def agent_messages(ws: Any, until: str) -> list[dict[str, Any]]:
 
 
 def test_a_question_for_the_agent_is_a_chat_turn_spoken_in_the_personas_voice(
-    client: TestClient, connect: Any
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.fakenode import online_node
+    from topcoat_hub import voice_agent
+
+    # no filler: on a slow runner the first sentence can come after FILLER_AFTER, and the filler
+    # is not part of the answer this test compares (the filler has its own test)
+    monkeypatch.setattr(voice_agent, "FILLER_AFTER", 3600)
     from tests.policy_helpers import use_model_everywhere
 
     model = online_node(client, connect, "node-a", loaded=["small"])
@@ -876,3 +887,238 @@ def test_a_client_lost_while_a_frame_is_passed_on_stops_the_model() -> None:
         assert d.ended.is_set() and sent == ["proxy_cancel"]
 
     asyncio.run(run())
+
+
+# --- long answers go on in the background, the voice row (D127, 2026-12-04) --------------------
+
+
+def slow_answer(after: float, text: str) -> Any:
+    async def answer(user: Any, conv: Any, said: str) -> Any:
+        await asyncio.sleep(after)
+        yield "delta", text
+        yield "done", {"content": text}
+
+    return answer
+
+
+def test_a_slow_answer_goes_on_in_the_background_and_is_announced_in_the_dialogue(
+    client: TestClient, connect: Any
+) -> None:
+    from topcoat_hub import voice_agent
+
+    client.app.state.voice.answer = slow_answer(0.6, "Drei Nodes laufen. Einer ist voll.")  # type: ignore[attr-defined]
+    client.app.state.voice.background_after = lambda: 0.1  # type: ignore[attr-defined]
+    voice_node(client, connect, transcript="Was steht im Projekt Umzug?", dialogue=True)
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        moved = agent_messages(ws, "agent_answer")
+        assert [m["text"] for m in moved if m["type"] == "agent_audio"] == [
+            voice_agent.BACKGROUND["de"]
+        ]
+        assert moved[-1]["background"] == "moved" and moved[-1]["first_word_ms"] is None
+        late = agent_messages(ws, "agent_answer")
+        assert [m["text"] for m in late if m["type"] == "agent_audio"] == [
+            voice_agent.READY["de"],
+            "Drei Nodes laufen.",
+            "Einer ist voll.",
+        ]
+        assert late[-1]["background"] == "done" and isinstance(late[-1]["first_word_ms"], int)
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        agent_messages(ws, "live_ended")
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    assert not [i for i in items if i["kind"] == "voice_answer"]  # it was told in the voice
+
+
+def test_a_late_answer_after_the_dialogue_ended_leaves_a_note_in_the_inbox(
+    client: TestClient, connect: Any
+) -> None:
+    client.app.state.voice.answer = slow_answer(0.8, "Die Platte hat noch zwei Prozent.")  # type: ignore[attr-defined]
+    client.app.state.voice.background_after = lambda: 0.1  # type: ignore[attr-defined]
+    voice_node(client, connect, transcript="Was steht im Projekt Umzug?", dialogue=True)
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "en", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        assert agent_messages(ws, "agent_answer")[-1]["background"] == "moved"
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        agent_messages(ws, "live_ended")
+
+    def noted() -> list[dict[str, Any]]:
+        items = client.get("/api/inbox", headers=AUTH).json()["items"]
+        return [i for i in items if i["kind"] == "voice_answer"]
+
+    def one() -> dict[str, Any]:
+        found = noted()
+        assert len(found) == 1
+        return found[0]
+
+    item = eventually(one, timeout=5)
+    assert item["title"] == "Answer to your question: Was steht im Projekt Umzug?"
+    assert item["summary"] == "Die Platte hat noch zwei Prozent."
+    assert item["ref"] == {"module": "page.chat", "props": {"id": conv["id"]}}
+
+
+def test_a_spoken_answer_uses_the_voice_row_and_falls_back_to_the_chat_row(
+    client: TestClient, connect: Any
+) -> None:
+    from tests.fakenode import online_node
+
+    def put_rows(client: TestClient, **rows: Any) -> None:
+        r = client.put("/api/scheduling/applications", headers=AUTH, json={"rows": rows})
+        assert r.status_code == 200, r.text
+
+    chat_node = online_node(client, connect, "node-a", loaded=["small"])
+    voice_model = online_node(client, connect, "node-b", loaded=["fast"])
+    node = voice_node(client, connect, transcript="Was steht im Projekt Umzug?", dialogue=True)
+
+    def ask() -> str:
+        conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+        with opened(client) as ws:
+            ws.receive_json()
+            live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+            ws.send_text(json.dumps(live))
+            live_messages(ws, "live_ready")
+            ws.send_bytes(LOUD)
+            ws.send_bytes(QUIET)
+            agent_messages(ws, "agent_answer")
+            ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+            agent_messages(ws, "live_ended")
+        full = client.get(f"/api/conversations/{conv['id']}", headers=AUTH).json()
+        return [m for m in full["messages"] if m["role"] == "assistant"][-1]["content"]
+
+    rows = {"chat": {"models": ["small"], "nodes": ["node-a"]}}
+    put_rows(client, **rows, voice={"models": ["fast"], "nodes": ["node-b"]})
+    assert f"Antwort von {voice_model.node_id[:8]}" in ask()
+    view = client.get("/api/scheduling/applications", headers=AUTH).json()
+    assert view["channel_keys"] == ["voice"] and view["preview"]["voice"]["model"] == "fast"
+    put_rows(client, **rows)  # an empty voice row: a spoken answer follows the chat's row
+    assert f"Antwort von {chat_node.node_id[:8]}" in ask()
+    view = client.get("/api/scheduling/applications", headers=AUTH).json()
+    assert view["preview"]["voice"]["model"] == "small"
+    assert node.capability_calls  # the voice node spoke
+
+
+# --- diagnostics of the live dialogue (D127 "One conversation" V4, #438) ----------------------
+
+
+def diag_events(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [m for m in messages if m["type"] == "diag"]
+
+
+def test_an_admin_hears_each_utterance_of_the_dialogue_without_its_words(
+    client: TestClient, connect: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="topcoat_hub.voice_dialogue")
+    node = voice_node(client, connect, dialogue=True)
+    node.dialogue_texts = ["Gut, ", "danke."]
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "live", "id": "l1", "conversation_id": conv["id"]}))
+        seen = live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        while not [m for m in seen if m["type"] == "diag" and m["event"] == "utterance"]:
+            seen += live_messages(ws, "diag")
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        seen += live_messages(ws, "live_ended")
+    events = diag_events(seen)
+    assert [e["event"] for e in events] == ["start", "utterance", "end"]
+    start, utterance, end = events
+    assert start["id"] == "l1" and start["node"] == node.node_id  # type: ignore[attr-defined]
+    assert start["voice"] == "default" and start["voice_missing"] is False
+    # the agent's answers are spoken on the dialogue's own node: one voice (D127 V1)
+    assert start["speak_node"] == node.node_id and start["one_voice"] is True  # type: ignore[attr-defined]
+    assert start["transcript"] is True and start["load_ms"] >= 0
+    assert utterance["route"] == "haru" and utterance["reason"] == "small_talk"
+    assert utterance["n"] == 1 and utterance["words"] == 4 and utterance["speech_ms"] == 400
+    assert utterance["whisper_ms"] >= 0 and utterance["haru_dropped"] == 0
+    assert end["frames"] == 3 and end["passed"] == 3 and end["utterances"] == 1
+    assert end["error"] is None
+    # never the spoken words, neither to the client nor into the log
+    for said in ("wie spät", "Gut", "danke"):
+        assert said not in json.dumps(events)
+        assert said not in caplog.text
+    assert "voice dialogue utterance" in caplog.text and "route=haru" in caplog.text
+
+
+def test_a_person_who_is_no_admin_gets_no_diagnostics(
+    client: TestClient, connect: Any, settings: Any
+) -> None:
+    node = voice_node(client, connect, dialogue=True)
+    other_id, other = make_user(settings.database_url, "other")
+    client.put(
+        f"/api/nodes/{node.node_id}/grants/{other_id}",  # type: ignore[attr-defined]
+        headers=AUTH,
+        json={"capabilities": ["voice.dialogue", "voice.transcribe"]},
+    )
+    with opened(client, other["Authorization"].split(" ", 1)[1]) as ws:
+        assert ws.receive_json()["dialogue"] is True
+        ws.send_text(json.dumps({"type": "live", "id": "l1", "incognito": True}))
+        seen = live_messages(ws, "live_ready")
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        seen += live_messages(ws, "live_ended")
+    assert seen[-1].get("error") is None and diag_events(seen) == []
+
+
+def test_two_turns_get_one_answer_each_small_talk_from_haru_and_a_question_from_the_agent(
+    client: TestClient, connect: Any
+) -> None:
+    """The scripted two-turn case of scripts/dev/voice_dialogue_check.py against a fake node (D127
+    "One conversation" V6, #438): small talk is Haru's alone, "Topcoat, ..." the agent's alone."""
+    client.app.state.voice.answer = slow_answer(0.0, "Zwei Nodes laufen gerade.")  # type: ignore[attr-defined]
+    node = voice_node(client, connect, transcript="Hallo, wie geht es dir heute?", dialogue=True)
+    # one frame of the model per piece of audio: silent while the person speaks, then its answer
+    node.dialogue_texts = ["", "Gut, danke, und dir?", "", "Das weiß ich leider nicht."]
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+
+    def until_utterance(ws: Any, n: int) -> list[dict[str, Any]]:
+        got: list[dict[str, Any]] = []
+        while not [m for m in got if m["type"] == "diag" and m.get("n") == n]:
+            got += agent_messages(ws, "diag")
+        return got
+
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        first = until_utterance(ws, 1)
+        node.capability_answers["voice.transcribe"] = {
+            "text": "Topcoat, welche Nodes laufen gerade?",
+            "language": "de",
+        }
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        second = until_utterance(ws, 2)
+        if not [m for m in second if m["type"] == "agent_answer"]:
+            second += agent_messages(ws, "agent_answer")
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        rest = agent_messages(ws, "live_ended")
+    turn1 = [m for m in first if m["type"] == "diag" and m["event"] == "utterance"][-1]
+    turn2 = [m for m in second if m["type"] == "diag" and m["event"] == "utterance"][-1]
+    assert turn1["route"] == "haru" and turn1["reason"] == "small_talk"
+    assert turn2["route"] == "agent" and turn2["reason"] == "wake" and turn2["haru_dropped"] >= 1
+    haru = [m["text"] for m in first + second + rest if m["type"] == "live_audio" and m["text"]]
+    agent = [m["text"] for m in first + second + rest if m["type"] == "agent_audio"]
+    # its greeting, then its answer to the small talk; its answer to the question never heard
+    assert haru == ["Hallo, ", "Gut, danke, und dir?"]
+    assert agent == ["Zwei Nodes laufen gerade."]
+    # the transcript per turn (V3): the greeting is a fragment; the agent's chat turn (a fake
+    # here) stores the question and its answer itself
+    assert conversation_messages(conv["id"]) == [
+        ("user", "Hallo, wie geht es dir heute?"),
+        ("assistant", "Gut, danke, und dir?"),
+    ]

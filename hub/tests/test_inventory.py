@@ -426,3 +426,17 @@ def test_a_deleted_node_takes_its_inventory_along(client: TestClient, connect: A
         left = conn.execute(text("SELECT count(*) FROM inventory_items")).scalar()
     engine.dispose()
     assert left == 0
+
+
+def test_inventory_list_finds_a_machine_by_its_name_and_what_does_not_run():
+    from topcoat_hub.inventory import _node_matches, _state_matches
+
+    assert _node_matches("tools-unraid-host", "Unraid-Host")
+    assert _node_matches("node-unraid-host", "unraid-host")
+    assert not _node_matches("tools-other-host", "unraid-host")
+    assert _node_matches("nas", "nas")
+    assert not _node_matches("node-amd", "node") and not _node_matches("tools-amd", "Tools")
+    assert _node_matches("node", "node")
+    assert _state_matches("created", "not_running") and _state_matches("exited", "not running")
+    assert not _state_matches("running", "not_running")
+    assert _state_matches("exited", "exited") and not _state_matches("created", "exited")

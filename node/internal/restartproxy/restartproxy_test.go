@@ -124,7 +124,7 @@ func TestOnlyTheContainerAndTheTimeoutAreCopiedUpstream(t *testing.T) {
 
 func TestItListensOnAUnixSocketOnlyNeverOnTCP(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1:2376", "0.0.0.0:0", "tcp://127.0.0.1:2376", "unix://relative.sock", "systemd-ish"} {
-		if err := Serve(t.Context(), addr, "unix:///nonexistent.sock", []string{"web"}, nil); err == nil || !strings.Contains(err.Error(), "Unix socket only") {
+		if err := Serve(t.Context(), addr, "unix:///nonexistent.sock", []string{"web"}, nil, -1); err == nil || !strings.Contains(err.Error(), "Unix socket only") {
 			t.Errorf("%s: %v", addr, err)
 		}
 	}
@@ -167,6 +167,29 @@ func TestItsSocketIsForItsOwnUserOnly(t *testing.T) {
 	}
 	if mode := st.Mode().Perm(); mode != 0o600 {
 		t.Fatalf("socket mode %o, want 600", mode)
+	}
+}
+
+func TestASharedSocketIsForItsGroup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes are a Unix thing")
+	}
+	sock := t.TempDir() + "/r.sock"
+	gid := os.Getgid() // a group the test may give the socket to
+	ln, err := ListenShared("unix://"+sock, gid)
+	if err != nil {
+		t.Skip("no unix sockets here:", err)
+	}
+	defer ln.Close() //nolint:errcheck
+	st, err := os.Stat(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := st.Mode().Perm(); mode != 0o660 {
+		t.Fatalf("socket mode %o, want 660", mode)
+	}
+	if _, err := ListenShared(SystemdListen, gid); err == nil {
+		t.Error("a group was accepted for a systemd socket")
 	}
 }
 

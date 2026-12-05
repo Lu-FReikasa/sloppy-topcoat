@@ -184,3 +184,115 @@ func TestACancelledStreamEndsTheConversation(t *testing.T) {
 		t.Fatalf("end %+v", end)
 	}
 }
+
+// --- one voice per conversation (D127 "One conversation" V1, #438) ---------------------------------
+
+// makingDialoguer is a fakeDialoguer that can make a dialogue voice from a Piper voice.
+type makingDialoguer struct {
+	fakeDialoguer
+	voices []string
+	made   []string // name/language of each reference made
+}
+
+func (m *makingDialoguer) Voices() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.voices...)
+}
+
+func (m *makingDialoguer) Open(ctx context.Context, model string, rate int, o voice.DialogueOptions) (voice.Dialogue, error) {
+	if err := o.Validate(m.Voices()); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	m.opened = append(m.opened, o)
+	m.mu.Unlock()
+	d := &echoDialogue{frames: make(chan voice.Frame, 16), done: make(chan struct{})}
+	d.frames <- voice.Frame{Seq: 0, PCM: []byte{0, 0}, Text: " Hallo"}
+	return d, nil
+}
+
+func (m *makingDialoguer) MakeVoice(_ context.Context, name, language string, sp voice.Speaker) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.made = append(m.made, name+"/"+language)
+	m.voices = append(m.voices, name)
+	return nil
+}
+
+type piperVoices struct{}
+
+func (piperVoices) Voices() []string { return []string{"eva", "thorsten"} }
+func (piperVoices) Speak(context.Context, string, string) ([]byte, error) {
+	return nil, errors.New("not in this test")
+}
+
+func makingSetup(t *testing.T, caps string, m *makingDialoguer) *hubConn {
+	t.Helper()
+	_, hc, _ := toolsSetup(t, toolsConfig(caps, `"capability.invoke"`), func(o *Options) {
+		o.NewCapabilities = func(*protocol.ToolsConfig) *capability.Registry {
+			reg := fake.NewToolsRegistry()
+			if err := voice.RegisterDialogue(reg, m); err != nil {
+				t.Fatal(err)
+			}
+			if err := voice.Register(reg, voice.FakeTranscriber{}, piperVoices{}); err != nil {
+				t.Fatal(err)
+			}
+			return reg
+		}
+	})
+	return hc
+}
+
+func openedVoices(m *makingDialoguer) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, o := range m.opened {
+		out = append(out, o.Voice)
+	}
+	return out
+}
+
+func TestTheDialogueSpeaksInThePiperVoiceOfTheAgentsAnswers(t *testing.T) {
+	m := &makingDialoguer{voices: []string{"mira"}}
+	hc := makingSetup(t, `"voice.dialogue","voice.speak"`, m)
+	openDialogue(t, hc, `{"voice":"thorsten","language":"de"}`)
+	hc.waitFor(t, "first frame", func(e protocol.Envelope) bool { return e.Type == protocol.TypeDialogueFrame })
+	hc.send(t, protocol.TypeDialogueHangUp, protocol.DialogueHangUp{StreamID: dialogueStream})
+	if _, end := dialogueMessages(t, hc, dialogueStream); end.Error != nil {
+		t.Fatalf("end %+v", end)
+	}
+	if got := openedVoices(m); len(got) != 1 || got[0] != "thorsten" || len(m.made) != 1 || m.made[0] != "thorsten/de" {
+		t.Fatalf("opened %v made %v", got, m.made)
+	}
+}
+
+func TestWithoutAVoiceTheDialogueTakesTheDefaultVoiceOfVoiceSpeak(t *testing.T) {
+	m := &makingDialoguer{}
+	hc := makingSetup(t, `"voice.dialogue","voice.speak"`, m)
+	openDialogue(t, hc, `{"language":"en"}`)
+	hc.waitFor(t, "first frame", func(e protocol.Envelope) bool { return e.Type == protocol.TypeDialogueFrame })
+	hc.send(t, protocol.TypeDialogueHangUp, protocol.DialogueHangUp{StreamID: dialogueStream})
+	dialogueMessages(t, hc, dialogueStream)
+	if got := openedVoices(m); len(got) != 1 || got[0] != "eva" || len(m.made) != 1 || m.made[0] != "eva/en" {
+		t.Fatalf("opened %v made %v", got, m.made)
+	}
+}
+
+// A node whose voice.speak is not assigned makes no reference: the voice the hub asked for is
+// refused as before (the hub then opens the dialogue without it).
+func TestNoReferenceIsMadeWithoutVoiceSpeakAssigned(t *testing.T) {
+	m := &makingDialoguer{}
+	hc := makingSetup(t, `"voice.dialogue"`, m)
+	openDialogue(t, hc, `{"voice":"thorsten"}`)
+	_, end := dialogueMessages(t, hc, dialogueStream)
+	if end.Error == nil || end.Error.Code != protocol.ErrInvalidArgs || len(m.made) != 0 {
+		t.Fatalf("end %+v made %v", end, m.made)
+	}
+	openDialogue(t, hc, `{}`)
+	hc.waitFor(t, "first frame", func(e protocol.Envelope) bool { return e.Type == protocol.TypeDialogueFrame })
+	if got := openedVoices(m); len(got) != 1 || got[0] != "" || len(m.made) != 0 {
+		t.Fatalf("opened %v made %v", got, m.made)
+	}
+}

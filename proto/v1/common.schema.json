@@ -241,6 +241,15 @@
           "type": "integer",
           "minimum": 0,
           "description": "measured resident memory of the process"
+        },
+        "fill": {
+          "type": "boolean",
+          "description": "the model was loaded as a fill load (models.load fill, D135): grown for heavy work, one slot; absent = an everyday load"
+        },
+        "context_reason": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "why a fill load got its context: the trained length, the cap, or the free memory minus the reserve (then it stayed smaller than it could have been); absent for other loads"
         }
       }
     },

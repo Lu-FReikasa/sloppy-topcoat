@@ -3,6 +3,7 @@
 The stored sheet never changes for a view. The guitar view with ``capo_view`` shows the shapes
 played with the capo and names their key; without it, or on the piano, it shows the chords that
 sound (the piano has no capo). ``transpose`` moves what sounds; the capo stays where it is.
+``original_key`` is the key the view names without the transposition (the person's way back).
 """
 
 from typing import Any
@@ -47,6 +48,9 @@ def render(
     shown = s.transpose(-capo) if with_capo else s
     shown_key = key.transpose(-capo) if (key and with_capo) else key
     flats = shown_key.flats if shown_key else False
+    # the key the view would name without the transposition: "+2 from G" next to the title
+    original = sounding_key(sheet)[0] if transpose else key
+    original_shown = original.transpose(-capo) if (original and with_capo) else original
     return {
         "title": s.title,
         "artist": s.artist,
@@ -57,6 +61,7 @@ def render(
         "capo": capo,
         "capo_view": with_capo,
         "transpose": transpose,
+        "original_key": original_shown.name if original_shown else None,
         "flow": [
             {"index": i, "kind": sec.kind, "label": sec.label, "repeat_of": sec.repeat_of}
             for i, sec in enumerate(shown.sections)

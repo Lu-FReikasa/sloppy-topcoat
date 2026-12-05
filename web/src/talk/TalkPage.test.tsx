@@ -953,6 +953,10 @@ describe("the choices that stay in the calm view", () => {
   });
 });
 
+// transcript -> new section -> message renders the whole page several times: its waitFor allows 5 s
+// on a loaded runner, so the test itself needs more than vitest's default 5 s (CI on #450)
+const SLOW_PATH_MS = 15_000;
+
 describe("push to talk (D127)", () => {
   const link = new FakeVoiceLink();
   const voiceDeps = () => ({ link, mic: new FakeMicrophone(), player: new FakePlayer() });
@@ -1016,7 +1020,7 @@ describe("push to talk (D127)", () => {
       expect(link.spoken.map((s) => s.text)).toEqual(["Es ist zehn Uhr.", "Schönen Abend!"]),
     );
     expect(link.spoken[0]!.opts.conversationId).toBe("c1");
-  });
+  }, SLOW_PATH_MS);
 
   it("live mode is a switch with a headphones hint; the hub's transcript reloads the chat (#251)", async () => {
     const mock = talkSetup({ transcribe: true, speak: true, dialogue: true });
@@ -1031,6 +1035,11 @@ describe("push to talk (D127)", () => {
     await waitFor(() => expect(loads()).toBeGreaterThan(before));
     act(() => link.agentAnswer({ firstWordMs: 1250, filler: false, card: true }));
     expect(await screen.findByText(/erstes Wort nach 1\.3 s\. Eine Karte wartet auf deinen Klick\./)).toBeTruthy();
+    // a long answer goes on in the background and is announced later (D127, 2026-12-04)
+    act(() => link.agentAnswer({ firstWordMs: null, filler: true, card: false, background: "moved" }));
+    expect(await screen.findByText(/arbeitet noch daran und meldet sich/)).toBeTruthy();
+    act(() => link.agentAnswer({ firstWordMs: 300, filler: false, card: false, background: "done" }));
+    expect(await screen.findByText(/hat die Antwort von eben angesagt/)).toBeTruthy();
     expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Live-Gespräch beenden" }));
     await waitFor(() => expect(call.ended).toBe("hung up"));
@@ -1049,7 +1058,7 @@ describe("push to talk (D127)", () => {
       () => expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
       { timeout: 5000 }, // as above: the same path, slow on a loaded runner
     );
-  });
+  }, SLOW_PATH_MS);
 
   it("what was said while an answer was written never goes into another chat", async () => {
     const live = controlledSse();

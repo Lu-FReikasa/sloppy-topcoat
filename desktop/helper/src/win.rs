@@ -8,14 +8,21 @@
 //! name their private-mode toolbar button with a title marker within the walk's bounds, that
 //! Firefox gives a private window an AppUserModelID with `PrivateBrowsing` in it, and that
 //! `NtQueryInformationProcess` gives this unelevated helper a browser's command line.
+//! The tree of one window (#316) is UNVERIFIED as well: that one `BuildUpdatedCache` with a
+//! subtree scope returns the whole control view in one round trip, that the render widget child
+//! (`Chrome_RenderWidgetHostHWND`) of a Chromium window gives its page when the frame does not,
+//! and that a store app's window (ApplicationFrameHost) names its app through its CoreWindow child.
+//! The HKCU read for `windows.registry` (#317) is UNVERIFIED too.
 
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read, Write};
 
-use windows::core::{BOOL, PCWSTR, PWSTR};
+use windows::core::{w, BOOL, PCWSTR, PWSTR};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
 use windows::Win32::Foundation::{
-    CloseHandle, LocalFree, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, HWND, LPARAM, PROPERTYKEY, RECT,
-    UNICODE_STRING,
+    CloseHandle, LocalFree, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_PIPE_CONNECTED,
+    HANDLE, HLOCAL, HWND, LPARAM, PROPERTYKEY, RECT, UNICODE_STRING,
 };
 use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
@@ -41,22 +48,31 @@ use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
     PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegQueryInfoKeyW, HKEY,
+    HKEY_CURRENT_USER, KEY_READ, KEY_WOW64_64KEY, REG_BINARY, REG_DWORD, REG_EXPAND_SZ,
+    REG_MULTI_SZ, REG_QWORD, REG_SZ, REG_VALUE_TYPE,
+};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
     PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTreeWalker,
+    AutomationElementMode_None, CUIAutomation, IUIAutomation, IUIAutomationElement,
+    IUIAutomationTreeWalker, TreeScope_Subtree, UIA_AutomationIdPropertyId,
+    UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_IsPasswordPropertyId,
+    UIA_NamePropertyId, UIA_ProcessIdPropertyId,
 };
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, GA_ROOT,
-    GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
+    EnumChildWindows, EnumWindows, FindWindowExW, GetAncestor, GetClassNameW, GetForegroundWindow,
+    GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+    IsWindowVisible, GA_ROOT, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
 };
 
-use crate::protocol::{serve, Bounds, Desktop, Element, Window, CLEAR, PRIVATE, UNKNOWN};
+use crate::protocol::{serve, Bounds, Desktop, Element, TreeNode, Window, CLEAR, PRIVATE, UNKNOWN};
+use crate::registry::{RegKey, RegValue, MAX_SUBKEYS, MAX_VALUES};
 use crate::rules::Rules;
 
 /// The most parents walked from the focused element to the root (D131: all of them are checked).
@@ -65,6 +81,12 @@ const MAX_WALK: usize = 512;
 /// private windows: a window that is not looked at whole within them is not read.
 const MAX_CONTROLS: usize = 1500;
 const MAX_DEPTH: usize = 24;
+/// The most elements of one window's tree that are read and checked (#316); a larger tree cannot
+/// be checked whole and is not answered. The spike measured at most ~270 (VS Code).
+const MAX_READ: usize = 5000;
+/// How long a Chromium-based program gets to build its tree after the first request (the spike:
+/// VS Code had it within ~5 s).
+const SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
 /// UIA_DocumentControlTypeId (a web page: its text is the page's, not the browser's) and
 /// UIA_TabItemControlTypeId (a tab's title is the page's too).
 const DOCUMENT: i32 = 50030;
@@ -178,6 +200,8 @@ struct Uia {
     automation: IUIAutomation,
     /// the fixed lists, for the second check (the request's own additions name programs only)
     rules: Rules,
+    /// the windows asked for their tree before (Desktop::first_read)
+    seen: RefCell<HashSet<String>>,
 }
 
 impl Uia {
@@ -188,6 +212,7 @@ impl Uia {
         Ok(Uia {
             automation,
             rules: Rules::new(&[]),
+            seen: RefCell::new(HashSet::new()),
         })
     }
 
@@ -234,6 +259,106 @@ impl Uia {
         }
         Some(false)
     }
+
+    /// The control view below `e` in one round trip: a cache request for the whole subtree,
+    /// with the properties the rules and the reply need and no live element behind them.
+    unsafe fn cached_subtree(
+        &self,
+        e: &IUIAutomationElement,
+    ) -> Result<IUIAutomationElement, String> {
+        let err = |e: windows::core::Error| format!("UI Automation: {e}");
+        let cr = self.automation.CreateCacheRequest().map_err(err)?;
+        for p in [
+            UIA_ControlTypePropertyId,
+            UIA_NamePropertyId,
+            UIA_AutomationIdPropertyId,
+            UIA_ClassNamePropertyId,
+            UIA_ProcessIdPropertyId,
+            UIA_IsPasswordPropertyId,
+        ] {
+            cr.AddProperty(p).map_err(err)?;
+        }
+        cr.SetTreeScope(TreeScope_Subtree).map_err(err)?;
+        cr.SetTreeFilter(&self.automation.ControlViewCondition().map_err(err)?)
+            .map_err(err)?;
+        cr.SetAutomationElementMode(AutomationElementMode_None)
+            .map_err(err)?;
+        e.BuildUpdatedCache(&cr).map_err(err)
+    }
+
+    /// Appends the cached subtree of `top` in document order, `depth` being top's level. Every
+    /// element is read (the rules check them all); more than MAX_READ is an error.
+    unsafe fn flatten(
+        &self,
+        top: IUIAutomationElement,
+        depth: u32,
+        names: &mut HashMap<u32, String>,
+        out: &mut Vec<TreeNode>,
+    ) -> Result<(), String> {
+        let mut stack = vec![(top, depth)];
+        while let Some((e, d)) = stack.pop() {
+            if out.len() >= MAX_READ {
+                return Err("the window has too many elements to be checked".into());
+            }
+            out.push(cached_node(&e, d, names));
+            // a cache without children answers with an error or an empty array
+            let Ok(children) = e.GetCachedChildren() else {
+                continue;
+            };
+            let n = children.Length().unwrap_or(0);
+            for i in (0..n).rev() {
+                if let Ok(c) = children.GetElement(i) {
+                    stack.push((c, d + 1));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One cached element as a tree node; the name of a password field is never read.
+unsafe fn cached_node(
+    e: &IUIAutomationElement,
+    depth: u32,
+    names: &mut HashMap<u32, String>,
+) -> TreeNode {
+    let is_password = e.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(true);
+    let pid = e.CachedProcessId().map(|p| p as u32).unwrap_or(0);
+    let process = if pid == 0 {
+        String::new()
+    } else {
+        names
+            .entry(pid)
+            .or_insert_with(|| process_name(pid))
+            .clone()
+    };
+    TreeNode {
+        depth,
+        control_type: control_type(e.CachedControlType().map(|c| c.0).unwrap_or(0)).to_string(),
+        name: if is_password {
+            String::new()
+        } else {
+            e.CachedName().map(|s| s.to_string()).unwrap_or_default()
+        },
+        automation_id: e
+            .CachedAutomationId()
+            .map(|s| s.to_string())
+            .unwrap_or_default(),
+        class: e
+            .CachedClassName()
+            .map(|s| s.to_string())
+            .unwrap_or_default(),
+        process,
+        is_password,
+    }
+}
+
+unsafe extern "system" fn find_render_widget(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    if class_name(hwnd) == "Chrome_RenderWidgetHostHWND" {
+        *(lparam.0 as *mut HWND) = hwnd;
+        return BOOL(0);
+    }
+    BOOL(1)
 }
 
 /// The window behind a handle as the helper writes it (`0x1a2b`).
@@ -344,6 +469,32 @@ unsafe fn image_name(h: HANDLE) -> String {
     path.rsplit('\\').next().unwrap_or("").to_string()
 }
 
+/// The program a top-level window belongs to, and its process id. A store app's window belongs to
+/// ApplicationFrameHost, which only frames it: the app is the process of its CoreWindow child
+/// (Windows Security is one). Without that child (a minimised app lets go of it) the app cannot be
+/// named, and the window is withheld.
+unsafe fn owner(hwnd: HWND) -> (String, u32) {
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    let name = process_name(pid);
+    if !name.eq_ignore_ascii_case("ApplicationFrameHost.exe") {
+        return (name, pid);
+    }
+    match FindWindowExW(
+        Some(hwnd),
+        None,
+        w!("Windows.UI.Core.CoreWindow"),
+        PCWSTR::null(),
+    ) {
+        Ok(core) if !core.is_invalid() => {
+            let mut app = 0u32;
+            GetWindowThreadProcessId(core, Some(&mut app));
+            (process_name(app), app)
+        }
+        _ => (String::new(), pid),
+    }
+}
+
 unsafe extern "system" fn collect_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
     let list = &mut *(lparam.0 as *mut Vec<HWND>);
     list.push(hwnd);
@@ -408,8 +559,7 @@ impl Desktop for Uia {
                 let mut buf = [0u16; 512];
                 let n = GetWindowTextW(hwnd, &mut buf);
                 let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
-                let mut pid = 0u32;
-                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                let (process, pid) = owner(hwnd);
                 let mut r = RECT::default();
                 let _ = DwmGetWindowAttribute(
                     hwnd,
@@ -426,7 +576,7 @@ impl Desktop for Uia {
                 out.push(Window {
                     handle: format!("{:#x}", hwnd.0 as usize),
                     title,
-                    process: process_name(pid),
+                    process,
                     pid,
                     bounds: Bounds {
                         x: r.left,
@@ -522,6 +672,194 @@ impl Desktop for Uia {
                 None => UNKNOWN.into(),
             }
         }
+    }
+
+    fn tree(&self, handle: &str) -> Result<Vec<TreeNode>, String> {
+        let hwnd = parse_handle(handle).ok_or("not a window handle")?;
+        unsafe {
+            let root = self
+                .automation
+                .ElementFromHandle(hwnd)
+                .map_err(|e| format!("UI Automation: {e}"))?;
+            let mut names = HashMap::new();
+            let mut out = Vec::new();
+            self.flatten(self.cached_subtree(&root)?, 0, &mut names, &mut out)?;
+            // A Chromium frame may hold no page (the spike: Edge gave only its frame). Its render
+            // widget child is the page's own entry point; asking it is what a screen reader does.
+            if !out.iter().any(|n| n.control_type == "Document") {
+                let mut widget = HWND::default();
+                let _ = EnumChildWindows(
+                    Some(hwnd),
+                    Some(find_render_widget),
+                    LPARAM(&mut widget as *mut HWND as isize),
+                );
+                if !widget.is_invalid() {
+                    if let Ok(page) = self.automation.ElementFromHandle(widget) {
+                        if let Ok(cached) = self.cached_subtree(&page) {
+                            self.flatten(cached, 1, &mut names, &mut out)?;
+                        }
+                    }
+                }
+            }
+            Ok(out)
+        }
+    }
+
+    fn first_read(&self, handle: &str) -> bool {
+        let mut seen = self.seen.borrow_mut();
+        if seen.len() > 1000 {
+            seen.clear(); // windows come and go; a forgotten one only waits once more
+        }
+        seen.insert(handle.to_string())
+    }
+
+    fn settle(&self) {
+        std::thread::sleep(SETTLE);
+    }
+
+    fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String> {
+        unsafe { read_hkcu(path) }
+    }
+}
+
+/// One key below HKCU (this helper runs as the person, so HKCU is their own hive), 64-bit view.
+unsafe fn read_hkcu(path: &str) -> Result<Option<RegKey>, String> {
+    let name = wide(path.trim_matches('\\'));
+    let mut key = HKEY::default();
+    let rc = RegOpenKeyExW(
+        HKEY_CURRENT_USER,
+        PCWSTR(name.as_ptr()),
+        None,
+        KEY_READ | KEY_WOW64_64KEY,
+        &mut key,
+    );
+    if rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND {
+        return Ok(None);
+    }
+    rc.ok().map_err(|e| format!("registry: {e}"))?;
+    let out = read_key(key);
+    let _ = RegCloseKey(key);
+    out.map(Some)
+}
+
+unsafe fn read_key(key: HKEY) -> Result<RegKey, String> {
+    let (mut subkeys, mut max_sub, mut values, mut max_name, mut max_data) =
+        (0u32, 0u32, 0u32, 0u32, 0u32);
+    RegQueryInfoKeyW(
+        key,
+        None,
+        None,
+        None,
+        Some(&mut subkeys),
+        Some(&mut max_sub),
+        None,
+        Some(&mut values),
+        Some(&mut max_name),
+        Some(&mut max_data),
+        None,
+        None,
+    )
+    .ok()
+    .map_err(|e| format!("registry: {e}"))?;
+    let mut out = RegKey::default();
+    let mut name = vec![0u16; max_name as usize + 1];
+    let mut data = vec![0u8; max_data as usize + 2];
+    for i in 0..values.min(MAX_VALUES as u32 * 10) {
+        let mut name_len = name.len() as u32;
+        let mut data_len = data.len() as u32;
+        let mut kind = REG_VALUE_TYPE::default();
+        if RegEnumValueW(
+            key,
+            i,
+            Some(PWSTR(name.as_mut_ptr())),
+            &mut name_len,
+            None,
+            Some(&mut kind.0),
+            Some(data.as_mut_ptr()),
+            Some(&mut data_len),
+        )
+        .is_err()
+        {
+            continue; // the key changed while it was read: this value is left out
+        }
+        let n = String::from_utf16_lossy(&name[..name_len as usize]);
+        out.values
+            .push(reg_value(n, kind, &data[..data_len as usize]));
+    }
+    let mut sub = vec![0u16; max_sub as usize + 1];
+    for i in 0..subkeys.min(MAX_SUBKEYS as u32) {
+        let mut len = sub.len() as u32;
+        if RegEnumKeyExW(
+            key,
+            i,
+            Some(PWSTR(sub.as_mut_ptr())),
+            &mut len,
+            None,
+            None,
+            None,
+            None,
+        )
+        .is_err()
+        {
+            continue;
+        }
+        out.subkeys
+            .push(String::from_utf16_lossy(&sub[..len as usize]));
+    }
+    Ok(out)
+}
+
+fn utf16z(b: &[u8]) -> String {
+    let u: Vec<u16> = b
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    let end = u.iter().position(|c| *c == 0).unwrap_or(u.len());
+    String::from_utf16_lossy(&u[..end])
+}
+
+/// A value as the node reads it: string, number, strings, binary (hex) or other (its type).
+fn reg_value(name: String, kind: REG_VALUE_TYPE, b: &[u8]) -> RegValue {
+    let (k, data) = match kind {
+        REG_SZ | REG_EXPAND_SZ => ("string", serde_json::json!(utf16z(b))),
+        REG_DWORD if b.len() >= 4 => (
+            "number",
+            serde_json::json!(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+        ),
+        REG_QWORD if b.len() >= 8 => {
+            let mut q = [0u8; 8];
+            q.copy_from_slice(&b[..8]);
+            ("number", serde_json::json!(u64::from_le_bytes(q)))
+        }
+        REG_MULTI_SZ => {
+            let u: Vec<u16> = b
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_le_bytes(*c))
+                .collect();
+            let list: Vec<String> = u
+                .split(|c| *c == 0)
+                .filter(|s| !s.is_empty())
+                .map(String::from_utf16_lossy)
+                .collect();
+            ("strings", serde_json::json!(list))
+        }
+        REG_BINARY => (
+            "binary",
+            serde_json::json!(b.iter().map(|x| format!("{x:02x}")).collect::<String>()),
+        ),
+        _ => (
+            "other",
+            serde_json::json!(format!("<type {}, {} bytes>", kind.0, b.len())),
+        ),
+    };
+    RegValue {
+        name,
+        kind: k.into(),
+        data,
     }
 }
 

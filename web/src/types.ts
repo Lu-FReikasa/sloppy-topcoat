@@ -304,6 +304,8 @@ export interface Conversation {
   persona_ref?: string | null;
   /** The workspace (application) the conversation was started in; null = before applications. */
   application?: string | null;
+  /** D127 V5: a voice conversation is listed on the Voice page and marked with a microphone. */
+  channel?: "text" | "voice";
   /** Start gathers the open ones (2026-11-13): pinned, or active within a day and not done. */
   open?: boolean;
   pinned?: boolean;
@@ -369,6 +371,9 @@ export interface ChatMessage {
   /** E3-07 D3: a chat bubble (default), the line that shows which tool runs, or the report card
    *  the hub built from a server check (`report` holds its structure). */
   kind?: "say" | "progress" | "report" | "handoff" | "reaction" | "handover_dossier";
+  /** D131, #440: written by a run that read the person's screen (or from a conversation that
+   *  did): this conversation makes no web call any more. */
+  screen_read?: boolean;
   report?: ReportCard | null;
   /** E7-01: what the hub did to produce this answer, in order (thoughts, calls, checks …). */
   activity?: ActivityItem[];
@@ -1653,9 +1658,11 @@ export interface RowPreview {
 
 /** GET /api/scheduling/applications. */
 export interface ApplicationsView {
-  /** the applications, then the system rows */
+  /** the applications, the channel rows (voice), then the system rows */
   keys: string[];
   system_keys: string[];
+  /** rows of a way to talk rather than of a program (voice); older hubs leave it out */
+  channel_keys?: string[];
   priorities: ("high" | "normal" | "low")[];
   /** what is stored; PUT replaces all of it, so a row left out is cleared */
   rows: Record<string, ApplicationRow>;

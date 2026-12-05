@@ -345,6 +345,7 @@ type Speech struct {
 
 	mu      sync.Mutex
 	running bool
+	making  sync.Mutex // one reference recording is made at a time (MakeVoice)
 }
 
 // NewSpeechInstaller returns the installer of the pinned build below <data dir>/runtime-voice.

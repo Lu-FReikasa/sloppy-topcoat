@@ -16,7 +16,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import agent_contract
+from topcoat_hub import agent_contract, screen_reads
 from topcoat_hub.models import (
     HOUSEHOLD_ID,
     Conversation,
@@ -55,9 +55,12 @@ class ChatStore:
 
     # --- conversations -------------------------------------------------------------------
 
-    async def list_conversations(self, q: str | None = None, limit: int = 200) -> Sequence[Any]:
+    async def list_conversations(
+        self, q: str | None = None, limit: int = 200, channel: str | None = None
+    ) -> Sequence[Any]:
         """The user's conversations, most recently used first, with their message count;
-        ``q`` matches the title (case-insensitive substring)."""
+        ``q`` matches the title (case-insensitive substring), ``channel`` keeps only text or
+        voice conversations (D127 V5)."""
         stmt = (
             select(Conversation, func.count(Message.id))
             .outerjoin(
@@ -71,6 +74,8 @@ class ChatStore:
         )
         if q and q.strip():
             stmt = stmt.where(Conversation.title.ilike(f"%{_like_escape(q.strip())}%", escape="\\"))
+        if channel is not None:
+            stmt = stmt.where(Conversation.channel == channel)
         return (await self.db.execute(stmt)).all()
 
     async def continue_conversation(self, prev: Conversation) -> Conversation:
@@ -87,6 +92,7 @@ class ChatStore:
             tool_scope=prev.tool_scope,
             persona_ref=prev.persona_ref,
             application=prev.application,
+            channel=prev.channel,
             continues_id=prev.id,
         )
         self.db.add(conv)
@@ -104,6 +110,7 @@ class ChatStore:
         application: str | None = None,
         quality: str | None = None,
         context: dict[str, Any] | None = None,
+        channel: str = "text",
     ) -> Conversation:
         """``application``: the workspace the conversation is started in (docs/PLATFORM.md).
         ``tool_scope`` None: the user's last choice of servers and groups (E3-04), the start of
@@ -131,6 +138,7 @@ class ChatStore:
             application=application or None,
             context=context or None,
             quality=quality or None,
+            channel=channel,
         )
         self.db.add(conv)
         await self.db.flush()
@@ -256,6 +264,8 @@ class ChatStore:
                 "activity",
             )
         }
+        if await self._screen_read(meta):
+            allowed["screen_read"] = True
         msg = Message(
             conversation_id=conversation_id,
             user_id=self.user_id,
@@ -272,6 +282,16 @@ class ChatStore:
         )
         await self.db.refresh(msg)
         return msg
+
+    async def _screen_read(self, meta: dict[str, Any]) -> bool:
+        """Does the text carry the screen-read mark (D131, #440): the caller says so (a dossier
+        from a marked conversation), or the answer's task ran marked or read the screen?"""
+        if meta.get("screen_read") is True:
+            return True
+        task_id = meta.get("agent_task_id")
+        return isinstance(task_id, uuid.UUID) and await screen_reads.task_marked(
+            self.db, self.user_id, task_id
+        )
 
     async def update_message(
         self, conversation_id: uuid.UUID, message_id: int, **fields: Any
@@ -305,6 +325,8 @@ class ChatStore:
                 "activity",
             )
         }
+        if await self._screen_read(fields):
+            allowed["screen_read"] = True  # a mark is never taken back
         if allowed:
             await self.db.execute(
                 update(Message)

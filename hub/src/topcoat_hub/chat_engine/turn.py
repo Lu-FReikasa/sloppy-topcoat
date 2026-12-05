@@ -14,6 +14,7 @@ from topcoat_hub import (
     chat_images,
     chat_policy,
     chat_tools,
+    node_policy,
     quality,
     tool_groups,
 )
@@ -110,6 +111,10 @@ class Turn:
     placement: Any = None
     # the application (workspace) of the conversation: the notes this answer may use
     application: str = "chat"
+    # the row of the table of applications that chooses the model and node of this answer: the
+    # application's, or ``voice`` for a spoken one when that row decides (node_policy.spoken_row);
+    # empty: the application's
+    row: str = ""
     # E7-01 (D56): what the hub does for this answer, in order; streamed as ``activity``
     # events and stored with the answer
     activity: ActivityLog = field(default_factory=ActivityLog)
@@ -158,11 +163,14 @@ async def prepare(
     continue_last: bool = False,
     hidden: str | None = None,
     images: list[chat_images.Encoded] | None = None,
+    spoken: bool = False,
 ) -> Turn:
     """Store the user's message (or drop the last answer to regenerate it, or pick up the
     truncated one to continue it) and collect what the model needs. ``hidden``: the hub speaks
     (the summary after a research run) -- a note for the model that is not stored and not shown as
-    a message of the user. Raises HTTPException for unknown conversations / nothing to answer."""
+    a message of the user. ``spoken``: an utterance of the live voice (D127), answered by the
+    model of the ``voice`` row when it decides. Raises HTTPException for unknown conversations /
+    nothing to answer."""
     started = time.monotonic()
     async with request.app.state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
@@ -219,11 +227,14 @@ async def prepare(
     policy = await chat_policy.load(request.app.state.sessionmaker, level)
     requested = f"{model}@{conv.node}" if conv.node else model
     chain_from = chain_state = None
+    row = conv.application or "chat"
+    if spoken:
+        row = node_policy.spoken_row(request.app.state.gateway.policy, conv.application)
     if conv.model is None and conv.node is None and not continue_last:
         # no pick of the person: the answer role of this application (model_resolver.py); with
         # no list ordered, or none of its nodes able to answer now, it stays the default model
         choice = await request.app.state.gateway.resolver.resolve(
-            "answer", application=conv.application, fallback=model, if_none="default"
+            "answer", application=row, fallback=model, if_none="default"
         )
         model, requested = choice.model, choice.requested
         chain_from, chain_state = choice.fallback_from, choice.fallback_state
@@ -329,6 +340,7 @@ async def prepare(
         chain_state=chain_state,
         picked=bool(conv.model or conv.node),
         application=conv.application or "chat",
+        row=row,
         in_program=conv.application is not None,
         context=conv.context,
         task_history=for_task,

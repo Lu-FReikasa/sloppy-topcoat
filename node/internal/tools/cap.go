@@ -35,6 +35,8 @@ type Options struct {
 	// HostProc is the host's /proc mounted into a container node (TOPCOAT_HOST_PROC): system.memory
 	// reads the processes there. Empty = ProcRoot.
 	HostProc string
+	// HostName is the host's name for a container node (TOPCOAT_HOST_NAME); empty = os.Hostname.
+	HostName string
 	// ComposeRoots are the only directories compose and .env files are read from or listed. Empty
 	// means none: the default is deny.
 	ComposeRoots []string
@@ -45,6 +47,17 @@ type Options struct {
 	// ReadRoots are the only directories files.list and files.read look into (HOST-01); empty means
 	// none: the capabilities are not offered at all.
 	ReadRoots []string
+	// NoSystemd marks a host without systemd (Unraid, a container): journal.logs and service.* are
+	// not offered, and inventory, health.check and logs.search say so instead of failing.
+	NoSystemd bool
+	// Media reads the metadata of media files with ffprobe (media.probe); nil = not offered. It
+	// works only inside ReadRoots, like files.read.
+	Media MediaProber
+	// MediaDatabases are the media servers' SQLite databases ("plex", "jellyfin" -> file inside a
+	// read root) that media.history reads with fixed queries through MediaSQL (sqlite3 in the tools
+	// image); without either media.history is not offered (#400).
+	MediaDatabases map[string]string
+	MediaSQL       SQLiteRunner
 	// winRules applies the Windows path rules; set by NewRegistry on Windows and by tests.
 	winRules bool
 	// Shell runs shell.read through the readshell socket unit (an unprivileged OS user); nil =
@@ -56,7 +69,9 @@ type Options struct {
 	// Desktop asks the desktop helper in the person's session (D131); nil = desktop.* is not
 	// offered (set on Windows nodes; it runs only where config.capabilities lists it).
 	// DesktopDeny are the programs a person added to the fixed list of what is never read.
-	Desktop     DesktopAPI
+	Desktop DesktopAPI
+	// Registry reads HKLM for windows.registry (#317); HKCU goes through Desktop.
+	Registry    RegistryAPI
 	DesktopDeny []string
 	// Web switches the web capabilities on (web.search needs the SearXNG URL, web.fetch an explicit
 	// opt-in): they are not offered otherwise.
@@ -72,6 +87,10 @@ type Options struct {
 	StatFS func(path string) (FSStat, error)
 	// Now is the clock (tests).
 	Now func() time.Time
+	// searchTime is the time budget of one files.search call (tests); 0 = FilesSearchTime.
+	searchTime time.Duration
+	// searchAfterFile runs after files.search read a file (tests: let the budget pass).
+	searchAfterFile func()
 }
 
 func (o Options) now() time.Time {
@@ -134,9 +153,8 @@ func NewRegistry(o Options) *capability.Registry {
 	}
 	for _, cp := range []capability.Capability{
 		systemInfo(o), systemMemory(o), diskUsage(o),
-		dockerPS(o), dockerInspect(o), dockerLogs(o),
-		composeProjectsCap(o), composeFileCap(o), composeLogs(o),
-		journalLogs(o), serviceStatus(o), serviceFailed(o),
+		dockerPS(o), dockerInspect(o), dockerLogs(o), dockerStats(o),
+		composeProjectsCap(o), composeLogs(o),
 		// collecting capabilities: one call instead of six
 		healthCheck(o), logsSearch(o),
 		// what runs here, for the hub's inventory
@@ -145,6 +163,16 @@ func NewRegistry(o Options) *capability.Registry {
 		if err := r.Register(cp); err != nil {
 			panic(err) // a duplicate name is a programming error caught by the tests
 		}
+	}
+	if !o.NoSystemd {
+		mustRegister(r, journalLogs(o))
+		mustRegister(r, serviceStatus(o))
+		mustRegister(r, serviceFailed(o))
+	}
+	// compose and .env files are read only inside released directories (default deny): without
+	// them compose.file could only fail, and a model that is offered it guesses paths (#394)
+	if len(o.ComposeRoots) > 0 {
+		mustRegister(r, composeFileCap(o))
 	}
 	// The knowledge base's file access exists only where directories are released (default deny)
 	if len(o.DocsRoots) > 0 {
@@ -155,6 +183,13 @@ func NewRegistry(o Options) *capability.Registry {
 	if len(o.ReadRoots) > 0 {
 		mustRegister(r, filesListCap(o))
 		mustRegister(r, filesReadCap(o))
+		mustRegister(r, filesSearchCap(o))
+		if o.Media != nil {
+			mustRegister(r, mediaProbeCap(o))
+		}
+		if o.MediaSQL != nil && len(o.MediaDatabases) > 0 {
+			mustRegister(r, mediaHistoryCap(o))
+		}
 	}
 	if o.Web.SearxngURL != "" {
 		mustRegister(r, webSearch(o))
@@ -180,6 +215,9 @@ func NewRegistry(o Options) *capability.Registry {
 	if o.Windows != nil {
 		for _, cp := range windowsCaps(o) {
 			mustRegister(r, cp)
+		}
+		if o.Registry != nil {
+			mustRegister(r, windowsRegistry(o))
 		}
 	}
 	// the desktop read capabilities exist only where a desktop helper can be asked (Windows)

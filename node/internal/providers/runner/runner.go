@@ -37,6 +37,11 @@ type LoadedModel struct {
 	Port      int
 	Backend   string
 	RAMUsedMB int64
+	// Fill marks a load that was sized as a fill load (LoadOptions.Fill, D135).
+	Fill bool
+	// ContextReason says why a fill load got this context (the trained length, the cap, or
+	// the memory that was free minus the reserve); empty for other loads.
+	ContextReason string
 }
 
 // LoadOptions are optional load parameters (zero = runner default).
@@ -46,6 +51,15 @@ type LoadOptions struct {
 	// MinContext asks for "at least this context per slot, as much more as fits" when
 	// ContextLength is 0: the runner sizes the context itself (memfit.AutoContext).
 	MinContext int
+	// Fill lets the runner grow a MinContext load beyond its floor, as far as the memory holds
+	// minus the reserve, up to the model's trained length (and MaxContext where set): heavy work
+	// asks for it, everyday work does not (D135). Without it a MinContext load gets its floor.
+	Fill bool
+	// FillVRAMReserveMB is the device memory a fill load leaves free on a discrete GPU (the
+	// larger of it and the fit margin counts): the pressure guard's threshold plus its margin,
+	// so that a load the person's work asked for does not by itself push the card into the guard
+	// while the person uses the machine (D135). 0 = the fit margin only.
+	FillVRAMReserveMB int64
 	// NParallel is the number of slots (0 = the runner's default, 1).
 	NParallel int
 	// NoJinja starts llama-server with --no-jinja (default: --jinja, native tool calls work).

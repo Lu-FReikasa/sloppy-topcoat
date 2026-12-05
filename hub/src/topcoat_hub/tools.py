@@ -20,6 +20,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import jsonschema
@@ -36,6 +37,10 @@ from topcoat_hub.models import CapabilityGrant, Node, NodeInventory, ToolCall, U
 log = logging.getLogger(__name__)
 
 _MASKED = re.compile(r"«masked:[a-z_]+»")
+# #397: a read call whose node dropped its session is repeated once when the node is back within
+# settings.tool_reconnect_wait_seconds; that wait applies only to a node that left at most
+# RECONNECT_GRACE_SECONDS ago (a reconnect), never to one that has been away.
+RECONNECT_GRACE_SECONDS = 30.0
 MAX_INPUT_BYTES = 16 * 1024  # an input is a container name and a few numbers, never a document
 
 ALL = "*"  # a grant for every read-only capability the node enables
@@ -45,11 +50,12 @@ ALL = "*"  # a grant for every read-only capability the node enables
 # The same holds for the Windows read capabilities (windows.*): event logs, services, installed
 # programs and the like of a personal PC are not something "*" should hand out.
 # files.list / files.read (HOST-01) are named-only as well: the folders are released per node by a
-# person, and which user may look into them is decided per node, never by a blanket "*".
+# person, and which user may look into them is decided per node, never by a blanket "*". media.probe
+# reads the same folders and is named-only for the same reason.
 # desktop.* (D131) reads what is open on a person's own screen: named per node, never by "*".
 # github.* (the GitHub plug-in, D105 step 4) reads with the operator's token: the hub's own tool is
 # for admins only (D49), so another user needs a grant that names it, never "*".
-NAMED_ONLY_PREFIXES = ("shell.", "windows.", "repo.", "files.", "desktop.", "github.")
+NAMED_ONLY_PREFIXES = ("shell.", "windows.", "repo.", "files.", "media.", "desktop.", "github.")
 
 
 def granted(caller: "Caller", grants: set[str], capability: str) -> bool:
@@ -133,6 +139,17 @@ def project_scope_of(scope: dict[str, Any] | None) -> uuid.UUID | None:
         return uuid.UUID(value) if isinstance(value, str) else None
     except ValueError:
         return None
+
+
+def takes_only(exc: jsonschema.ValidationError) -> str:
+    """For an input key the schema does not allow: the keys it does allow, so a model can fix the
+    call in one step (#409) instead of guessing."""
+    if exc.validator != "additionalProperties" or not isinstance(exc.schema, dict):
+        return ""
+    props = exc.schema.get("properties")
+    if not isinstance(props, dict):
+        return ""
+    return f"; remove it. It takes only: {', '.join(props) or 'no input'}"
 
 
 def offered(inventory: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
@@ -354,6 +371,41 @@ class ToolService:
             log.exception("could not write the tool-call audit row")
             return None
 
+    async def _back_soon(self, node_id: uuid.UUID) -> bool:
+        """After a lost call: is the node connected again, or does it come back within
+        ``tool_reconnect_wait_seconds``? Waited for only when it left a moment ago (a reconnect);
+        a node that has been away longer fails at once."""
+        # connected: the session was replaced while the call ran (wait for its config)
+        if not self.sessions.is_connected(node_id):
+            left = self.sessions.left_ago(node_id)
+            if left is None or left > RECONNECT_GRACE_SECONDS:
+                return False
+        wait = self.settings.tool_reconnect_wait_seconds
+        return wait > 0 and await self.sessions.wait_back(node_id, wait)
+
+    def _offline_text(self, node_id: uuid.UUID, last_seen: datetime | None) -> str:
+        """Why a call found no node: reconnecting (it left a moment ago) or offline since when."""
+        if self.sessions.is_connected(node_id):
+            # a new session whose config did not go out within the wait (or one that cannot
+            # take actions): the node is there, so "offline since" would be wrong
+            return (
+                "the node is reconnecting: it is connected again but not ready yet; "
+                "ask again in a moment"
+            )
+        left = self.sessions.left_ago(node_id)
+        if (
+            left is not None
+            and left <= RECONNECT_GRACE_SECONDS + self.settings.tool_reconnect_wait_seconds
+        ):
+            return (
+                f"the node is reconnecting: its connection ended {int(left)} s ago and it was not "
+                "back in time; ask again in a moment"
+            )
+        if last_seen is not None:
+            since = last_seen.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+            return f"the node is not connected (offline since {since})"
+        return "the node is not connected"
+
     def _excerpt(self, output: Any) -> tuple[int, str | None]:
         """Size of the output and what the audit keeps of it (never anything the secret filter
         flags: the node masks, this is the second line)."""
@@ -408,7 +460,7 @@ class ToolService:
             inv_row = await db.get(NodeInventory, node_id)
             inventory = inv_row.inventory if inv_row else None
             grants = await self.grants_of(db, caller.user_id, node_id)
-            config, node_name = node.config, node.name
+            config, node_name, last_seen = node.config, node.name, node.last_seen
 
         audited_input: dict[str, Any] = tool_input if private is None else {"withheld": private}
 
@@ -456,7 +508,9 @@ class ToolService:
             jsonschema.Draft202012Validator(info["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:
             raise await refuse(
-                422, "invalid_input", f"input does not fit {capability}: {exc.message}"
+                422,
+                "invalid_input",
+                f"input does not fit {capability}: {exc.message}{takes_only(exc)}",
             ) from exc
         except jsonschema.SchemaError:
             log.warning("node %s sent an invalid input schema for %s", node_name, capability)
@@ -501,15 +555,19 @@ class ToolService:
             args["repo"] = spec
 
         started = time.monotonic()
+        timeout = wait_seconds or self.settings.tool_timeout_seconds
         try:
-            result = await self.sessions.dispatch(
-                node_id,
-                ACTION,
-                args,
-                wait_seconds or self.settings.tool_timeout_seconds,
-            )
+            try:
+                result = await self.sessions.dispatch(node_id, ACTION, args, timeout)
+            except NodeOffline:
+                # #397: a node that drops its session and is back within seconds (a reconnect, a
+                # replaced session) is asked once more instead of failing the call. Only a
+                # read-only call is repeated: it changes nothing, so a double run is harmless.
+                if info.get("read_only") is not True or not await self._back_soon(node_id):
+                    raise
+                result = await self.sessions.dispatch(node_id, ACTION, args, timeout)
         except NodeOffline as exc:
-            raise await refuse(409, "node_offline", "the node is not connected") from exc
+            raise await refuse(409, "node_offline", self._offline_text(node_id, last_seen)) from exc
         except NodeReadOnly as exc:
             raise await refuse(
                 409, "upgrade_required", "the node speaks an unsupported protocol"
@@ -622,7 +680,9 @@ class ToolService:
             jsonschema.Draft202012Validator(info["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:
             raise await refuse(
-                422, "invalid_input", f"input does not fit {capability}: {exc.message}"
+                422,
+                "invalid_input",
+                f"input does not fit {capability}: {exc.message}{takes_only(exc)}",
             ) from exc
         except jsonschema.SchemaError:
             log.warning("node %s sent an invalid input schema for %s", node_name, capability)
@@ -757,7 +817,7 @@ async def manage(
         jsonschema.Draft202012Validator(info["input_schema"]).validate(tool_input)
     except jsonschema.ValidationError as exc:
         raise await refuse(
-            422, "invalid_input", f"input does not fit {capability}: {exc.message}"
+            422, "invalid_input", f"input does not fit {capability}: {exc.message}{takes_only(exc)}"
         ) from exc
     except jsonschema.SchemaError:
         log.warning("node %s sent an invalid input schema for %s", node_name, capability)

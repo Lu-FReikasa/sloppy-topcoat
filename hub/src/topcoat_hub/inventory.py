@@ -65,11 +65,17 @@ LIST_SCHEMA: dict[str, Any] = {
             "description": "part of a container, service, image or compose project name",
         },
         "kind": {"type": "string", "enum": list(KINDS)},
-        "node": {"type": "string", "maxLength": 63, "description": "only this node (its name)"},
+        "node": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "only this machine: a node name, or the machine's name (unraid-host "
+            "matches tools-unraid-host and node-unraid-host)",
+        },
         "state": {
             "type": "string",
             "maxLength": 32,
-            "description": "e.g. running, exited, active, failed",
+            "description": "e.g. running, exited, created, active, failed; not_running = "
+            "everything that does not run (exited, created, dead, failed, inactive ...)",
         },
         "include_gone": {
             "type": "boolean",
@@ -84,8 +90,37 @@ LIST_DESCRIPTION = (
     "old the last look at each node is. It is a stored look, not a live one: every answer says "
     "which nodes are offline or stale and which sources could not be read — say so, and do not "
     "treat 'not listed' as 'not running' for a node whose look failed or is old. Use it first to "
-    "find where something runs; use the live tools to confirm or to look closer."
+    "find where something runs; use the live tools to confirm or to look closer. Give node= "
+    "(and kind=) for one machine: the list of all machines is long. It holds no memory or CPU "
+    "use; docker.stats on a node shows CPU and memory per container, system.memory the RAM per "
+    "container and per virtual machine."
 )
+
+
+# the role words in node names: "node" or "tools" alone names no machine, so it matches no node by
+# its part (it would match every node-* or tools-*)
+_ROLE_WORDS = frozenset({"node", "nodes", "tool", "tools"})
+
+
+def _node_matches(name: str, asked: str) -> bool:
+    """A node by its name, or by the machine's name in it: "unraid-host" names tools-unraid-host and
+    node-unraid-host (a person names machines, the hub names nodes)."""
+    n, a = name.lower(), asked.strip().lower()
+    if n == a:
+        return True
+    if not a or a in _ROLE_WORDS:
+        return False
+    return n.endswith("-" + a) or n.startswith(a + "-")
+
+
+RUNNING_STATES = ("running", "active", "restarting")
+
+
+def _state_matches(state: str, asked: str) -> bool:
+    a = asked.strip().lower().replace("-", "_").replace(" ", "_")
+    if a in ("not_running", "notrunning", "stopped_or_failed"):
+        return state.lower() not in RUNNING_STATES
+    return state.lower() == a
 
 
 def utcnow() -> datetime:
@@ -536,7 +571,12 @@ class InventoryService:
     async def run_tool(self, caller: Caller, tool_input: dict[str, Any]) -> dict[str, Any]:
         unknown = set(tool_input) - set(LIST_SCHEMA["properties"])
         if unknown:
-            raise ToolError(422, "invalid_input", f"unknown input: {', '.join(sorted(unknown))}")
+            raise ToolError(
+                422,
+                "invalid_input",
+                f"unknown input: {', '.join(sorted(unknown))}; remove it. inventory.list takes "
+                f"only: {', '.join(LIST_SCHEMA['properties'])}",
+            )
         query = tool_input.get("query")
         kind, node, state = tool_input.get("kind"), tool_input.get("node"), tool_input.get("state")
         limit = tool_input.get("limit", 50)
@@ -555,7 +595,7 @@ class InventoryService:
         notes: list[str] = []
         for v in views:
             name = v["node"]["name"]
-            if node and name.lower() != node.strip().lower():
+            if node and not _node_matches(name, node):
                 continue
             nodes.append(_node_line(v))
             notes.extend(_caveats(name, v))
@@ -564,7 +604,7 @@ class InventoryService:
                     continue
                 if row.get("gone") and not include_gone:
                     continue
-                if state and row["state"].lower() != state.strip().lower():
+                if state and not _state_matches(row["state"], state):
                     continue
                 if needle and needle not in _haystack(row):
                     continue

@@ -1,0 +1,30 @@
+{
+  "$comment": "The Ctrl+arrow focus rule (nest v2) on fixed boxes: the web desktop (web/src/desktop/spatial.ts) and the desktop client's window manager (desktop/src-tauri/src/wm.rs, #320) both run these cases, so focus moves alike over Topcoat's windows and the person's other windows. Boxes are x, y, w, h; `to` null = nothing in that direction.",
+  "boxes": [
+    {"key": "a", "x": 0, "y": 0, "w": 100, "h": 100},
+    {"key": "b", "x": 110, "y": 0, "w": 100, "h": 100},
+    {"key": "c", "x": 220, "y": 0, "w": 100, "h": 100},
+    {"key": "d", "x": 0, "y": 110, "w": 320, "h": 100}
+  ],
+  "cases": [
+    {"from": "a", "dir": "right", "to": "b"},
+    {"from": "b", "dir": "right", "to": "c"},
+    {"from": "c", "dir": "left", "to": "b"},
+    {"from": "b", "dir": "down", "to": "d"},
+    {"from": "d", "dir": "up", "to": "b"},
+    {"from": "a", "dir": "left", "to": null},
+    {"from": "c", "dir": "right", "to": null},
+    {"from": "a", "dir": "up", "to": null},
+    {"from": "d", "dir": "down", "to": null},
+    {"from": "gone", "dir": "right", "to": "a"}
+  ],
+  "rows": {
+    "$comment": "a window in the same row comes before a nearer diagonal one",
+    "boxes": [
+      {"key": "f", "x": 0, "y": 0, "w": 100, "h": 100},
+      {"key": "diag", "x": 101, "y": 110, "w": 100, "h": 100},
+      {"key": "row", "x": 220, "y": 0, "w": 100, "h": 100}
+    ],
+    "cases": [{"from": "f", "dir": "right", "to": "row"}]
+  }
+}
