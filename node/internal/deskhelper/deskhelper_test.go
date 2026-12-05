@@ -209,3 +209,72 @@ func TestTheSharedPrivateWindowCases(t *testing.T) {
 		}
 	}
 }
+
+func treeNode(depth int, name, process string) TreeNode {
+	return TreeNode{Depth: depth, ControlType: "Group", Name: name, Process: process}
+}
+
+func TestFilterTreeChecksEveryElementBeforeItCuts(t *testing.T) {
+	r := NewRules([]string{"notes.exe"})
+	var in []TreeNode
+	for i := range MaxTree + 50 {
+		in = append(in, treeNode(min(i, MaxTreeDepth+3), "n", "app.exe"))
+	}
+	for name, last := range map[string]TreeNode{
+		"denied deep down":   treeNode(MaxTreeDepth+3, "vault", `C:\Apps\KeePassXC.exe`),
+		"a person's denial":  treeNode(2, "Diary", "Notes.exe"),
+		"an unnamed program": treeNode(1, "Admin", ""),
+		"a private pane":     {Depth: 1, ControlType: "Pane", Name: "New InPrivate tab", Process: "app.exe"},
+	} {
+		if out, withheld, _ := r.FilterTree(append(slices.Clone(in), last)); !withheld || out != nil {
+			t.Errorf("%s: not withheld", name)
+		}
+	}
+	out, withheld, truncated := r.FilterTree(in)
+	if withheld || !truncated || len(out) != MaxTreeDepth+1 {
+		t.Fatalf("withheld=%v truncated=%v len=%d", withheld, truncated, len(out))
+	}
+	for _, n := range out {
+		if n.Depth > MaxTreeDepth {
+			t.Fatalf("depth %d kept", n.Depth)
+		}
+	}
+}
+
+func TestFilterTreeCapsElementsAndTextsAndBlanksPasswords(t *testing.T) {
+	r := NewRules(nil)
+	var in []TreeNode
+	for range MaxTree + 1 {
+		in = append(in, treeNode(1, "n", "app.exe"))
+	}
+	in[0].Name = strings.Repeat("ä", MaxText+5)
+	in[1].IsPassword, in[1].Name = true, "PIN 1234"
+	out, withheld, truncated := r.FilterTree(in)
+	if withheld || !truncated || len(out) != MaxTree {
+		t.Fatalf("withheld=%v truncated=%v len=%d", withheld, truncated, len(out))
+	}
+	if len([]rune(out[0].Name)) != MaxText+1 || out[1].Name != "" {
+		t.Fatalf("%q %q", out[0].Name, out[1].Name)
+	}
+	if _, _, truncated := r.FilterTree(in[:MaxTree]); truncated {
+		t.Fatal("a tree within the caps counts as cut")
+	}
+}
+
+func TestAskSendsTheHandleOfATreeRequest(t *testing.T) {
+	var got Request
+	conn := fakeHelper(t, func(r Request) string {
+		got = r
+		return `{"v":1,"window":{"handle":"0x10","title":"Settings","process":"SystemSettings.exe"},"tree":[{"depth":0,"control_type":"Window","name":"Settings","process":"SystemSettings.exe"}],"building":true}`
+	})
+	rep, err := Ask(conn, Request{Op: OpTree, Handle: "0x10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Op != OpTree || got.Handle != "0x10" {
+		t.Fatalf("request %+v", got)
+	}
+	if rep.Window == nil || rep.Window.Handle != "0x10" || len(rep.Tree) != 1 || !rep.Building {
+		t.Fatalf("reply %+v", rep)
+	}
+}

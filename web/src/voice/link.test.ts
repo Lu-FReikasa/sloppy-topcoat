@@ -162,4 +162,19 @@ describe("WsVoiceLink", () => {
       "agent null false false moved",
     ]);
   });
+
+  it("hands the dialogue's diagnostics to its handler without the socket's fields (#438)", () => {
+    const { link, sockets } = linked();
+    const seen: unknown[] = [];
+    const call = link.live(
+      { rate: 16000 },
+      { onReady: () => undefined, onAudio: () => undefined, onDiag: (e) => seen.push(e), onEnded: () => undefined },
+    );
+    const s = sockets[0]!;
+    s.opened();
+    s.hub({ type: "ready", transcribe: true, speak: true, dialogue: true });
+    s.hub({ type: "diag", id: call.id, event: "utterance", n: 1, route: "agent", held_ms: 420 });
+    s.hub({ type: "diag", id: "someone-else", event: "end" });
+    expect(seen).toEqual([{ event: "utterance", n: 1, route: "agent", held_ms: 420 }]);
+  });
 });

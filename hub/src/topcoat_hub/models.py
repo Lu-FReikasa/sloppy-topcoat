@@ -316,6 +316,8 @@ class Conversation(Base):
     persona_ref: Mapped[str | None] = mapped_column(String(40))
     # PLATFORM.md: the application (a workspace key) this conversation was started in
     application: Mapped[str | None] = mapped_column(String(40))
+    # D127 V5: text | voice; a voice conversation is listed on the Voice page (vc01)
+    channel: Mapped[str] = mapped_column(String(8), default="text", server_default="text")
     # where it was started: a desktop window's view, ids and title (conversation_context.py)
     context: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Start gathers the open conversations (2026-11-13): pinned stays open, done is the person's

@@ -55,9 +55,12 @@ class ChatStore:
 
     # --- conversations -------------------------------------------------------------------
 
-    async def list_conversations(self, q: str | None = None, limit: int = 200) -> Sequence[Any]:
+    async def list_conversations(
+        self, q: str | None = None, limit: int = 200, channel: str | None = None
+    ) -> Sequence[Any]:
         """The user's conversations, most recently used first, with their message count;
-        ``q`` matches the title (case-insensitive substring)."""
+        ``q`` matches the title (case-insensitive substring), ``channel`` keeps only text or
+        voice conversations (D127 V5)."""
         stmt = (
             select(Conversation, func.count(Message.id))
             .outerjoin(
@@ -71,6 +74,8 @@ class ChatStore:
         )
         if q and q.strip():
             stmt = stmt.where(Conversation.title.ilike(f"%{_like_escape(q.strip())}%", escape="\\"))
+        if channel is not None:
+            stmt = stmt.where(Conversation.channel == channel)
         return (await self.db.execute(stmt)).all()
 
     async def continue_conversation(self, prev: Conversation) -> Conversation:
@@ -87,6 +92,7 @@ class ChatStore:
             tool_scope=prev.tool_scope,
             persona_ref=prev.persona_ref,
             application=prev.application,
+            channel=prev.channel,
             continues_id=prev.id,
         )
         self.db.add(conv)
@@ -104,6 +110,7 @@ class ChatStore:
         application: str | None = None,
         quality: str | None = None,
         context: dict[str, Any] | None = None,
+        channel: str = "text",
     ) -> Conversation:
         """``application``: the workspace the conversation is started in (docs/PLATFORM.md).
         ``tool_scope`` None: the user's last choice of servers and groups (E3-04), the start of
@@ -131,6 +138,7 @@ class ChatStore:
             application=application or None,
             context=context or None,
             quality=quality or None,
+            channel=channel,
         )
         self.db.add(conv)
         await self.db.flush()

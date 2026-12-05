@@ -10,7 +10,7 @@ from topcoat_hub.blocks import builtin
 from topcoat_hub.blocks.program import ROLE_BLOCKS, with_roles
 from topcoat_hub.project_runs import RunService, asked_roles
 
-ASKED = "qwen3-coder@geonosis"
+ASKED = "qwen3-coder@node-amd"
 
 
 def picks(program: dict[str, Any]) -> dict[str, list[Any]]:

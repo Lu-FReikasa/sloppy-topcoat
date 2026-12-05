@@ -9,7 +9,8 @@
  */
 
 import { SPEECH_RATE, type Microphone, type Player } from "./audio";
-import { VoiceError, type AgentAnswer, type LiveCall, type VoiceLink } from "./link";
+import { Speakers, type Speaker } from "./level";
+import { VoiceError, type AgentAnswer, type DiagEvent, type LiveCall, type VoiceLink } from "./link";
 
 export type LiveState = "off" | "connecting" | "on";
 
@@ -21,7 +22,14 @@ export interface LiveSnapshot {
   problem: LiveProblem | null;
   /** how the text agent's last answer went (#253), while live mode is on */
   agent: AgentAnswer | null;
+  /** who speaks now (V5): the person, the assistant, both, or nobody */
+  speaker: Speaker;
+  /** the newest diagnostics of this dialogue, oldest first (an admin's client only, #438) */
+  diag: readonly DiagEvent[];
 }
+
+/** How many diagnostics events the page keeps. */
+export const DIAG_KEPT = 30;
 
 interface LiveDeps {
   link: VoiceLink;
@@ -54,16 +62,21 @@ function problemOf(err: unknown): LiveProblem {
 }
 
 export class LiveTalk {
-  private snapshot: LiveSnapshot = { state: "off", problem: null, agent: null };
+  private snapshot: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, diag: [] };
   private listeners = new Set<() => void>();
   private call: LiveCall | null = null;
+  private readonly speakers: Speakers;
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly deps: LiveDeps,
     private target: LiveTarget,
     /** a line of the transcript was written (the page shows the conversation again) */
     private readonly onSaid: () => void = () => undefined,
-  ) {}
+    private readonly now: () => number = () => Date.now(),
+  ) {
+    this.speakers = new Speakers(now);
+  }
 
   get state(): LiveSnapshot {
     return this.snapshot;
@@ -79,6 +92,16 @@ export class LiveTalk {
     this.listeners.forEach((l) => l());
   }
 
+  /** Says who speaks now, and looks again when that can change by itself. */
+  private follow(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    const speaker = this.call ? this.speakers.speaker : null;
+    if (speaker !== this.snapshot.speaker) this.set({ speaker });
+    const until = this.call ? this.speakers.until : null;
+    if (until !== null) this.timer = setTimeout(() => this.follow(), Math.max(0, until - this.now()) + 1);
+  }
+
   retarget(target: LiveTarget): void {
     this.target = target; // a running dialogue stays with the conversation it began in
   }
@@ -91,7 +114,8 @@ export class LiveTalk {
 
   start(): void {
     if (this.call) return;
-    this.set({ state: "connecting", problem: null, agent: null });
+    this.speakers.silenced();
+    this.set({ state: "connecting", problem: null, agent: null, speaker: null, diag: [] });
     const call = this.deps.link.live(
       {
         rate: SPEECH_RATE,
@@ -101,10 +125,19 @@ export class LiveTalk {
       },
       {
         onReady: () => void this.listen(call),
-        onAudio: (wav) => void this.deps.player.play(wav),
+        onAudio: (wav) => {
+          if (this.call === call) {
+            this.speakers.played(wav);
+            this.follow();
+          }
+          void this.deps.player.play(wav);
+        },
         onSaid: () => this.onSaid(),
         onAgent: (answer) => {
           if (this.call === call) this.set({ agent: answer });
+        },
+        onDiag: (event) => {
+          if (this.call === call) this.set({ diag: [...this.snapshot.diag, event].slice(-DIAG_KEPT) });
         },
         onEnded: (err) => this.ended(call, err),
       },
@@ -115,7 +148,12 @@ export class LiveTalk {
   private async listen(call: LiveCall): Promise<void> {
     if (this.call !== call) return;
     try {
-      await this.deps.mic.start((pcm) => call.send(pcm));
+      await this.deps.mic.start((pcm) => {
+        call.send(pcm);
+        if (this.call !== call) return;
+        this.speakers.heard(pcm);
+        this.follow();
+      });
     } catch (err) {
       call.cancel();
       this.ended(call, err);
@@ -136,7 +174,10 @@ export class LiveTalk {
     if (this.call !== call) return;
     this.call = null;
     this.deps.mic.stop();
-    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null });
+    this.speakers.silenced();
+    this.follow();
+    // the diagnostics stay readable after the dialogue ended; the next one starts them afresh
+    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null, speaker: null });
   }
 
   dispose(): void {
@@ -144,6 +185,8 @@ export class LiveTalk {
     this.call = null;
     this.deps.mic.stop();
     this.deps.player.stop();
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
     call?.cancel();
   }
 }

@@ -25,10 +25,14 @@ import (
 // Version of the wire format.
 const Version = 1
 
-// Operations of version 1. Both only read.
+// Operations of version 1. All only read.
 const (
 	OpWindows = "windows"
 	OpFocus   = "focus"
+	// OpTree reads the UI Automation tree of one window that OpWindows lists (#316).
+	OpTree = "tree"
+	// OpRegistry reads one key of the person's own hive, HKCU (#317): the service cannot.
+	OpRegistry = "registry"
 )
 
 const (
@@ -40,6 +44,10 @@ const (
 	MaxChain = 32
 	// MaxText is the most characters of a title, name, class or automation id.
 	MaxText = 300
+	// MaxTreeDepth is the most levels of a window's tree below the window (#316).
+	MaxTreeDepth = 8
+	// MaxTree is the most elements of a window's tree.
+	MaxTree = 400
 )
 
 // ErrNoHelper says nothing answers on the console session's pipe: nobody is logged on, the helper
@@ -57,6 +65,25 @@ type Request struct {
 	V    int      `json:"v"`
 	Op   string   `json:"op"`
 	Deny []string `json:"deny,omitempty"`
+	// Handle names the window an OpTree request reads, as OpWindows named it.
+	Handle string `json:"handle,omitempty"`
+	// Path is the key below HKCU an OpRegistry request reads; the helper reads only the paths of
+	// proto/windows/registry.json.
+	Path string `json:"path,omitempty"`
+}
+
+// RegValue is one registry value as the helper sends it: Type is string, number, strings, binary
+// (Data is hex) or other (Data says which type and how long).
+type RegValue struct {
+	Name string          `json:"name"`
+	Type string          `json:"type"`
+	Data json.RawMessage `json:"data"`
+}
+
+// RegKey is one key: its values and the names of its subkeys.
+type RegKey struct {
+	Values  []RegValue `json:"values"`
+	Subkeys []string   `json:"subkeys"`
 }
 
 // Bounds is a rectangle in screen pixels.
@@ -106,6 +133,19 @@ type Element struct {
 	PrivateCheck string `json:"private_check,omitempty"`
 }
 
+// TreeNode is one element of a window's UI Automation tree (#316), in document order: Depth 0 is
+// the window, its children 1, and so on. Like Element there is no value, and a password field keeps
+// no name. Process is the element's own program (a window can host another program's elements).
+type TreeNode struct {
+	Depth        int    `json:"depth"`
+	ControlType  string `json:"control_type"`
+	Name         string `json:"name"`
+	AutomationID string `json:"automation_id,omitempty"`
+	Class        string `json:"class,omitempty"`
+	Process      string `json:"process,omitempty"`
+	IsPassword   bool   `json:"is_password,omitempty"`
+}
+
 // Reply is the helper's answer. Withheld counts what its rules left out, so the person can be told
 // that something was not read and why it could not be.
 type Reply struct {
@@ -117,6 +157,18 @@ type Reply struct {
 	// whose private-window marker is not yet confirmed on a real machine (#362).
 	BrowsersUnverified int    `json:"browsers_unverified,omitempty"`
 	Error              string `json:"error,omitempty"`
+	// OpTree: the window the tree belongs to, with the facts the helper's rules decided on, and
+	// its tree. Truncated says the caps left something out; Building that a Chromium-based window
+	// gave no page on the first contact (Electron builds its tree seconds after the first
+	// request); PageHidden that it gave none again (a browser shows only its frame).
+	Window     *Window    `json:"window,omitempty"`
+	Tree       []TreeNode `json:"tree,omitempty"`
+	Truncated  bool       `json:"truncated,omitempty"`
+	Building   bool       `json:"building,omitempty"`
+	PageHidden bool       `json:"page_hidden,omitempty"`
+	// OpRegistry: the key, or Missing when it does not exist.
+	Key     *RegKey `json:"key,omitempty"`
+	Missing bool    `json:"missing,omitempty"`
 }
 
 // Ask sends one request and reads one reply.
@@ -383,4 +435,36 @@ func cut(s string) string {
 		return s
 	}
 	return string([]rune(s)[:MaxText]) + "…"
+}
+
+// FilterTree withholds the whole tree when any element of it belongs to a program the rules
+// withhold or to a program without a name, or is a window or pane named like a private one (a
+// window can host another program's elements); then cuts it to MaxTreeDepth levels and MaxTree
+// elements, blanks the name of a password field and cuts the texts. All elements are checked before
+// the tree is cut. The second result says the tree was withheld, the third that the caps cut it.
+func (r Rules) FilterTree(in []TreeNode) ([]TreeNode, bool, bool) {
+	for _, n := range in {
+		if n.Process == "" || r.deniedProcess(n.Process) {
+			return nil, true, false
+		}
+		if (n.ControlType == "Window" || n.ControlType == "Pane") && r.privateTitle(n.Name) {
+			return nil, true, false
+		}
+	}
+	out := make([]TreeNode, 0, min(len(in), MaxTree))
+	for _, n := range in {
+		if n.Depth > MaxTreeDepth {
+			continue
+		}
+		if len(out) == MaxTree {
+			break
+		}
+		if n.IsPassword {
+			n.Name = ""
+		}
+		n.ControlType, n.Name, n.AutomationID, n.Class, n.Process =
+			cut(n.ControlType), cut(n.Name), cut(n.AutomationID), cut(n.Class), cut(n.Process)
+		out = append(out, n)
+	}
+	return out, false, len(out) < len(in)
 }

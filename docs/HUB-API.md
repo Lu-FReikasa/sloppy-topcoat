@@ -504,6 +504,11 @@ a note file has `source_type=kb`, `source_ref {path, sha256, source, verified, c
 | `POST /api/personas/questionnaire/confirm` `{answers, name?}` | the user's click: the persona is created, becomes their default, the form of address is applied |
 | `PUT /api/personas/wizard` `{state: later\|skipped}` | put the wizard away; a new user without conversations gets `wizard.show`, anybody else without a persona `wizard.banner` — never a compulsion |
 
+**Voice conversations (D127 V5).** `POST /api/conversations` takes `channel` (`text`, the default, or `voice`);
+every conversation view carries it, a new section keeps it, and `GET /api/conversations?channel=voice` lists only
+those (the program Voice). A voice conversation is a chat like any other (the chat's assistant and rights): the
+channel only says where it is listed and that the chat lists mark it with a microphone.
+
 **Conversations and messages.** `POST/PATCH /api/conversations` take `persona_ref` (a persona id; `null` on
 `PATCH` = none; unknown or another user's `404`); a new conversation without one pins the user's default.
 `GET /api/conversations/{id}` adds `persona {id, name, key, version, status}`, `prompt_hash` (of the first

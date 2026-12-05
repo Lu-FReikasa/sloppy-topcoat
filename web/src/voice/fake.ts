@@ -4,6 +4,7 @@ import { SPEECH_RATE, type Microphone, type Player } from "./audio";
 import {
   VoiceError,
   type AgentAnswer,
+  type DiagEvent,
   type LiveCall,
   type LiveHandlers,
   type LiveOptions,
@@ -62,8 +63,13 @@ export class FakeVoiceLink implements VoiceLink {
   }
 
   /** The model of the newest live dialogue says something (a frame of its voice). */
-  frame(text: string): void {
-    this.lives.at(-1)?.handlers.onAudio(FAKE_WAV, text, 0);
+  frame(text: string, wav: ArrayBuffer = FAKE_WAV): void {
+    this.lives.at(-1)?.handlers.onAudio(wav, text, 0);
+  }
+
+  /** The hub reports a diagnostics event of the newest live dialogue (#438). */
+  diag(event: DiagEvent): void {
+    this.lives.at(-1)?.handlers.onDiag?.(event);
   }
 
   listen(): Recording {
@@ -117,14 +123,25 @@ export class FakeVoiceLink implements VoiceLink {
 export class FakeMicrophone implements Microphone {
   denied = false;
   on = false;
+  private onChunk: ((pcm: ArrayBuffer) => void) | null = null;
   async start(onChunk: (pcm: ArrayBuffer) => void): Promise<number> {
     if (this.denied) throw new DOMException("denied", "NotAllowedError");
     this.on = true;
+    this.onChunk = onChunk;
     onChunk(new ArrayBuffer(FAKE_CHUNK_BYTES));
     return SPEECH_RATE;
   }
+  /** The person says something: one chunk of 100 ms at `level` (0..1). */
+  speak(level = 0.3): void {
+    if (!this.on) return;
+    const view = new DataView(new ArrayBuffer(FAKE_CHUNK_BYTES));
+    const amp = Math.round(level * 0x7fff);
+    for (let i = 0; i < FAKE_CHUNK_BYTES / 2; i++) view.setInt16(i * 2, i % 2 ? amp : -amp, true);
+    this.onChunk?.(view.buffer);
+  }
   stop(): void {
     this.on = false;
+    this.onChunk = null;
   }
 }
 

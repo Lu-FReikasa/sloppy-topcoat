@@ -1113,7 +1113,8 @@
       },
       "desktop": {
         "windows": "Die Fenster auf deinem Bildschirm (Titel, Programm, Lage, welches den Fokus hat); Passwortmanager, Anmeldefenster und private Browserfenster werden nie aufgeführt.",
-        "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds."
+        "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds.",
+        "tree": "Die Elemente eines Fensters auf deinem Bildschirm (Schaltflächen, Texte, Felder mit ihren Namen); nie der Inhalt eines Felds, nichts von Passwortmanagern oder privaten Browserfenstern."
       },
       "windows": {
         "system": "Windows-Version und Build, Laufzeit, Modell, RAM, CPU, BIOS, Zeitzone und die neuesten Updates.",
@@ -1122,6 +1123,7 @@
         "storage": "Volumes und physische Datenträger mit Größe, freiem Platz und Zustand.",
         "network": "Netzwerkadapter, IPv4-Adressen, DNS-Server, Routen und das Netzwerkprofil.",
         "processes": "Die Prozesse mit der meisten CPU-Zeit oder dem meisten Speicher.",
+        "registry": "Eine feste Liste von Registry-Schlüsseln: was bei der Anmeldung startet, installierte Programme, Richtlinien, Dateizuordnungen, ein Dienst, Netzwerkprofile, Update-Richtlinien, Anzeigeskalierung. Nie ein anderer Schlüssel, nie Geheimnisse.",
         "programs": "Installierte Programme mit Version und Herausgeber.",
         "startup": "Was von selbst startet: Autostart-Befehle und geplante Aufgaben.",
         "defender": "Status von Microsoft Defender und die registrierten Virenschutzprodukte.",
@@ -2461,7 +2463,8 @@
     "settings": "Einstellungen",
     "wiki": "Wiki",
     "start": "Start",
-    "sheets": "Sheets"
+    "sheets": "Sheets",
+    "voice": "Stimme"
   },
   "shell": {
     "unreachable": "Der Hub ist nicht erreichbar",
@@ -4230,7 +4233,8 @@
       "incognito": "Fragen, die nichts hinterlassen.",
       "admin": "Maschinen, Modelle, Anwendungen und Zugang verwalten.",
       "settings": "Sprache, Aussehen, Assistent und Gedächtnis.",
-      "sheets": "Chord Sheets: im Netz recherchiert, je Instrument gezeigt, mit ihren Quellen verglichen."
+      "sheets": "Chord Sheets: im Netz recherchiert, je Instrument gezeigt, mit ihren Quellen verglichen.",
+      "voice": "Mit dem Assistenten laut reden."
     }
   },
   "researchOffer": {
@@ -4628,6 +4632,33 @@
       "noNode": "Gerade kann keine Maschine zuhören: Sprache zu Text braucht einen Knoten, auf dem Sprache eingeschaltet ist.",
       "connection": "Die Verbindung zum Hub für Sprache ist abgerissen. Versuch es noch einmal.",
       "failed": "Sprache hat gerade nicht geklappt. Versuch es gleich noch einmal."
+    },
+    "page": {
+      "title": "Stimme",
+      "mark": "Sprachgespräch",
+      "persona": "Sprechen mit",
+      "noPersona": "Keine Persona",
+      "new": "Neues Sprachgespräch",
+      "list": "Sprachgespräche",
+      "none": "Noch kein Sprachgespräch. Drück Sprechen, um eins zu beginnen.",
+      "assistant": "Assistent",
+      "openText": "Als Text öffnen",
+      "you": "Du",
+      "talk": "Sprechen",
+      "stop": "Beenden",
+      "unavailable": "Gerade hält keine Maschine Live-Gespräche für dich: Dafür braucht es einen Node mit eingeschaltetem Sprachmodell.",
+      "ready": "Drück Sprechen und leg los. Ihr könnt beide gleichzeitig reden.",
+      "startHint": "Drück Sprechen: Ein neues Sprachgespräch mit der Persona oben beginnt.",
+      "speaker": {
+        "you": "Du sprichst",
+        "assistant": "{{persona}} spricht",
+        "both": "Ihr sprecht beide",
+        "none": "Hört zu"
+      },
+      "transcript": "Was gesagt wurde",
+      "empty": "Noch nichts gesagt.",
+      "details": "Details des Live-Gesprächs (Admin)",
+      "detailsNone": "Noch keine Ereignisse: Sie kommen, während ein Live-Gespräch läuft (Wege und Zeiten, nie das Gesagte)."
     }
   },
   "largeTask": {
