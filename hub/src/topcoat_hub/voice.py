@@ -22,6 +22,7 @@ import base64
 import logging
 import re
 import struct
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
@@ -33,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.personas import PersonaStore
+from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import Caller, ToolError, ToolService
 from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_dialogue import (
@@ -81,6 +83,8 @@ LATER_FAILED = {
 
 VOICE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 LANGUAGE = re.compile(r"^(auto|[a-z]{2,3})$")
+# at most one warm-up of a node's dialogue model this often (the Voice page opened again and again)
+WARM_EVERY = 30.0
 
 
 class VoiceError(Exception):
@@ -170,6 +174,12 @@ class VoiceService:
         self.bus: Any = None
         # answers that went on in the background and are announced when they end
         self._later: set[asyncio.Task[None]] = set()
+        # when each node was last asked to warm its dialogue model up (monotonic seconds)
+        self._warmed: dict[uuid.UUID, float] = {}
+
+    def talking(self) -> bool:
+        """Is a live dialogue running anywhere (the gateway reloads no model for a fill then)?"""
+        return any(not d.ended.is_set() for d in self.live.values())
 
     async def _node(
         self, caller: Caller, capability: str, prefer: uuid.UUID | None = None
@@ -309,6 +319,39 @@ class VoiceService:
         return name if isinstance(name, str) and VOICE_NAME.match(name) else None
 
     # --- the live dialogue (#251) ---------------------------------------------------------------
+
+    async def warm(
+        self,
+        caller: Caller,
+        conversation_id: uuid.UUID | None,
+        language: str,
+        person: str = "",
+    ) -> bool:
+        """Load the dialogue model on the node a live dialogue would take, in the voice of the
+        conversation's persona (D127 speed plan: the Voice page opened). Nothing is answered; the
+        node keeps the model for its warm time. At most one warm-up per node every WARM_EVERY
+        seconds. Returns whether one was sent."""
+        node_id = await self._node(caller, DIALOGUE)
+        session = self.tools.sessions.get(node_id) if node_id is not None else None
+        if node_id is None or session is None:
+            return False
+        now = time.monotonic()
+        if now - self._warmed.get(node_id, -WARM_EVERY) < WARM_EVERY:
+            return False
+        self._warmed[node_id] = now
+        try:
+            options = await role_of(
+                self.sessionmaker, caller.user_id, conversation_id, language, person
+            )
+        except LookupError:
+            options = {}
+        body: dict[str, Any] = {}
+        if options.get("voice"):
+            body["voice"] = options["voice"]
+        if options.get("language") and options["language"] != "auto":
+            body["language"] = options["language"]
+        await session.send(envelope("dialogue_warm", body))
+        return True
 
     async def start_live(
         self,

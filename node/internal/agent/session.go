@@ -307,6 +307,11 @@ func (a *Agent) runSession(ctx context.Context) (established bool, err error) {
 			a.dialogueAudio(s, in)
 		case protocol.TypeDialogueHangUp:
 			a.dialogueHangUp(s, in)
+		case protocol.TypeDialogueWarm:
+			if !s.ready.Load() || s.readOnly.Load() {
+				continue
+			}
+			a.warmDialogue(ctx, in)
 		case protocol.TypeError:
 			a.handleHubError(ctx, s, in)
 		default:

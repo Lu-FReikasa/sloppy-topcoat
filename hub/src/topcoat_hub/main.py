@@ -352,6 +352,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.voice.hold_ms = lambda: app.state.settings.voice_route_hold_ms
         app.state.voice.pause_ms = lambda: app.state.settings.voice_pause_ms
         app.state.voice.bus = app.state.bus
+        # no fill reload of a model while someone talks (D127, speed and residency)
+        app.state.gateway.voice_talking = app.state.voice.talking
         app.state.blocks = BlockService(
             app.state.gateway, app.state.agents, app.state.sessionmaker, settings
         )

@@ -15,7 +15,7 @@ import { VoiceError, type AgentAnswer, type DiagEvent, type LiveCall, type Voice
 export type LiveState = "off" | "connecting" | "on";
 
 /** What went wrong, as an i18n key under `voice.problem`. */
-export type LiveProblem = "micDenied" | "noNode" | "busy" | "connection" | "failed";
+export type LiveProblem = "micDenied" | "noNode" | "busy" | "gpuMissing" | "connection" | "failed";
 
 export interface LiveSnapshot {
   state: LiveState;
@@ -49,6 +49,7 @@ const PROBLEMS: Record<string, LiveProblem> = {
   not_implemented: "noNode",
   node_offline: "noNode",
   busy: "busy",
+  gpu_missing: "gpuMissing",
   closed: "connection",
   unauthorized: "connection",
 };
@@ -104,6 +105,13 @@ export class LiveTalk {
 
   retarget(target: LiveTarget): void {
     this.target = target; // a running dialogue stays with the conversation it began in
+  }
+
+  /** Have the node load the dialogue model now, so the first talk does not wait for it (D127
+   *  speed plan: the Voice page opened). An incognito page asks for nothing. */
+  warm(): void {
+    if (this.target.incognito) return;
+    this.deps.link.warm({ language: this.target.language, conversationId: this.target.conversationId });
   }
 
   /** Switch live mode on, or off again. */

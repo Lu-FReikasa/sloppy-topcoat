@@ -2,7 +2,11 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { useNode } from "../data/useNode";
-import { useNodeActions, type ModelAction, type NodeActions } from "../data/useNodeActions";
+import {
+  useNodeActions,
+  type ModelAction,
+  type NodeActions,
+} from "../data/useNodeActions";
 import type { HubEvents } from "../data/hubEvents";
 import { describeError } from "../errors";
 import { bytesToGb, formatDateTime, formatDecimal, formatInt } from "../format";
@@ -14,11 +18,19 @@ import {
   residentsOf,
 } from "../pressure";
 import { modelHref, modelsHref, overviewHref } from "../route";
-import type { CpuInfo, ModelInfo, NodeDetail, NodeEvent, Resident, ResidentUpdate } from "../types";
+import type {
+  CpuInfo,
+  ModelInfo,
+  NodeDetail,
+  NodeEvent,
+  Resident,
+  ResidentUpdate,
+} from "../types";
 import { BenchmarkSection } from "./BenchmarkSection";
 import { NodeConfigForm } from "./NodeConfigForm";
 import { DownloadDialog, DownloadList } from "./Downloads";
 import { diskLow, useDiskText } from "./NodeFacts";
+import { GpuProblemLine, VoiceSection } from "./NodeVoice";
 import { NodeHeader } from "./NodeHeader";
 import { PressureSettings } from "./PressureSettings";
 import { PowerSettings, YieldSettings } from "./YieldSettings";
@@ -68,7 +80,8 @@ export function NodeDetailView({ api, nodeId, onLoaded, events }: Props) {
   const resource = useNode(api, nodeId, { onLoad: onLoaded, events });
   const actions = useNodeActions(api, nodeId, resource);
   const loadError = resource.error;
-  const node = resource.data && resource.data.id === nodeId ? resource.data : null;
+  const node =
+    resource.data && resource.data.id === nodeId ? resource.data : null;
 
   return (
     <section>
@@ -85,7 +98,14 @@ export function NodeDetailView({ api, nodeId, onLoaded, events }: Props) {
         </p>
       )}
       {!node && !loadError && <p className="muted">{t("app.loading")}</p>}
-      {node && <DetailBody api={api} node={node} actions={actions} reload={resource.reload} />}
+      {node && (
+        <DetailBody
+          api={api}
+          node={node}
+          actions={actions}
+          reload={resource.reload}
+        />
+      )}
     </section>
   );
 }
@@ -124,8 +144,14 @@ function DetailBody({
   return (
     <>
       <NodeHeader node={node} actions={actions} isTools={isTools} />
+      <GpuProblemLine problem={node.gpu_problem} />
       <RareFacts node={node} isTools={isTools} />
-      <div className="inbox-tabs node-tabs" role="tablist" {...tabList} aria-label={t("nodeTabs.label")}>
+      <div
+        className="inbox-tabs node-tabs"
+        role="tablist"
+        {...tabList}
+        aria-label={t("nodeTabs.label")}
+      >
         {tabs.map((key) => (
           <button
             key={key}
@@ -144,10 +170,13 @@ function DetailBody({
       {!isTools && (
         <TabPanel name="models" current={tab}>
           <ModelsPanel api={api} node={node} actions={actions} />
+          <VoiceSection voice={node.voice} />
         </TabPanel>
       )}
       <TabPanel name="history" current={tab}>
-        {!isTools && <TransferList api={api} nodeId={node.id} events={node.events} />}
+        {!isTools && (
+          <TransferList api={api} nodeId={node.id} events={node.events} />
+        )}
         {!isTools && <BenchmarkSection api={api} node={node} />}
         <h2>{t("detail.events")}</h2>
         <EventList events={node.events} />
@@ -157,9 +186,11 @@ function DetailBody({
         {/* a compute node that has capabilities switched on (the Windows checks, file reading)
             shows them like a tool node does; without any, the tab holds the rest */}
         {(isTools ||
-          (Array.isArray(node.config?.capabilities) && node.config.capabilities.length > 0)) && (
+          (Array.isArray(node.config?.capabilities) &&
+            node.config.capabilities.length > 0)) && (
           <ToolsSection api={api} node={node} />
         )}
+        {isTools && <VoiceSection voice={node.voice} />}
         <HostReadSection api={api} node={node} onSaved={reload} />
       </TabPanel>
       <TabPanel name="maintenance" current={tab}>
@@ -185,15 +216,35 @@ function DetailBody({
               />
             </Fold>
             <Fold title={t("power.heading")}>
-              <PowerSettings api={api} nodeId={node.id} config={node.config} onSaved={reload} />
+              <PowerSettings
+                api={api}
+                nodeId={node.id}
+                config={node.config}
+                onSaved={reload}
+              />
             </Fold>
           </>
         )}
         <Fold title={t("config.heading")}>
-          <NodeConfigForm api={api} nodeId={node.id} config={node.config} onSaved={reload} />
+          <NodeConfigForm
+            api={api}
+            nodeId={node.id}
+            config={node.config}
+            onSaved={reload}
+          />
         </Fold>
-        <UpdateSection api={api} node={node} config={node.config} onChanged={reload} />
-        <RenameNode api={api} nodeId={node.id} name={node.name} onRenamed={reload} />
+        <UpdateSection
+          api={api}
+          node={node}
+          config={node.config}
+          onChanged={reload}
+        />
+        <RenameNode
+          api={api}
+          nodeId={node.id}
+          name={node.name}
+          onRenamed={reload}
+        />
       </TabPanel>
     </>
   );
@@ -263,7 +314,9 @@ function RareFacts({ node, isTools }: { node: NodeDetail; isTools: boolean }) {
                 defaultValue: node.runner.type,
               })}
               {" – "}
-              {node.runner.available ? t("detail.runnerAvailable") : t("detail.runnerUnavailable")}
+              {node.runner.available
+                ? t("detail.runnerAvailable")
+                : t("detail.runnerUnavailable")}
               {node.runner.detail ? ` (${node.runner.detail})` : ""}
             </>
           ) : (
@@ -311,8 +364,10 @@ function RareFacts({ node, isTools }: { node: NodeDetail; isTools: boolean }) {
                       }`}
                     {m.backend !== undefined &&
                       ` – ${t(`backend.${m.backend}`, { defaultValue: m.backend })}`}
-                    {m.port !== undefined && ` – ${t("detail.port", { value: m.port })}`}
-                    {m.pid !== undefined && ` – ${t("detail.pid", { value: m.pid })}`}
+                    {m.port !== undefined &&
+                      ` – ${t("detail.port", { value: m.port })}`}
+                    {m.pid !== undefined &&
+                      ` – ${t("detail.pid", { value: m.pid })}`}
                   </li>
                 ))}
               </ul>
@@ -334,7 +389,10 @@ function Storage({ node }: { node: NodeDetail }) {
       {disk ? (
         <dl className="facts">
           <dt>{t("node.disk")}</dt>
-          <dd data-testid="node-disk-storage" className={diskLow(node) ? "warn-text" : undefined}>
+          <dd
+            data-testid="node-disk-storage"
+            className={diskLow(node) ? "warn-text" : undefined}
+          >
             {disk}
             {diskLow(node) && ` – ${t("node.diskLow")}`}
           </dd>
@@ -366,12 +424,21 @@ function ModelsPanel({
   const trigger = effectivePressure(node.config).foreign_shared_trigger_mb;
   const sharedTrigger = trigger > 0 ? trigger : DEFAULT_SHARED_TRIGGER_MB;
   const known = new Set(node.models.map((m) => m.name));
-  const missingResidents = [...residents.values()].filter((r) => !known.has(r.model));
-  const { top, rest, hidden } = splitModels(node.models, new Set(residents.keys()), filter);
+  const missingResidents = [...residents.values()].filter(
+    (r) => !known.has(r.model),
+  );
+  const { top, rest, hidden } = splitModels(
+    node.models,
+    new Set(residents.keys()),
+    filter,
+  );
   const others = rest.length + hidden;
 
   async function runModelAction(action: ModelAction, model: string) {
-    if (action === "models.delete" && !(await askConfirm(t("detail.confirmDelete", { model })))) {
+    if (
+      action === "models.delete" &&
+      !(await askConfirm(t("detail.confirmDelete", { model })))
+    ) {
       return;
     }
     await actions.runModelAction(action, model);
@@ -420,7 +487,11 @@ function ModelsPanel({
 
       <div className="section-head">
         <h2>{t("detail.models")}</h2>
-        <button type="button" disabled={offline} onClick={() => setDownloadOpen(true)}>
+        <button
+          type="button"
+          disabled={offline}
+          onClick={() => setDownloadOpen(true)}
+        >
           {t("download.open")}
         </button>
       </div>
@@ -452,7 +523,9 @@ function ModelsPanel({
                   <th>{t("detail.colRam")}</th>
                   <th>{t("detail.colBackend")}</th>
                   <th>{t("detail.colPort")}</th>
-                  <th title={t("detail.residentHint")}>{t("detail.colResident")}</th>
+                  <th title={t("detail.residentHint")}>
+                    {t("detail.colResident")}
+                  </th>
                   <th>{t("detail.colAction")}</th>
                 </tr>
               </thead>
@@ -476,7 +549,8 @@ function ModelsPanel({
         </>
       )}
       <p className="muted small">
-        {t("detail.modelsElsewhere")} <a href={modelsHref}>{t("detail.modelsElsewhereLink")}</a>
+        {t("detail.modelsElsewhere")}{" "}
+        <a href={modelsHref}>{t("detail.modelsElsewhereLink")}</a>
       </p>
       {missingResidents.length > 0 && (
         <div className="missing-residents">
@@ -500,10 +574,16 @@ function ModelsPanel({
         events={node.events}
         api={api}
         nodeId={node.id}
-        canCancel={node.allowed_actions?.includes("models.cancel_download") ?? false}
+        canCancel={
+          node.allowed_actions?.includes("models.cancel_download") ?? false
+        }
       />
       {downloadOpen && (
-        <DownloadDialog api={api} nodeId={node.id} onClose={() => setDownloadOpen(false)} />
+        <DownloadDialog
+          api={api}
+          nodeId={node.id}
+          onClose={() => setDownloadOpen(false)}
+        />
       )}
     </>
   );
@@ -523,7 +603,13 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
 
 /** Compute node (holds and serves models) or tool node (only capabilities): config.roles. A tool
  *  node is left out of the models page and its counts. */
-function NodeKindSwitch({ node, compute }: { node: NodeDetail; compute: NodeActions["compute"] }) {
+function NodeKindSwitch({
+  node,
+  compute,
+}: {
+  node: NodeDetail;
+  compute: NodeActions["compute"];
+}) {
   const { t, i18n } = useTranslation();
   const roles = node.config?.roles;
   if (!node.config || !Array.isArray(roles)) return null;
@@ -542,7 +628,9 @@ function NodeKindSwitch({ node, compute }: { node: NodeDetail; compute: NodeActi
         />{" "}
         {t("node.computeToggle")}
       </label>
-      <p className="muted small">{t(isCompute ? "node.computeOn" : "node.computeOff")}</p>
+      <p className="muted small">
+        {t(isCompute ? "node.computeOn" : "node.computeOff")}
+      </p>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -631,15 +719,30 @@ function ModelRow({
       <td className="row-actions">
         {/* one menu per row instead of a pair of buttons (issue #176) */}
         {/* data-esc-open: in the desktop overlay Esc closes this menu first, not the overlay */}
-        <details className="row-menu" ref={menu} onKeyDown={onMenuKey} data-esc-open="">
-          <summary aria-label={t("nodeTabs.rowMenu", { model: model.name })}>⋯</summary>
+        <details
+          className="row-menu"
+          ref={menu}
+          onKeyDown={onMenuKey}
+          data-esc-open=""
+        >
+          <summary aria-label={t("nodeTabs.rowMenu", { model: model.name })}>
+            ⋯
+          </summary>
           <div className="row-menu-items">
             {model.loaded ? (
-              <button type="button" disabled={disabled} onClick={() => act("models.unload")}>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => act("models.unload")}
+              >
                 {t("detail.unload")}
               </button>
             ) : (
-              <button type="button" disabled={disabled} onClick={() => act("models.load")}>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => act("models.load")}
+              >
                 {t("detail.load")}
               </button>
             )}
@@ -697,7 +800,8 @@ function ResidentControls({
       priority: n,
       auto_reload: resident.auto_reload ?? true,
     };
-    if (resident.context_length !== undefined) entry.context_length = resident.context_length;
+    if (resident.context_length !== undefined)
+      entry.context_length = resident.context_length;
     onChange(entry);
   }
 
@@ -732,7 +836,9 @@ function ResidentControls({
         />
       )}
       {resident?.auto_reload === false && (
-        <span className="muted small resident-paused">{t("detail.residentPaused")}</span>
+        <span className="muted small resident-paused">
+          {t("detail.residentPaused")}
+        </span>
       )}
     </>
   );
@@ -742,7 +848,8 @@ function ResidentControls({
 function CpuText({ cpu }: { cpu: CpuInfo | null }) {
   const { t } = useTranslation();
   if (!cpu) return <>{t("node.unknown")}</>;
-  const hybrid = (cpu.efficiency_cores ?? 0) > 0 && cpu.performance_cores !== undefined;
+  const hybrid =
+    (cpu.efficiency_cores ?? 0) > 0 && cpu.performance_cores !== undefined;
   if (!hybrid && cpu.threads === undefined) {
     return <>{t("node.cpuValue", { model: cpu.model, cores: cpu.cores })}</>;
   }
@@ -750,14 +857,16 @@ function CpuText({ cpu }: { cpu: CpuInfo | null }) {
   if (hybrid) {
     topology += ` ${t("node.cpuHybrid", { p: cpu.performance_cores, e: cpu.efficiency_cores })}`;
   }
-  if (cpu.threads !== undefined) topology += `, ${t("node.cpuThreads", { threads: cpu.threads })}`;
+  if (cpu.threads !== undefined)
+    topology += `, ${t("node.cpuThreads", { threads: cpu.threads })}`;
   return <>{t("node.cpuDetail", { model: cpu.model, topology })}</>;
 }
 
 function EventList({ events }: { events: NodeEvent[] }) {
   const { t, i18n } = useTranslation();
   const [all, setAll] = useState(false);
-  if (events.length === 0) return <p className="muted">{t("detail.noEvents")}</p>;
+  if (events.length === 0)
+    return <p className="muted">{t("detail.noEvents")}</p>;
   const shown = all ? events : events.slice(0, HISTORY_SHOWN);
   return (
     <>
@@ -765,7 +874,9 @@ function EventList({ events }: { events: NodeEvent[] }) {
         {shown.map((e) => (
           <li key={e.id}>
             <time dateTime={e.ts}>{formatDateTime(e.ts, i18n.language)}</time>
-            <span className="event-kind">{t(`eventKind.${e.kind}`, { defaultValue: e.kind })}</span>
+            <span className="event-kind">
+              {t(`eventKind.${e.kind}`, { defaultValue: e.kind })}
+            </span>
             <EventDetail event={e} />
             {Object.keys(e.data).length > 0 && (
               <code className="event-data">{JSON.stringify(e.data)}</code>
@@ -787,7 +898,10 @@ function EventDetail({ event }: { event: NodeEvent }) {
   const { t, i18n } = useTranslation();
   const key = eventDetailKey(event);
   let text = key && i18n.exists(key) ? t(key) : null;
-  if (event.kind === "auto_reload_paused" && typeof event.data.until === "string") {
+  if (
+    event.kind === "auto_reload_paused" &&
+    typeof event.data.until === "string"
+  ) {
     text = t("detail.pausedUntil", {
       time: formatDateTime(event.data.until, i18n.language),
     });
@@ -795,22 +909,33 @@ function EventDetail({ event }: { event: NodeEvent }) {
   // What went wrong (or was tried instead) is the point of these events: show the text.
   const why = loadEventText(event);
   if (why) text = why;
-  if (event.kind === "model_load_cancelled" && typeof event.data.reason === "string") {
-    const model = typeof event.data.model === "string" ? `${event.data.model}: ` : "";
+  if (
+    event.kind === "model_load_cancelled" &&
+    typeof event.data.reason === "string"
+  ) {
+    const model =
+      typeof event.data.model === "string" ? `${event.data.model}: ` : "";
     text =
       model +
       t(`cancelReason.${event.data.reason}`, {
         defaultValue: event.data.reason,
       });
   }
-  if ((event.kind === "paused" || event.kind === "resumed") && Array.isArray(event.data.reasons)) {
+  if (
+    (event.kind === "paused" || event.kind === "resumed") &&
+    Array.isArray(event.data.reasons)
+  ) {
     const reasons = event.data.reasons
       .filter((r): r is string => typeof r === "string")
       .map((r) => t(`pauseReason.${r}`, { defaultValue: r }));
     if (reasons.length > 0) text = reasons.join(", ");
   }
   const signal = event.data.signal;
-  if (text && typeof signal === "string" && i18n.exists(`eventSignal.${signal}`)) {
+  if (
+    text &&
+    typeof signal === "string" &&
+    i18n.exists(`eventSignal.${signal}`)
+  ) {
     text += ` (${t(`eventSignal.${signal}`)})`;
   }
   return text ? <span className="event-detail">{text}</span> : null;

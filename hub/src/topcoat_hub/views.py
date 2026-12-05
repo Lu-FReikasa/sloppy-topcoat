@@ -32,6 +32,18 @@ def _loaded_fields(lm: dict[str, Any] | None) -> dict[str, Any]:
     return fields
 
 
+def voice_holds_gpu(voice: Any) -> bool:
+    """Does the node's live dialogue hold its graphics card (inventory ``voice.dialogue``: a state
+    other than ``off`` on a GPU backend and device, D127)? The node then loads no model on the
+    card, so the hub sends it no work that needs a load."""
+    dialogue = voice.get("dialogue") if isinstance(voice, dict) else None
+    if not isinstance(dialogue, dict):
+        return False
+    if dialogue.get("state") not in ("loading", "warm", "talking"):
+        return False
+    return dialogue.get("backend") == "vulkan" and dialogue.get("device") != "cpu"
+
+
 def node_summary(
     node: Node,
     inv: NodeInventory | None,
@@ -86,6 +98,11 @@ def node_summary(
         "network": hardware.get("network") or [],
         # unicast IPs of the node: the candidates for a direct model transfer (E2-07, D51)
         "addresses": hardware.get("addresses") or [],
+        # the node cannot use a GPU it should have (driver update without a reboot ...), so it runs
+        # on the CPU; null = no problem (D127 speed plan)
+        "gpu_problem": hardware.get("gpu_problem"),
+        # the voice models and what runs now: whisper, Piper, the dialogue worker (D127)
+        "voice": inventory.get("voice"),
         # what the hub lets this node run (the GUI greys out targets without models.receive)
         "allowed_actions": list((node.config or {}).get("allowed_actions") or []),
         # "gpu" = a compute node that holds and serves models, "tools" = a tool node (E2-04),

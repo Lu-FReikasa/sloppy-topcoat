@@ -359,6 +359,7 @@ func (a *Agent) applyConfig(cfg protocol.NodeConfig, hash string) {
 	a.mu.Lock()
 	if a.opts.NewCapabilities != nil && (a.caps == nil || !a.toolsCfg.Equal(cfg.Tools)) {
 		a.caps, a.toolsCfg = a.opts.NewCapabilities(cfg.Tools), cfg.Tools
+		a.hookVoice(a.caps)
 	}
 	var oldImages runner.ImageRunner
 	if a.opts.NewImageRunner != nil && !a.imagesCfg.Equal(cfg.Images) {
@@ -638,6 +639,7 @@ func (a *Agent) inventory(ctx context.Context) (protocol.Envelope, error) {
 	gpus, err := a.opts.GPU.GPUs(ctx)
 	if msg := gpu.Diagnose(err); msg != "" {
 		a.log.Warn(msg, "err", err, "gpus", len(gpus))
+		inv.Hardware.GPUProblem = &protocol.GPUProblem{Code: protocol.GPUDetectionFailed, Message: clip(msg+": "+err.Error(), 500)}
 	}
 	for _, g := range gpus {
 		inv.Hardware.GPUs = append(inv.Hardware.GPUs, protocol.GPU{Index: g.Index, Name: g.Name, Vendor: normVendor(g.Vendor),
@@ -671,9 +673,15 @@ func (a *Agent) inventory(ctx context.Context) (protocol.Envelope, error) {
 	} else {
 		inv.Runner = protocol.RunnerInfo{Type: protocol.RunnerFake, Available: false, Detail: detail}
 	}
+	if len(gpus) == 0 && inv.Hardware.GPUProblem == nil &&
+		(inv.Runner.Backend == protocol.BackendCUDA || inv.Runner.Backend == protocol.BackendVulkan) {
+		inv.Hardware.GPUProblem = &protocol.GPUProblem{Code: protocol.GPUNoneForBackend,
+			Message: "the runner uses " + inv.Runner.Backend + " but no GPU is seen: models run on the CPU"}
+	}
 	inv.Capabilities = a.capabilityInfos()
 	inv.Update = a.updateInfo()
 	inv.Images = a.imagesInfo(ctx)
+	inv.Voice = a.voiceInfo()
 	return protocol.New(protocol.TypeInventory, inv, a.opts.Now())
 }
 

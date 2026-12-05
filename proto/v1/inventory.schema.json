@@ -116,6 +116,28 @@
                 }
               }
             },
+            "gpu_problem": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "description": "the node cannot use a GPU it should have (D127 speed plan): llama.cpp and speech.cpp then run on the CPU, far too slow for a dialogue. Absent = no problem. detection_failed: the GPU driver did not answer (NVML or the memory counters failed, e.g. after a driver update without a reboot); no_gpu_for_backend: the runner was set up for CUDA or Vulkan but no GPU is seen",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "detection_failed",
+                    "no_gpu_for_backend"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              }
+            },
             "addresses": {
               "type": "array",
               "description": "unicast IP addresses of this node (no loopback, no link-local); the candidates for a direct model transfer (E2-07, D51)",
@@ -253,6 +275,142 @@
               "type": "array",
               "items": {
                 "type": "string"
+              }
+            }
+          }
+        },
+        "voice": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "the voice models of the node and what runs now (D127, the Maschinen page); absent = config.tools.voice off",
+          "properties": {
+            "transcribe": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "installed",
+                "models"
+              ],
+              "description": "voice.transcribe: speech to text",
+              "properties": {
+                "engine": {
+                  "type": "string",
+                  "enum": [
+                    "whisper"
+                  ]
+                },
+                "backend": {
+                  "type": "string"
+                },
+                "installed": {
+                  "type": "boolean",
+                  "description": "the build is installed"
+                },
+                "models": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                  }
+                }
+              }
+            },
+            "speak": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "installed",
+                "voices"
+              ],
+              "description": "voice.speak: Piper text to speech",
+              "properties": {
+                "installed": {
+                  "type": "boolean"
+                },
+                "voices": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                  }
+                }
+              }
+            },
+            "dialogue": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "installed",
+                "models",
+                "voices",
+                "state"
+              ],
+              "description": "voice.dialogue: the full-duplex model (speech.cpp worker)",
+              "properties": {
+                "installed": {
+                  "type": "boolean"
+                },
+                "backend": {
+                  "type": "string"
+                },
+                "device": {
+                  "type": "string"
+                },
+                "models": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                  }
+                },
+                "voices": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                  },
+                  "description": "reference recordings in voice-models/dialogue-voices, hand-placed or made from a Piper voice"
+                },
+                "warm_ttl_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600,
+                  "description": "how long the worker stays loaded after a conversation or a dialogue_warm (0 = it stops at once)"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "off",
+                    "loading",
+                    "warm",
+                    "talking"
+                  ],
+                  "description": "off: no worker; loading: the worker loads the model; warm: loaded, waiting for a conversation; talking: a conversation runs"
+                },
+                "model": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+                  "description": "the model of the worker (state other than off)"
+                },
+                "voice": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+                  "description": "the voice of the running conversation, or the last one the warm worker was given"
+                },
+                "since": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "when the state began"
+                },
+                "warm_until": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "state warm: when the worker stops unless a conversation starts"
+                }
               }
             }
           }

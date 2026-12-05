@@ -1123,3 +1123,27 @@ def test_two_turns_get_one_answer_each_small_talk_from_haru_and_a_question_from_
         ("user", "Hallo, wie geht es dir heute?"),
         ("assistant", "Gut, danke, und dir?"),
     ]
+
+
+# --- warming the dialogue model up when the Voice page opens (D127 speed plan) ------------------
+
+
+def test_the_voice_page_warms_the_dialogue_node_once_a_while(
+    client: TestClient, connect: Any
+) -> None:
+    with opened(client) as ws:  # no dialogue node: nothing happens, nothing is answered
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "warm", "language": "de"}))
+    node = voice_node(client, connect, dialogue=True)
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "warm", "language": "en"}))
+        eventually(lambda: _one(node.warmed))
+        ws.send_text(json.dumps({"type": "warm", "language": "en"}))  # a moment later: no second
+        ws.send_text(json.dumps({"type": "warm", "language": "xx-bad!"}))
+        assert ws.receive_json()["code"] == "invalid_input"
+    assert node.warmed == [{"language": "en"}]
+
+
+def _one(items: list[Any]) -> None:
+    assert len(items) == 1

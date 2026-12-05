@@ -115,6 +115,9 @@ type Sample struct {
 	// Paused: the node ducks for local use (D24). Nothing is reloaded meanwhile: the server would
 	// start frozen and stay "loading" for the rest of the pause.
 	Paused bool
+	// VoiceHolds: the voice dialogue's model is loaded on the GPU or loading (D127 speed plan). The
+	// card belongs to it meanwhile: nothing is reloaded.
+	VoiceHolds bool
 }
 
 // Kind is the type of an Action.
@@ -517,7 +520,7 @@ func primary(gpus []GPU) (GPU, bool) {
 }
 
 func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
-	if s.RunnerDown || s.Paused || (s.RuleActive && !c.cfg.ReloadWhileRuleMatches) {
+	if s.RunnerDown || s.Paused || s.VoiceHolds || (s.RuleActive && !c.cfg.ReloadWhileRuleMatches) {
 		return false
 	}
 	if !c.lastOff.IsZero() && s.Now.Sub(c.lastOff) < c.cfg.MinOff {
@@ -604,6 +607,17 @@ func (c *Controller) Yielded(model string, now time.Time) (until time.Time, paus
 	}
 	c.history[model] = recent
 	return time.Time{}, false
+}
+
+// GaveToVoice records that a model was unloaded for the voice dialogue (D127): a resident comes
+// back once the voice lets the card go, and it counts as no yield of the flap guard.
+func (c *Controller) GaveToVoice(model string, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastOff = now
+	if r, ok := c.resident(model); ok && r.Reloads() {
+		c.yielded[model] = true
+	}
 }
 
 // Reloaded records a successful automatic load.

@@ -620,7 +620,8 @@
               "description": "the capability voice.dialogue (#250): live conversations with a full-duplex speech model (Haru-4B) through the pinned speech.cpp worker, no socket; models in <data dir>/voice-models/dialogue (*.gguf), voices in voice-models/dialogue-voices (*.wav); absent = off",
               "properties": {
                 "enabled": {"type": "boolean"},
-                "device": {"type": "string", "pattern": "^(auto|gpu|cpu|[A-Za-z][A-Za-z0-9]{0,31})$", "description": "auto (default) = the first GPU, else the CPU; or a device name of `speech devices`"}
+                "device": {"type": "string", "pattern": "^(auto|gpu|cpu|[A-Za-z][A-Za-z0-9]{0,31})$", "description": "auto (default) = the first GPU, else the CPU; or a device name of `speech devices`"},
+                "warm_ttl_seconds": {"type": "integer", "minimum": 0, "maximum": 3600, "description": "how long the speech.cpp worker stays loaded after a conversation or a dialogue_warm, so the next conversation starts without loading the model (D127 speed plan); default 300, 0 = it stops after each conversation. While it is loaded on a GPU the node's GPU model loads stay unloaded"}
               }
             }
           }
