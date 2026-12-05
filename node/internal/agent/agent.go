@@ -131,6 +131,9 @@ type Agent struct {
 	// bench is the running benchmark, if any.
 	bench    *benchRun
 	lastUsed map[string]time.Time
+	// inUse counts the proxy requests running on each model: the idle watcher never unloads a
+	// model under a request (a long answer on a fill load outlasts its short TTL, D135).
+	inUse map[string]int
 	// ttl holds per-model idle TTLs from models.load ttl_seconds.
 	ttl map[string]time.Duration
 	// downloads holds the running downloads (key: downloadKey) and how to cancel each.
@@ -232,6 +235,7 @@ func New(opts Options) (*Agent, error) {
 		queue:        opts.Queue,
 		gaming:       map[string]watcher.Event{},
 		lastUsed:     map[string]time.Time{},
+		inUse:        map[string]int{},
 		ttl:          map[string]time.Duration{},
 		downloads:    map[string]context.CancelCauseFunc{},
 		baseCtx:      context.Background(),

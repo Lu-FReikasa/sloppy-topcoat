@@ -17,6 +17,16 @@ it comes (docs/PROTOCOL.md "Live dialogue"). One dialogue per conversation.
   handed to the agent of the chat instead (``voice_agent.py``, #253); nothing spoken reaches an
   approval: nothing spoken confirms anything (D15, D83).
 - **Nothing of the audio is kept**, and an incognito dialogue writes nothing and reads nothing back.
+- **One answer per utterance** (D127 *One conversation* V2, #438): Haru answers within a few hundred
+  ms of silence, long before the hub knows whether the agent takes the utterance. So where an agent
+  turn is possible, Haru's frames are held from the person's pause until the utterance is routed
+  (at most ``hold_ms``): dropped when the agent takes it, passed on when it stays Haru's (its silent
+  frames skipped, so it gets back in step), and Haru's for good once the hold timed out.
+- **The transcript per turn** (D127 *One conversation* V3, #438): a turn is everything one side says
+  until the other has a real utterance. Haru's words become one message when the person next says
+  something whisper can read, not at every pause; the person's cuts are joined while nobody answered
+  between them (an agent turn gets the joined text); a Haru turn under ``FRAGMENT_WORDS`` words and
+  a transcript that is only punctuation or a known whisper artefact are counted, not written.
 - **Diagnostics** (D127 *One conversation* V4, #438): one log line when a dialogue starts, one per
   utterance (its route and why, how long whisper took, the agent's first word, Haru's frames passed
   on and dropped) and one when it ends, without any spoken text; the same events go to an admin's
@@ -60,13 +70,24 @@ MAX_NAME = 64
 # the person's speech, cut into utterances for the transcript: a pause of this long ends one; one
 # that runs on is cut anyway (whisper reads 30 s at a time); a cough is no utterance
 SILENCE_LEVEL = 500  # RMS of 16-bit samples below which a chunk counts as quiet
-PAUSE_MS = 800
+PAUSE_MS = 700  # the default of the live setting ``voice_pause_ms``
+MIN_PAUSE_MS = 300
+ROUTE_HOLD_MS = 2500  # the default of the live setting ``voice_route_hold_ms``
 MAX_UTTERANCE_MS = 30_000
 MIN_SPEECH_MS = 300
 # what voice.transcribe takes (MAX_PCM_BYTES of voice.py), and how many utterances may wait to be
 # read: a client can send audio faster than real time, and each waiting one holds its samples
 MAX_UTTERANCE_BYTES = 2_500_000 - 44
 MAX_WAITING_UTTERANCES = 4
+# a turn of Haru with fewer words is a fragment ("Ja", "Mhm", "Clip"): counted, not written
+FRAGMENT_WORDS = 3
+# what whisper writes for silence or noise (its training subtitles): never the person's words
+_ARTEFACT = re.compile(
+    r"^\W*(untertitel(ung)?\b.*|untertitel\w* im auftrag .*|vielen dank( f(ü|ue)rs zuschauen)?"
+    r"|thanks? (you )?for watching|subtitles by .*|amara\.org.*|\[?musik\]?|\[?music\]?"
+    r"|\*\w+\*)\W*$",
+    re.IGNORECASE,
+)
 GENDERS = ("female", "male")
 LANGUAGE_NAMES = {"de": ("Deutsch", "German"), "en": ("English", "English")}
 _SPACES = re.compile(r"\s+")
@@ -93,8 +114,9 @@ class Segmenter:
     """The person's audio cut into utterances at pauses (for the transcript, not for the model,
     which hears everything as it comes)."""
 
-    def __init__(self, rate: int) -> None:
+    def __init__(self, rate: int, pause_ms: int = PAUSE_MS) -> None:
         self.rate = rate
+        self.pause_ms = pause_ms
         self.buf = bytearray()
         self.speech_ms = 0.0
         self.quiet_ms = 0.0
@@ -120,9 +142,13 @@ class Segmenter:
             self.quiet_ms += ms
         if out is not None:
             return out
-        if self.quiet_ms >= PAUSE_MS or self._ms(self.buf) >= MAX_UTTERANCE_MS:
+        if self.quiet_ms >= self.pause_ms or self._ms(self.buf) >= MAX_UTTERANCE_MS:
             return self.flush()
         return None
+
+    def pausing(self) -> bool:
+        """The person said enough and is quiet now: the end of an utterance may be coming."""
+        return self.speech_ms >= MIN_SPEECH_MS and self.quiet_ms > 0
 
     def flush(self) -> bytes | None:
         """What is left as an utterance (``None`` when it holds too little speech)."""
@@ -144,6 +170,16 @@ def _logged(value: Any) -> str:
     if isinstance(value, str) and (not text or any(c.isspace() for c in text) or "'" in text):
         return repr(text[:160])
     return text
+
+
+def words(text: str) -> int:
+    """The words of a line (punctuation alone is none)."""
+    return sum(1 for w in text.split() if any(c.isalnum() for c in w))
+
+
+def artefact(text: str) -> bool:
+    """Whether a transcript is no speech: only punctuation, or what whisper writes for noise."""
+    return words(text) == 0 or bool(_ARTEFACT.match(text.strip()))
 
 
 def role_options(
@@ -198,7 +234,16 @@ class LiveDialogue:
     model_rate: int = 0
     seq: int = 0
     frames: int = 0
-    said: list[str] = field(default_factory=list)
+    said: list[str] = field(default_factory=list)  # Haru's words not written yet
+    # the transcript per turn (V3): ``said[0]`` is Haru's piece number ``_said_base`` of the
+    # dialogue; the person's cuts read since Haru last had a turn; fragments not written
+    _said_base: int = 0
+    _person: list[str] = field(default_factory=list)
+    # a cut not read yet -> the count of Haru's pieces before it
+    _marks: dict[int, int] = field(default_factory=dict)
+    fragments: int = 0
+    _side: set[asyncio.Task[None]] = field(default_factory=set)
+    _turn_check: bool = False
     segmenter: Segmenter | None = None
     pump: asyncio.Task[None] | None = None
     ended: asyncio.Event = field(default_factory=asyncio.Event)
@@ -211,6 +256,7 @@ class LiveDialogue:
     dropped: int = 0
     # the diagnostics (#438): where it runs, Haru's frames passed on, the utterances so far
     node: str = ""
+    speak_node: str = ""  # where the agent's answers are spoken ("" = nowhere)
     voice_missing: bool = False  # the persona's voice was asked for, the node lacks it
     diag: Diag | None = None
     passed: int = 0
@@ -221,6 +267,22 @@ class LiveDialogue:
     _load_ms: int = 0
     _began: float = 0.0
     _mark: tuple[int, int] = (0, 0)  # (passed, dropped) at the last utterance's event
+    # the hold (V2): ms at most (0 = never), the pause that ends an utterance, Haru's frames held,
+    # since when, the utterances not routed yet and those whose hold timed out (Haru's for good)
+    hold_ms: int = 0
+    pause_ms: int = PAUSE_MS
+    held: list[dict[str, Any]] = field(default_factory=list)
+    skipped_silent: int = 0
+    _hold_since: float | None = None
+    _hold_gen: int = 0
+    _hold_timer: asyncio.Task[None] | None = None
+    _resumed: bool = False  # the person spoke again while held: the next pause restarts the clock
+    _pending: set[int] = field(default_factory=set)
+    _timed_out: set[int] = field(default_factory=set)
+    _held_for: dict[int, int] = field(default_factory=dict)  # utterance -> ms its hold lasted
+    _debt: int = 0  # frames Haru is behind after a released backlog
+    _agent_turn: bool = False
+    _gate: asyncio.Lock = field(default_factory=asyncio.Lock)
     _first: dict[str, Any] | None = None
     _order: asyncio.Lock = field(default_factory=asyncio.Lock)
     _tasks: set[asyncio.Task[None]] = field(default_factory=set)
@@ -256,7 +318,7 @@ class LiveDialogue:
         self._load_ms = int((time.monotonic() - sent) * 1000)
         self.model_rate = int(first["body"].get("sample_rate") or 24000)
         if not self.incognito and self.transcribe is not None:
-            self.segmenter = Segmenter(self.rate)
+            self.segmenter = Segmenter(self.rate, self.pause_ms)
         self._first = first["body"]
         return self.model_rate
 
@@ -268,10 +330,15 @@ class LiveDialogue:
             "start",
             node=self.node,
             model=self._model or "default",
-            voice=self._voice or "own",
+            # "default": none was asked for; the node then takes its first Piper voice when it
+            # speaks too (D127 V1), else the model's own
+            voice=self._voice or "default",
             voice_missing=self.voice_missing,
+            speak_node=self.speak_node or None,
+            one_voice=bool(self.speak_node) and self.speak_node == self.node,
             load_ms=self._load_ms,
             transcript=self.segmenter is not None,
+            hold_ms=self.hold_ms if self._holds() else 0,
         )
         if self._first is not None:
             first, self._first = self._first, None
@@ -297,6 +364,10 @@ class LiveDialogue:
                 done = self.segmenter.feed(pcm[at : at + MAX_CHUNK_BYTES // 4])
                 if done is not None:
                     self._utterance(done)
+                elif self._holds() and self.segmenter.pausing():
+                    self._start_hold()  # Haru may answer now: it waits for the route
+                elif self._hold_since is not None and self.segmenter.quiet_ms == 0:
+                    self._resumed = True  # speaking again: the next pause starts the clock anew
 
     async def hang_up(self) -> None:
         """End once the model heard the audio sent (its last frames still come)."""
@@ -308,19 +379,126 @@ class LiveDialogue:
         with contextlib.suppress(Exception):
             await self.session.send(envelope("proxy_cancel", {"stream_id": self.stream_id}))
 
+    # --- the hold (V2) ---------------------------------------------------------------------------
+
+    def _holds(self) -> bool:
+        """Whether utterances can go to the agent here, so Haru must wait for the route."""
+        return (
+            self.hold_ms > 0
+            and self.segmenter is not None
+            and self.agent is not None
+            and not self.incognito
+        )
+
+    def _start_hold(self) -> None:
+        """Hold from this pause on. A hold that runs goes on; when the person spoke again since it
+        began, its clock starts anew here, so a pause in mid-sentence (any quiet chunk starts a
+        hold) does not eat the time the route of the utterance has after its end."""
+        if self.ended.is_set():
+            return
+        if self._hold_since is not None:
+            if not self._resumed:
+                return
+            self._resumed = False  # what is held stays held; the old timer finds nothing to do
+        else:
+            self._hold_since = time.monotonic()
+        self._hold_gen += 1
+        self._hold_timer = asyncio.create_task(self._hold_timeout(self._hold_gen))
+
+    async def _hold_timeout(self, gen: int) -> None:
+        await asyncio.sleep(self.hold_ms / 1000)
+        async with self._gate:
+            if gen != self._hold_gen or self._hold_since is None:
+                return
+            # the route did not come in time: what waits is Haru's, also when its transcript asks
+            # for the agent later (it was heard already, it must not get a second answer)
+            self._timed_out |= self._pending
+            await self._release()
+
+    def _end_hold(self) -> list[dict[str, Any]]:
+        """Stop holding (under ``_gate``): the frames held, and how long for each waiting one."""
+        held, self.held = self.held, []
+        if self._hold_since is not None:
+            ms = int((time.monotonic() - self._hold_since) * 1000)
+            for n in self._pending:
+                self._held_for.setdefault(n, ms)
+        self._hold_since = None
+        self._resumed = False
+        self._hold_gen += 1  # the timer of this hold finds nothing to do
+        return held
+
+    async def _release(self) -> None:
+        """Haru keeps the floor: its held frames are passed on in order, those in which it is
+        silent skipped; it is that many frames behind until it is silent again (under ``_gate``)."""
+        for body in self._end_hold():
+            if self._silent(body):
+                self.skipped_silent += 1
+                continue
+            await self._pass(body)
+            self._debt += 1
+
+    def _drop_held(self) -> None:
+        """The agent takes the utterance: what Haru began to answer is never heard (under
+        ``_gate``)."""
+        self.dropped += len(self._end_hold())
+
+    async def _routed(self, n: int, agent: bool) -> str:
+        """Utterance ``n`` has its route (``agent``: its transcript asks for the agent). Decided
+        under ``_gate``, so a time-out of the hold that came first is never overtaken: ``late``
+        when Haru was heard answering it already (it stays Haru's), ``agent`` (the hold is
+        dropped) or ``haru`` (the hold is released once nothing else waits for a route and the
+        person is not speaking again)."""
+        async with self._gate:
+            late = n in self._timed_out
+            self._timed_out.discard(n)
+            self._pending.discard(n)
+            if agent and not late:
+                self._drop_held()
+                self._agent_turn = True  # until the hand-over mutes Haru itself
+                return "agent"
+            speaking = self.segmenter is not None and self.segmenter.speech_ms > 0
+            if self._hold_since is not None and not self._pending and not speaking:
+                await self._release()
+            return "late" if late else "haru"
+
+    @staticmethod
+    def _decode(body: dict[str, Any]) -> bytes:
+        try:
+            return base64.b64decode(str(body.get("pcm") or ""), validate=True)
+        except ValueError:
+            return b""
+
+    def _silent(self, body: dict[str, Any]) -> bool:
+        return not str(body.get("text") or "").strip() and rms(self._decode(body)) < SILENCE_LEVEL
+
     async def _frame(self, body: dict[str, Any]) -> None:
         self.frames += 1
-        if self.muted():  # the agent's answer plays: the model listens but is not heard
+        if self.muted() or self._agent_turn:  # the agent answers: Haru listens, is not heard
             self.dropped += 1
             return
+        async with self._gate:
+            if self._hold_since is not None:
+                self.held.append(body)  # bounded by time: at most hold_ms of frames
+                return
+            if self._debt > 0 and self._silent(body):
+                self._debt -= 1  # back in step by one frame
+                self.skipped_silent += 1
+                return
+            await self._pass(body)
+
+    async def _pass(self, body: dict[str, Any]) -> None:
+        """One of Haru's frames to the client, its words to the transcript."""
         self.passed += 1
         text = str(body.get("text") or "")
         if text:
             self.said.append(text)
-        try:
-            pcm = base64.b64decode(str(body.get("pcm") or ""), validate=True)
-        except ValueError:
-            pcm = b""
+            if self._person and not self._turn_check:
+                # Haru answers the person: their joined words are a turn of their own now
+                self._turn_check = True
+                task = asyncio.create_task(self._person_turn_if_answered())
+                self._side.add(task)
+                task.add_done_callback(self._side.discard)
+        pcm = self._decode(body)
         await self.on_frame(int(body.get("seq", self.frames - 1)), pcm, text, self.model_rate)
 
     async def _pump(self) -> None:
@@ -351,28 +529,69 @@ class LiveDialogue:
             rest = self.segmenter.flush()
             if rest is not None:
                 self._utterance(rest)
-        if self._tasks:
-            await asyncio.gather(*self._tasks, return_exceptions=True)
+        if self._tasks or self._side:
+            await asyncio.gather(*self._tasks, *self._side, return_exceptions=True)
+        async with self._gate:  # what is still held is never heard: the dialogue is over
+            self.dropped += len(self._end_hold())
+            self._pending.clear()
+        if self._hold_timer is not None:
+            self._hold_timer.cancel()
         async with self._order:
-            await self._flush_said()
+            await self._write_person()
+            await self._write_haru(self._said_until(self._said_base + len(self.said)))
         await self._report(
             "end",
             frames=self.frames,
             passed=self.passed,
             dropped=self.dropped,
+            skipped_silent=self.skipped_silent,
             utterances=self.utterances,
             skipped=self.skipped,
+            fragments=self.fragments,
             seconds=round(time.monotonic() - self._began, 1) if self._began else 0,
             error=self.error.code if self.error is not None else None,
         )
         self.ended.set()
 
-    async def _flush_said(self) -> None:
-        """What the model said since the last flush, as one message (called under ``_order``)."""
-        text = clean("".join(self.said))
-        self.said.clear()
-        if text:
-            await self._keep("assistant", text)
+    # --- the transcript per turn (V3; all called under ``_order``) -----------------------------
+
+    def _said_until(self, mark: int) -> str:
+        """Haru's words up to its piece number ``mark`` (taken out of ``said``)."""
+        cut = max(0, min(len(self.said), mark - self._said_base))
+        text = clean("".join(self.said[:cut]))
+        del self.said[:cut]
+        self._said_base += cut
+        return text
+
+    async def _write_haru(self, text: str) -> bool:
+        """Haru's turn as one message; a fragment is counted, not written."""
+        if not text:
+            return False
+        if words(text) < FRAGMENT_WORDS:
+            self.fragments += 1
+            return False
+        await self._keep("assistant", text)
+        return True
+
+    async def _write_person(self) -> None:
+        """The person's cuts since Haru last had a turn, as one message."""
+        if self._person:
+            text, self._person = clean(" ".join(self._person)), []
+            await self._keep("person", text)
+
+    async def _person_turn_if_answered(self) -> None:
+        """Haru began to answer: once it said a real turn's worth, the person's joined words are
+        written (so the transcript does not wait for the person's next utterance)."""
+        async with self._order:
+            self._turn_check = False
+            if self._person and self._answered():
+                await self._write_person()
+
+    def _answered(self) -> bool:
+        """Whether Haru answered the person's joined cuts with a real turn: its words before the
+        next cut that is not read yet (what comes after that cut may answer it instead)."""
+        upto = min(self._marks.values(), default=self._said_base + len(self.said))
+        return words("".join(self.said[: max(0, upto - self._said_base)])) >= FRAGMENT_WORDS
 
     def _utterance(self, pcm: bytes) -> None:
         """The person finished a sentence: what the model said before it is its turn, then the
@@ -386,16 +605,18 @@ class LiveDialogue:
             log.info("live dialogue: too many utterances wait to be read, one is skipped")
             self.skipped += 1
             return
-        before = clean("".join(self.said))
-        self.said.clear()
-        task = asyncio.create_task(self._read(n, speech_ms, before, pcm, time.monotonic()))
+        mark = self._said_base + len(self.said)  # Haru's words so far came before this cut
+        self._marks[n] = mark
+        if self._holds():
+            self._pending.add(n)
+            self._start_hold()  # cut without a quiet piece before (a long one): hold now too
+        task = asyncio.create_task(self._read(n, speech_ms, mark, pcm, time.monotonic()))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _read(self, n: int, speech_ms: int, before: str, pcm: bytes, ended_at: float) -> None:
+    async def _read(self, n: int, speech_ms: int, mark: int, pcm: bytes, ended_at: float) -> None:
         async with self._order:
-            if before:
-                await self._keep("assistant", before)
+            self._marks.pop(n, None)
             if self.transcribe is None:
                 return
             started = time.monotonic()
@@ -406,22 +627,40 @@ class LiveDialogue:
                 text, reason = "", "no_transcript"
             else:
                 reason = "empty"
+                if text and artefact(text):
+                    text, reason = "", "artefact"
+                    self.fragments += 1
             whisper_ms = int((time.monotonic() - started) * 1000)
-            if not text:
+            if not text:  # nobody spoke: Haru's turn goes on
+                await self._routed(n, agent=False)
+                if self._person and self._answered():
+                    await self._write_person()  # a check that waited for this cut
                 await self._utterance_report(
                     n, speech_ms, route="none", reason=reason, whisper_ms=whisper_ms
                 )
                 return
-            words = len(text.split())
+            # the person spoke: what Haru said before is its turn; a fragment of it is no answer,
+            # so the person's cuts go on being one turn
+            haru = self._said_until(mark)
+            if words(haru) >= FRAGMENT_WORDS:
+                await self._write_person()  # the person's earlier cuts, then Haru's answer
+            await self._write_haru(haru)
+            count = words(text)
             why = agent_reason(text)
-            if self.agent is not None and not self.incognito and why is not None:
-                # the agent answers it as a turn of the chat, which stores the person's message
+            wants = self.agent is not None and not self.incognito and why is not None
+            route = await self._routed(n, agent=wants)
+            if route == "agent" and self.agent is not None and why is not None:
+                # the agent answers it as a turn of the chat, which stores the person's message:
+                # all of what they said since Haru last had a turn
+                text, self._person = clean(" ".join([*self._person, text])), []
                 out: dict[str, Any] | None = None
                 try:
                     out = await self.agent(text, ended_at)
                 except Exception:
                     log.exception("live dialogue: the agent's answer failed")
                     out = {"error": "failed"}
+                finally:
+                    self._agent_turn = False  # the hand-over keeps Haru muted until it played
                 with contextlib.suppress(Exception):
                     await self.on_said("person", text)
                 out = out or {}
@@ -431,21 +670,25 @@ class LiveDialogue:
                     route="agent",
                     reason=why,
                     whisper_ms=whisper_ms,
-                    words=words,
+                    words=count,
                     first_word_ms=out.get("first_word_ms"),
                     filler=bool(out.get("filler")),
                     background=out.get("background"),
                     error=out.get("error"),
                 )
                 return
-            await self._keep("person", text)
+            self._person.append(text)
+            if self._answered():
+                await self._write_person()  # Haru's held answer to it was released already
+            late_reason = "timeout" if route == "late" else "no_agent"
+            reason = "small_talk" if why is None else late_reason
             await self._utterance_report(
                 n,
                 speech_ms,
                 route="haru",
-                reason="small_talk" if why is None else "no_agent",
+                reason=reason,
                 whisper_ms=whisper_ms,
-                words=words,
+                words=count,
             )
 
     async def _utterance_report(
@@ -461,6 +704,7 @@ class LiveDialogue:
             route=route,
             reason=reason,
             **more,
+            held_ms=self._held_for.pop(n, 0),
             haru_passed=passed,
             haru_dropped=dropped,
         )
