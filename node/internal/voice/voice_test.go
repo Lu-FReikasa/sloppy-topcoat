@@ -259,3 +259,11 @@ func TestTheLongestSpeechFitsTheOutputLimitOfVoiceSpeak(t *testing.T) {
 		t.Fatalf("answer of %d bytes, limit %d", len(out), limit)
 	}
 }
+
+func TestWhisperUsesMoreThreadsOnBiggerMachinesButLeavesSome(t *testing.T) {
+	for cpus, want := range map[int]int{1: 4, 4: 4, 6: 4, 8: 6, 10: 8, 12: 8, 32: 8} {
+		if got := WhisperThreads(cpus); got != want {
+			t.Errorf("WhisperThreads(%d) = %d, want %d", cpus, got, want)
+		}
+	}
+}

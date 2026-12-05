@@ -765,7 +765,8 @@ func addVoice(reg *capability.Registry, c *protocol.VoiceConfig, dataDir string,
 	}
 	w, p := voice.NewInstallers(dataDir)
 	o := voice.Options{DataDir: dataDir, Whisper: w, Piper: p,
-		WhisperBackend: voice.WhisperBackend(runtime.GOOS, c.Backend, vendors)}
+		WhisperBackend: voice.WhisperBackend(runtime.GOOS, c.Backend, vendors),
+		Threads:        voice.WhisperThreads(runtime.NumCPU())}
 	for _, d := range []string{"stt", "tts"} {
 		_ = os.MkdirAll(filepath.Join(dataDir, "voice-models", d), 0o750)
 	}

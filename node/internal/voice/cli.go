@@ -88,6 +88,14 @@ func NewInstallers(dataDir string) (whisper, piper *llamacpp.Installer) {
 	return whisper, piper
 }
 
+// WhisperThreads is the -t of whisper-cli for a machine with cpus logical CPUs: all but two (the
+// dialogue worker, Piper and the node keep some), at least 4 and at most 8. Measured on a 12-thread
+// Ryzen with ggml-small (3.5 s of speech): 3.0 s at 4 threads, 2.2 s at 8, 2.0 s at 12; the encoder
+// is what costs, so a few more threads beyond 8 buy little and take the CPU from the rest.
+func WhisperThreads(cpus int) int {
+	return min(max(cpus-2, 4), 8)
+}
+
 // WhisperBackend picks the whisper.cpp build: CUDA only on Windows with an NVIDIA GPU (there is
 // neither a Linux GPU build nor a Vulkan one), otherwise the CPU.
 func WhisperBackend(goos, configured string, vendors []string) string {
