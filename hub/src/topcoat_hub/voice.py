@@ -171,12 +171,20 @@ class VoiceService:
         # answers that went on in the background and are announced when they end
         self._later: set[asyncio.Task[None]] = set()
 
-    async def _node(self, caller: Caller, capability: str) -> uuid.UUID | None:
-        """A connected node that offers the capability and that this person may use there."""
-        for entry in await self.tools.usable_tools(caller):
-            if entry["capability"] == capability:
-                return uuid.UUID(entry["node_id"])
-        return None
+    async def _node(
+        self, caller: Caller, capability: str, prefer: uuid.UUID | None = None
+    ) -> uuid.UUID | None:
+        """A connected node that offers the capability and that this person may use there;
+        ``prefer`` when it is one of them (the live dialogue's own node speaks the agent's answers,
+        D127 V1)."""
+        nodes = [
+            uuid.UUID(entry["node_id"])
+            for entry in await self.tools.usable_tools(caller)
+            if entry["capability"] == capability
+        ]
+        if prefer is not None and prefer in nodes:
+            return prefer
+        return nodes[0] if nodes else None
 
     async def available(self, caller: Caller) -> Availability:
         usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
@@ -191,8 +199,9 @@ class VoiceService:
         incognito: bool,
         wait_seconds: float,
         max_input_bytes: int | None = None,
+        prefer: uuid.UUID | None = None,
     ) -> dict[str, Any]:
-        node_id = await self._node(caller, capability)
+        node_id = await self._node(caller, capability, prefer)
         if node_id is None:
             raise VoiceError(
                 "no_voice_node",
@@ -241,16 +250,27 @@ class VoiceService:
         return {"text": str(out.get("text", "")).strip(), "language": str(out.get("language", ""))}
 
     async def speak(
-        self, caller: Caller, text: str, voice: str | None = None, incognito: bool = False
+        self,
+        caller: Caller,
+        text: str,
+        voice: str | None = None,
+        incognito: bool = False,
+        node: uuid.UUID | None = None,
     ) -> bytes:
-        """One piece (at most 600 characters) as a WAV. A persona's voice that the node does not
-        have is not a failure: the node's own voice speaks then."""
+        """One piece (at most 600 characters) as a WAV, on ``node`` when it offers voice.speak to
+        this person. A persona's voice that the node does not have is not a failure: the node's own
+        voice speaks then."""
         tool_input: dict[str, Any] = {"text": text[:MAX_PIECE_CHARS]}
         if voice:
             tool_input["voice"] = voice
         try:
             out = await self._call(
-                caller, SPEAK, tool_input, incognito=incognito, wait_seconds=SPEAK_TIMEOUT
+                caller,
+                SPEAK,
+                tool_input,
+                incognito=incognito,
+                wait_seconds=SPEAK_TIMEOUT,
+                prefer=node,
             )
         except VoiceError as exc:
             if not voice or exc.code in ("no_voice_node", "not_granted", "node_offline"):
@@ -262,6 +282,7 @@ class VoiceService:
                 {"text": tool_input["text"]},
                 incognito=incognito,
                 wait_seconds=SPEAK_TIMEOUT,
+                prefer=node,
             )
         try:
             return base64.b64decode(str(out.get("audio_base64", "")), validate=True)
@@ -327,6 +348,8 @@ class VoiceService:
             self.sessionmaker, caller.user_id, conversation_id, language, person
         )
         has_reader = TRANSCRIBE in {e["capability"] for e in await self.tools.usable_tools(caller)}
+        # where the agent's answers are spoken: the dialogue's own node when it can (one voice)
+        speaker = await self._node(caller, SPEAK, prefer=node_id)
 
         async def read(pcm: bytes, at: int, lang: str) -> str:
             return (await self.transcribe(caller, pcm, at, lang))["text"]
@@ -359,7 +382,8 @@ class VoiceService:
                 return None  # only set when all three are there (handing_over)
 
             async def speak(piece: str) -> bytes:
-                return await self.speak(caller, piece, options.get("voice"))
+                # the dialogue's own node, whose Piper voice Haru speaks in too (D127 V1)
+                return await self.speak(caller, piece, options.get("voice"), node=node_id)
 
             async def told(asked: str, out: dict[str, Any]) -> None:
                 await self._tell_later(caller.user_id, conv, asked, out, language)
@@ -407,6 +431,7 @@ class VoiceService:
                     agent=agent if handing_over else None,
                     muted=muted,
                     node=str(node_id),
+                    speak_node=str(speaker) if speaker is not None else "",
                     voice_missing="voice" in options and "voice" not in attempt,
                     diag=on_diag,
                     hold_ms=max(0, int(self.hold_ms())),

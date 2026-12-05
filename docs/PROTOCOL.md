@@ -454,6 +454,17 @@ worker's own error, e.g. `out_of_range` of `max_seconds`). Models: `<data dir>/v
 by hand or downloaded with `models.download` and `target_kind` `dialogue`; voices: reference recordings
 `voice-models/dialogue-voices/<name>.wav` (3 s to 3 min). Audio is not stored.
 
+**One voice per conversation** (D127 *One conversation* V1, #438; additive, no new message). Where the hub has
+assigned `voice.speak` to the same node, the dialogue speaks in a Piper voice of that node: the `voice` asked for, or
+the node's first Piper voice (the default of `voice.speak`) when none is asked for. A Piper voice without a reference
+recording gets one on first use: the node reads a fixed text compiled into its binary (one per language; German or
+English) with Piper, cuts the silence at both ends (at least 3 s of sound must stay) and writes it to
+`dialogue-voices/<name>.wav` (a temporary file, then renamed). A recording placed there by hand is kept. Without
+`voice.speak` assigned nothing changes: a voice the node has no recording for is `invalid_args`, none means the
+model's own voice. The hub speaks the agent's answers in a dialogue with `voice.speak` on the dialogue's own node
+when that node offers it to the person, so both come from the same Piper voice. How close the model's clone of a
+Piper recording sounds is UNVERIFIED on real hardware.
+
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
 `agent_tool_modes`, `GET/PUT /api/agent/settings` (PUT admin) — to `native` (one function per
 capability plus `finish`, `tool_choice: required`, results as `tool` messages), `json` (the

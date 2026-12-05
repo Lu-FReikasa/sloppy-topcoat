@@ -256,6 +256,7 @@ class LiveDialogue:
     dropped: int = 0
     # the diagnostics (#438): where it runs, Haru's frames passed on, the utterances so far
     node: str = ""
+    speak_node: str = ""  # where the agent's answers are spoken ("" = nowhere)
     voice_missing: bool = False  # the persona's voice was asked for, the node lacks it
     diag: Diag | None = None
     passed: int = 0
@@ -329,8 +330,12 @@ class LiveDialogue:
             "start",
             node=self.node,
             model=self._model or "default",
-            voice=self._voice or "own",
+            # "default": none was asked for; the node then takes its first Piper voice when it
+            # speaks too (D127 V1), else the model's own
+            voice=self._voice or "default",
             voice_missing=self.voice_missing,
+            speak_node=self.speak_node or None,
+            one_voice=bool(self.speak_node) and self.speak_node == self.node,
             load_ms=self._load_ms,
             transcript=self.segmenter is not None,
             hold_ms=self.hold_ms if self._holds() else 0,
