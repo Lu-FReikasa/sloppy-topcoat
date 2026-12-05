@@ -4,6 +4,7 @@ to the host's spool, and the host's outcome is read back."""
 
 import asyncio
 import json
+import re
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -133,6 +134,43 @@ def test_every_security_core_path_exists() -> None:
         assert fx.core_paths(f"diff --git a/{c}x b/{c}x\n") == inside
         if not c.endswith("/"):
             assert fx.core_paths(f"diff --git a/{c} b/{c}\n") == [c]
+
+
+# where a click or a sign-in is checked: a module that does it is in the security core, so a
+# model-written fix that removes the check never rolls out on one click (D104)
+_CHECKS = re.compile(
+    r"card_nonce\.require\(|Depends\(person_user\)|user_of_session\(|user_of_token\("
+    r"|origin_ok\(|sign_in_check\("
+)
+
+
+def test_every_module_that_checks_a_click_or_a_sign_in_is_core() -> None:
+    root = Path(__file__).resolve().parents[2]
+    package = root / "hub" / "src" / "topcoat_hub"
+    checking = sorted(
+        str(p.relative_to(root)).replace("\\", "/")
+        for p in package.rglob("*.py")
+        if _CHECKS.search(p.read_text(encoding="utf-8"))
+    )
+    assert "hub/src/topcoat_hub/api/signin.py" in checking  # the pattern still finds them
+    assert [p for p in checking if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "hub/src/topcoat_hub/screen_reads.py",
+        "hub/src/topcoat_hub/chat_tools.py",
+        "hub/src/topcoat_hub/blocks/bindings.py",
+        "hub/src/topcoat_hub/ui/assets.py",
+        "hub/src/topcoat_hub/api/assets.py",
+        "web/src/api/client.ts",
+    ],
+)
+def test_rules_without_a_check_call_are_core_too(path: str) -> None:
+    # these hold a rule rather than a check the pattern above finds: a removal from the list must
+    # be a decision, not an accident
+    assert fx.core_paths(f"diff --git a/{path} b/{path}\n") == [path]
 
 
 # --- the service with a workshop that only answers ------------------------------------------------

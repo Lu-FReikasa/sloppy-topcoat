@@ -9,6 +9,7 @@ import contextlib
 import json
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -20,6 +21,7 @@ from topcoat_hub.auth import (
     api_user,
     client_address,
     origin_ok,
+    sign_in_check,
     user_of_session,
     user_of_token,
 )
@@ -53,6 +55,10 @@ MAX_QUEUED = 64  # speak requests waiting (sentences of the answers being writte
 # one more; each holds up to 2.5 MB and a node call, so a client cannot start an unbounded number
 MAX_TRANSCRIBING = 2
 ID_MAX = 64
+# how often an open socket checks that its sign-in still holds (the session was not ended, the key
+# not revoked); once it does not, the socket is closed with CLOSE_UNAUTHORIZED, like the GUI's
+# event stream (#358)
+RECHECK_SECONDS = 30.0
 
 
 @dataclass
@@ -77,9 +83,17 @@ class VoiceSession:
     """One client's socket: at most one recording at a time, speech spoken in the order asked."""
 
     def __init__(
-        self, ws: WebSocket, service: VoiceService, caller: Caller, user: CurrentUser
+        self,
+        ws: WebSocket,
+        service: VoiceService,
+        caller: Caller,
+        user: CurrentUser,
+        signed_in: Callable[[], Awaitable[bool]] | None = None,
+        recheck_seconds: float = RECHECK_SECONDS,
     ) -> None:
         self.ws, self.service, self.caller, self.user = ws, service, caller, user
+        self.signed_in, self.recheck_seconds = signed_in, recheck_seconds
+        self.ended = False  # the guard found the sign-in ended and closed the socket
         self.send_lock = asyncio.Lock()
         self.utterance: _Utterance | None = None
         self.transcribing: dict[str, asyncio.Task[None]] = {}
@@ -106,6 +120,43 @@ class VoiceSession:
     # --- the loop -----------------------------------------------------------------------------
 
     async def run(self) -> None:
+        """Serve the socket until the client leaves, or until its sign-in has ended: then the guard
+        closes it with CLOSE_UNAUTHORIZED and stops the serving (a signed-out person's socket must
+        not go on talking to the agent)."""
+        serving = asyncio.current_task()
+        guard = None
+        if self.signed_in is not None and serving is not None:
+            guard = asyncio.create_task(self._guard(self.signed_in, serving))
+        try:
+            await self._serve()
+        except asyncio.CancelledError:
+            if not self.ended or serving is None:
+                raise  # the client or the hub ended it
+            serving.uncancel()
+        finally:
+            if guard is not None:
+                guard.cancel()
+
+    async def _guard(
+        self, signed_in: Callable[[], Awaitable[bool]], serving: asyncio.Task[Any]
+    ) -> None:
+        """Ends the socket once the sign-in no longer holds, or cannot be checked (fails closed)."""
+        while True:
+            await asyncio.sleep(self.recheck_seconds)
+            try:
+                if await signed_in():
+                    continue
+            except Exception:
+                log.warning("voice socket: the sign-in could not be checked", exc_info=True)
+            break
+        self.ended = True
+        log.info("voice socket of user %s closed: its sign-in has ended", self.user.id)
+        async with self.send_lock:  # never between a message and the audio it announces
+            with contextlib.suppress(Exception):
+                await self.ws.close(CLOSE_UNAUTHORIZED, "the sign-in has ended")
+        serving.cancel()
+
+    async def _serve(self) -> None:
         speaker = asyncio.create_task(self._speaker())
         try:
             while True:
@@ -442,6 +493,7 @@ async def voice_ws(ws: WebSocket) -> None:
     limiter = getattr(state, "sign_ins", None)
     address = client_address(ws.client)
     throttled = limiter is not None and limiter.blocked(address)
+    token: str | None = None
     if user is None:
         token, close_code = await _sign_in_token(ws)
         if token and not throttled:
@@ -465,7 +517,14 @@ async def voice_ws(ws: WebSocket) -> None:
         return
     caller = Caller.of(user)
     service: VoiceService = state.voice
-    session = VoiceSession(ws, service, caller, user)
+    session = VoiceSession(
+        ws,
+        service,
+        caller,
+        user,
+        signed_in=sign_in_check(state.sessionmaker, user, token),
+        recheck_seconds=RECHECK_SECONDS,
+    )
     await session.send({"type": "ready", **(await service.available(caller)).view()})
     with contextlib.suppress(WebSocketDisconnect):
         await session.run()

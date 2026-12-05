@@ -1123,3 +1123,37 @@ def test_two_turns_get_one_answer_each_small_talk_from_haru_and_a_question_from_
         ("user", "Hallo, wie geht es dir heute?"),
         ("assistant", "Gut, danke, und dir?"),
     ]
+
+
+def test_a_voice_socket_signed_in_with_a_key_closes_once_the_key_is_revoked(
+    client: TestClient, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from topcoat_hub.api import voice as voice_api
+
+    monkeypatch.setattr(voice_api, "RECHECK_SECONDS", 0.05)
+    _, other = make_user(settings.database_url, "other")
+    with opened(client, other["Authorization"].split(" ", 1)[1]) as ws:
+        assert ws.receive_json()["type"] == "ready"
+        time.sleep(0.2)
+        ws.send_text(json.dumps({"type": "ping"}))
+        assert ws.receive_json() == {"type": "pong"}
+        engine = create_engine(TEST_DB_URL)
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE api_keys SET revoked_at = now()"))
+        engine.dispose()
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_text()
+    assert closed.value.code == 4401
+
+
+def test_a_voice_socket_with_the_admin_token_is_not_rechecked(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from topcoat_hub.api import voice as voice_api
+
+    monkeypatch.setattr(voice_api, "RECHECK_SECONDS", 0.01)
+    with opened(client) as ws:
+        assert ws.receive_json()["type"] == "ready"
+        time.sleep(0.1)
+        ws.send_text(json.dumps({"type": "ping"}))
+        assert ws.receive_json() == {"type": "pong"}

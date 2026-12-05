@@ -5,7 +5,6 @@ import json
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -17,13 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub import __version__, clock, node_rename
 from topcoat_hub.api.node import create_pairing_code
 from topcoat_hub.api.scheduling import standing_roles
-from topcoat_hub.auth import CurrentUser, api_user, require_admin
+from topcoat_hub.auth import CurrentUser, api_user, require_admin, sign_in_check
 from topcoat_hub.build_info import BUILD
 from topcoat_hub.config import Settings
 from topcoat_hub.db import get_db
 from topcoat_hub.gateway import split_model
 from topcoat_hub.live import ActionTimeout, EventBus, NodeOffline, NodeReadOnly
-from topcoat_hub.models import Node, NodeInventory, SignInSession, User
+from topcoat_hub.models import Node, NodeInventory, User
 from topcoat_hub.protocol import DEFAULT_RESIDENT_PRIORITY, ProtocolError
 from topcoat_hub.service import NodeService
 from topcoat_hub.stopping import stopping
@@ -625,17 +624,8 @@ async def sse_stream(
 @router.get("/stream")
 async def stream(request: Request, user: CurrentUser = Depends(require_admin)) -> StreamingResponse:
     state = request.app.state
-    signed_in = None
-    if user.via_session and user.session_id:
-        session_id = user.session_id
-
-        async def signed_in() -> bool:
-            async with state.sessionmaker() as db:
-                end = await db.scalar(
-                    select(SignInSession.expires_at).where(SignInSession.id == session_id)
-                )
-            return end is not None and end > datetime.now(UTC)
-
+    # the admin stream: only a session or the admin token (no key) reaches it
+    signed_in = sign_in_check(state.sessionmaker, user)
     return StreamingResponse(
         sse_stream(
             state.bus,

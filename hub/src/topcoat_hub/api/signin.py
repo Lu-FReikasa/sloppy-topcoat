@@ -28,6 +28,7 @@ from topcoat_hub.auth import (
 from topcoat_hub.db import get_db
 from topcoat_hub.models import DEV_ADMIN_ID, PSEUDO_USER_IDS, SignInSession, User
 from topcoat_hub.oidc import Identity, Issuer, OidcError
+from topcoat_hub.ratelimit import AddressLimiter
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -36,6 +37,8 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 # come along on the issuer's redirect to the callback)
 LOGIN_COOKIE = "__Host-topcoat_login"
 NAME_TRIES = 100
+# sign-in starts per address and minute (a person needs one; a page reload a few more)
+LOGIN_STARTS_PER_MINUTE = 20
 
 
 def _issuer(request: Request) -> Issuer:
@@ -54,8 +57,15 @@ async def config(request: Request) -> dict[str, Any]:
 @router.get("/login")
 async def login(request: Request, next: str | None = None) -> Response:
     issuer = _issuer(request)
+    # starting a login needs no sign-in: per address only a few a minute, so nobody can push the
+    # waiting logins of others out (oidc.MAX_PENDING)
+    address = client_address(request.client)
+    limiter: AddressLimiter | None = getattr(request.app.state, "login_starts", None)
+    if limiter is not None and not limiter.take(address):
+        log.warning("OIDC: too many sign-in starts from %s", address)
+        return _back_with("too_many_attempts")
     try:
-        url, handle = await issuer.start(next)
+        url, handle = await issuer.start(next, address)
     except OidcError as exc:
         return _back_with(exc.code)
     response = RedirectResponse(url, status_code=302)
