@@ -47,6 +47,13 @@ one. Each restores the row it changed, the suite unloads the node at the end and
 background rows (memory care, summaries) load their own models next to the one under test. Do not run `remote-ci.sh` meanwhile if the test
 machine is the node.
 
+A/B of two research programs (#354): `research_ab.py run QUESTIONS.json` asks each question with `research_report` and
+`research_team` (`--baseline`, `--candidate`) one after the other, the order alternating, and keeps the rule numbers (report
+metadata, revisions, wall time, time to the first draft, node use from the steps), the blind pairs `pairs/qNN/A.md`/`B.md`
+and their key; `research_ab.py table DIR --prefs prefs.json` applies the rule to adopt the candidate (backed share not lower,
+sources and hosts higher, preferred in 6 of 8 blind pairs, at most 1.25x the time). The example list is
+`research_ab.example.json`; keep the real one outside the repository.
+
 Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint`, web `npm test`. Then push, open the PR and
 carry on; do not wait for GitHub CI (hub job ~13 min). `remote-ci.sh` ships only the files that differ from `origin/main`
 after the first run and keeps its pgvector container up (`remote-ci.sh stop` removes it, `reset` ships the whole tree again
