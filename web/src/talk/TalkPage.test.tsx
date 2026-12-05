@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { requestCompose, takeCompose } from "../desktop/compose";
+import { setPendingPrompt, takePendingPrompt } from "../chat/pending";
 import { takeShow } from "../files/bus";
 import { mockFetch } from "../test/mockFetch";
 import { controlledSse, sseResponse } from "../test/sse";
@@ -1133,5 +1134,51 @@ describe("push to talk (D127)", () => {
     );
     const posts = mock.calls.filter((c) => c.method !== "GET").map((c) => c.url);
     expect(posts).toEqual(["/api/conversations/c1/section", "/api/conversations/c1/messages"]);
+  });
+});
+
+describe("a chat opened with a waiting first message (#339)", () => {
+  afterEach(() => window.sessionStorage.clear());
+
+  function answering(detail: ConversationDetail) {
+    return setup(detail, [CONV], {
+      "POST /api/conversations/c1/messages": () =>
+        sseResponse([
+          ["meta", { ...META, message_id: 2 }],
+          ["delta", { text: "Der Bericht sagt …" }],
+          ["done", { message: msg(2, "assistant", "Der Bericht sagt …") }],
+        ]),
+    });
+  }
+
+  const posts = (mock: ReturnType<typeof mockFetch>) =>
+    mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages");
+
+  it("sends the library's question as the first message, once", async () => {
+    setPendingPrompt("c1", "Was steht in »Bericht«?");
+    const mock = answering({ ...CONV, messages: [] });
+    await screen.findByText("Der Bericht sagt …");
+    expect(posts(mock)).toHaveLength(1);
+    expect(posts(mock)[0]?.body).toMatchObject({ content: "Was steht in »Bericht«?" });
+    expect(takePendingPrompt("c1")).toBeNull();
+  });
+
+  it("leaves a message for another chat waiting", async () => {
+    setPendingPrompt("c2", "Was steht in »Bericht«?");
+    const mock = answering({ ...CONV, messages: [] });
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/conversations/c1")).toBe(true));
+    await act(async () => {});
+    expect(posts(mock)).toHaveLength(0);
+    expect(takePendingPrompt("c2")).toBe("Was steht in »Bericht«?");
+  });
+
+  it("sends nothing into a chat that already has messages", async () => {
+    setPendingPrompt("c1", "Was steht in »Bericht«?");
+    const mock = answering({
+      ...CONV,
+      messages: [msg(1, "user", "Hi"), msg(2, "assistant", "Hallo")],
+    });
+    await screen.findByText("Hallo");
+    expect(posts(mock)).toHaveLength(0);
   });
 });
