@@ -1813,7 +1813,9 @@ async def _plan_check(
         own
         and chat_tools.asks_about_abilities(turn.last_user_text)
         # "Welche Container laufen auf tools-x?" names a machine: a check, not "what can you do"
-        and not chat_tools.names_a_node(turn.last_user_text, await _machines(state, available))
+        and not chat_tools.names_a_node(
+            turn.last_user_text, await _machines(state, available), ability_tails=False
+        )
     ):
         # "what can you do": the contract answers it, in words, without a check (1.9)
         turn.accepted_hint = chat_tools.abilities_hint(own)

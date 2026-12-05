@@ -209,10 +209,12 @@ def asks_to_apply(text: str) -> bool:
 
 # "Auf welche Werkzeuge hast du Zugriff?", "Was kannst du?" (step 1.9, live 2026-11-25: gpt-oss
 # listed look_at_my_systems and trace.read in a table although the contract was in its prompt)
-# The word must stand alone: "tools" in a node's name (tools-unraid-host) is no question about
-# tools (live r7, F9: "Welche Container laufen auf tools-… ?" got the self-description, no check)
+# "tools" at the start of a node's name (tools-unraid-host) is no question about tools (live r7,
+# F9: "Welche Container laufen auf tools-… ?" got the self-description, no check). A hyphen before
+# the word stays allowed ("KI-Werkzeuge", "AI tools"); a node that ends in it (node-tools) is
+# caught by names_a_node in the chat engine.
 _ABILITIES = re.compile(
-    r"\b(welche|what|which)\b.{0,30}(?<![\w-])(werkzeug\w*|tools?|f[äa]higkeit\w*|abilities|"
+    r"\b(welche|what|which)\b.{0,30}\b(werkzeug\w*|tools?|f[äa]higkeit\w*|abilities|"
     r"funktionen|functions)(?![\w-])|\bwas kannst du\b|\bwhat can you do\b|\bwozu bist du\b|"
     r"\b(worauf|wo ?rauf) hast du zugriff\b|\bwhat do you have access to\b|\bwer bist du\b",
     re.I,
@@ -306,10 +308,16 @@ def accepted_offer(history: Sequence[tuple[str, str]]) -> AcceptedOffer | None:
     return AcceptedOffer(offer_kind(sentence), sentence, asked.strip())
 
 
-def names_a_node(text: str, node_names: Iterable[str] | None) -> bool:
+_ABILITY_WORD = re.compile(r"werkzeug\w*|tools?|f[äa]higkeit\w*|abilities|funktionen|functions")
+
+
+def names_a_node(
+    text: str, node_names: Iterable[str] | None, *, ability_tails: bool = True
+) -> bool:
     """Does the message name one of these nodes, by its whole name or by the last part of it
     ("alpha" for tools-alpha, not when that part is a word of the machine world itself, as in
-    vm-docker)?"""
+    vm-docker)? ``ability_tails=False`` also leaves out a last part that is a word for tools
+    ("tools" of node-tools), so "Welche Tools hast du?" stays a question about abilities."""
     low = text.lower()
     for name in node_names or ():
         if len(name) >= 3 and re.search(
@@ -320,6 +328,7 @@ def names_a_node(text: str, node_names: Iterable[str] | None) -> bool:
         if (
             len(tail) >= 5
             and not _TOPIC.fullmatch(tail)
+            and (ability_tails or not _ABILITY_WORD.fullmatch(tail))
             and re.search(rf"\b{re.escape(tail)}\b", low)
         ):
             return True

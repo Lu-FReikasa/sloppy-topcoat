@@ -838,8 +838,14 @@ def test_a_node_name_with_tools_in_it_is_no_question_about_abilities() -> None:
     self-description instead of a check."""
     q = "Welche Container laufen auf tools-alpha und ist einer davon ungesund?"
     assert not chat_tools.asks_about_abilities(q)
-    assert not chat_tools.asks_about_abilities("Which services run on node-tools?")
     assert chat_tools.asks_about_abilities("Welche Tools hast du?")
+    # a hyphen before the word is a compound, no node name (review of PR #481)
+    assert chat_tools.asks_about_abilities("Welche KI-Werkzeuge hast du?")
+    assert chat_tools.asks_about_abilities("Which AI-tools can you use?")
+    # a node that ends in "tools" is caught by its name; its tail is no node name for the
+    # abilities shortcut ("Welche Tools hast du?" with a node-tools online)
+    assert chat_tools.names_a_node("Which services run on node-tools?", {"node-tools"})
+    assert not chat_tools.names_a_node("Welche Tools hast du?", {"node-tools"}, ability_tails=False)
     assert chat_tools.asks_about_abilities("Auf welche Werkzeuge hast du Zugriff?")
     assert chat_tools.names_a_node(q, {"tools-alpha"})
     assert chat_tools.names_a_node("Wie geht es alpha?", {"tools-alpha"} | {"x"})
