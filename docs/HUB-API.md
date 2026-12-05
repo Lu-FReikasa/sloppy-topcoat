@@ -513,8 +513,9 @@ channel only says where it is listed and that the chat lists mark it with a micr
 `PATCH` = none; unknown or another user's `404`); a new conversation without one pins the user's default.
 `GET /api/conversations/{id}` adds `persona {id, name, key, version, status}`, `prompt_hash` (of the first
 answer) and `prompt_changes[]` (`{message_id, prompt_hash, persona_ref, first, at}` for every answer whose
-prompt differs from the one before). A message carries `prompt_hash`, `persona_ref` (`<id>@<version>`) and
-`feedback` (`helped` | `unfit` | null). `POST /api/conversations/{id}/messages/{mid}/feedback`
+prompt differs from the one before). A message carries `prompt_hash`, `persona_ref` (`<id>@<version>`),
+`feedback` (`helped` | `unfit` | null) and `screen_read` (true: written by a run that read the person's screen, or
+from a conversation that did; the conversation then makes no call that leaves the network any more, D131, #440). `POST /api/conversations/{id}/messages/{mid}/feedback`
 `{verdict: helped\|unfit\|null}` sets or takes back the user's verdict (it feeds the count per persona; there
 was no answer-level feedback before).
 `GET /api/chat/prompt-snapshots/{hash}` → `{hash, text, persona_ref, persona, core_version, created_at}`: the

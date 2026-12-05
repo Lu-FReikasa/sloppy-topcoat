@@ -719,6 +719,10 @@ def online_node(
         r = client.get(f"/api/nodes/{node_id}", headers=AUTH).json()
         assert r["state"] == node.state
         assert [m["name"] for m in r["loaded"]] == (loaded or [])
+        # the state is "available" from the hello on and an empty "loaded" matches before any
+        # heartbeat: only a heartbeat's figures show that the inventory (sent before it) is stored,
+        # without it the gateway may not yet know the models on disk
+        assert r["ram_used_mb"] is not None
 
     eventually(ready)
     return node

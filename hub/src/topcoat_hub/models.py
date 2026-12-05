@@ -382,6 +382,10 @@ class Message(Base):
     # ``handover_dossier`` (DOSSIER_KIND): shown and replayed like one of the person's messages,
     # but written by the sending side's model, so not the person's own text (finding 03)
     kind: Mapped[str] = mapped_column(String(16), default="say", server_default="say")
+    # D131, #440: written by a run that read the person's screen (or from a conversation that did):
+    # screen text may sit in it, so a later run whose prompt carries it makes no call that leaves
+    # the network (screen_reads.py). Set by the store, never by a client
+    screen_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # E7-01 (D56): what the hub did to produce this answer, in order — thoughts, plan lines, tool
     # calls with their result, checks, retries, notes from the person (``activity.py``)

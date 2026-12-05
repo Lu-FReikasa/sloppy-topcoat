@@ -358,7 +358,12 @@ async def hand_on(
         user_id, project_id, type=type_, sender=APPLICATION, receiver=decision.to,
         payload=payload, state="sent", chain_id=chain.id,
     )  # fmt: skip
-    node, reason = await service.queue(user_id, admin, node)
+    # the topic was written from this conversation: one that read the screen keeps its task off
+    # the internet as well (D131, #440)
+    marked = conversation_id is not None and await _conversation_marked(
+        service.store._sessionmaker, user_id, conversation_id
+    )
+    node, reason = await service.queue(user_id, admin, node, screen_read=marked)
     if reason and node.msg_state == "sent" and node.task_id is None:
         # the queue refused it (or there is none): nothing queues it later, so it ends here with
         # the reason, and the order is failed at once instead of staying "sent" forever
@@ -380,6 +385,33 @@ async def hand_on(
         await db.commit()
         await db.refresh(order)
     return HandedOn(order, node, reason)
+
+
+async def _conversation_marked(
+    sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID, conversation_id: uuid.UUID
+) -> bool:
+    from topcoat_hub import screen_reads
+
+    async with sessionmaker() as db:
+        return await screen_reads.conversation_marked(db, user_id, conversation_id)
+
+
+async def _order_marked(db: AsyncSession, user_id: uuid.UUID, order: Order) -> bool:
+    """Does what the order brings back carry screen text (D131, #440): its request's task ran
+    marked or read the screen, or the conversation it was handed on from did?"""
+    from topcoat_hub import screen_reads
+
+    request = await db.get(ProjectNode, order.message_id) if order.message_id else None
+    if (
+        request is not None
+        and request.user_id == user_id
+        and request.task_id is not None
+        and await screen_reads.task_marked(db, user_id, request.task_id)
+    ):
+        return True
+    return order.conversation_id is not None and await screen_reads.conversation_marked(
+        db, user_id, order.conversation_id
+    )
 
 
 # --- what comes back -----------------------------------------------------------------------------
@@ -427,7 +459,10 @@ async def answered(
 
         async with sessionmaker() as db:
             try:
-                await ChatStore(db, user_id).add_message(order.conversation_id, "assistant", report)
+                marked = await _order_marked(db, user_id, order)
+                await ChatStore(db, user_id).add_message(
+                    order.conversation_id, "assistant", report, screen_read=marked
+                )
                 await db.commit()
             except LookupError:  # the conversation is gone: nothing to tell it
                 pass
@@ -656,7 +691,8 @@ async def talk_directly(
             return order.direct_conversation_id, order.target
         text = await _direct_text(store, order, lang)
         conv = await chats.create_conversation(order.topic, application=order.target)
-        await chats.add_message(conv.id, "assistant", text)
+        marked = await _order_marked(db, user_id, order)
+        await chats.add_message(conv.id, "assistant", text, screen_read=marked)
         order.direct_conversation_id = conv.id
         await db.commit()
         return conv.id, order.target
