@@ -1138,7 +1138,7 @@ describe("push to talk (D127)", () => {
 });
 
 describe("a chat opened with a waiting first message (#339)", () => {
-  afterEach(() => window.sessionStorage.clear());
+  afterEach(() => window.localStorage.removeItem("topcoat.pendingPrompt"));
 
   function answering(detail: ConversationDetail) {
     return setup(detail, [CONV], {
