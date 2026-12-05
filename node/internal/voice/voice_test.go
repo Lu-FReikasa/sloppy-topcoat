@@ -267,3 +267,32 @@ func TestWhisperUsesMoreThreadsOnBiggerMachinesButLeavesSome(t *testing.T) {
 		}
 	}
 }
+
+func TestWhisperFitsItsWindowToShortRecordingsAndDecodesGreedily(t *testing.T) {
+	// SilentWAV is 16 kHz: 32000 bytes per second, 50 encoder positions per second
+	for samples, want := range map[int]int{
+		16000 * 2:  384, // 2 s: 100 positions + 256 = 356, rounded up to 384
+		16000 * 5:  512, // 5 s: 250 + 256 = 506 -> 512
+		16000 * 25: 0,   // 25 s: 1250 + 256 is no smaller than the full window
+		0:          0,   // a header without samples: the full window
+	} {
+		if got := audioContext(SilentWAV(samples)); got != want {
+			t.Errorf("%d samples: -ac %d, want %d", samples, got, want)
+		}
+	}
+	if audioContext([]byte("not a wav")) != 0 {
+		t.Error("a file that is no WAV keeps the full window")
+	}
+	var seen []string
+	w, _, data := setup(t, func(_ context.Context, _ string, args []string, _ string, _ []string, _ []byte) ([]byte, error) {
+		seen = args
+		return nil, os.WriteFile(argAfter(args, "-of")+".json", []byte(`{"transcription":[]}`), 0o600)
+	})
+	write(t, filepath.Join(data, "voice-models", "stt", "ggml-base.bin"), []byte("x"))
+	if _, err := w.Transcribe(context.Background(), SilentWAV(16000*2), "", "de"); err != nil {
+		t.Fatal(err)
+	}
+	if argAfter(seen, "-ac") != "384" || argAfter(seen, "-bs") != "1" || argAfter(seen, "-t") != "4" {
+		t.Fatalf("args %v", seen)
+	}
+}
