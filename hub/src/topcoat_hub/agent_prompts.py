@@ -95,6 +95,10 @@ shows CPU and memory per container right now (ask for one container when you kno
 takes a second or two); system.memory lists the RAM per container and per virtual machine by name. \
 docker.ps and the inventory hold no memory or CPU figures. Never name a number that no tool result \
 shows: say which tool would show it.
+- "Which containers run (or do not run) on X": docker.ps with all=true on X's tool node, in one \
+call: it lists every container with its state (running, exited, created). The inventory is an \
+older look and may not hold every machine; never answer from it or from notes that a container \
+runs or not. Name every container whose state is not "running".
 - Look before you conclude. For a general "is everything ok" or "what is wrong" start with \
 health.check (one call: failed units, unhealthy or restarting containers, disks, RAM, load, error lines \
 of the last hour); use logs.search to find a text in all containers and the journal at once, compose.logs to read all containers of one compose project (stack) merged by time, \
@@ -549,6 +553,61 @@ def source_notes(texts: dict[str, str], limit: int = 2) -> list[str]:
         out.append(f"{note.strip()} [{ref}]")
         if len(out) >= limit:
             break
+    return out
+
+
+_SIZE_UNITS = ("GiB", "TiB", "PiB")
+
+
+def _mib_text(mib: float) -> str:
+    value, unit = mib / 1024, 0
+    while value >= 1024 and unit < len(_SIZE_UNITS) - 1:
+        value, unit = value / 1024, unit + 1
+    return f"{value:.2f} {_SIZE_UNITS[unit]}"
+
+
+# the search tools read ``pattern`` as plain text unless ``regex`` is true; a model that writes
+# alternatives ("error|fail|exception") without it searched for that literal text, found nothing and
+# answered "no errors today" (live r8, U5: the Jellyfin log had [ERR] lines)
+_SEARCH_TOOLS = ("logs.search", "files.search")
+
+
+def search_input(capability: str, tool_input: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """A search whose pattern holds ``|`` and that does not say ``regex`` is read as alternatives:
+    ``(input to send, note for the model)``; anything else comes back unchanged with no note."""
+    pattern = tool_input.get("pattern")
+    if (
+        capability not in _SEARCH_TOOLS
+        or "regex" in tool_input
+        or not isinstance(pattern, str)
+        or "|" not in pattern.strip("|")
+    ):
+        return tool_input, ""
+    note = (
+        f'pattern "{pattern}" read as alternatives (regex=true): without it the "|" is plain text'
+    )
+    return {**tool_input, "regex": True}, note
+
+
+def readable_sizes(output: Any) -> Any:
+    """``output`` with a readable size next to every ``*_mb`` figure of a GiB or more: the nodes
+    count in MiB (``bytes >> 20``) and models misread big numbers (live 2026-12-05, r6: both
+    models made "4 GB free" of ``"avail_mb":3941246``, which is 3.76 TiB)."""
+    if isinstance(output, list):
+        return [readable_sizes(v) for v in output]
+    if not isinstance(output, dict):
+        return output
+    out: dict[str, Any] = {}
+    for key, value in output.items():
+        out[key] = readable_sizes(value)
+        if (
+            key.endswith("_mb")
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and value >= 1024
+            and f"{key[:-3]}_size" not in output
+        ):
+            out[f"{key[:-3]}_size"] = _mib_text(value)
     return out
 
 
@@ -1021,6 +1080,10 @@ shows CPU and memory per container right now (ask for one container when you kno
 takes a second or two); system.memory lists the RAM per container and per virtual machine by name. \
 docker.ps and the inventory hold no memory or CPU figures. Never name a number that no tool result \
 shows: say which tool would show it.
+- "Which containers run (or do not run) on X": docker.ps with all=true on X's tool node, in one \
+call: it lists every container with its state (running, exited, created). The inventory is an \
+older look and may not hold every machine; never answer from it or from notes that a container \
+runs or not. Name every container whose state is not "running".
 - "Not found" is a finding, not a reason to look again: when the places that could hold the \
 answer (the guide, the notes, the tools) do not mention it, finish and say plainly which places \
 you asked and that none of them says it. Asking the same place again with other words does not \

@@ -29,7 +29,7 @@ from topcoat_hub.chat_engine.common import (
     task_pairs,
 )
 from topcoat_hub.chat_store import ChatStore, title_from
-from topcoat_hub.models import DOSSIER_KIND, Message, User
+from topcoat_hub.models import DOSSIER_KIND, VOICE_ORIGIN, Message, User
 from topcoat_hub.segments import parse_breaks
 
 SEGMENT_BLOCK_TOKENS = 600  # at most this much goes to hand-over and recalled segments
@@ -140,6 +140,9 @@ class Turn:
     # what the person wrote themselves in it (chat_tools.person_text): the URLs a check may fetch
     # without a search hit; not the answers, not a hand-over's dossier, not the hub's own note
     person_text: str = ""
+    # the message answered was heard by the live voice, not typed (D127): its words are not the
+    # person's written words, so an offer made of them carries that on
+    spoken: bool = False
     # D125: the history with the images where they stand (only when a model that sees answers),
     # the bytes of the images that go to it by id, and what happened to them (``meta.vision``)
     vision_history: list[tuple[str, str]] | None = None
@@ -192,7 +195,9 @@ async def prepare(
         elif content is not None:
             if not messages and not conv.title:
                 await store.update_conversation(conversation_id, title=title_from(content))
-            msg = await store.add_message(conversation_id, "user", content)
+            msg = await store.add_message(
+                conversation_id, "user", content, **({"origin": VOICE_ORIGIN} if spoken else {})
+            )
             added = (
                 await chat_images.ChatImageStore(db, user.uuid).add(conversation_id, msg.id, images)
                 if images
@@ -289,9 +294,15 @@ async def prepare(
             **({"node": sight.node} if sight.node else {}),
         }
     for_task = task_pairs(messages)
+    # what the person wrote: not a hand-over's dossier, not what the live voice heard (D127)
     said = chat_tools.person_text(
-        [("user", m.content) for m in messages if m.role == "user" and m.kind != DOSSIER_KIND]
+        [
+            ("user", m.content)
+            for m in messages
+            if m.role == "user" and m.kind != DOSSIER_KIND and m.origin != VOICE_ORIGIN
+        ]
     )
+    asked = next((m for m in reversed(messages) if m.role == "user"), None)
     if hidden is not None:
         history.append(("user", hidden))
         for_task.append(("user", hidden))
@@ -345,6 +356,7 @@ async def prepare(
         context=conv.context,
         task_history=for_task,
         person_text=said,
+        spoken=asked is not None and asked.origin == VOICE_ORIGIN,
         vision_history=vision_history,
         image_data=image_data,
         vision=vision,
