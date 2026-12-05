@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_agent import finish, start, use, wait_for
-from tests.test_tools import tools_node
+from tests.test_tools import set_config, tools_node
 from topcoat_hub import admin_checks
 
 
@@ -85,14 +85,120 @@ def test_the_note_names_what_does_not_run_with_its_reference() -> None:
             {"name": "plex", "state": "running", "health": "unhealthy"},
         ],
     }
-    note = admin_checks.hub_note(plan, [("tools-unraid-host", "E1", json.dumps(out))])
+    ps = plan.calls[0]
+    note = admin_checks.hub_note(plan, [(ps, "E1", json.dumps(out))])
     assert "tools-unraid-host (E1): 3 containers" in note
     assert "searxng (exited, exit 0)" in note
     assert "beets (exited, exit 137, killed for memory)" in note
     assert "unhealthy: plex" in note
     assert "Finish now" in note
-    failed = admin_checks.hub_note(plan, [("tools-unraid-host", "", None)])
+    failed = admin_checks.hub_note(plan, [(ps, "", None)])
     assert "could not be read" in failed
+
+
+# --- U5: errors of an application -------------------------------------------------------------
+
+FILES = [
+    {"node": n, "capability": c, "node_id": n}
+    for n in ("tools-unraid-host", "vm-docker")
+    for c in ("files.list", "files.search", "files.read", "logs.search", "docker.ps")
+]
+ROOTS = {
+    "roots": [
+        {"path": "/mnt/user/Media", "available": True},
+        {"path": "/mnt/user/appdata/jellyfin/log", "available": True},
+        {
+            "path": "/mnt/user/appdata/plex/Library/Application Support/Plex Media Server/Logs",
+            "available": True,
+        },
+    ]
+}
+
+
+@pytest.mark.parametrize(
+    ("question", "since"),
+    [
+        ("Gab es heute Fehler in Jellyfin auf unraid-host?", "today"),
+        ("Any errors in Jellyfin on unraid-host yesterday?", "yesterday"),
+        ("Welche Fehler hatte jellyfin auf tools-unraid-host in der letzten Stunde?", "1h"),
+        ("Zeig mir die Fehler von Jellyfin auf unraid-host", "24h"),
+    ],
+)
+def test_errors_of_an_application_list_the_released_folders_first(question: str, since: str):
+    plan = admin_checks.route(question, FILES)
+    assert plan is not None and plan.shape == "app_errors", question
+    assert [(c.node, c.capability, c.input) for c in plan.calls] == [
+        ("tools-unraid-host", "files.list", {})
+    ]
+    assert plan.since == since
+    assert "jellyfin" in admin_checks.app_words(question, ["tools-unraid-host"])
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Gibt es heute Fehler auf unraid-host?",  # no application: health.check, the loop's
+        "Gab es heute Fehler in den Containern auf unraid-host?",
+        "Warum hat Jellyfin heute Fehler?",  # a why
+        "Gab es heute Fehler in Jellyfin?\n\n(The conversation so far, for context: …)",
+    ],
+)
+def test_errors_without_an_application_or_as_a_why_are_no_check(question: str) -> None:
+    assert admin_checks.route(question, FILES) is None
+
+
+def test_no_released_folders_means_no_error_check() -> None:
+    assert admin_checks.route("Gab es heute Fehler in Jellyfin auf vm-docker?", LAB) is None
+
+
+def test_the_second_round_searches_the_folder_named_after_the_application() -> None:
+    plan = admin_checks.route("Gab es heute Fehler in Jellyfin auf unraid-host?", FILES)
+    assert plan is not None
+    listed = [(plan.calls[0], "E1", json.dumps(ROOTS))]
+    more = admin_checks.more_calls(plan, listed)
+    assert [(c.capability, c.input.get("path"), c.input.get("container")) for c in more] == [
+        ("files.search", "/mnt/user/appdata/jellyfin/log", None),
+        ("logs.search", None, "jellyfin"),
+    ]
+    search = more[0].input
+    assert search["regex"] is True and search["since"] == "today" and search["name"] == "*.log*"
+    # the pattern finds the lines the logs call errors, and is valid for RE2 too (no lookarounds)
+    import re
+
+    rx = re.compile(search["pattern"], re.I)
+    assert rx.search("[2026-12-05 10:01:02.123 +01:00] [ERR] [12] Main: boom")
+    assert rx.search("Dec 05, 2026 10:01:02.123 [0x7f] ERROR - Transcoder: failed")
+    assert not rx.search("[INF] Playback stopped, errors=0")
+    # Plex by its words in a longer folder name; a folder that is not available is skipped
+    plex = admin_checks.route("Errors in Plex today on unraid-host?", FILES)
+    assert plex is not None
+    roots = {"roots": ROOTS["roots"] + [{"path": "/mnt/old/plex", "available": False}]}
+    more = admin_checks.more_calls(plex, [(plex.calls[0], "E1", json.dumps(roots))])
+    assert [c.input.get("path") for c in more if c.capability == "files.search"] == [
+        ROOTS["roots"][2]["path"]
+    ]
+    # no folder of that name: no second round; the note says where else to look
+    sonarr = admin_checks.route("Errors in Sonarr today on unraid-host?", FILES)
+    assert sonarr is not None
+    first = [(sonarr.calls[0], "E1", json.dumps(ROOTS))]
+    assert admin_checks.more_calls(sonarr, first) == ()
+    assert "no released folder is named after sonarr" in admin_checks.hub_note(sonarr, first)
+
+
+def test_the_error_note_counts_the_lines_with_their_references() -> None:
+    plan = admin_checks.route("Gab es heute Fehler in Jellyfin auf unraid-host?", FILES)
+    assert plan is not None
+    listed = (plan.calls[0], "E1", json.dumps(ROOTS))
+    search, logs = admin_checks.more_calls(plan, [listed])
+    found = {"matches": 7, "files": [{"path": "log_20261205.log", "matches": 7}]}
+    none = {"total_matches": 0, "matches": []}
+    note = admin_checks.hub_note(
+        plan, [listed, (search, "E2", json.dumps(found)), (logs, "E3", json.dumps(none))]
+    )
+    assert "since=today" in note
+    assert "/mnt/user/appdata/jellyfin/log (E2): 7 error lines in 1 file(s)" in note
+    assert "containers named like jellyfin (E3): no error lines in that time" in note
+    assert "Finish now" in note
 
 
 # --- through the real hub -----------------------------------------------------------------------
@@ -177,3 +283,40 @@ def test_with_native_calls_the_short_turn_sees_valid_calls_and_only_the_shapes_t
     answers = [m for m in first["messages"] if m.get("role") == "tool"]
     assert calls[0]["tool_calls"][0]["function"]["name"] == "docker_ps"
     assert answers[0]["tool_call_id"] == calls[0]["tool_calls"][0]["id"]
+
+
+LOG_HITS = {
+    "matches": 2,
+    "files": [
+        {
+            "path": "/mnt/user/appdata/jellyfin/log/log_20261205.log",
+            "matches": 2,
+            "shown": [{"line": 812, "offset": 90211, "text": "[10:01:02] [ERR] Main: boom"}],
+        }
+    ],
+}
+
+
+def test_the_hub_finds_the_log_folder_and_searches_it_before_the_model(
+    client: TestClient, connect
+) -> None:
+    node_id, node = tools_node(client, connect, "tools-unraid-host", files=True)
+    # a person released folders on the node's page: that switches the file tools on
+    set_config(client, node_id, lambda c: c["capabilities"].extend(["files.list", "files.search"]))
+    node.capability_answers["files.list"] = ROOTS
+    node.capability_answers["files.search"] = LOG_HITS
+    node.capability_answers["logs.search"] = {"total_matches": 0, "matches": [], "counts": {}}
+    model = use(client, finish("Jellyfin logged 2 errors today."))
+    question = "Gab es heute Fehler in Jellyfin auf unraid-host?"
+    t = wait_for(client, start(client, question).json()["id"], "done")
+    assert len(model.calls) == 1
+    assert [c["capability"] for c in node.capability_calls] == [
+        "files.list",
+        "files.search",
+        "logs.search",
+    ]
+    assert node.capability_calls[1]["input"]["path"] == "/mnt/user/appdata/jellyfin/log"
+    sent = json.dumps(model.calls[0], ensure_ascii=False)
+    assert "2 error lines in 1 file(s)" in sent
+    notes = [s["data"].get("text", "") for s in t["steps"] if s["kind"] == "note"]
+    assert any("Known shape 'app_errors'" in n for n in notes)
