@@ -273,6 +273,7 @@ class LiveDialogue:
     _hold_since: float | None = None
     _hold_gen: int = 0
     _hold_timer: asyncio.Task[None] | None = None
+    _resumed: bool = False  # the person spoke again while held: the next pause restarts the clock
     _pending: set[int] = field(default_factory=set)
     _timed_out: set[int] = field(default_factory=set)
     _held_for: dict[int, int] = field(default_factory=dict)  # utterance -> ms its hold lasted
@@ -358,6 +359,8 @@ class LiveDialogue:
                     self._utterance(done)
                 elif self._holds() and self.segmenter.pausing():
                     self._start_hold()  # Haru may answer now: it waits for the route
+                elif self._hold_since is not None and self.segmenter.quiet_ms == 0:
+                    self._resumed = True  # speaking again: the next pause starts the clock anew
 
     async def hang_up(self) -> None:
         """End once the model heard the audio sent (its last frames still come)."""
@@ -381,9 +384,17 @@ class LiveDialogue:
         )
 
     def _start_hold(self) -> None:
-        if self._hold_since is not None or self.ended.is_set():
+        """Hold from this pause on. A hold that runs goes on; when the person spoke again since it
+        began, its clock starts anew here, so a pause in mid-sentence (any quiet chunk starts a
+        hold) does not eat the time the route of the utterance has after its end."""
+        if self.ended.is_set():
             return
-        self._hold_since = time.monotonic()
+        if self._hold_since is not None:
+            if not self._resumed:
+                return
+            self._resumed = False  # what is held stays held; the old timer finds nothing to do
+        else:
+            self._hold_since = time.monotonic()
         self._hold_gen += 1
         self._hold_timer = asyncio.create_task(self._hold_timeout(self._hold_gen))
 
@@ -405,6 +416,7 @@ class LiveDialogue:
             for n in self._pending:
                 self._held_for.setdefault(n, ms)
         self._hold_since = None
+        self._resumed = False
         self._hold_gen += 1  # the timer of this hold finds nothing to do
         return held
 
@@ -423,19 +435,24 @@ class LiveDialogue:
         ``_gate``)."""
         self.dropped += len(self._end_hold())
 
-    async def _routed(self, n: int, agent: bool) -> None:
-        """Utterance ``n`` has its route: the agent's drops the hold, Haru's releases it once
-        nothing else waits for a route and the person is not speaking again."""
+    async def _routed(self, n: int, agent: bool) -> str:
+        """Utterance ``n`` has its route (``agent``: its transcript asks for the agent). Decided
+        under ``_gate``, so a time-out of the hold that came first is never overtaken: ``late``
+        when Haru was heard answering it already (it stays Haru's), ``agent`` (the hold is
+        dropped) or ``haru`` (the hold is released once nothing else waits for a route and the
+        person is not speaking again)."""
         async with self._gate:
-            if agent:
+            late = n in self._timed_out
+            self._timed_out.discard(n)
+            self._pending.discard(n)
+            if agent and not late:
                 self._drop_held()
                 self._agent_turn = True  # until the hand-over mutes Haru itself
-                self._pending.discard(n)
-                return
-            self._pending.discard(n)
+                return "agent"
             speaking = self.segmenter is not None and self.segmenter.speech_ms > 0
             if self._hold_since is not None and not self._pending and not speaking:
                 await self._release()
+            return "late" if late else "haru"
 
     @staticmethod
     def _decode(body: dict[str, Any]) -> bytes:
@@ -613,12 +630,11 @@ class LiveDialogue:
             await self._write_haru(haru)
             count = words(text)
             why = agent_reason(text)
-            late = n in self._timed_out  # Haru was heard answering it already
-            self._timed_out.discard(n)
-            if self.agent is not None and not self.incognito and why is not None and not late:
+            wants = self.agent is not None and not self.incognito and why is not None
+            route = await self._routed(n, agent=wants)
+            if route == "agent" and self.agent is not None and why is not None:
                 # the agent answers it as a turn of the chat, which stores the person's message:
                 # all of what they said since Haru last had a turn
-                await self._routed(n, agent=True)
                 text, self._person = clean(" ".join([*self._person, text])), []
                 out: dict[str, Any] | None = None
                 try:
@@ -644,11 +660,10 @@ class LiveDialogue:
                     error=out.get("error"),
                 )
                 return
-            await self._routed(n, agent=False)
             self._person.append(text)
             if words("".join(self.said)) >= FRAGMENT_WORDS:
                 await self._write_person()  # Haru's held answer to it was released already
-            late_reason = "timeout" if late else "no_agent"
+            late_reason = "timeout" if route == "late" else "no_agent"
             reason = "small_talk" if why is None else late_reason
             await self._utterance_report(
                 n,

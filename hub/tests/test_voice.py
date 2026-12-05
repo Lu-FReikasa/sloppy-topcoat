@@ -1111,5 +1111,12 @@ def test_two_turns_get_one_answer_each_small_talk_from_haru_and_a_question_from_
     assert turn2["route"] == "agent" and turn2["reason"] == "wake" and turn2["haru_dropped"] >= 1
     haru = [m["text"] for m in first + second + rest if m["type"] == "live_audio" and m["text"]]
     agent = [m["text"] for m in first + second + rest if m["type"] == "agent_audio"]
-    assert haru == ["Gut, danke, und dir?"]  # Haru's answer to the question was never heard
+    # its greeting, then its answer to the small talk; its answer to the question never heard
+    assert haru == ["Hallo, ", "Gut, danke, und dir?"]
     assert agent == ["Zwei Nodes laufen gerade."]
+    # the transcript per turn (V3): the greeting is a fragment; the agent's chat turn (a fake
+    # here) stores the question and its answer itself
+    assert conversation_messages(conv["id"]) == [
+        ("user", "Hallo, wie geht es dir heute?"),
+        ("assistant", "Gut, danke, und dir?"),
+    ]
