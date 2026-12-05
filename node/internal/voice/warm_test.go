@@ -235,3 +235,42 @@ func TestOneConversationAtATimeAndNoWarmUpDuringIt(t *testing.T) {
 	d.Cancel()
 	_ = d.Wait()
 }
+
+// A new tools config makes a new engine; the old one's warm worker must go at once (the new engine
+// cannot see it: it would start a second model on the card), and a conversation still running on
+// the old engine leaves no warm worker behind.
+func TestAClosedEngineKeepsNoWorkerWarm(t *testing.T) {
+	f := &fakeWorkers{}
+	s, _ := speechWith(t, f, time.Minute)
+	if err := s.Warm(context.Background(), "haru", ""); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.Open(context.Background(), "haru", 24000, DialogueOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-d.Frames()
+	s.Close()
+	if err := d.HangUp(); err != nil {
+		t.Fatal(err)
+	}
+	for range d.Frames() {
+	}
+	_ = d.Wait()
+	eventually(t, "the worker was kept after Close", func() bool { return f.stopped(0) && s.State().State == StateOff })
+	if err := s.Warm(context.Background(), "haru", ""); err != nil || len(f.launched) != 1 || s.HoldsGPU() {
+		t.Fatalf("a closed engine warmed up: %v launched %v", err, f.launched)
+	}
+}
+
+func TestClosingAnEngineStopsItsWarmWorker(t *testing.T) {
+	f := &fakeWorkers{}
+	s, _ := speechWith(t, f, time.Minute)
+	if err := s.Warm(context.Background(), "haru", ""); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if !f.stopped(0) || s.State().State != StateOff || s.HoldsGPU() {
+		t.Fatalf("after Close: stopped %v state %+v", f.stopped(0), s.State())
+	}
+}

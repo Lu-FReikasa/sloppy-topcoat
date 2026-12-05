@@ -49,6 +49,20 @@ func (a *Agent) hookVoice(reg *capability.Registry) {
 	}
 }
 
+// closeVoice lets the warm worker of a replaced registry's dialogue engine go (a new tools config
+// made a new engine): the new one cannot see it, so it would start a second model on the card and
+// let the node reload its residents next to it.
+func closeVoice(reg *capability.Registry) {
+	c, ok := reg.Get(CapVoiceDialogue)
+	src, isSrc := c.(dialogueSource)
+	if !ok || !isSrc {
+		return
+	}
+	if cl, ok := src.Dialoguer().(interface{ Close() }); ok {
+		cl.Close()
+	}
+}
+
 // warmDialogueEngine is the engine when it can be kept warm.
 func (a *Agent) warmDialogueEngine() warmEngine {
 	a.mu.Lock()
@@ -114,7 +128,7 @@ func (a *Agent) gpuMissing(ctx context.Context, eng voice.Dialoguer) bool {
 }
 
 // warmDialogue loads the dialogue model ahead of a conversation (dialogue_warm, no answer).
-func (a *Agent) warmDialogue(ctx context.Context, env protocol.Envelope) {
+func (a *Agent) warmDialogue(env protocol.Envelope) {
 	var req protocol.DialogueWarm
 	if err := env.DecodeBody(&req); err != nil {
 		a.log.Warn("malformed dialogue_warm", "err", err)
@@ -125,12 +139,15 @@ func (a *Agent) warmDialogue(ctx context.Context, env protocol.Envelope) {
 		return // the GPU belongs to the person at the machine right now
 	}
 	w, ok := eng.(warmEngine)
-	if !ok || a.gpuMissing(ctx, eng) {
+	if !ok {
 		return
 	}
 	go func() { //nolint:gosec // G118: the warm-up outlives the message that asked for it, like a conversation
 		wctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
+		if a.gpuMissing(wctx, eng) { // off the session's read loop: the GPU query may take seconds
+			return
+		}
 		opts := a.dialogueVoice(wctx, eng, voice.DialogueOptions{Voice: req.Voice, Language: req.Language})
 		if err := w.Warm(wctx, req.Model, opts.Voice); err != nil {
 			a.log.Info("dialogue not warmed", "err", err)

@@ -475,7 +475,9 @@ offered, the node is paused, gaming or yielded, or its GPU is missing; a warm wo
 States, in the inventory: `off`, `loading`, `warm`, `talking`. While a worker on the GPU (Vulkan, a device other than
 `cpu`) is in any state but `off`, the **card belongs to the voice**: before it starts, the node unloads its GPU
 llama loads (event `model_unloaded` with `reason: "voice"`; CPU loads stay), takes no reload of a resident, and the
-residents it gave up come back without flap history once the worker stops. The hub sends no work that needs a load
+residents it gave up come back without flap history once the worker stops (giving the card to the voice does not
+put the node in the `yielded` state, which would refuse its dialogues and model requests). A new tools config stops
+the warm worker at once. The hub sends no work that needs a load
 to such a node (a model already loaded there still answers), and while any live dialogue runs it reloads no model
 for a fill (D135). New error in `dialogue_end`: **`gpu_missing`**, when the worker would run on the GPU but the node
 sees no GPU right now (typically a driver update without a reboot): a conversation on the CPU is far too slow, so it

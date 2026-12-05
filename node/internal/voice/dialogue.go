@@ -219,8 +219,8 @@ func startWorker(ctx context.Context, w io.WriteCloser, r io.Reader, kill func()
 	k := &worker{w: w, lines: make(chan workerLine, 64), gone: make(chan struct{}), rate: rate, kill: kill,
 		voices: map[string]bool{}}
 	go func() {
+		defer close(k.lines) // after gone: a conversation that sees its lines end finds the worker gone
 		defer close(k.gone)
-		defer close(k.lines)
 		for sc.Scan() {
 			var l workerLine
 			if json.Unmarshal(sc.Bytes(), &l) != nil {
@@ -258,6 +258,12 @@ func (k *worker) nextID(prefix string) string {
 
 // alive reports whether the worker still takes requests.
 func (k *worker) alive() bool {
+	k.wmu.Lock()
+	closed := k.closed
+	k.wmu.Unlock()
+	if closed { // stopped (a broken line, a cancel that did not take): not kept warm
+		return false
+	}
 	select {
 	case <-k.gone:
 		return false
@@ -491,6 +497,7 @@ type Speech struct {
 	warm    *worker       // the loaded worker between conversations
 	state   DialogueState
 	timer   *time.Timer
+	closed  bool       // Close was called: no worker is kept warm any more
 	making  sync.Mutex // one reference recording is made at a time (MakeVoice)
 }
 
@@ -675,7 +682,10 @@ func (s *Speech) start(ctx context.Context, model, voice string) (*worker, error
 // keep holds a worker for WarmTTL after a conversation or a Warm, or stops it at once; it also
 // ends the conversation's hold on the engine, in the same step, so no second worker starts between.
 func (s *Speech) keep(k *worker, voice string) {
-	if s.WarmTTL <= 0 || k == nil || !k.alive() {
+	s.mu.Lock()
+	closed := s.closed
+	s.mu.Unlock()
+	if closed || s.WarmTTL <= 0 || k == nil || !k.alive() {
 		if k != nil {
 			k.stop(5 * time.Second)
 		}
@@ -717,12 +727,27 @@ func (s *Speech) cool(k *worker) {
 	s.changed()
 }
 
+// Close stops the warm worker and keeps none from now on (the node replaced this engine after a
+// config change). A running conversation ends as it would; its worker stops after it.
+func (s *Speech) Close() {
+	s.mu.Lock()
+	s.closed = true
+	k := s.warm
+	s.mu.Unlock()
+	if k != nil {
+		s.cool(k)
+	}
+}
+
 // Warm loads model (with voice, when the node has it) ahead of a conversation and keeps it for
 // WarmTTL; a warm worker of that model only gets its time renewed. Nothing happens when WarmTTL is
 // 0; ErrBusy while a conversation runs or a load is in flight.
 // UNVERIFIED on real hardware: the warm worker (add_voice at run time) was not tried on a GPU.
 func (s *Speech) Warm(ctx context.Context, model, voice string) error {
-	if s.WarmTTL <= 0 {
+	s.mu.Lock()
+	closed := s.closed
+	s.mu.Unlock()
+	if closed || s.WarmTTL <= 0 {
 		return nil
 	}
 	model, err := pick(s.Models(), model, "dialogue model")

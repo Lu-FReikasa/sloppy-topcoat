@@ -773,6 +773,9 @@ func TestAResidentGivenToTheVoiceComesBackWhenTheVoiceLetsGo(t *testing.T) {
 		at := time.Duration(i) * 10 * time.Minute // all inside the flap guard's window
 		r.unload("a")
 		c.GaveToVoice("a", t0.Add(at))
+		if c.Active(t0.Add(at)) { // "yielded" would refuse every dialogue and model request as busy
+			t.Fatal("the node counts as yielded after giving its card to the voice")
+		}
 		s := r.sample(t0.Add(at + time.Second))
 		s.VoiceHolds = true
 		wantNone(t, c.Step(s))

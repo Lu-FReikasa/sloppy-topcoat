@@ -311,7 +311,7 @@ func (a *Agent) runSession(ctx context.Context) (established bool, err error) {
 			if !s.ready.Load() || s.readOnly.Load() {
 				continue
 			}
-			a.warmDialogue(ctx, in)
+			a.warmDialogue(in)
 		case protocol.TypeError:
 			a.handleHubError(ctx, s, in)
 		default:

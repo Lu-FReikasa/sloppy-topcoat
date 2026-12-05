@@ -23,7 +23,20 @@ type warmDialoguer struct {
 	warmed  []string // model/voice of each Warm
 	take    func(context.Context)
 	changed func()
+	closed  bool
 	wmu     sync.Mutex
+}
+
+func (w *warmDialoguer) Close() {
+	w.wmu.Lock()
+	defer w.wmu.Unlock()
+	w.closed = true
+}
+
+func (w *warmDialoguer) isClosed() bool {
+	w.wmu.Lock()
+	defer w.wmu.Unlock()
+	return w.closed
 }
 
 func (w *warmDialoguer) Warm(ctx context.Context, model, v string) error {
@@ -147,4 +160,71 @@ func TestADialogueOnAMissingGPUIsRefusedAndTheInventorySaysWhy(t *testing.T) {
 	if got := w.warmedNow(); len(got) != 0 {
 		t.Fatalf("warmed without a GPU: %v", got)
 	}
+}
+
+// A resident the voice took the card from must not leave the node "yielded": that state refuses
+// every dialogue_open and model request as busy, so the warm worker could never be talked to.
+func TestAfterTheVoiceTookTheCardTheNodeStillTalks(t *testing.T) {
+	w := &warmDialoguer{onGPU: true}
+	cfg := `{"roles":["gpu"],"runner":{"type":"fake"},"allowed_actions":["capability.invoke"],` +
+		`"heartbeat_interval_seconds":10,"idle_ttl_seconds":0,"watcher":{"rules":[]},"capabilities":["voice.dialogue"],` +
+		`"residents":[{"model":"fake-llm-8b-q4"}]}`
+	h, hc, _ := toolsSetup(t, cfg, func(o *Options) {
+		o.NewCapabilities = func(*protocol.ToolsConfig) *capability.Registry {
+			reg := fake.NewToolsRegistry()
+			if err := voice.RegisterDialogue(reg, w); err != nil {
+				t.Fatal(err)
+			}
+			return reg
+		}
+	})
+	if _, err := h.world.Runner().Load(context.Background(), "fake-llm-8b-q4", runner.LoadOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	hc.send(t, protocol.TypeDialogueWarm, protocol.DialogueWarm{})
+	if ev := hc.waitEvent(t, protocol.EventModelUnloaded); ev["reason"] != "voice" {
+		t.Fatalf("unloaded %v", ev)
+	}
+	if h.agent.press.Active(h.agent.opts.Now()) {
+		t.Fatal("the node counts as yielded after giving its card to the voice")
+	}
+	openDialogue(t, hc, `{}`)
+	env := hc.waitFor(t, "the first frame or the end", func(e protocol.Envelope) bool {
+		return e.Type == protocol.TypeDialogueFrame || e.Type == protocol.TypeDialogueEnd
+	})
+	if env.Type != protocol.TypeDialogueFrame {
+		t.Fatalf("the dialogue did not start: %s", env.Body)
+	}
+}
+
+// A new tools config makes a new dialogue engine: the old one is closed, so its warm worker does
+// not hold the card unseen next to the new engine's.
+func TestANewToolsConfigClosesTheOldDialogueEngine(t *testing.T) {
+	var mu sync.Mutex
+	var made []*warmDialoguer
+	h, _, _ := toolsSetup(t, toolsConfig(`"voice.dialogue"`, `"capability.invoke"`), func(o *Options) {
+		o.NewCapabilities = func(*protocol.ToolsConfig) *capability.Registry {
+			w := &warmDialoguer{}
+			mu.Lock()
+			made = append(made, w)
+			mu.Unlock()
+			reg := fake.NewToolsRegistry()
+			if err := voice.RegisterDialogue(reg, w); err != nil {
+				t.Fatal(err)
+			}
+			return reg
+		}
+	})
+	cfg, err := protocol.ParseNodeConfig([]byte(`{"roles":["tools"],"runner":{"type":"none"},"allowed_actions":["capability.invoke"],` +
+		`"heartbeat_interval_seconds":10,"idle_ttl_seconds":0,"watcher":{"rules":[]},"capabilities":["voice.dialogue"],` +
+		`"tools":{"voice":{"dialogue":{"enabled":true,"warm_ttl_seconds":60}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.agent.applyConfig(cfg, "other")
+	eventually(t, "the old engine was not closed", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(made) == 2 && made[0].isClosed() && !made[1].isClosed()
+	})
 }

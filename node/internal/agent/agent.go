@@ -357,7 +357,9 @@ func (a *Agent) applyConfig(cfg protocol.NodeConfig, hash string) {
 	a.press.SetConfig(cfg.EffectivePressureFor(dedicated), cfg.Residents)
 	proc.SetLowPriority(cfg.EffectiveYieldFor(dedicated).LowPriority)
 	a.mu.Lock()
+	var oldCaps *capability.Registry
 	if a.opts.NewCapabilities != nil && (a.caps == nil || !a.toolsCfg.Equal(cfg.Tools)) {
+		oldCaps = a.caps
 		a.caps, a.toolsCfg = a.opts.NewCapabilities(cfg.Tools), cfg.Tools
 		a.hookVoice(a.caps)
 	}
@@ -383,6 +385,11 @@ func (a *Agent) applyConfig(cfg protocol.NodeConfig, hash string) {
 		a.log.Info("runner selected", "type", a.run.Type())
 	}
 	a.mu.Unlock()
+	if oldCaps != nil {
+		// the old dialogue engine's warm worker would hold the card unseen by the new one
+		a.bg.Add(1)
+		go func() { defer a.bg.Done(); closeVoice(oldCaps) }()
+	}
 	if oldImages != nil {
 		a.bg.Add(1)
 		go func() { defer a.bg.Done(); oldImages.Close(context.Background()) }()

@@ -110,10 +110,6 @@ func (a *Agent) startDialogue(ctx context.Context, s *session, env protocol.Enve
 	case req.SampleRate < 8000 || req.SampleRate > 48000:
 		end(errorf(protocol.ErrInvalidArgs, "sample_rate must be 8000..48000"))
 		return
-	case a.gpuMissing(ctx, eng):
-		// a dialogue on the CPU is far too slow to talk (D127 speed plan): say why instead
-		end(errorf(protocol.ErrGPUMissing, "the node sees no GPU right now (driver updated without a reboot?), and a conversation on the CPU is too slow"))
-		return
 	}
 	var opts voice.DialogueOptions
 	if len(req.Options) > 0 {
@@ -135,6 +131,12 @@ func (a *Agent) startDialogue(ctx context.Context, s *session, env protocol.Enve
 		defer s.actionsWG.Done()
 		defer s.removeStream(req.StreamID)
 		defer cancel()
+		// here, not in the session's read loop: the GPU query may run nvidia-smi and take seconds
+		if a.gpuMissing(sctx, eng) {
+			// a dialogue on the CPU is far too slow to talk (D127 speed plan): say why instead
+			end(errorf(protocol.ErrGPUMissing, "the node sees no GPU right now (driver updated without a reboot?), and a conversation on the CPU is too slow"))
+			return
+		}
 		opts = a.dialogueVoice(sctx, eng, opts)
 		d, err := eng.Open(sctx, req.Model, req.SampleRate, opts)
 		if err != nil {
