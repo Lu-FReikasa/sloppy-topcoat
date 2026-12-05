@@ -406,11 +406,13 @@ def clear(node: str, model: str) -> list[str]:
 EXCLUDE = [n for n in os.environ.get("TOPCOAT_LIVE_EXCLUDE", "").split(",") if n]
 
 
-def keep_free(nodes: list[str]) -> dict | None:
+def keep_free(nodes: list[str], lanes: list[str]) -> dict | None:
     """Take ``nodes`` out of every row of the table of applications while the yardstick runs (a
-    person's machine: a pool cannot do it, a node's house model is always in its pool). Returns the
-    rows to put back; they are also written to a file first, so a killed run can be undone by hand."""
-    if not nodes:
+    person's machine: a pool cannot do it, a node's house model is always in its pool), and add
+    each lane's node and model to every row that names nodes or models (a lane on a node the row
+    leaves out was refused with 503, 2026-12-05). Returns the rows to put back; they are also
+    written to a file first, so a killed run can be undone by hand."""
+    if not nodes and not lanes:
         return None
     rows = json.loads(api("GET", "/api/scheduling/applications"))["rows"]
     OUT.mkdir(parents=True, exist_ok=True)
@@ -423,6 +425,12 @@ def keep_free(nodes: list[str]) -> dict | None:
             if not left:
                 sys.exit(f"row {key} would have no node left without {nodes}; refusing")
             row["nodes"] = left
+        for lane in lanes:
+            model, node = lane.split("@", 1)
+            if row.get("nodes") and node not in row["nodes"]:
+                row["nodes"] = [*row["nodes"], node]
+            if row.get("models") and model not in row["models"]:
+                row["models"] = [*row["models"], model]
         test[key] = row
     api("PUT", "/api/scheduling/applications", {"rows": test})
     return rows
@@ -529,7 +537,7 @@ def main() -> int:
     if any(lane.split("@", 1)[1] in EXCLUDE for lane in lanes):
         sys.exit("a lane runs on an excluded node")
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
-    table_before = keep_free(EXCLUDE)
+    table_before = keep_free(EXCLUDE, lanes)
     # background work (chat summaries, the second look) would load its own models on a lane's node
     # in the middle of a measurement (2026-12-04: a 30B model pushed the measured one off the card)
     api("POST", "/api/scheduling/pause", {"minutes": 180})
