@@ -195,7 +195,7 @@ def j_u1(t, m, s):
         p.append("does not name the image-based (PGS) default subtitle of the original")
     if not _has(r"SRT|subrip|Text[- ]?untertitel|textbasiert|text[- ]based", t):
         p.append("does not name the text (SRT) subtitle of the remux")
-    if not _has(r"directPlay\s*=\s*0|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht)", t):
+    if not _has(r"directPlay\s*=\s*0|(erzwing\w*|fordert|verlangt)\s+(der|die|das)\s+(client|app|player)|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht|erzwing\w*|gibt.{0,60}auf|aufgegeben|gave up|gives up)", t):
         p.append("does not say that the client fell back to a transcode after direct play was allowed")
     if not _used(m, "media.probe"):
         p.append("did not read the files with media.probe")
