@@ -568,6 +568,31 @@ def test_the_role_fixes_the_language_three_times() -> None:
         name="X", defaults={"gender": "robot"}, example={}, components={}), "en")  # fmt: skip
 
 
+def test_the_speech_model_gets_the_role_and_never_the_example_answer() -> None:
+    """Live test 2026-12-05: Haru spoke Clipper's example ("… Der Container läuft.") as its answer
+    to a question about containers, a check that never ran."""
+    from types import SimpleNamespace
+
+    from topcoat_hub.voice_dialogue import role_options
+
+    example = {"de": "Na gut, ich hab nachgesehen. Der Container läuft."}
+    role = {"de": "Du bist Clipper: eine verbogene Büroklammer. Du hilfst trotzdem."}
+    clipper = SimpleNamespace(
+        name="Clipper", defaults={}, example=example,
+        components={"role": role, "evidence": True, "ask": "read_first", "length": "short",
+                    "address": "du"},
+    )  # fmt: skip
+    persona = role_options(clipper, "de")["persona"]
+    assert persona.startswith("Du bist Clipper: eine verbogene Büroklammer. Du hilfst trotzdem.")
+    assert "Container" not in persona and "nachgesehen" not in persona
+    assert "Beleg" not in persona and "Quelle" not in persona  # the text agent's rules stay there
+    long = SimpleNamespace(
+        name="X", defaults={}, example={}, components={"free_text": "Ein Satz. " * 80}
+    )
+    text = role_options(long, "de")["persona"]
+    assert len(text) < 400 + 80 and "Ein Satz. Ein Satz." in text
+
+
 def test_a_live_dialogue_streams_both_ways_and_the_transcript_joins_the_conversation(
     client: TestClient, connect: Any
 ) -> None:

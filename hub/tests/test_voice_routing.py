@@ -38,6 +38,16 @@ from topcoat_hub.voice_dialogue import LiveDialogue, Segmenter
         ("Ich bin erfahren mit Servern.", None),
         ("Ich würde gern mal wissen, ob der Server läuft", "rule:server"),
         ("Was ich fragen wollte, wie laufen die Server", "rule:server"),
+        # the second live test of 2026-12-05: all three went to Haru
+        ("Kannst du mir sagen, welche Container gerade laufen?", "rule:container"),
+        ("hat der Verwaltungsagent schon geantwortet.", "rule:verwaltung"),
+        ("Hast du Zugriff auf das Internet?", "rule:internet"),
+        ("Was kannst du mir über mich sagen?", "rule:über mich"),
+        ("Ist der Docker-Container von Plex abgestürzt", "rule:docker"),
+        # telling stays telling, also with the new words
+        ("Ist das ein Nein?", None),
+        ("Der Container im Keller ist voll.", None),
+        ("Ich habe heute im Internet gelesen, dass es regnet.", None),
     ],
 )
 def test_a_request_counts_wherever_it_stands_in_the_sentence(said: str, reason: str | None) -> None:

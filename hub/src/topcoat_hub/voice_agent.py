@@ -84,6 +84,16 @@ _AGENT_PATTERNS = (
     r"node[s]?",
     r"rechner\w*",
     r"server\w*",
+    r"container\w*",
+    r"docker",
+    r"internet",
+    r"web",
+    r"verwaltung\w*",
+    r"agent\w*",
+    r"anfrage\w*",
+    r"request[s]?",
+    r"über mich",
+    r"about me",
     r"modell\w*",
     r"model[s]?",
     r"gedächtnis",
@@ -125,7 +135,9 @@ _ASKS = re.compile(
     r"and|well|um|uh|yes|no)\W+){0,3}((was|wie|wo|wann|wer|welche\w*|warum|wieviel\w*|what|how|"
     r"where|when|who|which|why)\b|(hast|kannst|könntest|zeig\w*|sag\w*|such\w*|schau\w*|"
     r"prüf\w*|erinner\w*|leg\w*|schreib\w*|mach\w*|starte?\w*|do|does|did|can|could|show|"
-    r"tell|find|search|check|look|remind|create|write|make|start)\b(?!\W+(ich|wir)\b))",
+    r"tell|find|search|check|look|remind|create|write|make|start|"
+    # a yes/no question whose "?" the transcript lost ("hat der Verwaltungsagent schon geantwortet")
+    r"hat|haben|ist|sind|gibt|gab|läuft|laufen|has|have|is|are)\b(?!\W+(ich|wir)\b))",
     re.IGNORECASE,
 )
 # A request in mid-sentence (or one whose start was lost: "… rausfinden, was die Nodes machen"):
