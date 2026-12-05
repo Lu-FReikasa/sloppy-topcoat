@@ -922,6 +922,9 @@ class AgentLoop:
             project_scope=project_scope_of(scope),
         )
 
+        # what the task may reach before a topic narrows its tools: the application's ceiling and
+        # the person's choice of servers and groups, which bound its proposals as well
+        task_scope = scope
         narrowed: list[str] = []
         if origin == "chat" and self.auto_groups:
             scope, narrowed = tool_groups.auto_scope(
@@ -1003,7 +1006,7 @@ class AgentLoop:
                     f"tool groups: {', '.join(narrowed)}."
                 },
             )
-        state.proposable = await self._proposable(caller, origin)
+        state.proposable = await self._proposable(caller, origin, task_scope)
         if application == "project":  # Projekte writes tasks: which application can do what
             async with self.sessionmaker() as db:
                 state.catalogue = app_catalogue.section(await app_catalogue.catalogue(db))
@@ -1416,12 +1419,16 @@ class AgentLoop:
         changes the chat's assistant may offer (#223)."""
         return await self._proposable(caller, "chat")
 
-    async def _proposable(self, caller: Caller, origin: str) -> list[dict[str, Any]]:
+    async def _proposable(
+        self, caller: Caller, origin: str, scope: dict[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
         """The state-changing actions this task's user could confirm (E3-01b), only when the hub
         has proposals switched on. A task from the tasks page may propose all of them (the card
         is on that page). A check of a chat may propose the file changes of the workshop (D99):
         the report card under the answer shows each with its diff and the one click (TaskProposals);
-        a restart or any other action stays with the tasks page."""
+        a restart or any other action stays with the tasks page. Either way only within the task's
+        ``scope`` (its application's ceiling and the chosen servers and groups), like its reads: a
+        Verwaltung run proposed a workshop edit it could never have read for (live r6)."""
         port = getattr(self.tools, "proposable", None)
         if (
             self.proposals is None
@@ -1435,6 +1442,7 @@ class AgentLoop:
         except Exception:
             log.exception("agent: could not list the actions that may be proposed")
             return []
+        found = tool_groups.apply_scope(found, scope)
         if origin == "chat":
             return [t for t in found if t.get("capability") in agent_workshop.CHANGES]
         return found
@@ -2256,7 +2264,9 @@ class AgentLoop:
         others = await self._propose_sets(s, f.proposals or [], diagnosis)
         if others and self.proposals is not None:
             diagnosis["notes"].extend(
-                await self.proposals.create_from_finish(s.caller, s.task_id, others, s.tags)
+                await self.proposals.create_from_finish(
+                    s.caller, s.task_id, others, s.tags, allowed=s.proposable
+                )
             )
         await self._step(s.user_id, s.task_id, "note", {"text": "diagnosis written"})
         await self._finish(

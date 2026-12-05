@@ -368,14 +368,20 @@ class ProposalService:
         task_id: uuid.UUID,
         raw: list[dict[str, Any]],
         evidence_tags: dict[str, str],
+        allowed: list[dict[str, Any]] | None = None,
     ) -> list[str]:
         """Check and store what the model proposed. Returns notes for the diagnosis (what was
-        dropped and why). Never raises: a bad proposal is dropped, the diagnosis stays."""
+        dropped and why). Never raises: a bad proposal is dropped, the diagnosis stays.
+        ``allowed`` is what the run was offered to propose (its application and scope); an action
+        outside it is dropped even where the person could confirm it from another run."""
         if not self.enabled or not raw:
             return []
         notes: list[str] = []
         try:
             proposable = await self.tools.proposable_tools(caller)
+            if allowed is not None:
+                offered = {(str(t.get("node")), str(t.get("capability"))) for t in allowed}
+                proposable = [t for t in proposable if (t["node"], t["capability"]) in offered]
             async with self.sessionmaker() as db:
                 evidence = {
                     e.ref: e
