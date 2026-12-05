@@ -877,7 +877,7 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
   key's depth, and none with a part of its `never` list; anything else gets an `error`. Reply `{key: {values:
   [{name, type, data}], subkeys: [names]}}` or `{missing: true}`; `type` is `string`, `number`, `strings`, `binary`
   (`data` in hex) or `other` (`data` names the type and size); at most 100 values, 501 subkeys, 600 characters a
-  text. The node walks the subkeys, filters the value names and caps the answer.
+  text, and 384 KiB in all (subkeys, then values, are dropped until the key fits). The node walks the subkeys, filters the value names and caps the answer.
 
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
 connection. Every op only reads. The node applies the deny rules again to every reply (`node/internal/deskhelper`).

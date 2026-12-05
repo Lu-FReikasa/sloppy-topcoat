@@ -10,6 +10,10 @@ const LIST_JSON: &str = include_str!("../../../proto/windows/registry.json");
 pub const MAX_VALUES: usize = 100;
 pub const MAX_SUBKEYS: usize = 501;
 pub const MAX_TEXT: usize = 600;
+/// The most bytes a key may take on the wire, below the node's 512 KiB reply cap: a full count of
+/// long names could pass it (as a window's tree could, #449), so subkeys, then values, are dropped
+/// until the key fits.
+pub const MAX_BYTES: usize = 384 << 10;
 
 #[derive(Deserialize)]
 struct ListFile {
@@ -99,7 +103,24 @@ pub fn cap(mut k: RegKey) -> RegKey {
     for s in k.subkeys.iter_mut() {
         *s = cut(s);
     }
+    let mut size = serde_json::to_vec(&k)
+        .map(|v| v.len())
+        .unwrap_or(usize::MAX);
+    while size > MAX_BYTES {
+        if let Some(s) = k.subkeys.pop() {
+            size -= json_len(&s) + 1; // with its comma
+        } else if let Some(v) = k.values.pop() {
+            size -= json_len(&v) + 1;
+        } else {
+            break;
+        }
+    }
     k
+}
+
+/// The length of an item's JSON.
+fn json_len<T: Serialize>(v: &T) -> usize {
+    serde_json::to_vec(v).map(|b| b.len()).unwrap_or(0)
 }
 
 fn cut(s: &str) -> String {
@@ -158,5 +179,23 @@ mod tests {
         assert_eq!(k.values.len(), MAX_VALUES);
         assert_eq!(k.subkeys.len(), MAX_SUBKEYS);
         assert_eq!(k.values[0].data.as_str().unwrap().len(), MAX_TEXT);
+    }
+
+    #[test]
+    fn a_key_is_cut_to_the_byte_cap() {
+        let long = "ä".repeat(MAX_TEXT);
+        let k = cap(RegKey {
+            values: (0..MAX_VALUES)
+                .map(|i| RegValue {
+                    name: format!("v{i}"),
+                    kind: "string".into(),
+                    data: serde_json::Value::String(long.clone()),
+                })
+                .collect(),
+            subkeys: (0..MAX_SUBKEYS).map(|i| format!("{i}{long}")).collect(),
+        });
+        assert!(serde_json::to_vec(&k).unwrap().len() <= MAX_BYTES);
+        assert_eq!(k.values.len(), MAX_VALUES, "subkeys go first");
+        assert!(k.subkeys.len() < MAX_SUBKEYS);
     }
 }
