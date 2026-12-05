@@ -304,6 +304,8 @@ export interface Conversation {
   persona_ref?: string | null;
   /** The workspace (application) the conversation was started in; null = before applications. */
   application?: string | null;
+  /** D127 V5: a voice conversation is listed on the Voice page and marked with a microphone. */
+  channel?: "text" | "voice";
   /** Start gathers the open ones (2026-11-13): pinned, or active within a day and not done. */
   open?: boolean;
   pinned?: boolean;

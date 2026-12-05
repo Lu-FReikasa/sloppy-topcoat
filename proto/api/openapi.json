@@ -553,6 +553,15 @@
       ],
       "title": "Application"
      },
+     "channel": {
+      "default": "text",
+      "enum": [
+       "text",
+       "voice"
+      ],
+      "title": "Channel",
+      "type": "string"
+     },
      "context": {
       "anyOf": [
        {
@@ -7286,6 +7295,26 @@
         }
        ],
        "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "channel",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "text",
+          "voice"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Channel"
       }
      }
     ],
