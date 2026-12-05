@@ -62,11 +62,25 @@ def test_a_container_question_without_a_machine_looks_at_every_docker_machine() 
         "Wie starte ich einen Docker-Container neu?",  # a how-to
         "Wie voll ist die Freigabe Media auf unraid-host?",  # another shape
         "Was kannst du?",
+        # a request to change a container: the loop runs and may propose it, no read-only check
+        "Restart the stopped containers on unraid-host",
+        "Starte den Container beets auf unraid-host neu, er läuft nicht",
+        "Please start the containers on unraid-host that are not running",
         "",
     ],
 )
 def test_other_questions_are_no_container_check(question: str) -> None:
     assert admin_checks.route(question, LAB) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Which containers on unraid-host restarted or stopped?",
+    ],
+)
+def test_a_question_about_restarts_is_still_a_check(question: str) -> None:
+    assert admin_checks.route(question, LAB) is not None, question
 
 
 def test_no_machine_with_docker_means_no_check() -> None:

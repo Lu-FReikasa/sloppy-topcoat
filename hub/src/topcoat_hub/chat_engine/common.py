@@ -74,6 +74,7 @@ def message_view(m: Message, images: list[dict[str, Any]] | None = None) -> dict
         "persona_ref": m.persona_ref,
         "kind": m.kind,
         "screen_read": m.screen_read,
+        "origin": m.origin,
         "report": m.report,
         "activity": m.activity or [],
         "feedback": {1: "helped", -1: "unfit"}.get(m.feedback or 0),
