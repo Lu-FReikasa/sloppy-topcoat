@@ -51,6 +51,7 @@ from topcoat_hub import (
     report,
     research_chat,
     research_profile,
+    screen_reads,
     secretary,
     tool_groups,
     unchecked_advice,
@@ -2406,6 +2407,10 @@ async def _checked_answer(
         # Chat check without an application keeps every server tool the person may use, which
         # the narrow ceiling of Chat would take away.
         run_app = turn.application
+    # an earlier turn of this conversation read the person's screen: its answer is in the
+    # history, so this run sends nothing to the internet either (D131, #440)
+    async with state.sessionmaker() as db:
+        screen_read = await screen_reads.conversation_marked(db, user.uuid, turn.conversation_id)
     check = chat_tools.ToolCheck(
         state.agents,
         state.sessionmaker,
@@ -2416,6 +2421,7 @@ async def _checked_answer(
         scope=run_scope,
         application=run_app,
         person_text=turn.person_text,
+        screen_read=screen_read,
     )
     # E3-07 D3: a request that needs a finding is a confirmation bubble, a progress line that
     # lives while the tools run, the report card the hub builds from the check, and a closing

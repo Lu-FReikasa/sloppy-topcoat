@@ -699,6 +699,13 @@ files can be read by a separate, opt-in capability that is not a script: `files.
 release one by one, see section 10a. User profiles and browser data stay closed there too. Output goes
 through the same secret mask as every other capability and is cut at 64 KiB.
 
+**`windows.registry`** (#317) is not a script: it reads a fixed list of registry keys
+(`proto/windows/registry.json`: startup entries, installed apps, policies, Explorer options, file
+associations, a service's key, network profiles, update policies, display scaling), named by id, never a
+path. The machine's part (HKLM) is read by the service; your own settings (HKCU) only through the desktop
+helper (section on D131), because the service account cannot read your hive. Without the helper you get
+the machine's part only.
+
 **Set up (elevated PowerShell on the PC, once):** the service account is a low-rights virtual
 account. For the event log it needs the builtin group *Event Log Readers* (the name is localized,
 so it is looked up by SID):
@@ -968,7 +975,8 @@ In the node detail, **Modelle**: **Laden** starts a `llama-server` for that mode
 load of a big model can take a while — the button waits up to the hub's action timeout, the
 load itself continues on the node); **Entladen** stops it. Loaded models show VRAM, RAM,
 backend and the loopback port. Models are also unloaded after `idle_ttl_seconds` (default
-1800 s) without use and when a game starts. **Löschen** removes a downloaded (not loaded)
+1800 s) without use and when a game starts; a fill load (heavy work that took the whole card, D135)
+goes sooner, after `fill_idle_ttl_seconds` (default 300 s, 0 = like every load). **Löschen** removes a downloaded (not loaded)
 model file.
 
 ## Update / uninstall

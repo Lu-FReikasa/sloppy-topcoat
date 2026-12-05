@@ -550,6 +550,13 @@ class AgentService:
                     429, "too_many_tasks", "too many tasks are running; wait or cancel one"
                 )
             stored = tool_groups.clean_scope(scope)
+            # the mark travels (#440): a task of a conversation that read the screen, or a check
+            # of a coordinator that started marked, starts marked too
+            if not screen_read and conversation_id is not None:
+                screen_read = await screen_reads.conversation_marked(db, user.uuid, conversation_id)
+            if not screen_read and parent_id is not None:
+                parent = await store.get(parent_id)
+                screen_read = bool(parent and (parent.scope or {}).get(screen_reads.SCOPE_KEY))
             if project_scope is not None:
                 stored = {**(stored or {}), "project": str(project_scope)}
             if screen_read:

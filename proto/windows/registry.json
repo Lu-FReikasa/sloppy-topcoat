@@ -1,0 +1,17 @@
+{
+  "$comment": "What windows.registry may read (#317, D131): a fixed list of keys, nothing else. HKLM is read by the node service; HKCU, the person's own hive, by the desktop helper in their session (the service account has no read right on it: D131 spike d). The node (node/internal/winreg) holds the same list and a test keeps them equal; the helper compiles this file in and reads only HKCU paths under these keys. `paths` are below the hive; `{param}` is filled with the caller's checked `param`; `depth` 0 reads the key's values, 1 its subkeys' values too, and so on; `values`, when given, are the only value names returned. `never` are path parts no key may contain, on both sides.",
+  "keys": [
+    {"id": "startup.run", "hives": ["HKLM", "HKCU"], "paths": ["Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run"], "depth": 0},
+    {"id": "startup.run_once", "hives": ["HKLM", "HKCU"], "paths": ["Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\RunOnce"], "depth": 0},
+    {"id": "startup.approved", "hives": ["HKLM", "HKCU"], "paths": ["Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved"], "depth": 1},
+    {"id": "apps.installed", "hives": ["HKLM", "HKCU"], "paths": ["Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall", "Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall"], "depth": 1, "values": ["DisplayName", "DisplayVersion", "Publisher", "InstallDate", "InstallLocation", "EstimatedSize", "SystemComponent"]},
+    {"id": "policies", "hives": ["HKLM", "HKCU"], "paths": ["Software\\Policies", "Software\\Microsoft\\Windows\\CurrentVersion\\Policies"], "depth": 4},
+    {"id": "explorer.options", "hives": ["HKCU"], "paths": ["Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced"], "depth": 0},
+    {"id": "file_association", "hives": ["HKCU"], "paths": ["Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\{param}\\UserChoice", "Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\{param}\\UserChoice"], "depth": 0, "values": ["ProgId"], "param": "extension"},
+    {"id": "service", "hives": ["HKLM"], "paths": ["SYSTEM\\CurrentControlSet\\Services\\{param}"], "depth": 0, "values": ["DisplayName", "Description", "Start", "DelayedAutostart", "Type", "ErrorControl", "ImagePath", "ObjectName", "Group", "DependOnService"], "param": "service"},
+    {"id": "network.profiles", "hives": ["HKLM"], "paths": ["SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\NetworkList\\Profiles"], "depth": 1, "values": ["ProfileName", "Description", "Category", "Managed", "NameType"]},
+    {"id": "update.policies", "hives": ["HKLM"], "paths": ["SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate"], "depth": 1},
+    {"id": "scaling", "hives": ["HKCU"], "paths": ["Control Panel\\Desktop", "Control Panel\\Desktop\\WindowMetrics"], "depth": 0, "values": ["LogPixels", "Win8DpiScaling", "DpiScalingVer", "AppliedDPI"]}
+  ],
+  "never": ["SAM", "SECURITY", "Protected Storage", "Credentials", "Microsoft\\Protect", "Cryptography", "Vault", "Google\\Chrome\\User Data", "Mozilla", "Edge\\User Data"]
+}

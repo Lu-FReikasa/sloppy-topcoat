@@ -5,6 +5,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod protocol;
+mod registry;
 mod rules;
 #[cfg(windows)]
 mod win;

@@ -135,6 +135,25 @@ PARAMS: tuple[Param, ...] = (
         unit="s",
     ),
     _p(
+        "voice_route_hold_ms",
+        "voice",
+        "int",
+        "Milliseconds the live voice holds the speech model's answer while it decides whether the "
+        "agent takes the utterance (0 = no hold: both may answer).",
+        low=0,
+        high=10000,
+        unit="ms",
+    ),
+    _p(
+        "voice_pause_ms",
+        "voice",
+        "int",
+        "Milliseconds of quiet that end an utterance of the person in the live voice.",
+        low=300,
+        high=3000,
+        unit="ms",
+    ),
+    _p(
         "research_quick_seconds",
         "research",
         "float",

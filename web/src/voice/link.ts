@@ -51,7 +51,16 @@ export interface LiveHandlers {
   onSaid?: (who: "person" | "assistant", text: string) => void;
   /** The text agent answered an utterance (#253); its spoken pieces came through `onAudio`. */
   onAgent?: (answer: AgentAnswer) => void;
+  /** One event of the dialogue's diagnostics (#438); the hub sends them to an admin only. */
+  onDiag?: (event: DiagEvent) => void;
   onEnded: (error: VoiceError | null) => void;
+}
+
+/** What the hub reports of a live dialogue (docs/HUB-API.md, `diag`): `start`, one `utterance`
+ *  per cut (its route and timings) and `end`. Never any spoken text. */
+export interface DiagEvent {
+  event: string;
+  [field: string]: unknown;
 }
 
 /** How the agent's answer to one utterance went: the time from the end of the utterance to its
@@ -132,6 +141,7 @@ type HubMessage =
       background?: "moved" | "done";
     }
   | { type: "live_ended"; id: string; frames: number; error?: { code: string; message: string } }
+  | ({ type: "diag"; id: string } & DiagEvent)
   | { type: "transcript"; id: string; text: string; language: string }
   | { type: "audio"; id: string; seq: number; format: string; bytes: number }
   | { type: "spoken"; id: string }
@@ -252,6 +262,10 @@ export class WsVoiceLink implements VoiceLink {
         ...(m.error ? { error: m.error } : {}),
         ...(m.background ? { background: m.background } : {}),
       }),
+    diag: (m) => {
+      const { type: _type, id, ...event } = m;
+      this.lives.get(id)?.onDiag?.(event as DiagEvent);
+    },
     live_ended: (m) => {
       const live = this.lives.get(m.id);
       this.lives.delete(m.id);

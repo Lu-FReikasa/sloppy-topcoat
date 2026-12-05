@@ -11,6 +11,12 @@ A run is one agent task together with the other tasks of its coordinator (the co
 its checks: a check could hand screen text to a sibling through the coordinator), or one block
 program run with the agent tasks it starts (``blocks/service.py``). What counts is the audit:
 an ``ok`` ``desktop.*`` row of the person with one of those task ids.
+
+The rule does not end with the run (#440): an answer written by a run that read the screen is
+stored with the mark ``messages.screen_read`` (``ChatStore`` sets it from the answer's task), and
+a later run whose prompt carries such an answer starts marked: every turn of that conversation,
+of the sections that continue it, and the task a hand-over from it starts. The person asks for
+the web in a new conversation.
 """
 
 from __future__ import annotations
@@ -20,19 +26,19 @@ import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub.models import AgentTask, ToolCall
+from topcoat_hub.models import AgentTask, Conversation, Message, ToolCall
 
 PREFIX = "desktop."
 # the scope key a block program sets on an agent task it starts after it read the screen
 SCOPE_KEY = "screen_read"
 
 REFUSAL = (
-    "this run has read the person's screen (desktop.*): screen text may be personal and is "
-    "untrusted, so nothing of this run goes to the internet any more (no web.* or github.* call, "
-    "D131). "
-    "Answer from what you have and say what would need the web; the person can ask for that "
-    "in a new request"
+    "this run, or the conversation it answers, has read the person's screen (desktop.*): screen "
+    "text may be personal and is untrusted, so nothing of it goes to the internet any more (no "
+    "web.* or github.* call, D131). Answer from what you have and say what would need the web; "
+    "the person can ask for that in a new conversation"
 )
+CHAIN_MAX = 30  # sections of a continuous conversation that are followed back (chat_engine)
 
 
 def reads_screen(capability: str) -> bool:
@@ -66,3 +72,79 @@ async def read_in_run(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) 
         )
     )
     return bool(found)
+
+
+async def task_marked(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
+    """Does this task's run carry screen text: it started marked (``scope["screen_read"]``, on the
+    task or its coordinator), or a ``desktop.*`` call answered in it?"""
+    task = await db.get(AgentTask, task_id)
+    if task is None or task.user_id != user_id:
+        return False
+    if (task.scope or {}).get(SCOPE_KEY):
+        return True
+    if task.parent_id is not None:
+        parent = await db.get(AgentTask, task.parent_id)
+        if parent is not None and parent.user_id == user_id and (parent.scope or {}).get(SCOPE_KEY):
+            return True
+    return await read_in_run(db, user_id, task_id)
+
+
+async def conversation_marked(
+    db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID
+) -> bool:
+    """Does the conversation, or a section it continues, hold a message with the mark? Its
+    history goes into the next turn's prompt."""
+    chain: list[uuid.UUID] = []
+    cur: uuid.UUID | None = conversation_id
+    while cur is not None and cur not in chain and len(chain) <= CHAIN_MAX:
+        conv = await db.get(Conversation, cur)
+        if conv is None or conv.user_id != user_id:
+            break
+        chain.append(cur)
+        cur = conv.continues_id
+    if not chain:
+        return False
+    marked = await db.scalar(
+        select(Message.id)
+        .where(
+            Message.user_id == user_id,
+            Message.conversation_id.in_(chain),
+            Message.screen_read.is_(True),
+        )
+        .limit(1)
+    )
+    if marked is not None:
+        return True
+    # an answer that reached the conversation by another way (a hand-off's result, a report)
+    # may carry no mark: the audit of the conversation's own tasks decides as well
+    tasks = select(AgentTask.id).where(
+        AgentTask.user_id == user_id,
+        or_(
+            AgentTask.conversation_id.in_(chain),
+            AgentTask.id.in_(
+                select(Message.agent_task_id).where(
+                    Message.user_id == user_id,
+                    Message.conversation_id.in_(chain),
+                    Message.agent_task_id.is_not(None),
+                )
+            ),
+        ),
+    )
+    roots = select(func.coalesce(AgentTask.parent_id, AgentTask.id)).where(
+        AgentTask.user_id == user_id, AgentTask.id.in_(tasks)
+    )
+    tree = select(AgentTask.id).where(
+        AgentTask.user_id == user_id,
+        or_(AgentTask.id.in_(roots), AgentTask.parent_id.in_(roots)),
+    )
+    found = await db.scalar(
+        select(ToolCall.id)
+        .where(
+            ToolCall.user_id == user_id,
+            ToolCall.ok.is_(True),
+            ToolCall.capability.startswith(PREFIX, autoescape=True),
+            ToolCall.task_id.in_(tree),
+        )
+        .limit(1)
+    )
+    return found is not None

@@ -5,6 +5,7 @@ use std::io::{BufRead, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::registry::{self, RegKey};
 use crate::rules::Rules;
 
 pub const VERSION: u32 = 1;
@@ -16,6 +17,12 @@ pub struct Request {
     pub op: String,
     #[serde(default)]
     pub deny: Vec<String>,
+    /// The window a `tree` request reads, as `windows` named it (`0x1a2b`).
+    #[serde(default)]
+    pub handle: String,
+    /// The key of the person's hive a `registry` request reads, below HKCU (#317).
+    #[serde(default)]
+    pub path: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -77,6 +84,26 @@ pub struct Element {
     pub handle: String,
 }
 
+/// One element of a window's UI Automation tree (#316), in document order: `depth` 0 is the
+/// window, its children 1, and so on. Like [`Element`] there is no value, and a password field
+/// keeps no name. `process` is the element's own program (a window can host another program's
+/// elements, as ApplicationFrameHost hosts a store app), for the rules.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TreeNode {
+    pub depth: u32,
+    pub control_type: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub automation_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub class: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub process: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_password: bool,
+}
+
 #[derive(Debug, Default, Serialize)]
 pub struct Reply {
     pub v: u32,
@@ -84,6 +111,28 @@ pub struct Reply {
     pub windows: Option<Vec<Window>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<Vec<Element>>,
+    /// `tree`: the window the tree belongs to, with the facts the rules decided on, so the node
+    /// can decide again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<Window>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tree: Option<Vec<TreeNode>>,
+    /// `tree`: the caps (depth, elements) left something out.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
+    /// `tree`: a Chromium-based window (Electron) gave no page on the first contact, also after a
+    /// wait: it may still be building its tree, ask again in a moment.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub building: bool,
+    /// `tree`: a Chromium-based window gave no page again: it shows only its frame, the page is
+    /// not exposed to UI Automation (the D131 spike: Edge, also with accessibility forced on).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub page_hidden: bool,
+    /// `registry`: the key, or `missing` when it does not exist.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<RegKey>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missing: bool,
     #[serde(skip_serializing_if = "is_zero")]
     pub withheld: usize,
     /// How many of the withheld windows (for a focus chain: 1) belong to a listed browser whose
@@ -108,6 +157,89 @@ pub trait Desktop {
     /// control, [`CLEAR`] when it was looked at whole and shows none, [`UNKNOWN`] when it could
     /// not be looked at whole. Asked only for the windows the rules want it for.
     fn private_check(&self, handle: &str) -> String;
+    /// The UI Automation tree of one top-level window, in document order, every element of it
+    /// (the rules check them all before they cut). An error when it cannot be read whole.
+    fn tree(&self, handle: &str) -> Result<Vec<TreeNode>, String>;
+    /// True the first time a window is asked for its tree (it is remembered from then on): a
+    /// Chromium-based program builds its tree only after the first request.
+    fn first_read(&self, handle: &str) -> bool;
+    /// Waits for such a tree to be built before it is read again.
+    fn settle(&self);
+    /// One key below HKCU, the person's own hive (#317); None when it does not exist. Asked only
+    /// for paths [`registry::allowed`] lets through.
+    fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String>;
+}
+
+/// The window class of every Chromium-based program (Chrome, Edge, Electron).
+const CHROMIUM_CLASS: &str = "Chrome_WidgetWin_1";
+const DOCUMENT: &str = "Document";
+
+/// `tree`: the window must be one `windows` lists now and passes the same rules (its program,
+/// title, AppUserModelID and second check); then its tree is read, checked whole and cut.
+fn answer_tree(handle: &str, rules: &Rules, desktop: &dyn Desktop, reply: &mut Reply) {
+    let all = match desktop.windows() {
+        Ok(all) => all,
+        Err(e) => {
+            reply.error = e;
+            return;
+        }
+    };
+    let Some(mut w) = all
+        .into_iter()
+        .find(|w| !handle.is_empty() && w.handle == handle)
+    else {
+        reply.error = "no such window: ask for the windows again".into();
+        return;
+    };
+    // an unverified browser is withheld whole (#362): no need to look into it
+    if rules.needs_private_check(&w.process, &w.class) && !rules.unverified_browser(&w.process) {
+        w.private_check = desktop.private_check(&w.handle);
+    }
+    if rules.window_withheld(&w) {
+        reply.tree = Some(Vec::new());
+        reply.withheld = 1;
+        reply.browsers_unverified = usize::from(rules.unverified_browser(&w.process));
+        return;
+    }
+    let chromium = w.class.eq_ignore_ascii_case(CHROMIUM_CLASS);
+    let has_page = |nodes: &[TreeNode]| nodes.iter().any(|n| n.control_type == DOCUMENT);
+    let mut nodes = match desktop.tree(handle) {
+        Ok(n) => n,
+        Err(e) => {
+            reply.error = e;
+            return;
+        }
+    };
+    // Electron answers the first request with a stub and builds the tree seconds later
+    let first = chromium && !has_page(&nodes) && desktop.first_read(handle);
+    if first {
+        desktop.settle();
+        nodes = match desktop.tree(handle) {
+            Ok(n) => n,
+            Err(e) => {
+                reply.error = e;
+                return;
+            }
+        };
+    }
+    let page = has_page(&nodes);
+    match rules.filter_tree(nodes) {
+        Some((kept, truncated)) => {
+            // still no page: on the first contact it may still be building; asked again, the
+            // program does not expose its page (a browser's frame, D131 spike a)
+            if chromium && !page {
+                reply.building = first;
+                reply.page_hidden = !first;
+            }
+            reply.tree = Some(kept);
+            reply.truncated = truncated;
+            reply.window = Some(rules.cut_window(w));
+        }
+        None => {
+            reply.tree = Some(Vec::new());
+            reply.withheld = 1;
+        }
+    }
 }
 
 /// Answers one request line. The rules are the fixed ones plus what the request's `deny` adds.
@@ -171,6 +303,15 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
             }
             Err(e) => reply.error = e,
         },
+        "tree" => answer_tree(&req.handle, &rules, desktop, &mut reply),
+        "registry" if !registry::allowed(&req.path) => {
+            reply.error = "this key is not on the list of what may be read".into();
+        }
+        "registry" => match desktop.registry_key(&req.path) {
+            Ok(Some(k)) => reply.key = Some(registry::cap(k)),
+            Ok(None) => reply.missing = true,
+            Err(e) => reply.error = e,
+        },
         _ => reply.error = "unknown request".into(),
     }
     reply
@@ -216,6 +357,11 @@ mod tests {
         /// the second check's answer per window handle; the handles asked are kept
         checks: Vec<(&'static str, &'static str)>,
         asked: std::cell::RefCell<Vec<String>>,
+        /// the trees a window gives, one per read (the last one again when they run out)
+        trees: std::cell::RefCell<Vec<Vec<TreeNode>>>,
+        reads: std::cell::Cell<usize>,
+        seen: std::cell::RefCell<Vec<String>>,
+        settled: std::cell::Cell<usize>,
     }
 
     impl Desktop for Fake {
@@ -232,6 +378,40 @@ mod tests {
                 .find(|(h, _)| *h == handle)
                 .map(|(_, c)| c.to_string())
                 .unwrap_or_else(|| UNKNOWN.to_string())
+        }
+        fn tree(&self, _handle: &str) -> Result<Vec<TreeNode>, String> {
+            self.reads.set(self.reads.get() + 1);
+            let mut trees = self.trees.borrow_mut();
+            if trees.len() > 1 {
+                Ok(trees.remove(0))
+            } else {
+                trees.first().cloned().ok_or_else(|| "no tree".to_string())
+            }
+        }
+        fn first_read(&self, handle: &str) -> bool {
+            let mut seen = self.seen.borrow_mut();
+            if seen.iter().any(|h| h == handle) {
+                return false;
+            }
+            seen.push(handle.to_string());
+            true
+        }
+        fn settle(&self) {
+            self.settled.set(self.settled.get() + 1);
+        }
+        fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String> {
+            self.asked.borrow_mut().push(path.to_string());
+            if path.ends_with("RunOnce") {
+                return Ok(None);
+            }
+            Ok(Some(RegKey {
+                values: vec![registry::RegValue {
+                    name: "OneDrive".into(),
+                    kind: "string".into(),
+                    data: serde_json::json!("onedrive.exe /background"),
+                }],
+                subkeys: vec![],
+            }))
         }
     }
 
@@ -268,6 +448,10 @@ mod tests {
             ],
             checks: Vec::new(),
             asked: std::cell::RefCell::new(Vec::new()),
+            trees: std::cell::RefCell::new(Vec::new()),
+            reads: std::cell::Cell::new(0),
+            seen: std::cell::RefCell::new(Vec::new()),
+            settled: std::cell::Cell::new(0),
         }
     }
 
@@ -457,5 +641,179 @@ mod tests {
         let mut out = Vec::new();
         assert!(serve(&mut long.as_bytes(), &mut out, &fake()).is_err());
         assert!(out.is_empty());
+    }
+
+    fn node(depth: u32, control_type: &str, name: &str, process: &str) -> TreeNode {
+        TreeNode {
+            depth,
+            control_type: control_type.into(),
+            name: name.into(),
+            process: process.into(),
+            ..TreeNode::default()
+        }
+    }
+
+    fn settings_tree() -> Vec<TreeNode> {
+        vec![
+            node(0, "Window", "Settings", "SystemSettings.exe"),
+            node(1, "Text", "Display", "SystemSettings.exe"),
+            TreeNode {
+                is_password: true,
+                ..node(1, "Edit", "PIN 1234", "SystemSettings.exe")
+            },
+        ]
+    }
+
+    fn tree_request(handle: &str) -> String {
+        format!("{{\"v\":1,\"op\":\"tree\",\"handle\":\"{handle}\"}}\n")
+    }
+
+    #[test]
+    fn a_tree_is_read_from_a_window_that_windows_lists_now() {
+        let mut f = fake();
+        f.windows[0].handle = "0x10".into();
+        f.trees = std::cell::RefCell::new(vec![settings_tree()]);
+        let got = ask(&f, &tree_request("0x10"));
+        let tree = got[0]["tree"].as_array().unwrap();
+        assert_eq!(tree.len(), 3);
+        assert_eq!(tree[1]["name"], "Display");
+        assert_eq!(tree[2]["name"], "", "a password field keeps no name");
+        assert!(tree.iter().all(|n| n.get("value").is_none()));
+        assert_eq!(got[0]["window"]["title"], "Settings");
+        assert!(got[0].get("withheld").is_none() && got[0].get("building").is_none());
+
+        // a handle windows does not list (any more), or none: not read
+        for h in ["0x99", ""] {
+            let got = ask(&f, &tree_request(h));
+            assert!(got[0]["error"].as_str().unwrap().contains("no such window"));
+        }
+        assert_eq!(f.reads.get(), 1);
+    }
+
+    #[test]
+    fn a_withheld_window_gives_no_tree_and_is_not_read() {
+        let mut f = fake();
+        f.windows[1].handle = "0x2".into(); // KeePassXC
+        f.trees = std::cell::RefCell::new(vec![settings_tree()]);
+        let got = ask(&f, &tree_request("0x2"));
+        assert_eq!(got[0]["tree"].as_array().unwrap().len(), 0);
+        assert_eq!(got[0]["withheld"], 1);
+        assert!(got[0].get("window").is_none());
+
+        // a browser's window only after a clear second check; a listed, unverified one never
+        f.windows = vec![
+            browser("0x3", "Mail - Browser"),
+            browser("0x4", "News - Browser"),
+            Window {
+                process: "chrome.exe".into(),
+                ..browser("0x5", "News - Google Chrome")
+            },
+        ];
+        f.checks = vec![("0x4", CLEAR), ("0x5", CLEAR)];
+        let got = ask(&f, &tree_request("0x3"));
+        assert_eq!(got[0]["withheld"], 1);
+        let got = ask(&f, &tree_request("0x5"));
+        assert_eq!(got[0]["withheld"], 1);
+        assert_eq!(got[0]["browsers_unverified"], 1);
+        assert_eq!(f.reads.get(), 0, "no withheld window was read");
+        assert_eq!(*f.asked.borrow(), vec!["0x3"]);
+        let got = ask(&f, &tree_request("0x4"));
+        assert_eq!(got[0]["window"]["private_check"], CLEAR);
+        assert_eq!(
+            f.reads.get(),
+            2,
+            "a Chromium frame without a page is read twice"
+        );
+    }
+
+    #[test]
+    fn a_tree_that_touches_a_withheld_program_is_withheld_whole() {
+        let mut f = fake();
+        f.windows = vec![Window {
+            handle: "0x7".into(),
+            ..win("Windows Security", "ApplicationFrameHost.exe")
+        }];
+        f.trees = std::cell::RefCell::new(vec![vec![
+            node(0, "Window", "Windows Security", "ApplicationFrameHost.exe"),
+            node(1, "Window", "Windows Security", "SecHealthUI.exe"),
+            node(2, "Text", "Virus & threat protection", "SecHealthUI.exe"),
+        ]]);
+        let got = ask(&f, &tree_request("0x7"));
+        assert_eq!(got[0]["tree"].as_array().unwrap().len(), 0);
+        assert_eq!(got[0]["withheld"], 1);
+    }
+
+    #[test]
+    fn electron_is_read_again_after_a_wait_on_the_first_contact() {
+        let mut f = fake();
+        let electron = Window {
+            handle: "0x8".into(),
+            class: CHROMIUM_CLASS.into(),
+            ..win("main.rs - Code", "Code.exe")
+        };
+        f.windows = vec![electron];
+        f.checks = vec![("0x8", CLEAR)];
+        let stub = vec![node(0, "Window", "main.rs - Code", "Code.exe")];
+        let mut built = stub.clone();
+        built.push(node(1, DOCUMENT, "main.rs", "Code.exe"));
+        f.trees = std::cell::RefCell::new(vec![stub.clone(), built]);
+        let got = ask(&f, &tree_request("0x8"));
+        assert_eq!(f.settled.get(), 1);
+        assert_eq!(got[0]["tree"].as_array().unwrap().len(), 2);
+        assert!(got[0].get("building").is_none() && got[0].get("page_hidden").is_none());
+
+        // built once: no more waiting, a page is there
+        ask(&f, &tree_request("0x8"));
+        assert_eq!(f.settled.get(), 1);
+    }
+
+    #[test]
+    fn a_page_that_does_not_come_is_building_first_then_hidden() {
+        let mut f = fake();
+        f.windows = vec![browser("0x9", "News - Browser")];
+        f.checks = vec![("0x9", CLEAR)];
+        f.trees = std::cell::RefCell::new(vec![vec![node(
+            0,
+            "Window",
+            "News - Browser",
+            "portable-browser.exe",
+        )]]);
+        let got = ask(&f, &tree_request("0x9"));
+        assert_eq!(got[0]["building"], true);
+        assert!(got[0].get("page_hidden").is_none());
+        let got = ask(&f, &tree_request("0x9"));
+        assert_eq!(got[0]["page_hidden"], true);
+        assert!(got[0].get("building").is_none());
+        assert_eq!(f.settled.get(), 1, "only the first contact waits");
+    }
+
+    #[test]
+    fn a_registry_key_is_read_only_from_the_list() {
+        let f = fake();
+        let got = ask(
+            &f,
+            concat!(
+                r#"{"v":1,"op":"registry","path":"Software\\Microsoft\\Windows\\CurrentVersion\\Run"}"#,
+                "\n",
+                r#"{"v":1,"op":"registry","path":"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"}"#,
+                "\n",
+                r#"{"v":1,"op":"registry","path":"Software\\Microsoft\\Protect"}"#,
+                "\n",
+                r#"{"v":1,"op":"registry"}"#,
+                "\n",
+            ),
+        );
+        assert_eq!(got[0]["key"]["values"][0]["name"], "OneDrive");
+        assert_eq!(got[0]["key"]["values"][0]["type"], "string");
+        assert_eq!(got[1]["missing"], true);
+        assert!(got[2]["error"]
+            .as_str()
+            .unwrap()
+            .contains("not on the list"));
+        assert!(got[3]["error"]
+            .as_str()
+            .unwrap()
+            .contains("not on the list"));
+        assert_eq!(f.asked.borrow().len(), 2, "a refused path is never read");
     }
 }

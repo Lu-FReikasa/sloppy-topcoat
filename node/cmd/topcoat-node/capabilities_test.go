@@ -23,6 +23,7 @@ type (
 	anyShell      struct{ tools.ShellAPI }
 	anyPowerShell struct{ tools.PowerShellAPI }
 	anyDesktop    struct{ tools.DesktopAPI }
+	anyRegistry   struct{ tools.RegistryAPI }
 	anyBrowser    struct{ workshop.BrowserRunner }
 	anyRunner     struct{ workshop.Runner }
 	anyListener   struct{ voice.Transcriber }
@@ -41,7 +42,7 @@ func everyCapability(t *testing.T) []string {
 	reg := tools.NewRegistry(tools.Options{
 		Docker: anyDocker{}, DockerWrite: anyDockerW{}, RestartContainers: []string{"x"}, RestartUnits: []string{"x"},
 		DocsRoots: []string{t.TempDir()}, ReadRoots: []string{t.TempDir()}, ComposeRoots: []string{t.TempDir()},
-		Shell: anyShell{}, Windows: anyPowerShell{}, Desktop: anyDesktop{}, Media: tools.FFprobe{Path: "ffprobe"},
+		Shell: anyShell{}, Windows: anyPowerShell{}, Desktop: anyDesktop{}, Registry: anyRegistry{}, Media: tools.FFprobe{Path: "ffprobe"},
 		MediaSQL: tools.SQLite3{Path: "sqlite3"}, MediaDatabases: map[string]string{"plex": "/srv/plex.db"},
 		Web:    tools.WebOptions{SearxngURL: "http://search.example.lan", Fetch: true},
 		Checks: tools.CheckOptions{CertTargets: []string{"hub.example.lan:443"}, DNSNames: []string{"hub.example.lan"}},

@@ -12,12 +12,14 @@ function realDeps(api: ApiClient): VoiceDeps {
   return { link: new WsVoiceLink(url, token), mic: new WebMicrophone(), player: new WebPlayer() };
 }
 
-const OFF: LiveSnapshot = { state: "off", problem: null, agent: null };
+const OFF: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, diag: [] };
 
-interface LiveTalkHandle extends LiveSnapshot {
+export interface LiveTalkHandle extends LiveSnapshot {
   /** A node holds live dialogues for this person: the switch is offered only then. */
   available: boolean;
   toggle: () => void;
+  /** Start at once with this target (a conversation the page has just made, V5). */
+  startWith: (target: LiveTarget) => void;
 }
 
 /** Live mode for one page (#251); `onSaid` hears that the hub wrote a line of the transcript. */
@@ -62,7 +64,16 @@ export function useLiveTalk(api: ApiClient, target: LiveTarget, onSaid: () => vo
   });
 
   const snapshot = useSyncExternalStore(talk?.subscribe ?? noSubscribe, () => talk?.state ?? OFF);
-  return { ...snapshot, available: talk !== null, toggle: () => talk?.toggle() };
+  return {
+    ...snapshot,
+    available: talk !== null,
+    toggle: () => talk?.toggle(),
+    startWith: (next) => {
+      targetRef.current = next;
+      talk?.retarget(next);
+      talk?.start();
+    },
+  };
 }
 
 const noSubscribe = () => () => undefined;

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "./fake";
 import { VoiceError } from "./link";
-import { LiveTalk } from "./live";
+import { DIAG_KEPT, LiveTalk } from "./live";
+import { testWav } from "./level";
 
 function setup() {
   const link = new FakeVoiceLink();
@@ -32,7 +33,7 @@ describe("live mode", () => {
     expect(mic.on).toBe(false);
     await settle();
     expect(link.lives[0]!.ended).toBe("hung up");
-    expect(talk.state).toEqual({ state: "off", problem: null, agent: null });
+    expect(talk.state).toMatchObject({ state: "off", problem: null, agent: null, speaker: null });
   });
 
   it("says why it could not start: no node, a busy one, a refused microphone", async () => {
@@ -40,7 +41,7 @@ describe("live mode", () => {
     link.failLive = new VoiceError("no_voice_node", "none");
     talk.start();
     await settle();
-    expect(talk.state).toEqual({ state: "off", problem: "noNode", agent: null });
+    expect(talk.state).toMatchObject({ state: "off", problem: "noNode", agent: null });
     link.failLive = new VoiceError("busy", "gaming");
     talk.start();
     await settle();
@@ -48,7 +49,7 @@ describe("live mode", () => {
     mic.denied = true;
     talk.start();
     await settle();
-    expect(talk.state).toEqual({ state: "off", problem: "micDenied", agent: null });
+    expect(talk.state).toMatchObject({ state: "off", problem: "micDenied", agent: null });
     expect(link.lives.at(-1)!.ended).toBe("cancelled");
   });
 
@@ -75,5 +76,45 @@ describe("live mode", () => {
     talk.stop();
     await settle();
     expect(talk.state.agent).toBeNull();
+  });
+
+  it("says who speaks: the person while the microphone hears speech, the assistant while its loud frames play (V5)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const { link, mic, talk } = setup();
+      talk.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(talk.state.speaker).toBeNull(); // the first chunk is room silence
+      mic.speak();
+      expect(talk.state.speaker).toBe("you");
+      link.frame("", testWav(80, 0)); // Haru's silent frame queues play time, says nothing
+      link.frame("Ja", testWav(400, 0.3));
+      expect(talk.state.speaker).toBe("you");
+      await vi.advanceTimersByTimeAsync(100); // the loud frame starts after the silent one
+      expect(talk.state.speaker).toBe("both");
+      await vi.advanceTimersByTimeAsync(300); // the person stopped 350 ms ago
+      expect(talk.state.speaker).toBe("assistant");
+      await vi.advanceTimersByTimeAsync(200); // the frame has been played out
+      expect(talk.state.speaker).toBeNull();
+      talk.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the newest diagnostics of the dialogue, readable after it ended (#438)", async () => {
+    const { link, talk } = setup();
+    talk.start();
+    await settle();
+    link.diag({ event: "start", one_voice: true });
+    for (let i = 0; i < DIAG_KEPT + 5; i++) link.diag({ event: "utterance", n: i, route: "haru" });
+    expect(talk.state.diag).toHaveLength(DIAG_KEPT);
+    expect(talk.state.diag.at(-1)).toEqual({ event: "utterance", n: DIAG_KEPT + 4, route: "haru" });
+    talk.stop();
+    await settle();
+    expect(talk.state.diag).toHaveLength(DIAG_KEPT);
+    talk.start(); // a new dialogue starts afresh
+    expect(talk.state.diag).toEqual([]);
+    talk.dispose();
   });
 });

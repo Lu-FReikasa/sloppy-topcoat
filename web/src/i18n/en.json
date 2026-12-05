@@ -1112,7 +1112,8 @@
       },
       "desktop": {
         "windows": "The windows open on your screen (title, program, position, which one has the focus); password managers, sign-in prompts and private browser windows are never listed.",
-        "focus": "The element that has the keyboard focus on your screen and its parents; never the value of a field."
+        "focus": "The element that has the keyboard focus on your screen and its parents; never the value of a field.",
+        "tree": "The elements of one window on your screen (buttons, texts, fields, with their names); never the value of a field, nothing of password managers or private browser windows."
       },
       "windows": {
         "system": "Windows version and build, uptime, model, RAM, CPU, BIOS, time zone and the newest updates.",
@@ -1121,6 +1122,7 @@
         "storage": "Volumes and physical disks with size, free space and health.",
         "network": "Network adapters, IPv4 addresses, DNS servers, routes and the network profile.",
         "processes": "The processes using the most CPU time or memory.",
+        "registry": "A fixed list of registry keys: what starts at sign-in, installed programs, policies, file associations, a service, network profiles, update policies, display scaling. Never any other key, never secrets.",
         "programs": "Installed programs with version and publisher.",
         "startup": "What starts by itself: startup commands and scheduled tasks.",
         "defender": "Microsoft Defender status and the registered antivirus products.",
@@ -1298,7 +1300,9 @@
       "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
       "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
       "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place.",
-      "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait)."
+      "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait).",
+      "voice_route_hold_ms": "Milliseconds the live voice holds the speech model's answer while it decides whether the agent takes the utterance (0 = no hold: both may answer).",
+      "voice_pause_ms": "Milliseconds of quiet that end an utterance of the person in the live voice."
     }
   },
   "serverScope": {
@@ -2458,7 +2462,8 @@
     "settings": "Settings",
     "wiki": "Wiki",
     "start": "Start",
-    "sheets": "Sheets"
+    "sheets": "Sheets",
+    "voice": "Voice"
   },
   "shell": {
     "unreachable": "The hub cannot be reached",
@@ -4227,7 +4232,8 @@
       "incognito": "Questions that leave nothing behind.",
       "admin": "Manage machines, models, applications and access.",
       "settings": "Language, look, assistant and memory.",
-      "sheets": "Chord sheets: researched on the web, shown per instrument, compared with their sources."
+      "sheets": "Chord sheets: researched on the web, shown per instrument, compared with their sources.",
+      "voice": "Talk with the assistant out loud."
     }
   },
   "researchOffer": {
@@ -4625,6 +4631,33 @@
       "noNode": "No machine can listen right now: speech to text needs a node with voice switched on.",
       "connection": "The connection to the hub for speech ended. Try again.",
       "failed": "Speech did not work just now. Try again in a moment."
+    },
+    "page": {
+      "title": "Voice",
+      "mark": "Voice conversation",
+      "persona": "Talk with",
+      "noPersona": "No persona",
+      "new": "New voice conversation",
+      "list": "Voice conversations",
+      "none": "No voice conversation yet. Press Talk to start one.",
+      "assistant": "Assistant",
+      "openText": "Open as text",
+      "you": "You",
+      "talk": "Talk",
+      "stop": "Stop",
+      "unavailable": "No machine holds live talks for you right now: it needs a node with the voice model switched on.",
+      "ready": "Press Talk and speak. Both of you can talk at once.",
+      "startHint": "Press Talk: a new voice conversation starts with the persona above.",
+      "speaker": {
+        "you": "You are speaking",
+        "assistant": "{{persona}} is speaking",
+        "both": "You both are speaking",
+        "none": "Listening"
+      },
+      "transcript": "What was said",
+      "empty": "Nothing said yet.",
+      "details": "Details of the live talk (admin)",
+      "detailsNone": "No events yet: they come while a live talk runs (routes and timings, never what was said)."
     }
   },
   "largeTask": {

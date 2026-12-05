@@ -61,6 +61,7 @@ import (
 	"topcoat/node/internal/update"
 	"topcoat/node/internal/version"
 	"topcoat/node/internal/voice"
+	"topcoat/node/internal/winreg"
 	"topcoat/node/internal/workshop"
 )
 
@@ -709,6 +710,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 		if runtime.GOOS == "windows" {
 			o.Windows = tools.PowerShell{}
 			o.Desktop = deskhelper.Client{} // desktop.* asks the helper in the person's session (D131)
+			o.Registry = winreg.Local{}     // windows.registry reads HKLM itself, HKCU through the helper (#317)
 		}
 		// the credentials of the connector capabilities (Uptime Kuma, Omada) are in a file that is
 		// only read here; without it, or with a section missing, those capabilities are not offered

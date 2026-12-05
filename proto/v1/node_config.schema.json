@@ -213,6 +213,11 @@
       "minimum": 0,
       "description": "0 disables idle unload"
     },
+    "fill_idle_ttl_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "idle TTL of a fill load (models.load fill, D135) when shorter than the everyday one; absent = 300, 0 = fill loads use idle_ttl_seconds. Applies also when idle_ttl_seconds is 0"
+    },
     "watcher": {
       "type": "object",
       "additionalProperties": false,
