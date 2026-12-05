@@ -1897,7 +1897,10 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "workshop_rule"},
             )
             return
-        if screen_reads.leaves_network(a.capability) and not s.web.screen_read:
+        networked = screen_reads.leaves_network(a.capability) or screen_reads.may_leave_network(
+            a.capability
+        )
+        if networked and not s.web.screen_read:
             # another task of this run (the coordinator, a sibling check) may have read the screen
             async with self.sessionmaker() as db:
                 s.web.screen_read = await screen_reads.read_in_run(db, s.user_id, s.task_id)
@@ -1932,6 +1935,8 @@ class AgentLoop:
                 s.task_id,
                 **({"person_url": True} if vouched else {}),
                 **({"url_refusal": not_given} if not_given else {}),
+                # a workshop run with a network is refused by the tool service after a screen read
+                **({"offline": True} if s.web.screen_read and networked else {}),
             )
             if polling and result.get("ok"):
                 result = await self._wait_for_test(s, match["node_id"], a, result)

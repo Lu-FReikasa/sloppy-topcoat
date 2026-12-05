@@ -463,3 +463,85 @@ def test_a_confirmed_push_still_runs_as_an_execute_with_the_click_in_it(
     assert client.post(f"/api/agent/proposals/{p['id']}/execute", headers=AUTH).status_code == 200
     call = node.execute_calls[-1]
     assert call["proposal"] == p["id"] and call["hash"] == p["hash"]
+
+
+def _runner(network: str, templates: list[str]) -> Any:
+    def change(cfg: dict[str, Any]) -> None:
+        tools = cfg.setdefault("tools", {})
+        tools["workshop"] = {
+            "runner": {
+                "type": "docker",
+                "docker_host": "unix:///run/workshop/docker.sock",
+                "images": {"pytest": "python:3.12-slim", "build-node": "golang:1.27"},
+                **({"network": network} if network else {}),
+                "network_templates": templates,
+            }
+        }
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("capability", "tool_input"),
+    [
+        ("repo.test", {"repo": "app"}),
+        ("repo.test_start", {"repo": "app"}),
+        ("repo.build_node", {"repo": "app", "version": "1.2.3"}),
+    ],
+)
+def test_a_workshop_run_with_a_network_is_refused_after_a_screen_read(
+    client: TestClient, connect, repos, capability: str, tool_input: dict[str, Any]
+) -> None:
+    """Code in the worktree runs with the template's network: after a screen read (D131) that is
+    a way out of the network, so the hub refuses it before the node sees the call."""
+    from topcoat_hub import screen_reads
+    from topcoat_hub.tools import Caller, ToolError
+
+    repos("app", "acme/app", "test-branch", "pytest")
+    node_id, node = dev_node(client, connect)
+    node.capability_answers.update({"repo.test_start": {"job_id": "j1"}, "repo.build_node": {}})
+    set_config(client, node_id, _runner("workshop-net", ["pytest", "build-node"]))
+    caller = Caller(user_id=ADMIN_ID, admin=True, via="agent")
+    tools = client.app.state.tools
+
+    async def call(offline: bool) -> dict[str, Any]:
+        return await tools.invoke(
+            caller, uuid.UUID(node_id), capability, tool_input, offline=offline
+        )
+
+    with pytest.raises(ToolError) as refused:
+        client.portal.call(call, True)
+    assert refused.value.status == 403 and refused.value.code == screen_reads.REFUSED_CODE
+    assert "read the person's screen" in refused.value.message
+    assert not any(c["capability"] == capability for c in node.capability_calls)
+    assert audit_rows(node_id)[-1]["code"] == screen_reads.REFUSED_CODE
+    # a run that read no screen gets the same call
+    assert client.portal.call(call, False)["ok"] is True
+    assert node.capability_calls[-1]["capability"] == capability
+
+
+def test_a_workshop_run_without_a_network_goes_on_after_a_screen_read(
+    client: TestClient, connect, repos
+) -> None:
+    from topcoat_hub.tools import Caller
+
+    repos("app", "acme/app", "test-branch", "pytest")
+    node_id, node = dev_node(client, connect)
+    caller = Caller(user_id=ADMIN_ID, admin=True, via="agent")
+    tools = client.app.state.tools
+
+    async def call() -> dict[str, Any]:
+        return await tools.invoke(
+            caller, uuid.UUID(node_id), "repo.test", {"repo": "app"}, offline=True
+        )
+
+    # no runner network, a network for other templates only, a network for the build only
+    for change in (
+        _runner("", ["pytest"]),
+        _runner("workshop-net", ["make-check"]),
+        _runner("workshop-net", ["build-node"]),
+    ):
+        set_config(client, node_id, change)
+        before = len(node.capability_calls)
+        assert client.portal.call(call)["ok"] is True
+        assert len(node.capability_calls) == before + 1

@@ -904,10 +904,21 @@ copy and run their tests. It never merges, signs or uploads anything.
    `network` is a network of that daemon which your firewall limits to the package sources; a
    template not listed in `network_templates` runs with no network at all. If the node itself runs
    in a container, `host_dir` is the clone directory as the daemon sees it.
+
+   A template with a network runs the worktree's code, which the assistant may have written, with
+   that network: whatever the firewall lets through is a way out of your network (a package proxy
+   such as Go's fetches from any host). List a template only when its tests need it, keep the
+   firewall to the package sources, and know that a run which has read the person's screen (D131)
+   gets no test or build with a network.
 4. Register the repository (Repositories, mode `test-branch` to let the assistant change it) and
    ask in the chat; the group "workshop" appears next to the other tools.
 5. Optional, builds of the node (`repo.build_node`): add `"build-node": "golang:1.27"` to `images`
-   (pull it by hand, and again when `node/go.mod` asks for a newer Go: it holds 1.27.4 or newer) and `"build-node"` to `network_templates` (Go downloads its modules). The
+   (pull it by hand, and again when `node/go.mod` asks for a newer Go: it holds 1.27.4 or newer) and `"build-node"` to `network_templates` (Go downloads its modules).
+   With a network the build runs in two steps: first `go mod download` with the network, in a
+   directory that holds only `go.mod` and `go.sum` of the repository's default branch (the
+   worktree's own copies are not used, so a changed module list fetches nothing new), then the
+   build without a network (`GOPROXY=off`, `-mod=readonly`); a worktree that changed `go.mod` or
+   `go.sum` builds only if the default branch's modules cover it, and the result says so. The
    assistant then cross-builds Linux and Windows binaries from the worktree and keeps them,
    **unsigned**, under `<workshop dir>/out/<repo>/<version>/` on the dev node together with
    `SHA256SUMS` (`repo.build_list` shows them). Copy them to your PC, sign them there

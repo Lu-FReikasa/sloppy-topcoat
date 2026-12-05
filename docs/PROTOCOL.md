@@ -844,7 +844,13 @@ registered repositories and offers only named, schema-checked operations (no she
   of each is fixed in the node, a repository chooses a name. A run gets a copy of the worktree
   (without `.git`, links or credential-looking files), no network unless the template is listed in
   `network_templates`, a read-only root file system, no capabilities, an unprivileged user, and is
-  removed afterwards. UNVERIFIED against a real Docker daemon.
+  removed afterwards. `repo.build_node` with `build-node` in `network_templates` downloads the
+  modules of the default branch's `node/go.mod` and `go.sum` first (the only step with a network;
+  a failure answers `step: "modules"`), then builds with `GOPROXY=off` and `-mod=readonly`; its
+  result carries `modules_note` when the worktree's module files differ from the default branch.
+  After a screen read (D131) the hub refuses `repo.test`, `repo.test_start` and `repo.build_node`
+  when the template has a network on that node (code `screen_read`). UNVERIFIED against a real
+  Docker daemon.
 - **Files.** `.git`, credential-looking files (`.env`, `*.pem`, `*.key`, `id_rsa*`, `.npmrc` …) and
   symbolic links are never read, listed, searched, copied or written; pipeline files
   (`.github/workflows`) are never changed. Output is masked like every tool output.

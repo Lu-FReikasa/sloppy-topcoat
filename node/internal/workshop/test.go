@@ -37,7 +37,9 @@ type Job struct {
 	// Dir is a copy of the worktree, on the host, mounted at /work.
 	Dir string
 	// Network is a Docker network name; empty = no network at all.
-	Network  string
+	Network string
+	// Env is added to the container's fixed environment (KEY=value; never from a model's input).
+	Env      []string
 	MemoryMB int
 	CPUMilli int
 	// Timeout is the hard upper limit of a run.
