@@ -166,3 +166,50 @@ def test_the_person_speaking_again_keeps_the_hold_until_the_whole_turn_is_routed
 
     asyncio.run(go())
     assert t.heard == ["Ja?", "Mhm"]
+
+
+def test_a_route_that_meets_the_time_out_at_the_gate_never_gives_two_answers() -> None:
+    """The hold times out while a frame is being passed on (the gate is busy) and whisper ends
+    just then: whichever wins the gate, the utterance gets one answer, not Haru's and the
+    agent's."""
+    t = Talk("Topcoat, was steht im Projekt Umzug?", hold_ms=50)
+    t.gate.clear()  # whisper is slow
+
+    async def go() -> None:
+        await t.d.audio(LOUD)
+        await t.d.audio(SHORT_QUIET)
+        await t.d._frame(frame(0, "Das "))  # held
+        await t.d.audio(QUIET)  # the utterance is cut and read
+        await t.d._gate.acquire()  # a frame is being passed on to a slow client
+        await asyncio.sleep(0.1)  # the hold times out and waits for the gate
+        t.gate.set()  # whisper is done: the route waits for the gate too
+        for _ in range(5):
+            await asyncio.sleep(0)
+        t.d._gate.release()
+        await t.settle()
+
+    asyncio.run(go())
+    assert not (t.heard and t.asked), (t.heard, t.asked)
+
+
+def test_a_pause_in_mid_sentence_does_not_eat_the_hold_of_the_utterance() -> None:
+    """Any quiet chunk starts the hold; when the person goes on speaking, the time the route has
+    counts again from the next pause, so a long sentence is not given to Haru by a time-out."""
+    t = Talk("Topcoat, was steht im Projekt Umzug?", hold_ms=300)
+
+    async def go() -> None:
+        await t.d.audio(LOUD)
+        await t.d.audio(SHORT_QUIET)  # a short pause in mid-sentence: the hold starts
+        await t.d._frame(frame(0, "Ja?"))
+        await asyncio.sleep(0.2)
+        await t.d.audio(LOUD)  # goes on speaking
+        await t.d.audio(SHORT_QUIET)  # the clock starts anew here
+        await asyncio.sleep(0.2)  # past the first pause's 300 ms, inside the second's
+        assert t.heard == []
+        await t.d.audio(QUIET)  # the utterance ends and goes to the agent in time
+        await t.settle()
+
+    asyncio.run(go())
+    assert t.heard == [] and t.asked == ["Topcoat, was steht im Projekt Umzug?"]
+    [u] = t.utterances()
+    assert u["route"] == "agent" and u["haru_dropped"] == 1
