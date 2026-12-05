@@ -59,6 +59,8 @@ ID_MAX = 64
 # not revoked); once it does not, the socket is closed with CLOSE_UNAUTHORIZED, like the GUI's
 # event stream (#358)
 RECHECK_SECONDS = 30.0
+# how long the closing waits for a send in progress (a client that stops reading blocks it)
+CLOSE_WAIT_SECONDS = 5.0
 
 
 @dataclass
@@ -132,7 +134,8 @@ class VoiceSession:
         except asyncio.CancelledError:
             if not self.ended or serving is None:
                 raise  # the client or the hub ended it
-            serving.uncancel()
+            if serving.uncancel() > 0:
+                raise  # the hub ended it too
         finally:
             if guard is not None:
                 guard.cancel()
@@ -151,8 +154,10 @@ class VoiceSession:
             break
         self.ended = True
         log.info("voice socket of user %s closed: its sign-in has ended", self.user.id)
-        async with self.send_lock:  # never between a message and the audio it announces
-            with contextlib.suppress(Exception):
+        # never between a message and the audio it announces; but a client that stops reading
+        # holds a send (and the lock) forever: then the serving ends without waiting for it
+        with contextlib.suppress(Exception):
+            async with asyncio.timeout(CLOSE_WAIT_SECONDS), self.send_lock:
                 await self.ws.close(CLOSE_UNAUTHORIZED, "the sign-in has ended")
         serving.cancel()
 

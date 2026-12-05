@@ -1157,3 +1157,45 @@ def test_a_voice_socket_with_the_admin_token_is_not_rechecked(
         time.sleep(0.1)
         ws.send_text(json.dumps({"type": "ping"}))
         assert ws.receive_json() == {"type": "pong"}
+
+
+def test_an_ended_sign_in_ends_the_socket_even_while_a_send_is_stuck(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # a client that stops reading holds a send (and the send lock) forever: the guard must still
+    # stop the serving instead of waiting for the lock
+    from types import SimpleNamespace
+
+    from topcoat_hub.api import voice as voice_api
+
+    monkeypatch.setattr(voice_api, "CLOSE_WAIT_SECONDS", 0.05)
+
+    class StuckSocket:
+        def __init__(self) -> None:
+            self.closed: list[int] = []
+
+        async def receive(self) -> dict[str, Any]:
+            await asyncio.Event().wait()  # the client sends nothing
+            raise AssertionError("unreachable")
+
+        async def close(self, code: int, reason: str = "") -> None:
+            self.closed.append(code)
+
+    async def ended() -> bool:
+        return False
+
+    async def scenario() -> list[int]:
+        ws = StuckSocket()
+        session = voice_api.VoiceSession(
+            ws,  # type: ignore[arg-type]
+            SimpleNamespace(),  # type: ignore[arg-type]
+            SimpleNamespace(),  # type: ignore[arg-type]
+            SimpleNamespace(id="u"),  # type: ignore[arg-type]
+            signed_in=ended,
+            recheck_seconds=0.01,
+        )
+        await session.send_lock.acquire()  # a send that never finishes
+        await asyncio.wait_for(session.run(), 2)
+        return ws.closed
+
+    assert asyncio.run(scenario()) == []  # not closed (the lock is held), but no longer served
