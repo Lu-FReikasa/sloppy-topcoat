@@ -115,6 +115,7 @@ export class LiveTalk {
   start(): void {
     if (this.call) return;
     this.speakers.silenced();
+    this.deps.player.takeStats?.(); // the player's diagnostics count this dialogue only
     this.set({ state: "connecting", problem: null, agent: null, speaker: null, diag: [] });
     const call = this.deps.link.live(
       {
@@ -176,8 +177,18 @@ export class LiveTalk {
     this.deps.mic.stop();
     this.speakers.silenced();
     this.follow();
-    // the diagnostics stay readable after the dialogue ended; the next one starts them afresh
-    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null, speaker: null });
+    // the diagnostics stay readable after the dialogue ended; the next one starts them afresh. An
+    // admin (who got the hub's) also sees how the frames played here: gaps the hub's frame stats
+    // do not explain are the network's or the player's
+    const stats = this.deps.player.takeStats?.();
+    const diag =
+      stats && this.snapshot.diag.length > 0
+        ? [
+            ...this.snapshot.diag,
+            { event: "player", frames: stats.frames, underruns: stats.underruns, gap_max_ms: stats.gapMaxMs },
+          ].slice(-DIAG_KEPT)
+        : this.snapshot.diag;
+    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null, speaker: null, diag });
   }
 
   dispose(): void {

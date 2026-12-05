@@ -286,6 +286,13 @@ def check(
             f" (voice {start.get('voice')}, speech on {start.get('speak_node')})"
         )
 
+    end = next((d for d in diag if d["event"] == "end"), {})
+    if end.get("gap_max_ms") is not None:  # how evenly Haru's frames reached the hub (#438)
+        print(f"frames: {end.get('frames')} of {end.get('frame_ms')} ms, gap mean "
+              f"{end.get('gap_mean_ms')} ms / max {end.get('gap_max_ms')} ms, "
+              f"{end.get('late_frames')} late, behind real time at most "
+              f"{end.get('lag_max_ms')} ms")  # fmt: skip
+
     messages = call("GET", f"/api/conversations/{cid}").get("messages", [])
     fragments = [m for m in messages if m.get("role") in ("user", "assistant")
                  and words(str(m.get("content") or "")) < FRAGMENT_WORDS]  # fmt: skip

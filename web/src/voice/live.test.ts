@@ -117,4 +117,34 @@ describe("live mode", () => {
     expect(talk.state.diag).toEqual([]);
     talk.dispose();
   });
+
+  it("adds how the frames played to an admin's diagnostics when the dialogue ends (#438)", async () => {
+    const link = new FakeVoiceLink();
+    const player = Object.assign(new FakePlayer(), {
+      takeStats: vi.fn(() => ({ frames: 40, underruns: 2, gapMaxMs: 130 })),
+    });
+    const talk = new LiveTalk({ link, mic: new FakeMicrophone(), player }, { conversationId: "c1" });
+    talk.start();
+    expect(player.takeStats).toHaveBeenCalledTimes(1); // started afresh
+    await settle();
+    link.diag({ event: "start" });
+    talk.stop();
+    await settle();
+    expect(talk.state.diag.at(-1)).toEqual({ event: "player", frames: 40, underruns: 2, gap_max_ms: 130 });
+    talk.dispose();
+  });
+
+  it("adds no player line where the hub sent no diagnostics (not an admin)", async () => {
+    const link = new FakeVoiceLink();
+    const player = Object.assign(new FakePlayer(), {
+      takeStats: () => ({ frames: 1, underruns: 0, gapMaxMs: 0 }),
+    });
+    const talk = new LiveTalk({ link, mic: new FakeMicrophone(), player }, { conversationId: "c1" });
+    talk.start();
+    await settle();
+    talk.stop();
+    await settle();
+    expect(talk.state.diag).toEqual([]);
+    talk.dispose();
+  });
 });
