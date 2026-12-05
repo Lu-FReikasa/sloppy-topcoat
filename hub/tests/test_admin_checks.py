@@ -264,6 +264,20 @@ def test_a_transcode_question_probes_the_file_and_finds_the_servers_decision() -
             },
         )
     ]
+    # the live U1 question: a folder and two quoted names, both files are probed at once
+    u1 = admin_checks.route(
+        'Unter \\\\unraid-host\\Media\\FILME\\Weihnachten\\ liegen die Dateien "LA.mkv" und '
+        '"TATSÄCHLICH LIEBE 4K.mkv". Nun scheint eine davon von Plex ohne Transcoding abgespielt '
+        "zu werden und die andere nicht. Ich wüsste gerne, wo da das Problem liegt.",
+        MEDIA,
+    )
+    assert u1 is not None and u1.calls[0].capability == "media.probe"
+    assert u1.calls[0].input == {
+        "paths": [
+            "\\\\unraid-host\\Media\\FILME\\Weihnachten\\LA.mkv",
+            "\\\\unraid-host\\Media\\FILME\\Weihnachten\\TATSÄCHLICH LIEBE 4K.mkv",
+        ]
+    }
     # without a server named, the log folders of both are searched
     plain = admin_checks.route(f"Why does {FILM} not direct play?", MEDIA)
     assert plain is not None and [c.capability for c in plain.calls] == [
@@ -290,6 +304,21 @@ def test_a_transcode_question_probes_the_file_and_finds_the_servers_decision() -
         ("why does %HOME%/x.mkv transcode", []),
         ("why does \\\\?\\C:\\x.mkv transcode", []),
         ("why does C:\\Films\\a b.mkv transcode", ["C:\\Films\\a b.mkv"]),
+        # a folder and the files in it by their quoted names (live U1, r9b)
+        (
+            'Unter \\\\host\\Media\\FILME\\Weihnachten\\ liegen die Dateien "LA.mkv" und '
+            '"TATSÄCHLICH LIEBE 4K.mkv". Plex transcodiert eine davon.',
+            [
+                "\\\\host\\Media\\FILME\\Weihnachten\\LA.mkv",
+                "\\\\host\\Media\\FILME\\Weihnachten\\TATSÄCHLICH LIEBE 4K.mkv",
+            ],
+        ),
+        (
+            "in /mnt/user/Media/ liegt „Der Film (2020).mkv“",
+            ["/mnt/user/Media/Der Film (2020).mkv"],
+        ),
+        ('Der Ordner ~/Filme/ hat "a.mkv"', []),  # a home path stays the loop's
+        ('"a.mkv" transcodiert', []),  # a quoted name without a folder: the loop finds it
     ],
 )
 def test_media_paths_are_read_as_a_person_copies_them(text: str, paths: list[str]) -> None:

@@ -49,7 +49,7 @@
       "true": {"de": "Emojis sind in Ordnung, sparsam.", "en": "Emojis are fine, sparingly."},
       "false": {"de": "Keine Emojis.", "en": "No emojis."}
     },
-    "example": {"de": "Beispiel: „{text}“", "en": "Example: “{text}”"}
+    "example": {"de": "Ein Beispiel nur für den Ton, aus einer erfundenen Lage (keine Tatsache, nie wörtlich übernehmen): „{text}“", "en": "An example of the tone only, from a made-up situation (not a fact, never copy it): “{text}”"}
   },
   "defaults": {
     "address": "du",

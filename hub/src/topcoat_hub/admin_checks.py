@@ -371,7 +371,7 @@ _MEDIA_EXT = r"(?:mkv|mp4|m4v|avi|mov|ts|m2ts|webm|wmv|mpg|mpeg|flac|mp3|m4a|ogg
 # a path from its start (\\host\, a drive or "/") to the first media extension; spaces allowed.
 # Only a path as written: no "/" out of "~/x" or "%HOME%/x", no drive out of a device path (\\?\C:\)
 _MEDIA_PATH = re.compile(
-    rf"(?:\\\\|(?<![\w.\\])[A-Za-z]:\\|(?<![\w.:/~%$])/)[^\n\"<>|*?]*?\.{_MEDIA_EXT}(?![\w])",
+    rf"(?:\\\\|(?<![\w.\\])[A-Za-z]:\\|(?<![\w.:/~%$])/)[^\n\"„“”<>|*?]*?\.{_MEDIA_EXT}(?![\w])",
     re.I,
 )
 MEDIA_SERVERS = ("plex", "jellyfin")
@@ -386,13 +386,32 @@ TRANSCODE_INSTRUCTION = (
 )
 
 
+# a folder as written ("Unter \\host\Share\Filme\ liegen ...", "in /mnt/user/Media/ ..."): from its
+# start, as a media path starts, to a separator that ends a word
+_FOLDER = re.compile(
+    r"(?:\\\\|(?<![\w.\\])[A-Za-z]:\\|(?<![\w.:/~%$])/)[^\n\"„“”<>|*?]*?[\\/](?=\s|$|[,;:)])"
+)
+# a file name in quotes, without a folder of its own: "LA.mkv", „Der Film (2020).mkv“
+_QUOTED_FILE = re.compile(rf"[\"„“”']([^\"„“”'\\/\n]{{1,200}}?\.{_MEDIA_EXT})[\"„“”']", re.I)
+
+
 def media_paths(question: str) -> list[str]:
-    """The media files a question names by their path, in order (at most 4: media.probe's limit)."""
+    """The media files a question names by their path, in order (at most 4: media.probe's limit).
+    A question that names a folder and the files in it by their quoted names (live U1, r9b: the
+    model offered to look instead of looking) names the files in that folder."""
     out: list[str] = []
     for m in _MEDIA_PATH.finditer(question):
         path = m.group(0).strip()
         if path not in out:
             out.append(path)
+    if not out:
+        folder = _FOLDER.search(question)
+        if folder is not None:
+            base = folder.group(0)
+            for name in _QUOTED_FILE.findall(question):
+                path = base + name.strip()
+                if path not in out:
+                    out.append(path)
     return out[:4]
 
 

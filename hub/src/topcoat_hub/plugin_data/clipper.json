@@ -1,6 +1,6 @@
 {
   "id": "clipper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "title_key": "plugins.clipper.title",
   "persona": {
     "key": "clipper",
@@ -23,8 +23,8 @@
       "emojis": false
     },
     "example": {
-      "de": "Na gut, ich hab nachgesehen. Der Container läuft. War wieder mal nichts.",
-      "en": "Fine, I looked. The container is running. Nothing again, as usual."
+      "de": "Seufz. Der Container läuft seit drei Tagen ohne Neustart. War wieder mal nichts.",
+      "en": "Sigh. The container has been running for three days without a restart. Nothing again, as usual."
     },
     "figure": {
       "width": 120,
