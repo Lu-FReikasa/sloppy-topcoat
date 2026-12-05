@@ -120,6 +120,46 @@ func TestAShareMapsToTheReleasedFolderOfThatName(t *testing.T) {
 	}
 }
 
+func TestAShareWithSlashesMapsLikeTheSharePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the /host/Share form is a POSIX path")
+	}
+	media, logs := typedTree(t)
+	o := filesOpts(media, logs)
+	for _, typed := range []string{"/unraid-host/Media/FILME/Weihnachten", "/unraid-host/media/FILME/Weihnachten/"} {
+		out, err := invoke(t, o, "files.list", pathArg(typed))
+		if err != nil {
+			t.Fatalf("%s: %v", typed, err)
+		}
+		if out["path"] != filepath.Join(media, "FILME", "Weihnachten") || !strings.Contains(out["path_read_as"].(string), "share path") {
+			t.Errorf("%s: %v", typed, out)
+		}
+	}
+	// a secret below the share stays refused, and ".." is not walked out
+	_, err := invoke(t, o, "files.read", pathArg("/unraid-host/Media/.ssh/id_rsa"))
+	wantRefused(t, err, "a secret through the share form")
+	_, err = invoke(t, o, "files.list", pathArg("/unraid-host/Media/../../private"))
+	wantRefused(t, err, "'..' through the share form")
+	// a first part that is a directory of this host is a real path, not a share: used as given
+	base := filepath.Dir(filepath.Dir(media))
+	if _, err := invoke(t, o, "files.list", pathArg(filepath.Join(base, "private"))); err == nil {
+		t.Error("a folder outside the released ones was listed")
+	}
+	// a second part that names no released folder: the path is used as given (and refused)
+	_, err = invoke(t, o, "files.list", pathArg("/unraid-host/Other/x"))
+	wantRefused(t, err, "an unknown share")
+	// two released folders of that name: both are named
+	other := filepath.Join(base, "disk1", "Media")
+	if err := os.MkdirAll(other, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	_, err = invoke(t, filesOpts(media, other), "files.list", pathArg("/unraid-host/Media"))
+	wantRefused(t, err, "two shares")
+	if err == nil || !strings.Contains(err.Error(), other) {
+		t.Errorf("the candidates are not named: %v", err)
+	}
+}
+
 func TestAnAbsolutePathIsUsedAsGiven(t *testing.T) {
 	media, logs := typedTree(t)
 	out, err := invoke(t, filesOpts(media, logs), "files.list", pathArg(media))

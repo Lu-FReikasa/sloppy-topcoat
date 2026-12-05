@@ -1,12 +1,14 @@
 package tools
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
 
-// Paths as a person types them (#408, live round 5): a relative path ("FILME/Weihnachten") or a
-// Windows share path ("\\unraid-host\Media\FILME\..."), often passed on by the agent as they are.
+// Paths as a person types them (#408, live round 5): a relative path ("FILME/Weihnachten"), a
+// Windows share path ("\\unraid-host\Media\FILME\...") or that share path with slashes
+// ("/unraid-host/Media/FILME/...", N3), often passed on by the agent as they are.
 // typedPath turns them into a path below a released folder before the usual checks run; the result
 // still goes through resolveRead and openChecked, so it stays inside the read roots and secret
 // names stay refused. A form that is neither is returned unchanged.
@@ -23,7 +25,7 @@ func (o Options) typedPath(in string, roots []releasedRoot) (string, string, err
 	case win && (strings.HasPrefix(in, "/") || (len(in) >= 2 && in[1] == ':')):
 		return in, "", nil // rooted or drive paths: the form check decides
 	case !win && strings.HasPrefix(in, "/"):
-		return in, "", nil
+		return o.hostSharePath(in, roots)
 	}
 	return o.relativePath(in, roots)
 }
@@ -72,6 +74,19 @@ func (o Options) sharePath(in string, roots []releasedRoot) (string, string, err
 		return "", "", inputErr("%q is a network share path without a share name%s", in, o.rootsList())
 	}
 	share, rest := segs[1], segs[2:]
+	cands := shareCandidates(share, roots)
+	switch len(cands) {
+	case 0:
+		return "", "", inputErr("%q is a network share path, and no released folder is called %q%s", in, share, o.rootsList())
+	case 1:
+		p := joinRoot(cands[0], rest)
+		return p, "share path " + in + " read as " + p, nil
+	}
+	return "", "", inputErr("%q is a network share path, and several released folders are called %q: %s; give the absolute path", in, share, strings.Join(cands, ", "))
+}
+
+// shareCandidates are the released folders whose last element is share (exact before case-folded).
+func shareCandidates(share string, roots []releasedRoot) []string {
 	var exact, folded []string
 	for _, r := range roots {
 		switch last := lastSegment(r.configured); {
@@ -81,18 +96,40 @@ func (o Options) sharePath(in string, roots []releasedRoot) (string, string, err
 			folded = append(folded, r.configured)
 		}
 	}
-	cands := exact
-	if len(cands) == 0 {
-		cands = folded
+	if len(exact) > 0 {
+		return exact
 	}
+	return folded
+}
+
+// hostSharePath reads /host/Share/rest like \\host\Share\rest (N3: a model that saw the share path
+// writes it with slashes) when the path lies in no released folder, its first part is no directory
+// of this host (so /mnt/... or /srv/... stay what they are) and its second part names a released
+// folder. Every other absolute path is used as given; the usual checks decide.
+func (o Options) hostSharePath(in string, roots []releasedRoot) (string, string, error) {
+	for _, r := range roots {
+		for _, root := range []string{r.configured, r.real} {
+			if _, ok := segmentsBelow(filepath.Clean(in), root, false); ok {
+				return in, "", nil
+			}
+		}
+	}
+	segs, err := typedSegments(in)
+	if err != nil || len(segs) < 2 {
+		return in, "", nil // ".." and the like: the form check refuses them as before
+	}
+	if _, err := os.Lstat("/" + segs[0]); err == nil {
+		return in, "", nil
+	}
+	cands := shareCandidates(segs[1], roots)
 	switch len(cands) {
 	case 0:
-		return "", "", inputErr("%q is a network share path, and no released folder is called %q%s", in, share, o.rootsList())
+		return in, "", nil
 	case 1:
-		p := joinRoot(cands[0], rest)
+		p := joinRoot(cands[0], segs[2:])
 		return p, "share path " + in + " read as " + p, nil
 	}
-	return "", "", inputErr("%q is a network share path, and several released folders are called %q: %s; give the absolute path", in, share, strings.Join(cands, ", "))
+	return "", "", inputErr("%q looks like a network share path, and several released folders are called %q: %s; give the absolute path", in, segs[1], strings.Join(cands, ", "))
 }
 
 // relativePath resolves a relative path when exactly one released folder contains it, also when
