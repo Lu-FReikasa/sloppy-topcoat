@@ -37,6 +37,8 @@ const TITLE_CSS: f64 = 26.0;
 /// The strip under the tiles that keeps the key hint (`#hint` in `arrange.css`) clear of the
 /// thumbnails, which Windows draws over the page.
 const HINT_CSS: f64 = 28.0;
+/// A tile's border (`.tile` in `arrange.css`); the thumbnail stays inside it.
+const BORDER_CSS: f64 = 2.0;
 
 #[derive(Default)]
 struct State {
@@ -101,8 +103,27 @@ unsafe fn monitor_of(hwnd: HWND) -> (HMONITOR, Rect) {
     (m, rect(&info.rcWork))
 }
 
+/// Builds the arranger's window, hidden, once. The client calls this at start-up from a task of its
+/// own: building a web view inside a key's handler waits for the event loop that runs the handler,
+/// so the client froze on the first Ctrl+Alt+N (seen on Windows, 2026-12-05).
+pub fn build_window(app: &AppHandle) -> Result<(), String> {
+    if app.get_webview_window(LABEL).is_some() {
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("arrange.html".into()))
+        .title("Topcoat")
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .visible(false)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// The key: opens the arranger over the screen of the window in front, or, while it is open,
-/// leaves (as Esc does).
+/// leaves (as Esc does). What goes wrong is said in the tray: a GUI program has no console.
 pub fn toggle(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
         if w.is_visible().unwrap_or(false) {
@@ -112,10 +133,24 @@ pub fn toggle(app: &AppHandle) {
     }
     if let Err(e) = open(app) {
         eprintln!("arrange: {e}");
+        crate::say_in_tray(app, &e);
     }
 }
 
 fn open(app: &AppHandle) -> Result<(), String> {
+    // never built here (see build_window): if start-up has not built it yet, build it now from a
+    // task of its own and let the next press open it
+    let Some(w) = app.get_webview_window(LABEL) else {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = build_window(&app) {
+                eprintln!("arrange: the window could not be built: {e}");
+            }
+        });
+        return Err(
+            "Topcoat is still preparing the arranger: press the key again in a moment.".into(),
+        );
+    };
     let own = app
         .get_webview_window(LABEL)
         .and_then(|w| w.hwnd().ok())
@@ -144,7 +179,7 @@ fn open(app: &AppHandle) -> Result<(), String> {
             above.push(w.rect);
         }
         let tree = arrange::build(&picked.iter().map(|p| p.0).collect::<Vec<_>>())
-            .ok_or("no window to arrange")?;
+            .ok_or("There is no window to arrange on this screen.")?;
         // the screen's scale, not the front window's: a DPI-unaware program is told 96 everywhere
         let (mut dx, mut dy) = (96u32, 96u32);
         let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
@@ -157,22 +192,24 @@ fn open(app: &AppHandle) -> Result<(), String> {
         s.scale = scale;
         s.info = picked;
     }
-    let w = match app.get_webview_window(LABEL) {
-        Some(w) => w,
-        None => WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("arrange.html".into()))
-            .title("Topcoat")
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .resizable(false)
-            .visible(false)
-            .build()
-            .map_err(|e| e.to_string())?,
-    };
     let area = state().lock().map_err(|e| e.to_string())?.area;
-    let _ = w.set_position(PhysicalPosition::new(area.x, area.y));
-    let _ = w.set_size(PhysicalSize::new(area.w as u32, area.h as u32));
+    // twice, as for the windows it places: a move onto a screen of another scale makes Windows
+    // rescale the window first (it ran over onto the next screen at 175 % next to 150 %, seen
+    // 2026-12-05); the second time it gets the work area exactly
+    // (at most three times: stop once it stands exactly on the work area)
+    let pos = PhysicalPosition::new(area.x, area.y);
+    let size = PhysicalSize::new(area.w as u32, area.h as u32);
+    for _ in 0..3 {
+        let _ = w.set_position(pos);
+        let _ = w.set_size(size);
+        if w.outer_position().ok() == Some(pos) && w.outer_size().ok() == Some(size) {
+            break;
+        }
+    }
     let _ = w.show();
+    // the scale stays the screen's (GetDpiForMonitor above): the page gets physical pixels and
+    // divides by its own devicePixelRatio, so the web view's scale (which may lag a move) is not
+    // needed here, and the windows `leave` places get the gaps of the screen they stand on
     let _ = w.set_focus();
     // the page may not have loaded on the first open: it is drawn again once it asks
     draw(app);
@@ -200,6 +237,9 @@ pub fn draw(app: &AppHandle) {
         h: s.area.h - (HINT_CSS * s.scale).round() as i32,
     };
     let tiles = arrange::tiles(&tree, &s.zoom, local, s.scale);
+    let top = (TITLE_CSS * s.scale).round() as i32;
+    // 4 px in from the sides and the bottom, more where the border is wider (200 % and up)
+    let edge = ((BORDER_CSS * s.scale).ceil() as i32).max(4);
     let mut out = Vec::new();
     for (h, r) in &tiles {
         let (title, blank) = s
@@ -208,15 +248,14 @@ pub fn draw(app: &AppHandle) {
             .find(|i| i.0 == *h)
             .map(|i| (i.1.clone(), i.2))
             .unwrap_or_default();
-        let top = (TITLE_CSS * s.scale).round() as i32;
         if !blank {
             unsafe {
                 if let Ok(thumb) = DwmRegisterThumbnail(HWND(dest.0), HWND(*h as *mut _)) {
                     let room = Rect {
-                        x: r.x + 4,
+                        x: r.x + edge,
                         y: r.y + top,
-                        w: r.w - 8,
-                        h: r.h - top - 4,
+                        w: r.w - 2 * edge,
+                        h: r.h - top - edge,
                     };
                     let p = match DwmQueryThumbnailSourceSize(thumb) {
                         Ok(size) => arrange::fit(size.cx, size.cy, room),
@@ -243,15 +282,20 @@ pub fn draw(app: &AppHandle) {
                 }
             }
         }
-        let css = |v: i32| (v as f64 / s.scale).round();
+        // physical pixels, as the thumbnails: the page divides by its own devicePixelRatio, so
+        // tiles and thumbnails line up whatever scale the web view ends up with on this screen
         out.push(serde_json::json!({
             "hwnd": h, "title": title, "covered": blank,
-            "x": css(r.x), "y": css(r.y), "w": css(r.w), "h": css(r.h),
+            "x": r.x, "y": r.y, "w": r.w, "h": r.h,
         }));
     }
     let js = format!(
         "window.arrangeShow && window.arrangeShow({})",
-        serde_json::json!({ "tiles": out })
+        serde_json::json!({
+            "tiles": out,
+            "titleStrip": top,
+            "hintStrip": s.area.h - local.h,
+        })
     );
     let _ = w.eval(&js);
 }

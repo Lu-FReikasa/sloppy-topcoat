@@ -202,7 +202,12 @@ pub fn toggle(app: &AppHandle, all: bool) {
 fn leave(app: &AppHandle) {
     const JS: &str = "(function(c){if(c&&typeof c.leave==='function'){c.leave();}\
 else{window.location.assign('?client=hide');}})(window.topcoatClient);";
-    let asked_any = shown(app).iter().fold(false, |any, w| w.eval(JS).is_ok() || any);
+    // every shown window is asked (no short cut after the first that took it)
+    let asked_any = shown(app)
+        .iter()
+        .filter(|w| w.eval(JS).is_ok())
+        .count()
+        > 0;
     if !asked_any {
         return hide(app);
     }
@@ -352,7 +357,7 @@ fn base<'a>(
         // see-through from the first frame, before the page has painted anything
         .background_color(Color(0, 0, 0, 0))
         // what the page knows of its client: its settings, and where its answers go
-        .initialization_script(&client_script(app));
+        .initialization_script(client_script(app));
     if !blur {
         return w; // only the page's own tint: nothing for the system to compose behind it
     }
@@ -696,7 +701,7 @@ pub fn build_herald(app: &AppHandle) -> Result<(), String> {
             .focusable(false)
             .visible(false)
             .background_color(Color(0, 0, 0, 0))
-            .initialization_script(&client_script(app)),
+            .initialization_script(client_script(app)),
     )
     .build()
     .map_err(|e| e.to_string())?;

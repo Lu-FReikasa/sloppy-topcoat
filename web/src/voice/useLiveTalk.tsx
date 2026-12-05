@@ -59,7 +59,9 @@ export function useLiveTalk(api: ApiClient, target: LiveTarget, onSaid: () => vo
       setTalk(null);
     };
   }, [api, can, makeDeps]);
-  useEffect(() => {
+  // in the commit, not after it: the switch is enabled in the same commit that brings the chat,
+  // and a click before a later passive effect would start the dialogue in no chat
+  useLayoutEffect(() => {
     talk?.retarget(targetRef.current);
   });
 

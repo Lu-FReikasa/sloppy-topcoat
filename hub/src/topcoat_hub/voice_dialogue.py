@@ -59,7 +59,7 @@ from topcoat_hub.live import STREAM_LOST, NodeSession
 from topcoat_hub.personas import PersonaStore, render
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import Caller
-from topcoat_hub.voice_agent import agent_reason
+from topcoat_hub.voice_agent import agent_reason, is_confirmation, topic_rule
 
 log = logging.getLogger(__name__)
 
@@ -78,6 +78,12 @@ MIN_PAUSE_MS = 300
 ROUTE_HOLD_MS = 2500  # the default of the live setting ``voice_route_hold_ms``
 MAX_UTTERANCE_MS = 30_000
 MIN_SPEECH_MS = 300
+# the start of a sentence must not get lost (a live test lost the "Kannst du mal …" of a request,
+# exactly the words the route needed): the quiet just before speech is
+# kept (a soft first sound is under SILENCE_LEVEL), and a piece too short to be an utterance on
+# its own ("Kannst du mal …", then a pause to think) waits this long for the speech it begins
+PRE_ROLL_MS = 300
+CARRY_MS = 2500
 # what voice.transcribe takes (MAX_PCM_BYTES of voice.py), and how many utterances may wait to be
 # read: a client can send audio faster than real time, and each waiting one holds its samples
 MAX_UTTERANCE_BYTES = 2_500_000 - 44
@@ -172,16 +178,44 @@ class Segmenter:
         self.speech_ms = 0.0
         self.quiet_ms = 0.0
         self.last_speech_ms = 0.0  # how much speech the utterance last cut held
+        self.last_carried_ms = 0.0  # how much of it came from a short piece before
+        self.lost = 0  # short pieces no speech followed in time (a cough, a click): dropped
+        self._before = bytearray()  # the quiet just before speech (PRE_ROLL_MS at most)
+        self._carry = b""  # a piece too short to be an utterance, waiting for more speech
+        self._carry_ms = 0.0  # its speech
+        self._carry_quiet = 0.0  # the quiet since it
+        self._carried = 0.0  # the speech of the piece the utterance in ``buf`` began with
 
     def _ms(self, pcm: bytes | bytearray) -> float:
         return len(pcm) / 2 / self.rate * 1000
+
+    def _waiting(self, pcm: bytes, ms: float) -> None:
+        """Quiet before anyone speaks: the last of it is kept, a short piece ages."""
+        self._before.extend(pcm)
+        keep = int(self.rate * PRE_ROLL_MS / 1000) * 2
+        if len(self._before) > keep:
+            del self._before[: len(self._before) - keep]
+        if self._carry:
+            self._carry_quiet += ms
+            if self._carry_quiet > CARRY_MS:
+                self._carry, self._carry_ms = b"", 0.0
+                self.lost += 1
 
     def feed(self, pcm: bytes) -> bytes | None:
         """A finished utterance when this chunk ends one, else ``None``."""
         ms = self._ms(pcm)
         loud = rms(pcm) >= SILENCE_LEVEL
         if not loud and self.speech_ms == 0:
-            return None  # quiet before anyone speaks: nothing to keep
+            self._waiting(pcm, ms)
+            return None  # quiet before anyone speaks: only its last bit is kept
+        if self.speech_ms == 0 and not self.buf:
+            # speech begins: after the short piece that waited for it and the quiet before it
+            self.buf.extend(self._carry)
+            self.buf.extend(self._before)
+            self.speech_ms = self._carry_ms
+            self._carried = self._carry_ms
+            self._before.clear()
+            self._carry, self._carry_ms, self._carry_quiet = b"", 0.0, 0.0
         out = None
         if self.buf and len(self.buf) + len(pcm) > MAX_UTTERANCE_BYTES:
             out = self.flush()  # one that runs on is cut before it grows past what can be read
@@ -202,11 +236,15 @@ class Segmenter:
         return self.speech_ms >= MIN_SPEECH_MS and self.quiet_ms > 0
 
     def flush(self) -> bytes | None:
-        """What is left as an utterance (``None`` when it holds too little speech)."""
+        """What is left as an utterance (``None`` when it holds too little speech: then it waits
+        ``CARRY_MS`` for more speech to begin with it)."""
         out, enough = bytes(self.buf), self.speech_ms >= MIN_SPEECH_MS
-        self.last_speech_ms = self.speech_ms
+        if enough:
+            self.last_speech_ms, self.last_carried_ms = self.speech_ms, self._carried
+        elif out and self.speech_ms > 0:
+            self._carry, self._carry_ms, self._carry_quiet = out, self.speech_ms, 0.0
         self.buf.clear()
-        self.speech_ms = self.quiet_ms = 0.0
+        self.speech_ms = self.quiet_ms = self._carried = 0.0
         return out if enough else None
 
 
@@ -252,7 +290,8 @@ def role_options(
     who = f" with {clean(person)[:MAX_NAME]}" if person.strip() else ""
     opts["situation"] = clean(
         f"A live spoken conversation{who} through Topcoat, the household's own assistant. "
-        f"Keep turns short and natural. {speak}"
+        "Keep turns short and natural. You cannot look anything up, check computers or use "
+        f"tools yourself: never offer or promise to. {speak}"
     )[:MAX_TEXT]
     if person.strip():
         opts["other_name"] = clean(person)[:MAX_NAME]
@@ -332,6 +371,11 @@ class LiveDialogue:
     _pending: set[int] = field(default_factory=set)
     _timed_out: set[int] = field(default_factory=set)
     _held_for: dict[int, int] = field(default_factory=dict)  # utterance -> ms its hold lasted
+    _carried_for: dict[int, int] = field(default_factory=dict)  # utterance -> ms of a short piece
+    # the person's last utterance when it named something for the agent but did not go there (no
+    # request word, or its route came late): a spoken "yes, do it" next hands it over
+    _offer: str | None = None
+    _offer_rule: str = ""
     _debt: int = 0  # frames Haru is behind after a released backlog
     _agent_turn: bool = False
     _gate: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -607,6 +651,7 @@ class LiveDialogue:
             utterances=self.utterances,
             skipped=self.skipped,
             fragments=self.fragments,
+            lost=self.segmenter.lost if self.segmenter is not None else None,
             seconds=round(time.monotonic() - self._began, 1) if self._began else 0,
             **self.clock.report(),
             error=self.error.code if self.error is not None else None,
@@ -659,6 +704,8 @@ class LiveDialogue:
         self.utterances += 1
         n = self.utterances
         speech_ms = int(self.segmenter.last_speech_ms) if self.segmenter is not None else 0
+        if self.segmenter is not None and self.segmenter.last_carried_ms:
+            self._carried_for[n] = int(self.segmenter.last_carried_ms)
         if len(self._tasks) >= MAX_WAITING_UTTERANCES:
             # the model's words before it stay in ``said`` and go with the next turn; counted, not
             # reported one by one (a client that sends faster than real time makes many)
@@ -707,12 +754,19 @@ class LiveDialogue:
             await self._write_haru(haru)
             count = words(text)
             why = agent_reason(text)
+            offer, self._offer = self._offer, None
+            if why is None and offer is not None and is_confirmation(text):
+                why = f"confirm:{self._offer_rule}"  # "ja, mach das": the request before is meant
+            else:
+                offer = None
             wants = self.agent is not None and not self.incognito and why is not None
             route = await self._routed(n, agent=wants)
             if route == "agent" and self.agent is not None and why is not None:
                 # the agent answers it as a turn of the chat, which stores the person's message:
-                # all of what they said since Haru last had a turn
-                text, self._person = clean(" ".join([*self._person, text])), []
+                # all of what they said since Haru last had a turn (with the request a yes means,
+                # when it is not among them)
+                before = [offer] if offer is not None and offer not in self._person else []
+                text, self._person = clean(" ".join([*before, *self._person, text])), []
                 out: dict[str, Any] | None = None
                 try:
                     out = await self.agent(text, ended_at)
@@ -738,6 +792,12 @@ class LiveDialogue:
                 )
                 return
             self._person.append(text)
+            rule = topic_rule(text) if why is None or not why.startswith("confirm:") else None
+            if rule is not None:
+                self._offer, self._offer_rule = text, rule
+            elif offer is not None and route != "agent":
+                # a yes whose route came late: the request it meant still waits for one
+                self._offer = offer
             if self._answered():
                 await self._write_person()  # Haru's held answer to it was released already
             late_reason = "timeout" if route == "late" else "no_agent"
@@ -756,6 +816,8 @@ class LiveDialogue:
     ) -> None:
         """The event of one utterance, with Haru's frames passed on and dropped since the last."""
         passed, dropped = self.passed - self._mark[0], self.dropped - self._mark[1]
+        if n in self._carried_for:  # the utterance began with a short piece before a pause
+            more["carried_ms"] = self._carried_for.pop(n)
         self._mark = (self.passed, self.dropped)
         await self._report(
             "utterance",
