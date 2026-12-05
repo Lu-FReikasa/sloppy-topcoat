@@ -86,10 +86,19 @@ class ProbeRunner:
         )
 
     async def run(
-        self, user_id: uuid.UUID, project_id: uuid.UUID, number: str, n: int, content: str
+        self,
+        user_id: uuid.UUID,
+        project_id: uuid.UUID,
+        number: str,
+        n: int,
+        content: str,
+        *,
+        offline: bool = False,
     ) -> str:
         """One try: the output of its test, or why it did not run (a refusal is said, not
-        raised: the investigation reads it like an answer)."""
+        raised: the investigation reads it like an answer). ``offline``: the investigation holds
+        what a screen read left in the project (D131); the try is model-written code, so its
+        test is refused where the template gets a network (``ToolService.invoke``)."""
         from topcoat_hub.releases import mask_secrets
 
         mandate = await self.mandate(user_id, project_id, number)
@@ -104,7 +113,7 @@ class ProbeRunner:
         path = f"hub/tests/_probe_{n}.py"
         try:
             async with self.fixes._lock:
-                output = await self._steps(user_id, mandate, number, path, content)
+                output = await self._steps(user_id, mandate, number, path, content, offline)
         except (FixError, ToolError) as exc:
             output = f"(der Versuch scheiterte in der Werkstatt: {getattr(exc, 'message', exc)})"
         except Exception as exc:  # the investigation goes on; the person sees why in the report
@@ -122,7 +131,13 @@ class ProbeRunner:
         return output
 
     async def _steps(
-        self, user_id: uuid.UUID, mandate: Any, number: str, path: str, content: str
+        self,
+        user_id: uuid.UUID,
+        mandate: Any,
+        number: str,
+        path: str,
+        content: str,
+        offline: bool = False,
     ) -> str:
         fixes = self.fixes
         # the person who gave the mandate; the edit is the change the mandate covers (D83)
@@ -145,7 +160,11 @@ class ProbeRunner:
                 return f"(die Testdatei wurde nicht geschrieben: {err.get('message', err)})"
             # the image runs pytest in hub/: the path is relative to it
             started = await self._call(
-                caller, node, "repo.test_start", {**repo, "path": path.removeprefix("hub/")}
+                caller,
+                node,
+                "repo.test_start",
+                {**repo, "path": path.removeprefix("hub/")},
+                offline=offline,
             )
             job = str((started or {}).get("job_id") or "")
         finally:  # back to the live code, the try's file dropped
@@ -168,8 +187,17 @@ class ProbeRunner:
         state = str(out.get("state") or "unknown")
         return f"Testlauf: {state}\n{hub_output(str(out.get('log') or ''))}"
 
-    async def _call(self, caller: Caller, node: uuid.UUID, cap: str, data: dict[str, Any]) -> Any:
-        res = await self.fixes.tools.invoke(caller, node, cap, data)
+    async def _call(
+        self,
+        caller: Caller,
+        node: uuid.UUID,
+        cap: str,
+        data: dict[str, Any],
+        *,
+        offline: bool = False,
+    ) -> Any:
+        marked: dict[str, Any] = {"offline": True} if offline else {}
+        res = await self.fixes.tools.invoke(caller, node, cap, data, **marked)
         if not res.get("ok", True):
             err = res.get("error") or {}
             message = err.get("message") if isinstance(err, dict) else err

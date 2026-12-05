@@ -918,7 +918,8 @@ copy and run their tests. It never merges, signs or uploads anything.
    directory that holds only `go.mod` and `go.sum` of the repository's default branch (the
    worktree's own copies are not used, so a changed module list fetches nothing new), then the
    build without a network (`GOPROXY=off`, `-mod=readonly`); a worktree that changed `go.mod` or
-   `go.sum` builds only if the default branch's modules cover it, and the result says so. The
+   `go.sum` builds only if the default branch's modules cover it, and the result says so. Both steps
+   use the image's Go (`GOTOOLCHAIN=local`): pull a newer image when `go.mod` asks for a newer Go. The
    assistant then cross-builds Linux and Windows binaries from the worktree and keeps them,
    **unsigned**, under `<workshop dir>/out/<repo>/<version>/` on the dev node together with
    `SHA256SUMS` (`repo.build_list` shows them). Copy them to your PC, sign them there
