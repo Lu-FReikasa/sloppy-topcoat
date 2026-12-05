@@ -342,6 +342,8 @@ class ChatDigester:
         Returns how many were queued."""
         if not self.settings.chat_digest_enabled:
             return 0
+        # a chat with a screen-read message is never digested (``close``, #456): left out here, it
+        # does not take one of the few places from a chat that can be (``run_now`` the same)
         async with self.sessionmaker() as db:
             rows = (
                 await db.execute(
@@ -352,6 +354,8 @@ class ChatDigester:
                         "LEFT JOIN chat_digests d ON d.conversation_id = c.id "
                         "WHERE COALESCE(s.memory_enabled, true) "
                         "AND (CAST(:uid AS uuid) IS NULL OR c.user_id = CAST(:uid AS uuid)) "
+                        "AND NOT EXISTS (SELECT 1 FROM messages k WHERE k.conversation_id = c.id "
+                        "AND k.user_id = c.user_id AND k.screen_read) "
                         "GROUP BY c.id, c.user_id, d.last_message_id, d.status "
                         "HAVING count(*) >= :minm "
                         "AND max(m.created_at) > now() - make_interval(hours => :h) "
@@ -384,6 +388,8 @@ class ChatDigester:
                         "JOIN messages m ON m.conversation_id = c.id AND m.user_id = c.user_id "
                         "LEFT JOIN chat_digests d ON d.conversation_id = c.id "
                         "WHERE c.user_id = :u "
+                        "AND NOT EXISTS (SELECT 1 FROM messages k WHERE k.conversation_id = c.id "
+                        "AND k.user_id = c.user_id AND k.screen_read) "
                         "GROUP BY c.id, d.last_message_id, d.status "
                         "HAVING count(*) >= :minm "
                         "AND max(m.created_at) > now() - make_interval(hours => :h) "
