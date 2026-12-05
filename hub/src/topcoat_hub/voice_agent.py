@@ -60,14 +60,61 @@ SUMMARY_PIECES = 2  # the sentences of a late answer that are spoken; the rest s
 # What only the agent can answer (its tools, the person's data): matches "Was steht im Projekt
 # Umzug?", "wie viele Nodes laufen", "search the wiki for backups", "Topcoat, erinnere mich";
 # rejects "wie geht's dir", "erzähl mir einen Witz". https://regex101.com/?flags=i&regex=%5Cb(projekt%7Cproject)
-_AGENT_WORDS = re.compile(
-    r"\b(topcoat|projekt\w*|project\w*|aufgabe\w*|task\w*|notiz\w*|note[sd]?|erinner\w*|remind\w*|"
-    r"termin\w*|kalender\w*|calendar|datei\w*|file[sd]?|dokument\w*|document\w*|wiki|bericht\w*|"
-    r"report\w*|issue\w*|node[s]?|rechner\w*|server\w*|modell\w*|model[s]?|gedächtnis|memory|"
-    r"speicher\w*|such\w*|search\w*|nachseh\w*|nachschau\w*|schau\w* nach|look\w* up|check\w*|"
-    r"prüf\w*|recherch\w*|research\w*|status|log[s]?|fehler\w*|error[s]?|einkauf\w*|liste\w*|"
-    r"list[s]?|mail\w*|nachricht\w*|message[s]?)\b",
-    re.IGNORECASE,
+_AGENT_PATTERNS = (
+    r"topcoat",
+    r"projekt\w*",
+    r"project\w*",
+    r"aufgabe\w*",
+    r"task\w*",
+    r"notiz\w*",
+    r"note[sd]?",
+    r"erinner\w*",
+    r"remind\w*",
+    r"termin\w*",
+    r"kalender\w*",
+    r"calendar",
+    r"datei\w*",
+    r"file[sd]?",
+    r"dokument\w*",
+    r"document\w*",
+    r"wiki",
+    r"bericht\w*",
+    r"report\w*",
+    r"issue\w*",
+    r"node[s]?",
+    r"rechner\w*",
+    r"server\w*",
+    r"modell\w*",
+    r"model[s]?",
+    r"gedächtnis",
+    r"memory",
+    r"speicher\w*",
+    r"such\w*",
+    r"search\w*",
+    r"nachseh\w*",
+    r"nachschau\w*",
+    r"schau\w* nach",
+    r"look\w* up",
+    r"check\w*",
+    r"prüf\w*",
+    r"recherch\w*",
+    r"research\w*",
+    r"status",
+    r"log[s]?",
+    r"fehler\w*",
+    r"error[s]?",
+    r"einkauf\w*",
+    r"liste\w*",
+    r"list[s]?",
+    r"mail\w*",
+    r"nachricht\w*",
+    r"message[s]?",
+)
+_AGENT_WORDS = re.compile(r"\b(" + "|".join(_AGENT_PATTERNS) + r")\b", re.IGNORECASE)
+# each pattern on its own, with the name the diagnostics give it (never the person's own word)
+_AGENT_RULES = tuple(
+    (re.compile(rf"^(?:{p})$", re.IGNORECASE), re.sub(r"\\w\*|\[\w+\]\?", "", p))
+    for p in _AGENT_PATTERNS
 )
 # A question or a request: matches "Was steht …?", "zeig mir …", "can you check …";
 # rejects "Ich bin müde." https://regex101.com/?flags=i&regex=%5E(was%7Cwie)%5Cb
@@ -80,14 +127,26 @@ _ASKS = re.compile(
 )
 
 
-def needs_agent(text: str) -> bool:
-    """Whether a finished utterance needs the text agent (knowledge, data, a tool)."""
+def agent_reason(text: str) -> str | None:
+    """Why a finished utterance needs the text agent (knowledge, data, a tool), or ``None`` when it
+    does not: ``wake`` (addressed by name) or ``rule:<pattern>``, named after the pattern that
+    matched, so the diagnostics never carry the person's own words."""
     said = text.strip()
     if not said:
-        return False
+        return None
     if re.match(r"^\s*topcoat\b", said, re.IGNORECASE):
-        return True  # addressed by name
-    return bool(_ASKS.search(said)) and bool(_AGENT_WORDS.search(said))
+        return "wake"
+    found = _AGENT_WORDS.search(said)
+    if found is None or not _ASKS.search(said):
+        return None
+    word = found.group(1)
+    rule = next((name for pattern, name in _AGENT_RULES if pattern.match(word)), "word")
+    return f"rule:{rule}"
+
+
+def needs_agent(text: str) -> bool:
+    """Whether a finished utterance needs the text agent (knowledge, data, a tool)."""
+    return agent_reason(text) is not None
 
 
 def wav_seconds(wav: bytes) -> float:

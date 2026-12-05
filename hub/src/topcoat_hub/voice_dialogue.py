@@ -17,6 +17,10 @@ it comes (docs/PROTOCOL.md "Live dialogue"). One dialogue per conversation.
   handed to the agent of the chat instead (``voice_agent.py``, #253); nothing spoken reaches an
   approval: nothing spoken confirms anything (D15, D83).
 - **Nothing of the audio is kept**, and an incognito dialogue writes nothing and reads nothing back.
+- **Diagnostics** (D127 *One conversation* V4, #438): one log line when a dialogue starts, one per
+  utterance (its route and why, how long whisper took, the agent's first word, Haru's frames passed
+  on and dropped) and one when it ends, without any spoken text; the same events go to an admin's
+  client (``diag``).
 
 The capability ``voice.dialogue`` is granted per person and node like every capability; the node
 checks again that it is assigned. Real audio is UNVERIFIED on real hardware: the tests drive a fake
@@ -42,7 +46,7 @@ from topcoat_hub.live import STREAM_LOST, NodeSession
 from topcoat_hub.personas import PersonaStore, render
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import Caller
-from topcoat_hub.voice_agent import needs_agent
+from topcoat_hub.voice_agent import agent_reason
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +98,7 @@ class Segmenter:
         self.buf = bytearray()
         self.speech_ms = 0.0
         self.quiet_ms = 0.0
+        self.last_speech_ms = 0.0  # how much speech the utterance last cut held
 
     def _ms(self, pcm: bytes | bytearray) -> float:
         return len(pcm) / 2 / self.rate * 1000
@@ -122,6 +127,7 @@ class Segmenter:
     def flush(self) -> bytes | None:
         """What is left as an utterance (``None`` when it holds too little speech)."""
         out, enough = bytes(self.buf), self.speech_ms >= MIN_SPEECH_MS
+        self.last_speech_ms = self.speech_ms
         self.buf.clear()
         self.speech_ms = self.quiet_ms = 0.0
         return out if enough else None
@@ -129,6 +135,15 @@ class Segmenter:
 
 def clean(text: str) -> str:
     return _SPACES.sub(" ", text).strip()
+
+
+def _logged(value: Any) -> str:
+    """A value of a diagnostics log line: quoted when it holds a space or a line break (the rule
+    ``schau nach``, an error message), so the line stays one line of ``key=value`` pairs."""
+    text = str(value)
+    if isinstance(value, str) and (not text or any(c.isspace() for c in text) or "'" in text):
+        return repr(text[:160])
+    return text
 
 
 def role_options(
@@ -162,6 +177,7 @@ def role_options(
 Frame = Callable[[int, bytes, str, int], Awaitable[None]]  # seq, pcm, text, sample rate
 Said = Callable[[str, str], Awaitable[None]]  # who ("person" | "assistant"), text
 Transcribe = Callable[[bytes, int, str], Awaitable[str]]  # pcm, rate, language -> text
+Diag = Callable[[dict[str, Any]], Awaitable[None]]  # one event of the diagnostics (no spoken text)
 
 
 @dataclass
@@ -189,9 +205,22 @@ class LiveDialogue:
     error: DialogueError | None = None
     # the hand-over to the text agent (#253): the utterance and when it ended -> its answer is
     # spoken; while ``muted()`` says so the model's frames are dropped (it yields)
-    agent: Callable[[str, float], Awaitable[None]] | None = None
+    # the agent's turn returns what the client is told of it (first word, filler, background)
+    agent: Callable[[str, float], Awaitable[dict[str, Any] | None]] | None = None
     muted: Callable[[], bool] = lambda: False
     dropped: int = 0
+    # the diagnostics (#438): where it runs, Haru's frames passed on, the utterances so far
+    node: str = ""
+    voice_missing: bool = False  # the persona's voice was asked for, the node lacks it
+    diag: Diag | None = None
+    passed: int = 0
+    utterances: int = 0
+    skipped: int = 0  # utterances not read: too many waited
+    _voice: str | None = None
+    _model: str | None = None
+    _load_ms: int = 0
+    _began: float = 0.0
+    _mark: tuple[int, int] = (0, 0)  # (passed, dropped) at the last utterance's event
     _first: dict[str, Any] | None = None
     _order: asyncio.Lock = field(default_factory=asyncio.Lock)
     _tasks: set[asyncio.Task[None]] = field(default_factory=set)
@@ -204,6 +233,8 @@ class LiveDialogue:
             body["model"] = model
         if options:
             body["options"] = options
+        self._voice, self._model = options.get("voice"), model
+        sent = time.monotonic()
         await self.session.send(envelope("dialogue_open", body))
         try:
             first = await asyncio.wait_for(self.queue.get(), FIRST_FRAME_TIMEOUT)
@@ -222,6 +253,7 @@ class LiveDialogue:
             self.session.close_stream(self.stream_id)
             err = first["body"].get("error") or {}
             raise DialogueError(err.get("code", "error"), err.get("message", "it ended at once"))
+        self._load_ms = int((time.monotonic() - sent) * 1000)
         self.model_rate = int(first["body"].get("sample_rate") or 24000)
         if not self.incognito and self.transcribe is not None:
             self.segmenter = Segmenter(self.rate)
@@ -231,6 +263,16 @@ class LiveDialogue:
     async def begin(self) -> None:
         """Pass on the first frame and then every one as it comes (after the client was told that
         the model listens)."""
+        self._began = time.monotonic()
+        await self._report(
+            "start",
+            node=self.node,
+            model=self._model or "default",
+            voice=self._voice or "own",
+            voice_missing=self.voice_missing,
+            load_ms=self._load_ms,
+            transcript=self.segmenter is not None,
+        )
         if self._first is not None:
             first, self._first = self._first, None
             await self._frame(first)
@@ -271,6 +313,7 @@ class LiveDialogue:
         if self.muted():  # the agent's answer plays: the model listens but is not heard
             self.dropped += 1
             return
+        self.passed += 1
         text = str(body.get("text") or "")
         if text:
             self.said.append(text)
@@ -312,6 +355,16 @@ class LiveDialogue:
             await asyncio.gather(*self._tasks, return_exceptions=True)
         async with self._order:
             await self._flush_said()
+        await self._report(
+            "end",
+            frames=self.frames,
+            passed=self.passed,
+            dropped=self.dropped,
+            utterances=self.utterances,
+            skipped=self.skipped,
+            seconds=round(time.monotonic() - self._began, 1) if self._began else 0,
+            error=self.error.code if self.error is not None else None,
+        )
         self.ended.set()
 
     async def _flush_said(self) -> None:
@@ -324,39 +377,108 @@ class LiveDialogue:
     def _utterance(self, pcm: bytes) -> None:
         """The person finished a sentence: what the model said before it is its turn, then the
         person's words follow (read in the background, in order)."""
+        self.utterances += 1
+        n = self.utterances
+        speech_ms = int(self.segmenter.last_speech_ms) if self.segmenter is not None else 0
         if len(self._tasks) >= MAX_WAITING_UTTERANCES:
-            # the model's words before it stay in ``said`` and go with the next turn
+            # the model's words before it stay in ``said`` and go with the next turn; counted, not
+            # reported one by one (a client that sends faster than real time makes many)
             log.info("live dialogue: too many utterances wait to be read, one is skipped")
+            self.skipped += 1
             return
         before = clean("".join(self.said))
         self.said.clear()
-        task = asyncio.create_task(self._read(before, pcm, time.monotonic()))
+        task = asyncio.create_task(self._read(n, speech_ms, before, pcm, time.monotonic()))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _read(self, before: str, pcm: bytes, ended_at: float) -> None:
+    async def _read(self, n: int, speech_ms: int, before: str, pcm: bytes, ended_at: float) -> None:
         async with self._order:
             if before:
                 await self._keep("assistant", before)
             if self.transcribe is None:
                 return
+            started = time.monotonic()
             try:
                 text = clean(await self.transcribe(pcm, self.rate, self.language))
             except Exception as exc:  # a transcript is a bonus: the talk goes on without it
                 log.info("live dialogue: an utterance was not read (%s)", exc)
-                return
+                text, reason = "", "no_transcript"
+            else:
+                reason = "empty"
+            whisper_ms = int((time.monotonic() - started) * 1000)
             if not text:
+                await self._utterance_report(
+                    n, speech_ms, route="none", reason=reason, whisper_ms=whisper_ms
+                )
                 return
-            if self.agent is not None and not self.incognito and needs_agent(text):
+            words = len(text.split())
+            why = agent_reason(text)
+            if self.agent is not None and not self.incognito and why is not None:
                 # the agent answers it as a turn of the chat, which stores the person's message
+                out: dict[str, Any] | None = None
                 try:
-                    await self.agent(text, ended_at)
+                    out = await self.agent(text, ended_at)
                 except Exception:
                     log.exception("live dialogue: the agent's answer failed")
+                    out = {"error": "failed"}
                 with contextlib.suppress(Exception):
                     await self.on_said("person", text)
+                out = out or {}
+                await self._utterance_report(
+                    n,
+                    speech_ms,
+                    route="agent",
+                    reason=why,
+                    whisper_ms=whisper_ms,
+                    words=words,
+                    first_word_ms=out.get("first_word_ms"),
+                    filler=bool(out.get("filler")),
+                    background=out.get("background"),
+                    error=out.get("error"),
+                )
                 return
             await self._keep("person", text)
+            await self._utterance_report(
+                n,
+                speech_ms,
+                route="haru",
+                reason="small_talk" if why is None else "no_agent",
+                whisper_ms=whisper_ms,
+                words=words,
+            )
+
+    async def _utterance_report(
+        self, n: int, speech_ms: int, *, route: str, reason: str, **more: Any
+    ) -> None:
+        """The event of one utterance, with Haru's frames passed on and dropped since the last."""
+        passed, dropped = self.passed - self._mark[0], self.dropped - self._mark[1]
+        self._mark = (self.passed, self.dropped)
+        await self._report(
+            "utterance",
+            n=n,
+            speech_ms=speech_ms,
+            route=route,
+            reason=reason,
+            **more,
+            haru_passed=passed,
+            haru_dropped=dropped,
+        )
+
+    async def _report(self, event: str, **fields: Any) -> None:
+        """One event of the diagnostics: a log line and, for an admin's client, a ``diag``.
+        Never any spoken text."""
+        body = {"event": event, "dialogue": self.stream_id[:8], **fields}
+        log.info(
+            "voice dialogue %s %s",
+            event,
+            " ".join(
+                f"{k}={_logged(v)}" for k, v in body.items() if k != "event" and v is not None
+            ),
+        )
+        if self.diag is not None:
+            with contextlib.suppress(Exception):
+                await self.diag(body)
 
     async def _keep(self, who: str, text: str) -> None:
         if self.incognito:

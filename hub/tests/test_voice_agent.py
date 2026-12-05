@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -351,3 +352,111 @@ def test_a_late_answer_whose_dialogue_ended_while_it_waited_for_the_floor_is_not
     asyncio.run(go())
     assert [t for t, _ in sp.played] == [voice_agent.BACKGROUND["de"]]
     assert told == ["prüf das Log"]
+
+
+# --- diagnostics (D127 "One conversation" V4, #438) ---------------------------------------------
+
+
+def test_the_reason_names_the_rule_never_the_persons_word() -> None:
+    from topcoat_hub.voice_agent import agent_reason
+
+    assert agent_reason("Topcoat, wie spät ist es") == "wake"
+    assert agent_reason("Was steht im Projekt Umzug?") == "rule:projekt"
+    assert agent_reason("Was steht in der Projektplanung?") == "rule:projekt"
+    assert agent_reason("kannst du das schnell nachschauen?") == "rule:nachschau"
+    assert agent_reason("wie geht's dir?") is None and agent_reason("") is None
+
+
+def test_an_utterance_the_agent_answers_reports_its_first_word_and_what_haru_lost() -> None:
+    events: list[dict[str, Any]] = []
+    yielding = [False]
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    async def transcribe(pcm: bytes, rate: int, language: str) -> str:
+        return "Topcoat, was steht im Projekt Umzug?"
+
+    async def agent(text: str, ended_at: float) -> dict[str, Any]:
+        return {"first_word_ms": 900, "filler": True}
+
+    async def diag(event: dict[str, Any]) -> None:
+        events.append(event)
+
+    d = LiveDialogue(
+        None, "stream-1234", 16000, "de", uuid.uuid4(), False, nothing, nothing, nothing,  # type: ignore[arg-type]
+        transcribe, agent=agent, muted=lambda: yielding[0], diag=diag,
+    )  # fmt: skip
+
+    async def go() -> None:
+        await d._frame({"seq": 0, "text": "Hm", "pcm": ""})
+        yielding[0] = True
+        await d._frame({"seq": 1, "text": "Also", "pcm": ""})
+        await d._frame({"seq": 2, "text": "ja", "pcm": ""})
+        await d._read(1, 1200, "", b"\x00\x00", time.monotonic())
+
+    asyncio.run(go())
+    [event] = events
+    assert event == {
+        "event": "utterance",
+        "dialogue": "stream-1",
+        "n": 1,
+        "speech_ms": 1200,
+        "route": "agent",
+        "reason": "wake",
+        "whisper_ms": event["whisper_ms"],
+        "words": 6,
+        "first_word_ms": 900,
+        "filler": True,
+        "background": None,
+        "error": None,
+        "haru_passed": 1,
+        "haru_dropped": 2,
+    }
+
+
+def test_an_utterance_whisper_could_not_read_is_reported_as_such() -> None:
+    events: list[dict[str, Any]] = []
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    async def broken(pcm: bytes, rate: int, language: str) -> str:
+        raise RuntimeError("node_offline")
+
+    async def diag(event: dict[str, Any]) -> None:
+        events.append(event)
+
+    d = LiveDialogue(
+        None, "s", 16000, "de", None, False, nothing, nothing, nothing, broken,  # type: ignore[arg-type]
+        diag=diag,
+    )  # fmt: skip
+    asyncio.run(d._read(3, 500, "", b"\x00\x00", time.monotonic()))
+    assert events[0]["route"] == "none" and events[0]["reason"] == "no_transcript"
+    assert events[0]["n"] == 3
+
+
+def test_a_log_line_of_the_diagnostics_stays_one_line_of_pairs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO", logger="topcoat_hub.voice_dialogue")
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    async def transcribe(pcm: bytes, rate: int, language: str) -> str:
+        return "Kannst du mal schauen nach dem Log?"
+
+    async def agent(text: str, ended_at: float) -> dict[str, Any]:
+        return {"first_word_ms": None, "filler": False, "error": "the answer\nfailed"}
+
+    d = LiveDialogue(
+        None, "s", 16000, "de", uuid.uuid4(), False, nothing, nothing, nothing,  # type: ignore[arg-type]
+        transcribe, agent=agent,
+    )  # fmt: skip
+    asyncio.run(d._read(1, 900, "", b"\x00\x00", time.monotonic()))
+    lines = [r.getMessage() for r in caplog.records]
+    [line] = [m for m in lines if "voice dialogue utterance" in m]
+    assert "\n" not in line
+    assert "reason='rule:schau nach'" in line and "error='the answer\\nfailed'" in line
+    assert "Log" not in line.replace("voice dialogue", "")
