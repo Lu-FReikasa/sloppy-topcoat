@@ -116,15 +116,48 @@ _AGENT_RULES = tuple(
     (re.compile(rf"^(?:{p})$", re.IGNORECASE), re.sub(r"\\w\*|\[\w+\]\?", "", p))
     for p in _AGENT_PATTERNS
 )
-# A question or a request: matches "Was steht …?", "zeig mir …", "can you check …";
-# rejects "Ich bin müde." https://regex101.com/?flags=i&regex=%5E(was%7Cwie)%5Cb
+# A question or a request: matches "Was steht …?", "zeig mir …", "can you check …", also after a
+# filler ("und wie viele …", "ok, zeig mal …"); rejects "Ich bin müde."
+# https://regex101.com/?flags=i&regex=%5E(was%7Cwie)%5Cb
 _ASKS = re.compile(
-    r"\?|^\s*(topcoat\W+)?(was|wie|wo|wann|wer|welche\w*|warum|wieviel\w*|hast|kannst|könntest|"
-    r"zeig\w*|sag\w*|such\w*|schau\w*|prüf\w*|erinner\w*|leg\w*|schreib\w*|mach\w*|starte?\w*|"
-    r"what|how|where|when|who|which|why|do|does|did|can|could|show|tell|find|search|check|look|"
-    r"remind|create|write|make|start)\b",
+    r"\?|^\s*(topcoat\W+)?((und|also|ok(ay)?|ähm?|äh|hm+|na|so|hey|hallo|hi|ja|nein|achso|"
+    r"and|well|um|uh|yes|no)\W+){0,3}(was|wie|wo|wann|wer|welche\w*|warum|wieviel\w*|hast|"
+    r"kannst|könntest|zeig\w*|sag\w*|such\w*|schau\w*|prüf\w*|erinner\w*|leg\w*|schreib\w*|"
+    r"mach\w*|starte?\w*|what|how|where|when|who|which|why|do|does|did|can|could|show|tell|find|"
+    r"search|check|look|remind|create|write|make|start)\b",
     re.IGNORECASE,
 )
+# A request in mid-sentence (or one whose start was lost: "… rausfinden, was die Nodes machen"):
+# matches "ich möchte wissen, wie …", "Clipper, kannst du mal …",
+# "I want to know if …"; rejects "ich weiß nicht", "das war ein langer Tag".
+_REQUESTS = re.compile(
+    r"\b(kannst du|könntest du|würdest du|magst du|kann man|bitte|herausfind\w*|rausfind\w*|"
+    r"find\w* (\w+ )?raus|wissen|erfahren|nachseh\w*|nachschau\w*|nachguck\w*|"
+    r"schau\w* (mal )?nach|zeig\w* mir|sag\w* mir|gib mir|überprüf\w*|"
+    r"can you|could you|would you|please|find out|want to know|like to know|wanna know|tell me|"
+    r"show me|let me know|look up|look into)\b",
+    re.IGNORECASE,
+)
+# A spoken yes to go ahead ("Ja, tu das bitte.", "ok, mach das", "yes please, go ahead"): every
+# word is one of these, and one of the first group is there. It is never the yes of a card (D15,
+# D83): it only hands a request the person said before to the agent, which asks by card.
+_YES = {"ja", "jo", "jap", "jep", "jawohl", "gern", "gerne", "bitte", "klar", "genau", "okay",
+        "ok", "yes", "yeah", "yep", "sure", "please", "mach", "macht", "mache", "tu", "tut",
+        "tue", "los", "ahead"}  # fmt: skip
+_YES_FILL = {"das", "es", "mal", "doch", "dann", "schon", "sehr", "natürlich", "auf", "jeden",
+             "fall", "do", "it", "that", "go", "then", "of", "course", "thanks", "danke", "und",
+             "and", "sicher", "nach", "schau", "check"}  # fmt: skip
+MAX_YES_WORDS = 6
+
+
+def topic_rule(text: str) -> str | None:
+    """The name of the rule whose word in ``text`` names something only the agent can answer, or
+    ``None``; named after the pattern, so the diagnostics never carry the person's own word."""
+    found = _AGENT_WORDS.search(text)
+    if found is None:
+        return None
+    word = found.group(1)
+    return next((name for pattern, name in _AGENT_RULES if pattern.match(word)), "word")
 
 
 def agent_reason(text: str) -> str | None:
@@ -136,17 +169,23 @@ def agent_reason(text: str) -> str | None:
         return None
     if re.match(r"^\s*topcoat\b", said, re.IGNORECASE):
         return "wake"
-    found = _AGENT_WORDS.search(said)
-    if found is None or not _ASKS.search(said):
+    rule = topic_rule(said)
+    if rule is None or not (_ASKS.search(said) or _REQUESTS.search(said)):
         return None
-    word = found.group(1)
-    rule = next((name for pattern, name in _AGENT_RULES if pattern.match(word)), "word")
     return f"rule:{rule}"
 
 
 def needs_agent(text: str) -> bool:
     """Whether a finished utterance needs the text agent (knowledge, data, a tool)."""
     return agent_reason(text) is not None
+
+
+def is_confirmation(text: str) -> bool:
+    """Whether an utterance only says "yes, do it" (to what was said before)."""
+    said = re.findall(r"[^\W\d_]+", text.lower())
+    if not said or len(said) > MAX_YES_WORDS:
+        return False
+    return any(w in _YES for w in said) and all(w in _YES or w in _YES_FILL for w in said)
 
 
 def wav_seconds(wav: bytes) -> float:
