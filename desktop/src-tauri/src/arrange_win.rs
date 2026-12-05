@@ -191,9 +191,22 @@ fn open(app: &AppHandle) -> Result<(), String> {
         s.info = picked;
     }
     let area = state().lock().map_err(|e| e.to_string())?.area;
-    let _ = w.set_position(PhysicalPosition::new(area.x, area.y));
-    let _ = w.set_size(PhysicalSize::new(area.w as u32, area.h as u32));
+    // twice, as for the windows it places: a move onto a screen of another scale makes Windows
+    // rescale the window first (it ran over onto the next screen at 175 % next to 150 %, seen
+    // 2026-12-05); the second time it gets the work area exactly
+    for _ in 0..2 {
+        let _ = w.set_position(PhysicalPosition::new(area.x, area.y));
+        let _ = w.set_size(PhysicalSize::new(area.w as u32, area.h as u32));
+    }
     let _ = w.show();
+    // the page measures in the web view's own scale: take that one, not the monitor's figure
+    if let Ok(f) = w.scale_factor() {
+        if let Ok(mut s) = state().lock() {
+            if f >= 1.0 {
+                s.scale = f;
+            }
+        }
+    }
     let _ = w.set_focus();
     // the page may not have loaded on the first open: it is drawn again once it asks
     draw(app);
