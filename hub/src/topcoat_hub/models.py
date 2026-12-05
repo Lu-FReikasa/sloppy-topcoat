@@ -329,6 +329,8 @@ class Conversation(Base):
 
 
 DOSSIER_KIND = "handover_dossier"
+# ``Message.origin`` of a line the live voice wrote (D127)
+VOICE_ORIGIN = "voice"
 # the kinds of message that are text in the conversation (a bubble), not a line or a card
 SAID_KINDS = frozenset({"say", DOSSIER_KIND})
 
@@ -386,6 +388,10 @@ class Message(Base):
     # screen text may sit in it, so a later run whose prompt carries it makes no call that leaves
     # the network (screen_reads.py). Set by the store, never by a client
     screen_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # D127: ``voice`` for a line the live voice wrote (speech recognition hears the room too, so a
+    # person's line of it is not what they wrote: chat_tools.person_text leaves it out); None for
+    # a typed one. Set by the hub, never by a client
+    origin: Mapped[str | None] = mapped_column(String(8))
     report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # E7-01 (D56): what the hub did to produce this answer, in order — thoughts, plan lines, tool
     # calls with their result, checks, retries, notes from the person (``activity.py``)

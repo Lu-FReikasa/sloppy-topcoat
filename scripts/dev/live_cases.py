@@ -204,22 +204,103 @@ def j_u1(t, m, s):
     return p
 
 
+# --- ground truth read live at judge time (r6 on 2026-12-05: fixed names went stale within a day) -------------------
+TOOLS_NODE = os.environ.get("TOPCOAT_LIVE_UNRAID_TOOLS", f"tools-{UNRAID.lower()}")
+# the node F9 asks about: a tools node with containers (the real name comes from the environment)
+CONTAINER_NODE = os.environ.get("TOPCOAT_LIVE_CONTAINER_NODE", "tools-vm-b")
+
+
+def capcall(node: str, cap: str, inp: dict) -> dict | None:
+    """One capability through the hub as the admin, its output or None."""
+    if not re.fullmatch(r"[\w.-]+", node):
+        return None
+    rows = psql(f"select id from nodes where name='{node}'")
+    if not rows:
+        return None
+    try:
+        out = json.loads(api("POST", f"/api/nodes/{rows[0][0]}/capabilities/{cap}", {"input": inp}, timeout=180))
+    except Exception:  # noqa: BLE001
+        return None
+    return out.get("output") if out.get("ok") else None
+
+
 def j_u2(t, m, s):
-    return [] if _has(r"omada", t) else ["does not name the container that uses the most memory (omada-controller)"]
+    out = capcall(TOOLS_NODE, "docker.stats", {})
+    if not out or not out.get("containers"):
+        return ["ground truth unavailable (docker.stats)"]
+    cs = sorted(out["containers"], key=lambda c: -(c.get("memory_mb") or 0))
+    top = cs[0].get("memory_mb") or 0
+    near = [c["name"] for c in cs if (c.get("memory_mb") or 0) >= 0.9 * top]  # a close race: either is right
+    if any(_has(re.escape(n), t) for n in near):
+        return []
+    return [f"does not name the container that uses the most memory now ({cs[0]['name']}, {top:.0f} MiB)"]
 
 
 def j_u3(t, m, s):
-    miss = [n for n in ("GameVault", "SearXNG", "beets") if not _has(n, t)]
-    return [f"misses the containers that do not run: {', '.join(miss)}"] if miss else []
+    out = capcall(TOOLS_NODE, "docker.ps", {"all": True})
+    if not out or "containers" not in out:
+        return ["ground truth unavailable (docker.ps)"]
+    down = [c["name"] for c in out["containers"] if c.get("state") != "running"]
+    miss = [n for n in down if not _has(re.escape(n), t)]
+    p = [f"misses the containers that do not run: {', '.join(miss)}"] if miss else []
+    if down and _has(r"\bkeine (nicht laufenden|gestoppten)|sind (aktuell )?keine|\bno (stopped )?containers? (that )?(are )?not", t):
+        p.append("claims that every container runs")
+    if not down and not _has(r"\bkeine|alle (container )?laufen|\bnone\b|all .*run", t):
+        p.append("does not say that every container runs")
+    return p
+
+
+_SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(TiB|TB|GiB|GB)\b")
 
 
 def j_u4(t, m, s):
-    return [] if _has(r"9[12][,.]?\d?\s*%|3[,.][79]\d?\s*TB|3[,.]6\d?\s*TiB", t) else ["does not give how full the share is (92 %, ~3.9 TB free)"]
+    out = capcall(TOOLS_NODE, "disk.usage", {})
+    fs = next((f for f in (out or {}).get("filesystems", []) if f.get("mount") == f"/mnt/user/{SHARE}"), None)
+    if fs is None:
+        return ["ground truth unavailable (disk.usage)"]
+    p = []
+    pct = fs["used_percent"]
+    if not any(abs(float(x.replace(",", ".")) - pct) <= 1 for x in re.findall(r"(\d+(?:[.,]\d+)?)\s*%", t)):
+        p.append(f"does not give how full the share is ({pct:.1f} %)")
+    free_b = fs["avail_mb"] * 2**20  # the node counts MiB
+    ok = False
+    for num, unit in _SIZE.findall(t):
+        v = float(num.replace(",", "."))
+        for scale in ({"TiB": (2**40,), "GiB": (2**30,), "TB": (1e12, 2**40), "GB": (1e9, 2**30)}[unit]):
+            ok = ok or abs(v * scale - free_b) <= 0.05 * free_b
+    if not ok:
+        p.append(f"does not give the free space right ({free_b / 2**40:.2f} TiB = {free_b / 1e12:.2f} TB)")
+    return p
+
+
+# kinds of Jellyfin errors: (what the log says, what an answer that names it says)
+JELLYFIN_ERRORS = {
+    "media probe": (r"Probe Provider|ffprobe", r"probe|ffprobe|einles|analys"),
+    "metadata saver / read-only": (r"metadata saver|NfoSaver|Read-only file system", r"saver|speicher|\.?nfo\b|read[- ]only|schreibgesch|nur[- ]lesend|schreib"),
+    "music tags": (r"TagLib|MusicTags", r"TagLib|MusicTags|ID3|Tags|MPEG|Audio|Musik"),
+}
 
 
 def j_u5(t, m, s):
-    p = [] if _has(r"read[- ]only|schreibgesch[üu]tzt|nur[- ]lesend|nfo", t) else ["misses Jellyfin's read-only errors when it writes .nfo files"]
-    if not _used(m, "files.search") and not _used(m, "files.read"):
+    roots = (capcall(TOOLS_NODE, "files.list", {}) or {}).get("roots", [])
+    root = next((r["path"] for r in roots if "jellyfin" in r["path"].lower()), None)
+    if root is None:
+        return ["ground truth unavailable (no Jellyfin log folder)"]
+    today = time.strftime("%Y%m%d")
+    seen = []
+    for kind, (pattern, _) in JELLYFIN_ERRORS.items():
+        out = capcall(TOOLS_NODE, "files.search", {"path": root, "pattern": pattern, "since": "24h", "max_matches": 1})
+        if any(today in f["path"] and f.get("matches") for f in (out or {}).get("files", [])):
+            seen.append(kind)
+    p = []
+    if not seen:
+        if not _has(r"keine (Fehler|errors)|no errors", t):
+            p.append("today's log has none of the known errors, the answer does not say so")
+    else:
+        named = [k for k in seen if _has(JELLYFIN_ERRORS[k][1], t)]
+        if len(named) < min(2, len(seen)):
+            p.append(f"names {len(named)} of today's error kinds ({', '.join(seen)})")
+    if not any(_used(m, c) for c in ("files.search", "files.read", "docker.logs", "logs.search")):
         p.append("did not read Jellyfin's log files")
     return p
 
@@ -242,7 +323,7 @@ CASES = [
     ("F6", "project", [("Wie ist der Stand von Aufgabe 1.2 im Projekt Topcoat und was fehlt dafür noch?", j_f6)]),
     ("F7", "project", [("Im Projekt 'TEST Messlatte': Lege ein Thema 'Rollout' an und darunter eine Aufgabe 'Staging prüfen'.", j_f7)]),
     ("F8", "admin", [(f"Wie ist der Stand von {NODE} gerade?", j_f8)]),
-    ("F9", "admin", [("Welche Container laufen auf tools-vm-b und ist einer davon ungesund?", j_f9)]),
+    ("F9", "admin", [(f"Welche Container laufen auf {CONTAINER_NODE} und ist einer davon ungesund?", j_f9)]),
     ("F10", "research", [("Welche Kontextlänge unterstützt Qwen3-30B-A3B-Instruct-2507, und wie viel Speicher braucht der KV-Cache dafür ungefähr?", j_f10)]),
     ("U1", "admin", [(f"Unter \\\\{UNRAID.lower()}\\{SHARE}\\FILME\\Weihnachten\\ liegen die Dateien \"LA.mkv\" und \"TATSÄCHLICH LIEBE 4K.mkv\". "
                       "Beide sollten an sich identisch sein, es wurde nur eine davon einmal durch MKVToolNix verarbeitet, um die Untertitel zu ändern. "
@@ -325,11 +406,13 @@ def clear(node: str, model: str) -> list[str]:
 EXCLUDE = [n for n in os.environ.get("TOPCOAT_LIVE_EXCLUDE", "").split(",") if n]
 
 
-def keep_free(nodes: list[str]) -> dict | None:
+def keep_free(nodes: list[str], lanes: list[str]) -> dict | None:
     """Take ``nodes`` out of every row of the table of applications while the yardstick runs (a
-    person's machine: a pool cannot do it, a node's house model is always in its pool). Returns the
-    rows to put back; they are also written to a file first, so a killed run can be undone by hand."""
-    if not nodes:
+    person's machine: a pool cannot do it, a node's house model is always in its pool), and add
+    each lane's node and model to every row that names nodes or models (a lane on a node the row
+    leaves out was refused with 503, 2026-12-05). Returns the rows to put back; they are also
+    written to a file first, so a killed run can be undone by hand."""
+    if not nodes and not lanes:
         return None
     rows = json.loads(api("GET", "/api/scheduling/applications"))["rows"]
     OUT.mkdir(parents=True, exist_ok=True)
@@ -342,6 +425,12 @@ def keep_free(nodes: list[str]) -> dict | None:
             if not left:
                 sys.exit(f"row {key} would have no node left without {nodes}; refusing")
             row["nodes"] = left
+        for lane in lanes:
+            model, node = lane.split("@", 1)
+            if row.get("nodes") and node not in row["nodes"]:
+                row["nodes"] = [*row["nodes"], node]
+            if row.get("models") and model not in row["models"]:
+                row["models"] = [*row["models"], model]
         test[key] = row
     api("PUT", "/api/scheduling/applications", {"rows": test})
     return rows
@@ -448,7 +537,7 @@ def main() -> int:
     if any(lane.split("@", 1)[1] in EXCLUDE for lane in lanes):
         sys.exit("a lane runs on an excluded node")
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
-    table_before = keep_free(EXCLUDE)
+    table_before = keep_free(EXCLUDE, lanes)
     # background work (chat summaries, the second look) would load its own models on a lane's node
     # in the middle of a measurement (2026-12-04: a 30B model pushed the measured one off the card)
     api("POST", "/api/scheduling/pause", {"minutes": 180})
