@@ -845,8 +845,9 @@ by a process of that session that runs the installed helper (the input helper's 
 
 The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 KiB out:
 
-- request `{"v":1, "op":"windows"|"focus", "deny":["notes.exe", …]?}`: `deny` carries the programs of
-  `config.tools.desktop_deny` that the helper does not know by itself;
+- request `{"v":1, "op":"windows"|"focus"|"tree", "deny":["notes.exe", …]?, "handle":"0x1a2b"?}`: `deny` carries
+  the programs of `config.tools.desktop_deny` that the helper does not know by itself; `handle` names the window a
+  `tree` request reads (#316);
 - reply `{"v":1, "windows":[…]?, "focus":[…]?, "withheld":n?, "browsers_unverified":n?, "error":"…"?}`, the shapes
   of the capabilities above; `browsers_unverified` counts the withheld windows (for a focus chain: 1) of a listed
   browser that is not yet in `browsers_verified` (#362).
@@ -858,8 +859,21 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
   `browsers` is withheld whole, without a second check, until it is in `browsers_verified` (its private-window
   marker confirmed on a real machine; empty for now).
 
+- `tree` (#316, additive): the helper reads the tree only of a window its `windows` lists at that moment, under the
+  same rules (program, title, AppUserModelID, second check); a handle it does not list gets an `error`. The reply
+  carries `window` (that window with `class`, `app_id` and `private_check`, so the node decides again), `tree`
+  (`[{depth, control_type, name, automation_id?, class?, process?, is_password?}]` in document order, depth 0 = the
+  window; `process` is each element's own program), `truncated?`, `building?` and `page_hidden?`. The control view
+  is read in one round trip (a cache request over the subtree); every element is checked (any element of a
+  withheld or unnamed program, or a window or pane named like a private one, withholds the whole tree with
+  `withheld: 1`) before the tree is cut to 8 levels and 400 elements. A Chromium-based window (`Chrome_WidgetWin_1`)
+  without a `Document` is read again after 3 s on the first contact (Electron builds its tree only after the first
+  request); still none gives `building: true`, and on a later request `page_hidden: true` (a browser exposes only
+  its frame: D131 spike). A store app's window (ApplicationFrameHost) is named by its app (the CoreWindow child's
+  process) in `windows` too; without that child it cannot be named and is withheld.
+
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
-connection. Both ops only read. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
+connection. Every op only reads. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
 
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
@@ -944,6 +958,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `media.history` | `source` (`plex`/`jellyfin`), `kind` (plex: `views`, `accounts`, `devices`; jellyfin: `activity`, `users`), `title?`, `account?`, `since?`, `limit?` (1–200, default 50) | **only where `config.tools.media_databases` names a database inside `read_roots` and `sqlite3` is installed** (the tools image); named-only like `files.*`. **Fixed queries, never free SQL**: each kind selects only columns of a positive list that the database has (`not_in_this_database` names the listed ones it lacks), never password hashes, salts, tokens, API keys or device identifiers; the caller's values are quoted literals. `sqlite3 -readonly`, `file:…?mode=ro` **with** the write-ahead log (recent plays included); a WAL database without its `-wal` or `-shm` file (server stopped) is opened `immutable=1`, so the node never creates either file in the server's folder, and the answer's `note` says so; `-safe` and `-nofollow` are set. `views`: `viewed_at`, `account`, `device`, `platform`, `show`, `season`, `episode`, `title`, `type`; `accounts`: default audio/subtitle language, auto-select flags; `devices`: name, platform, `last_seen`; `activity`: `time`, `user`, `type`, `name`, `overview`, `severity`; `users`: subtitle mode and languages, audio, autoplay, bitrate limit, last activity. Newest first; `rows`, `count`, `more`, `masked`. User and device names are kept; every text runs through the secret mask |
 | `windows.system` `windows.power` `windows.events` `windows.services` `windows.devices` `windows.storage` `windows.network` `windows.startup` `windows.programs` `windows.defender` `windows.processes` | per capability: `windows.events` `log?` (System/Application, never Security), `since?`, `level?`, `provider?`, `contains?`, `limit?` (1–100); `windows.services` `state?` (default `problems`, with `name`/`display` `all`; the answer is `{state, services}` since 0.2.6), `name?`, `display?`; `windows.programs` `name_contains?`; `windows.processes` `sort?`, `limit?`; the others none | **only on a Windows node, and only where an admin added the capability to the node's `capabilities`** (default off; no schema change, no `config.tools` field). Each runs one fixed, read-only PowerShell script that is part of the node; parameters are validated and reach the script as environment variables, never as script text. Result `{query, data \| text, truncated, masked}`; a section that the service account may not read carries `{error}` instead of failing the call. A grant `*` does **not** cover `windows.*`: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "10. Windows read capabilities" |
 | `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused, class?}], withheld, browsers_unverified, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, browsers_unverified, masked?, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read, and a browser's window (by program or window class) whose second check for private windows did not come back `clear` (#344; for a focus chain, the check of its top-level window), and every window of a listed browser until a real machine confirmed its private-window marker (`browsers_verified` in `deny.json`, empty for now; `browsers_unverified` counts them, for a focus chain `true`, #362); the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
+| `desktop.tree` | `handle` (required, `0x…` as `desktop.windows` gave it) | Offered and switched on like `desktop.windows` (#316). The UI Automation tree of one window that `desktop.windows` lists now, under the same rules: `{window: {handle, title, process, pid, bounds, monitor, focused, class?}, tree: [{depth, control_type, name, automation_id?, class?, process?, is_password?}], withheld, browsers_unverified, truncated, building, page_hidden, masked, untrusted}`, depth 0 = the window, at most 8 levels and 400 elements, in document order; never a value, never the name of a password field. A tree that touches a withheld program (a window can host another program's elements) comes back empty with `withheld: true`, as does a window the rules withhold; the node checks the window and every element again. `building`: a Chromium-based program had no page yet on the first contact, ask again; `page_hidden`: it showed only its frame again (browsers do not expose their page to this reader). Texts are cut at 300 characters |
 
 - **Nothing can run an arbitrary command.** Docker is reached over `GET` of three endpoints
   (`/containers/json`, `/containers/{id}/json`, `/containers/{id}/logs`) — the client has no

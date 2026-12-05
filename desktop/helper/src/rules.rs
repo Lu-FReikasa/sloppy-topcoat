@@ -4,12 +4,15 @@
 
 use serde::Deserialize;
 
-use crate::protocol::{Element, Window, CLEAR, PRIVATE};
+use crate::protocol::{Element, TreeNode, Window, CLEAR, PRIVATE};
 
 const DENY_JSON: &str = include_str!("../../../proto/desktop/deny.json");
 pub const MAX_WINDOWS: usize = 100;
 pub const MAX_CHAIN: usize = 32;
 pub const MAX_TEXT: usize = 300;
+/// The caps of a window's tree (#316): levels below the window, and elements sent.
+pub const MAX_TREE_DEPTH: u32 = 8;
+pub const MAX_TREE: usize = 400;
 
 #[derive(Deserialize)]
 struct DenyFile {
@@ -216,6 +219,61 @@ fn cut(s: &str) -> String {
     out
 }
 
+/// The rules for one window's tree (#316).
+impl Rules {
+    /// Would `windows` withhold this window? (The same rules, for one window.)
+    pub fn window_withheld(&self, w: &Window) -> bool {
+        w.process.is_empty()
+            || self.denied_process(&w.process)
+            || self.private_window(&w.title, &w.process, &w.class, &w.app_id, &w.private_check)
+    }
+
+    /// A window as `windows` passes it on: its texts cut.
+    pub fn cut_window(&self, mut w: Window) -> Window {
+        w.title = cut(&w.title);
+        w.process = cut(&w.process);
+        w.class = cut(&w.class);
+        w
+    }
+
+    /// The tree, or None when any element of it belongs to a withheld program, to a program that
+    /// cannot be named, or is a window or pane named like a private one: a window can host
+    /// another program's elements, so every element is checked, all of them before the tree is
+    /// cut to [`MAX_TREE_DEPTH`] levels and [`MAX_TREE`] elements. A password field keeps no
+    /// name. The bool says the caps left something out.
+    pub fn filter_tree(&self, nodes: Vec<TreeNode>) -> Option<(Vec<TreeNode>, bool)> {
+        for n in &nodes {
+            if n.process.is_empty() || self.denied_process(&n.process) {
+                return None;
+            }
+            if (n.control_type == "Window" || n.control_type == "Pane")
+                && self.private_title(&n.name)
+            {
+                return None;
+            }
+        }
+        let total = nodes.len();
+        let kept: Vec<TreeNode> = nodes
+            .into_iter()
+            .filter(|n| n.depth <= MAX_TREE_DEPTH)
+            .take(MAX_TREE)
+            .map(|mut n| {
+                if n.is_password {
+                    n.name.clear();
+                }
+                n.control_type = cut(&n.control_type);
+                n.name = cut(&n.name);
+                n.automation_id = cut(&n.automation_id);
+                n.class = cut(&n.class);
+                n.process = cut(&n.process);
+                n
+            })
+            .collect();
+        let truncated = kept.len() < total;
+        Some((kept, truncated))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,5 +419,80 @@ mod tests {
         };
         let (kept, _, _) = Rules::new(&[]).filter_windows(vec![w]);
         assert_eq!(kept[0].title.chars().count(), MAX_TEXT + 1);
+    }
+
+    fn tn(depth: u32, name: &str, process: &str) -> TreeNode {
+        TreeNode {
+            depth,
+            control_type: "Group".into(),
+            name: name.into(),
+            process: process.into(),
+            ..TreeNode::default()
+        }
+    }
+
+    #[test]
+    fn a_tree_is_checked_whole_before_it_is_cut() {
+        let r = Rules::new(&[]);
+        // deeper than the cap and past the element cap: a password manager's element still counts
+        let mut nodes: Vec<TreeNode> = (0..MAX_TREE as u32 + 50)
+            .map(|i| tn(i.min(MAX_TREE_DEPTH + 3), &format!("n{i}"), "app.exe"))
+            .collect();
+        nodes.push(tn(MAX_TREE_DEPTH + 3, "vault", "KeePassXC.exe"));
+        assert!(r.filter_tree(nodes.clone()).is_none());
+        nodes.pop();
+        nodes.push(tn(1, "", ""));
+        assert!(r.filter_tree(nodes.clone()).is_none(), "an unnamed program");
+        nodes.pop();
+        let mut private = tn(1, "New Incognito tab", "app.exe");
+        private.control_type = "Pane".into();
+        nodes.push(private);
+        assert!(
+            r.filter_tree(nodes.clone()).is_none(),
+            "a private window inside"
+        );
+        nodes.pop();
+
+        let (kept, truncated) = r.filter_tree(nodes).unwrap();
+        assert!(truncated);
+        assert!(kept.iter().all(|n| n.depth <= MAX_TREE_DEPTH));
+        assert_eq!(kept.len(), MAX_TREE_DEPTH as usize + 1);
+    }
+
+    #[test]
+    fn a_tree_is_cut_at_its_element_cap_and_its_texts() {
+        let r = Rules::new(&[]);
+        let mut nodes: Vec<TreeNode> = (0..MAX_TREE + 1)
+            .map(|i| tn(1, &format!("n{i}"), "app.exe"))
+            .collect();
+        nodes[0].name = "x".repeat(MAX_TEXT + 9);
+        nodes[1].is_password = true;
+        let (kept, truncated) = r.filter_tree(nodes.clone()).unwrap();
+        assert!(truncated);
+        assert_eq!(kept.len(), MAX_TREE);
+        assert_eq!(kept[0].name.chars().count(), MAX_TEXT + 1);
+        assert_eq!(kept[1].name, "");
+        nodes.truncate(MAX_TREE);
+        assert!(!r.filter_tree(nodes).unwrap().1);
+    }
+
+    #[test]
+    fn one_window_is_withheld_by_the_same_rules_as_the_list() {
+        let r = Rules::new(&[]);
+        let w = |title: &str, process: &str| Window {
+            title: title.into(),
+            process: process.into(),
+            ..Window::default()
+        };
+        for (window, withheld) in [
+            (w("Settings", "SystemSettings.exe"), false),
+            (w("vault", "KeePassXC.exe"), true),
+            (w("Admin", ""), true),
+            (w("Bank - InPrivate", "app.exe"), true),
+            (w("News - Google Chrome", "chrome.exe"), true),
+        ] {
+            assert_eq!(r.window_withheld(&window), withheld, "{}", window.title);
+            assert_eq!(r.filter_windows(vec![window]).1 == 1, withheld);
+        }
     }
 }

@@ -1112,7 +1112,8 @@
       },
       "desktop": {
         "windows": "Die Fenster auf deinem Bildschirm (Titel, Programm, Lage, welches den Fokus hat); Passwortmanager, Anmeldefenster und private Browserfenster werden nie aufgeführt.",
-        "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds."
+        "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds.",
+        "tree": "Die Elemente eines Fensters auf deinem Bildschirm (Schaltflächen, Texte, Felder mit ihren Namen); nie der Inhalt eines Felds, nichts von Passwortmanagern oder privaten Browserfenstern."
       },
       "windows": {
         "system": "Windows-Version und Build, Laufzeit, Modell, RAM, CPU, BIOS, Zeitzone und die neuesten Updates.",
