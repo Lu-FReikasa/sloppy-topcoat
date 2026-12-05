@@ -21,20 +21,31 @@ the web in a new conversation.
 
 from __future__ import annotations
 
+import json
+import re
 import uuid
 from typing import Any
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub.models import AgentTask, Conversation, Message, ProjectNode, Report, ToolCall
+from topcoat_hub.models import (
+    AgentTask,
+    Conversation,
+    Message,
+    Project,
+    ProjectNode,
+    Report,
+    ToolCall,
+)
 
 PREFIX = "desktop."
 # the scope key a block program sets on an agent task it starts after it read the screen
 SCOPE_KEY = "screen_read"
 
 REFUSAL = (
-    "this run, or the conversation it answers, has read the person's screen (desktop.*): screen "
+    "this run, or the conversation it answers, has read the person's screen (desktop.*) or a "
+    "stored result that came from such a read (a marked conversation, project or report): screen "
     "text may be personal and is untrusted, so nothing of it goes to the internet any more (no "
     "web.* or github.* call, D131). Answer from what you have and say what would need the web; "
     "the person can ask for that in a new conversation"
@@ -53,26 +64,104 @@ def leaves_network(capability: str) -> bool:
 
 
 async def read_in_run(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
-    """Has a ``desktop.*`` call answered in this task's run (the task, its coordinator, and the
-    coordinator's other checks)?"""
+    """Has this task's run (the task, its coordinator, and the coordinator's other checks) read
+    the screen: a ``desktop.*`` call answered in it, or one of its tasks carries the mark
+    (``scope["screen_read"]``: it started marked, or it read a stored result with screen text,
+    :func:`mark_task`)?"""
     task = await db.get(AgentTask, task_id)
     if task is None or task.user_id != user_id:
         return False
-    root = task.parent_id or task.id
-    tree = select(AgentTask.id).where(
-        AgentTask.user_id == user_id, or_(AgentTask.id == root, AgentTask.parent_id == root)
-    )
-    found = await db.scalar(
-        select(func.count())
-        .select_from(ToolCall)
-        .where(
-            ToolCall.user_id == user_id,
-            ToolCall.ok.is_(True),
-            ToolCall.capability.startswith(PREFIX, autoescape=True),
-            ToolCall.task_id.in_(tree),
+    tasks = select(AgentTask.id).where(AgentTask.user_id == user_id, AgentTask.id == task_id)
+    return await _tree_read(db, user_id, tasks)
+
+
+async def mark_task(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> None:
+    """The task read a stored result that carries screen text (#461): it keeps the mark from now
+    on (the hub sets it, nothing takes it back), and so do the coordinator and its other checks
+    through :func:`read_in_run`."""
+    task = await db.get(AgentTask, task_id)
+    if task is None or task.user_id != user_id:
+        return
+    if not (task.scope or {}).get(SCOPE_KEY):
+        task.scope = {**(task.scope or {}), SCOPE_KEY: True}
+
+
+# hub tools whose results carry stored text of the person's projects or knowledge base
+READ_PREFIXES = ("project.", "knowledge.")
+# the file names of the knowledge sources "Berichte" (report_knowledge) and "Projekte"
+# (project_knowledge): the first eight hex digits of the report's or project's id
+_REPORT_FILE = re.compile(r"\breport-([0-9a-f]{8})-")
+_PROJECT_FILE = re.compile(r"\bproject-([0-9a-f]{8})-")
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+IDS_MAX = 200  # ids looked at per result (a long project.list)
+
+
+def _ids(value: Any, out: set[str], keys: tuple[str, ...]) -> None:
+    """Every UUID under one of ``keys`` in a JSON value."""
+    if len(out) >= IDS_MAX:
+        return
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k in keys and isinstance(v, str) and _UUID.match(v.lower()):
+                out.add(v.lower())
+            else:
+                _ids(v, out, keys)
+    elif isinstance(value, list):
+        for v in value:
+            _ids(v, out, keys)
+
+
+async def result_marked(
+    db: AsyncSession, user_id: uuid.UUID, capability: str, call_input: Any, output: Any
+) -> bool:
+    """Does the result of this hub tool carry screen text (#461): it shows a node or the text of a
+    project that holds a result of a marked run (``project.*``: a node's ``project_id``, a
+    project's or node's ``id``, the node a call names), or a file of the knowledge base written
+    from a marked report or project (``knowledge.*``)? Only the person's own rows count."""
+    if not capability.startswith(READ_PREFIXES):
+        return False
+    if capability.startswith("project."):
+        ids: set[str] = set()
+        _ids(output, ids, ("id", "project_id"))
+        _ids(call_input, ids, ("project_id", "node_id", "id"))
+        uids = [uuid.UUID(i) for i in ids]
+        if not uids:
+            return False
+        projects = set(
+            await db.scalars(
+                select(ProjectNode.project_id).where(
+                    ProjectNode.user_id == user_id, ProjectNode.id.in_(uids)
+                )
+            )
         )
-    )
-    return bool(found)
+        projects |= set(
+            await db.scalars(
+                select(Project.id).where(Project.user_id == user_id, Project.id.in_(uids))
+            )
+        )
+        for project_id in projects:
+            if await project_marked(db, user_id, project_id):
+                return True
+        return False
+    text = json.dumps(output, ensure_ascii=False) if not isinstance(output, str) else output
+    reports = set(_REPORT_FILE.findall(text))
+    for prefix in sorted(reports)[:IDS_MAX]:
+        for report in await db.scalars(
+            select(Report).where(
+                Report.user_id == user_id, cast(Report.id, String).startswith(prefix)
+            )
+        ):
+            if await report_marked(db, user_id, report):
+                return True
+    for prefix in sorted(set(_PROJECT_FILE.findall(text)))[:IDS_MAX]:
+        for project_id in await db.scalars(
+            select(Project.id).where(
+                Project.user_id == user_id, cast(Project.id, String).startswith(prefix)
+            )
+        ):
+            if await project_marked(db, user_id, project_id):
+                return True
+    return False
 
 
 async def task_marked(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
@@ -194,6 +283,15 @@ async def project_marked(db: AsyncSession, user_id: uuid.UUID, project_id: uuid.
     nodes = select(ProjectNode).where(
         ProjectNode.user_id == user_id, ProjectNode.project_id == project_id
     )
+    # a request written from a marked conversation carries the mark itself, also when no task
+    # took it (the queue refused it, message_service.queue, #461)
+    flagged = await db.scalar(
+        nodes.with_only_columns(ProjectNode.id)
+        .where(ProjectNode.stats[SCOPE_KEY].as_boolean().is_(True))
+        .limit(1)
+    )
+    if flagged is not None:
+        return True
     tasks = select(AgentTask.id).where(
         AgentTask.user_id == user_id,
         or_(

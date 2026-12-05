@@ -20,6 +20,7 @@ from topcoat_hub import (
     project_mandates,
     project_scope,
     research_profile,
+    screen_reads,
 )
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
@@ -207,6 +208,10 @@ class MessageService:
         no call that leaves the network (D131, #440)."""
         if node.msg_state != "sent" or node.task_id is not None:
             return node, ""
+        if screen_read:
+            # the request's text came from screen text: the node marks its project even when no
+            # task ever takes it (the queue refused it), so the project's runs start marked (#461)
+            node = await self._mark_node(user_id, node)
         if self.agents is None or node.target_app is None:
             return node, "the agent queue is not available"
         if node.message_type == "project.order" and (node.stats or {}).get("mandate_id"):
@@ -241,6 +246,17 @@ class MessageService:
             user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
         )
         return node, ""
+
+    async def _mark_node(self, user_id: uuid.UUID, node: ProjectNode) -> ProjectNode:
+        async with self.store._sessionmaker() as db:
+            row = await db.get(ProjectNode, node.id)
+            if row is None or row.user_id != user_id:
+                return node
+            if not (row.stats or {}).get(screen_reads.SCOPE_KEY):
+                row.stats = {**(row.stats or {}), screen_reads.SCOPE_KEY: True}
+                await db.commit()
+            node.stats = row.stats
+        return node
 
     # --- stopping -------------------------------------------------------------------------------
 
