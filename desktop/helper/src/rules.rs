@@ -13,6 +13,10 @@ pub const MAX_TEXT: usize = 300;
 /// The caps of a window's tree (#316): levels below the window, and elements sent.
 pub const MAX_TREE_DEPTH: u32 = 8;
 pub const MAX_TREE: usize = 400;
+/// The most bytes the tree takes in a reply, so the reply stays below the node's 512 KiB cap
+/// even when many elements carry long names: 400 elements with three 300-character texts each
+/// can pass 1 MiB in JSON.
+pub const MAX_TREE_BYTES: usize = 384 << 10;
 
 #[derive(Deserialize)]
 struct DenyFile {
@@ -253,22 +257,27 @@ impl Rules {
             }
         }
         let total = nodes.len();
-        let kept: Vec<TreeNode> = nodes
-            .into_iter()
-            .filter(|n| n.depth <= MAX_TREE_DEPTH)
-            .take(MAX_TREE)
-            .map(|mut n| {
-                if n.is_password {
-                    n.name.clear();
-                }
-                n.control_type = cut(&n.control_type);
-                n.name = cut(&n.name);
-                n.automation_id = cut(&n.automation_id);
-                n.class = cut(&n.class);
-                n.process = cut(&n.process);
-                n
-            })
-            .collect();
+        let mut bytes = 0;
+        let mut kept: Vec<TreeNode> = Vec::new();
+        for mut n in nodes.into_iter().filter(|n| n.depth <= MAX_TREE_DEPTH) {
+            if kept.len() == MAX_TREE {
+                break;
+            }
+            if n.is_password {
+                n.name.clear();
+            }
+            n.control_type = cut(&n.control_type);
+            n.name = cut(&n.name);
+            n.automation_id = cut(&n.automation_id);
+            n.class = cut(&n.class);
+            n.process = cut(&n.process);
+            // the element's own size in the reply, plus its separator
+            bytes += serde_json::to_vec(&n).map_or(usize::MAX / 2, |b| b.len() + 1);
+            if bytes > MAX_TREE_BYTES {
+                break;
+            }
+            kept.push(n);
+        }
         let truncated = kept.len() < total;
         Some((kept, truncated))
     }
@@ -474,6 +483,24 @@ mod tests {
         assert_eq!(kept[1].name, "");
         nodes.truncate(MAX_TREE);
         assert!(!r.filter_tree(nodes).unwrap().1);
+    }
+
+    #[test]
+    fn a_tree_of_long_names_stays_below_the_reply_cap() {
+        let r = Rules::new(&[]);
+        // 400 elements with three long texts in a script of three-byte characters
+        let long = "\u{65e5}".repeat(MAX_TEXT + 50);
+        let nodes: Vec<TreeNode> = (0..MAX_TREE)
+            .map(|_| TreeNode {
+                automation_id: long.clone(),
+                class: long.clone(),
+                ..tn(1, &long, "app.exe")
+            })
+            .collect();
+        let (kept, truncated) = r.filter_tree(nodes).unwrap();
+        assert!(truncated);
+        assert!(!kept.is_empty());
+        assert!(serde_json::to_vec(&kept).unwrap().len() <= MAX_TREE_BYTES);
     }
 
     #[test]

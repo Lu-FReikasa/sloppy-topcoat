@@ -866,7 +866,7 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
   window; `process` is each element's own program), `truncated?`, `building?` and `page_hidden?`. The control view
   is read in one round trip (a cache request over the subtree); every element is checked (any element of a
   withheld or unnamed program, or a window or pane named like a private one, withholds the whole tree with
-  `withheld: 1`) before the tree is cut to 8 levels and 400 elements. A Chromium-based window (`Chrome_WidgetWin_1`)
+  `withheld: 1`) before the tree is cut to 8 levels, 400 elements and 384 KiB. A Chromium-based window (`Chrome_WidgetWin_1`)
   without a `Document` is read again after 3 s on the first contact (Electron builds its tree only after the first
   request); still none gives `building: true`, and on a later request `page_hidden: true` (a browser exposes only
   its frame: D131 spike). A store app's window (ApplicationFrameHost) is named by its app (the CoreWindow child's
