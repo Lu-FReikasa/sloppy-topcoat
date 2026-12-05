@@ -510,7 +510,7 @@ a note file has `source_type=kb`, `source_ref {path, sha256, source, verified, c
 answer) and `prompt_changes[]` (`{message_id, prompt_hash, persona_ref, first, at}` for every answer whose
 prompt differs from the one before). A message carries `prompt_hash`, `persona_ref` (`<id>@<version>`),
 `feedback` (`helped` | `unfit` | null) and `screen_read` (true: written by a run that read the person's screen, or
-from a conversation that did; the conversation then makes no `web.*` / `github.*` call any more, D131, #440). `POST /api/conversations/{id}/messages/{mid}/feedback`
+from a conversation that did; the conversation then makes no call that leaves the network any more, D131, #440). `POST /api/conversations/{id}/messages/{mid}/feedback`
 `{verdict: helped\|unfit\|null}` sets or takes back the user's verdict (it feeds the count per persona; there
 was no answer-level feedback before).
 `GET /api/chat/prompt-snapshots/{hash}` → `{hash, text, persona_ref, persona, core_version, created_at}`: the
