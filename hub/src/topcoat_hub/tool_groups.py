@@ -197,6 +197,33 @@ _TOPIC_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 # the groups every question may need next to its topic: Topcoat itself, the notes, the host facts
 ALWAYS_GROUPS = ("topcoat", "notes", "host", "wiki")
+# The Windows read checks sit in the host group for the person's switches (and for check_order's
+# default for a Windows machine), but they are a topic of their own: when the hub narrows a
+# question to its topic, they are offered only to a question about Windows (H4: a dozen long
+# descriptions in every step of every other check).
+WINDOWS_PREFIX = "windows."
+_WINDOWS_TOPIC = re.compile(
+    r"\b(?:windows|win ?1[01]|pcs?|laptops?|notebooks?|rechner\w*|computers?|defender|"
+    r"registry|registrierung\w*|autostart\w*|"
+    r"treiber\w*|drivers?|ereignis\w*|event ?logs?|eventlog\w*|powershell|bluescreen\w*|bsod|"
+    r"geplante aufgabe\w*|scheduled tasks?|rdp|remotedesktop)\b",
+    re.I,
+)
+
+
+def windows_asked(prompt: str, available: Iterable[dict[str, Any]] = ()) -> bool:
+    """Does the question name Windows, one of the things only the Windows checks read, or a
+    machine that offers them ("why is node-amd slow" is a question about a Windows PC)?"""
+    if _WINDOWS_TOPIC.search(prompt):
+        return True
+    nodes = {
+        str(t.get("node") or "")
+        for t in available
+        if str(t.get("capability", "")).startswith(WINDOWS_PREFIX)
+    }
+    return any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", prompt, re.I) for n in nodes if n)
+
+
 # a read-only shell can stand in for these (docker ps, journalctl)
 SHELL_STAND_IN = ("docker", "journal")
 
@@ -229,7 +256,11 @@ def auto_scope(
     cleaned = clean_scope(scope)
     if cleaned is not None and cleaned["groups"] is not None:
         return scope, []
+    available = list(available)
     topics = topic_groups(prompt)
+    windows = windows_asked(prompt, available)
+    if windows and "host" not in topics:
+        topics.append("host")
     if not topics:
         return scope, []
     have = present(available)
@@ -240,7 +271,10 @@ def auto_scope(
     if not any(k in have for k in topics) or len(keys) >= len([k for k in have if k != WEB]):
         return scope, []  # nothing to look at live for the topic, or nothing would be left out
     base = cleaned or {"nodes": None, "groups": None, "internet": None}
-    return {**base, "groups": keys}, keys
+    narrowed: dict[str, Any] = {**base, "groups": keys}
+    if not windows:
+        narrowed["hide"] = [WINDOWS_PREFIX]
+    return narrowed, keys
 
 
 def pick_web_node(available: Iterable[dict[str, Any]]) -> str | None:
@@ -262,15 +296,28 @@ def internet_on(scope: dict[str, Any] | None) -> bool:
     return True if scope is None or scope["internet"] is None else scope["internet"]
 
 
+def _hidden(scope: Any) -> tuple[str, ...]:
+    hide = scope.get("hide") if isinstance(scope, dict) else None
+    if not isinstance(hide, list):
+        return ()
+    return tuple(p for p in hide if isinstance(p, str) and p.endswith("."))
+
+
 def apply_scope(
     available: list[dict[str, Any]], scope: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
     """What the assistant may use in a conversation: the capabilities the user may run (their
     grants, D20) narrowed to the chosen nodes and groups — plus, when the internet switch is on,
     the web capabilities of one node the hub picks, whatever servers were chosen. A scope only ever
-    removes: it adds nothing the grants do not already give."""
+    removes: it adds nothing the grants do not already give. A scope the hub narrowed by topic
+    (``auto_scope``) may also name capability prefixes to leave out (``hide``)."""
+    hide = _hidden(scope)
     scope = clean_scope(scope)
-    servers = [t for t in available if group_of(t["capability"]) != WEB]
+    servers = [
+        t
+        for t in available
+        if group_of(t["capability"]) != WEB and not str(t["capability"]).startswith(hide)
+    ]
     if scope is not None and scope.get("memory") is False:
         servers = []  # incognito: no server, no notes - only the internet switch is left
     elif scope is not None:

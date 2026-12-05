@@ -230,7 +230,7 @@ def system_prompt(
             t["capability"],
             (
                 signature(t.get("input_schema") or {}),
-                " ".join(str(t.get("description", "")).split()),
+                short_description(t.get("description", ""), t["capability"]),
             ),
         )
     nodes = "\n".join(f"- {n}: {', '.join(sorted(c))}" for n, c in sorted(by_node.items()))
@@ -1174,6 +1174,37 @@ DESCRIPTION_CHARS = 400
 PROJECT_DESCRIPTION_CHARS = 1800
 
 
+# The catalogue a model reads in every step names each capability by its first sentence only (H4,
+# 2026-12-05: the whole descriptions of a home lab's tool nodes were ~16k characters per step, most
+# of it for tools the run never calls). The rest reaches the model once, with the first result or
+# refusal of that capability (agent_loop._describe).
+SHORT_DESCRIPTION_CHARS = 140
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"`(])")
+
+
+def short_description(description: Any, capability: str) -> str:
+    """The first sentence of a capability's description, at most ``SHORT_DESCRIPTION_CHARS``; the
+    application tools whose whole description must reach the model keep their long cut."""
+    text = " ".join(str(description or "").split())
+    limit = description_limit(capability)
+    if limit > DESCRIPTION_CHARS:
+        return text[:limit]
+    first = _SENTENCE_END.split(text, 1)[0]
+    if len(first) > SHORT_DESCRIPTION_CHARS:
+        first = first[: SHORT_DESCRIPTION_CHARS - 1].rstrip() + "…"
+    return first
+
+
+def full_description(capability: str, tools: list[dict[str, Any]]) -> str:
+    """The whole description of a capability when the catalogue showed less of it; "" when the
+    catalogue already held all of it."""
+    for t in tools:
+        if t.get("capability") == capability:
+            text = " ".join(str(t.get("description") or "").split())
+            return text if text and text != short_description(text, capability) else ""
+    return ""
+
+
 def description_limit(capability: str) -> int:
     """The answer tools of the applications (``dev.message.send`` with its kinds, the research
     report tools) are long for the same reason: what they name must reach the model."""
@@ -1218,7 +1249,7 @@ def native_tools(
                 "type": "function",
                 "function": {
                     "name": name,
-                    "description": " ".join(str(e["desc"]).split())[: description_limit(cap)],
+                    "description": short_description(e["desc"], cap),
                     "parameters": {"type": "object", "properties": props, "required": required},
                 },
             }
