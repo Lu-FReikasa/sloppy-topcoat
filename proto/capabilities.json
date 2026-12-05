@@ -95,6 +95,7 @@
     {"name": "windows.system", "group": "windows", "roles": [], "note": "offered only on Windows nodes"},
     {"name": "desktop.focus", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131)"},
     {"name": "desktop.windows", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131)"},
+    {"name": "desktop.tree", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131)"},
     {"name": "browser.act", "group": "browser", "roles": [], "note": "offered only where the workshop runner has a browser image (E6-02)"},
     {"name": "browser.animations", "group": "browser", "roles": [], "note": "offered only where the workshop runner has a browser image (E6-02)"},
     {"name": "browser.audit", "group": "browser", "roles": [], "note": "offered only where the workshop runner has a browser image (E6-02)"},

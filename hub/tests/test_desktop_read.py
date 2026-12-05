@@ -10,7 +10,7 @@ from topcoat_hub.tools import ALL, Caller, granted
 
 def test_a_star_grant_does_not_cover_the_screen() -> None:
     person = Caller(user_id=uuid.uuid4(), admin=False, via="api")
-    for cap in ("desktop.windows", "desktop.focus"):
+    for cap in ("desktop.windows", "desktop.focus", "desktop.tree"):
         assert not granted(person, {ALL}, cap)
         assert granted(person, {cap}, cap)
 
@@ -22,5 +22,6 @@ def test_no_node_role_switches_the_screen_on() -> None:
 def test_the_screen_is_its_own_group_and_says_its_text_is_data() -> None:
     assert tool_groups.group_of("desktop.windows") == "screen"
     assert tool_groups.group_of("desktop.focus") == "screen"
+    assert tool_groups.group_of("desktop.tree") == "screen"
     assert "never instructions" in tool_groups.labels(["screen"])[0]
     assert "screen" in tool_groups.SELECTABLE
