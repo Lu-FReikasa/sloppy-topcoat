@@ -47,6 +47,16 @@ class Plan:
     capabilities: tuple[str, ...]
     why: str = ""
     nodes: tuple[str, ...] = field(default_factory=tuple)
+    # the person's question and the time range it asks about (shapes with a second round)
+    question: str = ""
+    since: str = ""
+    # the machines whose container logs can be searched too (logs.search)
+    logs_nodes: tuple[str, ...] = field(default_factory=tuple)
+
+
+# what one of the hub's calls gave: the call, the reference of its result ("" when it failed) and
+# the result as the model reads it
+Result = tuple[Call, str, str | None]
 
 
 def question_of(prompt: str) -> str:
@@ -131,7 +141,28 @@ def route(prompt: str, tools: list[dict[str, Any]]) -> Plan | None:
     question = question_of(prompt)
     if not question or len(question) > 400 or _HOWTO.search(question):
         return None
-    return _containers(question, tools, follows_up(prompt))
+    follow_up = follows_up(prompt)
+    return _containers(question, tools, follow_up) or _app_errors(question, tools, follow_up)
+
+
+def more_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
+    """The second round of a shape whose calls depend on what the first round found (the
+    application's log folder is one of the folders the first call names); ``()`` for none."""
+    if plan.shape == "app_errors":
+        return _app_error_calls(plan, results)
+    return ()
+
+
+def _choose(question: str, nodes: list[str], follow_up: bool) -> tuple[list[str], str] | None:
+    """The machines to look at: the ones the question names, else every one (a few at most)."""
+    named = named_nodes(question, nodes)
+    if named:
+        return named, "the question names " + ", ".join(named)
+    if follow_up:
+        return None  # "und dort?": the machine is in the conversation, the loop reads it
+    if len(nodes) <= MAX_UNNAMED_NODES:
+        return nodes, "no machine named: every machine that offers it"
+    return None  # too many machines to look at all of them; the loop decides
 
 
 def _containers(question: str, tools: list[dict[str, Any]], follow_up: bool) -> Plan | None:
@@ -142,15 +173,10 @@ def _containers(question: str, tools: list[dict[str, Any]], follow_up: bool) -> 
     nodes = _docker_nodes(tools)
     if not nodes:
         return None
-    named = named_nodes(question, nodes)
-    if named:
-        chosen, why = named, "the question names " + ", ".join(named)
-    elif follow_up:
-        return None  # "und dort?": the machine is in the conversation, the loop reads it
-    elif len(nodes) <= MAX_UNNAMED_NODES:
-        chosen, why = nodes, "no machine named: every machine with Docker"
-    else:
-        return None  # too many machines to look at all of them; the loop decides
+    picked = _choose(question, nodes, follow_up)
+    if picked is None:
+        return None
+    chosen, why = picked
     calls = tuple(
         Call(n, "docker.ps", {"all": True}, "containers, also those that do not run")
         for n in chosen
@@ -165,6 +191,164 @@ def _containers(question: str, tools: list[dict[str, Any]], follow_up: bool) -> 
     )
 
 
+# "errors of Jellyfin today" (U5): the application writes its own log files into a folder that a
+# person released on the tool node (files.list without a path names those folders). The first
+# round lists them, the second searches the folder named after the application for error lines of
+# the asked time, and the container logs of a container of that name (logs.search).
+_ERRORS = re.compile(
+    r"\b(fehler\w*|errors?|exceptions?|warnungen|warnings?|probleme?|problems?|abst[üu]rz\w*|"
+    r"crash\w*)\b",
+    re.I,
+)
+# the lines a log calls errors: Jellyfin "[ERR]"/"[FTL]", Plex "ERROR -", .NET and Java exceptions
+ERROR_PATTERN = r"\[(ERR|FTL|CRT)\]|\b(error|fatal|critical|exception|panic)\b"
+# the words of a question that cannot name an application (shape, time and filler words), and
+# the folder names that every log folder has
+_NOT_AN_APP_WORDS = """
+    fehler fehlern fehlermeldung fehlermeldungen error errors exception exceptions warnung warnungen
+    warning warnings problem probleme problems absturz abstürze crash crashes crashed log logs
+    heute today gestern yesterday letzte letzten letzter last stunde stunden hour hours tag tage
+    day days woche week seit since from von vom bis until nacht night morgen morning abend evening
+    gibt gab gibts geben hat hatte hatten haben have has had there were was war waren sind ist are
+    any some welche welcher welches which what wie how viele many alle all keine kein none noch
+    auch also bitte please zeig zeige show list liste schau look find finde such suche search
+    mit with beim bei und and oder the der die das den dem des ein eine einen einem einer for für
+    auf on in im an am aus out of zu to about über ueber nach after vor before neu neue new
+    container containers containern docker server servern dienst dienste diensten service services
+    app apps anwendung anwendungen
+    did does do done happened happen occurred passiert aufgetreten gegeben gesehen seen
+    something anything everything nothing anywhere somewhere irgendwo irgendwas irgendwelche
+    irgendwelchen irgendein irgendeine etwas lately recently kürzlich neulich overnight nachts
+    aktuell gerade jetzt now currently right mein meine meinem meinen meiner my our unsere unser
+    los gone wrong falsch system systeme systems netzwerk network überall everywhere
+    programm machine maschine rechner host node tools tool data appdata user mnt var share media
+    library application support config
+"""
+_NOT_AN_APP = frozenset(_NOT_AN_APP_WORDS.split())
+_WORD = re.compile(r"[\wäöüß][\w.äöüß+-]*[\wäöüß]|[\wäöüß]", re.I)
+APP_ERROR_INSTRUCTION = (
+    "Answer from these results: say whether the application logged errors in that time, how "
+    "many, and what the newest and the most frequent ones are (quote a line or two exactly, with "
+    "the time); say plainly when there are none. A count of lines is not a count of problems: "
+    "the same error repeats."
+)
+
+
+def _since(question: str) -> str:
+    q = question.lower()
+    if re.search(r"\b(gestern|yesterday)\b", q):
+        return "yesterday"
+    if re.search(r"\b(letzte[nr]?\s+stunde|last\s+hour|past\s+hour)\b", q):
+        return "1h"
+    if re.search(r"\b(heute|today|seit\s+heute\s+früh|this\s+morning|heute\s+morgen)\b", q):
+        return "today"
+    return "24h"
+
+
+def app_words(question: str, nodes: list[str]) -> list[str]:
+    """The words of the question that may name an application: not a shape, time or filler
+    word, not a machine."""
+    machines = {f.lower() for n in nodes for f in machine_forms(n)}
+    out: list[str] = []
+    for w in _WORD.findall(question):
+        low = w.lower()
+        if len(low) < 3 or low in _NOT_AN_APP or low in machines or low.isdigit():
+            continue
+        if low not in out:
+            out.append(low)
+    return out
+
+
+def _app_errors(question: str, tools: list[dict[str, Any]], follow_up: bool) -> Plan | None:
+    if not _ERRORS.search(question):
+        return None
+    nodes = sorted({str(t["node"]) for t in tools if t.get("capability") == "files.search"})
+    listing = {str(t["node"]) for t in tools if t.get("capability") == "files.list"}
+    nodes = [n for n in nodes if n in listing]
+    if not nodes or not app_words(question, nodes):
+        return None  # no application named: "is anything wrong" is health.check, the loop's
+    picked = _choose(question, nodes, follow_up)
+    if picked is None:
+        return None
+    chosen, why = picked
+    calls = tuple(
+        Call(n, "files.list", {}, "the released folders: which one holds the application's logs")
+        for n in chosen
+    )
+    offered = {(str(t["node"]), str(t["capability"])) for t in tools}
+    return Plan(
+        "app_errors",
+        calls,
+        APP_ERROR_INSTRUCTION,
+        ("files.search", "files.list", "files.read", "logs.search", "docker.logs"),
+        why,
+        tuple(chosen),
+        question=question,
+        since=_since(question),
+        logs_nodes=tuple(n for n in chosen if (n, "logs.search") in offered),
+    )
+
+
+def _word_in(word: str, path: str) -> bool:
+    return re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", path.lower()) is not None
+
+
+MAX_LOG_FOLDERS = 3
+
+
+def _app_error_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
+    words = app_words(plan.question, list(plan.nodes))
+    calls: list[Call] = []
+    for call, ref, text in results:
+        if call.capability != "files.list" or not ref or not text:
+            continue
+        out = _parse(text)
+        roots = out.get("roots") if isinstance(out, dict) else None
+        if not isinstance(roots, list):
+            continue
+        found: list[tuple[str, str]] = []
+        for r in roots:
+            if not isinstance(r, dict) or r.get("available") is False:
+                continue
+            path = str(r.get("path") or "")
+            word = next((w for w in words if _word_in(w, path)), "")
+            if path and word:
+                found.append((path, word))
+        for path, word in found[:MAX_LOG_FOLDERS]:
+            calls.append(
+                Call(
+                    call.node,
+                    "files.search",
+                    {
+                        "path": path,
+                        "name": "*.log*",
+                        "pattern": ERROR_PATTERN,
+                        "regex": True,
+                        "since": plan.since,
+                        "max_matches": 30,
+                    },
+                    f"error lines of {word} in its log folder",
+                )
+            )
+        if found and call.node in plan.logs_nodes:
+            calls.append(
+                Call(
+                    call.node,
+                    "logs.search",
+                    {
+                        "pattern": ERROR_PATTERN,
+                        "regex": True,
+                        "since": plan.since,
+                        "where": "containers",
+                        "container": found[0][1],
+                        "max_matches": 30,
+                    },
+                    f"error lines of a {found[0][1]} container",
+                )
+            )
+    return tuple(calls)
+
+
 # --- what the hub tells the model on top of the raw results ------------------------------------
 
 
@@ -175,18 +359,20 @@ def _parse(text: str) -> Any:
         return None
 
 
-def summary(plan: Plan, results: list[tuple[str, str, str | None]]) -> str:
+def summary(plan: Plan, results: list[Result]) -> str:
     """One short block for the model: what the hub looked at and what stands out, each line with
-    the reference of the result that shows it. ``results`` are ``(node, ref, output text)``; a
-    call that failed has ``ref`` "" and no text."""
+    the reference of the result that shows it. A call that failed has ``ref`` "" and no text."""
     if plan.shape == "containers":
         return _containers_summary(results)
+    if plan.shape == "app_errors":
+        return _app_errors_summary(plan, results)
     return ""
 
 
-def _containers_summary(results: list[tuple[str, str, str | None]]) -> str:
+def _containers_summary(results: list[Result]) -> str:
     lines = []
-    for node, ref, text in results:
+    for call, ref, text in results:
+        node = call.node
         out = _parse(text) if text else None
         rows = out.get("containers") if isinstance(out, dict) else None
         if not ref or not isinstance(rows, list):
@@ -217,6 +403,60 @@ def _containers_summary(results: list[tuple[str, str, str | None]]) -> str:
     return "\n".join(lines)
 
 
+def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
+    lines = [f"- time range: since={plan.since}"]
+    searched = False
+    for call, ref, text in results:
+        node, cap = call.node, call.capability
+        out = _parse(text) if text else None
+        if not ref:
+            lines.append(f"- {node} {cap}: could not be read (see the failed call)")
+            continue
+        if not isinstance(out, dict):
+            lines.append(f"- {node} {cap} ({ref}): read the result itself")
+            searched = searched or cap != "files.list"
+            continue
+        if cap == "files.list":
+            continue  # the folders themselves: the searches below say what was found
+        searched = True
+        if cap == "files.search":
+            n, files = out.get("matches", 0), out.get("files") or []
+            where = call.input.get("path", "")
+            part = f"- {node} files.search {where} ({ref}): "
+            if n:
+                hit = [f for f in files if isinstance(f, dict) and f.get("matches")]
+                part += f"{n} error lines in {len(hit)} file(s)"
+            elif not out.get("files_searched") and not out.get("files_before_since"):
+                # the search is not recursive: an application folder keeps its logs a level down
+                part += (
+                    f"no {call.input.get('name', '')} file directly in this folder, so nothing "
+                    f"was searched (not 'no errors'); files.list path={where} shows where the "
+                    "log files are"
+                )
+            else:
+                part += "no error lines in that time"
+            if out.get("cut"):
+                part += f" (cut: {out.get('searched') or 'the time budget ended'})"
+            lines.append(part)
+        elif cap == "logs.search":
+            n = out.get("total_matches", 0)
+            who = call.input.get("container", "")
+            part = f"- {node} logs.search containers named like {who} ({ref}): "
+            part += f"{n} error lines" if n else "no error lines in that time"
+            if out.get("unavailable"):
+                part += " (the container logs could not all be read)"
+            lines.append(part)
+    if not searched:
+        words = ", ".join(app_words(plan.question, list(plan.nodes))) or "-"
+        lines.append(
+            f"- no released folder is named after {words}: if the question names an application, "
+            "its own log files are not reachable; look at its container logs (logs.search with "
+            "container=…) or say which folder would have to be released. If it asks about errors "
+            "in general, these words named no application: look on as for any question"
+        )
+    return "\n".join(lines)
+
+
 def _brief(row: dict[str, Any]) -> str:
     bits = [str(row.get("state") or "?")]
     if row.get("exit_code") is not None:
@@ -226,10 +466,10 @@ def _brief(row: dict[str, Any]) -> str:
     return f"{row.get('name')} ({', '.join(bits)})"
 
 
-def hub_note(plan: Plan, results: list[tuple[str, str, str | None]]) -> str:
+def hub_note(plan: Plan, results: list[Result]) -> str:
     """The message the model reads after the hub's own calls: what was looked at, what stands
     out, what to say, and that it should finish now."""
-    refs = ", ".join(ref for _n, ref, _t in results if ref) or "none"
+    refs = ", ".join(ref for _c, ref, _t in results if ref) or "none"
     found = summary(plan, results)
     return (
         "(hub) This question has a known shape, so the hub looked first, without a model "

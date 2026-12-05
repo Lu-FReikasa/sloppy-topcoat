@@ -1215,10 +1215,28 @@ class AgentLoop:
             "note",
             {"text": f"Known shape '{plan.shape}': the hub looks first ({plan.why})."},
         )
-        results: list[tuple[str, str, str | None]] = []
-        for i, c in enumerate(plan.calls):
+        results: list[admin_checks.Result] = []
+        await self._check_calls(s, plan.calls, tools, results)
+        more = admin_checks.more_calls(plan, results)
+        if more:
+            await self._check_calls(s, more, tools, results)
+        await self._observe(s, "note", admin_checks.hub_note(plan, results))
+        wanted = set(plan.capabilities)
+        s.check_offer = [t for t in tools if t["capability"] in wanted]
+        return True
+
+    async def _check_calls(
+        self,
+        s: "_Run",
+        calls: tuple[admin_checks.Call, ...],
+        tools: list[dict[str, Any]],
+        results: list[admin_checks.Result],
+    ) -> None:
+        """The hub's own calls of a check, each like a call of the model (``results`` grows)."""
+        for c in calls:
             if s.calls >= s.limits.max_tool_calls:
                 break
+            i = len(results)
             action = prompts.ToolAction(c.node, c.capability, dict(c.input), c.reason)
             call = None
             if s.mode == "native":
@@ -1236,11 +1254,7 @@ class AgentLoop:
             await self._tool(s, action, tools)
             new = [r for r in s.texts if r not in refs]
             ref = new[-1] if new else ""
-            results.append((c.node, ref, s.texts.get(ref) if ref else None))
-        await self._observe(s, "note", admin_checks.hub_note(plan, results))
-        wanted = set(plan.capabilities)
-        s.check_offer = [t for t in tools if t["capability"] in wanted]
-        return True
+            results.append((c, ref, s.texts.get(ref) if ref else None))
 
     async def _plan(self, s: "_Run", tools: list[dict[str, Any]]) -> None:
         """One model call that splits the check into steps; a plan that cannot be used leaves the
