@@ -16,6 +16,9 @@
 mod nav;
 mod devtools;
 mod overlay;
+mod arrange;
+#[cfg(windows)]
+mod arrange_win;
 mod wm;
 #[cfg(windows)]
 mod wm_win;
@@ -67,6 +70,14 @@ struct Config {
     /// (`wm.rs`, #320). On by default; `false` leaves the four keys to other programs.
     #[serde(default = "default_true")]
     focus_keys: bool,
+    /// The global key that arranges the windows of one screen (#321, `arrange.rs`); empty leaves
+    /// it unregistered (the tray item still works).
+    #[serde(default = "default_arrange_key")]
+    arrange_key: String,
+}
+
+fn default_arrange_key() -> String {
+    "ctrl+alt+KeyN".into()
 }
 
 fn default_true() -> bool {
@@ -92,6 +103,7 @@ impl Config {
             fps: false,
             clipper_key: default_clipper_key(),
             focus_keys: true,
+            arrange_key: default_arrange_key(),
         }
     }
 }
@@ -372,22 +384,76 @@ fn start_focus_keys(app: &AppHandle) {
 fn focus_step(app: &AppHandle, dir: wm::Dir) {
     #[cfg(windows)]
     if let Some(say) = wm_win::step(dir) {
-        if let Some(tray) = app.tray_by_id(TRAY) {
-            // only the newest notice resets the tooltip: an older timer must not cut it short
-            static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            let n = SAID.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            let _ = tray.set_tooltip(Some(say));
-            let tray = tray.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(10));
-                if SAID.load(std::sync::atomic::Ordering::SeqCst) == n {
-                    let _ = tray.set_tooltip(Some("Topcoat"));
-                }
-            });
-        }
+        say_in_tray(app, say);
     }
     #[cfg(not(windows))]
     let _ = (app, dir);
+}
+
+/// Says something in the tray icon's tooltip for 10 s.
+pub(crate) fn say_in_tray(app: &AppHandle, say: &str) {
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        // only the newest notice resets the tooltip: an older timer must not cut it short
+        static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SAID.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let _ = tray.set_tooltip(Some(say));
+        let tray = tray.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            if SAID.load(std::sync::atomic::Ordering::SeqCst) == n {
+                let _ = tray.set_tooltip(Some("Topcoat"));
+            }
+        });
+    }
+}
+
+fn is_arrange_key(app: &AppHandle, shortcut: &Shortcut) -> bool {
+    let key = load_config(app).map(|c| c.arrange_key).unwrap_or_else(default_arrange_key);
+    !key.is_empty() && key.parse::<Shortcut>().map(|s| s == *shortcut).unwrap_or(false)
+}
+
+/// "Arrange my windows" (#321): opens the arranger over the screen of the window in front.
+fn arrange(app: &AppHandle) {
+    #[cfg(windows)]
+    arrange_win::toggle(app);
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// The arranger's page has loaded: it gets its tiles.
+#[tauri::command]
+fn arrange_ready(app: AppHandle) {
+    #[cfg(windows)]
+    arrange_win::draw(&app);
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Enter or a click on a tile: zoom into its group, or place the single window and bring it forward.
+#[tauri::command]
+fn arrange_zoom(app: AppHandle, hwnd: isize) {
+    #[cfg(windows)]
+    arrange_win::zoom(&app, hwnd);
+    #[cfg(not(windows))]
+    let _ = (app, hwnd);
+}
+
+/// Backspace: one level out.
+#[tauri::command]
+fn arrange_out(app: AppHandle) {
+    #[cfg(windows)]
+    arrange_win::zoom_out(&app);
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Esc: the windows go to their tiles and the arranger closes.
+#[tauri::command]
+fn arrange_leave(app: AppHandle) {
+    #[cfg(windows)]
+    arrange_win::leave(&app);
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
 /// The global key: the overlay on the screen of the mouse (or on every screen with `all`), or the
@@ -439,6 +505,9 @@ pub fn run() {
                         // (outside this handler: hiding unregisters a key from its own event)
                         let app = app.clone();
                         tauri::async_runtime::spawn(async move { overlay::escape(&app) });
+                    } else if is_arrange_key(app, shortcut) {
+                        // at once as well: the arranger brings windows forward
+                        arrange(app);
                     } else if is_clipper_key(app, shortcut) {
                         let app = app.clone();
                         tauri::async_runtime::spawn(async move { overlay::clipper(&app) });
@@ -450,7 +519,16 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![get_hub, set_hub, open_program, hide_selector])
+        .invoke_handler(tauri::generate_handler![
+            get_hub,
+            set_hub,
+            open_program,
+            hide_selector,
+            arrange_ready,
+            arrange_zoom,
+            arrange_out,
+            arrange_leave
+        ])
         .manage(overlay::Overlay::default())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -478,10 +556,21 @@ pub fn run() {
             if load_config(&handle).map(|c| c.focus_keys).unwrap_or(true) {
                 start_focus_keys(&handle);
             }
+            #[cfg(windows)]
+            {
+                arrange_win::set_app(&handle);
+                let ak = load_config(&handle).map(|c| c.arrange_key).unwrap_or_else(default_arrange_key);
+                if !ak.is_empty() {
+                    if let Err(e) = handle.global_shortcut().register(ak.as_str()) {
+                        eprintln!("the key {ak} (arrange the windows) could not be registered: {e}");
+                    }
+                }
+            }
             let show = MenuItem::with_id(app, "overlay", "Overlay", true, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Programm wählen", true, None::<&str>)?;
+            let tidy = MenuItem::with_id(app, "arrange", "Fenster anordnen", cfg!(windows), None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &open, &quit])?;
+            let menu = Menu::with_items(app, &[&show, &open, &tidy, &quit])?;
             let mut tray = TrayIconBuilder::with_id(TRAY).menu(&menu).tooltip("Topcoat");
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
@@ -489,6 +578,7 @@ pub fn run() {
             tray.on_menu_event(|app, event| match event.id.as_ref() {
                 "overlay" => on_key(app, true),
                 "open" => toggle_selector(app),
+                "arrange" => arrange(app),
                 "quit" => app.exit(0),
                 _ => {}
             })

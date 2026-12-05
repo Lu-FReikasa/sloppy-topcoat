@@ -86,6 +86,20 @@ DPI aware v2) and without cloaked ones. Windows of an elevated program, of anoth
 full screen in front (a game) are left alone: the tray icon's tooltip says why for ten seconds. `"focus_keys": false`
 in `client.json` leaves the four keys to other programs.
 
+## Arrange my windows (#321, D131)
+
+**Ctrl+Alt+N** (`"arrange_key"` in `client.json`; empty turns the key off) or the tray item "Fenster anordnen" opens
+the arranger over the screen of the window in front: the windows of that screen split the work area in halves, each
+tile with the window's title and its live picture (a DWM thumbnail, no screenshot). Arrows choose a tile, Enter zooms
+into a group (on a single window it places it there and brings it forward), Backspace zooms out, Esc places every window
+at its tile and closes the arranger. Windows the focus keys leave alone (elevated, another desktop, full screen) are
+left out. A covered Chromium window (Chrome, Edge, Electron apps) would show a blank page in its thumbnail, so its
+tile says it is covered instead (spike c). While the arrangement holds, Topcoat puts back a window another tool moves;
+after three put-backs it lets that window be and says so in the tray. A window you drag or size yourself leaves the
+arrangement at once. Titles are read only while the arranger is open
+and are shown only on this screen. Layout logic in `src/arrange.rs` (tested), Windows side in `src/arrange_win.rs`
+and the page in `ui/arrange.*`; the Windows side is UNVERIFIED on real hardware.
+
 ## Build (on the Linux test host, for Windows)
 
 ```bash

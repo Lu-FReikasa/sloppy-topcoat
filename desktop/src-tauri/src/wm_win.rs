@@ -100,7 +100,14 @@ unsafe extern "system" fn on_event(
         _ if GetAncestor(hwnd, GA_ROOT) != hwnd => return,
         EVENT_OBJECT_HIDE => Event::Gone(hwnd.0 as isize),
         EVENT_SYSTEM_FOREGROUND => Event::Foreground(read(hwnd)),
-        _ => Event::Changed(read(hwnd)),
+        _ => {
+            let w = read(hwnd);
+            if event == EVENT_OBJECT_LOCATIONCHANGE || event == EVENT_SYSTEM_MOVESIZEEND {
+                // an arranged layout puts back a window another tool moved (#321)
+                crate::arrange_win::on_moved(w.hwnd, w.rect);
+            }
+            Event::Changed(w)
+        }
     };
     if let Ok(mut t) = tracker().lock() {
         t.apply(ev);
@@ -108,7 +115,7 @@ unsafe extern "system" fn on_event(
 }
 
 /// One window's state as the tracker needs it.
-unsafe fn read(hwnd: HWND) -> Win {
+pub(crate) unsafe fn read(hwnd: HWND) -> Win {
     let mut r = RECT::default();
     let _ = DwmGetWindowAttribute(
         hwnd,
@@ -183,6 +190,13 @@ unsafe fn elevated(hwnd: HWND) -> bool {
 /// Ctrl+Alt+arrow: decide on the tracked windows, then bring the window forward. Called from the
 /// hotkey's own handler, so Windows lets this process set the foreground window. Returns what to
 /// say when a window is left alone.
+/// Brings a window forward (the arranger, after its key).
+pub(crate) fn bring_forward(hwnd: isize) {
+    unsafe {
+        let _ = SetForegroundWindow(HWND(hwnd as *mut _));
+    }
+}
+
 pub fn step(dir: crate::wm::Dir) -> Option<&'static str> {
     let step = tracker().lock().ok()?.step(dir);
     match step {
