@@ -186,6 +186,18 @@ func TestLogsSearchFindsALineAcrossContainersAndTheJournal(t *testing.T) {
 	if out["total_matches"] != float64(0) {
 		t.Fatalf("plain text, not a regex: %v", out)
 	}
+	if out["note"] != nil {
+		t.Fatalf("no | in the pattern, no note: %v", out["note"])
+	}
+	// a plain text with | that finds nothing says why (live r8: a silent 0 read as "no errors")
+	out, _ = invoke(t, o, "logs.search", `{"pattern":"attempts|nomatch","where":"journal"}`)
+	if out["total_matches"] != float64(0) || !strings.Contains(fmt.Sprint(out["note"]), "regex=true") {
+		t.Fatalf("plain | without a hit names regex=true: %v", out)
+	}
+	out, _ = invoke(t, o, "logs.search", `{"pattern":"attempts|nomatch","regex":true,"where":"journal"}`)
+	if out["total_matches"] == float64(0) || out["note"] != nil {
+		t.Fatalf("as a regex it finds and needs no note: %v", out)
+	}
 	out, err = invoke(t, o, "logs.search", `{"pattern":"error.*attempts","regex":true,"where":"journal"}`)
 	if err != nil || out["total_matches"] != float64(2) || out["counts"].(map[string]any)["journal sshd"] != float64(2) {
 		t.Fatalf("%v %v", out, err)

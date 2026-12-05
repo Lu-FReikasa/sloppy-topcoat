@@ -759,6 +759,7 @@ def tools_inventory(
     stacks: bool = False,
     with_shell: bool = False,
     extra: tuple[str, ...] = (),
+    files: bool = False,
 ) -> dict[str, Any]:
     """The inventory of a tool node (E2-04): read-only capabilities and one that is not."""
     caps = [
@@ -785,6 +786,37 @@ def tools_inventory(
                 _schema(["project"], project=project, lines={"type": "integer"}),
             ),
             ("compose.restart", False, _schema(["project"], project=project)),
+        ]
+    if files:  # folders released for reading, and the search over all container logs
+        text = {"type": "string"}
+        caps += [
+            ("files.list", True, _schema([], path=text)),
+            (
+                "files.search",
+                True,
+                _schema(
+                    ["path", "pattern"],
+                    path=text,
+                    name=text,
+                    pattern=text,
+                    regex={"type": "boolean"},
+                    since=text,
+                    max_matches={"type": "integer"},
+                ),
+            ),
+            (
+                "logs.search",
+                True,
+                _schema(
+                    ["pattern"],
+                    pattern=text,
+                    regex={"type": "boolean"},
+                    since=text,
+                    where=text,
+                    container=text,
+                    max_matches={"type": "integer"},
+                ),
+            ),
         ]
     caps += [(name, True, _schema([])) for name in extra]  # read-only, no input
     if with_inventory:

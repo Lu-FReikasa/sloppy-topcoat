@@ -1270,7 +1270,9 @@ program or a host from the caller (every schema is `additionalProperties: false`
 - **`logs.search`** `{pattern (≤100), regex (RE2, default plain text), since, until, where
   all|containers|journal, container, unit, max_matches ≤200 (50)}` → `{matches[{source, line}]
   (newest last), counts, total_matches, truncated, scanned{containers, container_lines,
-  journal_lines}, unavailable[]}`; at most 2000 lines per container and 3000 journal lines are read.
+  journal_lines}, unavailable[], note?}`; at most 2000 lines per container and 3000 journal lines are read.
+  `note` comes only with a plain-text pattern that holds `|` and found nothing: the `|` was searched as
+  a character, not as "or", so call again with `regex=true`.
 - **`certs.expiry`** `{warn_days 1–365 (21), target?}` over `config.tools.cert_targets`
   (`host` or `host:port`, default 443) → `{certificates[{target, subject, issuer, not_after,
   days_remaining, verify, names, expiring | error}], problems[], ok}`; offered only with targets.

@@ -215,6 +215,9 @@ class Settings(BaseSettings):
     agent_max_tool_calls: int = 20
     # Phase 1 (2026-11-11): a chat check is planned in steps, each with a fresh context
     agent_staged: bool = False
+    # a question of a known shape ("which containers on X do not run") is answered by the hub's
+    # own calls first and worded by the model in one short turn (admin_checks.py)
+    admin_checks: bool = True
     agent_stage_calls: int = 6  # the tool calls of one working step
     agent_max_web_searches: int = 3  # web.search calls per run
     agent_max_web_fetches: int = 2  # web.fetch calls per run

@@ -384,6 +384,16 @@ func containerErrors(ctx context.Context, d DockerAPI, cs []containerInfo, since
 	return groups
 }
 
+// plainPipeNote says why a plain-text search that holds | found nothing: the | was searched as a
+// character, not as "or" (live r8: "error|fail|exception" without regex gave a silent 0 and the
+// answer "no errors today"). Empty when the search was a regex or found something.
+func plainPipeNote(pattern string, regex bool, total int) string {
+	if regex || total > 0 || !strings.Contains(pattern, "|") {
+		return ""
+	}
+	return fmt.Sprintf("nothing matched the plain text %q: the | was searched as a character, not as \"or\"; to find any of the words, call again with regex=true", pattern)
+}
+
 // errNoSystemd is what a host without systemd says where the journal or units would be.
 var errNoSystemd = errors.New("this host has no systemd (for example Unraid or a container), so there is no journal and there are no systemd units; its applications log through Docker (docker.logs, logs.search) or to files (files.search)")
 
@@ -599,6 +609,9 @@ func logsSearch(o Options) capability.Capability {
 			}
 			if len(unavailable) > 0 {
 				res["unavailable"] = unavailable
+			}
+			if note := plainPipeNote(in.Pattern, in.Regex, total); note != "" {
+				res["note"] = note
 			}
 			v, masked := finishOutput(res, nil)
 			if m, ok := v.(map[string]any); ok {
