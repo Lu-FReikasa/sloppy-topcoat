@@ -1,5 +1,5 @@
 {
-  "$comment": "What the desktop helper never reads and never acts in (D131). The helper (desktop/helper) compiles this file in; the node (node/internal/deskhelper) holds the same lists and a test keeps them equal. Process names are compared case-insensitively; a title marker anywhere in a window title (case-insensitive) withholds the window. A private window is also recognised without its title: a window of a program in `browsers` or of a class in `browser_classes` is read only when the helper's second check (`private_check`) came back \"clear\": its program was not started with one of `private_args`, its AppUserModelID holds none of `private_app_id_markers`, and none of its own controls (outside the page and the tab titles) is named with a title marker. Anything the check cannot decide is withheld. A person adds programs per node with config.tools.desktop_deny; nobody can shorten these lists.",
+  "$comment": "What the desktop helper never reads and never acts in (D131). The helper (desktop/helper) compiles this file in; the node (node/internal/deskhelper) holds the same lists and a test keeps them equal. Process names are compared case-insensitively; a title marker anywhere in a window title (case-insensitive) withholds the window. A private window is also recognised without its title: a window of a program in `browsers` or of a class in `browser_classes` is read only when the helper's second check (`private_check`) came back \"clear\": its program was not started with one of `private_args`, its AppUserModelID holds none of `private_app_id_markers`, and none of its own controls (outside the page and the tab titles) is named with a title marker. Anything the check cannot decide is withheld. A program of `browsers` is read at all only once it is in `browsers_verified`: its private-window marker was confirmed on a real machine (the badge the walk looks for, its AppUserModelID, its command line). Until then every window of it is withheld whole and counted as `browsers_unverified` (fail closed, #362); a program found only by its window class still needs a clear second check. A person adds programs per node with config.tools.desktop_deny; nobody can shorten these lists.",
   "processes": [
     "keepass.exe",
     "keepassxc.exe",
@@ -39,6 +39,7 @@
     "waterfox.exe",
     "floorp.exe"
   ],
+  "browsers_verified": [],
   "browser_classes": [
     "Chrome_WidgetWin_1",
     "MozillaWindowClass"

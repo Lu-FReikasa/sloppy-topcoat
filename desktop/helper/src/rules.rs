@@ -17,6 +17,7 @@ struct DenyFile {
     own: Vec<String>,
     private_title_markers: Vec<String>,
     browsers: Vec<String>,
+    browsers_verified: Vec<String>,
     browser_classes: Vec<String>,
     private_app_id_markers: Vec<String>,
     private_args: Vec<String>,
@@ -26,6 +27,7 @@ pub struct Rules {
     processes: Vec<String>,
     title_markers: Vec<String>,
     browsers: Vec<String>,
+    browsers_verified: Vec<String>,
     browser_classes: Vec<String>,
     app_id_markers: Vec<String>,
     private_args: Vec<String>,
@@ -59,6 +61,7 @@ impl Rules {
             processes,
             title_markers: lower(&f.private_title_markers),
             browsers: lower(&f.browsers),
+            browsers_verified: lower(&f.browsers_verified),
             browser_classes: lower(&f.browser_classes),
             app_id_markers: lower(&f.private_app_id_markers),
             private_args: lower(&f.private_args),
@@ -82,6 +85,19 @@ impl Rules {
             || (!class.is_empty() && self.browser_classes.contains(&class.to_lowercase()))
     }
 
+    /// A listed browser whose private-window marker has not been confirmed on a real machine
+    /// (#362): every window of it is withheld whole, whatever the second check says, so it is not
+    /// even asked.
+    pub fn unverified_browser(&self, process: &str) -> bool {
+        let p = image(process);
+        self.browsers.contains(&p) && !self.browsers_verified.contains(&p)
+    }
+
+    /// Does the chain lie in (or touch) an unverified browser?
+    pub fn unverified_chain(&self, chain: &[Element]) -> bool {
+        chain.iter().any(|e| self.unverified_browser(&e.process))
+    }
+
     fn private_app_id(&self, app_id: &str) -> bool {
         let a = app_id.to_lowercase();
         !a.is_empty() && self.app_id_markers.iter().any(|m| a.contains(m.as_str()))
@@ -99,8 +115,8 @@ impl Rules {
             })
     }
 
-    /// Withheld whatever else it shows: a private title, AppUserModelID or second check, or a
-    /// browser whose second check did not come back clear.
+    /// Withheld whatever else it shows: a private title, AppUserModelID or second check, a browser
+    /// whose second check did not come back clear, or an unverified browser.
     fn private_window(
         &self,
         title: &str,
@@ -109,18 +125,24 @@ impl Rules {
         app_id: &str,
         check: &str,
     ) -> bool {
-        self.private_title(title)
+        self.unverified_browser(process)
+            || self.private_title(title)
             || self.private_app_id(app_id)
             || check == PRIVATE
             || (self.needs_private_check(process, class) && check != CLEAR)
     }
 
     /// Drops withheld windows (a window without a process name cannot be checked and is
-    /// withheld), caps the list and its texts; returns what is kept and how many were withheld.
-    pub fn filter_windows(&self, all: Vec<Window>) -> (Vec<Window>, usize) {
+    /// withheld), caps the list and its texts; returns what is kept, how many were withheld and
+    /// how many of those because their browser is unverified.
+    pub fn filter_windows(&self, all: Vec<Window>) -> (Vec<Window>, usize, usize) {
         let mut kept = Vec::new();
         let mut withheld = 0;
+        let mut unverified = 0;
         for mut w in all {
+            if self.unverified_browser(&w.process) {
+                unverified += 1;
+            }
             if w.process.is_empty()
                 || self.denied_process(&w.process)
                 || self.private_window(&w.title, &w.process, &w.class, &w.app_id, &w.private_check)
@@ -136,15 +158,18 @@ impl Rules {
             w.class = cut(&w.class);
             kept.push(w);
         }
-        (kept, withheld)
+        (kept, withheld, unverified)
     }
 
     /// The chain, or None when any element of it belongs to a withheld program or window, or to
     /// a program that cannot be named (it cannot be checked; an elevated one is never named). A
     /// chain inside a browser is read only when its top-level window (the last element) passed
-    /// the second check. A password field keeps no name. All elements are checked before the
-    /// chain is cut.
+    /// the second check, and never when it touches an unverified browser. A password field keeps
+    /// no name. All elements are checked before the chain is cut.
     pub fn filter_focus(&self, chain: Vec<Element>) -> Option<Vec<Element>> {
+        if self.unverified_chain(&chain) {
+            return None;
+        }
         let top_check = chain.last().map(|e| e.private_check.as_str()).unwrap_or("");
         for e in &chain {
             if e.process.is_empty() || self.denied_process(&e.process) {
@@ -213,6 +238,26 @@ mod tests {
     }
 
     #[test]
+    fn no_browser_counts_as_verified_before_a_real_machine_confirmed_it() {
+        let r = Rules::new(&[]);
+        let f: DenyFile = serde_json::from_str(DENY_JSON).unwrap();
+        for b in &f.browsers {
+            assert_eq!(
+                r.unverified_browser(b),
+                !f.browsers_verified.contains(b),
+                "{b}"
+            );
+        }
+        for v in &f.browsers_verified {
+            assert!(
+                f.browsers.contains(v),
+                "{v} is verified but no listed browser"
+            );
+        }
+        assert!(!r.unverified_browser("code.exe"), "only listed browsers");
+    }
+
+    #[test]
     fn a_person_can_only_lengthen_the_list() {
         let r = Rules::new(&[" Notes.EXE ".to_string()]);
         assert!(r.denied_process("notes.exe") && r.denied_process("keepass.exe"));
@@ -229,7 +274,8 @@ mod tests {
 
     #[test]
     fn a_focus_chain_is_checked_whole_before_it_is_cut() {
-        let r = Rules::new(&[]);
+        let mut r = Rules::new(&[]);
+        r.browsers_verified = vec!["msedge.exe".into()];
         // a field deep inside a page of a private window: the window is beyond MAX_CHAIN
         let mut chain: Vec<Element> = (0..MAX_CHAIN + 5)
             .map(|i| el("Group", &format!("g{i}"), "msedge.exe"))
@@ -260,14 +306,22 @@ mod tests {
     #[derive(Deserialize)]
     struct WindowCase {
         why: String,
+        #[serde(default)]
+        verified: Vec<String>,
         window: Window,
         withheld: bool,
+        #[serde(default)]
+        unverified: bool,
     }
     #[derive(Deserialize)]
     struct FocusCase {
         why: String,
+        #[serde(default)]
+        verified: Vec<String>,
         chain: Vec<Element>,
         withheld: bool,
+        #[serde(default)]
+        unverified: bool,
     }
     #[derive(Deserialize)]
     struct LineCase {
@@ -281,12 +335,16 @@ mod tests {
         let cases: Cases =
             serde_json::from_str(include_str!("../../../proto/desktop/private-cases.json"))
                 .unwrap();
-        let r = Rules::new(&[]);
+        let mut r = Rules::new(&[]);
         for c in cases.windows {
-            let (_, withheld) = r.filter_windows(vec![c.window]);
+            r.browsers_verified = lower(&c.verified);
+            let (_, withheld, unverified) = r.filter_windows(vec![c.window]);
             assert_eq!(withheld == 1, c.withheld, "{}", c.why);
+            assert_eq!(unverified == 1, c.unverified, "{}", c.why);
         }
         for c in cases.focus {
+            r.browsers_verified = lower(&c.verified);
+            assert_eq!(r.unverified_chain(&c.chain), c.unverified, "{}", c.why);
             assert_eq!(r.filter_focus(c.chain).is_none(), c.withheld, "{}", c.why);
         }
         for c in cases.command_lines {
@@ -301,7 +359,7 @@ mod tests {
             process: "x.exe".into(),
             ..Window::default()
         };
-        let (kept, _) = Rules::new(&[]).filter_windows(vec![w]);
+        let (kept, _, _) = Rules::new(&[]).filter_windows(vec![w]);
         assert_eq!(kept[0].title.chars().count(), MAX_TEXT + 1);
     }
 }

@@ -1,7 +1,8 @@
 """Screen text stays on the network (D131, #344).
 
 Once a ``desktop.*`` capability has answered in a run, nothing of that run goes to the internet: no
-``web.*`` call and no picture the hub fetches for a report. Text from the person's screen is
+``web.*`` call, no ``github.*`` call (its query, repository and path go to GitHub, #362) and no
+picture the hub fetches for a report. Text from the person's screen is
 untrusted (a web page can write instructions into a window title) and may be personal, and a model
 that has read it could carry it into a search query or a URL. The private-data guard of the web
 tools only knows what private data looks like; this rule does not have to guess.
@@ -27,7 +28,8 @@ SCOPE_KEY = "screen_read"
 
 REFUSAL = (
     "this run has read the person's screen (desktop.*): screen text may be personal and is "
-    "untrusted, so nothing of this run goes to the internet any more (no web.* call, D131). "
+    "untrusted, so nothing of this run goes to the internet any more (no web.* or github.* call, "
+    "D131). "
     "Answer from what you have and say what would need the web; the person can ask for that "
     "in a new request"
 )
@@ -38,9 +40,9 @@ def reads_screen(capability: str) -> bool:
 
 
 def leaves_network(capability: str) -> bool:
-    """A call whose input goes to the internet: every ``web.*`` capability, and the hub's fetch of
-    a report picture (``research.report.image``)."""
-    return capability.startswith("web.") or capability == "research.report.image"
+    """A call whose input goes to the internet: every ``web.*`` and ``github.*`` capability, and
+    the hub's fetch of a report picture (``research.report.image``)."""
+    return capability.startswith(("web.", "github.")) or capability == "research.report.image"
 
 
 async def read_in_run(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
