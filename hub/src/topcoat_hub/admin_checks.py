@@ -107,10 +107,18 @@ _NOT_CONTAINER_STATE = re.compile(
     re.I,
 )
 
+# a request to change containers is no look at their state: the loop runs and may propose it
+_CHANGE = re.compile(
+    r"\b(restart|start|stop|kill|remove|delete|recreate|starte|stoppe|neu\s*starten|neustarten|"
+    r"entferne|lösche|beende)\b",
+    re.I,
+)
+
+# the shape covers "which do not run" and "which run": the model answers the question asked
 CONTAINERS_INSTRUCTION = (
-    "Answer from these results: name every container that does not run (with its state and "
-    "exit code) and every one that is unhealthy or restarting, per machine; say plainly when "
-    "there is none. Quote the names exactly as the results show them."
+    "Answer the question from these results, per machine, quoting the names exactly as the "
+    "results show them: for a container that does not run give its state and exit code, name "
+    "every one that is unhealthy or restarting, and say plainly when there is none."
 )
 
 
@@ -129,7 +137,7 @@ def route(prompt: str, tools: list[dict[str, Any]]) -> Plan | None:
 def _containers(question: str, tools: list[dict[str, Any]], follow_up: bool) -> Plan | None:
     if not (_CONTAINERS.search(question) and _CONTAINER_STATE.search(question)):
         return None
-    if _NOT_CONTAINER_STATE.search(question):
+    if _NOT_CONTAINER_STATE.search(question) or _CHANGE.search(question):
         return None
     nodes = _docker_nodes(tools)
     if not nodes:
