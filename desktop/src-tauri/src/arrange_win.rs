@@ -194,9 +194,15 @@ fn open(app: &AppHandle) -> Result<(), String> {
     // twice, as for the windows it places: a move onto a screen of another scale makes Windows
     // rescale the window first (it ran over onto the next screen at 175 % next to 150 %, seen
     // 2026-12-05); the second time it gets the work area exactly
-    for _ in 0..2 {
-        let _ = w.set_position(PhysicalPosition::new(area.x, area.y));
-        let _ = w.set_size(PhysicalSize::new(area.w as u32, area.h as u32));
+    // (at most three times: stop once it stands exactly on the work area)
+    let pos = PhysicalPosition::new(area.x, area.y);
+    let size = PhysicalSize::new(area.w as u32, area.h as u32);
+    for _ in 0..3 {
+        let _ = w.set_position(pos);
+        let _ = w.set_size(size);
+        if w.outer_position().ok() == Some(pos) && w.outer_size().ok() == Some(size) {
+            break;
+        }
     }
     let _ = w.show();
     // the page measures in the web view's own scale: take that one, not the monitor's figure
@@ -234,6 +240,7 @@ pub fn draw(app: &AppHandle) {
         h: s.area.h - (HINT_CSS * s.scale).round() as i32,
     };
     let tiles = arrange::tiles(&tree, &s.zoom, local, s.scale);
+    let top = (TITLE_CSS * s.scale).round() as i32;
     let mut out = Vec::new();
     for (h, r) in &tiles {
         let (title, blank) = s
@@ -242,7 +249,6 @@ pub fn draw(app: &AppHandle) {
             .find(|i| i.0 == *h)
             .map(|i| (i.1.clone(), i.2))
             .unwrap_or_default();
-        let top = (TITLE_CSS * s.scale).round() as i32;
         if !blank {
             unsafe {
                 if let Ok(thumb) = DwmRegisterThumbnail(HWND(dest.0), HWND(*h as *mut _)) {
@@ -277,15 +283,20 @@ pub fn draw(app: &AppHandle) {
                 }
             }
         }
-        let css = |v: i32| (v as f64 / s.scale).round();
+        // physical pixels, as the thumbnails: the page divides by its own devicePixelRatio, so
+        // tiles and thumbnails line up whatever scale the web view ends up with on this screen
         out.push(serde_json::json!({
             "hwnd": h, "title": title, "covered": blank,
-            "x": css(r.x), "y": css(r.y), "w": css(r.w), "h": css(r.h),
+            "x": r.x, "y": r.y, "w": r.w, "h": r.h,
         }));
     }
     let js = format!(
         "window.arrangeShow && window.arrangeShow({})",
-        serde_json::json!({ "tiles": out })
+        serde_json::json!({
+            "tiles": out,
+            "titleStrip": top,
+            "hintStrip": s.area.h - local.h,
+        })
     );
     let _ = w.eval(&js);
 }

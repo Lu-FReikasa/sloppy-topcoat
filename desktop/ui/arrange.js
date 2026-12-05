@@ -17,16 +17,24 @@ const T = de
 document.documentElement.lang = de ? "de" : "en";
 document.getElementById("hint").textContent = T.hint;
 
+// tiles and strips in physical pixels, as Windows places the thumbnails
 let tiles = [];
+let strips = { titleStrip: 26, hintStrip: 28 };
 let on = 0;
 
 function draw() {
+  // physical to CSS pixels by this page's own ratio (it follows the screen the window is on)
+  const k = window.devicePixelRatio || 1;
+  const css = (v) => v / k + "px";
+  const root = document.documentElement.style;
+  root.setProperty("--title", css(strips.titleStrip));
+  root.setProperty("--hint", css(strips.hintStrip));
   const nest = document.getElementById("nest");
   nest.replaceChildren();
   tiles.forEach((t, i) => {
     const el = document.createElement("div");
     el.className = "tile" + (i === on ? " on" : "");
-    Object.assign(el.style, { left: t.x + "px", top: t.y + "px", width: t.w + "px", height: t.h + "px" });
+    Object.assign(el.style, { left: css(t.x), top: css(t.y), width: css(t.w), height: css(t.h) });
     el.setAttribute("aria-current", i === on ? "true" : "false");
     const title = document.createElement("div");
     title.className = "title";
@@ -43,9 +51,11 @@ function draw() {
   });
 }
 
-// called by the client: {tiles: [{hwnd, title, x, y, w, h, covered}], on: hwnd?}
+// called by the client: {tiles: [{hwnd, title, x, y, w, h, covered}], titleStrip, hintStrip, on: hwnd?},
+// all sizes in physical pixels of the arranger's window
 window.arrangeShow = (state) => {
   tiles = state.tiles || [];
+  strips = { titleStrip: state.titleStrip ?? 26, hintStrip: state.hintStrip ?? 28 };
   on = Math.max(0, tiles.findIndex((t) => t.hwnd === state.on));
   draw();
 };
@@ -82,6 +92,9 @@ document.addEventListener("keydown", (e) => {
   }
   e.preventDefault();
 });
+
+// a move to a screen of another scale changes the ratio (and the size): lay the tiles out again
+window.addEventListener("resize", draw);
 
 // the client draws the tiles once the page can take them
 invoke("arrange_ready");

@@ -80,8 +80,10 @@ windows, recording while the overlay is hidden. If WebView2 refuses without aski
 **Alt+Shift+arrow** moves the focus to the neighbouring window in that direction,
 Topcoat's own or any other program's, by the same rule as the web desktop's Ctrl+arrow keys
 (`web/src/desktop/spatial.ts`; both run `proto/ui/spatial-cases.json`). It is a global key, so it is not Ctrl+arrow
-alone, which would take the word jump from every text field; Alt+Shift+arrow is taken from editors that use it ("copy
-line up/down"). If Windows refuses the keys or the focus change, the tray icon's tooltip says so. The client follows the windows with
+alone, which would take the word jump from every text field. **Trade-off:** while the client runs, Alt+Shift+arrow
+belongs to it in every program, so editors lose what they bind there (VS Code "copy line up/down" on
+Alt+Shift+Up/Down, Word's "move paragraph", a JetBrains IDE's "move line"). `"focus_keys": false` gives the keys back.
+If Windows refuses the keys (another program holds them) or the focus change, the tray icon's tooltip says so. The client follows the windows with
 `SetWinEventHook` (`src/wm.rs`, `src/wm_win.rs`), with their real bounds (`DWMWA_EXTENDED_FRAME_BOUNDS`, per-monitor
 DPI aware v2) and without cloaked ones. Windows of an elevated program, of another virtual desktop, and a program in
 full screen in front (a game) are left alone: the tray icon's tooltip says why for ten seconds. `"focus_keys": false`
