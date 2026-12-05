@@ -291,7 +291,7 @@ Seeing images in the chat, making images locally, and talking to Topcoat.
 |---|---|---|
 | [D125](decisions/D125.md) | The chat sees images the person gives it | Current |
 | [D126](decisions/D126.md) | Images are made locally by a second runner on a node | Decided, not built |
-| [D127](decisions/D127.md) | Voice: a live conversation with an agent (Haru-4B in front, the agent's voice behind) | Decided, push to talk built |
+| [D127](decisions/D127.md) | Voice: a live conversation with an agent (Haru-4B in front, the agent's voice behind) | Decided, push to talk and live dialogue built; amendment *One conversation* drafted (#438) |
 
 ### Development, workshop and releases
 
