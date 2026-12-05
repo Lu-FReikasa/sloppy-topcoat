@@ -32,6 +32,12 @@ from topcoat_hub.voice_dialogue import LiveDialogue, Segmenter
         ("Ich hab heute einen Bericht geschrieben.", None),
         ("Der Server im Keller ist laut.", None),
         ("I wrote a long report today.", None),
+        ("So mache ich das immer mit dem Server.", None),
+        ("Ja, sag ich doch, der Server war aus.", None),
+        ("Das musst du wissen, mein Server ist alt.", None),
+        ("Ich bin erfahren mit Servern.", None),
+        ("Ich würde gern mal wissen, ob der Server läuft", "rule:server"),
+        ("Was ich fragen wollte, wie laufen die Server", "rule:server"),
     ],
 )
 def test_a_request_counts_wherever_it_stands_in_the_sentence(said: str, reason: str | None) -> None:

@@ -117,22 +117,24 @@ _AGENT_RULES = tuple(
     for p in _AGENT_PATTERNS
 )
 # A question or a request: matches "Was steht …?", "zeig mir …", "can you check …", also after a
-# filler ("und wie viele …", "ok, zeig mal …"); rejects "Ich bin müde."
+# filler ("und wie viele …", "ok, zeig mal …"); rejects "Ich bin müde.", and "so mache ich das"
+# (a verb with "ich"/"wir" right after it tells, it does not ask)
 # https://regex101.com/?flags=i&regex=%5E(was%7Cwie)%5Cb
 _ASKS = re.compile(
     r"\?|^\s*(topcoat\W+)?((und|also|ok(ay)?|ähm?|äh|hm+|na|so|hey|hallo|hi|ja|nein|achso|"
-    r"and|well|um|uh|yes|no)\W+){0,3}(was|wie|wo|wann|wer|welche\w*|warum|wieviel\w*|hast|"
-    r"kannst|könntest|zeig\w*|sag\w*|such\w*|schau\w*|prüf\w*|erinner\w*|leg\w*|schreib\w*|"
-    r"mach\w*|starte?\w*|what|how|where|when|who|which|why|do|does|did|can|could|show|tell|find|"
-    r"search|check|look|remind|create|write|make|start)\b",
+    r"and|well|um|uh|yes|no)\W+){0,3}((was|wie|wo|wann|wer|welche\w*|warum|wieviel\w*|what|how|"
+    r"where|when|who|which|why)\b|(hast|kannst|könntest|zeig\w*|sag\w*|such\w*|schau\w*|"
+    r"prüf\w*|erinner\w*|leg\w*|schreib\w*|mach\w*|starte?\w*|do|does|did|can|could|show|"
+    r"tell|find|search|check|look|remind|create|write|make|start)\b(?!\W+(ich|wir)\b))",
     re.IGNORECASE,
 )
 # A request in mid-sentence (or one whose start was lost: "… rausfinden, was die Nodes machen"):
 # matches "ich möchte wissen, wie …", "Clipper, kannst du mal …",
-# "I want to know if …"; rejects "ich weiß nicht", "das war ein langer Tag".
+# "I want to know if …"; rejects "ich weiß nicht", "das musst du wissen", "ich bin erfahren".
 _REQUESTS = re.compile(
     r"\b(kannst du|könntest du|würdest du|magst du|kann man|bitte|herausfind\w*|rausfind\w*|"
-    r"find\w* (\w+ )?raus|wissen|erfahren|nachseh\w*|nachschau\w*|nachguck\w*|"
+    r"find\w* (\w+ )?raus|(möchte|will|wollte|würde gerne?|wüsste gerne?)\W+(\w+\W+){0,3}"
+    r"(wissen|erfahren)|nachseh\w*|nachschau\w*|nachguck\w*|"
     r"schau\w* (mal )?nach|zeig\w* mir|sag\w* mir|gib mir|überprüf\w*|"
     r"can you|could you|would you|please|find out|want to know|like to know|wanna know|tell me|"
     r"show me|let me know|look up|look into)\b",
