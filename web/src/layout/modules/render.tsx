@@ -51,6 +51,7 @@ import { HandoversPage } from "../../handover/HandoversPage";
 import { ThemesPage } from "../../desktop/ThemesPage";
 import { ThemeWorkshop } from "../../desktop/ThemeWorkshop";
 import { IncognitoPage } from "../../incognito/IncognitoPage";
+import { VoicePage } from "../../voice/VoicePage";
 import { HomePage } from "../../home/HomePage";
 import { InboxPage } from "../../inbox/InboxPage";
 import type { Action } from "../../state/store";
@@ -173,6 +174,8 @@ export function renderModule(
       return <InboxPage api={api} tick={ctx.inboxTick} />;
     case "page.incognito":
       return <IncognitoPage api={api} />;
+    case "page.voice":
+      return <VoicePage api={api} isAdmin={ctx.isAdmin} id={str(props.id)} />;
     case "page.themes":
       return <ThemesPage api={api} />;
     case "page.theme-workshop":

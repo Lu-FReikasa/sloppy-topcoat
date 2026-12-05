@@ -1,0 +1,136 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { ApiClient } from "../api/client";
+import { mockFetch } from "../test/mockFetch";
+import type { ChatMessage, Conversation } from "../types";
+import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "./fake";
+import { VoiceDepsContext } from "./usePushToTalk";
+import { VoicePage } from "./VoicePage";
+
+const VOICE: Conversation = {
+  id: "v1",
+  title: "Abendplanung",
+  model: null,
+  node: null,
+  persona_ref: "p1",
+  channel: "voice",
+  created_at: "2026-12-05T10:00:00Z",
+  updated_at: "2026-12-05T10:00:00Z",
+};
+
+const PERSONAS = {
+  templates: [{ id: "p1", name: "Mira", status: "active" }],
+  own: [],
+  default_id: "p1",
+};
+
+function msg(id: number, role: "user" | "assistant", content: string): ChatMessage {
+  return {
+    id,
+    role,
+    content,
+    model: null,
+    node: null,
+    fallback_from: null,
+    status: "complete",
+    error: null,
+    prompt_tokens: null,
+    completion_tokens: null,
+    first_token_ms: null,
+    duration_ms: null,
+    context_trimmed: 0,
+    created_at: "2026-12-05T10:00:00Z",
+  };
+}
+
+function setup({
+  list = [VOICE],
+  dialogue = true,
+  isAdmin = false,
+}: { list?: Conversation[]; dialogue?: boolean; isAdmin?: boolean } = {}) {
+  const link = new FakeVoiceLink();
+  const mic = new FakeMicrophone();
+  const mock = mockFetch({
+    "GET /api/conversations?channel=voice": list,
+    "GET /api/conversations/v1": { ...VOICE, messages: [msg(1, "user", "Was steht heute an?"), msg(2, "assistant", "Zwei Termine.")] },
+    "GET /api/conversations/v2": { ...VOICE, id: "v2", title: "", messages: [] },
+    "POST /api/conversations": { ...VOICE, id: "v2", title: "" },
+    "GET /api/personas": PERSONAS,
+    "GET /api/voice": { transcribe: true, speak: true, dialogue },
+  });
+  const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+  render(
+    <VoiceDepsContext.Provider value={() => ({ link, mic, player: new FakePlayer() })}>
+      <VoicePage api={api} isAdmin={isAdmin} id={list.length ? "v1" : undefined} />
+    </VoiceDepsContext.Provider>,
+  );
+  return { mock, link, mic };
+}
+
+async function talkKey(): Promise<HTMLButtonElement> {
+  const key = (await screen.findByRole("button", { name: /Sprechen/ })) as HTMLButtonElement;
+  await waitFor(() => expect(key.disabled).toBe(false));
+  return key;
+}
+
+describe("Voice page (D127 V5)", () => {
+  it("lists the voice conversations only and shows the transcript with who said it", async () => {
+    const { mock } = setup();
+    expect(await screen.findByText("Zwei Termine.")).toBeTruthy();
+    expect(screen.getByText("Was steht heute an?")).toBeTruthy();
+    expect(mock.calls.some((c) => c.url === "/api/conversations?channel=voice")).toBe(true);
+    expect(mock.calls.some((c) => c.url === "/api/conversations")).toBe(false);
+    expect(screen.getAllByText("Mira").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Als Text öffnen" })).toBeTruthy();
+  });
+
+  it("the Talk key makes a voice conversation with the chosen persona and talks in it at once", async () => {
+    const { mock, link } = setup({ list: [] });
+    const key = await talkKey();
+    await screen.findByRole("option", { name: "Mira" });
+    fireEvent.click(key);
+    await waitFor(() => expect(link.lives).toHaveLength(1));
+    expect(mock.calls.find((c) => c.method === "POST" && c.url === "/api/conversations")?.body).toEqual({
+      channel: "voice",
+      persona_ref: "p1",
+    });
+    expect(link.lives[0]!.opts.conversationId).toBe("v2");
+    expect(await screen.findByRole("button", { name: /Beenden/ })).toBeTruthy();
+  });
+
+  it("a second tap while the conversation is made starts no second one", async () => {
+    const { mock, link } = setup({ list: [] });
+    const key = await talkKey();
+    await screen.findByRole("option", { name: "Mira" });
+    fireEvent.click(key);
+    fireEvent.click(key);
+    await waitFor(() => expect(link.lives).toHaveLength(1));
+    await screen.findByRole("button", { name: /Beenden/ });
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
+    expect(link.lives).toHaveLength(1);
+  });
+
+  it("says who is speaking", async () => {
+    const { link, mic } = setup();
+    fireEvent.click(await talkKey());
+    await waitFor(() => expect(link.lives).toHaveLength(1));
+    expect(await screen.findByText("Hört zu")).toBeTruthy();
+    act(() => mic.speak());
+    expect(await screen.findByText("Du sprichst")).toBeTruthy();
+  });
+
+  it("shows the dialogue's diagnostics to an admin only", async () => {
+    const admin = setup({ isAdmin: true });
+    fireEvent.click(await talkKey());
+    await waitFor(() => expect(admin.link.lives).toHaveLength(1));
+    act(() => admin.link.diag({ event: "utterance", dialogue: "ab12cd34", n: 1, route: "agent", held_ms: 420 }));
+    await waitFor(() => expect(document.querySelector(".voice-diag")?.textContent).toBe("utterance  n=1  route=agent  held_ms=420"));
+  });
+
+  it("has no details for a person who is not an admin, and says when no machine holds live talks", async () => {
+    setup({ dialogue: false });
+    expect(await screen.findByText(/Gerade hält keine Maschine Live-Gespräche/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: /Sprechen/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText(/Details des Live-Gesprächs/)).toBeNull();
+  });
+});

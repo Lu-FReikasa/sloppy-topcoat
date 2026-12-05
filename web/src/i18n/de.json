@@ -2461,7 +2461,8 @@
     "settings": "Einstellungen",
     "wiki": "Wiki",
     "start": "Start",
-    "sheets": "Sheets"
+    "sheets": "Sheets",
+    "voice": "Stimme"
   },
   "shell": {
     "unreachable": "Der Hub ist nicht erreichbar",
@@ -4230,7 +4231,8 @@
       "incognito": "Fragen, die nichts hinterlassen.",
       "admin": "Maschinen, Modelle, Anwendungen und Zugang verwalten.",
       "settings": "Sprache, Aussehen, Assistent und Gedächtnis.",
-      "sheets": "Chord Sheets: im Netz recherchiert, je Instrument gezeigt, mit ihren Quellen verglichen."
+      "sheets": "Chord Sheets: im Netz recherchiert, je Instrument gezeigt, mit ihren Quellen verglichen.",
+      "voice": "Mit dem Assistenten laut reden."
     }
   },
   "researchOffer": {
@@ -4628,6 +4630,33 @@
       "noNode": "Gerade kann keine Maschine zuhören: Sprache zu Text braucht einen Knoten, auf dem Sprache eingeschaltet ist.",
       "connection": "Die Verbindung zum Hub für Sprache ist abgerissen. Versuch es noch einmal.",
       "failed": "Sprache hat gerade nicht geklappt. Versuch es gleich noch einmal."
+    },
+    "page": {
+      "title": "Stimme",
+      "mark": "Sprachgespräch",
+      "persona": "Sprechen mit",
+      "noPersona": "Keine Persona",
+      "new": "Neues Sprachgespräch",
+      "list": "Sprachgespräche",
+      "none": "Noch kein Sprachgespräch. Drück Sprechen, um eins zu beginnen.",
+      "assistant": "Assistent",
+      "openText": "Als Text öffnen",
+      "you": "Du",
+      "talk": "Sprechen",
+      "stop": "Beenden",
+      "unavailable": "Gerade hält keine Maschine Live-Gespräche für dich: Dafür braucht es einen Node mit eingeschaltetem Sprachmodell.",
+      "ready": "Drück Sprechen und leg los. Ihr könnt beide gleichzeitig reden.",
+      "startHint": "Drück Sprechen: Ein neues Sprachgespräch mit der Persona oben beginnt.",
+      "speaker": {
+        "you": "Du sprichst",
+        "assistant": "{{persona}} spricht",
+        "both": "Ihr sprecht beide",
+        "none": "Hört zu"
+      },
+      "transcript": "Was gesagt wurde",
+      "empty": "Noch nichts gesagt.",
+      "details": "Details des Live-Gesprächs (Admin)",
+      "detailsNone": "Noch keine Ereignisse: Sie kommen, während ein Live-Gespräch läuft (Wege und Zeiten, nie das Gesagte)."
     }
   },
   "largeTask": {

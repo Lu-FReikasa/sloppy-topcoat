@@ -2461,7 +2461,8 @@
     "settings": "Settings",
     "wiki": "Wiki",
     "start": "Start",
-    "sheets": "Sheets"
+    "sheets": "Sheets",
+    "voice": "Voice"
   },
   "shell": {
     "unreachable": "The hub cannot be reached",
@@ -4230,7 +4231,8 @@
       "incognito": "Questions that leave nothing behind.",
       "admin": "Manage machines, models, applications and access.",
       "settings": "Language, look, assistant and memory.",
-      "sheets": "Chord sheets: researched on the web, shown per instrument, compared with their sources."
+      "sheets": "Chord sheets: researched on the web, shown per instrument, compared with their sources.",
+      "voice": "Talk with the assistant out loud."
     }
   },
   "researchOffer": {
@@ -4628,6 +4630,33 @@
       "noNode": "No machine can listen right now: speech to text needs a node with voice switched on.",
       "connection": "The connection to the hub for speech ended. Try again.",
       "failed": "Speech did not work just now. Try again in a moment."
+    },
+    "page": {
+      "title": "Voice",
+      "mark": "Voice conversation",
+      "persona": "Talk with",
+      "noPersona": "No persona",
+      "new": "New voice conversation",
+      "list": "Voice conversations",
+      "none": "No voice conversation yet. Press Talk to start one.",
+      "assistant": "Assistant",
+      "openText": "Open as text",
+      "you": "You",
+      "talk": "Talk",
+      "stop": "Stop",
+      "unavailable": "No machine holds live talks for you right now: it needs a node with the voice model switched on.",
+      "ready": "Press Talk and speak. Both of you can talk at once.",
+      "startHint": "Press Talk: a new voice conversation starts with the persona above.",
+      "speaker": {
+        "you": "You are speaking",
+        "assistant": "{{persona}} is speaking",
+        "both": "You both are speaking",
+        "none": "Listening"
+      },
+      "transcript": "What was said",
+      "empty": "Nothing said yet.",
+      "details": "Details of the live talk (admin)",
+      "detailsNone": "No events yet: they come while a live talk runs (routes and timings, never what was said)."
     }
   },
   "largeTask": {

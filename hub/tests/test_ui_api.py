@@ -42,6 +42,7 @@ def test_the_admin_is_offered_everything_the_hub_ships(client: TestClient) -> No
     # the programs of the desktop, by position
     assert list(by_key(b)) == [
         "chat",
+        "voice",
         "research",
         "project",
         "wiki",
@@ -260,6 +261,7 @@ def test_templates_are_created_changed_duplicated_and_deleted(client: TestClient
     # position 50: between Development (40) and Incognito (60)
     assert keys == [
         "chat",
+        "voice",
         "research",
         "project",
         "wiki",
@@ -323,7 +325,7 @@ def test_a_template_that_makes_no_sense_is_refused(
     assert r.status_code in (404, 422)
     if r.status_code == 422 and isinstance(r.json()["detail"], dict):
         assert r.json()["detail"]["code"] == code
-    assert len(client.get("/api/ui/templates", headers=AUTH).json()["templates"]) == 10
+    assert len(client.get("/api/ui/templates", headers=AUTH).json()["templates"]) == 11
 
 
 # --- the admin: profiles and people --------------------------------------------------------------

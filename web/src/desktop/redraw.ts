@@ -23,6 +23,7 @@ const READS: Record<string, readonly Field[]> = {
   "layout.workspaces": ["isAdmin"],
   // only the api (and me)
   "page.incognito": [],
+  "page.voice": [],
   "page.themes": [],
   "page.theme-workshop": [],
   "page.applications": [],

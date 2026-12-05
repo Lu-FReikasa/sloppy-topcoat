@@ -223,6 +223,9 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
     # chord sheets (the research profile "sheets" finds them); no assistant of its own
     _program("sheets", 1, "Sheets", "♪", 28, ["page.sheets"], _NO_TOOLS),
     _program("incognito", 1, "Incognito", "?", 60, ["page.incognito"], _NO_TOOLS),
+    # D127 V5 (#438): talking with the assistant has a place of its own; its conversations are
+    # chats (the chat's assistant answers), kept apart by their channel
+    _program("voice", 1, "Voice", ")))", 15, ["page.voice"], _NO_TOOLS),
     _program(
         "admin",
         13,

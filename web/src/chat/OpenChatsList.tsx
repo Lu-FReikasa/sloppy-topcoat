@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { programHue } from "../desktop/programs";
+import { ChannelMark } from "../voice/ChannelMark";
 import { requestOpen } from "../layout/intent";
 import type { Conversation } from "../types";
 import { CONVERSATIONS_EVENT, openGroups } from "./openChats";
@@ -70,6 +71,7 @@ export function OpenChatsList({
                   onClick={() => requestOpen({ module: "page.chat", props: { id: c.id }, program })}
                 >
                   {c.running && <span className="open-chats-run" aria-label={t("openChats.running")} />}
+                  <ChannelMark conversation={c} />
                   {c.title || t("chat.untitled")}
                 </button>
                 <button

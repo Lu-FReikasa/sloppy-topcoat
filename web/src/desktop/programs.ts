@@ -13,6 +13,7 @@ const HUES: Record<string, number> = {
   inbox: 45,
   files: 40,
   incognito: 320,
+  voice: 100,
   settings: 160,
 };
 
@@ -32,6 +33,7 @@ const CODES: Record<string, string> = {
   dev: "DEV",
   files: "FIL",
   incognito: "INC",
+  voice: "VOC",
   admin: "ADM",
   settings: "SET",
 };
@@ -48,6 +50,7 @@ const PAPERS: Record<string, string> = {
   dev: "ledger",
   files: "plain",
   incognito: "plain",
+  voice: "plain",
   admin: "carbon",
   settings: "green",
 };

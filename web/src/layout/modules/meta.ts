@@ -39,6 +39,8 @@ export const MODULES: readonly ModuleMeta[] = [
   page("page.chat.project", "workspace.project", "chat"),
   page("page.inbox", "inbox.title", "start"),
   { id: "page.incognito", titleKey: "incognito.title", kind: "page", admin: false },
+  // D127 V5: talking with the assistant, its own conversations (opened at one by `id`)
+  { id: "page.voice", titleKey: "voice.page.title", kind: "page", admin: false, props: ["id"] },
   { id: "page.themes", titleKey: "header.themes", kind: "page", admin: true },
   // the theme workshop: a theme talked into shape, drawn live (opened from a task or the themes)
   { id: "page.theme-workshop", titleKey: "header.themeWorkshop", kind: "page", admin: true, props: ["task", "base", "key"] },
