@@ -482,6 +482,9 @@ export function TalkPage({
     }
   }
 
+  // D131 (#440, #456): from its first answer that read the screen on, this chat makes no internet
+  // call and feeds no memory; the head says so instead of leaving it to a refusal sentence
+  const screenRead = detail?.messages.some((m) => m.screen_read === true) ?? false;
   const showText = running && (stream?.text ?? "") !== "";
   // what can be done with the last answer: ask for it again, or let a cut-off one go on
   const lastAnswer = lastShown?.role === "assistant" ? lastShown : undefined;
@@ -500,6 +503,11 @@ export function TalkPage({
               onPin={(pinned) => void update(detail.id, { pinned })}
               onDone={() => void update(detail.id, { done: true })}
             />
+          )}
+          {screenRead && (
+            <p className="talk-screen-mark" data-testid="screen-read-mark" title={t("talk.screenReadHint")}>
+              {t("talk.screenRead")}
+            </p>
           )}
           {headerActions && <div className="talk-head-actions">{headerActions}</div>}
         </header>

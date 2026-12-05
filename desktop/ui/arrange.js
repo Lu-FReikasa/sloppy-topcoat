@@ -8,14 +8,17 @@ const de = (navigator.language || "").toLowerCase().startsWith("de");
 const T = de
   ? {
       covered: "Verdeckt: ein Chromium-Fenster zeigt seine Seite erst, wenn es vorne ist.",
+      list: "Fenster",
       hint: "Pfeile wählen · Enter zoomt hinein · Rücktaste zoomt heraus · Esc ordnet die Fenster so an und endet",
     }
   : {
       covered: "Covered: a Chromium window shows its page only when it is in front.",
+      list: "Windows",
       hint: "Arrows choose · Enter zooms in · Backspace zooms out · Esc places the windows like this and ends",
     };
 document.documentElement.lang = de ? "de" : "en";
 document.getElementById("hint").textContent = T.hint;
+document.getElementById("nest").setAttribute("aria-label", T.list);
 
 // tiles and strips in physical pixels, as Windows places the thumbnails
 let tiles = [];
@@ -35,7 +38,8 @@ function draw() {
     const el = document.createElement("div");
     el.className = "tile" + (i === on ? " on" : "");
     Object.assign(el.style, { left: css(t.x), top: css(t.y), width: css(t.w), height: css(t.h) });
-    el.setAttribute("aria-current", i === on ? "true" : "false");
+    el.setAttribute("role", "option");
+    el.setAttribute("aria-selected", i === on ? "true" : "false");
     const title = document.createElement("div");
     title.className = "title";
     title.textContent = t.title; // window titles are other programs' text: text only, never HTML
@@ -49,6 +53,19 @@ function draw() {
     el.addEventListener("click", () => invoke("arrange_zoom", { hwnd: t.hwnd }));
     nest.append(el);
   });
+  say();
+}
+
+// a screen reader hears the chosen window once, when the choice changes (the list itself is no live
+// region: it is drawn anew on every key)
+let said = null;
+function say() {
+  const t = tiles[on];
+  // with its place (2/5): two windows of the same title still sound like two steps
+  const text = t ? `${t.title} (${on + 1}/${tiles.length})${t.covered ? `. ${T.covered}` : ""}` : "";
+  if (text === said) return;
+  said = text;
+  document.getElementById("said").textContent = text;
 }
 
 // called by the client: {tiles: [{hwnd, title, x, y, w, h, covered}], titleStrip, hintStrip, on: hwnd?},

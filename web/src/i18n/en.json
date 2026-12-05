@@ -2229,6 +2229,8 @@
     }
   },
   "talk": {
+    "screenRead": "Read your screen: no internet, no memory",
+    "screenReadHint": "An answer in this chat read your screen. Screen text stays on your network, so this chat makes no internet search and keeps nothing in the memory. Ask for the internet in a new chat.",
     "reference": "Copy reference",
     "copied": "Copied",
     "investigate": "Look at this in Development",
@@ -4641,6 +4643,7 @@
       "new": "New voice conversation",
       "list": "Voice conversations",
       "none": "No voice conversation yet. Press Talk to start one.",
+      "noneOff": "No voice conversation yet.",
       "assistant": "Assistant",
       "openText": "Open as text",
       "you": "You",
