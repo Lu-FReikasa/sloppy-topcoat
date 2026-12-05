@@ -26,6 +26,7 @@ from topcoat_hub import (
     chat_images,
     conversation_context,
     research_chat,
+    screen_reads,
     secretary,
     tool_groups,
 )
@@ -1133,6 +1134,9 @@ async def start_research_in_chat(
             return _error(404, why, "no research offer in this conversation")
         # the question the offer stored (the person's own message), not the client's copy (S6)
         question = str(offer.report["research_offer"]["question"]).strip()[:2000]
+        # a conversation that read the screen sends nothing of it to the internet: the research
+        # runs marked, without the web (D131, maintainer on the #462 review)
+        marked = await screen_reads.conversation_marked(db, user.uuid, conversation_id)
         # claimed before the run starts, so a second click gets 409 instead of a second run
         await store.update_message(
             conversation_id,
@@ -1147,6 +1151,7 @@ async def start_research_in_chat(
             research_chat.PROGRAM,
             {"question": question},
             person_text=question,  # the person's own words, as the hub stored them
+            screen_read=marked,
         )
     except BlockError as exc:
         async with state.sessionmaker() as db:  # the offer stays open for another click

@@ -131,6 +131,15 @@ async def result_marked(
         return False
     if capability.startswith("topcoat."):
         return capability == "topcoat.state" and await _topcoat_marked(db, user_id, call_input)
+    if capability == "project.list":
+        # the list shows each project's title and description only: it carries screen text only
+        # where a marked run wrote one of them (maintainer on the #462 review)
+        listed: set[str] = set()
+        try:
+            _ids(output, listed, ("id",))
+        except _TooMany:
+            return True
+        return await titles_marked(db, user_id, {uuid.UUID(i) for i in listed})
     if capability.startswith("project."):
         ids: set[str] = set()
         try:
@@ -348,4 +357,26 @@ async def projects_marked(
             AgentTask.scope["project"].astext.in_([str(p) for p in ids]),
         ),
     )
+    return await _tree_read(db, user_id, tasks)
+
+
+# the lines of a project's Akte that write its title or description
+TITLE_EVENTS = ("project.created", "project.updated", "project.from_template")
+
+
+async def titles_marked(
+    db: AsyncSession, user_id: uuid.UUID, project_ids: set[uuid.UUID] | list[uuid.UUID]
+) -> bool:
+    """Did a run that read the screen (or started marked) write the title or description of one
+    of these projects? Its Akte names the run that created or changed the project."""
+    ids = list(project_ids)
+    if not ids:
+        return False
+    writers = select(ProjectEvent.agent_task_id).where(
+        ProjectEvent.user_id == user_id,
+        ProjectEvent.project_id.in_(ids),
+        ProjectEvent.kind.in_(TITLE_EVENTS),
+        ProjectEvent.agent_task_id.is_not(None),
+    )
+    tasks = select(AgentTask.id).where(AgentTask.user_id == user_id, AgentTask.id.in_(writers))
     return await _tree_read(db, user_id, tasks)

@@ -46,9 +46,10 @@ def test_a_project_result_of_a_marked_project_is_marked(client: TestClient) -> N
     view = {"id": str(node), "project_id": str(marked), "body": "text"}
     plain_view = {"id": str(plain_node), "project_id": str(plain), "body": "text"}
     assert _marked(client, "project.node.get", {"node_id": str(node)}, view)
-    # a list that shows a marked project among others
+    # a list shows titles and descriptions only: a marked result inside a project whose title the
+    # person wrote does not mark it (maintainer on the #462 review; test_screen_read_review_462)
     listing = {"projects": [{"id": str(plain)}, {"id": str(marked)}]}
-    assert _marked(client, "project.list", {}, listing)
+    assert not _marked(client, "project.list", {}, listing)
     # only the call's input names it (a node id)
     assert _marked(client, "project.node.history", {"node_id": str(node)}, {"versions": []})
     assert not _marked(client, "project.node.get", {"node_id": str(plain_node)}, plain_view)

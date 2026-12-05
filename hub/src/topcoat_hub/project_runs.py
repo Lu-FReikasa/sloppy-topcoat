@@ -868,6 +868,11 @@ class RunService:
             if busy:  # no place now: the task waits for the next free one, like a busy node
                 raise ProgramsBusy(str(exc)) from exc
             raise RunError(f"the program {name} did not start: {exc}") from exc
+        ports = getattr(getattr(run, "engine", None), "ports", None)
+        if ports is not None and hasattr(ports, "task_id"):
+            # a read of the screen marks this task at once, not only when the run ends (#462
+            # review); the run's first block has not run yet
+            ports.task_id = task.id
         self._programs[task.id] = run
         if name in (programs.STEPS_PROGRAM, programs.INVESTIGATE_PROGRAM):
             self._step_questions[task.id] = str(inputs.get("question") or "")

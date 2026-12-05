@@ -2025,6 +2025,13 @@ class AgentLoop:
             )
             return
         s.refused_writes.pop(a.capability, None)  # it went through after all
+        if screen_reads.reads_screen(a.capability) and not s.screen_mark_stored:
+            # the mark is stored on the task at the read itself, not only found in the audit
+            # later (the audit is pruned after a year; maintainer, #462 review)
+            async with self.sessionmaker() as db:
+                await screen_reads.mark_task(db, s.user_id, s.task_id)
+                await db.commit()
+            s.screen_mark_stored = True
         if not s.web.screen_read and a.capability.startswith(screen_reads.READ_PREFIXES):
             # a stored result with screen text (a marked project's node, a marked report in the
             # knowledge base) is in this run now: nothing of it goes to the internet (#461)
@@ -2534,6 +2541,8 @@ class _Run:
     scope: dict[str, Any] | None = None  # nodes / tool groups the task may use (E3-04)
     proposable: list[dict[str, Any]] = field(default_factory=list)  # E3-01b
     web: web_access.WebBudget = field(default_factory=web_access.WebBudget)
+    # the screen-read mark is stored on this task already (a desktop.* call answered, #462)
+    screen_mark_stored: bool = False
     # Research: its frame (quick, default, thorough) and the progress guard (a model turn that
     # brings no new evidence counts as stalled)
     research_depth: str | None = None
