@@ -34,6 +34,7 @@ from topcoat_hub.models import (
     Conversation,
     Message,
     Project,
+    ProjectEvent,
     ProjectNode,
     Report,
     ToolCall,
@@ -86,24 +87,31 @@ async def mark_task(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) ->
         task.scope = {**(task.scope or {}), SCOPE_KEY: True}
 
 
-# hub tools whose results carry stored text of the person's projects or knowledge base
-READ_PREFIXES = ("project.", "knowledge.")
+# hub tools whose results carry stored text of the person's projects, knowledge base, chats or
+# tasks (``topcoat.state`` shows a conversation's messages and a task's summary)
+READ_PREFIXES = ("project.", "knowledge.", "topcoat.")
 # the file names of the knowledge sources "Berichte" (report_knowledge) and "Projekte"
 # (project_knowledge): the first eight hex digits of the report's or project's id
 _REPORT_FILE = re.compile(r"\breport-([0-9a-f]{8})-")
 _PROJECT_FILE = re.compile(r"\bproject-([0-9a-f]{8})-")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-IDS_MAX = 200  # ids looked at per result (a long project.list)
+# ids looked at per result; a result that names more counts as marked (it is not looked through,
+# so it is not let through either)
+IDS_MAX = 5000
+
+
+class _TooMany(Exception):
+    pass
 
 
 def _ids(value: Any, out: set[str], keys: tuple[str, ...]) -> None:
     """Every UUID under one of ``keys`` in a JSON value."""
-    if len(out) >= IDS_MAX:
-        return
     if isinstance(value, dict):
         for k, v in value.items():
             if k in keys and isinstance(v, str) and _UUID.match(v.lower()):
                 out.add(v.lower())
+                if len(out) > IDS_MAX:
+                    raise _TooMany
             else:
                 _ids(v, out, keys)
     elif isinstance(value, list):
@@ -116,14 +124,20 @@ async def result_marked(
 ) -> bool:
     """Does the result of this hub tool carry screen text (#461): it shows a node or the text of a
     project that holds a result of a marked run (``project.*``: a node's ``project_id``, a
-    project's or node's ``id``, the node a call names), or a file of the knowledge base written
-    from a marked report or project (``knowledge.*``)? Only the person's own rows count."""
+    project's or node's ``id``, the node a call names), a file of the knowledge base written
+    from a marked report or project (``knowledge.*``), or the messages of a marked conversation or
+    the summary of a marked task (``topcoat.state``)? Only the person's own rows count."""
     if not capability.startswith(READ_PREFIXES):
         return False
+    if capability.startswith("topcoat."):
+        return capability == "topcoat.state" and await _topcoat_marked(db, user_id, call_input)
     if capability.startswith("project."):
         ids: set[str] = set()
-        _ids(output, ids, ("id", "project_id"))
-        _ids(call_input, ids, ("project_id", "node_id", "id"))
+        try:
+            _ids(call_input, ids, ("project_id", "node_id", "id"))
+            _ids(output, ids, ("id", "project_id"))
+        except _TooMany:
+            return True
         uids = [uuid.UUID(i) for i in ids]
         if not uids:
             return False
@@ -139,10 +153,7 @@ async def result_marked(
                 select(Project.id).where(Project.user_id == user_id, Project.id.in_(uids))
             )
         )
-        for project_id in projects:
-            if await project_marked(db, user_id, project_id):
-                return True
-        return False
+        return await projects_marked(db, user_id, projects)
     text = json.dumps(output, ensure_ascii=False) if not isinstance(output, str) else output
     reports = set(_REPORT_FILE.findall(text))
     for prefix in sorted(reports)[:IDS_MAX]:
@@ -153,14 +164,32 @@ async def result_marked(
         ):
             if await report_marked(db, user_id, report):
                 return True
+    found: set[uuid.UUID] = set()
     for prefix in sorted(set(_PROJECT_FILE.findall(text)))[:IDS_MAX]:
-        for project_id in await db.scalars(
-            select(Project.id).where(
-                Project.user_id == user_id, cast(Project.id, String).startswith(prefix)
+        found |= set(
+            await db.scalars(
+                select(Project.id).where(
+                    Project.user_id == user_id, cast(Project.id, String).startswith(prefix)
+                )
             )
-        ):
-            if await project_marked(db, user_id, project_id):
-                return True
+        )
+    return await projects_marked(db, user_id, found)
+
+
+async def _topcoat_marked(db: AsyncSession, user_id: uuid.UUID, call_input: Any) -> bool:
+    """``topcoat.state`` with ``what=chat`` shows a conversation's messages, ``what=task`` a
+    task's question and summary: the mark of that conversation or task comes along."""
+    if not isinstance(call_input, dict):
+        return False
+    what, raw = call_input.get("what"), call_input.get("id")
+    try:
+        ref = uuid.UUID(str(raw))
+    except ValueError:
+        return False
+    if what == "chat":
+        return await conversation_marked(db, user_id, ref)
+    if what == "task":
+        return await task_marked(db, user_id, ref)
     return False
 
 
@@ -280,8 +309,21 @@ async def project_marked(db: AsyncSession, user_id: uuid.UUID, project_id: uuid.
     (``scope["project"]``), that started marked or made an ``ok`` ``desktop.*`` call? A run of
     the project reads its results (the project tools, the results of the tasks it waits for), so
     it starts marked, like a turn of a marked conversation."""
+    return await projects_marked(db, user_id, {project_id})
+
+
+async def projects_marked(
+    db: AsyncSession, user_id: uuid.UUID, project_ids: set[uuid.UUID] | list[uuid.UUID]
+) -> bool:
+    """:func:`project_marked` for any of several projects, in a few queries. Besides the runs of
+    a project's nodes and page, a run that wrote into the project counts (its line in the Akte
+    names the agent task: a node it made or changed, a change set the person applied, a message
+    it filed, #461), so a marked run cannot carry its text into an unmarked project."""
+    ids = list(project_ids)
+    if not ids:
+        return False
     nodes = select(ProjectNode).where(
-        ProjectNode.user_id == user_id, ProjectNode.project_id == project_id
+        ProjectNode.user_id == user_id, ProjectNode.project_id.in_(ids)
     )
     # a request written from a marked conversation carries the mark itself, also when no task
     # took it (the queue refused it, message_service.queue, #461)
@@ -292,12 +334,18 @@ async def project_marked(db: AsyncSession, user_id: uuid.UUID, project_id: uuid.
     )
     if flagged is not None:
         return True
+    writers = select(ProjectEvent.agent_task_id).where(
+        ProjectEvent.user_id == user_id,
+        ProjectEvent.project_id.in_(ids),
+        ProjectEvent.agent_task_id.is_not(None),
+    )
     tasks = select(AgentTask.id).where(
         AgentTask.user_id == user_id,
         or_(
             AgentTask.id.in_(nodes.with_only_columns(ProjectNode.task_id)),
             AgentTask.id.in_(nodes.with_only_columns(ProjectNode.run_id)),
-            AgentTask.scope["project"].astext == str(project_id),
+            AgentTask.id.in_(writers),
+            AgentTask.scope["project"].astext.in_([str(p) for p in ids]),
         ),
     )
     return await _tree_read(db, user_id, tasks)

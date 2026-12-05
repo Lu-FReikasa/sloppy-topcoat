@@ -968,17 +968,26 @@ class MessageService:
         return (await self._as(SYSTEM).create_project(user_id, title=title)).id
 
     async def receive_unsolicited(
-        self, user_id: uuid.UUID, *, sender: str, kind: str, payload: dict[str, Any]
+        self,
+        user_id: uuid.UUID,
+        *,
+        sender: str,
+        kind: str,
+        payload: dict[str, Any],
+        agent_task_id: uuid.UUID | None = None,
     ) -> ProjectNode:
         """File a message nobody asked for in the Inbox project. It is received, never acted on:
         a proposal waits as a card for the person's click, and a sorting run is started that can
-        only prepare where the message belongs (``origin`` ``planner``)."""
+        only prepare where the message belongs (``origin`` ``planner``). ``agent_task_id``: the
+        run that sent it, named in the Akte, so a run that read the screen marks the Inbox
+        (D131, #461)."""
         type_ = f"{sender}.{kind}"
         if kind not in ("changelog", "proposal"):
             raise Invalid("only a changelog or a proposal can arrive on its own")
         payload = message_check.clean(payload)
         project_id = await self.inbox_project(user_id)
-        node = await self._as(Actor("app", app=sender)).add_message(
+        actor = Actor("app", app=sender, agent_task_id=agent_task_id)
+        node = await self._as(actor).add_message(
             user_id, project_id, type=type_, sender=sender, receiver="project", payload=payload,
             state="awaiting_click" if kind == "proposal" else "accepted",
         )  # fmt: skip

@@ -200,3 +200,148 @@ def test_a_refused_request_from_a_marked_conversation_marks_its_project(
 
     assert _call(client, work) is True
     assert not _call(client, lambda db: screen_reads.project_marked(db, OTHER, project))
+
+
+# --- review of PR #462: paths that carried marked text past the mark ---------------------------
+
+
+def _marked_task(client: TestClient, user_id: uuid.UUID = DEV_ADMIN_ID) -> uuid.UUID:
+    from topcoat_hub.agent_store import AgentStore
+
+    async def work(db: Any) -> uuid.UUID:
+        t = await AgentStore(db, user_id).create_task("p", None, "gui")
+        t.status = "done"
+        _desktop_read(db, user_id, t.id)
+        return t.id
+
+    return _call(client, work)
+
+
+def test_a_project_a_marked_run_wrote_into_is_marked(client: TestClient) -> None:
+    """A marked run that makes a node in another project (or whose change set the person applies
+    there) carries its text into that project: the Akte names the run, so the project is marked."""
+    from topcoat_hub.project_events import Actor
+    from topcoat_hub.project_store import ProjectStore
+
+    marked, plain = _marked_task(client), _plain_task(client)
+    target, other = _project(client), _project(client)
+    sm = client.app.state.sessionmaker
+    for project, task, actor_kind in ((target, marked, "person"), (other, plain, "agent")):
+        store = ProjectStore(sm, Actor(actor_kind, agent_task_id=task))
+        client.portal.call(
+            lambda s=store, p=project: s.create_node(DEV_ADMIN_ID, p, kind="task", title="copied")
+        )
+    assert _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, target))
+    assert not _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, other))
+    assert not _call(client, lambda db: screen_reads.project_marked(db, OTHER, target))
+
+
+def _plain_task(client: TestClient) -> uuid.UUID:
+    from topcoat_hub.agent_store import AgentStore
+
+    async def work(db: Any) -> uuid.UUID:
+        t = await AgentStore(db, DEV_ADMIN_ID).create_task("p", None, "gui")
+        t.status = "done"
+        return t.id
+
+    return _call(client, work)
+
+
+def test_an_unsolicited_message_of_a_marked_run_marks_the_inbox(client: TestClient) -> None:
+    from topcoat_hub.message_service import MessageService
+    from topcoat_hub.project_store import ProjectStore
+
+    service = MessageService(ProjectStore(client.app.state.sessionmaker), None, None)
+    marked = _marked_task(client)
+
+    async def send(task: uuid.UUID | None) -> uuid.UUID:
+        node = await service.receive_unsolicited(
+            DEV_ADMIN_ID,
+            sender="research",
+            kind="changelog",
+            payload={"what": "Rebuilt the image"},
+            agent_task_id=task,
+        )
+        return node.project_id
+
+    inbox = client.portal.call(send, None)
+    assert not _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, inbox))
+    assert client.portal.call(send, marked) == inbox
+    assert _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, inbox))
+
+
+def test_a_result_with_too_many_ids_counts_as_marked(client: TestClient, monkeypatch) -> None:
+    """A long list is not cut off unread: past the bound it counts as marked."""
+    plain = _project(client)
+    listing = {"projects": [{"id": str(plain)}] + [{"id": str(uuid.uuid4())} for _ in range(5)]}
+    assert not _marked(client, "project.list", {}, listing)
+    monkeypatch.setattr(screen_reads, "IDS_MAX", 3)
+    assert _marked(client, "project.list", {}, listing)
+
+
+def test_topcoat_state_of_a_marked_chat_or_task_is_marked(client: TestClient) -> None:
+    """``topcoat.state`` shows a conversation's messages (what=chat) and a task's summary
+    (what=task): reading a marked one marks the reader."""
+    from tests.test_screen_read_results import _mark
+    from topcoat_hub.chat_store import ChatStore
+
+    async def convs(db: Any) -> tuple[str, str]:
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        return str((await chats.create_conversation("m")).id), str(
+            (await chats.create_conversation("p")).id
+        )
+
+    marked_conv, plain_conv = _call(client, convs)
+    _mark(client, marked_conv)
+    task, plain = str(_marked_task(client)), str(_plain_task(client))
+    state = "topcoat.state"
+    assert _marked(client, state, {"what": "chat", "id": marked_conv}, {})
+    assert not _marked(client, state, {"what": "chat", "id": plain_conv}, {})
+    assert _marked(client, state, {"what": "task", "id": task}, {})
+    assert not _marked(client, state, {"what": "task", "id": plain}, {})
+    assert not _marked(client, state, {"what": "chat", "id": marked_conv}, {}, OTHER)
+    assert not _marked(client, state, {"what": "chats"}, {})
+    assert not _marked(client, "topcoat.guide", {"what": "chat", "id": marked_conv}, {})
+
+
+def test_a_research_job_that_read_marked_text_marks_its_conversation(
+    client: TestClient, monkeypatch
+) -> None:
+    """The chat's research job (a block program) that read a marked report in the knowledge base
+    writes its result line marked, so the conversation's next turns carry the mark."""
+    from types import SimpleNamespace
+
+    from topcoat_hub.auth import CurrentUser
+    from topcoat_hub.chat_engine import answer
+    from topcoat_hub.chat_store import ChatStore
+
+    async def conv(db: Any) -> tuple[uuid.UUID, int]:
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        c = await chats.create_conversation("r")
+        m = await chats.add_message(c.id, "assistant", "researching", status="running")
+        return c.id, m.id
+
+    monkeypatch.setattr(answer, "WATCH_SECONDS", 0)
+
+    async def no_summary(*_a: Any, **_k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(answer, "_research_summary", no_summary)
+    user = CurrentUser(id=str(DEV_ADMIN_ID), name="", role="admin")
+    for read in (False, True):
+        conv_id, msg_id = _call(client, conv)
+        run = SimpleNamespace(
+            finished=True,
+            result=SimpleNamespace(status="ok", filed=["r1"], vars={"draft": "x"}),
+            engine=SimpleNamespace(ports=SimpleNamespace(screen_read=read)),
+        )
+        monkeypatch.setattr(client.app.state.blocks, "get", lambda _u, _r, run=run: run)
+        client.portal.call(
+            lambda c=conv_id, m=msg_id: answer._research_watch(
+                client.app, user, c, m, uuid.uuid4(), "en", "q"
+            )
+        )
+        got = _call(
+            client, lambda db, c=conv_id: screen_reads.conversation_marked(db, DEV_ADMIN_ID, c)
+        )
+        assert got is read
