@@ -141,6 +141,15 @@ def test_errors_of_an_application_list_the_released_folders_first(question: str,
         "Gab es heute Fehler in den Containern auf unraid-host?",
         "Warum hat Jellyfin heute Fehler?",  # a why
         "Gab es heute Fehler in Jellyfin?\n\n(The conversation so far, for context: …)",
+        # general questions: their filler words name no application (review of PR #485)
+        "Irgendwelche Fehler heute?",
+        "Sind heute Fehler aufgetreten?",
+        "Hat es gestern Probleme gegeben?",
+        "Gibt es Fehler im System?",
+        "Did anything crash overnight?",
+        "Are there errors anywhere?",
+        "Any problems lately?",
+        "Did something crash?",
     ],
 )
 def test_errors_without_an_application_or_as_a_why_are_no_check(question: str) -> None:
@@ -199,6 +208,14 @@ def test_the_error_note_counts_the_lines_with_their_references() -> None:
     assert "/mnt/user/appdata/jellyfin/log (E2): 7 error lines in 1 file(s)" in note
     assert "containers named like jellyfin (E3): no error lines in that time" in note
     assert "Finish now" in note
+    # the search is not recursive: a folder without log files of its own is not "no errors"
+    empty = {"matches": 0, "files": [], "files_searched": 0}
+    note = admin_checks.hub_note(plan, [listed, (search, "E2", json.dumps(empty))])
+    assert "nothing was searched (not 'no errors')" in note
+    assert "no error lines in that time" not in note
+    old = {"matches": 0, "files": [], "files_searched": 0, "files_before_since": 3}
+    note = admin_checks.hub_note(plan, [listed, (search, "E2", json.dumps(old))])
+    assert "/mnt/user/appdata/jellyfin/log (E2): no error lines in that time" in note
 
 
 # --- through the real hub -----------------------------------------------------------------------

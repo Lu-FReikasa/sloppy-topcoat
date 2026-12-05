@@ -208,6 +208,11 @@ _NOT_AN_APP_WORDS = """
     auf on in im an am aus out of zu to about über ueber nach after vor before neu neue new
     container containers containern docker server servern dienst dienste diensten service services
     app apps anwendung anwendungen
+    did does do done happened happen occurred passiert aufgetreten gegeben gesehen seen
+    something anything everything nothing anywhere somewhere irgendwo irgendwas irgendwelche
+    irgendwelchen irgendein irgendeine etwas lately recently kürzlich neulich overnight nachts
+    aktuell gerade jetzt now currently right mein meine meinem meinen meiner my our unsere unser
+    los gone wrong falsch system systeme systems netzwerk network überall everywhere
     programm machine maschine rechner host node tools tool data appdata user mnt var share media
     library application support config
 """
@@ -413,6 +418,13 @@ def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
             if n:
                 hit = [f for f in files if isinstance(f, dict) and f.get("matches")]
                 part += f"{n} error lines in {len(hit)} file(s)"
+            elif not out.get("files_searched") and not out.get("files_before_since"):
+                # the search is not recursive: an application folder keeps its logs a level down
+                part += (
+                    f"no {call.input.get('name', '')} file directly in this folder, so nothing "
+                    f"was searched (not 'no errors'); files.list path={where} shows where the "
+                    "log files are"
+                )
             else:
                 part += "no error lines in that time"
             if out.get("cut"):
@@ -429,9 +441,10 @@ def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
     if not searched:
         words = ", ".join(app_words(plan.question, list(plan.nodes))) or "-"
         lines.append(
-            f"- no released folder is named after {words}: the application's own log files are "
-            "not reachable; look at its container logs (logs.search with container=…) or say "
-            "which folder would have to be released"
+            f"- no released folder is named after {words}: if the question names an application, "
+            "its own log files are not reachable; look at its container logs (logs.search with "
+            "container=…) or say which folder would have to be released. If it asks about errors "
+            "in general, these words named no application: look on as for any question"
         )
     return "\n".join(lines)
 
