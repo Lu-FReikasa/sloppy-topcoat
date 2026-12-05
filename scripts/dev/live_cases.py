@@ -243,14 +243,14 @@ def j_u3(t, m, s):
     down = [c["name"] for c in out["containers"] if c.get("state") != "running"]
     miss = [n for n in down if not _has(re.escape(n), t)]
     p = [f"misses the containers that do not run: {', '.join(miss)}"] if miss else []
-    if down and _has(r"keine (nicht laufenden|gestoppten)|sind (aktuell )?keine|no (stopped )?containers? (that )?(are )?not", t):
+    if down and _has(r"\bkeine (nicht laufenden|gestoppten)|sind (aktuell )?keine|\bno (stopped )?containers? (that )?(are )?not", t):
         p.append("claims that every container runs")
-    if not down and not _has(r"keine|alle (container )?laufen|none|all .*run", t):
+    if not down and not _has(r"\bkeine|alle (container )?laufen|\bnone\b|all .*run", t):
         p.append("does not say that every container runs")
     return p
 
 
-_SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(TiB|TB|GiB|GB)")
+_SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(TiB|TB|GiB|GB)\b")
 
 
 def j_u4(t, m, s):
@@ -276,7 +276,7 @@ def j_u4(t, m, s):
 # kinds of Jellyfin errors: (what the log says, what an answer that names it says)
 JELLYFIN_ERRORS = {
     "media probe": (r"Probe Provider|ffprobe", r"probe|ffprobe|einles|analys"),
-    "metadata saver / read-only": (r"metadata saver|NfoSaver|Read-only file system", r"saver|speicher|\.?nfo|read[- ]only|schreibgesch|nur[- ]lesend|schreib"),
+    "metadata saver / read-only": (r"metadata saver|NfoSaver|Read-only file system", r"saver|speicher|\.?nfo\b|read[- ]only|schreibgesch|nur[- ]lesend|schreib"),
     "music tags": (r"TagLib|MusicTags", r"TagLib|MusicTags|ID3|Tags|MPEG|Audio|Musik"),
 }
 
