@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,8 +32,11 @@ log = logging.getLogger(__name__)
 
 # what the hub keeps of a login between the redirect to the issuer and the way back
 LOGIN_SECONDS = 600
-# at most this many logins wait at once (a page that is opened and left counts until it ends)
+# at most this many logins wait at once (a page that is opened and left counts until it ends), and
+# at most MAX_PENDING_PER_ADDRESS of one address: when full, the address with the most waiting
+# logins gives way, so a flood from one address pushes out only its own
 MAX_PENDING = 1000
+MAX_PENDING_PER_ADDRESS = 20
 # the issuer's documents are fetched again after this long; unknown key ids at most once a minute
 METADATA_SECONDS = 3600
 KEYS_RETRY_SECONDS = 60
@@ -112,6 +116,7 @@ class Login:
     verifier: str
     next: str
     started: float
+    address: str = "?"
 
 
 @dataclass(frozen=True)
@@ -160,8 +165,8 @@ class Issuer:
             if data.get("issuer") != self.issuer:
                 raise OidcError("issuer_mismatch", "the discovery document names another issuer")
             for key in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
-                if not isinstance(data.get(key), str):
-                    raise OidcError("issuer_error", f"the discovery document has no {key}")
+                if not isinstance(data.get(key), str) or not data[key].startswith("https://"):
+                    raise OidcError("issuer_error", f"the discovery document has no https {key}")
             self._metadata, self._metadata_at = data, now
         return self._metadata
 
@@ -184,15 +189,23 @@ class Issuer:
 
     # --- one login --------------------------------------------------------------------------------
 
-    async def start(self, next_path: str | None) -> tuple[str, str]:
-        """A new login: ``(the issuer's URL to send the browser to, the handle for the cookie)``."""
+    async def start(self, next_path: str | None, address: str = "?") -> tuple[str, str]:
+        """A new login from ``address``: ``(the issuer's URL to send the browser to, the handle for
+        the cookie)``."""
         meta = await self.metadata()
         now = self.clock()
         self._logins = {k: v for k, v in self._logins.items() if now - v.started < LOGIN_SECONDS}
-        # anyone can open a login: when too many wait, the oldest gives way instead of refusing
-        # every new one (dicts keep their insertion order)
+        # anyone can open a login: when too many wait, a login gives way instead of every new one
+        # being refused: the oldest of this address, or, when all are full, the oldest of the
+        # address that holds the most (dicts keep their insertion order)
+        own = [k for k, v in self._logins.items() if v.address == address]
+        while len(own) >= MAX_PENDING_PER_ADDRESS:
+            del self._logins[own.pop(0)]
         while len(self._logins) >= MAX_PENDING:
-            del self._logins[next(iter(self._logins))]
+            counts = Counter(v.address for v in self._logins.values())
+            busiest = counts.most_common(1)[0][0]
+            oldest = next(k for k, v in self._logins.items() if v.address == busiest)
+            del self._logins[oldest]
         handle = secrets.token_urlsafe(32)
         login = Login(
             state=secrets.token_urlsafe(24),
@@ -200,6 +213,7 @@ class Issuer:
             verifier=secrets.token_urlsafe(48),
             next=safe_next(next_path),
             started=now,
+            address=address,
         )
         self._logins[_digest(handle)] = login
         query = urllib.parse.urlencode(
