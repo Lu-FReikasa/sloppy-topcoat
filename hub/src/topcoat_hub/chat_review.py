@@ -261,9 +261,13 @@ def parse_findings(
                 shown = results[i]
                 if quote and _squash(quote) in _squash(shown):
                     evidence = {"result": f"E{i + 1}", "text": quote}
-        elif isinstance(ref, str) and ref.upper() == "C":
-            if len(quote) >= 8 and _squash(quote) in _squash(chat):
-                evidence = {"chat": True, "text": quote}
+        elif (
+            isinstance(ref, str)
+            and ref.upper() == "C"
+            and len(quote) >= 8
+            and _squash(quote) in _squash(chat)
+        ):
+            evidence = {"chat": True, "text": quote}
         severity = "major" if f.get("severity") == "major" else "minor"  # in doubt: minor
         out.append({"claim": claim, "reason": reason, "evidence": evidence, "severity": severity})
     return out
