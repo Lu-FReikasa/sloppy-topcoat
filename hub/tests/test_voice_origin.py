@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import AUTH
 from topcoat_hub import web_access
 from topcoat_hub.auth import CurrentUser
+from topcoat_hub.chat_engine import answer
 from topcoat_hub.chat_engine import turn as turn_prep
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.models import DEV_ADMIN_ID
@@ -100,3 +101,26 @@ def test_a_research_offer_made_of_a_spoken_question_vouches_for_no_url(
     shown = client.get(f"/api/conversations/{cid}", headers=AUTH).json()["messages"]
     kept = next(m for m in shown if m["id"] == offer_id)["report"]["research_offer"]
     assert kept["spoken"] is True and kept["started"]
+
+
+def test_an_offer_made_of_a_spoken_turn_says_spoken_and_a_typed_one_does_not(
+    client: TestClient,
+) -> None:
+    """The flag the start of the offer reads is written where the offer is made."""
+    conv = client.post("/api/conversations", headers=AUTH, json={"application": "research"}).json()
+    cid = uuid.UUID(conv["id"])
+
+    async def offer_of(content: str, spoken: bool) -> dict[str, Any]:
+        request: Any = SimpleNamespace(app=client.app)
+        turn = await turn_prep.prepare(request, ADMIN, cid, content, spoken=spoken)
+        async for _ in answer._research_offer_events(request, ADMIN, turn):
+            pass
+        async with client.app.state.sessionmaker() as db:
+            last = (await ChatStore(db, DEV_ADMIN_ID).messages(cid))[-1]
+        assert last.report is not None
+        return dict(last.report["research_offer"])
+
+    heard = client.portal.call(offer_of, f"Was steht auf {ASKED}?", True)
+    assert heard == {"question": f"Was steht auf {ASKED}?", "spoken": True}
+    typed = client.portal.call(offer_of, f"Was steht auf {TYPED}?", False)
+    assert typed == {"question": f"Was steht auf {TYPED}?"}
