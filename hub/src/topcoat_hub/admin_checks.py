@@ -355,9 +355,10 @@ _TRANSCODE = re.compile(
     re.I,
 )
 _MEDIA_EXT = r"(?:mkv|mp4|m4v|avi|mov|ts|m2ts|webm|wmv|mpg|mpeg|flac|mp3|m4a|ogg|opus)"
-# a path from its start (\\host\, a drive or "/") to the first media extension; spaces allowed
+# a path from its start (\\host\, a drive or "/") to the first media extension; spaces allowed.
+# Only a path as written: no "/" out of "~/x" or "%HOME%/x", no drive out of a device path (\\?\C:\)
 _MEDIA_PATH = re.compile(
-    rf"(?:\\\\|(?<![\w.])[A-Za-z]:\\|(?<![\w.:/])/)[^\n\"<>|*?]*?\.{_MEDIA_EXT}(?![\w])",
+    rf"(?:\\\\|(?<![\w.\\])[A-Za-z]:\\|(?<![\w.:/~%$])/)[^\n\"<>|*?]*?\.{_MEDIA_EXT}(?![\w])",
     re.I,
 )
 MEDIA_SERVERS = ("plex", "jellyfin")
@@ -414,6 +415,10 @@ def _transcode(question: str, tools: list[dict[str, Any]]) -> Plan | None:
     if not nodes:
         return None
     named = named_nodes(question, nodes)
+    if len(named) > 1:  # two machines named: the one the file's path names, else the loop decides
+        named = [n for n in named if named_nodes(paths[0], [n])]
+        if len(named) != 1:
+            return None
     if named:
         node, why = named[0], f"the question names {named[0]}"
     elif len(nodes) == 1:
@@ -459,6 +464,7 @@ def _transcode_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
     servers = (server,) if server else MEDIA_SERVERS
     name = _basename(media_paths(plan.question)[0])[:200]
     calls: list[Call] = []
+    done: set[str] = set()
     for call, ref, text in results:
         if call.capability != "files.list" or not ref or not text:
             continue
@@ -470,9 +476,12 @@ def _transcode_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
             if not isinstance(r, dict) or r.get("available") is False:
                 continue
             path = str(r.get("path") or "")
-            found = next((s for s in servers if _word_in(s, path)), "")
+            found = next((s for s in servers if _word_in(s, path) and s not in done), "")
             if not path or not found:
                 continue
+            done.add(
+                found
+            )  # one log folder per server: two Plex folders must not crowd out Jellyfin
             search: dict[str, Any] = {
                 "path": path,
                 "name": "*.log*",

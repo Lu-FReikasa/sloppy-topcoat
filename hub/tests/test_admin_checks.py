@@ -253,6 +253,12 @@ def test_a_transcode_question_probes_the_file_and_finds_the_servers_decision() -
         ),
         ("Der Film.mkv transcodes", []),  # a name alone: the loop finds the file first
         ("see https://example.org/x.mp4", []),
+        # only a path as written: no root path cut out of a home or variable path, no drive path
+        # out of a device path (review of PR #486)
+        ("why does ~/x.mkv transcode", []),
+        ("why does %HOME%/x.mkv transcode", []),
+        ("why does \\\\?\\C:\\x.mkv transcode", []),
+        ("why does C:\\Films\\a b.mkv transcode", ["C:\\Films\\a b.mkv"]),
     ],
 )
 def test_media_paths_are_read_as_a_person_copies_them(text: str, paths: list[str]) -> None:
@@ -277,6 +283,30 @@ def test_a_transcode_question_without_a_path_or_machine_is_the_loops() -> None:
     path = "/mnt/user/Media/x.mkv"
     assert admin_checks.route(f"Why does {path} transcode?", two) is None
     assert admin_checks.route(f"Why does {path} transcode on unraid-host?", two) is not None
+
+
+def test_two_machines_named_take_the_one_the_path_names() -> None:
+    two = [*MEDIA, {"node": "vm-docker", "capability": "media.probe", "node_id": "vm-docker"}]
+    plan = admin_checks.route(f"Why does {FILM} transcode, Jellyfin runs on vm-docker?", two)
+    assert plan is not None and plan.nodes == ("tools-unraid-host",)
+    # neither path names a machine: which one holds the file is the loop's
+    both = "Why does /mnt/user/x.mkv transcode on vm-docker or unraid-host?"
+    assert admin_checks.route(both, two) is None
+
+
+def test_each_server_gets_one_log_folder_search() -> None:
+    plan = admin_checks.route(f"Why does {FILM} not direct play?", MEDIA)
+    assert plan is not None
+    plex = ROOTS["roots"][2]
+    roots = {
+        "roots": [
+            plex,
+            {"path": "/mnt/user/appdata/plex/old", "available": True},
+            ROOTS["roots"][1],
+        ]
+    }
+    more = admin_checks.more_calls(plan, [(plan.calls[1], "E2", json.dumps(roots))])
+    assert [c.input["path"] for c in more] == [plex["path"], ROOTS["roots"][1]["path"]]
 
 
 def test_the_transcode_note_says_when_the_decision_is_missing() -> None:
