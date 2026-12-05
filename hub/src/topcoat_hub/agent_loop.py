@@ -29,6 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
+    admin_checks,
     agent_done,
     agent_hits,
     agent_hooks,
@@ -406,6 +407,8 @@ def call_key(node: str, capability: str, call_input: dict[str, Any]) -> str:
 TRANSIENT_CODES = frozenset(
     {"timeout", "busy", "node_offline", "canceled", "interrupted", "internal", "runner_error"}
 )
+# applications whose runs are no look at the machines: no known-shape check there
+CHECKLESS_APPLICATIONS = ("research", "dev", "project")
 KEPT_OUTPUT_CHARS = 60_000  # what a run keeps of one output to show its next parts
 NOTHING_NEW_AFTER = 3  # results in a row without anything new before the model is told so
 NOTHING_NEW_HINT = (
@@ -1038,8 +1041,18 @@ class AgentLoop:
         ):
             state.pending_call = steps[-1].data["native"].get("id")
 
+        checked = False
         if (
             not steps
+            and origin in ("chat", "tasks")  # a person's question, not a program's or the hub's
+            and research_depth is None
+            and application not in CHECKLESS_APPLICATIONS
+            and getattr(self.settings, "admin_checks", False)
+        ):  # a question of a known shape: the hub looks first, the model words it (admin_checks)
+            checked = await self._check(state, tools)
+        if (
+            not steps
+            and not checked
             and origin in ("chat", "tasks", "block")  # a check with a question, not the hub's own
             and research_depth is None
             and getattr(self.settings, "agent_staged", False)
@@ -1092,6 +1105,10 @@ class AgentLoop:
             )
             # a web tool whose every call would be refused is not offered any more
             offered = [t for t in offered if not state.web.closed(t["capability"])]
+            if state.check_offer is not None:
+                # the short turn after a check: only the tools of its shape, a small prompt
+                offered = [t for t in state.check_offer if t in offered] or offered
+                state.check_offer = None
             try:
                 completion = await self._ask(state, offered, deadline, extra=budget_note(state))
             except NativeUnsupported as exc:
@@ -1183,6 +1200,47 @@ class AgentLoop:
             if state.repeats >= lim.max_repeats:
                 await self._wrap_up(state, "repeated_calls", deadline)
                 return
+
+    async def _check(self, s: "_Run", tools: list[dict[str, Any]]) -> bool:
+        """A question of a known shape (admin_checks.route): the hub makes the calls that answer
+        it, each like a call of the model (stored, audited, evidence), and tells the model what
+        stands out and what to say. Returns whether it did. The model then has one short turn
+        with the shape's tools; if it looks further, the run goes on as the full loop."""
+        plan = admin_checks.route(s.prompt, tools)
+        if plan is None:
+            return False
+        await self._step(
+            s.user_id,
+            s.task_id,
+            "note",
+            {"text": f"Known shape '{plan.shape}': the hub looks first ({plan.why})."},
+        )
+        results: list[tuple[str, str, str | None]] = []
+        for i, c in enumerate(plan.calls):
+            if s.calls >= s.limits.max_tool_calls:
+                break
+            action = prompts.ToolAction(c.node, c.capability, dict(c.input), c.reason)
+            call = None
+            if s.mode == "native":
+                call = {
+                    "id": f"check_{i + 1}",
+                    "name": prompts.function_name(c.capability),
+                    "arguments": json.dumps(
+                        {"node": c.node, **c.input, "reason": c.reason}, ensure_ascii=False
+                    ),
+                }
+            await self._assistant(
+                s, Completion(text=prompts.action_text(action), model=""), call, action
+            )
+            refs = set(s.texts)
+            await self._tool(s, action, tools)
+            new = [r for r in s.texts if r not in refs]
+            ref = new[-1] if new else ""
+            results.append((c.node, ref, s.texts.get(ref) if ref else None))
+        await self._observe(s, "note", admin_checks.hub_note(plan, results))
+        wanted = set(plan.capabilities)
+        s.check_offer = [t for t in tools if t["capability"] in wanted]
+        return True
 
     async def _plan(self, s: "_Run", tools: list[dict[str, Any]]) -> None:
         """One model call that splits the check into steps; a plan that cannot be used leaves the
@@ -2555,6 +2613,9 @@ class _Run:
     pending_call: str | None = None  # the id of a native call that still wants its answer
     scope: dict[str, Any] | None = None  # nodes / tool groups the task may use (E3-04)
     proposable: list[dict[str, Any]] = field(default_factory=list)  # E3-01b
+    # after a check of a known shape (admin_checks): the tools of the one short turn that words
+    # its results; ``None`` once that turn was asked (then every tool of the run again)
+    check_offer: list[dict[str, Any]] | None = None
     web: web_access.WebBudget = field(default_factory=web_access.WebBudget)
     # the screen-read mark is stored on this task already (a desktop.* call answered, #462)
     screen_mark_stored: bool = False
