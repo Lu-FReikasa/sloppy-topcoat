@@ -9,6 +9,7 @@ import (
 
 	"topcoat/node/internal/deskhelper"
 	"topcoat/node/internal/providers/capability"
+	"topcoat/node/internal/secretkey"
 	"topcoat/node/internal/winreg"
 )
 
@@ -124,6 +125,13 @@ func windowsRegistry(o Options) capability.Capability {
 			for i := range hives {
 				for j := range hives[i].Entries {
 					for name, v := range hives[i].Entries[j].Values {
+						// a value named like a secret (a policy's enrollment token, a password) is
+						// withheld whatever it looks like; the shape-based mask cannot know a bare token
+						if secretkey.Is(name) && v != nil && v != "" {
+							hives[i].Entries[j].Values[name] = marker("secret_key")
+							masked++
+							continue
+						}
 						hives[i].Entries[j].Values[name] = maskAny(v, &masked)
 					}
 				}

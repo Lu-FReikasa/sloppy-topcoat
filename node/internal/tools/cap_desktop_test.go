@@ -403,3 +403,31 @@ func TestWindowsRegistryIsOfferedOnlyWithARegistry(t *testing.T) {
 		t.Fatal("offered without Options.Registry")
 	}
 }
+
+func TestWindowsRegistryWithholdsValuesNamedLikeSecrets(t *testing.T) {
+	const chrome = `Software\Policies\Google\Chrome`
+	local := regLocal{
+		`Software\Policies`:        {Subkeys: []string{"Google"}},
+		`Software\Policies\Google`: {Subkeys: []string{"Chrome"}},
+		chrome: {Values: []winreg.Value{
+			{Name: "CloudManagementEnrollmentToken", Type: "string", Data: "3f2a9c41-5b7e-4d0a-9e61-0c8d2b7f4a19"},
+			{Name: "ProxyPassword", Type: "string", Data: "hunter2"},
+			{Name: "BrowserSignin", Type: "number", Data: uint64(0)},
+			{Name: "HomepageLocation", Type: "string", Data: "https://intranet.example.lan"},
+		}},
+	}
+	out, err := registryCall(t, Options{Registry: local}, `{"key":"policies"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(out)
+	for _, secret := range []string{"3f2a9c41", "hunter2"} {
+		if strings.Contains(string(got), secret) {
+			t.Fatalf("%s leaked: %s", secret, got)
+		}
+	}
+	v := out["hives"].([]any)[0].(map[string]any)["entries"].([]any)[0].(map[string]any)["values"].(map[string]any)
+	if v["BrowserSignin"] != float64(0) || v["HomepageLocation"] != "https://intranet.example.lan" || out["masked"].(float64) != 2 {
+		t.Fatalf("%v", out)
+	}
+}
