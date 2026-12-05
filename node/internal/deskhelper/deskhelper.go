@@ -251,6 +251,14 @@ var (
 	Browsers            = []string{
 		"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "chromium.exe",
 		"librewolf.exe", "waterfox.exe", "floorp.exe",
+		// Common forks and other browsers, so they fail closed too (#444 F1, #449).
+		"zen.exe", "thorium.exe", "arc.exe", "mullvadbrowser.exe", "palemoon.exe", "supermium.exe", "browser.exe",
+		"whale.exe", "iridium.exe", "iron.exe", "dragon.exe", "icedragon.exe", "maxthon.exe", "slimjet.exe",
+		"360se.exe", "360chrome.exe", "qqbrowser.exe", "sogouexplorer.exe", "ucbrowser.exe", "avastbrowser.exe",
+		"avgbrowser.exe", "ccleanerbrowser.exe", "nortonbrowser.exe", "seamonkey.exe", "basilisk.exe",
+		"k-meleon.exe", "duckduckgo.exe", "iexplore.exe", "wavebox.exe", "sidekick.exe", "mercury.exe", "epic.exe", "comet.exe",
+		// Qt WebEngine browsers have no window class of browser_classes, so only this list finds them.
+		"falkon.exe", "otter-browser.exe", "qutebrowser.exe",
 	}
 	// BrowsersVerified are the browsers whose private-window marker was confirmed on a real
 	// machine (#362); every other program of Browsers is withheld whole. Empty until then.

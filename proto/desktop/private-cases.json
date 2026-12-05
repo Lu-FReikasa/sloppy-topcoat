@@ -15,7 +15,10 @@
     {"why": "a private second check withholds any program", "window": {"title": "Viewer", "process": "viewer.exe", "private_check": "private"}, "withheld": true},
     {"why": "the title marker still counts on its own", "verified": ["msedge.exe"], "window": {"title": "New InPrivate tab - Microsoft Edge", "process": "msedge.exe", "class": "Chrome_WidgetWin_1", "private_check": "clear"}, "withheld": true},
     {"why": "the process is compared by image name and case-insensitively", "verified": ["chrome.exe"], "window": {"title": "Bank", "process": "C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE"}, "withheld": true},
-    {"why": "an unverified browser is known by its image name in any case", "window": {"title": "Bank", "process": "C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE", "private_check": "clear"}, "withheld": true, "unverified": true}
+    {"why": "an unverified browser is known by its image name in any case", "window": {"title": "Bank", "process": "C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE", "private_check": "clear"}, "withheld": true, "unverified": true},
+    {"why": "a common Chromium fork is listed, so it is withheld whole until verified, whatever its private badge is called (#444 F1)", "window": {"title": "Bank", "process": "thorium.exe", "class": "Chrome_WidgetWin_1", "private_check": "clear"}, "withheld": true, "unverified": true},
+    {"why": "a common Firefox fork is listed too", "window": {"title": "Bank", "process": "zen.exe", "class": "MozillaWindowClass", "private_check": "clear"}, "withheld": true, "unverified": true},
+    {"why": "a Qt WebEngine browser has no browser window class, so only the list withholds it", "window": {"title": "Bank", "process": "qutebrowser.exe", "class": "Qt5QWindowIcon", "private_check": "clear"}, "withheld": true, "unverified": true}
   ],
   "focus": [
     {"why": "a field in a page of a verified browser's window that came back clear", "verified": ["chrome.exe"], "chain": [{"control_type": "Edit", "name": "Search", "process": "chrome.exe"}, {"control_type": "Document", "name": "News", "process": "chrome.exe"}, {"control_type": "Window", "name": "News - Google Chrome", "class": "Chrome_WidgetWin_1", "process": "chrome.exe", "private_check": "clear"}], "withheld": false},
