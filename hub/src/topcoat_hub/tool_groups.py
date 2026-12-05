@@ -203,16 +203,25 @@ ALWAYS_GROUPS = ("topcoat", "notes", "host", "wiki")
 # descriptions in every step of every other check).
 WINDOWS_PREFIX = "windows."
 _WINDOWS_TOPIC = re.compile(
-    r"\b(?:windows|win ?1[01]|pcs?|laptops?|defender|registry|registrierung\w*|autostart\w*|"
+    r"\b(?:windows|win ?1[01]|pcs?|laptops?|notebooks?|rechner\w*|computers?|defender|"
+    r"registry|registrierung\w*|autostart\w*|"
     r"treiber\w*|drivers?|ereignis\w*|event ?logs?|eventlog\w*|powershell|bluescreen\w*|bsod|"
     r"geplante aufgabe\w*|scheduled tasks?|rdp|remotedesktop)\b",
     re.I,
 )
 
 
-def windows_asked(prompt: str) -> bool:
-    """Does the question name Windows or one of the things only the Windows checks read?"""
-    return bool(_WINDOWS_TOPIC.search(prompt))
+def windows_asked(prompt: str, available: Iterable[dict[str, Any]] = ()) -> bool:
+    """Does the question name Windows, one of the things only the Windows checks read, or a
+    machine that offers them ("why is node-amd slow" is a question about a Windows PC)?"""
+    if _WINDOWS_TOPIC.search(prompt):
+        return True
+    nodes = {
+        str(t.get("node") or "")
+        for t in available
+        if str(t.get("capability", "")).startswith(WINDOWS_PREFIX)
+    }
+    return any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", prompt, re.I) for n in nodes if n)
 
 
 # a read-only shell can stand in for these (docker ps, journalctl)
@@ -247,8 +256,9 @@ def auto_scope(
     cleaned = clean_scope(scope)
     if cleaned is not None and cleaned["groups"] is not None:
         return scope, []
+    available = list(available)
     topics = topic_groups(prompt)
-    windows = windows_asked(prompt)
+    windows = windows_asked(prompt, available)
     if windows and "host" not in topics:
         topics.append("host")
     if not topics:

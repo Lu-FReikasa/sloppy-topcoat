@@ -106,3 +106,23 @@ def test_the_windows_checks_are_offered_only_to_a_question_about_windows() -> No
     assert "windows.events" in caps
     # a stored scope cannot carry the hub's hide list: cleaning drops it
     assert "hide" not in (tool_groups.clean_scope({"groups": ["host"], "hide": ["windows."]}) or {})
+
+
+def test_a_question_naming_a_windows_machine_keeps_its_windows_checks() -> None:
+    available = [
+        {"node": "node-amd", "capability": "windows.services"},
+        {"node": "node-amd", "capability": "system.info"},
+        {"node": "vm", "capability": "docker.ps"},
+        {"node": "vm", "capability": "omada.devices"},
+    ]
+
+    def caps(question: str) -> set[str]:
+        scope, _ = tool_groups.auto_scope(question, None, available)
+        return {t["capability"] for t in tool_groups.apply_scope(available, scope)}
+
+    # the machine is named, not the word Windows: its Windows checks stay on offer
+    assert "windows.services" in caps("Does Docker Desktop on node-amd start?")
+    assert "windows.services" in caps("Welche Container laufen auf dem Rechner?")
+    # another machine's name, or a name inside a longer one, is no Windows question
+    assert "windows.services" not in caps("Which containers run on vm?")
+    assert "windows.services" not in caps("Which containers run on node-amd2?")
