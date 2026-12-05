@@ -28,7 +28,8 @@ SOURCE_EXCERPT_CHARS = 240  # what the writers see of one source
 SOURCES_SHOWN = 80  # at most this many sources in the writers' list
 EXCERPT_JOIN = "\n…\n"
 _REFS = re.compile(r"[\[(]\s*(E\d{1,4}(?:\s*[,;]\s*E\d{1,4})*)\s*[\])]")
-_S_REF = re.compile(r"\bS(\d{1,4})\b")
+# an S-mark in brackets, as the pool writes it ("[S1]", "[S2, S5]"); a bare "S3" in prose is no mark
+_S_REFS = re.compile(r"\[\s*(S\d{1,4}(?:\s*[,;]\s*S\d{1,4})*)\s*\]")
 
 LABELS = {
     "de": {
@@ -92,6 +93,7 @@ class Pool:
     rows: list[PooledRow] = field(default_factory=list)
     claims: list[dict[str, Any]] = field(default_factory=list)  # evidence as S-ids, with "part"
     texts: list[str] = field(default_factory=list)  # each part's text, marks as S-ids
+    part_sources: list[list[str]] = field(default_factory=list)  # each part's S-ids, as read
     failed: list[dict[str, Any]] = field(default_factory=list)
     calls: list[dict[str, Any]] = field(default_factory=list)
     models: list[dict[str, Any]] = field(default_factory=list)
@@ -168,6 +170,8 @@ def pool_parts(parts: Sequence[Part]) -> Pool:
     models: dict[tuple[str, str, str], dict[str, Any]] = {}
     for n, part in enumerate(parts, 1):
         maps: list[dict[str, str]] = []
+        read: list[str] = []
+        pool.part_sources.append(read)
         for task in part.tasks:
             pool.task_ids.append(task.task_id)
             mapping: dict[str, str] = {}
@@ -188,6 +192,8 @@ def pool_parts(parts: Sequence[Part]) -> Pool:
                         joined = [pooled.excerpt] if pooled.excerpt else []
                         pooled.excerpt = EXCERPT_JOIN.join([*joined, excerpt])
                 mapping[row.ref] = pooled.ref
+                if pooled.ref not in read:
+                    read.append(pooled.ref)
             maps.append(mapping)
             for f in task.findings:
                 if not isinstance(f, Mapping) or not str(f.get("claim") or "").strip():
@@ -248,28 +254,61 @@ def _label(row: PooledRow, t: Mapping[str, str]) -> str:
     return f"{name}: {query}" if query else name
 
 
+def _part(n: int, text: str, t: Mapping[str, str]) -> list[str]:
+    if len(text) > PART_CHARS:
+        text = text[:PART_CHARS] + "\n" + t["cut"]
+    return [f"{t['part'].format(n=n)}:", text, ""]
+
+
+def _sources(rows: Sequence[PooledRow], t: Mapping[str, str]) -> list[str]:
+    if not rows:
+        return []
+    out = [t["sources"] + ":"]
+    for row in rows[:SOURCES_SHOWN]:
+        first = row.excerpt.split(EXCERPT_JOIN, 1)[0]
+        excerpt = " ".join(first.split())[:SOURCE_EXCERPT_CHARS]
+        out.append(f"{row.ref}: {_label(row, t)}" + (f" | {excerpt}" if excerpt else ""))
+    return out
+
+
+def _cited(texts: Sequence[str], claims: Sequence[Mapping[str, Any]]) -> set[int]:
+    cited = {
+        int(ref.strip()[1:])
+        for text in texts
+        for group in _S_REFS.findall(text)
+        for ref in re.split(r"[,;]", group)
+    }
+    return cited | {int(r[1:]) for c in claims for r in c["evidence"]}
+
+
 def pooled_text(pool: Pool, language: str = "en") -> str:
     """What the writers of the report read: each part's findings (marks as S-ids) and the list
     of the sources they cite, each with a short excerpt. The writers cite [S#]; they never fetch."""
     t = LABELS.get(language, LABELS["en"])
     out: list[str] = []
     for n, text in enumerate(pool.texts, 1):
-        if not text:
-            out += [t["part_failed"].format(n=n), ""]
-            continue
-        if len(text) > PART_CHARS:
-            text = text[:PART_CHARS] + "\n" + t["cut"]
-        out += [f"{t['part'].format(n=n)}:", text, ""]
-    cited = {int(m) for text in pool.texts for m in _S_REF.findall(text)}
-    cited |= {int(r[1:]) for c in pool.claims for r in c["evidence"]}
-    shown = [r for r in pool.rows if int(r.ref[1:]) in cited] or pool.rows
-    if shown:
-        out.append(t["sources"] + ":")
-        for row in shown[:SOURCES_SHOWN]:
-            first = row.excerpt.split(EXCERPT_JOIN, 1)[0]
-            excerpt = " ".join(first.split())[:SOURCE_EXCERPT_CHARS]
-            out.append(f"{row.ref}: {_label(row, t)}" + (f" | {excerpt}" if excerpt else ""))
+        out += _part(n, text, t) if text else [t["part_failed"].format(n=n), ""]
+    cited = _cited(pool.texts, pool.claims)
+    out += _sources([r for r in pool.rows if int(r.ref[1:]) in cited] or pool.rows, t)
     return "\n".join(out).strip()
+
+
+def part_texts(pool: Pool, language: str = "en") -> list[str]:
+    """Each part that found something as its own writer reads it (#354 step 3): its findings
+    (marks as S-ids, the run's one numbering) and the sources it cites, or else the sources it
+    read. A part without a text is left out: no chapter is written from nothing."""
+    t = LABELS.get(language, LABELS["en"])
+    by_ref = {r.ref: r for r in pool.rows}
+    out: list[str] = []
+    for n, text in enumerate(pool.texts, 1):
+        if not text:
+            continue
+        cited = _cited([text], [c for c in pool.claims if c.get("part") == n])
+        own = pool.part_sources[n - 1] if n <= len(pool.part_sources) else []
+        refs = [f"S{i}" for i in sorted(cited)] or own
+        rows = [by_ref[r] for r in refs if r in by_ref]
+        out.append("\n".join([*_part(n, text, t), *_sources(rows, t)]).strip())
+    return out
 
 
 _H1 = re.compile(r"^#\s+\S")
