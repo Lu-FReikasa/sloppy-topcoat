@@ -74,6 +74,7 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/nodeauth.py",
     "hub/src/topcoat_hub/tls.py",
     "hub/src/topcoat_hub/proposals.py",
+    "hub/src/topcoat_hub/card_nonce.py",
     "hub/src/topcoat_hub/issue_fixes.py",
     "hub/src/topcoat_hub/api/keys.py",
     "hub/src/topcoat_hub/api/node.py",
