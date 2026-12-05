@@ -808,8 +808,10 @@ unsafe fn read_key(key: HKEY) -> Result<RegKey, String> {
 
 fn utf16z(b: &[u8]) -> String {
     let u: Vec<u16> = b
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect();
     let end = u.iter().position(|c| *c == 0).unwrap_or(u.len());
     String::from_utf16_lossy(&u[..end])
@@ -830,8 +832,10 @@ fn reg_value(name: String, kind: REG_VALUE_TYPE, b: &[u8]) -> RegValue {
         }
         REG_MULTI_SZ => {
             let u: Vec<u16> = b
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_le_bytes(*c))
                 .collect();
             let list: Vec<String> = u
                 .split(|c| *c == 0)
