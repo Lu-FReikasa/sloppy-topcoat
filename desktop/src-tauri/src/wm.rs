@@ -1,6 +1,6 @@
 //! The client's window manager, part 1 (D131, #320): it keeps track of the person's top-level
 //! windows (Topcoat's own and every other program's) and moves the focus between them with
-//! Ctrl+Alt+arrow keys, by the same geometry rule as the web desktop's Ctrl+arrow keys
+//! Alt+Shift+arrow keys, by the same geometry rule as the web desktop's Ctrl+arrow keys
 //! (`web/src/desktop/spatial.ts`; both run `proto/ui/spatial-cases.json`).
 //!
 //! This file is the part without Windows: the geometry, which windows are candidates, and the
@@ -9,8 +9,10 @@
 //! may not bring them forward), windows on another virtual desktop (cloaked), and a program in
 //! exclusive full screen (a game).
 //!
-//! The keys are Ctrl+Alt+arrow (AltGr+arrow on a German keyboard), not the web desktop's
-//! Ctrl+arrow: a global Ctrl+arrow would take the word jump from every text field of every program.
+//! The keys are Alt+Shift+arrow (the maintainer's choice, 2026-12-05; Ctrl+Alt+arrow did not move
+//! the focus on his PC and AltGr is awkward), not the web desktop's Ctrl+arrow: a global Ctrl+arrow
+//! would take the word jump from every text field of every program. Alt+Shift+arrow is taken from
+//! other programs too (an editor's "copy line up/down"); `"focus_keys": false` gives it back.
 
 use std::collections::HashMap;
 
@@ -40,10 +42,10 @@ impl Dir {
     /// The global key that moves the focus this way.
     pub fn key(self) -> &'static str {
         match self {
-            Dir::Left => "ctrl+alt+ArrowLeft",
-            Dir::Right => "ctrl+alt+ArrowRight",
-            Dir::Up => "ctrl+alt+ArrowUp",
-            Dir::Down => "ctrl+alt+ArrowDown",
+            Dir::Left => "alt+shift+ArrowLeft",
+            Dir::Right => "alt+shift+ArrowRight",
+            Dir::Up => "alt+shift+ArrowUp",
+            Dir::Down => "alt+shift+ArrowDown",
         }
     }
 }
@@ -192,7 +194,7 @@ pub struct Tracker {
     pub foreground: Option<isize>,
 }
 
-/// What a Ctrl+Alt+arrow key does.
+/// What an Alt+Shift+arrow key does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
     /// Bring this window to the front.
@@ -240,7 +242,7 @@ impl Tracker {
         }
     }
 
-    /// Where Ctrl+Alt+`dir` goes from the window in front. The candidates are the windows the
+    /// Where Alt+Shift+`dir` goes from the window in front. The candidates are the windows the
     /// walk may focus; a skipped window that lies nearer that way than every candidate stops the
     /// walk and is said, so the person is not taken past it unknowingly.
     pub fn step(&self, dir: Dir) -> Step {

@@ -66,7 +66,7 @@ struct Config {
     /// The global key that attaches Clipper to the window in front (AltGr = ctrl+alt on Windows).
     #[serde(default = "default_clipper_key")]
     clipper_key: String,
-    /// Ctrl+Alt+arrow moves the focus to the neighbouring window, Topcoat's or another program's
+    /// Alt+Shift+arrow moves the focus to the neighbouring window, Topcoat's or another program's
     /// (`wm.rs`, #320). On by default; `false` leaves the four keys to other programs.
     #[serde(default = "default_true")]
     focus_keys: bool,
@@ -358,22 +358,32 @@ fn hide_selector(app: AppHandle) {
 
 const TRAY: &str = "tray";
 
-/// The direction of a Ctrl+Alt+arrow key, or None for any other key.
+/// The direction of an Alt+Shift+arrow key, or None for any other key.
 fn focus_dir(shortcut: &Shortcut) -> Option<wm::Dir> {
     wm::Dir::ALL
         .into_iter()
         .find(|d| d.key().parse::<Shortcut>().map(|s| s == *shortcut).unwrap_or(false))
 }
 
-/// Registers Ctrl+Alt+arrow and starts following the windows (Windows only).
+/// Registers Alt+Shift+arrow and starts following the windows (Windows only).
 fn start_focus_keys(app: &AppHandle) {
     #[cfg(windows)]
     {
         wm_win::start();
+        let mut refused = Vec::new();
         for d in wm::Dir::ALL {
             if let Err(e) = app.global_shortcut().register(d.key()) {
                 eprintln!("the key {} could not be registered: {e}", d.key());
+                refused.push(d.key());
             }
+        }
+        if !refused.is_empty() {
+            // a GUI program has no console: the tray says it (another program may hold the keys)
+            let say = format!(
+                "Topcoat could not take the focus keys ({}): another program may hold them.",
+                refused.join(", ")
+            );
+            say_in_tray_owned(app, say);
         }
     }
     #[cfg(not(windows))]
@@ -388,6 +398,22 @@ fn focus_step(app: &AppHandle, dir: wm::Dir) {
     }
     #[cfg(not(windows))]
     let _ = (app, dir);
+}
+
+/// `say_in_tray` for a text built at run time. The tray is made after the keys are registered,
+/// so the text is said once the tray exists.
+#[cfg(windows)]
+fn say_in_tray_owned(app: &AppHandle, say: String) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..50 {
+            if app.tray_by_id(TRAY).is_some() {
+                say_in_tray(&app, &say);
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    });
 }
 
 /// Says something in the tray icon's tooltip for 10 s.
@@ -559,6 +585,14 @@ pub fn run() {
             #[cfg(windows)]
             {
                 arrange_win::set_app(&handle);
+                // the arranger's window is built now, hidden, from a task of its own: built inside
+                // the key's handler it froze the client (the handler waits for its own event loop)
+                let h = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = arrange_win::build_window(&h) {
+                        eprintln!("the arranger could not be built: {e}");
+                    }
+                });
                 let ak = load_config(&handle).map(|c| c.arrange_key).unwrap_or_else(default_arrange_key);
                 if !ak.is_empty() {
                     if let Err(e) = handle.global_shortcut().register(ak.as_str()) {
