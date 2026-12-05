@@ -101,8 +101,27 @@ unsafe fn monitor_of(hwnd: HWND) -> (HMONITOR, Rect) {
     (m, rect(&info.rcWork))
 }
 
+/// Builds the arranger's window, hidden, once. The client calls this at start-up from a task of its
+/// own: building a web view inside a key's handler waits for the event loop that runs the handler,
+/// so the client froze on the first Ctrl+Alt+N (seen on Windows, 2026-12-05).
+pub fn build_window(app: &AppHandle) -> Result<(), String> {
+    if app.get_webview_window(LABEL).is_some() {
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("arrange.html".into()))
+        .title("Topcoat")
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .visible(false)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// The key: opens the arranger over the screen of the window in front, or, while it is open,
-/// leaves (as Esc does).
+/// leaves (as Esc does). What goes wrong is said in the tray: a GUI program has no console.
 pub fn toggle(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
         if w.is_visible().unwrap_or(false) {
@@ -112,10 +131,24 @@ pub fn toggle(app: &AppHandle) {
     }
     if let Err(e) = open(app) {
         eprintln!("arrange: {e}");
+        crate::say_in_tray(app, &e);
     }
 }
 
 fn open(app: &AppHandle) -> Result<(), String> {
+    // never built here (see build_window): if start-up has not built it yet, build it now from a
+    // task of its own and let the next press open it
+    let Some(w) = app.get_webview_window(LABEL) else {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = build_window(&app) {
+                eprintln!("arrange: the window could not be built: {e}");
+            }
+        });
+        return Err(
+            "Topcoat is still preparing the arranger: press the key again in a moment.".into(),
+        );
+    };
     let own = app
         .get_webview_window(LABEL)
         .and_then(|w| w.hwnd().ok())
@@ -144,7 +177,7 @@ fn open(app: &AppHandle) -> Result<(), String> {
             above.push(w.rect);
         }
         let tree = arrange::build(&picked.iter().map(|p| p.0).collect::<Vec<_>>())
-            .ok_or("no window to arrange")?;
+            .ok_or("There is no window to arrange on this screen.")?;
         // the screen's scale, not the front window's: a DPI-unaware program is told 96 everywhere
         let (mut dx, mut dy) = (96u32, 96u32);
         let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
@@ -157,18 +190,6 @@ fn open(app: &AppHandle) -> Result<(), String> {
         s.scale = scale;
         s.info = picked;
     }
-    let w = match app.get_webview_window(LABEL) {
-        Some(w) => w,
-        None => WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("arrange.html".into()))
-            .title("Topcoat")
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .resizable(false)
-            .visible(false)
-            .build()
-            .map_err(|e| e.to_string())?,
-    };
     let area = state().lock().map_err(|e| e.to_string())?.area;
     let _ = w.set_position(PhysicalPosition::new(area.x, area.y));
     let _ = w.set_size(PhysicalSize::new(area.w as u32, area.h as u32));
