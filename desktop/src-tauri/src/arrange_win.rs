@@ -37,6 +37,8 @@ const TITLE_CSS: f64 = 26.0;
 /// The strip under the tiles that keeps the key hint (`#hint` in `arrange.css`) clear of the
 /// thumbnails, which Windows draws over the page.
 const HINT_CSS: f64 = 28.0;
+/// A tile's border (`.tile` in `arrange.css`); the thumbnail stays inside it.
+const BORDER_CSS: f64 = 2.0;
 
 #[derive(Default)]
 struct State {
@@ -205,14 +207,9 @@ fn open(app: &AppHandle) -> Result<(), String> {
         }
     }
     let _ = w.show();
-    // the page measures in the web view's own scale: take that one, not the monitor's figure
-    if let Ok(f) = w.scale_factor() {
-        if let Ok(mut s) = state().lock() {
-            if f >= 1.0 {
-                s.scale = f;
-            }
-        }
-    }
+    // the scale stays the screen's (GetDpiForMonitor above): the page gets physical pixels and
+    // divides by its own devicePixelRatio, so the web view's scale (which may lag a move) is not
+    // needed here, and the windows `leave` places get the gaps of the screen they stand on
     let _ = w.set_focus();
     // the page may not have loaded on the first open: it is drawn again once it asks
     draw(app);
@@ -241,6 +238,8 @@ pub fn draw(app: &AppHandle) {
     };
     let tiles = arrange::tiles(&tree, &s.zoom, local, s.scale);
     let top = (TITLE_CSS * s.scale).round() as i32;
+    // 4 px in from the sides and the bottom, more where the border is wider (200 % and up)
+    let edge = ((BORDER_CSS * s.scale).ceil() as i32).max(4);
     let mut out = Vec::new();
     for (h, r) in &tiles {
         let (title, blank) = s
@@ -253,10 +252,10 @@ pub fn draw(app: &AppHandle) {
             unsafe {
                 if let Ok(thumb) = DwmRegisterThumbnail(HWND(dest.0), HWND(*h as *mut _)) {
                     let room = Rect {
-                        x: r.x + 4,
+                        x: r.x + edge,
                         y: r.y + top,
-                        w: r.w - 8,
-                        h: r.h - top - 4,
+                        w: r.w - 2 * edge,
+                        h: r.h - top - edge,
                     };
                     let p = match DwmQueryThumbnailSourceSize(thumb) {
                         Ok(size) => arrange::fit(size.cx, size.cy, room),
