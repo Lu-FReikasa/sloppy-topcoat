@@ -98,6 +98,18 @@ describe("Voice page (D127 V5)", () => {
     expect(await screen.findByRole("button", { name: /Beenden/ })).toBeTruthy();
   });
 
+  it("a second tap while the conversation is made starts no second one", async () => {
+    const { mock, link } = setup({ list: [] });
+    const key = await talkKey();
+    await screen.findByRole("option", { name: "Mira" });
+    fireEvent.click(key);
+    fireEvent.click(key);
+    await waitFor(() => expect(link.lives).toHaveLength(1));
+    await screen.findByRole("button", { name: /Beenden/ });
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
+    expect(link.lives).toHaveLength(1);
+  });
+
   it("says who is speaking", async () => {
     const { link, mic } = setup();
     fireEvent.click(await talkKey());

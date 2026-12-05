@@ -49,6 +49,8 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   const [persona, setPersona] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  // a Talk key pressed again while its conversation is still being made starts nothing more
+  const making = useRef(false);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -123,8 +125,14 @@ export function VoicePage({ api, isAdmin, id }: Props) {
       live.toggle();
       return;
     }
-    const made = await create();
-    if (made) live.startWith({ conversationId: made, language });
+    if (making.current) return;
+    making.current = true;
+    try {
+      const made = await create();
+      if (made) live.startWith({ conversationId: made, language });
+    } finally {
+      making.current = false;
+    }
   }
 
   const personaName =
