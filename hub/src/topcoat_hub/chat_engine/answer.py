@@ -1809,7 +1809,14 @@ async def _plan_check(
     own = agent_contract.long(
         turn.application, chat.hub_language(turn.language, turn.last_user_text)
     )
-    if own and chat_tools.asks_about_abilities(turn.last_user_text):
+    if (
+        own
+        and chat_tools.asks_about_abilities(turn.last_user_text)
+        # "Welche Container laufen auf tools-x?" names a machine: a check, not "what can you do"
+        and not chat_tools.names_a_node(
+            turn.last_user_text, await _machines(state, available), ability_tails=False
+        )
+    ):
         # "what can you do": the contract answers it, in words, without a check (1.9)
         turn.accepted_hint = chat_tools.abilities_hint(own)
         return None, None
@@ -1853,9 +1860,7 @@ async def _plan_check(
         return "detected", None
     # every node Topcoat knows (a model node too): "Wie ist der Stand von node-nvidia?" is a state
     # question its tools answer (live 2026-11-11: the model only offered to look)
-    machines = {t["node"] for t in available}
-    async with state.sessionmaker() as db:
-        machines |= {n for (n,) in (await db.execute(select(Node.name))).all()}
+    machines = await _machines(state, available)
     need = chat_tools.check_need(
         turn.last_user_text,
         machines,
@@ -1877,6 +1882,14 @@ async def _plan_check(
         return None, None
     turn.check_offer = need == "offer"
     return None, None
+
+
+async def _machines(state: Any, available: list[dict[str, Any]]) -> set[str]:
+    """Every node Topcoat knows (a model node too), and those of the tools on offer."""
+    machines = {str(t["node"]) for t in available}
+    async with state.sessionmaker() as db:
+        machines |= {n for (n,) in (await db.execute(select(Node.name))).all()}
+    return machines
 
 
 # The most of the check's results put in front of the answer (about 1500 tokens).
