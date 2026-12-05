@@ -68,8 +68,8 @@ LIST_SCHEMA: dict[str, Any] = {
         "node": {
             "type": "string",
             "maxLength": 63,
-            "description": "only this machine: a node name, or the machine's name (todesstern "
-            "matches tools-todesstern and node-todesstern)",
+            "description": "only this machine: a node name, or the machine's name (unraid-host "
+            "matches tools-unraid-host and node-unraid-host)",
         },
         "state": {
             "type": "string",
@@ -103,8 +103,8 @@ _ROLE_WORDS = frozenset({"node", "nodes", "tool", "tools"})
 
 
 def _node_matches(name: str, asked: str) -> bool:
-    """A node by its name, or by the machine's name in it: "todesstern" names tools-todesstern and
-    node-todesstern (a person names machines, the hub names nodes)."""
+    """A node by its name, or by the machine's name in it: "unraid-host" names tools-unraid-host and
+    node-unraid-host (a person names machines, the hub names nodes)."""
     n, a = name.lower(), asked.strip().lower()
     if n == a:
         return True

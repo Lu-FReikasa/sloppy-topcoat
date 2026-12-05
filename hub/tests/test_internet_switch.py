@@ -44,9 +44,11 @@ def search_node(client: TestClient, connect: Any, name: str, caps=("web.search",
     node.capability_answers["web.fetch"] = {"url": "https://example.org/", "text": "x" * 600}
     node.handshake()
     node.serve()
-    eventually(
-        lambda: client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
-    )
+
+    def offered() -> None:  # a check for ``eventually`` must assert: a falsy return does not wait
+        assert client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+
+    eventually(offered)
     return node_id, node
 
 
