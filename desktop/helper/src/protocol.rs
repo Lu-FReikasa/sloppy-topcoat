@@ -86,6 +86,10 @@ pub struct Reply {
     pub focus: Option<Vec<Element>>,
     #[serde(skip_serializing_if = "is_zero")]
     pub withheld: usize,
+    /// How many of the withheld windows (for a focus chain: 1) belong to a listed browser whose
+    /// private-window marker is not yet confirmed on a real machine (#362).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub browsers_unverified: usize,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
 }
@@ -128,23 +132,29 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
         "windows" => match desktop.windows() {
             Ok(mut all) => {
                 for w in all.iter_mut() {
-                    if rules.needs_private_check(&w.process, &w.class) {
+                    // an unverified browser is withheld whole: no need to look into it
+                    if rules.needs_private_check(&w.process, &w.class)
+                        && !rules.unverified_browser(&w.process)
+                    {
                         w.private_check = desktop.private_check(&w.handle);
                     }
                 }
-                let (kept, withheld) = rules.filter_windows(all);
+                let (kept, withheld, unverified) = rules.filter_windows(all);
                 reply.windows = Some(kept);
                 reply.withheld = withheld;
+                reply.browsers_unverified = unverified;
             }
             Err(e) => reply.error = e,
         },
         "focus" => match desktop.focus() {
             Ok(mut chain) => {
+                let unverified = rules.unverified_chain(&chain);
                 // the top-level window answers for the whole chain (a field deep in a page of a
                 // private window): it is checked when any element of the chain wants it
-                if chain
-                    .iter()
-                    .any(|e| rules.needs_private_check(&e.process, &e.class))
+                if !unverified
+                    && chain
+                        .iter()
+                        .any(|e| rules.needs_private_check(&e.process, &e.class))
                 {
                     if let Some(top) = chain.last_mut() {
                         top.private_check = desktop.private_check(&top.handle);
@@ -155,6 +165,7 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
                     None => {
                         reply.focus = Some(Vec::new());
                         reply.withheld = 1;
+                        reply.browsers_unverified = usize::from(unverified);
                     }
                 }
             }
@@ -305,11 +316,13 @@ mod tests {
         assert_eq!(got[0]["withheld"], 1);
     }
 
+    /// A Chromium build that is not in `browsers` (known by its window class): it still gets the
+    /// second check, where a listed but unverified browser is withheld whole (#362).
     fn browser(handle: &str, title: &str) -> Window {
         Window {
             handle: handle.into(),
             title: title.into(),
-            process: "chrome.exe".into(),
+            process: "portable-browser.exe".into(),
             class: "Chrome_WidgetWin_1".into(),
             ..Window::default()
         }
@@ -347,13 +360,13 @@ mod tests {
             Element {
                 control_type: "Edit".into(),
                 name: "Search".into(),
-                process: "msedge.exe".into(),
+                process: "portable-browser.exe".into(),
                 ..Element::default()
             },
             Element {
                 control_type: "Window".into(),
-                name: "Bank - Microsoft Edge".into(),
-                process: "msedge.exe".into(),
+                name: "Bank - Browser".into(),
+                process: "portable-browser.exe".into(),
                 class: "Chrome_WidgetWin_1".into(),
                 handle: "0x9".into(),
                 ..Element::default()
@@ -371,6 +384,52 @@ mod tests {
         assert_eq!(chain.len(), 2);
         assert_eq!(chain[1]["private_check"], CLEAR);
         assert!(chain[1].get("handle").is_none(), "the handle is never sent");
+    }
+
+    #[test]
+    fn an_unverified_browser_is_withheld_whole_without_a_second_check() {
+        let mut f = fake();
+        let mut chrome = browser("0x1", "News - Google Chrome");
+        chrome.process = r"C:\Program Files\Google\Chrome\Application\chrome.exe".into();
+        f.windows = vec![chrome, win("Settings", "SystemSettings.exe")];
+        f.checks = vec![("0x1", CLEAR)];
+        let got = ask(&f, "{\"v\":1,\"op\":\"windows\"}\n");
+        assert_eq!(got[0]["windows"].as_array().unwrap().len(), 1);
+        assert_eq!(got[0]["withheld"], 1);
+        assert_eq!(got[0]["browsers_unverified"], 1);
+        assert!(
+            f.asked.borrow().is_empty(),
+            "an unverified browser is not looked into"
+        );
+
+        f.focus = vec![
+            Element {
+                control_type: "Edit".into(),
+                name: "Search".into(),
+                process: "firefox.exe".into(),
+                ..Element::default()
+            },
+            Element {
+                control_type: "Window".into(),
+                name: "News - Mozilla Firefox".into(),
+                process: "firefox.exe".into(),
+                class: "MozillaWindowClass".into(),
+                handle: "0x9".into(),
+                ..Element::default()
+            },
+        ];
+        f.checks = vec![("0x9", CLEAR)];
+        let got = ask(&f, "{\"v\":1,\"op\":\"focus\"}\n");
+        assert_eq!(got[0]["focus"].as_array().unwrap().len(), 0);
+        assert_eq!(got[0]["withheld"], 1);
+        assert_eq!(got[0]["browsers_unverified"], 1);
+        assert!(f.asked.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_reply_without_unverified_browsers_does_not_name_them() {
+        let got = ask(&fake(), "{\"v\":1,\"op\":\"windows\"}\n");
+        assert!(got[0].get("browsers_unverified").is_none());
     }
 
     #[test]

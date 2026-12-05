@@ -22,18 +22,26 @@ WINDOWS = {"windows": [{"title": "Bank statement - Viewer", "process": "viewer.e
 
 def test_the_budget_closes_the_internet_after_a_screen_read() -> None:
     budget = web_access.WebBudget()
-    for cap in ("web.search", "web.fetch", "web.images", "research.report.image"):
+    for cap in ("web.search", "web.fetch", "web.images", "research.report.image", "github.read"):
         assert not budget.closed(cap)
     budget.note_result("docker.ps", {}, "E1")
     assert budget.refusal("web.search", {"query": "x"}) is None
     budget.note_result("desktop.windows", WINDOWS, "E2")
-    for cap in ("web.search", "web.fetch", "web.images", "research.report.image"):
+    for cap in ("web.search", "web.fetch", "web.images", "research.report.image", "github.read"):
         assert budget.refusal(cap, {"query": "x", "url": "https://example.org"}) == (
             screen_reads.REFUSAL
         )
         assert budget.closed(cap), cap
     # the machine's own reads go on
     assert budget.refusal("docker.ps", {}) is None and not budget.closed("docker.ps")
+
+
+def test_what_leaves_the_network() -> None:
+    # github.* sends its query, repository and path to GitHub (#362)
+    for cap in ("web.search", "web.fetch", "web.images", "research.report.image", "github.read"):
+        assert screen_reads.leaves_network(cap), cap
+    for cap in ("desktop.windows", "docker.ps", "repo.status", "research.report", "githubx.read"):
+        assert not screen_reads.leaves_network(cap), cap
 
 
 def a_screen_node(client: TestClient, connect) -> tuple[str, FakeNode]:

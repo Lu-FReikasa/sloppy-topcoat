@@ -42,14 +42,16 @@ func desktopCaps(o Options) []capability.Capability {
 			name: "desktop.windows",
 			desc: "The windows open on the person's screen (title, program, position, monitor, which one has the focus), " +
 				"as in Alt+Tab. Password managers, sign-in and consent prompts, Windows Security, private browser windows " +
-				"and Topcoat itself are never listed; withheld counts them. Read-only. " + desktopUntrusted,
+				"and Topcoat itself are never listed; withheld counts them. A browser is not read at all until its " +
+				"private-window check is confirmed on a real machine; browsers_unverified counts those windows: tell the " +
+				"person their browser windows cannot be read yet. Read-only. " + desktopUntrusted,
 			schema: noInput,
 			run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 				rep, err := ask(ctx, raw, deskhelper.OpWindows)
 				if err != nil {
 					return nil, err
 				}
-				windows, withheld := rules.FilterWindows(rep.Windows)
+				windows, withheld, unverified := rules.FilterWindows(rep.Windows)
 				masked := 0
 				for i := range windows {
 					var n int
@@ -58,7 +60,8 @@ func desktopCaps(o Options) []capability.Capability {
 					masked += n
 				}
 				return map[string]any{
-					"windows": windows, "withheld": rep.Withheld + withheld, "masked": masked, "untrusted": desktopUntrusted,
+					"windows": windows, "withheld": rep.Withheld + withheld,
+					"browsers_unverified": rep.BrowsersUnverified + unverified, "masked": masked, "untrusted": desktopUntrusted,
 				}, nil
 			},
 		},
@@ -66,7 +69,8 @@ func desktopCaps(o Options) []capability.Capability {
 			name: "desktop.focus",
 			desc: "The element that has the keyboard focus on the person's screen and its parents up to the window " +
 				"(control type, name, automation id, class); never the value of a field and never the name of a " +
-				"password field. Nothing of a program that desktop.windows withholds. Read-only. " + desktopUntrusted,
+				"password field. Nothing of a program that desktop.windows withholds (browsers_unverified: the focus is in " +
+				"a browser that cannot be read yet). Read-only. " + desktopUntrusted,
 			schema: noInput,
 			run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 				rep, err := ask(ctx, raw, deskhelper.OpFocus)
@@ -75,7 +79,11 @@ func desktopCaps(o Options) []capability.Capability {
 				}
 				chain, withheld := rules.FilterFocus(rep.Focus)
 				if withheld || rep.Withheld > 0 {
-					return map[string]any{"focus": []deskhelper.Element{}, "withheld": true, "untrusted": desktopUntrusted}, nil
+					return map[string]any{
+						"focus": []deskhelper.Element{}, "withheld": true,
+						"browsers_unverified": rep.BrowsersUnverified > 0 || rules.UnverifiedChain(rep.Focus),
+						"untrusted":           desktopUntrusted,
+					}, nil
 				}
 				masked := 0
 				for i := range chain {
@@ -84,7 +92,9 @@ func desktopCaps(o Options) []capability.Capability {
 					chain[i].Name, n = Mask(chain[i].Name)
 					masked += n
 				}
-				return map[string]any{"focus": chain, "withheld": false, "masked": masked, "untrusted": desktopUntrusted}, nil
+				return map[string]any{
+					"focus": chain, "withheld": false, "browsers_unverified": false, "masked": masked, "untrusted": desktopUntrusted,
+				}, nil
 			},
 		},
 	}

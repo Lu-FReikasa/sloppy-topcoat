@@ -113,7 +113,10 @@ type Reply struct {
 	Windows  []Window  `json:"windows,omitempty"`
 	Focus    []Element `json:"focus,omitempty"`
 	Withheld int       `json:"withheld,omitempty"`
-	Error    string    `json:"error,omitempty"`
+	// BrowsersUnverified counts the withheld windows (for a focus chain: 1) of a listed browser
+	// whose private-window marker is not yet confirmed on a real machine (#362).
+	BrowsersUnverified int    `json:"browsers_unverified,omitempty"`
+	Error              string `json:"error,omitempty"`
 }
 
 // Ask sends one request and reads one reply.
@@ -171,16 +174,17 @@ func readLine(r *bufio.Reader, max int) ([]byte, error) {
 
 // Rules is what is never read (D131): programs by image name, Topcoat's own programs, and private
 // browser windows: by a marker in the title or the AppUserModelID, or because the helper's second
-// check did not come back clear for a browser's window.
+// check did not come back clear for a browser's window, or because the browser is not yet verified.
 type Rules struct {
 	processes      []string
 	titleMarkers   []string
 	browsers       []string
+	verified       []string
 	browserClasses []string
 	appIDMarkers   []string
 }
 
-// DefaultProcesses, OwnProcesses, PrivateTitleMarkers, Browsers, BrowserClasses,
+// DefaultProcesses, OwnProcesses, PrivateTitleMarkers, Browsers, BrowsersVerified, BrowserClasses,
 // PrivateAppIDMarkers and PrivateArgs are the fixed lists of proto/desktop/deny.json;
 // TestTheListsAreTheProtoFile keeps them equal. PrivateArgs is the helper's alone: the node cannot
 // read a program's command line.
@@ -196,6 +200,9 @@ var (
 		"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "chromium.exe",
 		"librewolf.exe", "waterfox.exe", "floorp.exe",
 	}
+	// BrowsersVerified are the browsers whose private-window marker was confirmed on a real
+	// machine (#362); every other program of Browsers is withheld whole. Empty until then.
+	BrowsersVerified    = []string{}
 	BrowserClasses      = []string{"Chrome_WidgetWin_1", "MozillaWindowClass"}
 	PrivateAppIDMarkers = []string{"PrivateBrowsing", "InPrivate", "Incognito"}
 	PrivateArgs         = []string{
@@ -224,6 +231,7 @@ func NewRules(extra []string) Rules {
 	}
 	r.titleMarkers = lower(PrivateTitleMarkers)
 	r.browsers, r.browserClasses, r.appIDMarkers = lower(Browsers), lower(BrowserClasses), lower(PrivateAppIDMarkers)
+	r.verified = lower(BrowsersVerified)
 	return r
 }
 
@@ -260,6 +268,19 @@ func (r Rules) NeedsPrivateCheck(process, class string) bool {
 		(class != "" && slices.Contains(r.browserClasses, strings.ToLower(class)))
 }
 
+// UnverifiedBrowser says whether a program is a listed browser whose private-window marker is not
+// yet confirmed on a real machine (#362): every window of it is withheld whole, whatever the
+// helper's second check says.
+func (r Rules) UnverifiedBrowser(process string) bool {
+	p := image(process)
+	return slices.Contains(r.browsers, p) && !slices.Contains(r.verified, p)
+}
+
+// UnverifiedChain says whether a focus chain lies in (or touches) an unverified browser.
+func (r Rules) UnverifiedChain(in []Element) bool {
+	return slices.ContainsFunc(in, func(e Element) bool { return r.UnverifiedBrowser(e.Process) })
+}
+
 func (r Rules) privateAppID(id string) bool {
 	id = strings.ToLower(id)
 	if id == "" {
@@ -284,12 +305,16 @@ func (r Rules) privateTitle(t string) bool {
 }
 
 // FilterWindows drops what the rules withhold, caps the list and its texts, and says how many
-// windows were withheld. A window without a process name is withheld: it cannot be checked.
-func (r Rules) FilterWindows(in []Window) ([]Window, int) {
+// windows were withheld and how many of those because their browser is unverified. A window
+// without a process name is withheld: it cannot be checked.
+func (r Rules) FilterWindows(in []Window) ([]Window, int, int) {
 	out := make([]Window, 0, min(len(in), MaxWindows))
-	withheld := 0
+	withheld, unverified := 0, 0
 	for _, w := range in {
-		if w.Process == "" || r.deniedProcess(w.Process) || r.privateTitle(w.Title) || r.privateAppID(w.AppID) ||
+		if r.UnverifiedBrowser(w.Process) {
+			unverified++
+		}
+		if w.Process == "" || r.UnverifiedBrowser(w.Process) || r.deniedProcess(w.Process) || r.privateTitle(w.Title) || r.privateAppID(w.AppID) ||
 			w.PrivateCheck == CheckPrivate || (r.NeedsPrivateCheck(w.Process, w.Class) && w.PrivateCheck != CheckClear) {
 			withheld++
 			continue
@@ -300,15 +325,18 @@ func (r Rules) FilterWindows(in []Window) ([]Window, int) {
 		w.Title, w.Process, w.Class = cut(w.Title), cut(w.Process), cut(w.Class)
 		out = append(out, w)
 	}
-	return out, withheld
+	return out, withheld, unverified
 }
 
 // FilterFocus withholds the whole chain when any element of it belongs to a program the rules
 // withhold (the focused element of a password manager tells too much by its parents) or to a
 // program without a name (it cannot be checked; the helper names no elevated process), or when it
 // lies in a browser whose top-level window (the last element) did not pass the helper's second
-// check; and blanks the name of a password field.
+// check, or when it touches an unverified browser; and blanks the name of a password field.
 func (r Rules) FilterFocus(in []Element) ([]Element, bool) {
+	if r.UnverifiedChain(in) {
+		return nil, true
+	}
 	topCheck := ""
 	if len(in) > 0 {
 		topCheck = in[len(in)-1].PrivateCheck
