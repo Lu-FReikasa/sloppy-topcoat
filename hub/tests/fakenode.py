@@ -296,7 +296,9 @@ class FakeNode:
                     self.configs.append(m)
                 elif m["type"] == "action":
                     self.received.append(m)
-                    threading.Thread(target=self._answer_action, args=(m,), daemon=True).start()
+                    threading.Thread(
+                        target=self._answer_action_quietly, args=(m,), daemon=True
+                    ).start()
                 elif m["type"] == "proxy_request":
                     self.proxy_requests.append(m)
                     threading.Thread(
@@ -363,6 +365,15 @@ class FakeNode:
         if error:
             body["error"] = {"code": error, "message": "the conversation was cancelled"}
         self.send(msg("dialogue_end", body))
+
+    def _answer_action_quietly(self, action: dict[str, Any]) -> None:
+        try:
+            self._answer_action(action)
+        except RuntimeError as exc:
+            # the test ended and closed its client while this answer was on its way; any other
+            # error still shows as a warning of the test that runs the thread
+            if "portal is not running" not in str(exc):
+                raise
 
     def _answer_action(self, action: dict[str, Any]) -> None:
         name, args = action["body"]["name"], action["body"]["args"]
