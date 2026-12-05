@@ -82,8 +82,11 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   }, [api]);
 
   const language = (i18n.language || "de").slice(0, LANGUAGE_CODE);
-  const live = useLiveTalk(api, { conversationId: current ?? undefined, language }, () =>
-    setTick((n) => n + 1),
+  const live = useLiveTalk(
+    api,
+    { conversationId: current ?? undefined, language },
+    () => setTick((n) => n + 1),
+    true,
   );
   const talking = live.state !== "off";
 

@@ -4628,6 +4628,7 @@
     },
     "problem": {
       "busy": "Der Rechner für Live-Gespräche ist gerade belegt (pausiert, ein Spiel oder ein anderes Live-Gespräch). Versuch es später noch einmal.",
+      "gpuMissing": "Die Maschine für Live-Gespräche sieht ihre Grafikkarte nicht, deshalb kann das Sprachmodell dort nicht laufen. Ihre Seite unter Maschinen sagt, was fehlt.",
       "micDenied": "Das Mikrofon ist nicht erlaubt. Erlaube es für diese Seite im Browser (oder im Desktop-Client) und versuch es noch einmal.",
       "nothingHeard": "Es war nichts zu hören. Halte die Taste, während du sprichst.",
       "tooLong": "Das war zu lang für eine Nachricht. Bleib unter einer Minute.",
@@ -4770,5 +4771,24 @@
     "filtered": "Vom Filter ausgeblendet: {{count}}",
     "rowMenu": "Aktionen für {{model}}",
     "showMore": "Mehr zeigen ({{count}})"
+  },
+  "nodeVoice": {
+    "heading": "Stimme",
+    "none": "keine",
+    "notInstalled": "(noch nicht installiert)",
+    "transcribe": "Sprache zu Text",
+    "speak": "Sprechen (Piper)",
+    "dialogue": "Dialogmodelle",
+    "dialogueVoices": "Dialogstimmen",
+    "warmTime": "Bleibt geladen",
+    "warmNever": "nein: nach jedem Gespräch entladen",
+    "warmMinutes": "{{count}} Min. nach einem Gespräch",
+    "modelsOwnVoice": "die eigene Stimme des Modells",
+    "stateOff": "Gerade ist kein Dialogmodell geladen.",
+    "stateLoading": "{{model}} wird geladen …",
+    "stateWarm": "{{model}} ist geladen und wartet bis {{until}} auf ein Gespräch.",
+    "stateTalking": "Seit {{since}} läuft ein Gespräch ({{model}}, {{voice}}).",
+    "gpuDetectionFailed": "Dieser Rechner kann seine Grafikkarte nicht lesen: Modelle und Stimme laufen auf der CPU, viel zu langsam zum Sprechen. Meist ein Treiber-Update, das einen Neustart braucht.",
+    "gpuNoneForBackend": "Dieser Rechner ist für seine Grafikkarte eingerichtet, sieht aber gerade keine: Modelle laufen auf der CPU. Treiber prüfen und den Rechner neu starten."
   }
 }

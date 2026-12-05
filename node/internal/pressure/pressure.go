@@ -115,6 +115,9 @@ type Sample struct {
 	// Paused: the node ducks for local use (D24). Nothing is reloaded meanwhile: the server would
 	// start frozen and stay "loading" for the rest of the pause.
 	Paused bool
+	// VoiceHolds: the voice dialogue's model is loaded on the GPU or loading (D127 speed plan). The
+	// card belongs to it meanwhile: nothing is reloaded.
+	VoiceHolds bool
 }
 
 // Kind is the type of an Action.
@@ -162,6 +165,10 @@ type Controller struct {
 	vramSignal  string
 	ramEpisode  bool
 	yielded     map[string]bool
+	// gaveVoice: residents unloaded for the voice dialogue (D127). They come back like yielded
+	// ones, but the node does not count as yielded for them: that state refuses dialogues and
+	// model requests as busy.
+	gaveVoice map[string]bool
 	// evicted: models a game unloaded that are no resident (the hub had loaded them on
 	// demand); they come back like a resident once the game is over (reload candidates).
 	evicted   map[string]time.Time
@@ -182,13 +189,14 @@ type Controller struct {
 // New returns a controller with the given configuration.
 func New(cfg protocol.Pressure, residents []protocol.Resident) *Controller {
 	c := &Controller{
-		yielded:  map[string]bool{},
-		evicted:  map[string]time.Time{},
-		history:  map[string][]time.Time{},
-		paused:   map[string]time.Time{},
-		retry:    map[string]time.Time{},
-		lastVRAM: map[string]int64{},
-		lastRAM:  map[string]int64{},
+		yielded:   map[string]bool{},
+		gaveVoice: map[string]bool{},
+		evicted:   map[string]time.Time{},
+		history:   map[string][]time.Time{},
+		paused:    map[string]time.Time{},
+		retry:     map[string]time.Time{},
+		lastVRAM:  map[string]int64{},
+		lastRAM:   map[string]int64{},
 	}
 	c.SetConfig(cfg, residents)
 	return c
@@ -209,6 +217,11 @@ func (c *Controller) SetConfig(cfg protocol.Pressure, residents []protocol.Resid
 	for m := range c.yielded {
 		if r, ok := c.resident(m); !ok || !r.Reloads() {
 			delete(c.yielded, m)
+		}
+	}
+	for m := range c.gaveVoice {
+		if r, ok := c.resident(m); !ok || !r.Reloads() {
+			delete(c.gaveVoice, m)
 		}
 	}
 }
@@ -268,6 +281,7 @@ func (c *Controller) observe(s Sample) {
 			c.lastRAM[m.Name] = m.RAMMB
 		}
 		delete(c.yielded, m.Name) // back (loaded manually or reloaded)
+		delete(c.gaveVoice, m.Name)
 	}
 	key := loadedKey(s.Loaded)
 	ramForeign := max(s.RAMUsedMB-ownRAM(s), 0)
@@ -517,7 +531,7 @@ func primary(gpus []GPU) (GPU, bool) {
 }
 
 func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
-	if s.RunnerDown || s.Paused || (s.RuleActive && !c.cfg.ReloadWhileRuleMatches) {
+	if s.RunnerDown || s.Paused || s.VoiceHolds || (s.RuleActive && !c.cfg.ReloadWhileRuleMatches) {
 		return false
 	}
 	if !c.lastOff.IsZero() && s.Now.Sub(c.lastOff) < c.cfg.MinOff {
@@ -567,7 +581,7 @@ func (c *Controller) reloadStep(s Sample) *Action {
 	}
 	c.resetCond()
 	reason := ReasonResident
-	if c.yielded[top.Model] {
+	if c.yielded[top.Model] || c.gaveVoice[top.Model] {
 		reason = ReasonPressureCleared
 	}
 	free := int64(0)
@@ -606,11 +620,23 @@ func (c *Controller) Yielded(model string, now time.Time) (until time.Time, paus
 	return time.Time{}, false
 }
 
+// GaveToVoice records that a model was unloaded for the voice dialogue (D127): a resident comes
+// back once the voice lets the card go, and it counts as no yield of the flap guard.
+func (c *Controller) GaveToVoice(model string, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastOff = now
+	if r, ok := c.resident(model); ok && r.Reloads() {
+		c.gaveVoice[model] = true
+	}
+}
+
 // Reloaded records a successful automatic load.
 func (c *Controller) Reloaded(model string, vramMB, ramMB int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.yielded, model)
+	delete(c.gaveVoice, model)
 	delete(c.evicted, model)
 	delete(c.retry, model)
 	if vramMB > 0 {
@@ -636,6 +662,7 @@ func (c *Controller) ManualLoad(model string) {
 	delete(c.paused, model)
 	delete(c.retry, model)
 	delete(c.yielded, model)
+	delete(c.gaveVoice, model)
 	delete(c.evicted, model)
 }
 
@@ -644,6 +671,7 @@ func (c *Controller) ManualUnload(model string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.yielded, model)
+	delete(c.gaveVoice, model)
 	delete(c.evicted, model)
 	c.notReady()
 }

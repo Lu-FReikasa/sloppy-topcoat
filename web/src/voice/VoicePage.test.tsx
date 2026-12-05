@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
@@ -82,6 +82,17 @@ describe("Voice page (D127 V5)", () => {
     expect(mock.calls.some((c) => c.url === "/api/conversations")).toBe(false);
     expect(screen.getAllByText("Mira").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Als Text öffnen" })).toBeTruthy();
+  });
+
+  it("asks the node to load the dialogue model as the page opens, and not without one", async () => {
+    const { link } = setup();
+    await talkKey();
+    expect(link.warmed).toEqual([{ language: "de", conversationId: "v1" }]);
+    expect(link.lives).toHaveLength(0);
+    cleanup();
+    const without = setup({ dialogue: false });
+    await screen.findByText("Zwei Termine.");
+    expect(without.link.warmed).toEqual([]);
   });
 
   it("the Talk key makes a voice conversation with the chosen persona and talks in it at once", async () => {

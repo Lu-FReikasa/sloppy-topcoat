@@ -55,6 +55,9 @@
       "$ref": "dialogue_hang_up.schema.json"
     },
     {
+      "$ref": "dialogue_warm.schema.json"
+    },
+    {
       "$ref": "dialogue_frame.schema.json"
     },
     {

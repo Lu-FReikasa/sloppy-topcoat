@@ -788,14 +788,15 @@ func addVoice(reg *capability.Registry, c *protocol.VoiceConfig, dataDir string,
 }
 
 // addDialogue registers voice.dialogue (#250): the pinned speech.cpp build, installed below
-// <data dir>/runtime-voice when dialogue is switched on; one worker process per conversation.
+// <data dir>/runtime-voice when dialogue is switched on; the worker stays loaded for warm_ttl_seconds
+// after a conversation (D127 speed plan).
 func addDialogue(reg *capability.Registry, c *protocol.DialogueConfig, dataDir string, hasGPU bool, logger *slog.Logger) {
 	device := c.Device
 	if device == "" {
 		device = "auto"
 	}
 	sp := &voice.Speech{DataDir: dataDir, Installer: voice.NewSpeechInstaller(dataDir),
-		Backend: voice.SpeechBackend(runtime.GOOS, device, hasGPU), Device: device}
+		Backend: voice.SpeechBackend(runtime.GOOS, device, hasGPU), Device: device, WarmTTL: c.WarmTTL()}
 	for _, d := range []string{voice.KindDialogue, "dialogue-voices"} {
 		_ = os.MkdirAll(filepath.Join(dataDir, "voice-models", d), 0o750)
 	}

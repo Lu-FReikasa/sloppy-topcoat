@@ -41,7 +41,7 @@ from topcoat_hub.models import HubSetting, Node, NodeBenchmark, NodeInventory, N
 from topcoat_hub.node_policy import ALL_NODES, POLICY_KEY, SAME_AS_ANSWER, NodePolicy
 from topcoat_hub.pool_queue import PoolQueue, QueueFull
 from topcoat_hub.protocol import envelope
-from topcoat_hub.views import node_summary
+from topcoat_hub.views import node_summary, voice_holds_gpu
 
 log = logging.getLogger(__name__)
 
@@ -567,6 +567,9 @@ class _NodeView:
     # (the smaller of the two); None when the node says nothing about its memory
     memory_free_mb: float | None = None
     ram_free_mb: float | None = None  # free RAM alone (the floor of a node is kept on this)
+    # the node's live dialogue holds its graphics card (warm, loading or talking on a GPU,
+    # inventory ``voice.dialogue``, D127): it loads no model there until the voice lets go
+    voice_holds_gpu: bool = False
 
     def slots(self) -> int | None:
         """Requests this node serves at once: the sum of ``n_parallel`` over its loaded models."""
@@ -718,6 +721,8 @@ class Gateway:
         # once, so the turns of a run on a busy node do not each wait the whole bound (D135)
         self._fill_gave_up: dict[tuple[uuid.UUID, str], float] = {}
         self._slots: dict[uuid.UUID, JobQueue] = {}
+        # is a live voice dialogue running anywhere right now (main wires VoiceService.talking)
+        self.voice_talking: Callable[[], bool] = lambda: False
         # the record of requests (SCH-03 step 3); None = not kept (tests, tools)
         self.job_log: JobLog | None = None
         self._busy: dict[int, dict[str, Any]] = {}  # what the nodes do for the hub right now
@@ -1111,6 +1116,7 @@ class Gateway:
                             if m.get("loaded")
                         },
                         configured_parallel=configured_slots(node.config, summary["models"]),
+                        voice_holds_gpu=voice_holds_gpu(summary.get("voice")),
                     )
                 )
             return out
@@ -1306,6 +1312,11 @@ class Gateway:
             can_load = "models.load" in n.allowed
             if rank != RANK_LOADED and not can_load:
                 skipped.append(f"{n.name}: not loaded and no load right")
+                continue
+            if rank != RANK_LOADED and n.voice_holds_gpu:
+                # the node gave its card to the live voice: a load there would wait for it or
+                # push the voice out (D127, speed and residency); another node takes the work
+                skipped.append(f"{n.name}: the live voice holds its graphics card")
                 continue
             out.append(
                 Candidate(
@@ -1515,6 +1526,10 @@ class Gateway:
             return False
         if cand.context_length < min_context:
             return True
+        if fill and self.voice_talking():
+            # no fill reload while someone talks: the voice row's model may be the one that
+            # would be unloaded under a running hand-over (D127, speed and residency)
+            return False
         return fill and not cand.fill and cand.node_id not in self._no_fill_nodes
 
     async def _wait_idle(self, node: str, bound: float) -> bool:

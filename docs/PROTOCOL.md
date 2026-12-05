@@ -465,6 +465,32 @@ model's own voice. The hub speaks the agent's answers in a dialogue with `voice.
 when that node offers it to the person, so both come from the same Piper voice. How close the model's clone of a
 Piper recording sounds is UNVERIFIED on real hardware.
 
+**Warm worker and the graphics card** (D127 speed plan; additive). The `speech worker` is no longer one process per
+conversation: after a conversation ends it stays loaded for `config.tools.voice.dialogue.warm_ttl_seconds` (0..3600,
+default 300; 0 = stop it at once, as before) and the next `dialogue_open` with the same model starts at once. A
+voice the warm worker does not know yet is added at runtime (the worker's `add_voice`); another model restarts it.
+The hub can ask for the load ahead of a conversation with **`dialogue_warm`** `{model?, voice?, language?}` (hub to
+node, no answer; the Voice page opened): the node loads the worker with that voice unless `voice.dialogue` is not
+offered, the node is paused, gaming or yielded, or its GPU is missing; a warm worker just gets its time renewed.
+States, in the inventory: `off`, `loading`, `warm`, `talking`. While a worker on the GPU (Vulkan, a device other than
+`cpu`) is in any state but `off`, the **card belongs to the voice**: before it starts, the node unloads its GPU
+llama loads (event `model_unloaded` with `reason: "voice"`; CPU loads stay), takes no reload of a resident, and the
+residents it gave up come back without flap history once the worker stops (giving the card to the voice does not
+put the node in the `yielded` state, which would refuse its dialogues and model requests). A new tools config stops
+the warm worker at once. The hub sends no work that needs a load
+to such a node (a model already loaded there still answers), and while any live dialogue runs it reloads no model
+for a fill (D135). New error in `dialogue_end`: **`gpu_missing`**, when the worker would run on the GPU but the node
+sees no GPU right now (typically a driver update without a reboot): a conversation on the CPU is far too slow, so it
+is refused instead. The warm worker is UNVERIFIED on real hardware.
+
+**Inventory: voice and GPU problems** (additive). `hardware.gpu_problem {code, message}` says why the GPU list may
+be wrong: `detection_failed` (the GPU query failed, e.g. an NVML driver/library mismatch) or `no_gpu_for_backend`
+(the runner is built for CUDA or Vulkan but no GPU is seen, so models run on the CPU). Optional `voice`:
+`transcribe {engine?, backend?, installed, models}`, `speak {installed, voices}` and `dialogue {installed, backend?,
+device?, models, voices, warm_ttl_seconds, state, model?, voice?, since?, warm_until?}` — what is installed and what
+runs now. The node sends a fresh inventory whenever the dialogue's state changes. The hub's node view
+(`GET /api/nodes/{id}`) carries both as `gpu_problem` and `voice`; the Machines page shows them.
+
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
 `agent_tool_modes`, `GET/PUT /api/agent/settings` (PUT admin) — to `native` (one function per
 capability plus `finish`, `tool_choice: required`, results as `tool` messages), `json` (the
@@ -1476,6 +1502,9 @@ Additive changes in v1 (no version bump):
   for one release, #341). No version bump: the hub's migration `dh01_docker_host_unix` moves stored
   `tcp://` values to `unix:///run/topcoat-docker-read.sock` before it sends a config, and older nodes
   already accept `unix://`.
+- D127 speed plan: message `dialogue_warm`, error code `gpu_missing`, inventory `hardware.gpu_problem` and `voice`,
+  `config.tools.voice.dialogue.warm_ttl_seconds`. A hub without it refuses an inventory that carries `voice` or
+  `gpu_problem` (`additionalProperties: false`): update the hub first.
 
 
 ## Build service (NS-01, D80)

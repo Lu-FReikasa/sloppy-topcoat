@@ -33,7 +33,8 @@
         "canceled",
         "interrupted",
         "capability_failed",
-        "private_data"
+        "private_data",
+        "gpu_missing"
       ]
     },
     "error": {

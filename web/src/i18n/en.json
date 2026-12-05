@@ -4628,6 +4628,7 @@
     },
     "problem": {
       "busy": "The machine for live talk is busy right now (paused, a game, or another live talk). Try again later.",
+      "gpuMissing": "The machine for live talk does not see its graphics card, so the voice model cannot run there. Its page under Machines says what is wrong.",
       "micDenied": "The microphone is not allowed. Allow it for this page in the browser (or in the desktop client) and try again.",
       "nothingHeard": "Nothing was heard. Hold the key while you speak.",
       "tooLong": "That was too long for one message. Keep it under a minute.",
@@ -4770,5 +4771,24 @@
     "filtered": "Hidden by the filter: {{count}}",
     "rowMenu": "Actions for {{model}}",
     "showMore": "Show more ({{count}})"
+  },
+  "nodeVoice": {
+    "heading": "Voice",
+    "none": "none",
+    "notInstalled": "(not installed yet)",
+    "transcribe": "Speech to text",
+    "speak": "Speech (Piper)",
+    "dialogue": "Dialogue models",
+    "dialogueVoices": "Dialogue voices",
+    "warmTime": "Kept loaded",
+    "warmNever": "no: unloaded after each conversation",
+    "warmMinutes": "{{count}} min after a conversation",
+    "modelsOwnVoice": "the model's own voice",
+    "stateOff": "No dialogue model is loaded now.",
+    "stateLoading": "Loading {{model}} …",
+    "stateWarm": "{{model}} is loaded and waits for a conversation until {{until}}.",
+    "stateTalking": "A conversation runs since {{since}} ({{model}}, {{voice}}).",
+    "gpuDetectionFailed": "This node cannot read its GPU: models and the voice run on the CPU, far too slow to talk. Usually a driver update that needs a restart of the machine.",
+    "gpuNoneForBackend": "This node was set up for its GPU but sees none now: models run on the CPU. Check the driver and restart the machine."
   }
 }

@@ -97,6 +97,8 @@ export interface VoiceLink {
   speak(text: string, opts: SpeakOptions, onAudio: (wav: ArrayBuffer, seq: number) => void): Speech;
   /** Stop every recording and everything that waits to be spoken (the person speaks again). */
   cancelAll(): void;
+  /** Ask the dialogue node to load its model ahead of a talk (the Voice page opened); no answer. */
+  warm(opts: { language?: string; conversationId?: string }): void;
   close(): void;
 }
 
@@ -372,6 +374,14 @@ export class WsVoiceLink implements VoiceLink {
   cancelAll(): void {
     if (!this.socket) return;
     this.post({ type: "cancel" });
+  }
+
+  warm(opts: { language?: string; conversationId?: string }): void {
+    this.post({
+      type: "warm",
+      language: opts.language ?? "de",
+      ...(opts.conversationId ? { conversation_id: opts.conversationId } : {}),
+    });
   }
 
   close(): void {

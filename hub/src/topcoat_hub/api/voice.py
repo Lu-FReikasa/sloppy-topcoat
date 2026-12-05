@@ -217,6 +217,8 @@ class VoiceSession:
             await self._live(rid, msg)
         elif kind == "live_end":
             await self._live_end(rid)
+        elif kind == "warm":
+            await self._warm(msg)
         elif kind == "ping":
             await self.send({"type": "pong"})
         else:
@@ -393,6 +395,20 @@ class VoiceSession:
             ended["error"] = {"code": error.code, "message": error.message}
         with contextlib.suppress(Exception):
             await self.send(ended)
+
+    async def _warm(self, msg: dict[str, Any]) -> None:
+        """The Voice page opened: load the dialogue model ahead of the conversation (D127 speed
+        plan). No answer; a node without voice.dialogue, or a warm-up a moment ago, does nothing."""
+        language = msg.get("language", "de")
+        if not isinstance(language, str) or not LANGUAGE.match(language):
+            return await self.error(None, "invalid_input", "the language is auto or a code")
+        conversation_id = None
+        if msg.get("conversation_id") is not None:
+            try:
+                conversation_id = uuid.UUID(str(msg["conversation_id"]))
+            except ValueError:
+                return await self.error(None, "invalid_input", "conversation_id is not an id")
+        await self.service.warm(self.caller, conversation_id, language, person=self.user.name)
 
     async def _live_end(self, rid: str | None) -> None:
         if self.live_id is None or rid != self.live_id:

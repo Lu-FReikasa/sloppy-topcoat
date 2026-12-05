@@ -46,6 +46,10 @@ describe("live mode", () => {
     talk.start();
     await settle();
     expect(talk.state.problem).toBe("busy");
+    link.failLive = new VoiceError("gpu_missing", "the node sees no GPU");
+    talk.start();
+    await settle();
+    expect(talk.state.problem).toBe("gpuMissing");
     mic.denied = true;
     talk.start();
     await settle();
