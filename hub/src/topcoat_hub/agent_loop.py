@@ -2576,6 +2576,8 @@ def answers_request(capability: str, tool_input: Any) -> bool:
         and isinstance(tool_input, dict)
         and tool_input.get("kind") in ANSWER_KINDS
     )
+
+
 BUDGET_NOTE_AT = 3  # from this many calls or turns left the model is told how much is left
 
 
