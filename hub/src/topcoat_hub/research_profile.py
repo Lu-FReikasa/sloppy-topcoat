@@ -131,23 +131,33 @@ _INTRO = (
     "you never say that you did."
 )
 
+# r10 (#551): an old forum "consensus" outweighed newer release notes. Drivers, versions and
+# known bugs change, so when sources disagree, the newer one counts more.
+NEWER_FIRST = (
+    "When sources disagree, the newer one counts more: look at each page's date (published, "
+    "updated, the release it is about), prefer the newer source over an older consensus, and say "
+    "which dates you weighed. Note the date of every source you rely on for a version, a driver "
+    "or a known bug."
+)
+
 _WEB = {
     "quick": (
         "Skim: a few searches and the most promising pages are enough. Stop when the question "
-        "is answered; say what you did not read."
+        "is answered; say what you did not read. " + NEWER_FIRST
     ),
     "default": (
         "Search as often as the question needs and read the pages that matter, not only the first "
         "hit. Prefer primary sources (official documentation, the project's repository, release "
         "notes) and name the version a statement holds for. Use at least two different hosts for "
         "anything you state as a fact. Stop when every point of the request is covered or you "
-        "can show that it cannot be found."
+        "can show that it cannot be found. " + NEWER_FIRST
     ),
     "thorough": (
         "Work like a researcher writing a paper. Search broadly first, then read the primary "
         "sources in full, follow references, and look for sources that disagree. Keep working "
         "while you find new sources or evidence; there is no time limit, but a turn that brings "
-        "nothing new is a turn lost. Record what you searched for, and what you could not find."
+        "nothing new is a turn lost. Record what you searched for, and what you could not find. "
+        + NEWER_FIRST
     ),
 }
 
