@@ -285,6 +285,28 @@ async def refuse_proposal(
         raise _error(exc.status, exc.code, exc.message) from exc
 
 
+class GuideControl(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    do: Literal["stop", "skip"]
+
+
+@router.post("/proposals/{proposal_id}/guide")
+async def control_guide(
+    proposal_id: uuid.UUID,
+    body: GuideControl,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """Stop a guide the person started from this card, or skip its step (D131, #318). Only the
+    signed-in person: a guide is on their screen."""
+    _signed_in(user)
+    try:
+        return await _proposals(request).guide_control(Caller.of(user), proposal_id, body.do)
+    except ProposalError as exc:
+        raise _error(exc.status, exc.code, exc.message) from exc
+
+
 # --- how the agent talks to a model ---------------------------------------------------------
 
 

@@ -15,6 +15,7 @@ action to the node (which checks again) and records the outcome. There is no bla
 Every statement filters by ``user_id`` (D20): another user's proposal is "not found".
 """
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -29,6 +30,7 @@ import jsonschema
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import desktop_guide
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.config import Settings
@@ -59,6 +61,17 @@ FINAL = ("executed", "failed", "refused", "expired")
 WORKSHOP_READS = frozenset({"repo.read"})
 WORKSHOP_LOOKS = frozenset({"repo.list", "repo.status", "repo.read", "repo.diff"})
 PREVIEW_CHARS = 20_000
+# A guide (D131, #318): the steps the person does themselves, framed on their screen. What it
+# points at must be a program a desktop read of this run showed on that node (or one the plan
+# opens itself); the element names are the agent's reading of that tree and change nothing.
+GUIDE = "desktop.guide"
+DESKTOP_READS = frozenset({"desktop.windows", "desktop.tree", "desktop.focus"})
+# The hub follows a started guide for the card: one status read a second (quiet: no audit row per
+# read), for at most the helper's own limit plus a margin.
+GUIDE_POLL_SECONDS = 1.0
+GUIDE_FOLLOW_SECONDS = 16 * 60
+GUIDE_MISSES = 5
+GUIDE_EVENTS = 200
 PREVIEW_WRITE_LINES = 80
 
 
@@ -327,6 +340,20 @@ def view(p: AgentProposal) -> dict[str, Any]:
         "decided_at": p.decided_at.isoformat() if p.decided_at else None,
         "result": p.result,
         "created_at": p.created_at.isoformat() if p.created_at else None,
+        **_guide_view(p),
+    }
+
+
+def _guide_view(p: AgentProposal) -> dict[str, Any]:
+    """A guide's card also warns, in the person's language, of a Settings page that changes how
+    the PC is secured: which pages those are is the list's, not the plan's."""
+    plan = (p.input or {}).get("plan") if p.capability == GUIDE else None
+    if not isinstance(plan, dict) or desktop_guide.check(plan) is not None:
+        return {}
+    return {
+        "guide_sensitive": [
+            {"page": page.page, "why": page.why} for page in desktop_guide.sensitive_pages(plan)
+        ]
     }
 
 
@@ -344,6 +371,8 @@ class ProposalService:
         self.publish = publish
         # the registered repositories (set by main.py); only a push proposal needs them
         self.repos: DevRepoStore | None = None
+        # the guides the hub follows for their cards (held so the tasks are not collected)
+        self._guides: set[asyncio.Task[None]] = set()
 
     @property
     def enabled(self) -> bool:
@@ -479,7 +508,12 @@ class ProposalService:
         if not live:
             return None, f"{cap}: it cites no live evidence"
         preview = ""
-        if cap in WORKSHOP_EDITS:
+        if cap == GUIDE:
+            unfit = self._guide_ground(tool, tool_input, live, evidence)
+            if unfit:
+                return None, f"{cap}: {unfit}"
+            preview = desktop_guide.preview(tool_input["plan"])
+        elif cap in WORKSHOP_EDITS:
             # a file change of the scratch copy: grounded in a read of the file (D99), shown as diff
             why_not = workshop_ground(cap, tool_input, live, evidence)
             if why_not:
@@ -515,6 +549,44 @@ class ProposalService:
         )
         p.content_hash = content_hash(p)
         return p, ""
+
+    @staticmethod
+    def _guide_ground(
+        tool: dict[str, Any],
+        tool_input: dict[str, Any],
+        live: list[str],
+        evidence: dict[str, AgentEvidence],
+    ) -> str:
+        """Why a guide may not go on a card, or "". The plan keeps the rules all three sides
+        check (pages, paths, deny list, browsers; the node adds its own deny list), and every
+        program it points at was shown by a desktop read of this run on the same node."""
+        plan = tool_input.get("plan")
+        err = desktop_guide.check(plan)
+        if err is not None:
+            at = f" (step {err.step + 1})" if err.step is not None else ""
+            return f"the plan breaks a rule: {err.code}{at}"
+        if not isinstance(plan, dict):  # check() refused anything else already
+            return "the plan is not an object"
+        node = tool["node"]
+
+        def on_node(src: dict[str, Any]) -> bool:
+            if src.get("node_id"):
+                return str(src["node_id"]) == str(tool["node_id"])
+            return str(src.get("node", "")).lower() == node.lower()
+
+        seen = "\n".join(
+            evidence[r].excerpt or ""
+            for r in live
+            if (evidence[r].source or {}).get("capability") in DESKTOP_READS
+            and on_node(evidence[r].source or {})
+        ).lower()
+        own = desktop_guide.opened(plan)
+        for process in desktop_guide.processes(plan):
+            if process in own:
+                continue
+            if not re.search(rf"(?<![\w.-]){re.escape(process)}(?![\w.-])", seen):
+                return f"no cited desktop read on {node} shows {process!r}"
+        return ""
 
     # --- the person proposes (the inventory's buttons) --------------------------------------
 
@@ -964,7 +1036,130 @@ class ProposalService:
             verb = "executed" if status == "executed" else "failed"
             await self._note(db, p, f"Proposal {verb}: {p.capability} on {p.node_name}")
             self._announce(p)
-            return view(p)
+            out = view(p)
+        guide = _guide_id(cap, outcome)
+        if guide:
+            self._follow(caller, pid, node_id, guide)
+        return out
+
+    # --- a started guide (D131, #318) -------------------------------------------------------
+
+    def _follow(self, caller: Caller, pid: uuid.UUID, node_id: uuid.UUID, guide: str) -> None:
+        t = asyncio.create_task(self.follow_guide(caller, pid, node_id, guide))
+        self._guides.add(t)
+        t.add_done_callback(self._guides.discard)
+
+    async def follow_guide(
+        self,
+        caller: Caller,
+        pid: uuid.UUID,
+        node_id: uuid.UUID,
+        guide: str,
+        poll: float = GUIDE_POLL_SECONDS,
+        limit: float = GUIDE_FOLLOW_SECONDS,
+    ) -> None:
+        """Read the guide's step events for its card until it ends. Each change is stored on the
+        proposal (``result.guide``) and announced, so an open card follows the steps; the end
+        becomes a line in the task's transcript. A read that fails is tried again a few times; the
+        guide runs on in the helper whatever the hub sees."""
+        events: list[dict[str, Any]] = []
+        after, misses, why = 0, 0, ""
+        loop = asyncio.get_running_loop()
+        until = loop.time() + limit
+        ended = False
+        while not ended:
+            if loop.time() > until:
+                why = "the hub stopped following the guide"
+                break
+            await asyncio.sleep(poll)
+            try:
+                run = await self.tools.invoke(
+                    caller,
+                    node_id,
+                    "desktop.guide_status",
+                    {"guide": guide, "after": after},
+                    quiet=True,
+                )
+            except ToolError as exc:
+                run = {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+            except Exception:
+                log.exception("proposal %s: reading the guide failed", pid)
+                run = {"ok": False, "error": {"code": "error", "message": "reading failed"}}
+            if not run.get("ok"):
+                misses += 1
+                if misses >= GUIDE_MISSES:
+                    why = str((run.get("error") or {}).get("message") or "the guide cannot be read")
+                    break
+                continue
+            misses = 0
+            got = run.get("output")
+            output: dict[str, Any] = got if isinstance(got, dict) else {}
+            new = [e for e in output.get("events") or [] if isinstance(e, dict)]
+            for e in new:
+                if isinstance(e.get("n"), int) and e["n"] > after:
+                    after = e["n"]
+            ended = bool(output.get("ended"))
+            if output.get("gone"):
+                why = "the desktop helper no longer knows the guide"
+            if new or ended:
+                events = (events + new)[-GUIDE_EVENTS:]
+                await self._store_guide(caller.user_id, pid, guide, events, ended, why)
+        if not ended:
+            await self._store_guide(caller.user_id, pid, guide, events, True, why)
+
+    async def _store_guide(
+        self,
+        user_id: uuid.UUID,
+        pid: uuid.UUID,
+        guide: str,
+        events: list[dict[str, Any]],
+        ended: bool,
+        why: str,
+    ) -> None:
+        async with self.sessionmaker() as db:
+            p = await self._get(db, user_id, pid)
+            result = dict(p.result or {})
+            state: dict[str, Any] = {"id": guide, "events": events, "ended": ended}
+            if why:
+                state["why"] = why
+            result["guide"] = state
+            await db.execute(
+                update(AgentProposal)
+                .where(AgentProposal.id == pid, AgentProposal.user_id == user_id)
+                .values(result=result)
+            )
+            await db.commit()
+            p = await self._get(db, user_id, pid)
+            if ended:
+                await self._note(db, p, guide_summary(p.input, events, why))
+            self._announce(p)
+
+    async def guide_control(self, caller: Caller, pid: uuid.UUID, do: str) -> dict[str, Any]:
+        """The card's Stop or Skip: only the signed-in person, only a guide of theirs that runs.
+        It takes something away (a frame, a step), so it needs no proposal of its own."""
+        if caller.via != "gui":
+            raise ProposalError(403, "gui_only", "only the signed-in user stops or skips a guide")
+        if do not in ("stop", "skip"):
+            raise ProposalError(422, "invalid_input", "do: stop or skip")
+        async with self.sessionmaker() as db:
+            p = await self._get(db, caller.user_id, pid)
+        guide = _guide_id(p.capability, p.result or {}) if p.status == "executed" else None
+        if guide is None or p.node_id is None:
+            raise ProposalError(409, "no_guide", "this proposal has no guide")
+        if ((p.result or {}).get("guide") or {}).get("ended"):
+            raise ProposalError(409, "guide_ended", "the guide is over")
+        try:
+            run = await self.tools.invoke(
+                caller, p.node_id, "desktop.guide_control", {"guide": guide, "do": do}
+            )
+        except ToolError as exc:
+            raise ProposalError(exc.status, exc.code, exc.message) from exc
+        if not run.get("ok"):
+            err = run.get("error") or {}
+            raise ProposalError(
+                502, str(err.get("code") or "error"), str(err.get("message") or "failed")
+            )
+        return {"ok": True, "output": run.get("output")}
 
     async def _note(self, db: AsyncSession, p: AgentProposal, text: str) -> None:
         """The outcome becomes a line in the task's transcript (the steps of a finished task are
@@ -978,3 +1173,35 @@ class ProposalService:
                 await store.add_step(task, "note", {"text": text, "proposal": str(p.id)})
         except Exception:
             log.exception("could not note the outcome of proposal %s", p.id)
+
+
+def _guide_id(cap: str, outcome: dict[str, Any]) -> str | None:
+    """The id of the guide a run of ``desktop.guide`` started, or None."""
+    if cap != GUIDE or not outcome.get("ok"):
+        return None
+    output = outcome.get("output")
+    if not isinstance(output, dict) or not output.get("started"):
+        return None
+    guide = output.get("guide")
+    return guide if isinstance(guide, str) and guide else None
+
+
+def guide_summary(tool_input: dict[str, Any], events: list[dict[str, Any]], why: str) -> str:
+    """The transcript's line when a guide is over: how many steps were done, and how it ended."""
+    steps = tool_input.get("plan", {}).get("steps", []) if isinstance(tool_input, dict) else []
+    last: dict[int, dict[str, Any]] = {}
+    for e in events:
+        if isinstance(e.get("step"), int):
+            last[e["step"]] = e
+    done = sum(1 for e in last.values() if e.get("state") == "done")
+    text = f"Guide over: {done} of {len(steps)} steps done"
+    end = next(
+        (e for e in reversed(events) if e.get("state") not in ("active", "done", "skipped")), None
+    )
+    if end is not None:
+        text += f"; step {int(end.get('step', 0)) + 1} {end.get('state')}"
+        if end.get("reason"):
+            text += f" ({end['reason']})"
+    if why:
+        text += f"; {why}"
+    return text

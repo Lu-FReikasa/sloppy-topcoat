@@ -2860,6 +2860,44 @@ details.one-line > p {
   margin: 0.5rem 0;
 }
 
+/* A guide on its card (D131): each step, its target and its state while the person does it. */
+.guide-steps {
+  margin: 0.5rem 0;
+  padding-left: 1.4rem;
+}
+.guide-step {
+  margin: 0.4rem 0;
+}
+.guide-step[aria-current="step"] {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.5rem;
+}
+.guide-say {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.guide-facts {
+  margin: 0.15rem 0 0;
+  padding-left: 1rem;
+}
+.badge-guide-active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.badge-guide-done {
+  background: var(--ok);
+  color: var(--on-ok, #fff);
+}
+.badge-guide-timeout,
+.badge-guide-lost,
+.badge-guide-skipped,
+.badge-guide-stopped {
+  background: var(--warn);
+  color: var(--on-warn, #fff);
+}
+
 pre.diff {
   max-height: 24rem;
   overflow: auto;
