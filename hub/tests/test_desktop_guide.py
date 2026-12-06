@@ -63,3 +63,14 @@ def test_schema_patterns_mean_the_same_in_go_and_rust():
     assert len(patterns) >= 4
     for pattern in patterns:
         assert "\\u" not in pattern, pattern
+
+
+def test_a_plan_too_large_for_the_helpers_request_line_is_refused():
+    step = CASES["plans"][0]["plan"]["steps"][0]
+    target = {
+        "window": step["target"]["window"],
+        "path": [{"control_type": "Group", "name": "ü" * 200} for _ in range(16)],
+    }
+    big = {**step, "target": target, "expect": {"kind": "appears", "target": target}}
+    got = desktop_guide.check({"v": 1, "steps": [big] * 12})
+    assert got is not None and got.code == desktop_guide.TOO_LARGE

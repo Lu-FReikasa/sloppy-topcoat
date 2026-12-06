@@ -941,7 +941,7 @@ app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, eac
   each next one below the one before (breadth first, nearest match, not necessarily a direct child); for the last
   entry an element of that control type and automation id counts too when none has the name. Never a handle or
   coordinates: the helper finds the target again at every step;
-- `say`: one line of plain text, at most 120 characters;
+- `say`: one line of plain text, at most 120 characters, without zero-width or bidirectional control characters;
 - `expect`: `appears`, `gone`, `selected`, `expanded`, `focused` (of `target?`, default the step's target),
   `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
 - `open?`: `{kind: "settings", page}` (a page of `proto/desktop/settings-pages.json`, opened as `ms-settings:<page>`)
@@ -954,6 +954,8 @@ The hub (`hub/src/topcoat_hub/desktop_guide.py`), the node and the helper each c
 (`proto/desktop/guide-cases.json`): codes `invalid_plan` (the schema), `unknown_page`, `bad_path`, `denied_target` (a
 target or awaited window of a program of deny.json `processes` or `own`, or of `config.tools.desktop_deny`) and
 `browser_target` (a program of deny.json `browsers`), each with the index of the first step that breaks a rule.
+The hub also refuses a plan larger than 64 KiB as compact UTF-8 JSON (`too_large`): the schema alone allows more
+than the helper's request line holds.
 On screen the helper checks every target against the reading rules again when its step starts and while it draws.
 
 Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is

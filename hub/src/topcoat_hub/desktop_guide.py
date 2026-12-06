@@ -29,6 +29,10 @@ UNKNOWN_PAGE = "unknown_page"
 BAD_PATH = "bad_path"
 DENIED_TARGET = "denied_target"
 BROWSER_TARGET = "browser_target"
+TOO_LARGE = "too_large"
+# A plan, as compact UTF-8 JSON, fits easily in the helper's 128 KiB request line with its envelope
+# and the node's escaping; the schema alone would allow far more (16 long names in 24 targets).
+MAX_PLAN_BYTES = 64 << 10
 
 
 @dataclass(frozen=True)
@@ -128,6 +132,12 @@ def _windows(step: dict[str, Any]) -> Iterator[dict[str, Any]]:
 def check(plan: Any, deny: Iterable[str] = ()) -> GuideError | None:
     """None when the plan may go on a card; otherwise the first rule it breaks. ``deny`` is the
     node's own list (``config.tools.desktop_deny``): it only lengthens the fixed one."""
+    try:
+        size = len(json.dumps(plan, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    except (TypeError, ValueError):
+        return GuideError(INVALID_PLAN, None, "not JSON")
+    if size > MAX_PLAN_BYTES:
+        return GuideError(TOO_LARGE, None, f"{size} bytes")
     errors = sorted(_validator().iter_errors(plan), key=lambda e: list(e.absolute_path))
     if errors:
         return GuideError(INVALID_PLAN, None, errors[0].message[:200])

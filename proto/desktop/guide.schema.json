@@ -114,9 +114,9 @@
         "open": { "$ref": "#/$defs/open" },
         "target": { "$ref": "#/$defs/target" },
         "say": {
-          "description": "What the step says (chat, card, the frame's line, the persona's voice): plain text in the person's language, one line.",
+          "description": "What the step says (chat, card, the frame's line, the persona's voice): plain text in the person's language, one line, without zero-width or bidirectional control characters (they could make the frame's line read otherwise than the card).",
           "type": "string",
-          "pattern": "^[^\\x00-\\x1f\\x7f]{1,120}$"
+          "pattern": "^[^\\x00-\\x1f\\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]{1,120}$"
         },
         "expect": { "$ref": "#/$defs/expect" },
         "timeout_s": { "type": "integer", "minimum": 5, "maximum": 600, "default": 120 }
