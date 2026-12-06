@@ -224,16 +224,37 @@ fn step_ok(s: &Step) -> bool {
         && s.timeout_s.is_none_or(|t| (5..=600).contains(&t))
 }
 
-/// A control character, or a zero-width or bidirectional control character: a step's line must
-/// read on the screen as it reads on the card.
+/// A control character (C0, C1), a line or paragraph separator, or a format character (Unicode
+/// 15.1 category Cf: zero-width, bidirectional, soft hyphen, invisible operators, tags): a step's
+/// line must read on the screen as it reads on the card. The same set as the schema's `say`
+/// pattern (proto/desktop/guide.schema.json).
 fn hidden_or_control(c: char) -> bool {
+    const HIDDEN: &[(u32, u32)] = &[
+        (0x0000, 0x001f),
+        (0x007f, 0x009f),
+        (0x00ad, 0x00ad),
+        (0x0600, 0x0605),
+        (0x061c, 0x061c),
+        (0x06dd, 0x06dd),
+        (0x070f, 0x070f),
+        (0x0890, 0x0891),
+        (0x08e2, 0x08e2),
+        (0x180e, 0x180e),
+        (0x200b, 0x200f),
+        (0x2028, 0x202e),
+        (0x2060, 0x206f),
+        (0xfeff, 0xfeff),
+        (0xfff9, 0xfffb),
+        (0x110bd, 0x110bd),
+        (0x110cd, 0x110cd),
+        (0x13430, 0x1343f),
+        (0x1bca0, 0x1bca3),
+        (0x1d173, 0x1d17a),
+        (0xe0001, 0xe0001),
+        (0xe0020, 0xe007f),
+    ];
     let n = c as u32;
-    n < 0x20
-        || n == 0x7f
-        || (0x200b..=0x200f).contains(&n)
-        || (0x202a..=0x202e).contains(&n)
-        || (0x2066..=0x2069).contains(&n)
-        || n == 0xfeff
+    HIDDEN.iter().any(|&(lo, hi)| (lo..=hi).contains(&n))
 }
 
 /// A plain absolute path on a drive letter: no UNC or device path (Windows would send the
@@ -396,8 +417,12 @@ pub trait Screen {
     /// The top-level window of this program and class (the first in z-order) as `windows` lists
     /// it, with the second check for private windows filled in where the rules want it.
     fn window(&self, w: &WindowRef) -> Option<Window>;
-    /// The element in that window now.
-    fn find(&self, window: &Window, t: &Target) -> Option<Seen>;
+    /// The element in that window now. `rules` are the guide's own (the helper's plus the
+    /// request's deny list): an element of a program they withhold is not found.
+    fn find(&self, window: &Window, t: &Target, rules: &Rules) -> Option<Seen>;
+    /// The top-level windows on screen whose bounds meet `area`, as `windows` lists them, with
+    /// the second check for private windows filled in where the rules want it.
+    fn windows_over(&self, area: &Bounds) -> Vec<Window>;
     /// The window in front; `None` when it cannot be named (elevated, the secure desktop).
     fn foreground(&self) -> Option<Window>;
     /// Does another window cover this point of the window?
@@ -551,7 +576,7 @@ impl Guide {
         let seen = screen
             .window(&t.window)
             .filter(|w| !self.rules.window_withheld(w))
-            .and_then(|w| screen.find(&w, t));
+            .and_then(|w| screen.find(&w, t, &self.rules));
         match (&step.expect, seen) {
             (Expect::Gone { .. }, None) => {
                 // two reads in a row: one empty read is not yet a change
@@ -607,7 +632,9 @@ impl Guide {
             }
             self.window_seen = true;
         }
-        let seen = window.as_ref().and_then(|w| screen.find(w, &step.target));
+        let seen = window
+            .as_ref()
+            .and_then(|w| screen.find(w, &step.target, &self.rules));
         if self.met(screen) {
             self.push(State::Done, None, window.as_ref());
             self.advance(now);
@@ -646,6 +673,26 @@ impl Guide {
         if !s.visible || !front.is_some_and(|f| self.rules.frame_allowed_over(&f)) {
             return hidden(launch);
         }
+        let frame = if s.offscreen {
+            let b = &w.bounds;
+            Bounds {
+                x: b.x,
+                y: b.y + b.h - DOWN_STRIP,
+                w: b.w,
+                h: DOWN_STRIP,
+            }
+        } else {
+            s.bounds.clone()
+        };
+        // the frame and its line are drawn over whatever is there: never over a window the rules
+        // withhold, wherever it is in the z-order (an elevated one counts: its program is unknown)
+        if screen
+            .windows_over(&reach(&frame))
+            .iter()
+            .any(|o| o.handle != w.handle && self.rules.window_withheld(o))
+        {
+            return hidden(launch);
+        }
         let draw = if s.offscreen {
             let b = &w.bounds;
             Draw::Frame {
@@ -669,6 +716,27 @@ impl Guide {
         };
         Tick { draw, launch }
     }
+}
+
+/// Where the frame may draw for a target at `b`: its border, and its line under or over it at any
+/// screen scale (the line is at most 640 px at 96 dpi, so up to 1600 px at 250 %, and about 40 px
+/// high at 100 %). Generous on purpose: a frame hidden too often is a nuisance, one drawn over a
+/// withheld window shows its place.
+pub fn reach(b: &Bounds) -> Bounds {
+    const SIDE: i32 = 32;
+    const LINE_H: i32 = 128;
+    const LINE_W: i32 = 1664;
+    Bounds {
+        x: b.x - SIDE,
+        y: b.y - SIDE - LINE_H,
+        w: (b.w + 2 * SIDE).max(LINE_W),
+        h: b.h + 2 * (SIDE + LINE_H),
+    }
+}
+
+/// Do two rectangles share any pixel?
+pub fn meets(a: &Bounds, b: &Bounds) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
 // ---- the guides of this session -------------------------------------------------------------
@@ -890,6 +958,8 @@ mod tests {
     struct Fake {
         windows: RefCell<Vec<Window>>,
         elements: RefCell<HashMap<String, Seen>>,
+        /// the program an element belongs to where it is not the window's own
+        hosts: RefCell<HashMap<String, String>>,
         front: RefCell<Option<Window>>,
         covered: RefCell<bool>,
     }
@@ -930,11 +1000,31 @@ mod tests {
                 .find(|x| x.process.eq_ignore_ascii_case(&w.process) && x.class == w.class)
                 .cloned()
         }
-        fn find(&self, _: &Window, t: &Target) -> Option<Seen> {
+        fn find(&self, w: &Window, t: &Target, rules: &Rules) -> Option<Seen> {
+            // like the real one: an element of a program the guide's rules withhold is not found
+            let program = self
+                .hosts
+                .borrow()
+                .get(&t.path.last().unwrap().name)
+                .cloned();
+            if rules
+                .guide_refusal(program.as_deref().unwrap_or(&w.process))
+                .is_some()
+            {
+                return None;
+            }
             self.elements
                 .borrow()
                 .get(&t.path.last().unwrap().name)
                 .cloned()
+        }
+        fn windows_over(&self, area: &Bounds) -> Vec<Window> {
+            self.windows
+                .borrow()
+                .iter()
+                .filter(|w| meets(&w.bounds, area))
+                .cloned()
+                .collect()
         }
         fn foreground(&self) -> Option<Window> {
             self.front.borrow().clone()
@@ -1134,6 +1224,76 @@ mod tests {
         let events = g.events_after(0);
         assert_eq!(events.len(), 2);
         assert!(events[1].offscreen && events[1].state == State::Active);
+    }
+
+    #[test]
+    fn the_frame_hides_when_a_withheld_window_meets_it_wherever_it_is() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        assert!(matches!(g.tick(100, &screen).draw, Draw::Frame { .. }));
+        // a password manager behind the Settings window, where the frame's line goes
+        let keepass = Window {
+            handle: "0x20".into(),
+            process: "KeePassXC.exe".into(),
+            title: "Passwords".into(),
+            bounds: Bounds {
+                x: 300,
+                y: 120,
+                w: 400,
+                h: 300,
+            },
+            ..Window::default()
+        };
+        screen.windows.borrow_mut().push(keepass.clone());
+        assert_eq!(g.tick(200, &screen).draw, Draw::Hidden);
+        // an elevated window (its program cannot be named) counts as withheld too
+        screen.windows.borrow_mut().pop();
+        screen.windows.borrow_mut().push(Window {
+            process: String::new(),
+            ..keepass.clone()
+        });
+        assert_eq!(g.tick(300, &screen).draw, Draw::Hidden);
+        // far away it does not matter
+        screen.windows.borrow_mut().pop();
+        screen.windows.borrow_mut().push(Window {
+            bounds: Bounds {
+                x: 5000,
+                y: 3000,
+                w: 400,
+                h: 300,
+            },
+            ..keepass
+        });
+        assert!(matches!(g.tick(400, &screen).draw, Draw::Frame { .. }));
+        assert!(!g.ended(), "hiding is not losing");
+    }
+
+    #[test]
+    fn the_guides_own_deny_list_reaches_the_search_for_its_target() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        // the element lives in another program, which the request's deny list names
+        screen
+            .hosts
+            .borrow_mut()
+            .insert("Display".into(), "corp-vault.exe".into());
+        let plan = Plan {
+            v: 1,
+            steps: vec![step("Display", Expect::Focused { target: None })],
+        };
+        let mut open = Guide::new("g-1".into(), plan.clone(), Rules::new(&[]), 0);
+        assert!(matches!(open.tick(100, &screen).draw, Draw::Frame { .. }));
+        let mut denied = Guide::new(
+            "g-2".into(),
+            plan,
+            Rules::new(&["corp-vault.exe".to_string()]),
+            0,
+        );
+        assert_eq!(denied.tick(100, &screen).draw, Draw::Hidden);
+        denied.tick(LOST_MS + 200, &screen);
+        let last = denied.events_after(0).pop().unwrap();
+        assert_eq!((last.state, last.reason), (State::Lost, Some("not_found")));
     }
 
     #[test]
