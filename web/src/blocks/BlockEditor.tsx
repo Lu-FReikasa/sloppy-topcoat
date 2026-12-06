@@ -51,7 +51,7 @@ interface EditorProps {
 }
 
 const TEMPLATES = ["prompt", "system", "value", "title", "instruction", "reason"];
-const NUMBERS = ["max", "max_tokens", "temperature"];
+const NUMBERS = ["max", "max_tokens", "temperature", "max_parallel"];
 
 /** A max_parallel field's text as the program stores it: digits as a number, a word as it is. */
 export function parallelValue(text: string): number | string | undefined {
@@ -391,9 +391,10 @@ function FieldEditor({
               aria-label={label(field)}
             />
           );
-        } else if (field === "max_parallel") {
-          // a number, or the word "places" (for_each: the free places of the research row); a typed
-          // digit is stored as a number, so the hub's check sees 3, not "3"
+        } else if (field === "max_parallel" && block.b === "for_each") {
+          // a number, or the word "places" (the free places of the research row; only a for_each
+          // takes it, a parallel block keeps the number field); a typed digit is stored as a
+          // number, so the hub's check sees 3, not "3"
           control = (
             <>
               <input

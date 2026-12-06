@@ -26,4 +26,16 @@ describe("max_parallel", () => {
     const next = onFields.mock.calls.at(-1)?.[0] as { stack: Record<string, unknown>[] };
     expect(next.stack[0]?.max_parallel).toBe(4);
   });
+
+  it("stays a number field in a parallel block, which takes no places", () => {
+    const program = {
+      inputs: { q: "text" },
+      stack: [{ b: "parallel", max_parallel: 2, lanes: [[{ b: "set", value: "{{q}}", out: "a" }], [{ b: "set", value: "{{q}}", out: "c" }]] }],
+    } as unknown as Program;
+    render(<BlockEditor program={program} catalogue={null} onStructure={() => true} onFields={() => {}} onRefuse={() => {}} />);
+    fireEvent.click(screen.getByTestId("block-parallel"));
+    const field = within(screen.getByTestId("block-fields")).getByLabelText("Höchstens gleichzeitig") as HTMLInputElement;
+    expect(field.type).toBe("number");
+    expect(field.getAttribute("list")).toBeNull();
+  });
 });
