@@ -59,7 +59,7 @@ and their key; `research_ab.py table DIR --prefs prefs.json` applies the rule to
 sources and hosts higher, preferred in 6 of 8 blind pairs, at most 1.25x the time). The example list is
 `research_ab.example.json`; keep the real one outside the repository.
 
-Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint`, web `npm test`. Then push, open the PR and
+Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint` (ruff and the mypy baseline), web `npm test`. Then push, open the PR and
 carry on; do not wait for GitHub CI (hub job ~13 min). `remote-ci.sh` ships only the files that differ from `origin/main`
 after the first run and keeps its pgvector container up (`remote-ci.sh stop` removes it, `reset` ships the whole tree again
 after a pull or rebase). Do not run it during a live model test on the same machine; it shares the CPU.
