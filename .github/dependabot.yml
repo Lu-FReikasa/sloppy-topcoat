@@ -1,6 +1,7 @@
 # Weekly update pull requests for every package manager in the repo (tech debt review 1,
 # finding 01). Minor and patch updates of one ecosystem come as one grouped PR; major
-# updates come one PR each, so a breaking release can be judged on its own.
+# updates come one PR each, so a breaking release can be judged on its own (except packages that
+# only update together, grouped below).
 # Known advisories are checked on every CI run (npm audit, pip-audit, govulncheck, cargo audit).
 version: 2
 updates:
@@ -10,8 +11,17 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # i18next and react-i18next only build together (each major alone fails the type check),
+      # so they come as one PR, majors included; listed before the minor/patch group so it wins.
+      i18n:
+        patterns: [i18next, react-i18next]
       web-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint supports TypeScript only up to <6.1 (8.74, 2026-12); a TypeScript 7 PR would
+      # sit red. Drop this rule once typescript-eslint's peer range includes 7.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: uv
     directory: /hub

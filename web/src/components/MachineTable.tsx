@@ -401,7 +401,7 @@ export function WaitingWork({ activity }: { activity: ActivityView | null }) {
       <ul>
         {waiting.map((n) => (
           <li key={n.name} data-testid={`activity-queued-${n.name}`}>
-            <strong>{n.name}</strong> <span className="muted">{t("activity.queued", n.queued)}</span>
+            <strong>{n.name}</strong> <span className="muted">{t("activity.queued", { ...n.queued })}</span>
             {n.waiting && n.waiting.length > 0 && (
               <ul data-testid={`activity-waiting-${n.name}`}>
                 {n.waiting.map((w, i) => (

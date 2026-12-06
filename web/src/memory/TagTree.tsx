@@ -4,11 +4,12 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import type { MemoryTag, MemoryTagTree } from "../types";
 import { askConfirm } from "../components/askConfirm";
+import type { Translate } from "../i18n/translate";
 
 /** The name a tag is shown with: the fixed top level is translated, every other tag is its own word. */
 export function tagLabel(
   tag: Pick<MemoryTag, "name" | "root">,
-  t: (k: string, o?: Record<string, unknown>) => string,
+  t: Translate,
 ): string {
   if (tag.root) return t(`memory.tagTree.root.${tag.name}`, { defaultValue: tag.name });
   if (SEEDED_TAGS.has(tag.name)) return t(`memory.tagTree.seeded.${tag.name}`, { defaultValue: tag.name });
@@ -21,7 +22,7 @@ const SEEDED_TAGS = new Set(["health", "finance", "private"]);
 /** Who decides about a topic: the person or a program. */
 export function responsibleLabel(
   key: string,
-  t: (k: string, o?: Record<string, unknown>) => string,
+  t: Translate,
 ): string {
   return key === "person"
     ? t("memory.tagTree.person")
