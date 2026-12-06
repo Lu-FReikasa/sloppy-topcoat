@@ -98,7 +98,13 @@ async def test_the_limit_counts_the_whole_message_on_the_wire_too(
         with pytest.raises(ConnectionClosed) as closed:
             await ws.send(message)
             await asyncio.wait_for(ws.recv(), 10)
-    assert closed.value.rcvd is not None and closed.value.rcvd.code == 1009
+    # The hub refuses at the frame header: it writes its 1009 close frame and closes the socket at
+    # once, with the rest of the message still unread in its receive buffer, so its kernel answers
+    # with a reset. On a slow machine the reset can reach the client before the client has read
+    # the close frame, and Linux then drops that frame (#525): the socket closes without a code.
+    # Either way the message was refused and never answered (an answer would end the block above).
+    received = closed.value.rcvd
+    assert received is None or received.code == 1009
 
 
 async def test_the_largest_node_answer_goes_through(hub_url: str) -> None:
