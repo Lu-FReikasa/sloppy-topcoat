@@ -285,7 +285,43 @@ def _coverage_entry(value: Any) -> dict[str, Any]:
     return {"note": str(value)[:1000]}
 
 
-_CLAIM_ALIASES = ("text", "statement", "finding")
+# what a model writes instead of "claim" and "evidence" (live 2026-12-05/06, Verwaltung: 8 of 12
+# admin answers refused with "'claim' is a required property")
+_CLAIM_KEYS = ("statement", "text", "finding", "fact", "content", "description", "summary", "title")
+_MARK_KEYS = ("evidence", "marks", "refs", "references", "sources", "source", "ref")
+_ONE_MARK = re.compile(r"^E\d{1,4}$")
+
+
+def _claim_under_other_keys(c: dict[str, Any]) -> dict[str, Any]:
+    """A claim written under another key ({"statement": …, "refs": [...]}) or as one mark with
+    its text ({"E2": "…"}). The text is taken as written; a dict with none of these stays as it
+    is and the schema refuses it."""
+    text = next((c[k] for k in _CLAIM_KEYS if isinstance(c.get(k), str) and c[k].strip()), None)
+    marks: Any = next((c[k] for k in _MARK_KEYS if c.get(k)), [])
+    if text is None:
+        pairs = [(k, v) for k, v in c.items() if isinstance(v, str) and _ONE_MARK.match(k)]
+        if len(pairs) == 1 and len(c) == 1:
+            text, marks = pairs[0][1], [pairs[0][0]]
+    if text is None:
+        return c
+    # marks as written under these keys: "E4, E5", ["[E1]"], ["E2 docker.ps"]; anything that is
+    # not a mark (a URL, a tool name) is dropped, and message_check sees the claim unmarked
+    if isinstance(marks, str):
+        marks = [marks]
+    if not isinstance(marks, list):
+        marks = []
+    found = [m for x in marks if isinstance(x, str) for m in re.findall(r"E\d{1,4}", x)]
+    return {"claim": text, "evidence": list(dict.fromkeys(found))}
+
+
+def _refusal(exc: jsonschema.ValidationError) -> str:
+    """The schema's complaint with where it is and, for a claim, the shape it wants: "'claim' is a
+    required property" alone did not tell a model which of its claims was meant."""
+    where = "/".join(str(p) for p in exc.absolute_path)
+    text = f"{where}: {exc.message}" if where else exc.message
+    if exc.absolute_path and exc.absolute_path[0] == "claims":
+        text += '; each claim is {"claim": "<one statement>", "evidence": ["E1"]}'
+    return text
 
 
 def normalise_send(tool_input: dict[str, Any]) -> dict[str, Any]:
@@ -305,17 +341,17 @@ def normalise_send(tool_input: dict[str, Any]) -> dict[str, Any]:
         cov = {cov: {}}
     if isinstance(cov, dict):
         out["coverage"] = {str(k)[:200]: _coverage_entry(v) for k, v in cov.items()}
+    if "claims" not in out and isinstance(out.get("findings"), list):
+        # the finish action of a diagnosis calls them findings ({claim, tag, evidence, quote})
+        out["claims"] = out.pop("findings")
     claims = out.get("claims")
     if isinstance(claims, list):
         fixed = []
         for c in claims:
             if isinstance(c, str) and c.strip():
                 c = {"claim": c, "evidence": []}
-            if isinstance(c, dict) and "claim" not in c:
-                # gpt-oss names the field "text" (live 2026-12-05: 8 refusals in one run)
-                alias = next((k for k in _CLAIM_ALIASES if isinstance(c.get(k), str)), None)
-                if alias is not None:
-                    c = {**c, "claim": c[alias]}
+            if isinstance(c, dict) and not isinstance(c.get("claim"), str):
+                c = _claim_under_other_keys(c)
             if isinstance(c, dict) and isinstance(c.get("claim"), str):
                 marks = c.get("evidence") or []
                 if isinstance(marks, str):
@@ -555,7 +591,7 @@ class MessageTools:
         try:
             jsonschema.validate(tool_input, schema_for(app))
         except jsonschema.ValidationError as exc:
-            raise ToolError(422, "invalid_input", exc.message) from exc
+            raise ToolError(422, "invalid_input", _refusal(exc)) from exc
         user_id = caller.user_id
         kind = tool_input["kind"]
         store = ProjectStore(self.sm, Actor("app", app=app), self.hub_timezone)
@@ -586,8 +622,18 @@ class MessageTools:
                 node = await self._in_chain(service, user_id, request, app, kind, tool_input)
                 return self._answer(node)
             if request.msg_state not in ("queued", "running"):
+                # the run sent its answer and sends again (live 2026-12-06: 3 of 12): say that
+                # the first one counts, so the next step is finish, not another send
+                why = (
+                    "it was stopped"
+                    if request.msg_state == "stopped"
+                    else "your first answer was taken and is final"
+                )
                 raise ToolError(
-                    409, "already_answered", f"the request is {request.msg_state}: no second answer"
+                    409,
+                    "already_answered",
+                    f"the request is {request.msg_state}: {why}; send nothing more and finish "
+                    "the run",
                 )
             async with self.sm() as db:
                 agent_store = AgentStore(db, user_id)
