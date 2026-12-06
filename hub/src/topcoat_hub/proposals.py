@@ -371,8 +371,9 @@ class ProposalService:
         self.publish = publish
         # the registered repositories (set by main.py); only a push proposal needs them
         self.repos: DevRepoStore | None = None
-        # the guides the hub follows for their cards (held so the tasks are not collected)
-        self._guides: set[asyncio.Task[None]] = set()
+        # the guides the hub follows for their cards, by proposal (held so the tasks are not
+        # collected, and so Stop knows whether anyone will close the card)
+        self._guides: dict[uuid.UUID, asyncio.Task[None]] = {}
 
     @property
     def enabled(self) -> bool:
@@ -1046,8 +1047,8 @@ class ProposalService:
 
     def _follow(self, caller: Caller, pid: uuid.UUID, node_id: uuid.UUID, guide: str) -> None:
         t = asyncio.create_task(self.follow_guide(caller, pid, node_id, guide))
-        self._guides.add(t)
-        t.add_done_callback(self._guides.discard)
+        self._guides[pid] = t
+        t.add_done_callback(lambda _: self._guides.pop(pid, None))
 
     async def follow_guide(
         self,
@@ -1159,7 +1160,20 @@ class ProposalService:
             raise ProposalError(
                 502, str(err.get("code") or "error"), str(err.get("message") or "failed")
             )
-        return {"ok": True, "output": run.get("output")}
+        output = run.get("output")
+        if isinstance(output, dict) and output.get("gone") and pid not in self._guides:
+            # nobody follows this guide any more (the hub restarted) and the helper no longer
+            # knows it: close the card, or it offers Stop and Skip for ever
+            events = list(((p.result or {}).get("guide") or {}).get("events") or [])
+            await self._store_guide(
+                caller.user_id,
+                pid,
+                guide,
+                events,
+                True,
+                "the desktop helper no longer knows the guide",
+            )
+        return {"ok": True, "output": output}
 
     async def _note(self, db: AsyncSession, p: AgentProposal, text: str) -> None:
         """The outcome becomes a line in the task's transcript (the steps of a finished task are

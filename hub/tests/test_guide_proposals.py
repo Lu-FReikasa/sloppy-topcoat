@@ -334,3 +334,51 @@ def test_the_route_takes_only_stop_or_skip_and_knows_no_strangers_guide(
     assert r.status_code == 422
     r = client.post(f"/api/agent/proposals/{pid}/guide", headers=AUTH, json={"do": "stop"})
     assert r.status_code == 404, r.text
+
+
+def test_stop_closes_a_card_nobody_follows_once_the_helper_forgot_the_guide() -> None:
+    # after a hub restart no follower closes the card: the helper's "gone" on Stop must
+    events = [{"n": 1, "step": 0, "state": "active"}]
+    p = started(guide={"id": "ab-1", "events": events, "ended": False})
+    s, _ = controlling(p, [{"ok": True, "output": {"done": False, "gone": True}}])
+    stored: list[tuple[list[dict[str, Any]], bool, str]] = []
+
+    async def store(user_id: Any, pid: Any, guide: str, evs: Any, ended: bool, why: str) -> None:
+        stored.append((evs, ended, why))
+
+    s._store_guide = store  # type: ignore[method-assign]
+    out = asyncio.run(s.guide_control(PERSON, uuid.uuid4(), "stop"))
+    assert out["output"] == {"done": False, "gone": True}
+    assert stored == [(events, True, "the desktop helper no longer knows the guide")]
+
+
+def test_stop_leaves_the_card_to_its_follower_while_one_runs() -> None:
+    pid = uuid.uuid4()
+    s, _ = controlling(started(), [{"ok": True, "output": {"done": False, "gone": True}}])
+    stored: list[Any] = []
+
+    async def store(*args: Any) -> None:
+        stored.append(args)
+
+    s._store_guide = store  # type: ignore[method-assign]
+    s._guides[pid] = object()  # type: ignore[assignment]
+    asyncio.run(s.guide_control(PERSON, pid, "stop"))
+    assert stored == []
+
+
+def test_the_route_answers_in_its_typed_shape(client: TestClient) -> None:
+    app: Any = client.app
+    service = app.state.proposals
+
+    async def control(caller: Caller, pid: uuid.UUID, do: str) -> dict[str, Any]:
+        return {"ok": True, "output": {"done": True}}
+
+    original = service.guide_control
+    service.guide_control = control
+    try:
+        r = client.post(
+            f"/api/agent/proposals/{uuid.uuid4()}/guide", headers=AUTH, json={"do": "skip"}
+        )
+    finally:
+        service.guide_control = original
+    assert r.status_code == 200 and r.json() == {"ok": True, "output": {"done": True}}

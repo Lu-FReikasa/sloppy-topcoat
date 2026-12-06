@@ -1217,6 +1217,32 @@
     "title": "GuideControl",
     "type": "object"
    },
+   "GuideControlAnswer": {
+    "description": "What the node said to Stop or Skip: ``{done, gone}`` (a guide the helper no longer knows\nis ``gone``; the card then shows it as over).",
+    "properties": {
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "output": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "title": "GuideControlAnswer",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -5560,9 +5586,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Control Guide Api Agent Proposals  Proposal Id  Guide Post",
-         "type": "object"
+         "$ref": "#/components/schemas/GuideControlAnswer"
         }
        }
       },
