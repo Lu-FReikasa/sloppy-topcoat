@@ -19,6 +19,7 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually
 from tests.test_tools import grant, set_config, tools_node
 from tests.users import make_user
+from topcoat_hub import agent_loop
 from topcoat_hub.agent_loop import Completion, ModelFailure
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.gateway import GatewayError
@@ -451,6 +452,58 @@ def test_a_model_nobody_can_serve_fails_the_task_and_continue_retries(
     assert t["summary"] == "Now it works." and t["runs"] == 2
 
 
+def _busy(node: str = "node-amd") -> ModelFailure:
+    return ModelFailure(
+        f"pinned to {node!r}: model 'big' is on a node that is busy (game or other programs)",
+        retry=True,
+        code="model_unavailable",
+        node=node,
+    )
+
+
+@pytest.fixture
+def a_part(monkeypatch) -> None:
+    """The run is a part of a research team (#354): its job context says so."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(agent_loop, "job_context", lambda: SimpleNamespace(part=True))
+
+
+def test_a_part_whose_node_becomes_busy_moves_to_another_node_of_its_row(
+    client: TestClient, vm, a_part
+) -> None:
+    """Live A/B 2026-12-06: a part pinned to a desktop that the owner sat down at failed the
+    whole run. It moves now (the row is asked again), and says so in its transcript."""
+    model = use(client, _busy(), _busy(), _busy(), tool("vm-docker", "system.info"), finish("ok"))
+    t = wait_for(client, start(client).json()["id"], "done")
+    assert t["summary"] == "ok"
+    moved = [s["data"] for s in t["steps"] if s["data"].get("moved_from")]
+    assert [m["moved_from"] for m in moved] == ["node-amd"]
+    assert model.models[3] is None  # the turn after the move asks the row again
+
+
+def test_a_part_fails_when_no_other_node_is_left(client: TestClient, vm, a_part) -> None:
+    # it moved off node-amd; the row's answer is node-amd again (no other node is free): it fails
+    use(client, *([_busy()] * 6))
+    t = wait_for(client, start(client).json()["id"], "failed")
+    assert t["stop_reason"] == "model_unavailable" and "busy" in t["error"]
+    assert sum(1 for s in t["steps"] if s["data"].get("moved_from")) == 1
+
+
+def test_a_model_the_person_pinned_fails_as_before(client: TestClient, vm, a_part) -> None:
+    """#520: a model@node the person chose is their choice, a busy node ends the run."""
+    use(client, _busy(), _busy(), _busy(), finish("never"))
+    t = wait_for(client, start(client, model="big@node-amd").json()["id"], "failed")
+    assert t["stop_reason"] == "model_unavailable"
+    assert not [s for s in t["steps"] if s["data"].get("moved_from")]
+
+
+def test_a_run_that_is_no_part_fails_as_before(client: TestClient, vm) -> None:
+    use(client, _busy(), _busy(), _busy(), finish("never"))
+    t = wait_for(client, start(client).json()["id"], "failed")
+    assert t["stop_reason"] == "model_unavailable"
+
+
 # --- cancel and continue --------------------------------------------------------------------
 
 
@@ -767,6 +820,23 @@ def test_the_agent_leaves_the_order_of_generations_to_the_gateway() -> None:
     # the stub gives every ask a place: all five run at once
     max_running, calls = asyncio.run(run())
     assert calls == 5 and max_running == 5
+
+
+def test_a_model_failure_names_the_one_node_the_request_was_bound_to() -> None:
+    from topcoat_hub.gateway import GatewayError
+
+    async def failure(requested: str, lease: str | None = None) -> ModelFailure:
+        gw = _StubGateway([GatewayError(503, "model_unavailable", "busy")])
+        gw.lease_node = lambda _model: lease  # type: ignore[attr-defined]
+        with pytest.raises(ModelFailure) as exc:
+            await _gateway_model(gw).complete([{"role": "user", "content": "x"}], requested, 50)
+        return exc.value
+
+    pinned = asyncio.run(failure("big@node-amd"))
+    assert pinned.code == "model_unavailable" and pinned.node == "node-amd"
+    assert asyncio.run(failure("big@node-amd,node-nvidia")).node == ""  # several: the row's queue
+    assert asyncio.run(failure("big", lease="node-nvidia")).node == "node-nvidia"  # its lease
+    assert asyncio.run(failure("big")).node == ""
 
 
 def test_a_full_context_is_a_retryable_model_failure() -> None:

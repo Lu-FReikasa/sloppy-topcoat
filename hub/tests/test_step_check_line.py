@@ -33,3 +33,12 @@ def test_the_trace_makes_one_info_line_of_it() -> None:
     [item] = log.snapshot()
     assert item["kind"] == "step_check" and item["status"] == "info"
     assert item["title"] == "repo.read" and item["detail"] == "the file is cut"
+
+
+def test_a_part_that_moved_names_the_node_it_left() -> None:
+    """#354: the run view words the move from ``moved_from`` (en and de), not the note text."""
+    events = step_events(
+        step("note", {"text": "node-amd cannot take work now", "moved_from": "node-amd"})
+    )
+    assert events[0]["moved_from"] == "node-amd"
+    assert "moved_from" not in step_events(step("note", {"text": "plain"}))[0]

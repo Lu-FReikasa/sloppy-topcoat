@@ -61,7 +61,7 @@ from topcoat_hub.gateway import set_context_need
 from topcoat_hub.github_access import GITHUB_NODE
 from topcoat_hub.identity import IDENTITY_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
-from topcoat_hub.job_log import set_job_context
+from topcoat_hub.job_log import job_context, set_job_context
 from topcoat_hub.knowledge import KNOWLEDGE_NODE, READ_CAPABILITY, SEARCH_CAPABILITY
 from topcoat_hub.memory_scope import scope_for
 from topcoat_hub.memory_store import MemoryStore
@@ -93,6 +93,7 @@ NOTE_FROM_PERSON = (
 
 # why a node could not load the model (the node's error code), shown as the task's stop reason
 MODEL_REASONS = ("insufficient_memory", "insufficient_disk")
+MAX_PART_MOVES = 3  # how often a part of a research team may move off a busy node (#354)
 TOO_LONG_HINT = (
     "Your answer was too long and was cut off at the output limit — it is not a format error. "
     "Answer again, much shorter: for a function call keep the arguments short; for finish give "
@@ -640,11 +641,15 @@ class ModelFailure(Exception):
     """No model answer: nothing can serve it, it timed out, it answered garbage. ``retry`` says
     that asking again a little later may work (no node could serve the model right now)."""
 
-    def __init__(self, message: str, retry: bool = False, reason: str = "") -> None:
+    def __init__(
+        self, message: str, retry: bool = False, reason: str = "", code: str = "", node: str = ""
+    ) -> None:
         super().__init__(message)
         self.retry = retry
         # why, where a node said so: insufficient_memory, insufficient_disk, … (see the gateway)
         self.reason = reason
+        self.code = code  # the gateway's code (model_unavailable, …), "" when there was none
+        self.node = node  # the one node the request was bound to, "" when any node could take it
 
 
 class NativeUnsupported(ModelFailure):
@@ -994,6 +999,7 @@ class AgentLoop:
             e.source.get("key", ""): e.ref for e in evidence if isinstance(e.source.get("key"), str)
         }
         state = _Run(task_id, user_id, caller, prompt, model, transcript, tags, seen, lim)
+        state.row_model = model is None  # the row of its application picks the model and node
         state.branches.of_prompt(prompt)
         state.workshop.of_prompt(prompt)
         if any(str(t["capability"]).startswith("repo.") for t in tools):
@@ -1128,6 +1134,8 @@ class AgentLoop:
                 await self._model_failed(state, exc)
                 return
             except ModelFailure as exc:
+                if await self._move_part(state, exc):
+                    continue
                 await self._model_failed(state, exc)
                 return
             state.turns += 1
@@ -1563,6 +1571,38 @@ class AgentLoop:
                 continue
             await self._assistant(s, replace(c, tokens=0, text=""), call, action)
             await self._tool(s, action, tools)
+
+    async def _move_part(self, s: "_Run", exc: ModelFailure) -> bool:
+        """A part of a research team whose node became busy (yield, game, pause) or went away
+        moves to another free node of its row instead of failing the whole run (#354, live A/B
+        2026-12-06); its prompt cache is lost, its transcript goes with it. Only a run whose model
+        the row chose: a model the person (or the program) named, ``model@node`` above all
+        (#520), fails as before. ``True``: the next turn asks the row again."""
+        if (
+            not s.row_model
+            or exc.code != "model_unavailable"
+            or not exc.node
+            or not job_context().part
+            or exc.node in s.left_nodes
+            or len(s.left_nodes) >= MAX_PART_MOVES
+        ):
+            return False
+        s.left_nodes.add(exc.node)
+        s.model = None  # the row decides again; the node it left cannot take work now
+        leave = getattr(self.model, "leave", None)
+        if leave is not None:
+            leave(s.task_id)  # its claim and lease would else keep it on the node it left
+        await self._step(
+            s.user_id,
+            s.task_id,
+            "note",
+            {
+                "text": f"{exc.node} cannot take work now (busy or gone): this part moves to "
+                "another free node of its row.",
+                "moved_from": exc.node,
+            },
+        )
+        return True
 
     async def _model_failed(
         self, s: "_Run", exc: ModelFailure, stop_reason: str | None = None
@@ -2744,6 +2784,8 @@ class _Run:
     prechecked: bool = False
     pages_nudged: int = 0  # a thorough research sent back for too few pages read
     author: str | None = None  # the model that wrote the answers of this run
+    row_model: bool = False  # no model was named for the run: the row's resolver chose it
+    left_nodes: set[str] = field(default_factory=set)  # nodes a part moved away from (#354)
     deadline: float = 0.0
     # how this run talks to the model: native tool calls or the JSON protocol; ``auto`` = fall back
     # to JSON when the model cannot do native calls
