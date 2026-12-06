@@ -2150,6 +2150,8 @@ export interface PoolNode {
   house_rank?: number | null;
   /** the node takes background work first (summaries, notes) with a small model */
   worker?: boolean;
+  /** the house model is loaded when work comes and unloaded when idle, not kept loaded */
+  on_demand?: boolean;
   connected: boolean;
   /** the admin set a pool; otherwise every model is available */
   restricted: boolean;

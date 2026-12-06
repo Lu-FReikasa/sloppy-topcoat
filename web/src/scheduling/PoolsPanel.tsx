@@ -27,6 +27,8 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
   // node -> house model ("" = none) and node -> worker, only what the admin touched
   const [house, setHouse] = useState<Record<string, string>>({});
   const [workers, setWorkers] = useState<Record<string, boolean>>({});
+  // node -> house model on demand (loaded when work comes, not kept loaded)
+  const [onDemand, setOnDemand] = useState<Record<string, boolean>>({});
   // the house order the admin set by "First" (null: unchanged; the hub keeps the stored one)
   const [order, setOrder] = useState<string[] | null>(null);
   // the tags the list is filtered by (a model shows when it has all of them)
@@ -85,6 +87,8 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
   const putFirst = (node: string) => setOrder([node, ...houseOrder().filter((n) => n !== node)]);
   const workerOf = (node: string): boolean =>
     workers[node] ?? view.nodes.find((n) => n.node === node)?.worker ?? false;
+  const onDemandOf = (node: string): boolean =>
+    onDemand[node] ?? view.nodes.find((n) => n.node === node)?.on_demand ?? false;
   const allTags = [...new Set(view.nodes.flatMap((n) => n.models.flatMap((m) => m.tags ?? [])))].sort();
   const shown = (tags: string[] | undefined) => filter.every((f) => (tags ?? []).includes(f));
 
@@ -137,23 +141,31 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
         }
         next = await api.putModelKinds(byHand);
       }
-      if (Object.keys(house).length > 0 || Object.keys(workers).length > 0 || order) {
+      if (
+        Object.keys(house).length > 0 ||
+        Object.keys(workers).length > 0 ||
+        Object.keys(onDemand).length > 0 ||
+        order
+      ) {
         const chosen: Record<string, string> = {};
         const working: string[] = [];
+        const lazy: string[] = [];
         for (const n of next.nodes) {
           if (houseOf(n.node)) chosen[n.node] = houseOf(n.node);
           if (workerOf(n.node)) working.push(n.node);
+          if (houseOf(n.node) && onDemandOf(n.node)) lazy.push(n.node);
         }
         // the order names only nodes that keep a house model; new ones follow on the hub
         const ranked = order ? order.filter((n) => chosen[n]) : undefined;
-        next = await api.putHouse(chosen, working, ranked);
+        next = await api.putHouse(chosen, working, ranked, lazy);
         // the house model stays loaded: it is the node's resident; the one it replaces is not
+        // (an on-demand node holds no resident; the hub keeps that in step itself)
         for (const n of view?.nodes ?? []) {
           const before = n.house ?? "";
           const after = houseOf(n.node);
           if (!n.node_id || before === after) continue;
           if (before) await api.deleteResident(n.node_id, before);
-          if (after)
+          if (after && !onDemandOf(n.node))
             await api.putResident(n.node_id, after, {
               priority: DEFAULT_RESIDENT_PRIORITY,
               auto_reload: true,
@@ -166,6 +178,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
       setKinds({});
       setHouse({});
       setWorkers({});
+      setOnDemand({});
       setState("saved");
     } catch (err) {
       setState(describeError(toActionError(err), t, i18n));
@@ -251,6 +264,18 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                   />{" "}
                   {t("pools.worker")}
                 </label>
+                {houseOf(n.node) && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={onDemandOf(n.node)}
+                      onChange={(e) => setOnDemand({ ...onDemand, [n.node]: e.target.checked })}
+                      aria-label={`${n.node}: ${t("pools.onDemand")}`}
+                    />{" "}
+                    {t("pools.onDemand")}
+                    <span className="muted small"> {t("pools.onDemandHint")}</span>
+                  </label>
+                )}
                 <label className="form-grid">
                   <span>{t("pools.maxLoaded")}</span>
                   <input

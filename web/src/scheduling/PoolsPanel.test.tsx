@@ -112,6 +112,7 @@ describe("PoolsPanel", () => {
       house: { "node-desk": "gpt-oss", "node-tower": "qwen3-coder" },
       workers: [],
       order: ["node-tower", "node-desk"],
+      on_demand: [],
     });
   });
 
@@ -195,11 +196,31 @@ describe("PoolsPanel", () => {
     expect(mock.calls.find((c) => c.url === "/api/scheduling/house")?.body).toEqual({
       house: { "node-nvidia": "big" },
       workers: ["node-nvidia"],
+      on_demand: [],
     });
     expect(mock.calls.find((c) => c.url === "/api/nodes/n1/residents/big")?.body).toEqual({
       priority: 50,
       auto_reload: true,
     });
+  });
+
+  it("sets a house model on demand: no resident, the hub is told", async () => {
+    const { api, mock } = setup();
+    render(<PoolsPanel api={api} />);
+    fireEvent.change(await screen.findByLabelText("node-nvidia: Hausmodell"), {
+      target: { value: "big" },
+    });
+    fireEvent.click(screen.getByLabelText("node-nvidia: Hausmodell nur bei Bedarf laden"));
+    fireEvent.click(screen.getByRole("button", { name: "Pools speichern" }));
+    await waitFor(() =>
+      expect(mock.calls.some((c) => c.url === "/api/scheduling/house")).toBe(true),
+    );
+    expect(mock.calls.find((c) => c.url === "/api/scheduling/house")?.body).toEqual({
+      house: { "node-nvidia": "big" },
+      workers: [],
+      on_demand: ["node-nvidia"],
+    });
+    expect(mock.calls.some((c) => c.url === "/api/nodes/n1/residents/big")).toBe(false);
   });
 
   it("shows the tags of a model and filters by them", async () => {

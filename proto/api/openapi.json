@@ -1267,6 +1267,20 @@
       "title": "House",
       "type": "object"
      },
+     "on_demand": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "On Demand"
+     },
      "order": {
       "anyOf": [
        {
