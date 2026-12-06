@@ -63,9 +63,9 @@ def hint(
             "same node finds the matching lines"
         )
     if capability.startswith("docker.") and "no such container" in text and name:
-        return _container_hint(capability, node, name, rows)
+        return _container_hint(capability, node, name, rows, tools)
     if capability in _UNIT_CAPABILITIES and "not found" in text and name:
-        return _unit_hint(capability, node, name, rows)
+        return _unit_hint(capability, node, name, rows, tools)
     if capability == "knowledge.read" and code == "not_found":
         path = tool_input.get("path")
         if isinstance(path, str) and _FILE_PATH.search(path.strip()):
@@ -77,24 +77,44 @@ def _where(rows: list[dict[str, Any]]) -> str:
     return ", ".join(f"{r['node']} ({r['state']})" for r in rows)
 
 
-def _container_hint(capability: str, node: str, name: str, rows: list[dict[str, Any]]) -> str:
+def _offers(tools: list[dict[str, Any]], node: str, *capabilities: str) -> list[str]:
+    """Which of these capabilities the run has on this node, in the order given."""
+    have = {str(t.get("capability")) for t in tools if str(t.get("node")) == node}
+    return [c for c in capabilities if c in have]
+
+
+def _container_hint(
+    capability: str, node: str, name: str, rows: list[dict[str, Any]], tools: list[dict[str, Any]]
+) -> str:
     containers = [r for r in rows if r["kind"] == "container"]
     elsewhere = [r for r in containers if r["node"] != node]
-    if elsewhere:
+    # a node is named for the call only where the run has that call (review of PR #498)
+    callable_ = [r for r in elsewhere if _offers(tools, r["node"], capability)]
+    if callable_:
         return (
-            f"the inventory saw a container {name} on {_where(elsewhere)}, not on {node}: call "
-            f"{capability} with node={elsewhere[0]['node']}"
+            f"the inventory saw a container {name} on {_where(callable_)}, not on {node}: call "
+            f"{capability} with node={callable_[0]['node']}"
         )
-    if containers:
+    if any(r["node"] == node for r in containers):
         return (
             f"the inventory saw {name} on {node} at its last look; it may have been removed or "
             f"renamed since: docker.ps on {node} lists what is there now"
         )
-    services = [r for r in rows if r["kind"] == "service"]
+    if elsewhere:
+        return (
+            f"the inventory saw a container {name} on {_where(elsewhere)}, not on {node}; this "
+            f"run has no {capability} there"
+        )
+    services = [
+        r
+        for r in rows
+        if r["kind"] == "service" and _offers(tools, r["node"], "service.status", "journal.logs")
+    ]
     if services:
+        use = _offers(tools, services[0]["node"], "service.status", "journal.logs")
         return (
             f"{name} is a systemd service on {_where(services)}, not a container: use "
-            f"service.status or journal.logs with node={services[0]['node']}"
+            f"{' or '.join(use)} with node={services[0]['node']}"
         )
     return (
         f"the inventory knows no container named {name} on the machines of this run: "
@@ -102,14 +122,25 @@ def _container_hint(capability: str, node: str, name: str, rows: list[dict[str, 
     )
 
 
-def _unit_hint(capability: str, node: str, name: str, rows: list[dict[str, Any]]) -> str | None:
-    containers = [r for r in rows if r["kind"] == "container"]
+def _unit_hint(
+    capability: str, node: str, name: str, rows: list[dict[str, Any]], tools: list[dict[str, Any]]
+) -> str | None:
+    containers = [
+        r
+        for r in rows
+        if r["kind"] == "container" and _offers(tools, r["node"], "docker.inspect", "docker.logs")
+    ]
     if containers:
+        use = _offers(tools, containers[0]["node"], "docker.inspect", "docker.logs")
         return (
             f"{name} is a Docker container on {_where(containers)}, not a systemd unit: use "
-            f"docker.inspect or docker.logs with node={containers[0]['node']}"
+            f"{' or '.join(use)} with node={containers[0]['node']}"
         )
-    elsewhere = [r for r in rows if r["kind"] == "service" and r["node"] != node]
+    elsewhere = [
+        r
+        for r in rows
+        if r["kind"] == "service" and r["node"] != node and _offers(tools, r["node"], capability)
+    ]
     if elsewhere:
         return (
             f"the inventory saw the unit {name} on {_where(elsewhere)}, not on {node}: call "

@@ -8,6 +8,7 @@ TOOLS = [
     {"node": "tools-a", "capability": "docker.logs"},
     {"node": "tools-b", "capability": "docker.logs"},
     {"node": "tools-b", "capability": "files.read"},
+    {"node": "tools-b", "capability": "journal.logs"},
 ]
 
 
@@ -54,6 +55,44 @@ def test_a_hint_never_names_a_node_outside_the_run_or_a_gone_row() -> None:
         TOOLS,
     )
     assert line and "tools-hidden" not in line and "tools-b" not in line
+
+
+def test_a_hint_names_a_node_only_where_the_run_has_the_call() -> None:
+    # tools-c offers no docker.inspect in this run: the hint does not send the model there
+    tools = [*TOOLS, {"node": "tools-c", "capability": "service.status"}]
+    line = hint(
+        "docker.inspect",
+        "tools-a",
+        {"container": "plex"},
+        "x",
+        "no such container",
+        [row("tools-c")],
+        tools,
+    )
+    assert line and "node=tools-c" not in line and "no docker.inspect there" in line
+    # a unit seen on a node without service.status: no hint; docker named only where offered
+    assert (
+        hint(
+            "service.status",
+            "tools-a",
+            {"unit": "smb"},
+            "x",
+            "unit smb not found",
+            [row("tools-b", "service", "smb.service")],
+            tools,
+        )
+        is None
+    )
+    line = hint(
+        "service.status",
+        "tools-c",
+        {"unit": "plex"},
+        "x",
+        "unit plex not found",
+        [row("tools-b")],
+        tools,
+    )
+    assert line and "use docker.logs with node=tools-b" in line and "inspect" not in line
 
 
 def test_unit_not_found_for_a_container_says_use_docker() -> None:
