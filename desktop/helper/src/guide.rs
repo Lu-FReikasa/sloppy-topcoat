@@ -494,6 +494,9 @@ pub struct Guide {
     ended: bool,
     /// when its events were last asked for (`guide_status`)
     asked: u64,
+    /// a pipe request is being answered: the pipe serves one at a time, so a watcher's
+    /// `guide_status` waits behind it and the guide is not unwatched meanwhile
+    serving: bool,
 }
 
 impl Guide {
@@ -513,6 +516,7 @@ impl Guide {
             events: Vec::new(),
             ended: false,
             asked: now,
+            serving: false,
         };
         g.push(State::Active, None, None);
         g
@@ -633,6 +637,13 @@ impl Guide {
         tick
     }
 
+    /// A pipe request starts (`on`) or ends: a long one (a tree read waiting on a slow program)
+    /// holds up the watcher's next `guide_status`, so its time does not count as unwatched.
+    pub fn serving(&mut self, on: bool, now: u64) {
+        self.serving = on;
+        self.asked = self.asked.max(now);
+    }
+
     fn tick_inner(&mut self, now: u64, screen: &dyn Screen) -> Tick {
         let hidden = |launch| Tick {
             draw: Draw::Hidden,
@@ -645,7 +656,7 @@ impl Guide {
             self.end(State::Stopped, Some("expired"), None);
             return hidden(None);
         }
-        if now.saturating_sub(self.asked) >= UNWATCHED_MS {
+        if !self.serving && now.saturating_sub(self.asked) >= UNWATCHED_MS {
             self.end(State::Stopped, Some("unwatched"), None);
             return hidden(None);
         }
@@ -848,6 +859,14 @@ impl Guides {
         let g = slot.current.as_mut().filter(|g| g.id == id)?;
         g.asked = now;
         Some((g.events_after(after), g.ended()))
+    }
+
+    /// Around every pipe request ([`Guide::serving`]).
+    pub fn serving(&self, on: bool) {
+        let now = self.now();
+        if let Some(g) = self.lock().current.as_mut() {
+            g.serving(on, now);
+        }
     }
 
     pub fn control(&self, id: &str, what: Control) -> bool {
@@ -1366,6 +1385,23 @@ mod tests {
             (last.state, last.reason),
             (State::Stopped, Some("unwatched"))
         );
+    }
+
+    #[test]
+    fn a_watcher_held_up_behind_a_long_request_does_not_stop_the_guide() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        g.serving(true, 1000); // a tree read that takes 20 s
+        g.tick(15_000, &screen);
+        assert!(!g.ended(), "the watcher's guide_status waits behind it");
+        g.serving(false, 21_000);
+        g.tick(30_000, &screen);
+        assert!(!g.ended(), "the watcher gets its turn after the request");
+        g.tick(31_000, &screen);
+        assert!(g.ended());
+        let last = g.events_after(0).pop().unwrap();
+        assert_eq!(last.reason, Some("unwatched"));
     }
 
     #[test]

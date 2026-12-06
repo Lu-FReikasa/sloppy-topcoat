@@ -987,7 +987,7 @@ too old; a request line may now be up to 1 MiB, the largest plan's size):
 - `guide_control {guide, do}` with `do` `stop` or `skip` (the person's "stop" or "skip", by voice or on the card).
 
 One guide at a time per session, at most 15 minutes, and only while someone asks for its events: a guide whose
-`guide_status` nobody has asked for in 10 s stops (`unwatched`), so after a hub restart or a lost watcher it does not run
+`guide_status` nobody has asked for in 10 s stops (`unwatched`; time the helper spends answering another request does not count, since the watcher's call waits behind it), so after a hub restart or a lost watcher it does not run
 on without the node's second decision; the helper holds the stop key `Ctrl+Alt+Esc` only while a guide
 runs. A thread of the helper ticks the running guide every 200 ms (it re-reads the target; UI Automation
 events are not used yet) and draws the frame: a layered, click-through, topmost tool window kept out of screen

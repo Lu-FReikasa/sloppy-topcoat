@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
 import type { AgentProposal, GuidePlan } from "../types";
+import { HIDDEN } from "./GuideSteps";
 import { Proposals } from "./Proposals";
 
 const SETTINGS = {
@@ -165,5 +168,25 @@ describe("a guide on its card", () => {
       }),
     );
     expect(screen.getByRole("alert").textContent).toContain("denied_target");
+  });
+});
+
+describe("the characters a card hides", () => {
+  it("are exactly the ones a step's line refuses (guide.schema.json)", () => {
+    const schema = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), "../proto/desktop/guide.schema.json"),
+        "utf8",
+      ),
+    ) as { $defs: { step: { properties: { say: { pattern: string } } } } };
+    const line = new RegExp(schema.$defs.step.properties.say.pattern, "u");
+    const hidden = new RegExp(HIDDEN.source, "u");
+    const wrong: string[] = [];
+    for (let c = 0; c <= 0x10ffff; c++) {
+      if (c >= 0xd800 && c <= 0xdfff) continue;
+      const ch = String.fromCodePoint(c);
+      if (line.test(ch) === hidden.test(ch)) wrong.push(c.toString(16));
+    }
+    expect(wrong).toEqual([]);
   });
 });
