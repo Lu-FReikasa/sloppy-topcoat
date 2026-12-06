@@ -1811,6 +1811,11 @@ class AgentLoop:
             # no node named: the one node of the run that offers this capability is meant (the
             # project tools live on one node only; a model leaves it out)
             picked, said = pick_node(a.capability, tools)
+            if picked is None and said:
+                # several nodes offer it: the one where the inventory saw what the call names
+                by_inventory = await self._pick_by_inventory(s, a, tools)
+                if by_inventory is not None:
+                    picked, a.capability, said = by_inventory
             if picked is None:
                 said = said or unnamed_refusal(
                     a.capability, tools, await self.tools.available(s.caller)
@@ -2266,6 +2271,25 @@ class AgentLoop:
             tool={**info, "ok": True, "call_id": result.get("call_id")},
         )
         await self._step_check(s, a.capability, True, "", full, a.input)
+
+    async def _pick_by_inventory(
+        self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]
+    ) -> tuple[str, str, str] | None:
+        """The node of a call without one, from the inventory (tool_hints.node_by_inventory)."""
+        locate = getattr(self.tools, "locate", None)
+        offering = _offering(a.capability, tools)
+        if locate is None or not isinstance(a.input, dict) or len({c for _, c in offering}) != 1:
+            return None  # a bare name that means several capabilities stays refused
+        # the capability as the run names it (a model writes docker_logs)
+        name = tool_hints.looked_for(offering[0][1], a.input)
+        if not name:
+            return None
+        try:
+            seen = list(await locate(s.caller, name))
+        except Exception:
+            log.exception("agent: the inventory could not be asked for a node")
+            return None
+        return tool_hints.node_by_inventory(a.capability, offering, seen)
 
     async def _hint(
         self,
