@@ -493,6 +493,9 @@ def run_case(case, lane: str, project: str | None, rnd: str) -> list[dict]:
     model, node = lane.split("@", 1)
     conv = json.loads(api("POST", "/api/conversations", {
         "title": f"TEST yard {rnd} {name} {node}", "application": app, "model": lane,
+        # a research question at the default quality starts a report in the background (minutes);
+        # the yardstick asks for the quick answer, which searches and reads in the chat itself
+        **({"quality": "fast"} if app == "research" else {}),
     }))
     cid = conv["id"]
     state: dict = {"project": project, "since": psql("select now()")[0][0]}
