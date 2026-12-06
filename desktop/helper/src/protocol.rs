@@ -956,7 +956,8 @@ mod tests {
         let step = serde_json::json!({
             "open": {"kind": "explorer_select", "path": format!("C:\\{}", "a".repeat(257))},
             "target": target,
-            "say": wide(120),
+            // a line refuses U+2028; Go escapes `<` to six bytes too
+            "say": "<".repeat(120),
             "expect": {"kind": "toggled", "state": "on", "target": target},
             "timeout_s": 600,
         });
@@ -964,7 +965,8 @@ mod tests {
         let f = fake();
         assert!(guide::check(&plan, &Rules::new(&[])).is_ok());
         let line = format!("{{\"v\":1,\"op\":\"guide_start\",\"plan\":{plan}}}\n")
-            .replace('\u{2028}', "\\u2028");
+            .replace('\u{2028}', "\\u2028")
+            .replace('<', "\\u003c");
         assert!(line.len() < MAX_REQUEST, "{}", line.len());
         let got = ask(&f, &line);
         assert!(got[0]["guide"].is_string(), "{got:?}");

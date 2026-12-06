@@ -941,7 +941,7 @@ app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, eac
   each next one below the one before (breadth first, nearest match, not necessarily a direct child); for the last
   entry an element of that control type and automation id counts too when none has the name. Never a handle or
   coordinates: the helper finds the target again at every step;
-- `say`: one line of plain text, at most 120 characters, without zero-width or bidirectional control characters;
+- `say`: one line of plain text, at most 120 characters, without control characters (C0, C1), line or paragraph separators or Unicode format characters (category Cf: zero-width, bidirectional, soft hyphen, tags …);
 - `expect`: `appears` (of its own `target`), `gone`, `selected`, `expanded`, `focused` (of `target?`, default the
   step's target),
   `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
@@ -957,7 +957,7 @@ target or awaited window of a program of deny.json `processes` or `own`, or of `
 `browser_target` (a program of deny.json `browsers`), each with the index of the first step that breaks a rule.
 The hub also refuses a plan larger than 64 KiB as compact UTF-8 JSON (`too_large`): the schema alone allows more
 than the helper's request line holds.
-On screen the helper checks every target against the reading rules again when its step starts and while it draws.
+On screen the helper checks every target against the reading rules again when its step starts and while it draws. The target search uses the guide's own rules (the helper's plus the request's `deny`), and the frame stays hidden while any window the rules withhold (an elevated one included) meets the area it may draw on, wherever that window is in the z-order.
 
 Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
 too old; a request line may now be up to 1 MiB, the largest plan's size):
