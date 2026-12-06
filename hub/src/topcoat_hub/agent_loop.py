@@ -1073,6 +1073,12 @@ class AgentLoop:
 
         format_errors = 0
         while True:
+            if state.answered:
+                # the answer went out (also by a call resumed above): the run ends with its
+                # finish, no tool is offered again (live 2026-12-05: gpt-oss sent the same
+                # answer nine more times)
+                await self._wrap_up(state, ANSWERED, deadline)
+                return
             deadline += await self._steer(state)  # a pause does not use up the time budget
             if state.turns >= lim.max_turns:
                 await self._wrap_up(state, "max_turns", deadline)
@@ -1197,11 +1203,6 @@ class AgentLoop:
                 return
             await self._tool(state, action, tools)
             await self._more_calls(state, completion, tools)
-            if state.answered:
-                # the answer went out: the run ends with its finish, no tool is offered again
-                # (live 2026-12-05: gpt-oss sent the same answer nine more times)
-                await self._wrap_up(state, ANSWERED, deadline)
-                return
             if state.repeats >= lim.max_repeats:
                 await self._wrap_up(state, "repeated_calls", deadline)
                 return
@@ -2552,8 +2553,11 @@ class AgentLoop:
                 },
             )
         fallback = prompts.Finish(
-            f"The run stopped ({reason}) before a diagnosis was written. The evidence collected so "
-            "far is listed with the task; Continue starts a new run with fresh limits.",
+            "The answer was delivered to the request; the run wrote no closing summary of it."
+            if reason == ANSWERED
+            else f"The run stopped ({reason}) before a diagnosis was written. The evidence "
+            "collected so far is listed with the task; Continue starts a new run with fresh "
+            "limits.",
             [],
             "",
         )
