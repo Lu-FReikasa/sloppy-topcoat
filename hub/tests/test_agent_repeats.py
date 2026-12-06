@@ -5,7 +5,7 @@ a result that left the prompt to save room is shown once more; only a real repea
 from fastapi.testclient import TestClient
 
 from tests.test_agent import finish, start, task, tool, use, vm, wait_for  # noqa: F401
-from topcoat_hub.agent_loop import KeptOutput, refusal_reason
+from topcoat_hub.agent_loop import _START_CUT, KeptOutput, refusal_reason
 
 
 def _observations(model) -> list[str]:
@@ -156,6 +156,50 @@ def test_results_that_bring_nothing_new_are_named_and_counted(client: TestClient
         "the same result as [E1]" in obs[3]
         and "Your last three calls brought nothing new" in obs[3]
     )
+
+
+def test_a_line_search_over_a_growing_log_is_the_same_result() -> None:
+    # live U1 r14: the same three matches, only scanned_bytes grew (Plex kept writing its log)
+    from topcoat_hub.agent_loop import result_digest
+
+    def search(scanned: int, size: int, related: bool = False) -> dict:
+        out = {
+            "files": [
+                {
+                    "path": "/logs/Plex Media Scanner.log",
+                    "mtime": "2026-12-06T03:41:11Z",
+                    "size": size,
+                    "matches": 1,
+                    "shown": [{"line": 6, "text": "Opening input file: LA.mkv"}],
+                    "scanned_bytes": size,
+                }
+            ],
+            "files_searched": 50,
+            "files_not_searched": 10,
+            "matches": 1,
+            "scanned_bytes": scanned,
+        }
+        return {**out, "related_ids": 0} if related else out
+
+    a, b = search(66435947, 817714, related=True), search(66436532, 817800)
+    assert result_digest("files.search", a, "a") == result_digest("files.search", b, "b")
+    other = {**b, "files": [{**b["files"][0], "shown": [{"line": 7, "text": "Closing LA.mkv"}]}]}
+    assert result_digest("files.search", a, "a") != result_digest("files.search", other, "c")
+    # any other tool compares the text it showed: a size there may be the finding
+    assert result_digest("files.list", a, "x") != result_digest("files.list", b, "y")
+
+
+def test_a_shown_again_output_pages_from_its_second_part_again() -> None:
+    # live U1 r15: part two was read, the result left the prompt and was shown again from part one;
+    # asking for the rest was then refused as a repeat
+    text = "a" * 3000 + "b" * 2000
+    kept = KeptOutput.kept(text, "a" * 3000 + _START_CUT, False)
+    assert kept.next_part(3000) is not None and kept.next_part(3000) is None
+    assert kept.rewind()
+    part = kept.next_part(3000)
+    assert part is not None and part[0].startswith("b")
+    whole = KeptOutput.kept("short", "short", False)
+    assert not whole.rewind()  # nothing more to ask for: the note does not promise a part
 
 
 def test_an_empty_output_says_nothing() -> None:
