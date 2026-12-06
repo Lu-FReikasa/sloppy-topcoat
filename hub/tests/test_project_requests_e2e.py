@@ -119,6 +119,45 @@ def test_the_agent_of_research_answers_through_the_tool(
     assert result.chain_id == request.chain_id
 
 
+def test_a_run_ends_once_its_answer_is_delivered(
+    client: TestClient,
+    vm,  # noqa: F811
+    open_ceiling: None,
+) -> None:
+    # live 2026-12-05: gpt-oss sent its delivered answer nine more times ("already_answered")
+    # until the run hit its limits. After the answer only "finish" is asked for.
+    sends: list[int] = []
+
+    def research(messages: list[dict[str, str]]) -> str:
+        first, last = messages[1]["content"], messages[-1]["content"]
+        if "[review of a message" in first:
+            return finish("Reviewed.") if "recorded" in last else _verdict(messages)
+        if "[planner run" in first:
+            return finish("Nothing to change.")
+        if "was delivered to the request" in last:
+            return finish("Answered: web ran out of memory.")
+        if len(messages) <= 3:
+            return tool("vm-docker", "docker.logs", container="web", lines=50)
+        sends.append(len(messages))  # a model that would answer again and again
+        return _answer(messages)
+
+    use(client, *[research] * 30)
+    store = ProjectStore(client.app.state.sessionmaker)
+    pid, sent = client.portal.call(_request, client, store)
+    task_id = sent["message"]["task_id"]
+    done = wait_for(client, task_id, "done")
+    assert len(sends) == 1, sends
+    assert not done.get("stop_reason"), done.get("stop_reason")
+    assert "Answered" in (done["summary"] or ""), done["summary"]
+
+    def filed() -> list[Any]:
+        rows = client.portal.call(store.messages_of, DEV_ADMIN_ID, pid)
+        assert [r.message_type for r in rows][:2] == ["project.request", "research.result"]
+        return rows
+
+    eventually(filed, timeout=20)
+
+
 def test_a_run_that_never_answers_still_gets_its_request_closed(
     client: TestClient,
     vm,  # noqa: F811
