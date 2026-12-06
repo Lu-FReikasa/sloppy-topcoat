@@ -47,6 +47,7 @@ from topcoat_hub import (
     screen_reads,
     step_check,
     tool_groups,
+    tool_hints,
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
@@ -2053,6 +2054,7 @@ class AgentLoop:
                 else exc.message,
             )
             notes += self._describe(s, a.capability, tools)
+            notes += await self._hint(s, a, exc.code, exc.message, tools)
             await self._observe(
                 s,
                 "error",
@@ -2095,6 +2097,9 @@ class AgentLoop:
             s.web.note_failure(a.capability)
             s.web.note_refused(a.input, str(err.get("message", "")))
             notes += self._describe(s, a.capability, tools)
+            notes += await self._hint(
+                s, a, str(err.get("code", "error")), str(err.get("message", "")), tools
+            )
             self._failure(
                 s,
                 a,
@@ -2261,6 +2266,30 @@ class AgentLoop:
             tool={**info, "ok": True, "call_id": result.get("call_id")},
         )
         await self._step_check(s, a.capability, True, "", full, a.input)
+
+    async def _hint(
+        self,
+        s: "_Run",
+        a: prompts.ToolAction,
+        code: str,
+        message: str,
+        tools: list[dict[str, Any]],
+    ) -> list[str]:
+        """A failed call's fix across nodes, from the hub's inventory (tool_hints.py, H2)."""
+        name = tool_hints.looked_for(a.capability, a.input) if isinstance(a.input, dict) else None
+        locate = getattr(self.tools, "locate", None)
+        seen: list[dict[str, Any]] = []
+        if name and locate is not None:
+            try:
+                seen = list(await locate(s.caller, name))
+            except Exception:
+                log.exception("agent: the inventory could not be asked for a hint")
+        try:
+            line = tool_hints.hint(a.capability, a.node, a.input or {}, code, message, seen, tools)
+        except Exception:
+            log.exception("agent: no hint for a failed call")
+            return []
+        return [line] if line else []
 
     def _describe(self, s: "_Run", capability: str, tools: list[dict[str, Any]]) -> list[str]:
         """The whole description of a capability, once per run, with its first result or refusal:
