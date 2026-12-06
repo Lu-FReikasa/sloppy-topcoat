@@ -498,6 +498,23 @@ def test_a_model_the_person_pinned_fails_as_before(client: TestClient, vm, a_par
     assert not [s for s in t["steps"] if s["data"].get("moved_from")]
 
 
+def test_a_part_leaves_its_lease_on_each_move_and_stops_after_the_last_one(
+    client: TestClient, vm, a_part
+) -> None:
+    """Each move releases the run's claim and lease once (no double release, nothing kept on
+    the busy node); a part that found every node busy stops after MAX_PART_MOVES moves."""
+    left: list[str] = []
+    nodes = [f"node-{i}" for i in range(agent_loop.MAX_PART_MOVES + 1)]
+    model = use(client, *[_busy(n) for n in nodes for _ in range(3)])
+    model.leave = lambda task_id: left.append(str(task_id))  # type: ignore[attr-defined]
+    task_id = start(client).json()["id"]
+    t = wait_for(client, task_id, "failed")
+    assert t["stop_reason"] == "model_unavailable"
+    moved = [s["data"]["moved_from"] for s in t["steps"] if s["data"].get("moved_from")]
+    assert moved == nodes[: agent_loop.MAX_PART_MOVES]
+    assert left == [task_id] * agent_loop.MAX_PART_MOVES
+
+
 def test_a_run_that_is_no_part_fails_as_before(client: TestClient, vm) -> None:
     use(client, _busy(), _busy(), _busy(), finish("never"))
     t = wait_for(client, start(client).json()["id"], "failed")
