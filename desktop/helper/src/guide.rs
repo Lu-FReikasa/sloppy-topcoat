@@ -279,9 +279,29 @@ pub fn local_path_ok(path: &str) -> bool {
         return false;
     }
     rest.is_empty()
-        || rest
-            .split('\\')
-            .all(|s| !(s.is_empty() || s == "." || s == ".." || s.ends_with(['.', ' '])))
+        || rest.split('\\').all(|s| {
+            !(s.is_empty() || s == "." || s == ".." || s.ends_with(['.', ' ']) || device_name(s))
+        })
+}
+
+/// A name Windows keeps for a device in every folder (`NUL`, `COM1`), also with an extension
+/// (`NUL.txt`) and spaces before it (`aux .txt`): Explorer would open the device, not a file.
+fn device_name(segment: &str) -> bool {
+    let stem = segment
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ')
+        .to_uppercase();
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return true;
+    }
+    let mut chars = stem.chars();
+    let prefix: String = chars.by_ref().take(3).collect();
+    let digit: Vec<char> = chars.collect();
+    (prefix == "COM" || prefix == "LPT")
+        && digit.len() == 1
+        && matches!(digit[0], '1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}')
 }
 
 fn windows_of(step: &Step) -> Vec<&WindowRef> {

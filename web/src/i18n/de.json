@@ -1115,7 +1115,10 @@
       "desktop": {
         "windows": "Die Fenster auf deinem Bildschirm (Titel, Programm, Lage, welches den Fokus hat); Passwortmanager, Anmeldefenster und private Browserfenster werden nie aufgeführt.",
         "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds.",
-        "tree": "Die Elemente eines Fensters auf deinem Bildschirm (Schaltflächen, Texte, Felder mit ihren Namen); nie der Inhalt eines Felds, nichts von Passwortmanagern oder privaten Browserfenstern."
+        "tree": "Die Elemente eines Fensters auf deinem Bildschirm (Schaltflächen, Texte, Felder mit ihren Namen); nie der Inhalt eines Felds, nichts von Passwortmanagern oder privaten Browserfenstern.",
+        "guide": "Dir Schritt für Schritt auf deinem Bildschirm zeigen, wie du etwas selbst machst: öffnet eine Einstellungsseite oder eine Datei im Explorer und rahmt ein, was du anklicken sollst. Ändert nichts; startet erst nach deinem Klick auf „Zeig es mir“.",
+        "guide_status": "Wie weit eine Anleitung auf deinem Bildschirm ist (welcher Schritt, erledigt, übersprungen, beendet).",
+        "guide_control": "Eine Anleitung auf deinem Bildschirm beenden oder ihren aktuellen Schritt überspringen."
       },
       "windows": {
         "system": "Windows-Version und Build, Laufzeit, Modell, RAM, CPU, BIOS, Zeitzone und die neuesten Updates.",

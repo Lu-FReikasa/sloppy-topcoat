@@ -1115,7 +1115,10 @@
       "desktop": {
         "windows": "The windows open on your screen (title, program, position, which one has the focus); password managers, sign-in prompts and private browser windows are never listed.",
         "focus": "The element that has the keyboard focus on your screen and its parents; never the value of a field.",
-        "tree": "The elements of one window on your screen (buttons, texts, fields, with their names); never the value of a field, nothing of password managers or private browser windows."
+        "tree": "The elements of one window on your screen (buttons, texts, fields, with their names); never the value of a field, nothing of password managers or private browser windows.",
+        "guide": "Show you, step by step on your screen, how to do something yourself: opens a Settings page or a file in Explorer and frames what to click. Changes nothing; starts only after you clicked \"Show me\".",
+        "guide_status": "How far a guide on your screen has come (which step, done, skipped, stopped).",
+        "guide_control": "Stop a guide on your screen, or skip its current step."
       },
       "windows": {
         "system": "Windows version and build, uptime, model, RAM, CPU, BIOS, time zone and the newest updates.",

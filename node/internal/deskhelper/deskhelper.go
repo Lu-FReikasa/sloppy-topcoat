@@ -25,7 +25,7 @@ import (
 // Version of the wire format.
 const Version = 1
 
-// Operations of version 1. All only read.
+// Operations of version 1. All only read; the guide ops (guide.go) open a place and draw a frame.
 const (
 	OpWindows = "windows"
 	OpFocus   = "focus"
@@ -36,7 +36,7 @@ const (
 )
 
 const (
-	maxRequest = 4 << 10   // a request is an op and a short deny list
+	maxRequest = 1 << 20   // an op and a short deny list, or a guide's whole plan (#318, the helper's cap too)
 	maxReply   = 512 << 10 // a reply is at most MaxWindows windows or MaxChain elements
 	// MaxWindows is the most windows a reply lists.
 	MaxWindows = 100
@@ -70,6 +70,13 @@ type Request struct {
 	// Path is the key below HKCU an OpRegistry request reads; the helper reads only the paths of
 	// proto/windows/registry.json.
 	Path string `json:"path,omitempty"`
+	// Plan is an OpGuideStart's plan (proto/desktop/guide.schema.json), checked by CheckGuide first.
+	Plan json.RawMessage `json:"plan,omitempty"`
+	// Guide names the guide of an OpGuideStatus or OpGuideControl; After is the last event counter
+	// seen; Do is stop or skip.
+	Guide string `json:"guide,omitempty"`
+	After uint64 `json:"after,omitempty"`
+	Do    string `json:"do,omitempty"`
 }
 
 // RegValue is one registry value as the helper sends it: Type is string, number, strings, binary
@@ -169,6 +176,13 @@ type Reply struct {
 	// OpRegistry: the key, or Missing when it does not exist.
 	Key     *RegKey `json:"key,omitempty"`
 	Missing bool    `json:"missing,omitempty"`
+	// Guides (#318): the id of a started guide, or why its plan was refused; the events after
+	// After; Ended once the guide is over; Gone when the helper does not know the guide.
+	Guide   string        `json:"guide,omitempty"`
+	Refused *GuideRefusal `json:"refused,omitempty"`
+	Events  []GuideEvent  `json:"events,omitempty"`
+	Ended   bool          `json:"ended,omitempty"`
+	Gone    bool          `json:"gone,omitempty"`
 }
 
 // Ask sends one request and reads one reply.
