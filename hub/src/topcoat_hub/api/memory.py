@@ -25,6 +25,7 @@ from topcoat_hub.memory_store import (
 )
 from topcoat_hub.memory_tags import TagError, TagTree
 from topcoat_hub.models import MemoryItem, MemoryQuestion, MemoryReport, MemoryRun, MemoryVersion
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api")
 
@@ -148,7 +149,7 @@ def care_settings(s: Any) -> dict[str, Any]:
 
 
 def _service(request: Request) -> MemoryService:
-    return request.app.state.memory  # type: ignore[no-any-return]
+    return services(request).memory  # type: ignore[no-any-return]
 
 
 def _cfg(request: Request) -> memory_care.CareConfig:
@@ -156,7 +157,7 @@ def _cfg(request: Request) -> memory_care.CareConfig:
 
 
 async def _db(request: Request) -> Any:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         yield db
 
 
@@ -237,11 +238,11 @@ async def list_memory(
         "running": await store.running_run("consolidation") is not None,
         "runs": [run_view(r) for r in await store.runs(5, "consolidation")],
         "reviews": {"runs": [run_view(r) for r in await store.runs(10, "review")]},
-        "digest": request.app.state.digester.status(user.uuid),
+        "digest": services(request).digester.status(user.uuid),
         "care": {
             "running": await store.running_run("care") is not None,
             "runs": [run_view(r) for r in await store.runs(10, "care")],
-            "settings": care_settings(request.app.state.settings),
+            "settings": care_settings(services(request).settings),
         },
     }
 
@@ -366,7 +367,7 @@ async def memory_reports(
     """What a program (or the person, ``person``) was told by the cross-check: the discrepancies
     of its topics — both notes, it is responsible for them — and the notices other programs sent
     about a note of its own. Another program's report is never in it."""
-    check = request.app.state.memory_care.crosscheck
+    check = services(request).memory_care.crosscheck
     reports = await check.reports(db, user.uuid, recipient)
     store = MemoryStore(db, user.uuid)
     ids = [i for r in reports for i in (r.item_a, r.item_b) if i is not None]
@@ -426,9 +427,9 @@ async def crosscheck_now(request: Request, db: Db, user: CurrentUser = Depends(a
     settings = await ChatStore(db, user.uuid).get_settings()
     if settings is not None and not settings.memory_enabled:
         raise _http(409, "memory_disabled", "memory is switched off in the settings")
-    if not await request.app.state.gateway.any_node_available():
+    if not await services(request).gateway.any_node_available():
         raise _http(409, "no_node_available", "no node is available to run the model on")
-    spawn(request.app.state.memory_care.crosscheck.run(user.uuid, {}))
+    spawn(services(request).memory_care.crosscheck.run(user.uuid, {}))
     return {"started": True}
 
 
@@ -888,10 +889,10 @@ async def care_now(request: Request, db: Db, user: CurrentUser = Depends(api_use
     settings = await ChatStore(db, user.uuid).get_settings()
     if settings is not None and not settings.memory_enabled:
         raise _http(409, "memory_disabled", "memory is switched off in the settings")
-    care = request.app.state.memory_care
+    care = services(request).memory_care
     if care.is_running(user.uuid) or await MemoryStore(db, user.uuid).running_run("care"):
         raise _http(409, "already_running", "a care run is already in progress")
-    if not await request.app.state.gateway.any_node_available():
+    if not await services(request).gateway.any_node_available():
         raise _http(409, "no_node_available", "no node is available to run the model on")
     spawn(care.run(user.uuid, "manual"))
     return {"started": True}
@@ -905,10 +906,10 @@ async def digest_now(request: Request, db: Db, user: CurrentUser = Depends(api_u
     settings = await ChatStore(db, user.uuid).get_settings()
     if settings is not None and not settings.memory_enabled:
         raise _http(409, "memory_disabled", "memory is switched off in the settings")
-    digester = request.app.state.digester
-    if not request.app.state.settings.chat_digest_enabled:
+    digester = services(request).digester
+    if not services(request).settings.chat_digest_enabled:
         raise _http(409, "digest_disabled", "the chat digest is switched off")
-    if not await request.app.state.gateway.any_node_available():
+    if not await services(request).gateway.any_node_available():
         raise _http(409, "no_node_available", "no node is available to run the model on")
     return {"started": await digester.run_now(user.uuid)}
 
@@ -939,7 +940,7 @@ async def consolidate_now(request: Request, db: Db, user: CurrentUser = Depends(
         raise _http(409, "memory_disabled", "memory is switched off in the settings")
     if memory.is_running(user.uuid) or await MemoryStore(db, user.uuid).running_run():
         raise _http(409, "already_running", "a consolidation run is already in progress")
-    if not await request.app.state.gateway.any_node_available():
+    if not await services(request).gateway.any_node_available():
         raise _http(409, "no_node_available", "no node is available to run the model on")
     spawn(memory.consolidate(user.uuid, "manual"))
     return {"started": True}

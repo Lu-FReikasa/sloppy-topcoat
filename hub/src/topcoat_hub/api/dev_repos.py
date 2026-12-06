@@ -13,6 +13,7 @@ from topcoat_hub import card_nonce
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.devrepos import MODES, TEMPLATES, DevRepoStore, RepoError, view
 from topcoat_hub.proposals import ProposalError
+from topcoat_hub.services import services
 from topcoat_hub.tools import Caller
 
 router = APIRouter(prefix="/api/dev/repos")
@@ -46,7 +47,7 @@ class PushRequest(BaseModel):
 
 
 def _store(request: Request) -> DevRepoStore:
-    store = getattr(request.app.state, "devrepos", None)
+    store = getattr(services(request), "devrepos", None)
     if store is None:
         raise HTTPException(503, detail={"code": "unavailable", "message": "not ready"})
     return store  # type: ignore[no-any-return]
@@ -63,7 +64,7 @@ async def list_repos(
     store = _store(request)
     rows = await store.list(uuid.UUID(user.id))
     nodes = await store.dev_nodes()
-    sessions = getattr(request.app.state, "sessions", None)
+    sessions = getattr(services(request), "sessions", None)
     online = set(sessions.connected_ids()) if sessions is not None else set()
     names = {n.id: n.name for n in nodes}
     out = []
@@ -293,7 +294,7 @@ async def push_proposal(
     """Step one of a push: the hub reads the workshop's diff and stores a proposal that shows it.
     Nothing leaves the workshop here; the click on ``/api/proposals/{id}/execute`` does that."""
     try:
-        return await request.app.state.proposals.create_push(
+        return await services(request).proposals.create_push(
             Caller.of(user), ref, body.message, body.node_id
         )
     except ProposalError as exc:

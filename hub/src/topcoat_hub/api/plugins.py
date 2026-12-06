@@ -16,6 +16,7 @@ from topcoat_hub import persona_plugins
 from topcoat_hub import plugin_registry as registry
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.models import Plugin
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/plugins")
 
@@ -39,7 +40,7 @@ def _conflict() -> HTTPException:
 
 
 def _publish(request: Request, key: str) -> None:
-    request.app.state.bus.publish(registry.EVENT, {"key": key})
+    services(request).bus.publish(registry.EVENT, {"key": key})
 
 
 def _row(p: Plugin, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -69,7 +70,7 @@ class RollbackBody(BaseModel):
 async def list_plugins(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         entries = await registry.Registry(db).entries()
     return {"plugins": [_row(e.plugin, e.manifest) for e in entries]}
 
@@ -79,7 +80,7 @@ async def check_manifest(
     manifest: dict[str, Any], request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
     """What is wrong with a manifest, without storing it."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         reg = registry.Registry(db)
         key = manifest.get("id")
         row = await reg.get(key) if isinstance(key, str) else None
@@ -91,7 +92,7 @@ async def get_plugin(
     key: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
     """One plug-in with every version (newest first) and its last changes."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         reg = registry.Registry(db)
         row = await reg.get(key)
         if row is None:
@@ -133,7 +134,7 @@ async def diff_versions(
     _admin: CurrentUser = Depends(require_admin),
 ) -> dict[str, Any]:
     """How the manifest of version ``b`` differs from version ``a`` (a unified diff)."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         reg = registry.Registry(db)
         old, new = await reg.version(key, a), await reg.version(key, b)
     if old is None or new is None:
@@ -146,7 +147,7 @@ async def install_plugin(
     manifest: dict[str, Any], request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             row = await registry.Registry(db).install(manifest, admin.uuid)
             await persona_plugins.sync(db)  # a persona it carries follows (#20)
             await db.commit()
@@ -167,7 +168,7 @@ async def update_plugin(
     admin: CurrentUser = Depends(require_admin),
 ) -> dict[str, Any]:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             row = await registry.Registry(db).update(key, manifest, admin.uuid)
             await persona_plugins.sync(db)  # a persona it carries follows (#20)
             await db.commit()
@@ -186,7 +187,7 @@ async def rollback_plugin(
     key: str, body: RollbackBody, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             row = await registry.Registry(db).rollback(key, body.version, admin.uuid)
             await persona_plugins.sync(db)  # a persona it carries follows (#20)
             await db.commit()
@@ -203,7 +204,7 @@ async def enable_plugin(
     key: str, body: EnabledBody, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             row = await registry.Registry(db).set_enabled(key, body.enabled, admin.uuid)
             await persona_plugins.sync(db)  # a persona it carries follows (#20)
             await db.commit()
@@ -220,7 +221,7 @@ async def remove_plugin(
     key: str, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> JSONResponse:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             await registry.Registry(db).remove(key, admin.uuid)
             await db.commit()
     except registry.RegistryError as exc:

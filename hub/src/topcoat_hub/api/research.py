@@ -18,6 +18,7 @@ from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.blocks.service import BlockError, LiveBlockRun
 from topcoat_hub.chat import hub_language
 from topcoat_hub.models import User
+from topcoat_hub.services import services
 from topcoat_hub.ui.access import resolve_access
 from topcoat_hub.ui.store import TemplateStore
 
@@ -32,7 +33,7 @@ class StartBody(BaseModel):
 
 async def _may_research(request: Request, user: CurrentUser) -> None:
     """The person has the Research application (its template is visible to them)."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         access = await resolve_access(db, user.uuid, user.role)
         for template in await TemplateStore(db).all():
             if template.key == research_profile.APPLICATION and access.workspace_visible(template):
@@ -41,7 +42,7 @@ async def _may_research(request: Request, user: CurrentUser) -> None:
 
 
 def _service(request: Request) -> Any:
-    service = getattr(request.app.state, "blocks", None)
+    service = getattr(services(request), "blocks", None)
     if service is None:
         raise HTTPException(503, {"code": "unavailable", "message": "runs are not available"})
     return service
@@ -49,7 +50,7 @@ def _service(request: Request) -> Any:
 
 async def _language(request: Request, user: CurrentUser) -> str:
     """The person's GUI language as stored on the hub ("" without one)."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         account = await db.get(User, user.uuid)
     return (account.language if account else None) or ""
 

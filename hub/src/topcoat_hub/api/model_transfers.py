@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.model_transfers import TransferCoordinator, TransferError, view
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/model-transfers")
 
@@ -32,7 +33,7 @@ def _error(status: int, code: str, message: str) -> HTTPException:
 
 
 def _coordinator(request: Request) -> TransferCoordinator:
-    return request.app.state.transfers
+    return services(request).transfers
 
 
 def _http(exc: TransferError) -> HTTPException:

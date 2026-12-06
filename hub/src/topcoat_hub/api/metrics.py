@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.metrics import WINDOW_SECONDS
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api")
 
@@ -16,7 +17,7 @@ async def node_metrics(
 ) -> dict[str, Any]:
     """The last half hour of heartbeat numbers per connected node (node id -> points, oldest
     first). A node that is not connected has none: the GUI shows no data for an offline node."""
-    state = request.app.state
+    state = services(request)
     return {
         "window_seconds": WINDOW_SECONDS,
         "nodes": {

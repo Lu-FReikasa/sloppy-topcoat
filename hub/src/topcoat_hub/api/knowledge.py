@@ -18,12 +18,13 @@ from topcoat_hub.knowledge import KnowledgeError, KnowledgeService
 from topcoat_hub.knowledge_rules import DEFAULT_EXCLUDE
 from topcoat_hub.knowledge_store import KnowledgeStore
 from topcoat_hub.models import KnowledgeSource
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/knowledge")
 
 
 def _service(request: Request) -> KnowledgeService:
-    return request.app.state.knowledge
+    return services(request).knowledge
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
@@ -90,7 +91,7 @@ async def list_sources(
     request: Request, db: AsyncSession = Depends(get_db), user: CurrentUser = Depends(api_user)
 ) -> list[dict[str, Any]]:
     store = KnowledgeStore(db, user.uuid)
-    embedded = await store.embedded_counts(request.app.state.embedder.id)
+    embedded = await store.embedded_counts(services(request).embedder.id)
     return [source_view(s, user.uuid, embedded.get(s.id, 0)) for s in await store.sources()]
 
 
@@ -210,7 +211,7 @@ async def status(
     per file of the caller's own sources, ``source``, ``path``, ``rules`` and ``chunks`` — so a
     note that is missing from the search can be traced to the rule that kept it out."""
     service = _service(request)
-    embedder = request.app.state.embedder
+    embedder = services(request).embedder
     return {
         "embedder": embedder.id,
         "transitional": embedder.id.startswith("hashing"),

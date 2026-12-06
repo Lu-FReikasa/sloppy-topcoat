@@ -10,12 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from topcoat_hub import card_nonce
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.handover import HandoverError, HandoverService, view
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/handovers")
 
 
 def _service(request: Request) -> HandoverService:
-    service: HandoverService | None = getattr(request.app.state, "handovers", None)
+    service: HandoverService | None = getattr(services(request), "handovers", None)
     if service is None:
         raise HTTPException(
             503,

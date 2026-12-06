@@ -102,6 +102,7 @@ from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.promise import announced_action
 from topcoat_hub.report_store import ReportStore
 from topcoat_hub.review_store import ReviewStore
+from topcoat_hub.services import services, services_of
 from topcoat_hub.tools import Caller, ToolError
 from topcoat_hub.topcoat_self import TOPCOAT_NODE_ID
 from topcoat_hub.ui.access import resolve_access
@@ -121,10 +122,10 @@ async def _brief_block(request: Request, user: CurrentUser, turn: Turn) -> str:
     if turn.continues is not None:
         return ""
     talk = " ".join(c for r, c in turn.history[-6:] if r == "user")
-    brief = await application_brief.brief(request.app.state, user.uuid, turn.application, talk)
+    brief = await application_brief.brief(services(request), user.uuid, turn.application, talk)
     if not turn.context:
         return brief
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         place = await conversation_context.block(db, user.uuid, turn.context)
     return "\n\n".join(x for x in (place, brief) if x)
 
@@ -134,7 +135,7 @@ async def _core_text(request: Request, user: CurrentUser, turn: Turn, context_le
     long as no core entry changed, so the prompt prefix stays byte-identical. A failure here must
     not cost the user their answer: the chat then runs with the fixed rules alone."""
     try:
-        result = await request.app.state.core.block(
+        result = await services(request).core.block(
             user.uuid, turn.conversation_id, context_length, turn.memory_enabled
         )
     except Exception:
@@ -157,7 +158,7 @@ async def _store_answer(
             language=chat.hub_language(turn.language, turn.last_user_text),
         )
         content = verdict.text
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         prev = turn.continues
         # the system prompt this answer was sent with is kept (once per hash) and named on it
@@ -317,7 +318,7 @@ async def _answer(
     thinking = ThinkingTrace(
         _SilentLog() if turn.application == research_profile.APPLICATION else turn.activity
     )
-    request.app.state.memory.activity.begin()
+    services(request).memory.activity.begin()
     if send_meta:
         yield _meta_event(
             turn,
@@ -601,7 +602,7 @@ async def _answer(
                 # a real answer teaches the node choice how fast this node is with this model
                 gen_seconds = time.monotonic() - first_generated
                 spawn(
-                    request.app.state.gateway.note_speed(
+                    services(request).gateway.note_speed(
                         upstream.node, turn.model, usage["completion"], gen_seconds
                     )
                 )
@@ -624,11 +625,11 @@ async def _answer(
                 if not screen_marked:
                     # the running summary follows this answer (a new chat reads its key terms),
                     # and when the chat rests it is checked by a second model
-                    request.app.state.digester.after_answer(user.uuid, turn.conversation_id)
+                    services(request).digester.after_answer(user.uuid, turn.conversation_id)
                 # the hub checks this answer's citations now, without a model (chat_review,
                 # citation_check); the chat policy may turn it off at this effort
                 if turn.policy.wants_review(True):
-                    request.app.state.reviewer.after_answer(
+                    services(request).reviewer.after_answer(
                         user.uuid,
                         turn.conversation_id,
                         message["id"],
@@ -653,7 +654,7 @@ async def _answer(
             )
         raise
     finally:
-        request.app.state.memory.activity.end()
+        services(request).memory.activity.end()
         upstream.close()
 
 
@@ -663,7 +664,7 @@ async def _second_look_block(request: Request, user: CurrentUser, turn: Turn) ->
     if not turn.memory_enabled or turn.continues is not None:
         return ""
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             store = ReviewStore(db, user.uuid)
             pending = await store.pending_for_agent(turn.conversation_id)
             if not pending:
@@ -679,7 +680,7 @@ async def _second_look_block(request: Request, user: CurrentUser, turn: Turn) ->
 
 async def _screen_read(request: Request, user: CurrentUser, turn: Turn) -> bool:
     """Does this conversation carry the screen-read mark (D131, #440)?"""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         return await screen_reads.conversation_marked(db, user.uuid, turn.conversation_id)
 
 
@@ -704,10 +705,10 @@ async def _remember(
     under the answer. An ordinary answer notes nothing (D1 of the plan after the audits,
     2026-11-30: memory is written on an explicit request and by the digest only); when the model
     claims it noted something anyway, the line under the answer says that it did not."""
-    memory = request.app.state.memory
+    memory = services(request).memory
     asked = explicit_request(turn.last_user_text) is not None
     claimed = chat.claims_noted(answer)
-    if not asked and not request.app.state.settings.memory_notes_from_every_answer:
+    if not asked and not services(request).settings.memory_notes_from_every_answer:
         return _not_noted(message_id, "on_request") if claimed else None
     future = memory.extract_in_background(
         user.uuid,
@@ -719,7 +720,7 @@ async def _remember(
         existing,
     )
     # a user who asked to note something waits for the result: "Gemerkt: …" or why not (E3-07 D4)
-    wait = request.app.state.settings.memory_note_wait_seconds * (4 if asked else 1)
+    wait = services(request).settings.memory_note_wait_seconds * (4 if asked else 1)
     try:
         result = await asyncio.wait_for(asyncio.shield(future), wait)
     except TimeoutError:
@@ -780,7 +781,7 @@ async def _where(
 
 async def _hardware_line(request: Request, node: str) -> str:
     """ "AMD Radeon RX 9070 XT 16 GB, 32 GB RAM" for a node, from its inventory; "" if unknown."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         row = (
             await db.execute(
                 select(Node, NodeInventory)
@@ -946,7 +947,7 @@ async def _write_target(
     if not project_write.wants_writing(turn.last_user_text):
         return None
     texts = [turn.last_user_text, *(c for _, c in reversed(turn.task_history[:-1]))][:8]
-    store = ProjectStore(request.app.state.sessionmaker)
+    store = ProjectStore(services(request).sessionmaker)
     project = project_write.pick_project(await store.list_projects(user.uuid), texts)
     if project is None:
         return None
@@ -993,7 +994,7 @@ async def _issue_events(
     lang = hub_language(turn.language, turn.last_user_text)
     yield _meta_event(turn, "hub", None, None, 0, 0, 0, [])
     store = ProjectStore(
-        request.app.state.sessionmaker, PERSON, request.app.state.settings.hub_timezone
+        services(request).sessionmaker, PERSON, services(request).settings.hub_timezone
     )
     project_title = await _issue_project(request)
     card_data: dict[str, Any]
@@ -1065,7 +1066,7 @@ async def _issue_events(
 
 async def _issue_project(request: Request) -> str:
     """The project issues are filed in (live setting ``issue_project``, default "Topcoat")."""
-    value = getattr(request.app.state.settings, "issue_project", "") or ""
+    value = getattr(services(request).settings, "issue_project", "") or ""
     return value.strip() or project_issues.DEFAULT_PROJECT
 
 
@@ -1079,7 +1080,7 @@ async def _iteration_target(
     if not project_iterations.wants_iteration(text):
         return None
     texts = [text, *(c for _, c in reversed(turn.task_history[:-1]))][:8]
-    store = ProjectStore(request.app.state.sessionmaker)
+    store = ProjectStore(services(request).sessionmaker)
     project = project_write.pick_project(await store.list_projects(user.uuid), texts)
     if project is None:
         return None
@@ -1098,7 +1099,7 @@ async def _iteration_events(
     """The answer to "make the next version": a card that starts it (the person's click, D15),
     with the message as feedback to trim; no model call, no change to the task."""
     lang = hub_language(turn.language, turn.last_user_text)
-    nodes = await ProjectStore(request.app.state.sessionmaker).tree(user.uuid, project.id)
+    nodes = await ProjectStore(services(request).sessionmaker).tree(user.uuid, project.id)
     number = project_iterations.next_number(project_iterations.results_of(nodes, task.id))
     text = project_iterations.offer_text(lang, task, base, number, task.requirements or [])
     fake = SimpleNamespace(
@@ -1142,7 +1143,7 @@ async def _write_events(
 ) -> AsyncIterator[str]:
     """The answer of a write: the confirmation, a progress line, one model call that writes, the
     change set with its card, and the hub's own sentence of what waits for the click."""
-    state = request.app.state
+    state = services(request)
     lang = hub_language(turn.language, turn.last_user_text)
     yield chat.sse("bubble", {"message": await _confirm(request, user, turn)})
     line = (
@@ -1277,12 +1278,12 @@ async def _write_research_message(
     *,
     screen_read: bool = False,
 ) -> None:
-    async with app.state.sessionmaker() as db:
+    async with services_of(app).sessionmaker() as db:
         await ChatStore(db, user.uuid).update_message(
             conversation_id, message_id, content=content, status=status, screen_read=screen_read
         )
         await db.commit()
-    app.state.bus.publish(
+    services_of(app).bus.publish(
         "chat_message",
         {
             "conversation_id": str(conversation_id),
@@ -1296,7 +1297,7 @@ async def _research_start_events(
     request: Request, user: CurrentUser, turn: Turn
 ) -> AsyncIterator[str]:
     """The chat starts the research as a job, says so in the message, and the person goes on."""
-    state = request.app.state
+    state = services(request)
     language = hub_language(turn.language, turn.last_user_text)
     try:
         # a conversation that read the screen sends nothing of it to the internet: its research
@@ -1345,7 +1346,7 @@ async def _research_watch(
 ) -> None:
     """Writes the progress of the job into its message until it ends; then the message names the
     report, and the chat writes its summary from that report."""
-    state = app.state
+    state = services_of(app)
     started = time.monotonic()
     last = ""
     try:
@@ -1444,7 +1445,7 @@ async def _research_summary(
     request: Any = SimpleNamespace(app=app)
     # no answer may be in writing in the chat meanwhile (the start line is one): wait until quiet
     for _ in range(120):
-        if app.state.runs.running(conversation_id) is None:
+        if services_of(app).runs.running(conversation_id) is None:
             break
         await asyncio.sleep(WATCH_SECONDS)
     turn = await prepare(
@@ -1460,7 +1461,7 @@ async def _research_summary(
     if await asyncio.shield(outcome) is not None:
         log.info("research summary of %s was not started", conversation_id)
         return
-    app.state.bus.publish(
+    services_of(app).bus.publish(
         "chat_message",
         {
             "conversation_id": str(conversation_id),
@@ -1476,7 +1477,7 @@ async def _launch(
     """Start the answer as a task of the hub (E3-07): it goes on whatever happens to the
     connection that asked. The message it is written into exists from now on (status ``running``,
     the text so far saved every second), so a reload or another tab finds it and attaches."""
-    state = request.app.state
+    state = services(request)
     async with state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         if turn.continues is not None:
@@ -1508,7 +1509,7 @@ async def _save_partial(request: Request, user: CurrentUser, turn: Turn, text: s
     if turn.message_id is None:
         return
     prefix = turn.continues.content if turn.continues is not None else ""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         await db.execute(
             update(Message)
             .where(
@@ -1529,7 +1530,7 @@ async def _settle(
     first word, a crash) gets its final state; an empty one disappears. Returns the message."""
     if turn.message_id is None:
         return None
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         row = await db.scalar(
             select(Message).where(Message.id == turn.message_id, Message.user_id == user.uuid)
@@ -1570,7 +1571,7 @@ def settled_state(turn: Any, row_status: str, content: str, stop_requested: bool
 
 def _no_decider(request: Request) -> set[str]:
     """The models whose server refused the ``tools`` of the decision function."""
-    state = request.app.state
+    state = services(request)
     if not hasattr(state, "chat_no_decider"):
         state.chat_no_decider = set()
     found: set[str] = state.chat_no_decider
@@ -1606,10 +1607,10 @@ async def _handover_targets(
 ) -> tuple[tuple[str, str], ...]:
     """The programs this conversation may hand a request to: the person's other programs that have
     a conversation and tools of their own, each with what it can do (for the function's text)."""
-    if getattr(request.app.state, "handovers", None) is None:
+    if getattr(services(request), "handovers", None) is None:
         return ()
     out: list[tuple[str, str]] = []
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         access = await resolve_access(db, user.uuid, user.role)
         # what this conversation can do itself is no reason to hand a request over
         mine = await app_scope.ceiling(db, user, turn.application or "chat")
@@ -1663,7 +1664,7 @@ async def _propose_handover(
             else "I cannot answer this here, and there is no program I could hand it to."
         ), None
     try:
-        proposed = await request.app.state.handovers.prepare(
+        proposed = await services(request).handovers.prepare(
             user, to, conversation_id=turn.conversation_id, note=wanted or None
         )
     except HandoverError as exc:
@@ -1694,7 +1695,7 @@ async def _can_decide(request: Request, turn: Turn) -> bool:
     ``tools`` before."""
     if turn.requested in _no_decider(request):
         return False
-    model = request.app.state.agents.loop.model
+    model = services(request).agents.loop.model
     mode_of = getattr(model, "tool_mode", None)
     if mode_of is None:
         return False
@@ -1710,7 +1711,7 @@ async def _waiting_sets(request: Request, user: CurrentUser, turn: Turn) -> list
     a set the hub wrote without a run, by ``changes_for``."""
     if turn.conversation_id is None:
         return []
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         cards = (
             await db.execute(
                 select(Message.agent_task_id, Message.report).where(
@@ -1759,7 +1760,7 @@ async def _plan_check(
 
     Also tells the assistant what it could do: every group of tools the user may use, so it does
     not claim it has no access to something that is offered (honest capabilities)."""
-    state = request.app.state
+    state = services(request)
     if turn.continues is not None or not state.settings.agent_enabled:
         return None, None
     # the tools of the conversation's own application count too (Projekte: its project tools)
@@ -1909,7 +1910,7 @@ async def _confirm(request: Request, user: CurrentUser, turn: Turn) -> dict[str,
     in a sentence of its own — the model writes neither this nor the report. It is written into
     the message the run was started with; the closing bubble gets a message of its own later."""
     text = CONFIRMATIONS[hub_language(turn.language, turn.last_user_text)]
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         row = await ChatStore(db, user.uuid).update_message(
             turn.conversation_id, turn.message_id or 0, content=text, status="complete"
         )
@@ -1921,7 +1922,7 @@ async def _confirm(request: Request, user: CurrentUser, turn: Turn) -> dict[str,
 async def _reaction_for(request: Request, turn: Turn) -> str | None:
     """The emoji a plain acknowledgement is answered with (``None``: it gets a real answer)."""
     if turn.continues is not None or not turn.policy.wants_reactions(
-        request.app.state.settings.reactions_enabled
+        services(request).settings.reactions_enabled
     ):
         return None
     previous = [t for r, t in turn.history[:-1] if r == "assistant"]
@@ -1935,7 +1936,7 @@ async def _reaction_events(
 ) -> AsyncIterator[str]:
     """No model is asked and nothing is generated: the answer is the emoji, shown at the message."""
     yield _meta_event(turn, "hub", None, None, 0, 0, 0, [])
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         row = await ChatStore(db, user.uuid).update_message(
             turn.conversation_id,
             turn.message_id or 0,
@@ -1960,7 +1961,7 @@ async def _secretary_route(
     tasks handed on; ``None`` when the answer is written here as before. Only in the assistant's
     own conversation (Chat), for a new message the person wrote, with tools and agents on; a
     decision that cannot be made (no model answer, no contract) leaves the old path."""
-    state = request.app.state
+    state = services(request)
     if (
         not state.settings.secretary_routing
         or not state.settings.agent_enabled
@@ -2018,7 +2019,7 @@ async def _secretary_events(
     from topcoat_hub.message_service import MessageService
 
     yield _meta_event(turn, "hub", None, None, context_length, 0, 0, recalled)
-    state = request.app.state
+    state = services(request)
     lang = hub_language(turn.language, turn.last_user_text)
     say = SECRETARY_SAY[lang]
     if decision.asks_status:
@@ -2062,7 +2063,7 @@ async def _start_handoff(
 ) -> tuple[AgentTask, str] | None:
     """A request that says it may take long becomes a task (hand-over to the queue); ``None``
     when it is answered here: not asked for, urgent, tools off, or no task can be started."""
-    state = request.app.state
+    state = services(request)
     if (
         turn.continues is not None
         or tools == "off"
@@ -2103,7 +2104,7 @@ async def _handoff_events(
     lang = hub_language(turn.language, turn.last_user_text)
     text = handoff.ACKNOWLEDGEMENTS[lang]
     info = {"task_id": str(task.id), "deadline_at": None}
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         row = await ChatStore(db, user.uuid).update_message(
             turn.conversation_id,
             turn.message_id or 0,
@@ -2121,7 +2122,7 @@ async def _handoff_events(
 async def _new_message(
     request: Request, user: CurrentUser, turn: Turn, content: str = "", **meta: Any
 ) -> Message:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         msg = await ChatStore(db, user.uuid).add_message(
             turn.conversation_id, "assistant", content, **meta
         )
@@ -2132,7 +2133,7 @@ async def _new_message(
 
 async def _drop_message(request: Request, user: CurrentUser, turn: Turn, message_id: int) -> None:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             await ChatStore(db, user.uuid).delete_message(turn.conversation_id, message_id)
             await db.commit()
     except Exception:
@@ -2286,7 +2287,7 @@ async def _local_answer(
 ) -> AsyncIterator[str]:
     """SSE of an answer after one of the hub's own reads: the read runs here and its result is the
     evidence ``[E1]`` of one answer of the model. No agent loop, no new check (T3.6, T3.8)."""
-    state = request.app.state
+    state = services(request)
     turn.checked = True
     body = await _local_result(state, user, turn, name, local_tools.args_of(arguments))
     yield _meta_event(
@@ -2357,7 +2358,7 @@ async def _checked_answer(
     """SSE of an answer after a server check: ``meta`` (with who will answer and, if the
     preferred machine is not available, that a slower one does), the check's steps
     (``tools_start``, ``tool_step``…, ``tools_done``), then the streamed answer like any other."""
-    state = request.app.state
+    state = services(request)
     turn.checked = True
     candidate = route.candidates[0]
     fallback = bool(route.preferred and route.preferred != candidate.name)
@@ -2712,8 +2713,9 @@ async def _checked_answer(
             again = await _new_message(request, user, turn, "", status="running")
             turn.message_id = again.id
             state.runs.alias(turn.run_key, again.id)
+            retried: Upstream | None
             try:
-                upstream = await state.gateway.forward(
+                retried = await state.gateway.forward(
                     turn.requested,
                     "POST",
                     "/v1/chat/completions",
@@ -2724,14 +2726,14 @@ async def _checked_answer(
                 log.warning(
                     "chat: closing retry: %s on %s: %s", exc.code, turn.requested, exc.message
                 )
-                upstream = None
-            if upstream is not None and upstream.status == 200:
+                retried = None
+            if retried is not None and retried.status == 200:
                 async with contextlib.aclosing(
                     _answer(
                         request,
                         user,
                         turn,
-                        upstream,
+                        retried,
                         prompt,
                         context_length,
                         recalled,
@@ -2743,9 +2745,9 @@ async def _checked_answer(
                 ) as answer:
                     async for ev in answer:
                         yield ev
-            elif upstream is not None:
-                upstream.close()
-            if turn.empty_answer or upstream is None or upstream.status != 200:
+            elif retried is not None:
+                retried.close()
+            if turn.empty_answer or retried is None or retried.status != 200:
                 if turn.message_id is not None:
                     await _drop_message(request, user, turn, turn.message_id)
                     turn.message_id = None
@@ -2763,7 +2765,7 @@ async def _verify_answer(
     """The thorough level's second look (E3-04): the big model reads the answer against the
     evidence once more. The result is stored with the answer and sent as ``verification``;
     """
-    state = request.app.state
+    state = services(request)
     # a model other than the answering one looks at the answer where the nodes serve another;
     # otherwise the same model does and the verification says so
     reviewer = turn.verify_model or turn.requested
@@ -2917,7 +2919,7 @@ async def _finalize_held(
 ) -> AsyncIterator[str]:
     """The check of a held answer, its revisions, then the one text that is shown and stored.
     The verdict is kept with the message, as the second look is kept (``_verify_answer``)."""
-    state = request.app.state
+    state = services(request)
     reviewer = await _pick_checker(state, turn, meta_view.get("node"))
     shown = split_model(reviewer)[0]
     item_id, chunk = turn.activity.add("check", shown, data={"second_look": True, "held": True})
