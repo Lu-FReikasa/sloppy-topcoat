@@ -3346,7 +3346,8 @@
         "waiting": "arbeitet noch",
         "plan": "{{capability}} auf {{node}}: {{reason}}",
         "call": "{{capability}} auf {{node}}",
-        "note": "{{text}}"
+        "note": "{{text}}",
+        "moved": "von {{node}} (belegt oder weg) auf eine andere freie Maschine gewechselt"
       }
     },
     "filed": "In der Ablage: {{ids}}",
