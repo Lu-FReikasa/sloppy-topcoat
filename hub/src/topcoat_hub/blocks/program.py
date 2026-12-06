@@ -183,238 +183,304 @@ class _Walker:
                 self.want(env, ROW_COLUMNS, ("text",), f"{where}.schema")
         if "role" in b:
             _name(b["role"], f"{where}.role")  # a short name such as judge or author
-        if kind == "choose":
-            # a text that holds a JSON object names, in ``field``, which variable comes next:
-            # cases maps each value to a variable; ``found`` says whether a case matched
-            self.want(env, b["in"], ("text",), f"{where}.in")
-            if not isinstance(b["field"], str) or not b["field"].strip():
-                raise ProgramError(f"{where}.field: the name of a field of the object")
-            cases = b["cases"]
-            if not isinstance(cases, dict) or not cases or len(cases) > 40:
-                raise ProgramError(f"{where}.cases: an object of 1 to 40 value -> variable")
-            for value, var in cases.items():
-                self.want(env, var, ("text",), f"{where}.cases.{value}")
-            env[_name(b["out"], where)] = "text"
-            if "found" in b:
-                env[_name(b["found"], f"{where}.found")] = "bool"
-        elif kind == "ask":
-            self.template(b["prompt"], env, f"{where}.prompt")
-            if "system" in b:
-                self.template(b["system"], env, f"{where}.system")
-            self.pick(b, env, where)
-            for key, low, high in (("max_tokens", 1, 200_000), ("temperature", 0, 2)):
-                v = b.get(key)
-                if v is not None and (
-                    isinstance(v, bool) or not isinstance(v, int | float) or not low <= v <= high
-                ):
-                    raise ProgramError(f"{where}.{key}: a number from {low} to {high}")
-            if b.get("as", "text") not in ASK_AS:
-                raise ProgramError(f"{where}.as: one of {', '.join(ASK_AS)}")
-            if b.get("on_fail", "stop") not in ("stop", "empty"):
-                raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
-            env[_name(b["out"], where)] = b.get("as", "text")
-        elif kind == "tool":
-            # one capability, called like the agent calls it: the person's grants, the node's
-            # whitelist and the ceiling of the application ``app`` decide; the block adds nothing
-            cap = b["capability"]
-            if not isinstance(cap, str) or not _CAPABILITY.match(cap) or len(cap) > 60:
-                raise ProgramError(f"{where}.capability: a capability name such as repo.list")
-            if b.get("app", "research") not in application_keys():
-                raise ProgramError(f"{where}.app: unknown application {b.get('app')!r}")
-            if "node" in b and (not isinstance(b["node"], str) or not b["node"].strip()):
-                raise ProgramError(f"{where}.node: a node name")
-            given = b.get("input", {})
-            if not isinstance(given, dict) or len(given) > 20:
-                raise ProgramError(f"{where}.input: an object of at most 20 fields")
-            for key, value in given.items():
-                if isinstance(value, str):
-                    if value.strip():
-                        self.template(value, env, f"{where}.input.{key}")
-                elif not isinstance(value, int | float | bool) or value is None:
-                    raise ProgramError(f"{where}.input.{key}: text, a number or true/false")
-            if b.get("on_fail", "stop") not in ("stop", "empty"):
-                raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
-            if "lines" in b:  # "120-269": start_line and end_line of the call
-                if not isinstance(b["lines"], str) or not b["lines"].strip():
-                    raise ProgramError(f"{where}.lines: a text such as {{{{lines}}}} or 1-150")
-                self.template(b["lines"], env, f"{where}.lines")
-            if "field" in b and (not isinstance(b["field"], str) or not b["field"].strip()):
-                raise ProgramError(
-                    f"{where}.field: the name of a field of the answer, such as text"
-                )
-            env[_name(b["out"], where)] = "text"
-            if "ref" in b:  # the number of the read (F3), for a block that cites it
-                env[_name(b["ref"], f"{where}.ref")] = "text"
-        elif kind == "ranges":
-            # the line ranges of a file read by a tool (its total_lines), no model: "1-350", ...
-            self.want(env, b["in"], ("text",), f"{where}.in")
-            if "at" in b:  # a search for definitions: the parts begin where they begin
-                self.want(env, b["at"], ("text",), f"{where}.at")
-            size = b["size"]
-            if isinstance(size, bool) or not isinstance(size, int) or not 20 <= size <= 5000:
-                raise ProgramError(f"{where}.size: a count of lines from 20 to 5000")
-            env[_name(b["out"], where)] = "texts"
-        elif kind == "agent":
-            self.template(b["prompt"], env, f"{where}.prompt")
-            if b.get("app", "research") not in application_keys():
-                raise ProgramError(f"{where}.app: unknown application {b.get('app')!r}")
-            if b.get("depth", "default") not in DEPTHS:
-                raise ProgramError(f"{where}.depth: one of {', '.join(DEPTHS)}")
-            self.pick(b, env, where)
-            try:
-                agent_hooks.check(b.get("hooks"), f"{where}.hooks")
-            except agent_hooks.HookError as exc:
-                raise ProgramError(str(exc)) from exc
-            if b.get("on_fail", "stop") not in ("stop", "empty"):
-                raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
-            if "report" in b:
-                if not isinstance(b["report"], bool):
-                    raise ProgramError(f"{where}.report: true or false")
-                if b.get("app", "research") != "research":
-                    raise ProgramError(f"{where}.report: only a research files a report")
-            env[_name(b["out"], where)] = "text"
-        elif kind == "check":
-            self.want(env, b["in"], ("text",), f"{where}.in")
-            if "question" in b:
-                self.want(env, b["question"], ("text",), f"{where}.question")
-            if "lint" in b and b["lint"] not in LINTS:
-                raise ProgramError(f"{where}.lint: one of {', '.join(LINTS)}")
-            if b.get("decides", "model") not in ("model", "lint"):
-                raise ProgramError(f"{where}.decides: model or lint")
-            if b.get("decides") == "lint" and "lint" not in b:
-                raise ProgramError(f"{where}.decides: lint needs a lint")
-            limit = b.get("max_tokens")
-            if limit is not None and (
-                isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200_000
-            ):
-                raise ProgramError(f"{where}.max_tokens: a number from 1 to 200000")
-            self.pick(b, env, where)
-            env[_name(b["out"], where)] = "verdict"
-        elif kind == "revise":
-            self.want(env, b["draft"], ("text",), f"{where}.draft")
-            if "issues" in b:
-                self.want(env, b["issues"], ("verdict", "compare"), f"{where}.issues")
-            if "instruction" in b:
-                self.template(b["instruction"], env, f"{where}.instruction")
-            self.pick(b, env, where)
-            env[_name(b["out"], where)] = "text"
-        elif kind == "set":
-            self.template(b["value"], env, f"{where}.value")
-            env[_name(b["out"], where)] = "text"
-        elif kind == "if":
-            self.cond(b["cond"], env, f"{where}.cond")
-            a = self.stack(b["then"], env, f"{where}.then", depth + 1)
-            c = self.stack(b.get("else", []), env, f"{where}.else", depth + 1)
-            b.setdefault("else", [])
-            # only what both branches define (with one type) exists afterwards
-            env.update({k: v for k, v in a.items() if c.get(k) == v and env.get(k) != v})
-        elif kind == "repeat_until":
-            # while not cond: body. The condition is read before every round (it exists before)
-            self.cond(b["cond"], env, f"{where}.cond")
-            guard = b.get("guard", "progress")
-            if guard != "progress":
-                raise ProgramError(f"{where}.guard: a loop ends by its progress guard")
-            b["guard"] = guard
-            limit = b.get("max", 0)
-            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
-                raise ProgramError(f"{where}.max: a count from 0 (0 = no count)")
-            b["max"] = limit
-            after = self.stack(b["stack"], env, f"{where}.stack", depth + 1)
-            env = after
-            if not written(b["stack"]):
-                raise ProgramError(f"{where}: the body of a loop must write a variable")
-        elif kind == "parallel":
-            lanes = b["lanes"]
-            if not isinstance(lanes, list) or not 2 <= len(lanes) <= 8:
-                raise ProgramError(f"{where}.lanes: two to eight lanes")
-            limit = b.get("max_parallel", 1)
-            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-                raise ProgramError(f"{where}.max_parallel: at least 1")
-            b["max_parallel"] = limit
-            seen: dict[str, int] = {}
-            merged: dict[str, str] = {}
-            for i, lane in enumerate(lanes):
-                lane_env = self.stack(lane, env, f"{where}.lanes[{i}]", depth + 1)
-                for var in written(lane):
-                    if var in seen:
-                        raise ProgramError(
-                            f"{where}: lanes {seen[var]} and {i} both write {var}; "
-                            "each lane writes its own"
-                        )
-                    seen[var] = i
-                    merged[var] = lane_env[var]
-            env.update(merged)
-        elif kind == "compare":
-            names = b["in"]
-            if not isinstance(names, list) or not 2 <= len(names) <= 3:
-                raise ProgramError(f"{where}.in: two or three variables")
-            kinds = {self.want(env, n, ("text", "verdict"), f"{where}.in") for n in names}
-            if len(kinds) != 1:
-                raise ProgramError(f"{where}.in: compare texts with texts, verdicts with verdicts")
-            if kinds == {"verdict"}:
-                if b.get("rule", "all") not in RULES:
-                    raise ProgramError(f"{where}.rule: one of {', '.join(RULES)}")
-                b.setdefault("rule", "all")
-                env[_name(b["out"], where)] = "verdict"  # a fixed rule, no model
-            else:
-                if b.get("mode", "pick") not in COMPARE_MODES:
-                    raise ProgramError(f"{where}.mode: one of {', '.join(COMPARE_MODES)}")
-                b.setdefault("mode", "pick")
-                spec = dict(b.get("pick") or {})
-                spec.setdefault("other_than", list(names))  # the judge is not an author
-                b["pick"] = spec
-                self.pick(b, env, where)
-                env[_name(b["out"], where)] = "compare"
-        elif kind == "for_each":
-            self.want(env, b["in"], ("texts",), f"{where}.in")
-            inner = dict(env)
-            inner[_name(b["as"], where)] = "text"
-            after = self.stack(b["stack"], inner, f"{where}.stack", depth + 1)
-            # collect: a text the stack writes, gathered after every round into a new list
-            if ("collect" in b) != ("into" in b):
-                raise ProgramError(f"{where}: collect and into go together")
-            if "collect" in b:
-                if after.get(_name(b["collect"], f"{where}.collect")) != "text":
-                    raise ProgramError(f"{where}.collect: a text the stack of the loop writes")
-                if b["collect"] not in written(b["stack"]):
-                    raise ProgramError(f"{where}.collect: a text the stack of the loop writes")
-                env[_name(b["into"], f"{where}.into")] = "texts"
-                self.gathered.add(b["into"])
-                if any(a.get("report") is not False for a in _agents(b["stack"])):
-                    self.filing.add(b["into"])
-                elif not b.get("append"):  # a new list; an appended one keeps what it had
-                    self.filing.discard(b["into"])
-            if not isinstance(b.get("append", False), bool):
-                raise ProgramError(f"{where}.append: true or false")
-            limit = b.get("max_parallel", 1)
-            if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 8:
-                raise ProgramError(f"{where}.max_parallel: 1 to 8 rounds at a time")
-            if b.get("append") and "into" not in b:
-                raise ProgramError(f"{where}.append: needs collect and into")
-        elif kind == "stop":
-            if "reason" in b and not isinstance(b["reason"], str):
-                raise ProgramError(f"{where}.reason: text")
-        elif kind == "file_report":
-            self.want(env, b["in"], ("text",), f"{where}.in")
-            if "title" in b:
-                self.template(b["title"], env, f"{where}.title")
-            if "sources" in b:  # the report rests on the pooled evidence of several tasks (D136)
-                self.want(env, b["sources"], ("text",), f"{where}.sources")
-                if b["sources"] not in self.pools:
-                    raise ProgramError(f"{where}.sources: a text that a pool block wrote")
-        elif kind == "pool":
-            # no model: the evidence of the tasks a for_each gathered, as one source list (D136)
-            self.want(env, b["in"], ("texts",), f"{where}.in")
-            if b["in"] not in self.gathered:
-                raise ProgramError(f"{where}.in: a list that a for_each gathered with into")
-            if b["in"] in self.filing:  # one report per run: the parts file none (D136)
-                raise ProgramError(
-                    f"{where}.in: each agent block of the loop that gathered it needs report: false"
-                )
-            env[_name(b["out"], where)] = "text"
-            self.pools.add(b["out"])
+        env = getattr(self, f"_check_{kind}")(b, env, where, depth)
         if kind != "pool" and isinstance(b.get("out"), str):
             self.pools.discard(b["out"])  # written again by another block: no pool any more
+        return env
+
+    # one method per block kind, dispatched like the engine's ``_b_<kind>``: each checks its own
+    # fields and returns the variables defined after it (``env`` is already the block's copy)
+
+    def _check_choose(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        # a text that holds a JSON object names, in ``field``, which variable comes next:
+        # cases maps each value to a variable; ``found`` says whether a case matched
+        self.want(env, b["in"], ("text",), f"{where}.in")
+        if not isinstance(b["field"], str) or not b["field"].strip():
+            raise ProgramError(f"{where}.field: the name of a field of the object")
+        cases = b["cases"]
+        if not isinstance(cases, dict) or not cases or len(cases) > 40:
+            raise ProgramError(f"{where}.cases: an object of 1 to 40 value -> variable")
+        for value, var in cases.items():
+            self.want(env, var, ("text",), f"{where}.cases.{value}")
+        env[_name(b["out"], where)] = "text"
+        if "found" in b:
+            env[_name(b["found"], f"{where}.found")] = "bool"
+        return env
+
+    def _check_ask(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        self.template(b["prompt"], env, f"{where}.prompt")
+        if "system" in b:
+            self.template(b["system"], env, f"{where}.system")
+        self.pick(b, env, where)
+        for key, low, high in (("max_tokens", 1, 200_000), ("temperature", 0, 2)):
+            v = b.get(key)
+            if v is not None and (
+                isinstance(v, bool) or not isinstance(v, int | float) or not low <= v <= high
+            ):
+                raise ProgramError(f"{where}.{key}: a number from {low} to {high}")
+        if b.get("as", "text") not in ASK_AS:
+            raise ProgramError(f"{where}.as: one of {', '.join(ASK_AS)}")
+        if b.get("on_fail", "stop") not in ("stop", "empty"):
+            raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
+        env[_name(b["out"], where)] = b.get("as", "text")
+        return env
+
+    def _check_tool(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        # one capability, called like the agent calls it: the person's grants, the node's
+        # whitelist and the ceiling of the application ``app`` decide; the block adds nothing
+        cap = b["capability"]
+        if not isinstance(cap, str) or not _CAPABILITY.match(cap) or len(cap) > 60:
+            raise ProgramError(f"{where}.capability: a capability name such as repo.list")
+        if b.get("app", "research") not in application_keys():
+            raise ProgramError(f"{where}.app: unknown application {b.get('app')!r}")
+        if "node" in b and (not isinstance(b["node"], str) or not b["node"].strip()):
+            raise ProgramError(f"{where}.node: a node name")
+        given = b.get("input", {})
+        if not isinstance(given, dict) or len(given) > 20:
+            raise ProgramError(f"{where}.input: an object of at most 20 fields")
+        for key, value in given.items():
+            if isinstance(value, str):
+                if value.strip():
+                    self.template(value, env, f"{where}.input.{key}")
+            elif not isinstance(value, int | float | bool) or value is None:
+                raise ProgramError(f"{where}.input.{key}: text, a number or true/false")
+        if b.get("on_fail", "stop") not in ("stop", "empty"):
+            raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
+        if "lines" in b:  # "120-269": start_line and end_line of the call
+            if not isinstance(b["lines"], str) or not b["lines"].strip():
+                raise ProgramError(f"{where}.lines: a text such as {{{{lines}}}} or 1-150")
+            self.template(b["lines"], env, f"{where}.lines")
+        if "field" in b and (not isinstance(b["field"], str) or not b["field"].strip()):
+            raise ProgramError(f"{where}.field: the name of a field of the answer, such as text")
+        env[_name(b["out"], where)] = "text"
+        if "ref" in b:  # the number of the read (F3), for a block that cites it
+            env[_name(b["ref"], f"{where}.ref")] = "text"
+        return env
+
+    def _check_ranges(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        # the line ranges of a file read by a tool (its total_lines), no model: "1-350", ...
+        self.want(env, b["in"], ("text",), f"{where}.in")
+        if "at" in b:  # a search for definitions: the parts begin where they begin
+            self.want(env, b["at"], ("text",), f"{where}.at")
+        size = b["size"]
+        if isinstance(size, bool) or not isinstance(size, int) or not 20 <= size <= 5000:
+            raise ProgramError(f"{where}.size: a count of lines from 20 to 5000")
+        env[_name(b["out"], where)] = "texts"
+        return env
+
+    def _check_agent(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        self.template(b["prompt"], env, f"{where}.prompt")
+        if b.get("app", "research") not in application_keys():
+            raise ProgramError(f"{where}.app: unknown application {b.get('app')!r}")
+        if b.get("depth", "default") not in DEPTHS:
+            raise ProgramError(f"{where}.depth: one of {', '.join(DEPTHS)}")
+        self.pick(b, env, where)
+        try:
+            agent_hooks.check(b.get("hooks"), f"{where}.hooks")
+        except agent_hooks.HookError as exc:
+            raise ProgramError(str(exc)) from exc
+        if b.get("on_fail", "stop") not in ("stop", "empty"):
+            raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
+        if "report" in b:
+            if not isinstance(b["report"], bool):
+                raise ProgramError(f"{where}.report: true or false")
+            if b.get("app", "research") != "research":
+                raise ProgramError(f"{where}.report: only a research files a report")
+        env[_name(b["out"], where)] = "text"
+        return env
+
+    def _check_check(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        self.want(env, b["in"], ("text",), f"{where}.in")
+        if "question" in b:
+            self.want(env, b["question"], ("text",), f"{where}.question")
+        if "lint" in b and b["lint"] not in LINTS:
+            raise ProgramError(f"{where}.lint: one of {', '.join(LINTS)}")
+        if b.get("decides", "model") not in ("model", "lint"):
+            raise ProgramError(f"{where}.decides: model or lint")
+        if b.get("decides") == "lint" and "lint" not in b:
+            raise ProgramError(f"{where}.decides: lint needs a lint")
+        limit = b.get("max_tokens")
+        if limit is not None and (
+            isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200_000
+        ):
+            raise ProgramError(f"{where}.max_tokens: a number from 1 to 200000")
+        self.pick(b, env, where)
+        env[_name(b["out"], where)] = "verdict"
+        return env
+
+    def _check_revise(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        self.want(env, b["draft"], ("text",), f"{where}.draft")
+        if "issues" in b:
+            self.want(env, b["issues"], ("verdict", "compare"), f"{where}.issues")
+        if "instruction" in b:
+            self.template(b["instruction"], env, f"{where}.instruction")
+        self.pick(b, env, where)
+        env[_name(b["out"], where)] = "text"
+        return env
+
+    def _check_set(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        self.template(b["value"], env, f"{where}.value")
+        env[_name(b["out"], where)] = "text"
+        return env
+
+    def _check_if(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        self.cond(b["cond"], env, f"{where}.cond")
+        a = self.stack(b["then"], env, f"{where}.then", depth + 1)
+        c = self.stack(b.get("else", []), env, f"{where}.else", depth + 1)
+        b.setdefault("else", [])
+        # only what both branches define (with one type) exists afterwards
+        env.update({k: v for k, v in a.items() if c.get(k) == v and env.get(k) != v})
+        return env
+
+    def _check_repeat_until(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        # while not cond: body. The condition is read before every round (it exists before)
+        self.cond(b["cond"], env, f"{where}.cond")
+        guard = b.get("guard", "progress")
+        if guard != "progress":
+            raise ProgramError(f"{where}.guard: a loop ends by its progress guard")
+        b["guard"] = guard
+        limit = b.get("max", 0)
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+            raise ProgramError(f"{where}.max: a count from 0 (0 = no count)")
+        b["max"] = limit
+        after = self.stack(b["stack"], env, f"{where}.stack", depth + 1)
+        env = after
+        if not written(b["stack"]):
+            raise ProgramError(f"{where}: the body of a loop must write a variable")
+        return env
+
+    def _check_parallel(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        lanes = b["lanes"]
+        if not isinstance(lanes, list) or not 2 <= len(lanes) <= 8:
+            raise ProgramError(f"{where}.lanes: two to eight lanes")
+        limit = b.get("max_parallel", 1)
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ProgramError(f"{where}.max_parallel: at least 1")
+        b["max_parallel"] = limit
+        seen: dict[str, int] = {}
+        merged: dict[str, str] = {}
+        for i, lane in enumerate(lanes):
+            lane_env = self.stack(lane, env, f"{where}.lanes[{i}]", depth + 1)
+            for var in written(lane):
+                if var in seen:
+                    raise ProgramError(
+                        f"{where}: lanes {seen[var]} and {i} both write {var}; "
+                        "each lane writes its own"
+                    )
+                seen[var] = i
+                merged[var] = lane_env[var]
+        env.update(merged)
+        return env
+
+    def _check_compare(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        names = b["in"]
+        if not isinstance(names, list) or not 2 <= len(names) <= 3:
+            raise ProgramError(f"{where}.in: two or three variables")
+        kinds = {self.want(env, n, ("text", "verdict"), f"{where}.in") for n in names}
+        if len(kinds) != 1:
+            raise ProgramError(f"{where}.in: compare texts with texts, verdicts with verdicts")
+        if kinds == {"verdict"}:
+            if b.get("rule", "all") not in RULES:
+                raise ProgramError(f"{where}.rule: one of {', '.join(RULES)}")
+            b.setdefault("rule", "all")
+            env[_name(b["out"], where)] = "verdict"  # a fixed rule, no model
+        else:
+            if b.get("mode", "pick") not in COMPARE_MODES:
+                raise ProgramError(f"{where}.mode: one of {', '.join(COMPARE_MODES)}")
+            b.setdefault("mode", "pick")
+            spec = dict(b.get("pick") or {})
+            spec.setdefault("other_than", list(names))  # the judge is not an author
+            b["pick"] = spec
+            self.pick(b, env, where)
+            env[_name(b["out"], where)] = "compare"
+        return env
+
+    def _check_for_each(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        self.want(env, b["in"], ("texts",), f"{where}.in")
+        inner = dict(env)
+        inner[_name(b["as"], where)] = "text"
+        after = self.stack(b["stack"], inner, f"{where}.stack", depth + 1)
+        # collect: a text the stack writes, gathered after every round into a new list
+        if ("collect" in b) != ("into" in b):
+            raise ProgramError(f"{where}: collect and into go together")
+        if "collect" in b:
+            if after.get(_name(b["collect"], f"{where}.collect")) != "text":
+                raise ProgramError(f"{where}.collect: a text the stack of the loop writes")
+            if b["collect"] not in written(b["stack"]):
+                raise ProgramError(f"{where}.collect: a text the stack of the loop writes")
+            env[_name(b["into"], f"{where}.into")] = "texts"
+            self.gathered.add(b["into"])
+            if any(a.get("report") is not False for a in _agents(b["stack"])):
+                self.filing.add(b["into"])
+            elif not b.get("append"):  # a new list; an appended one keeps what it had
+                self.filing.discard(b["into"])
+        if not isinstance(b.get("append", False), bool):
+            raise ProgramError(f"{where}.append: true or false")
+        limit = b.get("max_parallel", 1)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 8:
+            raise ProgramError(f"{where}.max_parallel: 1 to 8 rounds at a time")
+        if b.get("append") and "into" not in b:
+            raise ProgramError(f"{where}.append: needs collect and into")
+        return env
+
+    def _check_stop(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        if "reason" in b and not isinstance(b["reason"], str):
+            raise ProgramError(f"{where}.reason: text")
+        return env
+
+    def _check_file_report(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        self.want(env, b["in"], ("text",), f"{where}.in")
+        if "title" in b:
+            self.template(b["title"], env, f"{where}.title")
+        if "sources" in b:  # the report rests on the pooled evidence of several tasks (D136)
+            self.want(env, b["sources"], ("text",), f"{where}.sources")
+            if b["sources"] not in self.pools:
+                raise ProgramError(f"{where}.sources: a text that a pool block wrote")
+        return env
+
+    def _check_pool(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        # no model: the evidence of the tasks a for_each gathered, as one source list (D136)
+        self.want(env, b["in"], ("texts",), f"{where}.in")
+        if b["in"] not in self.gathered:
+            raise ProgramError(f"{where}.in: a list that a for_each gathered with into")
+        if b["in"] in self.filing:  # one report per run: the parts file none (D136)
+            raise ProgramError(
+                f"{where}.in: each agent block of the loop that gathered it needs report: false"
+            )
+        env[_name(b["out"], where)] = "text"
+        self.pools.add(b["out"])
         return env
 
 

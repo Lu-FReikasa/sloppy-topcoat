@@ -69,7 +69,7 @@ def test_the_self_description_speaks_in_words() -> None:
             assert i_can in short
             for text in (short, agent_contract.long(key, language)):
                 assert not _TECHNICAL.search(text), (key, language, _TECHNICAL.search(text))
-    assert agent_contract.short("files") == "" and agent_contract.prompt_block("files") == ""
+    assert agent_contract.short("files") == ""
     view = agent_contract.view("dev", "de")
     assert view is not None and view["title"] == "Entwicklung" and view["needs_click"]
 

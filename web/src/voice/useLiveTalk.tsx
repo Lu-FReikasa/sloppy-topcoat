@@ -14,7 +14,7 @@ function realDeps(api: ApiClient): VoiceDeps {
 
 const OFF: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, diag: [] };
 
-export interface LiveTalkHandle extends LiveSnapshot {
+interface LiveTalkHandle extends LiveSnapshot {
   /** A node holds live dialogues for this person: the switch is offered only then. */
   available: boolean;
   toggle: () => void;

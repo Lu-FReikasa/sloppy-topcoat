@@ -21,9 +21,6 @@ func init() { lowPriority.Store(true) }
 // SetLowPriority chooses the priority of processes started afterwards (running ones keep theirs).
 func SetLowPriority(on bool) { lowPriority.Store(on) }
 
-// LowPriority reports the current setting.
-func LowPriority() bool { return lowPriority.Load() }
-
 // Process is a started child process.
 type Process interface {
 	PID() int

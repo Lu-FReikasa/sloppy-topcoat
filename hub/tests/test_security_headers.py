@@ -102,8 +102,8 @@ def test_the_policy_allows_no_script_from_elsewhere_or_inline() -> None:
 def test_the_gui_checks_send_the_same_policy() -> None:
     """The faked hub of the GUI checks sends the hub's policy, so those checks see violations."""
     fake = (REPO / "web" / "scripts" / "lib" / "fake-hub.mjs").read_text(encoding="utf-8")
-    found = re.search(r'export const CSP =\s*"([^"]+)"', fake)
-    assert found, "fake-hub.mjs exports no CSP"
+    found = re.search(r'(?:export )?const CSP =\s*"([^"]+)"', fake)
+    assert found, "fake-hub.mjs defines no CSP"
     assert found.group(1) == CONTENT_SECURITY_POLICY
 
 

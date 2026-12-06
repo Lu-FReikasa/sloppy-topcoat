@@ -803,7 +803,7 @@ function TransposedFrom({ view }: { view: SheetDetail["view"] }) {
 
 /** − / the semitones / + and the way back to the original key. Each change is remembered for the
  *  sheet (per person) and opens it so next time, in the editor, the stage, setlists and print. */
-export function TransposeControl({
+function TransposeControl({
   value,
   original,
   onChange,

@@ -189,11 +189,6 @@ def agent_reason(text: str) -> str | None:
     return f"rule:{rule}"
 
 
-def needs_agent(text: str) -> bool:
-    """Whether a finished utterance needs the text agent (knowledge, data, a tool)."""
-    return agent_reason(text) is not None
-
-
 def is_confirmation(text: str) -> bool:
     """Whether an utterance only says "yes, do it" (to what was said before)."""
     said = re.findall(r"[^\W\d_]+", text.lower())

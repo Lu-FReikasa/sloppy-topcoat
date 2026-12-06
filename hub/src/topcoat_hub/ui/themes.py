@@ -105,7 +105,10 @@ def _name_char(ch: str) -> bool:
 
 
 def _css_read(css: str) -> tuple[str, bool]:
-    """``css_plain`` and whether an unquoted ``url(`` holds a quote, a ``(`` or a ``/*``.
+    """The style sheet as the browser reads it, and whether an unquoted ``url(`` holds a quote, a
+    ``(`` or a ``/*``. Comments go, escapes are decoded, in one pass that knows strings (a ``/*``
+    inside a string starts no comment, an escaped ``\\/*`` none either), so neither an escape nor
+    a comment can hide a name from the checks; an escaped quote reads as U+FFFD.
 
     The browser reads an unquoted ``url(…)`` as one token up to ``)``: inside it ``/*`` starts no
     comment and a quote no string (a quote or ``(`` makes it a bad url that runs to ``)``). Read
@@ -172,14 +175,6 @@ def _css_read(css: str) -> tuple[str, bool]:
         out.append(c)
         i += 1
     return "".join(out), bad_url
-
-
-def css_plain(css: str) -> str:
-    """The style sheet as the browser reads it: comments out, escapes decoded, in one pass that
-    knows strings (a ``/*`` inside a string starts no comment, an escaped ``\\/*`` none either)
-    and unquoted ``url(…)`` (``_css_read``). The checks look at this, so neither an escape nor a
-    comment can hide a name from them. An escaped quote reads as U+FFFD."""
-    return _css_read(css)[0]
 
 
 def css_problems(css: str) -> list[str]:
