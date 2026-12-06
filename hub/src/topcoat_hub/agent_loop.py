@@ -39,6 +39,7 @@ from topcoat_hub import (
     agent_workshop,
     app_catalogue,
     context_fill,
+    machine_facts,
     message_tools,
     project_write_tools,
     recent_change,
@@ -1077,6 +1078,9 @@ class AgentLoop:
         if any(str(t["capability"]).startswith("repo.") for t in tools):
             state.repos = await self._repos(user_id)
         state.name_notes = await self._name_notes(user_id, application, prompt)
+        if research_depth is not None and user is not None and user.role == "admin":
+            # the same reach as topcoat.state: every machine's hardware only for an admin
+            state.machine_facts = await self._machine_facts()
         state.scope = scope
         # Topcoat's own state reads the chat's scope from the caller (pruefauftrag T2.3)
         state.caller = replace(caller, scope=scope)
@@ -1575,6 +1579,15 @@ class AgentLoop:
             log.exception("agent: could not list the registered repositories")
             return []
 
+    async def _machine_facts(self) -> str:
+        """The block of machine facts a Research run reads first (machine_facts.py, #551)."""
+        try:
+            async with self.sessionmaker() as db:
+                return machine_facts.hint(await machine_facts.read(db))
+        except Exception:  # a hint must never cost the run
+            log.exception("agent: could not read the machine facts for a research run")
+            return ""
+
     async def _name_notes(
         self, user_id: uuid.UUID, application: str | None, prompt: str
     ) -> dict[str, list[str]]:
@@ -1771,6 +1784,7 @@ class AgentLoop:
                             prompts.wifi_hint(s.prompt, tools),
                             prompts.settings_change_hint(s.prompt, tools),
                             prompts.names_hint(s.name_notes),
+                            s.machine_facts,
                         )
                         if h
                     ),
@@ -2881,6 +2895,8 @@ class _Run:
     repos: list[tuple[str, str]] = field(default_factory=list)  # (name, mode) the user registered
     # the person's notes about names the question quotes ("Luxel" -> which device that is)
     name_notes: dict[str, list[str]] = field(default_factory=dict)
+    # Research: what the nodes report about the person's machines, read first (#551)
+    machine_facts: str = ""
     branch_nudged: bool = False
     log_pages: int = 0  # next parts of logs shown in this run (LOG_PAGES_PER_RUN)
     log_capped: set[str] = field(default_factory=set)  # log calls told to search instead
