@@ -3410,6 +3410,7 @@
     },
     "programs": {
       "research_report": "Recherchebericht mit Überarbeitung",
+      "research_team": "Recherchebericht von einem Team aus Recherchierenden",
       "theme_design": "Desktop-Theme aus einem Prompt: Recherche, Entwurf, Prüfung, Überarbeitung",
       "persona_design": "Persona aus einer Beschreibung: Text, Sätze je Stimmung, Prüfung, Überarbeitung, Probeantwort",
       "two_node_check": "Zwei Antworten, ein drittes Modell vergleicht",

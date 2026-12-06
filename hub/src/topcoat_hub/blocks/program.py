@@ -42,7 +42,18 @@ LINTS = ("theme", "persona")
 CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ask": (
         ("prompt", "out"),
-        ("system", "pick", "max_tokens", "temperature", "think", "as", "role", "on_fail", "schema"),
+        (
+            "system",
+            "pick",
+            "max_tokens",
+            "temperature",
+            "think",
+            "as",
+            "role",
+            "on_fail",
+            "schema",
+            "max_items",
+        ),
     ),
     "agent": (("prompt", "out"), ("app", "depth", "pick", "hooks", "on_fail", "role", "report")),
     "check": (("in", "out"), ("question", "pick", "think", "lint", "decides", "max_tokens")),
@@ -58,7 +69,8 @@ CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "for_each": (("in", "as", "stack"), ("collect", "into", "append", "max_parallel")),
     "stop": ((), ("reason",)),
     "file_report": (("in",), ("title", "sources")),
-    "pool": (("in", "out"), ()),
+    "pool": (("in", "out"), ("parts",)),
+    "join": (("in", "out"), ()),
     "tool": (("capability", "out"), ("input", "node", "app", "on_fail", "lines", "field", "ref")),
     "choose": (("in", "field", "cases", "out"), ("found",)),
     "ranges": (("in", "size", "out"), ("at",)),
@@ -136,8 +148,8 @@ class _Walker:
         for key in ("same_as",):
             if key in spec:
                 self.want(env, spec[key], ("text", "verdict", "compare"), f"{where}.pick.{key}")
-        for var in spec.get("other_than", []):
-            self.want(env, var, ("text", "verdict", "compare"), f"{where}.pick.other_than")
+        for var in spec.get("other_than", []):  # a list's author is the model that wrote it
+            self.want(env, var, ("text", "texts", "verdict", "compare"), f"{where}.pick.other_than")
         if spec:
             block["pick"] = spec
 
@@ -210,6 +222,12 @@ class _Walker:
                     raise ProgramError(f"{where}.{key}: a number from {low} to {high}")
             if b.get("as", "text") not in ASK_AS:
                 raise ProgramError(f"{where}.as: one of {', '.join(ASK_AS)}")
+            if "max_items" in b:  # the list keeps its first items (a planner's sub-questions)
+                limit = b["max_items"]
+                if b.get("as") != "texts":
+                    raise ProgramError(f"{where}.max_items: only for as: texts")
+                if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+                    raise ProgramError(f"{where}.max_items: a count from 1 to 50")
             if b.get("on_fail", "stop") not in ("stop", "empty"):
                 raise ProgramError(f"{where}.on_fail: stop (the run ends) or empty (it goes on)")
             env[_name(b["out"], where)] = b.get("as", "text")
@@ -413,6 +431,12 @@ class _Walker:
                 )
             env[_name(b["out"], where)] = "text"
             self.pools.add(b["out"])
+            if "parts" in b:  # each item that found something, as its own writer reads it
+                env[_name(b["parts"], f"{where}.parts")] = "texts"
+        elif kind == "join":
+            # no model: the items of a list as one text, an empty line between them
+            self.want(env, b["in"], ("texts",), f"{where}.in")
+            env[_name(b["out"], where)] = "text"
         if kind != "pool" and isinstance(b.get("out"), str):
             self.pools.discard(b["out"])  # written again by another block: no pool any more
         return env
@@ -485,6 +509,8 @@ def written(stack: list[dict[str, Any]]) -> list[str]:
                 add(b["out"])
             if b.get("b") == "tool" and "ref" in b:
                 add(b["ref"])
+            if b.get("b") == "pool" and "parts" in b:
+                add(b["parts"])
             for key in ("stack", "then", "else"):
                 if key == "stack" and b.get("b") == "for_each" and "into" in b:
                     add(b["into"])  # what the loop gathers exists after it
