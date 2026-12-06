@@ -110,3 +110,13 @@ def test_a_block_run_must_file_a_real_draft_and_leave_a_verdict() -> None:
         and "2000" in text
         and "no verdict" in text
     )
+
+
+def test_a_case_rule_reads_non_breaking_hyphens_and_spaces_as_plain() -> None:
+    """r10: gpt-oss named the right container as "immich\u2011machine\u2011learning" and failed."""
+    cases = load("live_cases")
+    answer = "**immich\u2011machine\u2011learning** \u2013 1,88 GiB"
+    assert cases._has(r"immich-machine-learning", answer)
+    assert cases._has(r"92 ?%", "92\u202f% belegt")
+    assert cases._has(r"metadata", "meta\u00addata saver")
+    assert not cases._has(r"omada", "immich\u2011machine\u2011learning")
