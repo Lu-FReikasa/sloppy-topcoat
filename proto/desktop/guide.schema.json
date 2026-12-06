@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://topcoat.invalid/desktop/guide.schema.json",
   "title": "A guide: steps the person does themselves, shown on their screen (D131, #318)",
-  "description": "The plan the agent writes and the person confirms on one card (\"Show me\"). Topcoat opens a place (a Settings page of proto/desktop/settings-pages.json, or a local file in Explorer), draws a frame around the step's target with the step's text, and moves to the next step when it sees the expected change. It changes nothing in any app. The hub, the node and the desktop helper each check a plan against this file plus the rules beside it (proto/desktop/guide-cases.json keeps them alike): a page must be on the list, a path must be a plain local path, and no target or awaited window may belong to a program of deny.json (processes, own) or to a listed browser. The helper keeps no JSON Schema library: it checks the same shapes by hand, so keep this file to plain types, lengths, patterns, enums and oneOf. Patterns must mean the same in ECMA-262, Python, Go (RE2) and Rust: escapes as \\xHH (Go has no \\uHHHH), and `$` means the end of the text (the hub makes Python's `$` stop there too).",
+  "description": "The plan the agent writes and the person confirms on one card (\"Show me\"). Topcoat opens a place (a Settings page of proto/desktop/settings-pages.json, or a local file in Explorer), draws a frame around the step's target with the step's text, and moves to the next step when it sees the expected change. It changes nothing in any app. The hub, the node and the desktop helper each check a plan against this file plus the rules beside it (proto/desktop/guide-cases.json keeps them alike): a page must be on the list, a path must be a plain local path, and no target or awaited window may belong to a program of deny.json (processes, own) or to a listed browser. The helper keeps no JSON Schema library: it checks the same shapes by hand, so keep this file to plain types, lengths, patterns, enums and oneOf. Patterns must mean the same in ECMA-262 (with the u flag: the say pattern holds characters outside the BMP), Python, Go (RE2) and Rust: escapes as \\xHH (Go has no \\uHHHH), and `$` means the end of the text (the hub makes Python's `$` stop there too).",
   "type": "object",
   "additionalProperties": false,
   "required": ["v", "steps"],
@@ -124,9 +124,9 @@
         "open": { "$ref": "#/$defs/open" },
         "target": { "$ref": "#/$defs/target" },
         "say": {
-          "description": "What the step says (chat, card, the frame's line, the persona's voice): plain text in the person's language, one line, without zero-width or bidirectional control characters (they could make the frame's line read otherwise than the card).",
+          "description": "What the step says (chat, card, the frame's line, the persona's voice): plain text in the person's language, one line: no control character (C0, C1), no line or paragraph separator and no format character of Unicode category Cf (15.1: zero-width, bidirectional, soft hyphen, invisible operators, tags...), which could make the frame's line read otherwise than the card.",
           "type": "string",
-          "pattern": "^[^\\x00-\\x1f\\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]{1,120}$"
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890-\u0891\u08e2\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\ud804\udcbd\ud804\udccd\ud80d\udc30-\ud80d\udc3f\ud82f\udca0-\ud82f\udca3\ud834\udd73-\ud834\udd7a\udb40\udc01\udb40\udc20-\udb40\udc7f]{1,120}$"
         },
         "expect": { "$ref": "#/$defs/expect" },
         "timeout_s": { "type": "integer", "minimum": 5, "maximum": 600, "default": 120 }
