@@ -111,6 +111,10 @@ class Turn:
     # answer starts (its second look, a revision, a hand-over to the queue or to a worker) keeps
     # the pin or is refused with it as the reason; the row of the application still wins
     pin: str | None = None
+    # ``model@pin`` as the person pinned it, kept when the answer itself goes to a stand-in of the
+    # row (D85, ``pipeline.reserve`` swaps ``requested``): the runs this answer starts use this,
+    # not the stand-in (None without a pin)
+    pinned: str | None = None
     # the node chosen before the prompt is built (SCH-03 step 2)
     placement: Any = None
     # the application (workspace) of the conversation: the notes this answer may use
@@ -356,6 +360,7 @@ async def prepare(
         chain_state=chain_state,
         picked=bool(conv.model or conv.node),
         pin=conv.node or None,
+        pinned=requested if conv.node else None,
         application=conv.application or "chat",
         row=row,
         in_program=conv.application is not None,

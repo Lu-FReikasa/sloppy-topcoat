@@ -2043,7 +2043,7 @@ async def _secretary_events(
             handed = await secretary.hand_on(
                 service, user.uuid, user.is_admin, turn.conversation_id, decision,
                 chat_message_id=turn.message_id,
-                model=turn.requested if turn.pin else None,  # the worker's run keeps the pin
+                model=turn.pinned,  # the worker's run keeps the pin (not a stand-in of the answer)
             )  # fmt: skip
         except (ValueError, ProjectError) as exc:
             text = say["failed"].format(reason=str(exc)[:200], who=who)
@@ -2087,7 +2087,7 @@ async def _start_handoff(
             chat_tools.task_prompt(turn.last_user_text, turn.task_history or turn.history),
             # a pinned conversation's task keeps the pin (the row of the application still wins
             # and refuses with the pin as the reason); otherwise the row picks the model
-            turn.requested if turn.pin else None,
+            turn.pinned,
             scope=turn.scope,
             conversation_id=turn.conversation_id,
             person_text=turn.person_text,
@@ -2371,11 +2371,7 @@ async def _checked_answer(
     candidate = route.candidates[0]
     fallback = bool(route.preferred and route.preferred != candidate.name)
     workshop = tool_groups.may_use_workshop(turn.last_user_text, turn.scope)
-    step_model = (
-        state.settings.step_check_model
-        if state.settings.step_check_enabled and turn.quality == "thorough"
-        else ""
-    )
+    step_model = _step_model(state.settings, turn)
     limits = quality.check_limits(turn.quality, fallback, workshop, step_check_model=step_model)
     if not fallback and not workshop:  # a slow stand-in or the workshop keep their own room
         limits = turn.policy.apply_limits(limits)
@@ -2876,10 +2872,11 @@ async def _revise(
     try:
         data = await state.gateway.call(
             # with images (D125) only where the model sees them; a pinned conversation's revision
-            # stays on the pin (turn.requested carries it)
-            turn.requested
-            if getattr(turn, "vision_history", None) is not None or getattr(turn, "pin", None)
-            else turn.model,
+            # stays on the pin (turn.pinned), also after a stand-in answered
+            getattr(turn, "pinned", None)
+            or (
+                turn.requested if getattr(turn, "vision_history", None) is not None else turn.model
+            ),
             "/v1/chat/completions",
             payload,
             min_context=state.settings.agent_min_context,
@@ -2915,6 +2912,18 @@ async def _pick_checker(state: Any, turn: Turn, node: str | None) -> str:
         if other:
             reviewer = other
     return reviewer
+
+
+def _step_model(settings: Any, turn: Turn) -> str:
+    """The small model that looks at each tool step of a Gründlich check ("" = none). A pinned
+    conversation's step looks stay on the pin too; where the pinned node(s) lack the small model
+    the look is skipped (it is a bonus, ``step_check.model_note``)."""
+    if not settings.step_check_enabled or turn.quality != "thorough":
+        return ""
+    model = settings.step_check_model or ""
+    if model and turn.pin:
+        return f"{split_model(model)[0]}@{turn.pin}"
+    return model
 
 
 def pin_nodes(pin: str | None) -> set[str] | None:

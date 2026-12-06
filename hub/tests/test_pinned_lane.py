@@ -166,6 +166,7 @@ def _turn(**over: Any) -> SimpleNamespace:
         "requested": "small@node-a",
         "model": "small",
         "pin": "node-a",
+        "pinned": "small@node-a",
     }
     return SimpleNamespace(**(base | over))
 
@@ -187,8 +188,13 @@ async def test_the_revision_of_a_pinned_answer_stays_on_the_pin() -> None:
     state = SimpleNamespace(gateway=gw, settings=SimpleNamespace(agent_min_context=0))
     held = answer.Held([])
     assert await answer._revise(state, _turn(), held, "draft", ["x"]) == "revised"
-    assert await answer._revise(state, _turn(pin=None), held, "draft", ["x"]) == "revised"
-    assert gw.calls == ["small@node-a", "small"]
+    assert await answer._revise(state, _turn(pin=None, pinned=None), held, "draft", ["x"]) == (
+        "revised"
+    )
+    # the answer itself went to a stand-in of the row (D85): the revision still keeps the pin
+    stand_in = _turn(requested="big@node-b", model="big")
+    assert await answer._revise(state, stand_in, held, "draft", ["x"]) == "revised"
+    assert gw.calls == ["small@node-a", "small", "small@node-a"]
 
 
 class _Agents:
@@ -217,12 +223,18 @@ async def test_a_hand_over_to_the_queue_keeps_the_pin() -> None:
         "conversation_id": uuid.uuid4(),
         "person_text": "",
     }
-    pinned = SimpleNamespace(**common, requested="small@node-a", pin="node-a")
-    loose = SimpleNamespace(**common, requested="small", pin=None)
-    assert await answer._start_handoff(request, None, pinned, "auto", route) is not None
-    assert await answer._start_handoff(request, None, loose, "auto", route) is not None
+    pinned = SimpleNamespace(
+        **common, requested="small@node-a", pin="node-a", pinned="small@node-a"
+    )
+    loose = SimpleNamespace(**common, requested="small", pin=None, pinned=None)
+    # the answer went to a stand-in of the row (D85): the task still asks for the pin
+    stand_in = SimpleNamespace(
+        **common, requested="big@node-b", pin="node-a", pinned="small@node-a"
+    )
+    for turn in (pinned, loose, stand_in):
+        assert await answer._start_handoff(request, None, turn, "auto", route) is not None
     # the pinned task asks for the pinned node; without a pin the row of the work picks
-    assert agents.models == ["small@node-a", None]
+    assert agents.models == ["small@node-a", None, "small@node-a"]
 
 
 async def test_a_secretary_hand_on_passes_the_pin_to_the_workers_run(
@@ -247,3 +259,16 @@ async def test_a_secretary_hand_on_passes_the_pin_to_the_workers_run(
     await secretary.hand_on(service, DEV_ADMIN_ID, True, conv, decision, model="small@node-a")
     await secretary.hand_on(service, DEV_ADMIN_ID, True, conv, decision)
     assert seen == ["small@node-a", None]
+
+
+def test_the_step_looks_of_a_pinned_thorough_check_stay_on_the_pin() -> None:
+    on = SimpleNamespace(step_check_enabled=True, step_check_model="tiny")
+    thorough = {"quality": "thorough"}
+    assert answer._step_model(on, SimpleNamespace(**thorough, pin="node-a")) == "tiny@node-a"
+    assert answer._step_model(on, SimpleNamespace(**thorough, pin="node-a,node-b")) == (
+        "tiny@node-a,node-b"
+    )
+    assert answer._step_model(on, SimpleNamespace(**thorough, pin=None)) == "tiny"
+    assert answer._step_model(on, SimpleNamespace(quality="balanced", pin="node-a")) == ""
+    off = SimpleNamespace(step_check_enabled=False, step_check_model="tiny")
+    assert answer._step_model(off, SimpleNamespace(**thorough, pin="node-a")) == ""
