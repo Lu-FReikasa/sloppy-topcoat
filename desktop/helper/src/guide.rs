@@ -92,9 +92,9 @@ pub enum OnOff {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Expect {
+    /// What appears is named: the step's own target is there already when the step starts.
     Appears {
-        #[serde(default)]
-        target: Option<Target>,
+        target: Target,
     },
     Gone {
         #[serde(default)]
@@ -126,8 +126,8 @@ impl Expect {
     /// The element this change is about (`None` for a window), its step's own when left out.
     fn target<'a>(&'a self, own: &'a Target) -> Option<&'a Target> {
         match self {
-            Expect::Appears { target }
-            | Expect::Gone { target }
+            Expect::Appears { target } => Some(target),
+            Expect::Gone { target }
             | Expect::Selected { target }
             | Expect::Expanded { target }
             | Expect::Focused { target }
@@ -962,7 +962,7 @@ mod tests {
         let mut g = guide(vec![step(
             "Display",
             Expect::Appears {
-                target: Some(target("Scale")),
+                target: target("Scale"),
             },
         )]);
         let t = g.tick(100, &screen);
