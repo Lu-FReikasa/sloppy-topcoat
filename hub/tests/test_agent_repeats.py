@@ -158,6 +158,37 @@ def test_results_that_bring_nothing_new_are_named_and_counted(client: TestClient
     )
 
 
+def test_a_line_search_over_a_growing_log_is_the_same_result() -> None:
+    # live U1 r14: the same three matches, only scanned_bytes grew (Plex kept writing its log)
+    from topcoat_hub.agent_loop import result_digest
+
+    def search(scanned: int, size: int, related: bool = False) -> dict:
+        out = {
+            "files": [
+                {
+                    "path": "/logs/Plex Media Scanner.log",
+                    "mtime": "2026-12-06T03:41:11Z",
+                    "size": size,
+                    "matches": 1,
+                    "shown": [{"line": 6, "text": "Opening input file: LA.mkv"}],
+                    "scanned_bytes": size,
+                }
+            ],
+            "files_searched": 50,
+            "files_not_searched": 10,
+            "matches": 1,
+            "scanned_bytes": scanned,
+        }
+        return {**out, "related_ids": 0} if related else out
+
+    a, b = search(66435947, 817714, related=True), search(66436532, 817800)
+    assert result_digest("files.search", a, "a") == result_digest("files.search", b, "b")
+    other = {**b, "files": [{**b["files"][0], "shown": [{"line": 7, "text": "Closing LA.mkv"}]}]}
+    assert result_digest("files.search", a, "a") != result_digest("files.search", other, "c")
+    # any other tool compares the text it showed: a size there may be the finding
+    assert result_digest("files.list", a, "x") != result_digest("files.list", b, "y")
+
+
 def test_an_empty_output_says_nothing() -> None:
     from topcoat_hub.agent_loop import says_nothing
 

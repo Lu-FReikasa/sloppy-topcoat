@@ -419,6 +419,45 @@ NOTHING_NEW_HINT = (
     "If what you have answers the question, finish now and say what you looked at; otherwise "
     "make a different kind of look, not another variant of the same search."
 )
+# A line search over a log that is still being written answers the same lines with other counters
+# (live U1 r14: four files.search results with the same three matches differed only in
+# scanned_bytes, because Plex kept writing its log, so none counted as "the same result" and the
+# run ended in repeats). For these searches the counters stay out of the comparison.
+LINE_SEARCHES = ("files.search", "logs.search")
+SEARCH_COUNTERS = frozenset(
+    {
+        "scanned",
+        "scanned_bytes",
+        "took_ms",
+        "bytes",
+        "size",
+        "mtime",
+        "files_searched",
+        "files_not_searched",
+        "files_without_match",
+        "files_after_until",
+        "files_before_since",
+        "related_ids",
+    }
+)
+
+
+def _without_counters(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_counters(v) for k, v in value.items() if k not in SEARCH_COUNTERS}
+    if isinstance(value, list):
+        return [_without_counters(v) for v in value]
+    return value
+
+
+def result_digest(capability: str, output: Any, full: str) -> str:
+    """What two results must share to be "the same result": the text shown, or for a line search
+    its matches without the counters that grow with a log still being written."""
+    if capability in LINE_SEARCHES and isinstance(output, dict):
+        full = json.dumps(_without_counters(output), sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(full.encode("utf-8", "replace")).hexdigest()
+
+
 _EMPTY_KEYS = ("data", "hits", "items", "results", "events", "matches", "lines")
 # the workshop's answer to a range after the end of a file (node/internal/workshop/caps.go)
 _PAST_THE_END = re.compile(r"(\S+) has only (\d+) lines")
@@ -2272,7 +2311,7 @@ class AgentLoop:
         # a result that brings nothing new (empty, or the same as an earlier one) is counted; after
         # a few in a row the model is told so (live 2026-11-09: the answer was in E2, the run went
         # on with eleven more variants of the same search until it was stopped for repeats)
-        digest = hashlib.sha256(full.encode("utf-8", "replace")).hexdigest()
+        digest = result_digest(a.capability, result.get("output"), full)
         same_as = s.digests.get(digest)
         s.digests.setdefault(digest, ev.ref)
         if same_as:
