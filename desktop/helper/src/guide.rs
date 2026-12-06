@@ -32,6 +32,15 @@ const LOST_MS: u64 = 5000;
 const OPEN_GRACE_MS: u64 = 10_000;
 /// The height of the strip at a window's lower edge that points at an off-screen target.
 const DOWN_STRIP: i32 = 48;
+/// A step that opens a place counts its expected change only once the open took effect: its
+/// element was missing once or is another one (another page), or after this long (a place that
+/// was open already and stays as it is).
+const OPEN_SETTLE_MS: u64 = 5000;
+/// How deep a path may reach below its window: this many levels per part of the path, shared by
+/// the parts (a deep first part leaves less for the next). Wrapper panes and groups without a
+/// name do not count (spike e: VSCodium's activity bar tab is 12 levels down, 6 of them unnamed
+/// panes; the document between them is named after the open file, so a plan cannot name it).
+pub const DEPTH_PER_PART: usize = 8;
 
 // ---- the plan -------------------------------------------------------------------------------
 
@@ -434,6 +443,9 @@ pub struct Seen {
     pub selected: bool,
     pub expanded: bool,
     pub focused: bool,
+    /// which element this is (UI Automation's runtime id): a page that replaced the one shown
+    /// has new elements even where they carry the same name; empty when unknown
+    pub key: String,
 }
 
 /// The screen as a guide needs it. `guide_win.rs` reads it through UI Automation; tests fake it.
@@ -444,8 +456,9 @@ pub trait Screen {
     /// The element in that window now. `rules` are the guide's own (the helper's plus the
     /// request's deny list): an element of a program they withhold is not found.
     fn find(&self, window: &Window, t: &Target, rules: &Rules) -> Option<Seen>;
-    /// The top-level windows on screen whose bounds meet `area`, as `windows` lists them, with
-    /// the second check for private windows filled in where the rules want it.
+    /// The top-level windows on screen whose bounds meet `area`, as `windows` lists them (in
+    /// z-order, the front one first), with the second check for private windows filled in where
+    /// the rules want it.
     fn windows_over(&self, area: &Bounds) -> Vec<Window>;
     /// The window in front; `None` when it cannot be named (elevated, the secure desktop).
     fn foreground(&self) -> Option<Window>;
@@ -486,6 +499,10 @@ pub struct Guide {
     started: u64,
     step_started: u64,
     opened: bool,
+    /// the step's open took effect (always for a step without one)
+    settled: bool,
+    /// the key of the expected element as it was when the step's place was opened
+    before_open: Option<String>,
     missing_since: Option<u64>,
     window_seen: bool,
     gone_ticks: u32,
@@ -509,6 +526,8 @@ impl Guide {
             started: now,
             step_started: now,
             opened: false,
+            settled: false,
+            before_open: None,
             missing_since: None,
             window_seen: false,
             gone_ticks: 0,
@@ -563,6 +582,8 @@ impl Guide {
         }
         self.step_started = now;
         self.opened = false;
+        self.settled = false;
+        self.before_open = None;
         self.missing_since = None;
         self.window_seen = false;
         self.gone_ticks = 0;
@@ -593,21 +614,45 @@ impl Guide {
         self.end(State::Lost, Some("open_failed"), None);
     }
 
+    /// Has the step's open taken effect, now that its expected element is `key` (`None`: not
+    /// there)? `launching`: the place is opened after this tick, so what is seen now is the
+    /// screen before it (spike e: `ms-settings:` reuses the open Settings window, which showed
+    /// the old page with the expected text for a moment).
+    fn settle(&mut self, key: Option<String>, launching: bool, now: u64) -> bool {
+        if self.settled || self.plan.steps[self.step].open.is_none() {
+            self.settled = true;
+        } else if launching {
+            self.before_open = key;
+        } else if key.is_none()
+            || key.is_some_and(|k| !k.is_empty() && Some(&k) != self.before_open.as_ref())
+            || now.saturating_sub(self.step_started) >= OPEN_SETTLE_MS
+        {
+            self.settled = true;
+        }
+        self.settled
+    }
+
     /// Is the step's expected change there?
-    fn met(&mut self, screen: &dyn Screen) -> bool {
+    fn met(&mut self, screen: &dyn Screen, launching: bool, now: u64) -> bool {
         let step = &self.plan.steps[self.step];
         if let Expect::Window { window } = &step.expect {
-            return screen
+            let found = screen
                 .window(window)
-                .is_some_and(|w| !self.rules.window_withheld(&w));
+                .filter(|w| !self.rules.window_withheld(w));
+            let key = found.as_ref().map(|w| w.handle.clone());
+            return self.settle(key, launching, now) && found.is_some();
         }
-        let Some(t) = step.expect.target(&step.target) else {
+        let Some(t) = step.expect.target(&step.target).cloned() else {
             return false;
         };
         let seen = screen
             .window(&t.window)
             .filter(|w| !self.rules.window_withheld(w))
-            .and_then(|w| screen.find(&w, t, &self.rules));
+            .and_then(|w| screen.find(&w, &t, &self.rules));
+        if !self.settle(seen.as_ref().map(|s| s.key.clone()), launching, now) {
+            return false;
+        }
+        let step = &self.plan.steps[self.step];
         match (&step.expect, seen) {
             (Expect::Gone { .. }, None) => {
                 // two reads in a row: one empty read is not yet a change
@@ -682,7 +727,7 @@ impl Guide {
         let seen = window
             .as_ref()
             .and_then(|w| screen.find(w, &step.target, &self.rules));
-        if self.met(screen) {
+        if self.met(screen, launch.is_some(), now) {
             self.push(State::Done, None, window.as_ref());
             self.advance(now);
             return hidden(launch);
@@ -732,12 +777,13 @@ impl Guide {
             s.bounds.clone()
         };
         // the frame and its line are drawn over whatever is there: never over a window the rules
-        // withhold, wherever it is in the z-order (an elevated one counts: its program is unknown)
-        if screen
-            .windows_over(&reach(&frame))
-            .iter()
-            .any(|o| o.handle != w.handle && self.rules.window_withheld(o))
-        {
+        // withhold (an elevated one counts: its program is unknown) where it can be seen
+        if over_withheld(
+            &w,
+            &reach(&frame),
+            &screen.windows_over(&reach(&frame)),
+            &self.rules,
+        ) {
             return hidden(launch);
         }
         let draw = if s.offscreen {
@@ -784,6 +830,98 @@ pub fn reach(b: &Bounds) -> Bounds {
 /// Do two rectangles share any pixel?
 pub fn meets(a: &Bounds, b: &Bounds) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+/// Is `inner` wholly inside `outer`?
+fn inside(inner: &Bounds, outer: &Bounds) -> bool {
+    inner.x >= outer.x
+        && inner.y >= outer.y
+        && inner.x + inner.w <= outer.x + outer.w
+        && inner.y + inner.h <= outer.y + outer.h
+}
+
+/// The pixels two rectangles share (only meaningful where they `meet`).
+fn overlap(a: &Bounds, b: &Bounds) -> Bounds {
+    let (x, y) = (a.x.max(b.x), a.y.max(b.y));
+    Bounds {
+        x,
+        y,
+        w: (a.x + a.w).min(b.x + b.w) - x,
+        h: (a.y + a.h).min(b.y + b.h) - y,
+    }
+}
+
+/// Would a frame reaching `area` around an element of `target` be drawn over a withheld window
+/// where that window can be seen? `over` are the windows meeting `area`, the front one first. A
+/// withheld window above the target counts wherever it meets the area; one behind it only where
+/// the area leaves the target window (spike e: a maximised browser behind everything kept almost
+/// every frame hidden). When the target is not in the list, every window counts as above it.
+pub fn over_withheld(target: &Window, area: &Bounds, over: &[Window], rules: &Rules) -> bool {
+    let at = over.iter().position(|o| o.handle == target.handle);
+    over.iter().enumerate().any(|(i, o)| {
+        if Some(i) == at || !rules.window_withheld(o) {
+            return false;
+        }
+        let behind = at.is_some_and(|t| i > t);
+        !behind || !inside(&overlap(&o.bounds, area), &target.bounds)
+    })
+}
+
+/// Walks a path of `parts` parts from `root`: `next(element, part, depth_left)` finds the next
+/// part below the previous one and says how deep it was. The parts share
+/// `DEPTH_PER_PART * parts` levels.
+pub fn walk_path<N>(
+    root: N,
+    parts: usize,
+    mut next: impl FnMut(&N, usize, usize) -> Option<(N, usize)>,
+) -> Option<N> {
+    let mut current = root;
+    let mut left = DEPTH_PER_PART * parts;
+    for part in 0..parts {
+        let (found, used) = next(&current, part, left)?;
+        current = found;
+        left = left.saturating_sub(used);
+    }
+    Some(current)
+}
+
+/// The breadth-first search for the next part of a path below `top`, the nearest match first:
+/// `children` lists an element's children, `cost` is 0 for a level that does not count toward
+/// `depth` (a wrapper without a name) and 1 otherwise, `matches` names the part, `by_id` the
+/// fallback (the first match by automation id, for a path's last part). At most `max_seen`
+/// elements are looked at. Returns the element and the depth it was found at.
+pub fn search_below<N: Clone>(
+    top: &N,
+    depth: usize,
+    max_seen: usize,
+    children: impl Fn(&N) -> Vec<N>,
+    cost: impl Fn(&N) -> usize,
+    matches: impl Fn(&N) -> bool,
+    by_id: impl Fn(&N) -> bool,
+) -> Option<(N, usize)> {
+    let mut queue = std::collections::VecDeque::from([(top.clone(), 0usize)]);
+    let mut seen = 0usize;
+    let mut fallback = None;
+    while let Some((e, d)) = queue.pop_front() {
+        if d >= depth {
+            continue;
+        }
+        for c in children(&e) {
+            seen += 1;
+            if seen > max_seen {
+                return fallback;
+            }
+            let cd = d + cost(&c);
+            if matches(&c) {
+                return Some((c, cd));
+            }
+            if fallback.is_none() && by_id(&c) {
+                fallback = Some((c.clone(), cd));
+            }
+            queue.push_back((c, cd));
+        }
+    }
+    fallback
 }
 
 // ---- the guides of this session -------------------------------------------------------------
@@ -1298,47 +1436,270 @@ mod tests {
         assert!(events[2].offscreen && events[2].state == State::Active);
     }
 
-    #[test]
-    fn the_frame_hides_when_a_withheld_window_meets_it_wherever_it_is() {
-        let screen = Fake::settings();
-        screen.show("Display", at(10));
-        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
-        assert!(matches!(g.tick(100, &screen).draw, Draw::Frame { .. }));
-        // a password manager behind the Settings window, where the frame's line goes
-        let keepass = Window {
+    fn keepass(x: i32, y: i32) -> Window {
+        Window {
             handle: "0x20".into(),
             process: "KeePassXC.exe".into(),
             title: "Passwords".into(),
             bounds: Bounds {
-                x: 300,
-                y: 120,
+                x,
+                y,
                 w: 400,
                 h: 300,
             },
             ..Window::default()
-        };
-        screen.windows.borrow_mut().push(keepass.clone());
+        }
+    }
+
+    #[test]
+    fn the_frame_hides_when_a_withheld_window_above_the_target_meets_it() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        assert!(matches!(g.tick(100, &screen).draw, Draw::Frame { .. }));
+        // a password manager in front of the Settings window, where the frame's line goes
+        screen.windows.borrow_mut().insert(0, keepass(300, 120));
         assert_eq!(g.tick(200, &screen).draw, Draw::Hidden);
         // an elevated window (its program cannot be named) counts as withheld too
-        screen.windows.borrow_mut().pop();
-        screen.windows.borrow_mut().push(Window {
-            process: String::new(),
-            ..keepass.clone()
-        });
+        screen.windows.borrow_mut()[0].process = String::new();
         assert_eq!(g.tick(300, &screen).draw, Draw::Hidden);
         // far away it does not matter
-        screen.windows.borrow_mut().pop();
-        screen.windows.borrow_mut().push(Window {
-            bounds: Bounds {
-                x: 5000,
-                y: 3000,
-                w: 400,
-                h: 300,
-            },
-            ..keepass
-        });
+        screen.windows.borrow_mut()[0] = keepass(5000, 3000);
         assert!(matches!(g.tick(400, &screen).draw, Draw::Frame { .. }));
         assert!(!g.ended(), "hiding is not losing");
+    }
+
+    #[test]
+    fn a_withheld_window_behind_the_target_hides_the_frame_only_where_it_shows() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        // spike (e): a maximised browser behind the target window, covered where the frame goes
+        let browser = Window {
+            handle: "0x30".into(),
+            process: "firefox.exe".into(),
+            class: "MozillaWindowClass".into(),
+            title: "Mozilla Firefox".into(),
+            bounds: settings_window().bounds,
+            ..Window::default()
+        };
+        screen.windows.borrow_mut().push(browser.clone());
+        assert!(matches!(g.tick(100, &screen).draw, Draw::Frame { .. }));
+        // a smaller one, wholly behind the target window
+        screen.windows.borrow_mut()[1] = keepass(300, 120);
+        assert!(matches!(g.tick(200, &screen).draw, Draw::Frame { .. }));
+        // one that sticks out beside the target window, where the frame's line reaches
+        screen.windows.borrow_mut()[1] = keepass(-200, 0);
+        assert_eq!(g.tick(300, &screen).draw, Draw::Hidden);
+        // and one wholly beside it, out of the frame's reach, does not matter
+        screen.windows.borrow_mut()[1] = keepass(3000, 0);
+        assert!(matches!(g.tick(400, &screen).draw, Draw::Frame { .. }));
+    }
+
+    #[test]
+    fn a_target_window_missing_from_the_list_counts_every_window_as_above_it() {
+        let rules = Rules::new(&[]);
+        let area = Bounds {
+            x: 100,
+            y: 100,
+            w: 50,
+            h: 50,
+        };
+        // the list could not be read: the one unnamed window stands for anything
+        assert!(over_withheld(
+            &settings_window(),
+            &area,
+            &[Window::default()],
+            &rules
+        ));
+        assert!(over_withheld(
+            &settings_window(),
+            &area,
+            &[keepass(0, 0)],
+            &rules
+        ));
+        assert!(!over_withheld(
+            &settings_window(),
+            &area,
+            &[settings_window(), keepass(0, 0)],
+            &rules
+        ));
+    }
+
+    fn open_about(expect: Expect) -> Guide {
+        guide(vec![Step {
+            open: Some(Open::Settings {
+                page: "about".into(),
+            }),
+            ..step("Skalierung", expect)
+        }])
+    }
+
+    fn keyed(key: &str) -> Seen {
+        Seen {
+            key: key.into(),
+            ..at(10)
+        }
+    }
+
+    #[test]
+    fn an_expected_element_counts_only_once_the_open_took_effect() {
+        let appears = || Expect::Appears {
+            target: target("Skalierung"),
+        };
+        // spike (e): Settings was open on the Display page, which has the expected text too
+        let screen = Fake::settings();
+        screen.show("Skalierung", keyed("42.1"));
+        let mut g = open_about(appears());
+        assert!(g.tick(0, &screen).launch.is_some());
+        g.tick(200, &screen);
+        g.tick(400, &screen);
+        assert_eq!(g.events_after(0).last().unwrap().state, State::Active);
+        // the About page replaced it: a new element of the same name
+        screen.show("Skalierung", keyed("42.7"));
+        g.tick(600, &screen);
+        assert!(states(&g).contains(&(0, State::Done, None)));
+
+        // a page change seen while the element was gone for a tick
+        let mut g = open_about(appears());
+        screen.show("Skalierung", keyed("42.1"));
+        g.tick(0, &screen);
+        screen.hide("Skalierung");
+        g.tick(200, &screen);
+        screen.show("Skalierung", keyed("42.1"));
+        g.tick(400, &screen);
+        assert!(states(&g).contains(&(0, State::Done, None)));
+
+        // a place that stays as it was (or an element without a runtime id) counts after a while
+        let mut g = open_about(appears());
+        screen.show("Skalierung", keyed(""));
+        g.tick(0, &screen);
+        g.tick(OPEN_SETTLE_MS - 1, &screen);
+        assert!(!states(&g).contains(&(0, State::Done, None)));
+        g.tick(OPEN_SETTLE_MS, &screen);
+        assert!(states(&g).contains(&(0, State::Done, None)));
+
+        // a step without an open is done at once, as before
+        let mut g = guide(vec![step("Skalierung", appears())]);
+        g.tick(0, &screen);
+        assert!(states(&g).contains(&(0, State::Done, None)));
+    }
+
+    #[test]
+    fn a_toggle_already_on_before_the_open_waits_for_the_new_page_too() {
+        let screen = Fake::settings();
+        screen.show(
+            "Skalierung",
+            Seen {
+                toggled: Some(true),
+                ..keyed("7")
+            },
+        );
+        let mut g = open_about(Expect::Toggled {
+            state: OnOff::On,
+            target: None,
+        });
+        g.tick(0, &screen);
+        g.tick(200, &screen);
+        assert!(!states(&g).contains(&(0, State::Done, None)));
+        screen.show(
+            "Skalierung",
+            Seen {
+                toggled: Some(true),
+                ..keyed("8")
+            },
+        );
+        g.tick(400, &screen);
+        assert!(states(&g).contains(&(0, State::Done, None)));
+    }
+
+    /// A UI Automation tree for the search: (control type, name, children).
+    #[derive(Clone)]
+    struct Node(&'static str, &'static str, Vec<Node>);
+
+    fn chain(levels: &[(&'static str, &'static str)], leaf: Node) -> Node {
+        levels
+            .iter()
+            .rev()
+            .fold(leaf, |inner, (c, n)| Node(c, n, vec![inner]))
+    }
+
+    fn find_path(root: &Node, path: &[(&str, &str)]) -> Option<&'static str> {
+        walk_path(root.clone(), path.len(), |e, part, left| {
+            search_below(
+                e,
+                left,
+                2000,
+                |n| n.2.clone(),
+                |n| usize::from(!(matches!(n.0, "Pane" | "Group") && n.1.is_empty())),
+                |n| n.0 == path[part].0 && n.1 == path[part].1,
+                |_| false,
+            )
+        })
+        .map(|n| n.1)
+    }
+
+    #[test]
+    fn a_path_reaches_vscodiums_activity_bar_twelve_levels_down() {
+        // spike (e): Pane > 6 unnamed Panes > Document "<file> - <folder> - VSCodium" > Group >
+        // Pane > Tab "Active View Switcher" > TabItem
+        let tab = chain(
+            &[
+                ("Pane", ""),
+                ("Pane", ""),
+                ("Pane", ""),
+                ("Pane", ""),
+                ("Pane", ""),
+                ("Pane", ""),
+                ("Document", "main.rs - topcoat - VSCodium"),
+                ("Group", ""),
+                ("Pane", ""),
+                ("Tab", "Active View Switcher"),
+            ],
+            Node("TabItem", "Extensions (Ctrl+Shift+X)", vec![]),
+        );
+        let window = Node("Pane", "main.rs - topcoat - VSCodium", vec![tab]);
+        assert_eq!(
+            find_path(&window, &[("TabItem", "Extensions (Ctrl+Shift+X)")]),
+            Some("Extensions (Ctrl+Shift+X)")
+        );
+        assert_eq!(
+            find_path(
+                &window,
+                &[
+                    ("Tab", "Active View Switcher"),
+                    ("TabItem", "Extensions (Ctrl+Shift+X)")
+                ]
+            ),
+            Some("Extensions (Ctrl+Shift+X)")
+        );
+    }
+
+    #[test]
+    fn named_levels_count_and_the_parts_of_a_path_share_their_depth() {
+        const L: (&str, &str) = ("Custom", "level");
+        // the target 9 named levels down: too deep for one part, found by a path of two parts
+        let deep = chain(
+            &[L, L, L, L, L, L, L, L, ("Group", "Panel")],
+            Node("Button", "Go", vec![]),
+        );
+        assert_eq!(find_path(&deep, &[("Button", "Go")]), None);
+        assert_eq!(
+            find_path(&deep, &[("Group", "Panel"), ("Button", "Go")]),
+            Some("Go")
+        );
+        // a first part found 15 levels down (of 16) leaves one level for the second
+        let level = |inner: Node| chain(&[L; 15], Node("Group", "Panel", vec![inner]));
+        let near = level(Node("Button", "Go", vec![]));
+        assert_eq!(
+            find_path(&near, &[("Group", "Panel"), ("Button", "Go")]),
+            Some("Go")
+        );
+        let far = level(Node("Custom", "level", vec![Node("Button", "Go", vec![])]));
+        assert_eq!(
+            find_path(&far, &[("Group", "Panel"), ("Button", "Go")]),
+            None
+        );
     }
 
     #[test]

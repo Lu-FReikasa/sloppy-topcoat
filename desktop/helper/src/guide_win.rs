@@ -8,7 +8,10 @@
 //! at 100/150/175 % and across two screens, that `WDA_EXCLUDEFROMCAPTURE` keeps it out of
 //! screenshots, that `Ctrl+Alt+Esc` can be registered, that a re-read every 200 ms sees Settings'
 //! page changes and toggles (no UI Automation events are used yet), and that `ms-settings:` opens
-//! in an already open Settings window. Spike (e) checks these on the maintainer's PC.
+//! in an already open Settings window. Spike (e) checked these on the maintainer's PC (#318).
+//! Still UNVERIFIED after its fixes: that `EnumWindows` (and so `windows_over`) lists windows in
+//! z-order, front first; that a Settings page reached through `ms-settings:` gives its elements
+//! new runtime ids; and that the shared, wrapper-free depth finds VSCodium's activity bar.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -30,6 +33,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetFileAttributesW};
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Ole::SafeArrayDestroy;
 use windows::Win32::System::SystemInformation::GetWindowsDirectoryW;
 use windows::Win32::System::Threading::{
     CreateProcessW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTUPINFOW,
@@ -71,10 +75,9 @@ const IDLE_MS: u32 = 500;
 const STOP_KEY: i32 = 0x5447;
 /// The longest a single UI Automation call of a tick may wait for a program.
 const UIA_TIMEOUT_MS: u32 = 1500;
-/// How many elements below the previous part are looked at to find the next part of a path, and
-/// how deep.
+/// How many elements below the previous part are looked at to find the next part of a path (how
+/// deep: `guide::DEPTH_PER_PART`).
 const MAX_BELOW: usize = 2000;
-const MAX_BELOW_DEPTH: usize = 8;
 /// How long a window's second check for private windows is trusted.
 const CHECK_MS: u64 = 5000;
 /// `DRIVE_FIXED` of `GetDriveTypeW`.
@@ -297,47 +300,80 @@ unsafe fn part_matches(e: &IUIAutomationElement, control: &str, name: &str) -> b
         && text(e.CurrentName()) == name
 }
 
-/// The first element below `top` (breadth first, so the nearest one) with this control type and
-/// name; for the path's last part one with this control type and automation id counts too when
-/// none has the name (a count in it changed, another language). Entries of a path need not be
-/// direct children: wrapper panes without a name come and go between versions of an app.
+/// A wrapper level that does not count toward a path's depth: a pane or group without a name.
+unsafe fn wrapper(e: &IUIAutomationElement) -> bool {
+    matches!(
+        control_type(e.CurrentControlType().map(|c| c.0).unwrap_or(0)),
+        "Pane" | "Group"
+    ) && text(e.CurrentName()).is_empty()
+}
+
+/// The children of an element in the control view.
+unsafe fn children(
+    walker: &IUIAutomationTreeWalker,
+    e: &IUIAutomationElement,
+) -> Vec<IUIAutomationElement> {
+    let mut out = Vec::new();
+    let mut child = walker.GetFirstChildElement(e).ok();
+    while let Some(c) = child {
+        let next = walker.GetNextSiblingElement(&c).ok();
+        out.push(c);
+        child = next;
+    }
+    out
+}
+
+/// The nearest element below `top` (`guide::search_below`) with this control type and name; for
+/// the path's last part one with this control type and automation id counts too when none has the
+/// name (a count in it changed, another language). Entries of a path need not be direct children:
+/// wrapper panes without a name come and go between versions of an app. Returns the depth it was
+/// found at, which the path's later parts cannot use any more.
 unsafe fn below(
     walker: &IUIAutomationTreeWalker,
     top: &IUIAutomationElement,
+    depth: usize,
     control: &str,
     name: &str,
     automation_id: Option<&str>,
-) -> Option<IUIAutomationElement> {
-    let mut queue = std::collections::VecDeque::from([(top.clone(), 0usize)]);
-    let mut seen = 0usize;
-    let mut by_id = None;
-    while let Some((e, depth)) = queue.pop_front() {
-        if depth >= MAX_BELOW_DEPTH {
-            continue;
-        }
-        let mut child = walker.GetFirstChildElement(&e).ok();
-        while let Some(c) = child {
-            seen += 1;
-            if seen > MAX_BELOW {
-                return by_id;
-            }
-            if part_matches(&c, control, name) {
-                return Some(c);
-            }
-            if by_id.is_none()
-                && automation_id.is_some_and(|id| {
-                    text(c.CurrentAutomationId()) == id
-                        && control_type(c.CurrentControlType().map(|x| x.0).unwrap_or(0)) == control
-                })
-            {
-                by_id = Some(c.clone());
-            }
-            let next = walker.GetNextSiblingElement(&c).ok();
-            queue.push_back((c, depth + 1));
-            child = next;
-        }
+) -> Option<(IUIAutomationElement, usize)> {
+    guide::search_below(
+        top,
+        depth,
+        MAX_BELOW,
+        |e| children(walker, e),
+        |e| usize::from(!wrapper(e)),
+        |e| part_matches(e, control, name),
+        |e| {
+            automation_id.is_some_and(|id| {
+                text(e.CurrentAutomationId()) == id
+                    && control_type(e.CurrentControlType().map(|x| x.0).unwrap_or(0)) == control
+            })
+        },
+    )
+}
+
+/// UI Automation's runtime id of an element as text ("" when it has none).
+unsafe fn runtime_key(e: &IUIAutomationElement) -> String {
+    let Ok(sa) = e.GetRuntimeId() else {
+        return String::new();
+    };
+    if sa.is_null() {
+        return String::new();
     }
-    by_id
+    let a = &*sa;
+    let n = if a.cDims == 1 && a.cbElements == 4 && !a.pvData.is_null() {
+        a.rgsabound[0].cElements as usize
+    } else {
+        0
+    };
+    let ids = std::slice::from_raw_parts(a.pvData as *const i32, n);
+    let key = ids
+        .iter()
+        .map(|i| i.to_string())
+        .collect::<Vec<_>>()
+        .join(".");
+    let _ = SafeArrayDestroy(sa);
+    key
 }
 
 impl Screen for WinScreen<'_> {
@@ -354,16 +390,16 @@ impl Screen for WinScreen<'_> {
         unsafe {
             let auto = &self.uia.automation;
             let walker = auto.ControlViewWalker().ok()?;
-            let mut current = auto.ElementFromHandle(hwnd).ok()?;
-            for (i, part) in t.path.iter().enumerate() {
-                let last = i + 1 == t.path.len();
-                let id = if last {
+            let root = auto.ElementFromHandle(hwnd).ok()?;
+            let current = guide::walk_path(root, t.path.len(), |e, i, left| {
+                let part = &t.path[i];
+                let id = if i + 1 == t.path.len() {
                     t.automation_id.as_deref()
                 } else {
                     None
                 };
-                current = below(&walker, &current, &part.control_type, &part.name, id)?;
-            }
+                below(&walker, e, left, &part.control_type, &part.name, id)
+            })?;
             // an element of a program the rules withhold (a window can host another's elements)
             // (an element whose program cannot be named, an elevated one, counts as withheld),
             // and never a password field (D131)
@@ -418,6 +454,7 @@ impl Screen for WinScreen<'_> {
                     .CurrentHasKeyboardFocus()
                     .map(|b| b.as_bool())
                     .unwrap_or(false),
+                key: runtime_key(&current),
             })
         }
     }
