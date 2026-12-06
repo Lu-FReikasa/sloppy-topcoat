@@ -1197,6 +1197,11 @@ class AgentLoop:
                 return
             await self._tool(state, action, tools)
             await self._more_calls(state, completion, tools)
+            if state.answered:
+                # the answer went out: the run ends with its finish, no tool is offered again
+                # (live 2026-12-05: gpt-oss sent the same answer nine more times)
+                await self._wrap_up(state, ANSWERED, deadline)
+                return
             if state.repeats >= lim.max_repeats:
                 await self._wrap_up(state, "repeated_calls", deadline)
                 return
@@ -2124,6 +2129,8 @@ class AgentLoop:
             )
             return
         s.refused_writes.pop(a.capability, None)  # it went through after all
+        if answers_request(a.capability, a.input):
+            s.answered = True
         if screen_reads.reads_screen(a.capability) and not s.screen_mark_stored:
             # the mark is stored on the task at the read itself, not only found in the audit
             # later (the audit is pruned after a year; maintainer, #462 review)
@@ -2497,6 +2504,11 @@ class AgentLoop:
             'with a "finish" action: summary, findings (tag what you did not see as '
             '"assumption") and advice.'
         )
+        if reason == ANSWERED:
+            ask = (
+                "Your answer was delivered to the request; it cannot be sent again or changed. "
+                'Reply now with a "finish" action: the summary you sent, your findings and advice.'
+            )
         if reason == "repeated_calls":
             ask += (
                 " You asked the same thing again, so do not ask it a third time: say what the "
@@ -2520,8 +2532,10 @@ class AgentLoop:
             )
         else:
             await self._assistant(s, completion, call, action)
+        # an answer step that used its calls and a delivered answer are no early stop
+        quiet = reason in (STAGE_ANSWER, ANSWERED)
         if isinstance(action, prompts.Finish):
-            await self._conclude(s, action, None if reason == STAGE_ANSWER else reason)
+            await self._conclude(s, action, None if quiet else reason)
             return
         written = (completion.text or "").strip() if action is None else ""
         if s.research_depth is not None and len(written) >= WRITE_UP_MIN_CHARS:
@@ -2543,12 +2557,25 @@ class AgentLoop:
             [],
             "",
         )
-        await self._conclude(s, fallback, None if reason == STAGE_ANSWER else reason)
+        await self._conclude(s, fallback, None if quiet else reason)
 
 
 PLAN_TOKENS = 700  # the plan is a short JSON object
 TITLE_TOKENS = 1500  # a report title: a reasoning model thinks first (400 were used up live)
 STAGE_ANSWER = "stage_answer"  # the answer step of a check in steps used its calls (no stop)
+ANSWERED = "answered"  # the run's request got its answer (no stop)
+# the kinds of ``<app>.message.send`` that answer the request a run was started for; a
+# request, a changelog or a proposal is sent on the way and the run goes on
+ANSWER_KINDS = ("result", "failure", "clarification")
+
+
+def answers_request(capability: str, tool_input: Any) -> bool:
+    """A call that went through and answered the run's request (``<app>.message.send``)."""
+    return (
+        capability.endswith(".message.send")
+        and isinstance(tool_input, dict)
+        and tool_input.get("kind") in ANSWER_KINDS
+    )
 BUDGET_NOTE_AT = 3  # from this many calls or turns left the model is told how much is left
 
 
@@ -2612,6 +2639,8 @@ class _Run:
     can_write: bool = False  # a tool that prepares or makes a change is offered
     catalogue: str = ""  # Projekte: the applications a task can run in, and what they can use
     wrote: bool = False  # such a call went through in this run
+    # the request of the run is answered (``<app>.message.send``); nothing more can be sent
+    answered: bool = False
     change_nudged: bool = False
     cut_replies: int = 0  # answers in a row that hit the output limit
     context_noted: bool = False

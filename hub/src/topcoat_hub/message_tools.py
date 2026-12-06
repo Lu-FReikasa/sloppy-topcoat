@@ -285,10 +285,14 @@ def _coverage_entry(value: Any) -> dict[str, Any]:
     return {"note": str(value)[:1000]}
 
 
+_CLAIM_ALIASES = ("text", "statement", "finding")
+
+
 def normalise_send(tool_input: dict[str, Any]) -> dict[str, Any]:
     """The answer of a run in the shape the schema wants, from the shapes small models write
     (live 2026-11-04 to 06: 45 refusals). ``coverage`` as ``true``, a text or a list per point, or
-    the whole of it as a list of points; a claim as a bare string or with extra keys (``tag``);
+    the whole of it as a list of points; a claim as a bare string, with extra keys (``tag``) or
+    under another name (``text``);
     ``open_points`` as one text. Nothing is invented: a value that cannot be read stays as it is
     and the schema refuses it."""
     if not isinstance(tool_input, dict):
@@ -307,6 +311,11 @@ def normalise_send(tool_input: dict[str, Any]) -> dict[str, Any]:
         for c in claims:
             if isinstance(c, str) and c.strip():
                 c = {"claim": c, "evidence": []}
+            if isinstance(c, dict) and "claim" not in c:
+                # gpt-oss names the field "text" (live 2026-12-05: 8 refusals in one run)
+                alias = next((k for k in _CLAIM_ALIASES if isinstance(c.get(k), str)), None)
+                if alias is not None:
+                    c = {**c, "claim": c[alias]}
             if isinstance(c, dict) and isinstance(c.get("claim"), str):
                 marks = c.get("evidence") or []
                 if isinstance(marks, str):
