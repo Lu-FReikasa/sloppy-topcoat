@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "steps": [
+    {
+      "target": {
+        "window": {
+          "process": "Code.exe",
+          "class": "Chrome_WidgetWin_1"
+        },
+        "path": [
+          {
+            "control_type": "TabItem",
+            "name": "Extensions (Ctrl+Shift+X)"
+          }
+        ]
+      },
+      "say": "Open the Extensions view.",
+      "expect": {
+        "kind": "selected"
+      },
+      "timeout_s": 120
+    }
+  ]
+}

@@ -4,6 +4,9 @@
 //! which windows are open and which element has the focus; it changes nothing and opens no port.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod guide;
+#[cfg(windows)]
+mod guide_win;
 mod protocol;
 mod registry;
 mod rules;
@@ -29,6 +32,25 @@ fn service_sid(args: &[String]) -> Result<String, String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // spike (e) of #318: one guide from a file, without the node (see desktop/helper/spike/)
+    if let [flag, plan] = args.as_slice() {
+        if flag == "--try-guide" {
+            #[cfg(windows)]
+            {
+                if let Err(e) = guide_win::try_guide(plan) {
+                    let _ = std::fs::write(format!("{plan}.error.txt"), &e);
+                    std::process::exit(1);
+                }
+                return;
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = plan;
+                eprintln!("topcoat-desktop-helper runs on Windows only");
+                std::process::exit(1);
+            }
+        }
+    }
     let sid = match service_sid(&args) {
         Ok(s) => s,
         Err(e) => {
