@@ -954,8 +954,9 @@ target or awaited window of a program of deny.json `processes` or `own`, or of `
 On screen the helper checks every target against the reading rules again when its step starts and while it draws.
 
 Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
-too old): `guide_start {plan}` gives `{guide: id}` (a `guide_start` line may be up to 128 KiB, a full plan's size); `guide_status {guide, after, wait_ms ≤ 20000}` is a long poll
-that gives the step events after counter `after` (`{n, step, state}` with `state` `active`, `done`, `timeout`, `lost`,
+too old): `guide_start {plan}` gives `{guide: id}` (a `guide_start` line may be up to 128 KiB, a full plan's size); `guide_status {guide, after}` answers at once
+with the step events after counter `after` (the hub asks about once a second: the pipe serves one request at a time,
+so a long poll would hold up every other `desktop.*` call) (`{n, step, state}` with `state` `active`, `done`, `timeout`, `lost`,
 `skipped`, `stopped`, plus the facts of the target's window so the node decides again); `guide_stop {guide}`.
 One guide at a time per session, at most 15 minutes; a helper restart answers `gone`. Node capabilities:
 `desktop.guide` (state-changing: only through `capability.execute` with the proposal and hash of the "Show me"
