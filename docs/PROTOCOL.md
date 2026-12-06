@@ -947,7 +947,7 @@ app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, eac
   `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
 - `open?`: `{kind: "settings", page}` (a page of `proto/desktop/settings-pages.json`, opened as `ms-settings:<page>`)
   or `{kind: "explorer_select", path}` (`explorer.exe /select,"<path>"` for a plain absolute path on a drive letter:
-  no UNC or device path, stream, wildcard, quote, comma, `.`/`..` or segment ending in a dot or space; the helper
+  no UNC or device path, stream, wildcard, quote, comma, `.`/`..` segment ending in a dot or space, or reserved device name such as `NUL`, `COM1.txt`; the helper
   also wants a local fixed drive and an existing file). The helper builds the command itself; there is no free URI;
 - `timeout_s?`: 5–600, default 120.
 

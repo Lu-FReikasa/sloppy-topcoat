@@ -108,16 +108,30 @@ _FORBIDDEN = set('"*?<>|,/:')
 def local_path_ok(path: str) -> bool:
     """A plain absolute path on a drive letter: no UNC or device path (Windows would send the
     person's NTLM hash to a server), no stream, no wildcard, no quote or comma (they would break
-    ``explorer.exe /select,"…"``), no ``.``/``..`` and no segment Windows would rename (a trailing
-    dot or space). Whether the drive is a local fixed one and the file exists only the helper can
-    tell."""
+    ``explorer.exe /select,"…"``), no ``.``/``..``, no segment Windows would rename (a trailing
+    dot or space) and no reserved device name (``NUL``, ``COM1.txt``). Whether the drive is a
+    local fixed one and the file exists only the helper can tell."""
     if len(path) > 260 or not _DRIVE.match(path):
         return False
     rest = path[3:]
     if any(ord(c) < 0x20 or c in _FORBIDDEN for c in rest):
         return False
     segments = rest.split("\\") if rest else []
-    return not any(seg in ("", ".", "..") or seg.endswith((".", " ")) for seg in segments)
+    return not any(
+        seg in ("", ".", "..") or seg.endswith((".", " ")) or _device(seg) for seg in segments
+    )
+
+
+# Names Windows keeps for devices in every folder, also with an extension ("NUL.txt") and with
+# spaces before it ("aux .txt"); Explorer would open the device, not a file.
+_DEVICES = frozenset(
+    ["CON", "PRN", "AUX", "NUL"]
+    + [f"{p}{d}" for p in ("COM", "LPT") for d in [*"123456789", "\u00b9", "\u00b2", "\u00b3"]]
+)
+
+
+def _device(segment: str) -> bool:
+    return segment.split(".", 1)[0].rstrip(" ").upper() in _DEVICES
 
 
 def _windows(step: dict[str, Any]) -> Iterator[dict[str, Any]]:

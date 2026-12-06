@@ -238,11 +238,29 @@ func LocalPathOK(p string) bool {
 		return true
 	}
 	for _, seg := range strings.Split(rest, `\`) {
-		if seg == "" || seg == "." || seg == ".." || strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+		if seg == "" || seg == "." || seg == ".." || strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") ||
+			deviceName(seg) {
 			return false
 		}
 	}
 	return true
+}
+
+// deviceName reports a name Windows keeps for a device in every folder (NUL, COM1), also with an
+// extension (NUL.txt) and spaces before it (aux .txt): Explorer would open the device, not a file.
+func deviceName(seg string) bool {
+	stem, _, _ := strings.Cut(seg, ".")
+	stem = strings.ToUpper(strings.TrimRight(stem, " "))
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	rs := []rune(stem)
+	if len(rs) != 4 || (string(rs[:3]) != "COM" && string(rs[:3]) != "LPT") {
+		return false
+	}
+	d := rs[3]
+	return ('1' <= d && d <= '9') || d == '\u00b9' || d == '\u00b2' || d == '\u00b3'
 }
 
 // GuideRefusal names why a program may never be a guide's target or awaited window: denied_target
