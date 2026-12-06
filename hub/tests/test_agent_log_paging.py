@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from tests.test_agent import LOGS, finish, start, task, tool, use, wait_for
 from tests.test_tools import tools_node
 from topcoat_hub import agent_sources
-from topcoat_hub.agent_loop import LOG_PAGES_PER_CALL, KeptOutput
+from topcoat_hub.agent_loop import LOG_PAGES_PER_CALL, KeptOutput, log_page_cap
 
 
 def _observations(model) -> list[str]:
@@ -63,6 +63,7 @@ def test_after_three_pages_of_one_log_the_next_ask_points_to_a_search(
     assert "logs.search" in capped and '"container": "proxy"' in capped
     assert '"where": "containers"' in capped
     assert "docker.inspect shows its exit code" in capped
+    assert '"level": "error"' not in capped  # this node's logs.search has no level filter
     codes = _codes(client, tid)
     assert codes.count("continued") == LOG_PAGES_PER_CALL
     assert codes.count("page_cap") == 2
@@ -173,3 +174,19 @@ def test_the_draft_goes_back_once_for_a_claim_citing_another_source(
     assert len(model.calls) == 3  # sent back once, the second draft is delivered
     notes = " ".join(str(n) for n in (t["diagnosis"] or {}).get("notes") or [])
     assert "another source" in notes
+
+
+def test_the_cap_names_the_level_filter_where_the_search_has_one() -> None:
+    log = "\n".join(f"line {i}" for i in range(400))
+    kept = KeptOutput.kept(log, "[… earlier lines left out]\n" + log[-300:], newest=True)
+    tools = [
+        {"node": "vm", "capability": "journal.logs"},
+        {
+            "node": "vm",
+            "capability": "logs.search",
+            "input_schema": {"properties": {"pattern": {}, "level": {}}},
+        },
+    ]
+    note = log_page_cap("vm", "journal.logs", {"unit": "proxy.service"}, "E1", kept, 6, tools)
+    assert '"where": "journal"' in note and '"unit": "proxy.service"' in note
+    assert '"level": "error"' in note and "docker.inspect" not in note

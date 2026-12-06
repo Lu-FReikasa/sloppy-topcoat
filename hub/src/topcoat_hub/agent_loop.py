@@ -522,6 +522,14 @@ def log_page_cap(
     """Why the next page of a log is not shown, and what finds the answer instead (#530)."""
     given = call_input if isinstance(call_input, dict) else {}
     offered = {t["capability"] for t in tools if t.get("node") == node}
+    search_props = next(
+        (
+            (t.get("input_schema") or {}).get("properties") or {}
+            for t in tools
+            if t.get("node") == node and t["capability"] == "logs.search"
+        ),
+        {},
+    )
     why = (
         f"you have read {kept.parts} more part(s) of this log after [{ref}]"
         if kept.parts >= LOG_PAGES_PER_CALL
@@ -548,6 +556,8 @@ def log_page_cap(
             f" Search the log instead: logs.search {json.dumps(search, ensure_ascii=False)} on "
             f"{node}; it reads further back and shows only the matching lines."
         )
+        if "level" in search_props:
+            text += ' For the error lines without a word to look for: "level": "error".'
     if capability in ("docker.logs", "compose.logs") and "docker.inspect" in offered:
         text += (
             " Why a container stops or restarts: docker.inspect shows its exit code, OOM flag, "
