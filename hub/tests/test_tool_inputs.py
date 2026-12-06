@@ -42,6 +42,9 @@ def test_what_is_not_a_number_or_unknown_is_left_to_the_tool() -> None:
     assert fit_numbers("docker.logs", given, LOGS_SCHEMA) == (given, [])
     assert fit_numbers("docker.logs", {"lines": True}, LOGS_SCHEMA) == ({"lines": True}, [])
     assert fit_numbers("x", {"lines": 9}, None) == ({"lines": 9}, [])
+    # text that reads as no finite number must not break the run (int() of nan/inf raises)
+    for text in ("nan", "inf", "-Infinity", "1e400"):
+        assert fit_numbers("docker.logs", {"lines": text}, LOGS_SCHEMA) == ({"lines": text}, [])
 
 
 def test_docker_logs_with_a_pattern_is_the_logs_search_of_the_same_node() -> None:

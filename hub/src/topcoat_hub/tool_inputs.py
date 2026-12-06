@@ -13,6 +13,7 @@ Nothing here widens what a call may do: the input only gets narrower or moves to
 capability of the same node that the run already has, and the call then passes every check a
 model's own call passes (scope, grants, audit)."""
 
+import math
 from typing import Any
 
 # keys a model uses for a text filter of docker.logs
@@ -46,6 +47,8 @@ def fit_numbers(
                 number: float = float(value.strip())
             except ValueError:
                 continue  # not a number: the tool refuses it with its own words
+            if not math.isfinite(number):
+                continue  # "nan", "inf", "1e400": no bound fits, the tool refuses it
             if whole and number != int(number):
                 continue
             value = int(number) if whole else number
