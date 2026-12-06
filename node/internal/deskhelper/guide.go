@@ -128,10 +128,27 @@ func noControl(s string) bool {
 
 // plainLine is one line without zero-width or bidirectional control characters: a step's line
 // must read on the screen as it reads on the card.
+// hiddenRunes are what a step's line may not hold: control characters (C0, C1), the line and
+// paragraph separators and the format characters (Unicode 15.1 category Cf: zero-width,
+// bidirectional, soft hyphen, invisible operators, tags). The same set as the schema's say pattern
+// and the helper's check; written out, not unicode.Cf, so a Go release with newer tables does not
+// make the node disagree with them.
+var hiddenRunes = [][2]rune{
+	{0x0000, 0x001f}, {0x007f, 0x009f}, {0x00ad, 0x00ad}, {0x0600, 0x0605}, {0x061c, 0x061c},
+	{0x06dd, 0x06dd}, {0x070f, 0x070f}, {0x0890, 0x0891}, {0x08e2, 0x08e2}, {0x180e, 0x180e},
+	{0x200b, 0x200f}, {0x2028, 0x202e}, {0x2060, 0x206f}, {0xfeff, 0xfeff}, {0xfff9, 0xfffb},
+	{0x110bd, 0x110bd}, {0x110cd, 0x110cd}, {0x13430, 0x1343f}, {0x1bca0, 0x1bca3},
+	{0x1d173, 0x1d17a}, {0xe0001, 0xe0001}, {0xe0020, 0xe007f},
+}
+
 func plainLine(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool {
-		return r < 0x20 || r == 0x7f || (r >= 0x200b && r <= 0x200f) || (r >= 0x202a && r <= 0x202e) ||
-			(r >= 0x2066 && r <= 0x2069) || r == 0xfeff
+		for _, h := range hiddenRunes {
+			if h[0] <= r && r <= h[1] {
+				return true
+			}
+		}
+		return false
 	})
 }
 
