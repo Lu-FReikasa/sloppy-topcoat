@@ -1,0 +1,10 @@
+[
+  "Which options does rsync offer for incremental backups to another disk, and which pitfalls (deletes, permissions, hard links) matter?",
+  "Compare Caddy, Traefik and nginx as a reverse proxy for a small home server: configuration, automatic TLS, resource use.",
+  "Should a household with two GPU computers run local language models with llama.cpp or with vLLM? Trade-offs for memory, speed and maintenance.",
+  "How did the ext4 file system develop from ext2 and ext3, and which of its features came when?",
+  "What are the current arguments for and against daylight saving time, and where do studies disagree?",
+  "How do I choose a UPS for a home server: sizing, line-interactive versus online, and shutdown via NUT?",
+  "Which ways exist to back up a PostgreSQL database (pg_dump, base backups, WAL archiving) and when does each fit?",
+  "Is it worth replacing a hard disk RAID 5 with ZFS RAID-Z on a home NAS? Reliability, rebuild times and memory needs."
+]
