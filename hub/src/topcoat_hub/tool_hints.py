@@ -160,3 +160,31 @@ def _file_hint(tools: list[dict[str, Any]]) -> str:
         "knowledge.read reads only the notes, by the path a knowledge.search hit shows; no tool "
         "of this run reads files on machines"
     )
+
+
+def node_by_inventory(
+    capability: str, offering: list[tuple[str, str]], seen: Iterable[dict[str, Any]]
+) -> tuple[str, str, str] | None:
+    """A call without a node that several nodes of the run could take (live 2026-12-06: docker.logs
+    with no node, 2 refusals): the one of them where the inventory saw the container or unit it
+    names. Returns (node, capability, note), or None when the inventory names none or several."""
+    if not offering:
+        return None
+    kind = "container" if offering[0][1].startswith("docker.") else "service"
+    by_node = dict(offering)
+    found = sorted(
+        {
+            r["node"]
+            for r in seen
+            if r["node"] in by_node and r["kind"] == kind and not r.get("gone")
+        }
+    )
+    if len(found) != 1:
+        return None
+    node = found[0]
+    name = next(r["name"] for r in seen if r["node"] == node and r["kind"] == kind)
+    return (
+        node,
+        by_node[node],
+        f"no node named: used {node}, where the inventory saw the {kind} {name}",
+    )
