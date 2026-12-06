@@ -54,11 +54,29 @@ def _read(name: str) -> Any:
     return json.loads((_desktop() / name).read_text(encoding="utf-8"))
 
 
+def _pattern(
+    validator: Any, pattern: str, instance: Any, schema: dict[str, Any]
+) -> Iterator[jsonschema.ValidationError]:
+    """``pattern`` as ECMA-262, Go and Rust read it: a closing ``$`` is the end of the text.
+    Python's ``$`` also matches before a final line break, so ``"keepass.exe\\n"`` would pass
+    the schema and then miss the deny list."""
+    if not validator.is_type(instance, "string"):
+        return
+    rx = pattern[:-1] + r"\Z" if pattern.endswith("$") and not pattern.endswith(r"\$") else pattern
+    if not re.search(rx, instance):
+        yield jsonschema.ValidationError(f"{instance!r} does not match {pattern!r}")
+
+
+_GuideValidator = jsonschema.validators.extend(
+    jsonschema.Draft202012Validator, {"pattern": _pattern}
+)
+
+
 @functools.cache
-def _validator() -> jsonschema.Draft202012Validator:
+def _validator() -> Any:
     schema = _read("guide.schema.json")
     jsonschema.Draft202012Validator.check_schema(schema)
-    return jsonschema.Draft202012Validator(schema)
+    return _GuideValidator(schema)
 
 
 @functools.cache
