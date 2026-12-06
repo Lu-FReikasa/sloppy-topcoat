@@ -431,3 +431,114 @@ func TestWindowsRegistryWithholdsValuesNamedLikeSecrets(t *testing.T) {
 		t.Fatalf("%v", out)
 	}
 }
+
+// recordingDesktop answers per op and keeps every request.
+type recordingDesktop struct {
+	replies map[string]deskhelper.Reply
+	asked   []deskhelper.Request
+}
+
+func (f *recordingDesktop) Ask(_ context.Context, req deskhelper.Request) (deskhelper.Reply, error) {
+	f.asked = append(f.asked, req)
+	return f.replies[req.Op], nil
+}
+
+const guidePlan = `{"v":1,"steps":[{"target":{"window":{"process":"SystemSettings.exe","class":"ApplicationFrameWindow"},` +
+	`"path":[{"control_type":"ListItem","name":"Display"}]},"say":"Click Display.","expect":{"kind":"focused"}}]}`
+
+func guideCall(t *testing.T, o Options, name, input string) map[string]any {
+	t.Helper()
+	c, ok := NewRegistry(o).Get(name)
+	if !ok {
+		t.Fatalf("%s is not registered", name)
+	}
+	raw, err := c.Invoke(context.Background(), json.RawMessage(input))
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestDesktopGuideIsStateChangingAndOnlyAStatusAndControlAreReadOnly(t *testing.T) {
+	r := NewRegistry(Options{Desktop: &recordingDesktop{}})
+	for name, readOnly := range map[string]bool{"desktop.guide": false, "desktop.guide_status": true, "desktop.guide_control": true} {
+		c, ok := r.Get(name)
+		if !ok {
+			t.Fatalf("%s is not registered", name)
+		}
+		if got := c.(interface{ Info() capability.Info }).Info().ReadOnly; got != readOnly {
+			t.Errorf("%s: read-only %v, want %v", name, got, readOnly)
+		}
+	}
+	if _, ok := NewRegistry(Options{}).Get("desktop.guide"); ok {
+		t.Error("desktop.guide is offered without a desktop helper")
+	}
+}
+
+func TestDesktopGuideChecksThePlanBeforeTheHelperSeesIt(t *testing.T) {
+	f := &recordingDesktop{replies: map[string]deskhelper.Reply{deskhelper.OpGuideStart: {V: 1, Guide: "18c-1"}}}
+	o := Options{Desktop: f, DesktopDeny: []string{"systemsettings.exe"}}
+	out := guideCall(t, o, "desktop.guide", `{"plan":`+guidePlan+`}`)
+	if out["started"] != false || out["refused"].(map[string]any)["code"] != "denied_target" || len(f.asked) != 0 {
+		t.Fatalf("a plan in a program of the node's own deny list reached the helper: %v %v", out, f.asked)
+	}
+	out = guideCall(t, Options{Desktop: f, DesktopDeny: []string{"notes.exe"}}, "desktop.guide", `{"plan":`+guidePlan+`}`)
+	if out["started"] != true || out["guide"] != "18c-1" {
+		t.Fatalf("got %v", out)
+	}
+	if got := f.asked[0]; got.Op != deskhelper.OpGuideStart || !slices.Equal(got.Deny, []string{"notes.exe"}) || !strings.Contains(string(got.Plan), "Display") {
+		t.Fatalf("asked %+v", got)
+	}
+	f.replies[deskhelper.OpGuideStart] = deskhelper.Reply{V: 1, Refused: &deskhelper.GuideRefusal{Code: "bad_path"}}
+	if out = guideCall(t, Options{Desktop: f}, "desktop.guide", `{"plan":`+guidePlan+`}`); out["started"] != false {
+		t.Fatalf("the helper's refusal was not passed on: %v", out)
+	}
+}
+
+func TestDesktopGuideStatusDecidesAgainAndKeepsTitlesBack(t *testing.T) {
+	f := &recordingDesktop{replies: map[string]deskhelper.Reply{deskhelper.OpGuideStatus: {V: 1, Events: []deskhelper.GuideEvent{
+		{N: 1, Step: 0, State: "active"},
+		{N: 2, Step: 0, State: "done", Window: &deskhelper.GuideWindow{Process: "SystemSettings.exe", Class: "ApplicationFrameWindow", Title: "Settings - my secret"}},
+	}}}}
+	out := guideCall(t, Options{Desktop: f}, "desktop.guide_status", `{"guide":"18c-1","after":0}`)
+	events := out["events"].([]any)
+	if len(events) != 2 || out["ended"] != false {
+		t.Fatalf("got %v", out)
+	}
+	if b, _ := json.Marshal(out); strings.Contains(string(b), "secret") {
+		t.Fatalf("a window title reached the hub: %s", b)
+	}
+	// a window the helper's rules missed: the node stops the guide itself
+	f.replies[deskhelper.OpGuideStatus] = deskhelper.Reply{V: 1, Events: []deskhelper.GuideEvent{
+		{N: 3, Step: 1, State: "active", Window: &deskhelper.GuideWindow{Process: "SystemSettings.exe", Class: "ApplicationFrameWindow", Title: "Settings - InPrivate"}},
+	}}
+	f.asked = nil
+	out = guideCall(t, Options{Desktop: f}, "desktop.guide_status", `{"guide":"18c-1","after":2}`)
+	last := out["events"].([]any)[0].(map[string]any)
+	if out["ended"] != true || last["state"] != "stopped" || last["reason"] != "withheld" {
+		t.Fatalf("got %v", out)
+	}
+	if len(f.asked) != 2 || f.asked[1].Op != deskhelper.OpGuideControl || f.asked[1].Do != "stop" {
+		t.Fatalf("the guide was not stopped: %+v", f.asked)
+	}
+	f.replies[deskhelper.OpGuideStatus] = deskhelper.Reply{V: 1, Gone: true}
+	if out = guideCall(t, Options{Desktop: f}, "desktop.guide_status", `{"guide":"18c-1"}`); out["gone"] != true || out["ended"] != true {
+		t.Fatalf("got %v", out)
+	}
+}
+
+func TestDesktopGuideControlPassesStopOrSkip(t *testing.T) {
+	f := &recordingDesktop{replies: map[string]deskhelper.Reply{deskhelper.OpGuideControl: {V: 1}}}
+	out := guideCall(t, Options{Desktop: f}, "desktop.guide_control", `{"guide":"18c-1","do":"skip"}`)
+	if out["done"] != true || f.asked[0].Do != "skip" || f.asked[0].Guide != "18c-1" {
+		t.Fatalf("got %v %+v", out, f.asked)
+	}
+	c, _ := NewRegistry(Options{Desktop: f}).Get("desktop.guide_control")
+	if _, err := c.Invoke(context.Background(), json.RawMessage(`{"guide":"18c-1","do":"click"}`)); err == nil {
+		t.Fatal("do: click was taken")
+	}
+}

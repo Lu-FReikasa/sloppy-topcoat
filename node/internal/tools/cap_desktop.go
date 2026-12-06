@@ -164,5 +164,146 @@ func desktopCaps(o Options) []capability.Capability {
 				}, nil
 			},
 		},
+		desktopGuide(o, rules, extra),
+		desktopGuideStatus(o, rules),
+		desktopGuideControl(o),
+	}
+}
+
+// guideID is an id as the helper gives a guide (its start time in hex, a counter).
+var guideID = regexp.MustCompile(`^[0-9a-z]{1,16}-[0-9]{1,10}$`)
+
+const guideIDSchema = `"guide":{"type":"string","pattern":"^[0-9a-z]{1,16}-[0-9]{1,10}$","description":"the guide's id as desktop.guide gave it"}`
+
+// askGuide asks the helper and turns its errors into what the agent and the person can act on.
+func askGuide(ctx context.Context, o Options, req deskhelper.Request) (deskhelper.Reply, error) {
+	rep, err := o.Desktop.Ask(ctx, req)
+	switch {
+	case errors.Is(err, deskhelper.ErrNoHelper):
+		return rep, errors.New("no desktop helper runs: nobody is logged on at this PC, or the helper is not installed")
+	case err != nil && strings.Contains(err.Error(), "unknown request"):
+		return rep, errors.New("the desktop helper on this PC is older than the node and cannot show a guide: update it")
+	}
+	return rep, err
+}
+
+// desktopGuide starts a guide (D131, #318): the helper opens a place and frames each step's target
+// until it sees the expected change. It changes nothing in any app, but it opens a window and puts
+// a frame on the person's screen, so it is state-changing: only capability.execute runs it, after
+// the person's click on the card that shows every step.
+func desktopGuide(o Options, rules deskhelper.Rules, extra []string) capability.Capability {
+	return writeFn{fn{
+		name: "desktop.guide",
+		desc: "Show the person how to do something themselves, step by step, on their screen: open a Settings page or " +
+			"show a local file in Explorer, frame each step's control with one line of text, and move on when the " +
+			"expected change is seen. Changes nothing in any app. Targets come from a desktop.tree read; never a " +
+			"password manager, Topcoat itself or a browser. Runs only after the person clicked \"Show me\" on the card " +
+			"that shows every step; follow it with desktop.guide_status.",
+		schema: deskhelper.GuideInputSchema,
+		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var in struct {
+				Plan json.RawMessage `json:"plan"`
+			}
+			if err := decodeInput(raw, &in); err != nil {
+				return nil, err
+			}
+			if r := rules.CheckGuide(in.Plan); r != nil {
+				return map[string]any{"started": false, "refused": r}, nil
+			}
+			rep, err := askGuide(ctx, o, deskhelper.Request{Op: deskhelper.OpGuideStart, Deny: extra, Plan: in.Plan})
+			if err != nil {
+				return nil, err
+			}
+			if rep.Refused != nil {
+				return map[string]any{"started": false, "refused": rep.Refused}, nil
+			}
+			if !guideID.MatchString(rep.Guide) {
+				return nil, errors.New("the desktop helper gave no guide id")
+			}
+			return map[string]any{"started": true, "guide": rep.Guide}, nil
+		},
+	}}
+}
+
+// desktopGuideStatus reads a guide's step events. The node decides again on every window the helper
+// reports: a guide whose window the rules withhold is stopped here, whatever the helper said.
+func desktopGuideStatus(o Options, rules deskhelper.Rules) capability.Capability {
+	return fn{
+		name: "desktop.guide_status",
+		desc: "The step events of a running guide after counter after: state active, done, timeout, lost, skipped or " +
+			"stopped, with a reason when it ended early; offscreen: the target needs scrolling (say \"scroll down " +
+			"to …\"). ended: the guide is over; gone: the helper no longer knows it. Read-only.",
+		schema: `{"type":"object","additionalProperties":false,"required":["guide"],"properties":{` + guideIDSchema +
+			`,"after":{"type":"integer","minimum":0,"description":"the last event counter seen (0: all)"}}}`,
+		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var in struct {
+				Guide string `json:"guide"`
+				After uint64 `json:"after"`
+			}
+			if err := decodeInput(raw, &in); err != nil {
+				return nil, err
+			}
+			if !guideID.MatchString(in.Guide) {
+				return nil, inputErr("guide: an id as desktop.guide gave it")
+			}
+			rep, err := askGuide(ctx, o, deskhelper.Request{Op: deskhelper.OpGuideStatus, Guide: in.Guide, After: in.After})
+			if err != nil {
+				return nil, err
+			}
+			if rep.Gone {
+				return map[string]any{"events": []any{}, "ended": true, "gone": true}, nil
+			}
+			events := make([]map[string]any, 0, len(rep.Events))
+			for _, e := range rep.Events {
+				if e.Window != nil && rules.GuideWindowWithheld(*e.Window) {
+					// the helper's rules missed it: the node ends the guide itself
+					_, _ = askGuide(ctx, o, deskhelper.Request{Op: deskhelper.OpGuideControl, Guide: in.Guide, Do: "stop"})
+					events = append(events, map[string]any{"n": e.N, "step": e.Step, "state": "stopped", "reason": "withheld"})
+					return map[string]any{"events": events, "ended": true}, nil
+				}
+				ev := map[string]any{"n": e.N, "step": e.Step, "state": e.State}
+				if e.Reason != "" {
+					ev["reason"] = e.Reason
+				}
+				if e.Offscreen {
+					ev["offscreen"] = true
+				}
+				if e.Window != nil {
+					// the title is the other program's text: the hub needs only which program it is
+					ev["window"] = map[string]string{"process": cut(e.Window.Process, 300), "class": cut(e.Window.Class, 300)}
+				}
+				events = append(events, ev)
+			}
+			return map[string]any{"events": events, "ended": rep.Ended}, nil
+		},
+	}
+}
+
+// desktopGuideControl stops a guide or skips its step: the person's "stop" or "skip" (the card's
+// buttons, the voice). It only takes something away, so it needs no click of its own.
+func desktopGuideControl(o Options) capability.Capability {
+	return fn{
+		name: "desktop.guide_control",
+		desc: "Stop a running guide (do: stop) or skip its current step (do: skip), as the person asked. Changes " +
+			"nothing in any app.",
+		schema: `{"type":"object","additionalProperties":false,"required":["guide","do"],"properties":{` + guideIDSchema +
+			`,"do":{"enum":["stop","skip"]}}}`,
+		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var in struct {
+				Guide string `json:"guide"`
+				Do    string `json:"do"`
+			}
+			if err := decodeInput(raw, &in); err != nil {
+				return nil, err
+			}
+			if !guideID.MatchString(in.Guide) || (in.Do != "stop" && in.Do != "skip") {
+				return nil, inputErr("guide: an id as desktop.guide gave it; do: stop or skip")
+			}
+			rep, err := askGuide(ctx, o, deskhelper.Request{Op: deskhelper.OpGuideControl, Guide: in.Guide, Do: in.Do})
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"done": !rep.Gone, "gone": rep.Gone}, nil
+		},
 	}
 }
