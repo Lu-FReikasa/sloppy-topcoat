@@ -156,11 +156,6 @@ def stage(item: Any, now: datetime | None = None, cfg: CareConfig = DEFAULT) -> 
     return "stale"
 
 
-def is_expired(item: Any, now: datetime | None = None) -> bool:
-    expires = _aware(getattr(item, "expires_at", None))
-    return expires is not None and expires <= (_aware(now) or utcnow())
-
-
 def expiry_for(now: datetime | None, cfg: CareConfig = DEFAULT) -> datetime | None:
     """When a volatile note expires (``None``: the TTL is 0, such a note is not stored at all)."""
     if cfg.volatile_ttl_hours <= 0:

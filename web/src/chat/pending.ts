@@ -16,7 +16,8 @@ export function setPendingPrompt(conversationId: string, text: string): void {
   }
 }
 
-/** The waiting message for this conversation, removed on read; null if there is none. */
+/** The waiting message for this conversation, removed on read; null if there is none.
+ *  @public (read by the chat once #494 is merged) */
 export function takePendingPrompt(conversationId: string): string | null {
   try {
     const raw = window.localStorage.getItem(KEY);

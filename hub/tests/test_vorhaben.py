@@ -125,11 +125,10 @@ def test_branch_scope_text_and_the_spec_in_the_body() -> None:
         "s2", "Teil", "Ein Satz.", "api", ["hub/a.py"], ["f"], [], ["test:hub/tests/t.py"], ["s1"]
     )
     body = vh.body_of(s, "3.2")
-    assert "Art: issue" in body and "Vorhaben: 3.2" in body and vh.large_of(body) == "3.2"
+    assert "Art: issue" in body and "Vorhaben: 3.2" in body
     back = vh.spec_of("Teil", body)
     assert back == s
     assert vh.spec_of("x", "no spec here") is None
-    assert vh.large_of("Ein freies Issue.\nVorhaben: 3.2\n") is None  # no spec, no sub-task
     research = vh.body_of(dc.Subtask("r", "R", "g", "research"), "1")
     assert vh.run_for(dc.Subtask("r", "R", "g", "research"))["application"] == "research"
     assert "Art: issue" not in research

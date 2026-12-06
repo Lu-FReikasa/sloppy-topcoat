@@ -46,7 +46,6 @@ PERSON_LAYERS = ("admin",)  # a setting the person makes in the Verwaltung
 SAME_FAILURE = 2  # D120
 SPEC_FENCE = "```teilaufgabe"
 _SPEC = re.compile(r"```teilaufgabe\s*\n(.*?)\n```", re.S)
-_LARGE = re.compile(r"^Vorhaben:\s*(\S+)\s*$", re.M)
 REPLANNED = "Neu geplant:"  # a line in the body of a sub-task that came from a replan
 
 
@@ -154,15 +153,6 @@ def spec_of(title: str, body: str) -> dc.Subtask | None:
         accept=strings("accept"),
         depends_on=strings("depends_on"),
     )
-
-
-def large_of(body: str) -> str | None:
-    """The number of the large task a sub-task's text names: only a text that holds a sub-task's
-    spec, so a line "Vorhaben: x" in a free issue text makes no sub-task."""
-    if spec_of("", body) is None:
-        return None
-    m = _LARGE.search(body or "")
-    return m.group(1) if m else None
 
 
 # --- states and the view --------------------------------------------------------------------------

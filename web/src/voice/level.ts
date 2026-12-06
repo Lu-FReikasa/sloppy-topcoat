@@ -9,7 +9,7 @@
 import { PLAY_LEAD_S } from "./audio";
 
 /** RMS (0..1) above which a piece of audio counts as speech: about -34 dBFS. */
-export const SPEECH_LEVEL = 0.02;
+const SPEECH_LEVEL = 0.02;
 /** The person still counts as speaking this long after the last loud chunk (gaps between words). */
 export const YOU_HANGOVER_MS = 350;
 const WAV_HEADER = 44;

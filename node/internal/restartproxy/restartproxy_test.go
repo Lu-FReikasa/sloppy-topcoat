@@ -156,7 +156,7 @@ func TestItsSocketIsForItsOwnUserOnly(t *testing.T) {
 		t.Skip("file modes are a Unix thing")
 	}
 	sock := t.TempDir() + "/r.sock"
-	ln, err := Listen("unix://" + sock)
+	ln, err := ListenShared("unix://"+sock, -1)
 	if err != nil {
 		t.Skip("no unix sockets here:", err)
 	}
@@ -196,7 +196,7 @@ func TestASharedSocketIsForItsGroup(t *testing.T) {
 func TestSystemdMustHavePassedASocket(t *testing.T) {
 	t.Setenv("LISTEN_PID", "1")
 	t.Setenv("LISTEN_FDS", "1")
-	if _, err := Listen(SystemdListen); err == nil || !strings.Contains(err.Error(), "no socket was passed") {
+	if _, err := ListenShared(SystemdListen, -1); err == nil || !strings.Contains(err.Error(), "no socket was passed") {
 		t.Fatalf("%v", err)
 	}
 }

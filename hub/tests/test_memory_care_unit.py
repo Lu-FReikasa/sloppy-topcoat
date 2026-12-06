@@ -136,13 +136,9 @@ def test_the_model_sees_three_stages_never_numbers() -> None:
 # --- when a note expires, is archived -------------------------------------------------------
 
 
-def test_a_volatile_note_expires_at_expires_at_and_never_before() -> None:
+def test_a_volatile_note_expires_after_the_ttl() -> None:
     until = mc.expiry_for(NOW)
     assert until == NOW + timedelta(hours=24)
-    volatile = note(expires_at=until)
-    assert not mc.is_expired(volatile, NOW + timedelta(hours=23, minutes=59))
-    assert mc.is_expired(volatile, NOW + timedelta(hours=24))
-    assert not mc.is_expired(note(), NOW + timedelta(days=9999))  # no expiry, no expiry
     off = mc.CareConfig(halflife_days=mc.DEFAULT.halflife_days, volatile_ttl_hours=0)
     assert mc.expiry_for(NOW, off) is None  # TTL 0: such a note is not stored at all
 

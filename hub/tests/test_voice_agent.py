@@ -10,7 +10,7 @@ import pytest
 
 from topcoat_hub import voice_agent
 from topcoat_hub.voice import wav
-from topcoat_hub.voice_agent import Handoff, card_of, needs_agent, wav_seconds
+from topcoat_hub.voice_agent import Handoff, agent_reason, card_of, wav_seconds
 from topcoat_hub.voice_dialogue import LiveDialogue
 
 
@@ -26,7 +26,7 @@ from topcoat_hub.voice_dialogue import LiveDialogue
     ],
 )
 def test_what_needs_knowledge_or_a_tool_goes_to_the_agent(said: str) -> None:
-    assert needs_agent(said)
+    assert agent_reason(said) is not None
 
 
 @pytest.mark.parametrize(
@@ -34,7 +34,7 @@ def test_what_needs_knowledge_or_a_tool_goes_to_the_agent(said: str) -> None:
     ["", "wie geht's dir?", "erzähl mir einen Witz", "Ich bin müde.", "Das Projekt war toll."],
 )
 def test_small_talk_stays_with_the_speech_model(said: str) -> None:
-    assert not needs_agent(said)
+    assert agent_reason(said) is None
 
 
 def test_only_a_card_with_buttons_is_named_and_advice_alone_is_not() -> None:

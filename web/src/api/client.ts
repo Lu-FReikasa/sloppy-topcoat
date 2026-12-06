@@ -11,6 +11,8 @@ import type {
   SheetViewParams,
 } from "../sheets/types";
 import type { ThemeManifest } from "../desktop/theme";
+import type { WorkshopTurnResult } from "../desktop/workshop";
+import type { ProjectBatch } from "../project/types";
 import type {
   BuildStart,
   ReleaseBuild,
@@ -1671,7 +1673,7 @@ export class ApiClient {
   createProjectBatch(
     projectId: string,
     body: { node_ids: string[]; max_runs: number },
-  ): Promise<import("../project/types").ProjectBatch> {
+  ): Promise<ProjectBatch> {
     return this.request(
       "POST",
       `/api/project/projects/${encodeURIComponent(projectId)}/batches`,
@@ -1681,7 +1683,7 @@ export class ApiClient {
 
   listProjectBatches(
     projectId: string,
-  ): Promise<{ batches: import("../project/types").ProjectBatch[] }> {
+  ): Promise<{ batches: ProjectBatch[] }> {
     return this.request(
       "GET",
       `/api/project/projects/${encodeURIComponent(projectId)}/batches`,
@@ -1693,7 +1695,7 @@ export class ApiClient {
     return this.request("GET", `/api/project/batches/${encodeURIComponent(id)}`);
   }
 
-  stopProjectBatch(id: string): Promise<import("../project/types").ProjectBatch> {
+  stopProjectBatch(id: string): Promise<ProjectBatch> {
     return this.request("POST", `/api/project/batches/${encodeURIComponent(id)}/stop`);
   }
 
@@ -2861,7 +2863,7 @@ export class ApiClient {
     message: string;
     history: { role: "person" | "workshop"; text: string }[];
     requirements: string[];
-  }): Promise<import("../desktop/workshop").WorkshopTurnResult> {
+  }): Promise<WorkshopTurnResult> {
     return this.request("POST", "/api/ui/workshop/turn", body);
   }
 

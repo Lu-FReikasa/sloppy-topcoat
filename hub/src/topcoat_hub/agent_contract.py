@@ -293,9 +293,3 @@ SELF_HINT = (
     "Who you are (say it in words when asked what you can do; never name a function, a tool "
     "group or a capability by its technical name):"
 )
-
-
-def prompt_block(application: str | None, language: str = "en") -> str:
-    """The short self-description as a block in front of a chat turn ("" without a contract)."""
-    text = short(application, language)
-    return f"{SELF_HINT}\n{text}\n\n" if text else ""
