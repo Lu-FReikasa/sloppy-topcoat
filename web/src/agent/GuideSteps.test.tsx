@@ -17,7 +17,12 @@ const PLAN: GuidePlan = {
       open: { kind: "settings", page: "display" },
       target: {
         window: SETTINGS,
-        path: [{ control_type: "Button", name: "Erweiterte Anzeige\u202e" }],
+        path: [
+          {
+            control_type: "Button",
+            name: "Erweiterte \u00adAnzeige\u202e\u{e0041}",
+          },
+        ],
       },
       say: "Klicke auf Erweiterte Anzeige.",
       expect: { kind: "gone" },
@@ -84,7 +89,7 @@ describe("a guide on its card", () => {
     setup({}, guide({ guide_sensitive: [] }));
     expect(screen.getByText("Klicke auf Erweiterte Anzeige.")).toBeTruthy();
     expect(screen.getByText("Öffnet die Einstellungen: display")).toBeTruthy();
-    // the name copied from the program loses the character that turns text
+    // the name copied from the program loses the characters that turn or hide text
     expect(
       screen.getByText("Button „Erweiterte Anzeige“ in SystemSettings.exe"),
     ).toBeTruthy();

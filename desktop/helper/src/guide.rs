@@ -21,6 +21,10 @@ const PAGES_JSON: &str = include_str!("../../../proto/desktop/settings-pages.jso
 pub const MAX_STEPS: usize = 12;
 /// A guide ends after this long in any case.
 pub const GUIDE_MS: u64 = 15 * 60 * 1000;
+/// A guide nobody asks about stops: the node decides again on every window only when it reads the
+/// guide's events, so after a hub restart or a lost watcher the guide must not run on alone. The
+/// hub asks about once a second.
+pub const UNWATCHED_MS: u64 = 10_000;
 const DEFAULT_TIMEOUT_S: u32 = 120;
 /// A target that cannot be found for this long is lost.
 const LOST_MS: u64 = 5000;
@@ -488,6 +492,8 @@ pub struct Guide {
     offscreen: bool,
     events: Vec<Event>,
     ended: bool,
+    /// when its events were last asked for (`guide_status`)
+    asked: u64,
 }
 
 impl Guide {
@@ -506,6 +512,7 @@ impl Guide {
             offscreen: false,
             events: Vec::new(),
             ended: false,
+            asked: now,
         };
         g.push(State::Active, None, None);
         g
@@ -636,6 +643,10 @@ impl Guide {
         }
         if now.saturating_sub(self.started) >= GUIDE_MS {
             self.end(State::Stopped, Some("expired"), None);
+            return hidden(None);
+        }
+        if now.saturating_sub(self.asked) >= UNWATCHED_MS {
+            self.end(State::Stopped, Some("unwatched"), None);
             return hidden(None);
         }
         let mut launch = None;
@@ -830,9 +841,12 @@ impl Guides {
     }
 
     /// `None`: no such guide (another id, or the helper restarted).
+    /// Asking keeps the guide alive ([`UNWATCHED_MS`]).
     pub fn status(&self, id: &str, after: u64) -> Option<Status> {
-        let slot = self.lock();
-        let g = slot.current.as_ref().filter(|g| g.id == id)?;
+        let now = self.now();
+        let mut slot = self.lock();
+        let g = slot.current.as_mut().filter(|g| g.id == id)?;
+        g.asked = now;
         Some((g.events_after(after), g.ended()))
     }
 
@@ -1223,8 +1237,11 @@ mod tests {
         assert_eq!(g.tick(200, &screen).launch, None);
         g.tick(6000, &screen);
         assert!(!g.ended(), "a place that opens gets 10 s");
+        g.asked = 9_000; // the hub keeps asking
         g.tick(10_000, &screen);
         assert!(g.ended());
+        let last = g.events_after(0).pop().unwrap();
+        assert_eq!(last.reason, Some("not_found"));
     }
 
     #[test]
@@ -1330,6 +1347,25 @@ mod tests {
         denied.tick(LOST_MS + 200, &screen);
         let last = denied.events_after(0).pop().unwrap();
         assert_eq!((last.state, last.reason), (State::Lost, Some("not_found")));
+    }
+
+    #[test]
+    fn a_guide_nobody_asks_about_stops_after_ten_seconds() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        g.tick(UNWATCHED_MS - 1, &screen);
+        assert!(!g.ended());
+        g.asked = UNWATCHED_MS - 1; // the hub asked
+        g.tick(2 * UNWATCHED_MS - 2, &screen);
+        assert!(!g.ended(), "asking keeps it running");
+        assert_eq!(g.tick(2 * UNWATCHED_MS - 1, &screen).draw, Draw::Hidden);
+        assert!(g.ended());
+        let last = g.events_after(0).pop().unwrap();
+        assert_eq!(
+            (last.state, last.reason),
+            (State::Stopped, Some("unwatched"))
+        );
     }
 
     #[test]

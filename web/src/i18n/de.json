@@ -4829,6 +4829,7 @@
       "open_failed": "Der Ort ließ sich nicht öffnen.",
       "expired": "Die Anleitung lief zu lange und wurde beendet.",
       "stop_key": "Mit Strg+Alt+Esc beendet.",
+      "unwatched": "Beendet: Topcoat hat sie nicht mehr verfolgt (Hub oder Verbindung weg).",
       "stopped": "Auf der Karte beendet."
     },
     "offscreen": "Scroll, um es zu finden: Es liegt außerhalb des sichtbaren Teils.",

@@ -960,7 +960,7 @@ app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, eac
   `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
 - `open?`: `{kind: "settings", page}` (a page of `proto/desktop/settings-pages.json`, opened as `ms-settings:<page>`)
   or `{kind: "explorer_select", path}` (`explorer.exe /select,"<path>"` for a plain absolute path on a drive letter:
-  no UNC or device path, stream, wildcard, quote, comma, `.`/`..` segment ending in a dot or space, or reserved device name such as `NUL`, `COM1.txt`; the helper
+  no UNC or device path, stream, wildcard, quote, comma, `.`/`..`, segment ending in a dot or space, or reserved device name such as `NUL`, `COM1.txt`; the helper
   also wants a local fixed drive and an existing file). The helper builds the command itself; there is no free URI;
 - `timeout_s?`: 5–600, default 120.
 
@@ -980,13 +980,15 @@ too old; a request line may now be up to 1 MiB, the largest plan's size):
   about once a second: the pipe serves one request at a time, so a long poll would hold up every other `desktop.*`
   call. An event is `{n, step, state, reason?, offscreen?, window?}`: `state` is `active`, `done`, `timeout`, `lost`,
   `skipped` or `stopped`; `reason` says why a guide ended early (`not_found`, `window_closed`, `withheld`,
-  `open_failed`, `expired`, `stop_key`, `stopped`); `offscreen: true` on an `active` event means the target needs
+  `open_failed`, `expired`, `unwatched`, `stop_key`, `stopped`); `offscreen: true` on an `active` event means the target needs
   scrolling (the chat and the persona say "scroll down to …", the frame points down at the window's edge); `window`
   is the target window's `{process, class, title, app_id?, private_check?}`, so the node decides again (an `active` event carries it when a step first sees its window, so the node decides while the frame is up; `done`, `timeout` and an offscreen change carry it too). `ended:
   true` once the guide is over; a guide the helper no longer knows (a restart) answers `gone: true`;
 - `guide_control {guide, do}` with `do` `stop` or `skip` (the person's "stop" or "skip", by voice or on the card).
 
-One guide at a time per session, at most 15 minutes; the helper holds the stop key `Ctrl+Alt+Esc` only while a guide
+One guide at a time per session, at most 15 minutes, and only while someone asks for its events: a guide whose
+`guide_status` nobody has asked for in 10 s stops (`unwatched`), so after a hub restart or a lost watcher it does not run
+on without the node's second decision; the helper holds the stop key `Ctrl+Alt+Esc` only while a guide
 runs. A thread of the helper ticks the running guide every 200 ms (it re-reads the target; UI Automation
 events are not used yet) and draws the frame: a layered, click-through, topmost tool window kept out of screen
 captures. `topcoat-desktop-helper --try-guide <plan.json>` runs one guide without the node and logs to

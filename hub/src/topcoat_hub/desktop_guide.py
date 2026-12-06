@@ -185,15 +185,35 @@ def sensitive_pages(plan: dict[str, Any]) -> list[Page]:
     return out
 
 
-# What the card may show of a name the agent copied from another program: no control character and
-# no character that turns or hides text (the set the schema refuses in ``say``, plus C1 controls,
-# the Arabic letter mark, line/paragraph separators and invisible operators).
-_HIDDEN = re.compile(
-    "["
-    "\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f"
-    "\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff"
-    "]"
+# What the card may show of a name the agent copied from another program: none of the characters
+# a step's line refuses (the schema's say pattern, the node's and the helper's tables): C0 and C1
+# controls, the line and paragraph separators and Unicode 15.1 category Cf (zero-width, bidi,
+# soft hyphen, invisible operators, tags).
+HIDDEN_RANGES = (
+    (0x0000, 0x001F),
+    (0x007F, 0x009F),
+    (0x00AD, 0x00AD),
+    (0x0600, 0x0605),
+    (0x061C, 0x061C),
+    (0x06DD, 0x06DD),
+    (0x070F, 0x070F),
+    (0x0890, 0x0891),
+    (0x08E2, 0x08E2),
+    (0x180E, 0x180E),
+    (0x200B, 0x200F),
+    (0x2028, 0x202E),
+    (0x2060, 0x206F),
+    (0xFEFF, 0xFEFF),
+    (0xFFF9, 0xFFFB),
+    (0x110BD, 0x110BD),
+    (0x110CD, 0x110CD),
+    (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0001, 0xE0001),
+    (0xE0020, 0xE007F),
 )
+_HIDDEN = re.compile("[" + "".join(f"\\U{a:08x}-\\U{b:08x}" for a, b in HIDDEN_RANGES) + "]")
 # The program a plan's own ``open`` brings up: a step may wait for its window before any read
 # could have seen it.
 OPENS = {"settings": "systemsettings.exe", "explorer_select": "explorer.exe"}

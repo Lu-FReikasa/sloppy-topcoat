@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 
 import pytest
 
@@ -74,3 +76,15 @@ def test_a_plan_too_large_for_the_helpers_request_line_is_refused():
     big = {**step, "target": target, "expect": {"kind": "appears", "target": target}}
     got = desktop_guide.check({"v": 1, "steps": [big] * 12})
     assert got is not None and got.code == desktop_guide.TOO_LARGE
+
+
+def test_the_card_strips_exactly_what_a_steps_line_refuses() -> None:
+    """``shown`` (names on the card) and the schema's ``say`` pattern hide the same characters."""
+    schema = json.loads((Path(desktop_guide._desktop()) / "guide.schema.json").read_text())
+    pattern = schema["$defs"]["step"]["properties"]["say"]["pattern"]
+    line = re.compile(pattern[:-1] + r"\Z")
+    for c in range(0x110000):
+        if 0xD800 <= c <= 0xDFFF:
+            continue
+        ch = chr(c)
+        assert bool(line.match(ch)) != bool(desktop_guide._HIDDEN.search(ch)), hex(c)
