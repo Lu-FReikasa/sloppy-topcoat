@@ -35,10 +35,11 @@ class Source:
     read_with: str  # the read the note suggests
 
 
-# A logs.search over everything also scans the journal, but its answer is a list of matching
-# lines: "the journal holds no error" may rest on it, a claim about the journal as such (it could
-# not be read, the service restarted) needs a read of the journal itself. So a search counts for
-# the journal only when it searched nothing else (where=journal or one unit); the same for logs.
+# A logs.search over everything (where=all, the default) also scans the journal, but its answer
+# is a list of matching lines, not the journal: the live claim "access to the journal failed
+# [E3]" rested on such a search. So a search counts for the journal only when it searched nothing
+# else (where=journal or one unit); the same for container logs. The price: a true "no error in
+# the journal [E3]" backed by a search over all goes back once too (one step; #562 names it).
 SOURCES = (
     Source(
         "the journal",
@@ -60,8 +61,12 @@ SOURCES = (
     ),
 )
 _NAMES = frozenset(c.name for c in protocol.CAPABILITIES)
-_CAPABILITY = re.compile(r"(?<![\w.])[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*(?![\w.])")
+# a name may end its sentence ("... from docker.inspect."): only a dot that goes on is part of it
+_CAPABILITY = re.compile(r"(?<![\w.])[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*(?!\w|\.\w)")
 _REF = re.compile(r"\bE\d+\b")
+# a sentence ends at . ! ? before a space or the end, so a capability name ("docker.inspect") or a
+# number ("1.5") stays inside it (citation_check._SENTENCE would cut "docker." off the sentence)
+_SENTENCE = re.compile(r"(?:[^.!?\n]|[.!?](?!\s|$))+(?:[.!?]+(?=\s|$)|\n|$)")
 MAX_REPORTED = 3
 
 
@@ -83,7 +88,7 @@ def _named(sentence: str) -> list[Source]:
 def _claims(summary: str, findings: Iterable[Mapping[str, Any]]) -> list[tuple[str, list[str]]]:
     """(sentence, the marks it cites) for every sentence of the draft that cites a read."""
     out: list[tuple[str, list[str]]] = []
-    for raw in citation_check._SENTENCE.findall(summary or ""):
+    for raw in _SENTENCE.findall(summary or ""):
         sentence = " ".join(raw.split())
         refs = citation_check.cited(sentence)
         if refs:

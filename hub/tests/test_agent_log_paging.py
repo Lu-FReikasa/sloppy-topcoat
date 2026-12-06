@@ -139,6 +139,21 @@ def test_claims_that_cite_a_read_of_what_they_name_pass() -> None:
         assert agent_sources.mismatched(sentence, [], READS) == [], sentence
 
 
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "docker.inspect shows an OOM kill [E1].",
+        "The exit code comes from docker.inspect [E1].",
+        "Exit code 137 [E1] comes from docker.inspect.",
+        "Ich habe docker.inspect gelesen: OOM-Kill [E3].",
+        "Version 1.5 runs. journal.logs shows the restarts [E1].",
+    ],
+)
+def test_a_summary_sentence_naming_a_capability_keeps_its_dotted_name(summary: str) -> None:
+    # the dot inside "docker.inspect" (or a sentence-ending one after it) is no sentence end
+    assert len(agent_sources.mismatched(summary, [], READS)) == 1, summary
+
+
 def test_a_finding_naming_a_capability_its_evidence_is_not_is_flagged() -> None:
     findings = [{"claim": "docker.inspect shows an OOM kill", "evidence": ["E1"]}]
     found = agent_sources.mismatched("", findings, READS)
