@@ -18,6 +18,7 @@ from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.models import User
 from topcoat_hub.project_mandates import WORKSHOP, mandate_view
 from topcoat_hub.project_store import ProjectError
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/project")
 
@@ -42,7 +43,7 @@ class IssuePipeline:
 def coordinator(request: Request) -> vorhaben.Coordinator:
     from topcoat_hub.issue_fixes import LIVE_REPO
 
-    state = request.app.state
+    state = services(request)
     return vorhaben.Coordinator(
         _store(request),
         _sets(request),
@@ -56,7 +57,7 @@ def coordinator(request: Request) -> vorhaben.Coordinator:
 def _ports(request: Request, user_id: uuid.UUID, large: Any) -> tuple[Any, Any, Any]:
     """``(ask, read, outline)`` of the hub: a block program on the person's models, the live code
     and its map in the workshop."""
-    runs, fixes = request.app.state.project_runs, request.app.state.fixes
+    runs, fixes = services(request).project_runs, services(request).fixes
 
     async def read(paths: list[str]) -> dict[str, str | None]:
         return await fixes.read_live(user_id, paths)
@@ -123,7 +124,7 @@ async def give_workshop_scope(
     await card_nonce.require(request, user, "workshop_scope", node_id)
     store = _store(request)
     if language not in vorhaben.LANGUAGES:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             row = await db.get(User, user.uuid)
         language = (row.language if row else None) or "en"
     try:

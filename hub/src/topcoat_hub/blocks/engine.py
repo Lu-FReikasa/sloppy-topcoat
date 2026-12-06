@@ -21,7 +21,9 @@ watches and is kept on the :class:`RunResult`.
 * ``for_each`` with ``collect``/``into`` gathers a text of every round into a list; the agent
   tasks of each round are kept with it, so a caller can find the sources of each item.
 * ``pool`` hands those tasks to the port, which numbers their sources as one list (S1, S2 ...);
-  ``file_report`` with ``sources`` files one report on that pool (D136).
+  ``file_report`` with ``sources`` files one report on that pool (D136); with ``parts`` it writes
+  each item that found something as its own text too, so a writer per part reads only its part.
+* ``join`` (no model) writes the items of a list as one text, an empty line between them.
 """
 
 import asyncio
@@ -149,6 +151,8 @@ class Ports(Protocol):
     # optional (read with getattr, so older ports stay valid): ``async pool_sources(texts, tasks) ->
     # (text, pool)``, the evidence of the agent tasks of each gathered item as one source list
     # (D136): the text the writers read, and the pool itself for ``file_report``'s ``sources``
+    # optional too: ``async pool_part_texts(pool) -> list[str]``, each part that found something
+    # as its own writer reads it (``pool`` with ``parts``, #354 step 3)
 
     async def tool(
         self, capability: str, tool_input: dict[str, Any], node: str | None, application: str
@@ -502,6 +506,12 @@ class BlockEngine:
                 return
             items = _json_list(text)
             if items is not None:
+                limit = int(b.get("max_items") or 0)
+                if limit and len(items) > limit:
+                    self.result.notes.append(
+                        f"{where}: the list had {len(items)} items; the first {limit} are kept"
+                    )
+                    items = items[:limit]
                 self._set(b["out"], items, model)
                 return
             head = text.strip().replace("\n", " ")[:300]
@@ -830,6 +840,17 @@ class BlockEngine:
             "pool", {"path": where, "items": len(texts), "tasks": sum(len(t) for t in tasks)}
         )
         self._set(b["out"], text)
+        if "parts" in b:  # one text per item that found something: a writer per part (#354)
+            each = getattr(self.ports, "pool_part_texts", None)
+            if each is None:
+                raise BlockFailure(f"{where}: the parts of a pool cannot be read here")
+            self._set(b["parts"], [str(t) for t in await each(pooled)])
+
+    async def _b_join(self, b: dict[str, Any], where: str) -> None:
+        """No model: the items of a list as one text, an empty line between them (an empty item,
+        a part that wrote nothing, is left out)."""
+        items = [templating.as_text(t).strip() for t in list(self._var(b["in"]) or [])]
+        self._set(b["out"], "\n\n".join(t for t in items if t))
 
     # --- compare: the third agent -------------------------------------------------------------
 

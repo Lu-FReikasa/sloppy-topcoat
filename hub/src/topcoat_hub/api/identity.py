@@ -12,13 +12,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.identity import IdentityService, explain
+from topcoat_hub.services import services
 from topcoat_hub.tools import Caller
 
 router = APIRouter(prefix="/api/identity")
 
 
 def _identity(request: Request) -> IdentityService:
-    return request.app.state.identity
+    return services(request).identity
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:

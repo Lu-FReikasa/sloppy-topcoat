@@ -19,6 +19,7 @@ from topcoat_hub.project_export import ProjectExporter, slug, to_zip
 from topcoat_hub.project_store import ProjectError, ProjectStore
 from topcoat_hub.project_templates import TemplateStore, view
 from topcoat_hub.project_views import project_view
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/project")
 
@@ -44,7 +45,7 @@ class FromTemplate(BaseModel):
 
 def _templates(request: Request) -> TemplateStore:
     return TemplateStore(
-        request.app.state.sessionmaker, PERSON, request.app.state.settings.hub_timezone
+        services(request).sessionmaker, PERSON, services(request).settings.hub_timezone
     )
 
 
@@ -58,7 +59,7 @@ async def export_project(
 ) -> Response:
     """The project as one JSON document (project, nodes, relations, labels, reminders, repeat rules
     and the Akte with the result of its chain check), or as a zip of Markdown files."""
-    exporter = ProjectExporter(request.app.state.sessionmaker)
+    exporter = ProjectExporter(services(request).sessionmaker)
     try:
         doc = await exporter.document(user.uuid, project_id, include_trashed=trashed)
     except ProjectError as exc:
@@ -141,7 +142,7 @@ async def create_from_template(
             identifier=body.identifier,
         )
         store = ProjectStore(
-            request.app.state.sessionmaker, PERSON, request.app.state.settings.hub_timezone
+            services(request).sessionmaker, PERSON, services(request).settings.hub_timezone
         )
         project = await store.get_project(user.uuid, project_id)
     except ProjectError as exc:

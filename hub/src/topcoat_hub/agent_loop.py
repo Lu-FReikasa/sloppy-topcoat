@@ -47,6 +47,8 @@ from topcoat_hub import (
     screen_reads,
     step_check,
     tool_groups,
+    tool_hints,
+    tool_inputs,
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
@@ -1073,6 +1075,12 @@ class AgentLoop:
 
         format_errors = 0
         while True:
+            if state.answered:
+                # the answer went out (also by a call resumed above): the run ends with its
+                # finish, no tool is offered again (live 2026-12-05: gpt-oss sent the same
+                # answer nine more times)
+                await self._wrap_up(state, ANSWERED, deadline)
+                return
             deadline += await self._steer(state)  # a pause does not use up the time budget
             if state.turns >= lim.max_turns:
                 await self._wrap_up(state, "max_turns", deadline)
@@ -1836,6 +1844,11 @@ class AgentLoop:
                 if note:
                     notes.append(note)
                 a.node, a.capability = node, cap
+        moved = tool_inputs.logs_reroute(a.node, a.capability, a.input, tools)
+        if moved is not None:
+            a.capability, a.input, note = moved
+            notes.append(note)
+            label_in = json.dumps(a.input, ensure_ascii=False, separators=(",", ":"))[:120]
         label = f"{a.capability} on {a.node} {label_in}"
         info = {"node": a.node, "capability": a.capability, "input": a.input}
         match = next(
@@ -1865,6 +1878,12 @@ class AgentLoop:
                     f"left out the input {', '.join(repr(k) for k in dropped)}: it names the "
                     "tool, it is no input of it"
                 )
+                info = {**info, "input": a.input}
+            a.input, fitted = tool_inputs.fit_numbers(
+                a.capability, a.input, match.get("input_schema")
+            )
+            if fitted:
+                notes += fitted
                 info = {**info, "input": a.input}
         raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
         if _ID_START.search(raw_input):
@@ -2047,6 +2066,7 @@ class AgentLoop:
                 else exc.message,
             )
             notes += self._describe(s, a.capability, tools)
+            notes += await self._hint(s, a, exc.code, exc.message, tools)
             await self._observe(
                 s,
                 "error",
@@ -2089,6 +2109,9 @@ class AgentLoop:
             s.web.note_failure(a.capability)
             s.web.note_refused(a.input, str(err.get("message", "")))
             notes += self._describe(s, a.capability, tools)
+            notes += await self._hint(
+                s, a, str(err.get("code", "error")), str(err.get("message", "")), tools
+            )
             self._failure(
                 s,
                 a,
@@ -2124,6 +2147,8 @@ class AgentLoop:
             )
             return
         s.refused_writes.pop(a.capability, None)  # it went through after all
+        if answers_request(a.capability, a.input):
+            s.answered = True
         if screen_reads.reads_screen(a.capability) and not s.screen_mark_stored:
             # the mark is stored on the task at the read itself, not only found in the audit
             # later (the audit is pruned after a year; maintainer, #462 review)
@@ -2253,6 +2278,30 @@ class AgentLoop:
             tool={**info, "ok": True, "call_id": result.get("call_id")},
         )
         await self._step_check(s, a.capability, True, "", full, a.input)
+
+    async def _hint(
+        self,
+        s: "_Run",
+        a: prompts.ToolAction,
+        code: str,
+        message: str,
+        tools: list[dict[str, Any]],
+    ) -> list[str]:
+        """A failed call's fix across nodes, from the hub's inventory (tool_hints.py, H2)."""
+        name = tool_hints.looked_for(a.capability, a.input) if isinstance(a.input, dict) else None
+        locate = getattr(self.tools, "locate", None)
+        seen: list[dict[str, Any]] = []
+        if name and locate is not None:
+            try:
+                seen = list(await locate(s.caller, name))
+            except Exception:
+                log.exception("agent: the inventory could not be asked for a hint")
+        try:
+            line = tool_hints.hint(a.capability, a.node, a.input or {}, code, message, seen, tools)
+        except Exception:
+            log.exception("agent: no hint for a failed call")
+            return []
+        return [line] if line else []
 
     def _describe(self, s: "_Run", capability: str, tools: list[dict[str, Any]]) -> list[str]:
         """The whole description of a capability, once per run, with its first result or refusal:
@@ -2497,6 +2546,11 @@ class AgentLoop:
             'with a "finish" action: summary, findings (tag what you did not see as '
             '"assumption") and advice.'
         )
+        if reason == ANSWERED:
+            ask = (
+                "Your answer was delivered to the request; it cannot be sent again or changed. "
+                'Reply now with a "finish" action: the summary you sent, your findings and advice.'
+            )
         if reason == "repeated_calls":
             ask += (
                 " You asked the same thing again, so do not ask it a third time: say what the "
@@ -2520,8 +2574,10 @@ class AgentLoop:
             )
         else:
             await self._assistant(s, completion, call, action)
+        # an answer step that used its calls and a delivered answer are no early stop
+        quiet = reason in (STAGE_ANSWER, ANSWERED)
         if isinstance(action, prompts.Finish):
-            await self._conclude(s, action, None if reason == STAGE_ANSWER else reason)
+            await self._conclude(s, action, None if quiet else reason)
             return
         written = (completion.text or "").strip() if action is None else ""
         if s.research_depth is not None and len(written) >= WRITE_UP_MIN_CHARS:
@@ -2538,17 +2594,35 @@ class AgentLoop:
                 },
             )
         fallback = prompts.Finish(
-            f"The run stopped ({reason}) before a diagnosis was written. The evidence collected so "
-            "far is listed with the task; Continue starts a new run with fresh limits.",
+            "The answer was delivered to the request; the run wrote no closing summary of it."
+            if reason == ANSWERED
+            else f"The run stopped ({reason}) before a diagnosis was written. The evidence "
+            "collected so far is listed with the task; Continue starts a new run with fresh "
+            "limits.",
             [],
             "",
         )
-        await self._conclude(s, fallback, None if reason == STAGE_ANSWER else reason)
+        await self._conclude(s, fallback, None if quiet else reason)
 
 
 PLAN_TOKENS = 700  # the plan is a short JSON object
 TITLE_TOKENS = 1500  # a report title: a reasoning model thinks first (400 were used up live)
 STAGE_ANSWER = "stage_answer"  # the answer step of a check in steps used its calls (no stop)
+ANSWERED = "answered"  # the run's request got its answer (no stop)
+# the kinds of ``<app>.message.send`` that answer the request a run was started for; a
+# request, a changelog or a proposal is sent on the way and the run goes on
+ANSWER_KINDS = ("result", "failure", "clarification")
+
+
+def answers_request(capability: str, tool_input: Any) -> bool:
+    """A call that went through and answered the run's request (``<app>.message.send``)."""
+    return (
+        capability.endswith(".message.send")
+        and isinstance(tool_input, dict)
+        and tool_input.get("kind") in ANSWER_KINDS
+    )
+
+
 BUDGET_NOTE_AT = 3  # from this many calls or turns left the model is told how much is left
 
 
@@ -2612,6 +2686,8 @@ class _Run:
     can_write: bool = False  # a tool that prepares or makes a change is offered
     catalogue: str = ""  # Projekte: the applications a task can run in, and what they can use
     wrote: bool = False  # such a call went through in this run
+    # the request of the run is answered (``<app>.message.send``); nothing more can be sent
+    answered: bool = False
     change_nudged: bool = False
     cut_replies: int = 0  # answers in a row that hit the output limit
     context_noted: bool = False

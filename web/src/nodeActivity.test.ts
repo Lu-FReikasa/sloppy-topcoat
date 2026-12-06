@@ -9,6 +9,7 @@ import {
   loadEventText,
   latestBenchmarkEventId,
   latestConfigEventId,
+  refusedLoads,
   rowKey,
 } from "./nodeActivity";
 import type { BenchmarkRow, NodeEvent } from "./types";
@@ -268,5 +269,59 @@ describe("benchmarkFromEvents, a run the node lost", () => {
 
   it("does not judge the age when no clock is given", () => {
     expect(benchmarkFromEvents([started("2020-01-01T00:00:00Z")]).running).toBe(true);
+  });
+});
+
+describe("refusedLoads (#488)", () => {
+  function at(ts: string, kind: string, data: Record<string, unknown>): NodeEvent {
+    nextId -= 1;
+    return { id: nextId, kind, data, ts, received_at: "" };
+  }
+  const refusal = (ts: string, model = "oss") =>
+    at(ts, "model_load_failed", {
+      model,
+      code: "insufficient_memory",
+      message: "not enough free RAM",
+      need_mb: 13615,
+      free_mb: 15353,
+      reserve_mb: 4096,
+    });
+
+  it("is the newest refusal of a model that is not loaded", () => {
+    const got = refusedLoads([refusal("2026-12-05T10:00:00Z")], new Set());
+    expect(got).toEqual([
+      { model: "oss", needMb: 13615, freeMb: 15353, reserveMb: 4096, ts: "2026-12-05T10:00:00Z" },
+    ]);
+  });
+
+  it("ends with a later model_loaded or while the model is loaded", () => {
+    const events = [
+      at("2026-12-05T11:00:00Z", "model_loaded", { model: "oss" }),
+      refusal("2026-12-05T10:00:00Z"),
+    ];
+    expect(refusedLoads(events, new Set())).toEqual([]);
+    expect(refusedLoads([refusal("2026-12-05T10:00:00Z")], new Set(["oss"]))).toEqual([]);
+    // loaded earlier, refused since: refused (events in any order)
+    const later = [
+      at("2026-12-05T09:00:00Z", "model_loaded", { model: "oss" }),
+      refusal("2026-12-05T10:00:00Z"),
+    ];
+    expect(refusedLoads(later, new Set()).map((r) => r.model)).toEqual(["oss"]);
+  });
+
+  it("ignores other failures and refusals without figures (older nodes)", () => {
+    const events = [
+      at("2026-12-05T10:00:00Z", "model_load_failed", { model: "a", code: "runner_error", message: "x" }),
+      at("2026-12-05T10:00:00Z", "model_load_failed", { model: "b", code: "insufficient_memory", message: "x" }),
+    ];
+    expect(refusedLoads(events, new Set())).toEqual([]);
+  });
+
+  it("a newer other failure ends the refusal state", () => {
+    const events = [
+      at("2026-12-05T11:00:00Z", "model_load_failed", { model: "oss", code: "runner_error", message: "x" }),
+      refusal("2026-12-05T10:00:00Z"),
+    ];
+    expect(refusedLoads(events, new Set())).toEqual([]);
   });
 });

@@ -28,6 +28,11 @@ type Model struct {
 	Integrated bool
 	// FreeVRAMMB is the free dedicated GPU memory of the device the model goes to.
 	FreeVRAMMB int64
+	// RepackMB is the extra host buffer a CPU load of this model allocated last time (llama.cpp
+	// copies weights it can repack into CPU_REPACK / AMX / KleidiAI buffers while the GGUF stays
+	// mapped, so those weights are held twice). Measured from the llama-server log of an earlier
+	// load (#488); 0 = not known. Counted on the CPU backend only.
+	RepackMB int64
 }
 
 // AutoReserveMB is the RAM that stays free after a load when the config names no reserve: the
@@ -43,6 +48,8 @@ type Need struct {
 	WeightsMB  int64
 	KVMB       int64
 	OverheadMB int64
+	// RepackMB is Model.RepackMB where it counts (CPU backend), else 0.
+	RepackMB int64
 	// SystemMB is the part that lands in system RAM (all of it on the CPU backend and on an
 	// iGPU, only what does not fit into the free VRAM on a discrete GPU).
 	SystemMB int64
@@ -50,7 +57,8 @@ type Need struct {
 
 // Estimate computes what the load needs. The overhead (compute buffers, tokenizer, the
 // server itself) is a heuristic: 300 MB plus 2 % of the weights, checked against a
-// llama.cpp log (compute buffer of 300 MiB for a 7B on CUDA).
+// llama.cpp log (compute buffer of 300 MiB for a 7B on CUDA). On the CPU backend the repacked
+// weights of an earlier load of the same model come on top (Model.RepackMB).
 func Estimate(m Model) Need {
 	n := Need{WeightsMB: (m.FileBytes + mb - 1) / mb}
 	if kv := m.Meta.KVCacheBytesSlots(m.Context, m.Slots); kv > 0 {
@@ -61,7 +69,10 @@ func Estimate(m Model) Need {
 		n.KVMB = int64(m.Context) * max(n.WeightsMB/1024, 1) / 1000
 	}
 	n.OverheadMB = 300 + n.WeightsMB/50
-	total := n.WeightsMB + n.KVMB + n.OverheadMB
+	if !m.GPU {
+		n.RepackMB = max(m.RepackMB, 0)
+	}
+	total := n.WeightsMB + n.KVMB + n.OverheadMB + n.RepackMB
 	switch {
 	case !m.GPU || m.Integrated:
 		n.SystemMB = total
@@ -83,9 +94,13 @@ type Verdict struct {
 
 // Message describes a shortfall for humans and the model runner error.
 func (v Verdict) Message() string {
-	return fmt.Sprintf("not enough free RAM: the model needs about %d MB (weights %d, KV cache %d, overhead %d) "+
+	repack := ""
+	if v.Need.RepackMB > 0 {
+		repack = fmt.Sprintf(", repacked weights %d", v.Need.RepackMB)
+	}
+	return fmt.Sprintf("not enough free RAM: the model needs about %d MB (weights %d, KV cache %d, overhead %d%s) "+
 		"and %d MB must stay free, but only %d MB are free",
-		v.Need.SystemMB, v.Need.WeightsMB, v.Need.KVMB, v.Need.OverheadMB, v.ReserveMB, v.FreeMB)
+		v.Need.SystemMB, v.Need.WeightsMB, v.Need.KVMB, v.Need.OverheadMB, repack, v.ReserveMB, v.FreeMB)
 }
 
 // Check compares the estimate with the free RAM.

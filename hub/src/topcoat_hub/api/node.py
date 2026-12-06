@@ -36,6 +36,7 @@ from topcoat_hub.protocol import (
 from topcoat_hub.ratelimit import AddressLimiter
 from topcoat_hub.resident_keeper import EVENT_RELOAD_PAUSED, EVENT_RELOAD_READY, session_config
 from topcoat_hub.service import NodeService, utcnow
+from topcoat_hub.services import services
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -86,7 +87,7 @@ def _http_error(status: int, code: str, message: str) -> HTTPException:
 
 def _limit(request: Request, name: str) -> None:
     """429 when the caller's address has used up its requests on this endpoint for now."""
-    limiter: AddressLimiter | None = getattr(request.app.state, name, None)
+    limiter: AddressLimiter | None = getattr(services(request), name, None)
     address = client_address(request.client)
     if limiter is not None and not limiter.take(address):
         wait = limiter.retry_after(address)
@@ -118,7 +119,7 @@ async def small_json(request: Request, limit: int = MAX_UNAUTHENTICATED_BODY) ->
 async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
     """Exchange a one-time pairing code for a node identity (the node keeps its private key)."""
     _limit(request, "pairings")
-    schemas = request.app.state.schemas
+    schemas = services(request).schemas
     body = await small_json(request)
     try:
         schemas.validate("pair_request", body)
@@ -141,7 +142,7 @@ async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str
             409, "name_taken", f"{body['name']!r} was the name of a node and still leads to it"
         )
 
-    settings = request.app.state.settings
+    settings = services(request).settings
     if body.get("role") == "tools":
         config = default_tools_config(settings.heartbeat_interval_seconds)
     elif body.get("role") == "dev":
@@ -167,7 +168,7 @@ async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str
     code.node_id = node.id
     await db.commit()
 
-    service: NodeService = request.app.state.nodes
+    service: NodeService = services(request).nodes
     await service.record_event(node.id, "paired", {"name": node.name, "user_id": str(code.user_id)})
     await service.publish_node(node.id)
     response = {"node_id": str(node.id)}
@@ -179,13 +180,13 @@ async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str
 async def challenge(request: Request) -> dict[str, Any]:
     """Hand out a single-use nonce for the WebSocket authentication (nodeauth.py)."""
     _limit(request, "challenge_limit")
-    schemas = request.app.state.schemas
+    schemas = services(request).schemas
     body = await small_json(request)
     try:
         schemas.validate("challenge_request", body)
     except ProtocolError as exc:
         raise _http_error(400, "invalid_request", str(exc)) from exc
-    store = request.app.state.challenges
+    store = services(request).challenges
     nonce = store.issue(uuid.UUID(body["node_id"]))
     response = {"nonce": nonce, "expires_in": int(store.ttl_seconds)}
     schemas.validate("challenge_response", response)
@@ -212,12 +213,12 @@ async def authenticate_node(state: Any, headers: Mapping[str, str]) -> Node | No
 
 
 async def _authenticate(ws: WebSocket) -> Node | None:
-    return await authenticate_node(ws.app.state, ws.headers)
+    return await authenticate_node(services(ws), ws.headers)
 
 
 async def authenticated_node(request: Request) -> Node:
     """Dependency of the node-facing HTTP endpoints."""
-    node = await authenticate_node(request.app.state, request.headers)
+    node = await authenticate_node(services(request), request.headers)
     if node is None:
         raise HTTPException(
             401, detail={"code": "unauthorized", "message": "missing or invalid node signature"}
@@ -245,7 +246,7 @@ async def _send_error(
 
 @router.websocket("/api/node/ws")
 async def node_ws(ws: WebSocket) -> None:
-    state = ws.app.state
+    state = services(ws)
     service: NodeService = state.nodes
     schemas = state.schemas
 
@@ -364,7 +365,7 @@ async def _keep_house_model(state: Any, node: Node) -> tuple[dict[str, Any], str
 
 
 async def _on_disconnect(session: NodeSession) -> None:
-    state = session.websocket.app.state
+    state = services(session.websocket)
     if state.sessions.remove(session):
         state.metrics.forget(session.node_id)
         keeper = _keeper(state)
@@ -385,7 +386,7 @@ async def _close_quietly(ws: WebSocket, code: int) -> None:
 
 
 async def _handle_message(session: NodeSession, raw: str) -> None:
-    state = session.websocket.app.state
+    state = services(session.websocket)
     service: NodeService = state.nodes
     node_id = session.node_id
 

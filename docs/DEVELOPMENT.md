@@ -21,9 +21,14 @@ Node.js ≥ 22.12, Docker (for the dev database), GNU make, golangci-lint v2 (on
 
 `make check` (= `scripts/dev/local-ci.sh`) runs what CI runs, locally: node (vet, vet for
 Windows, `-race`, golangci-lint, cross-compile), web (lint, typecheck, vitest, build, the layout
-checks), hub (ruff, migrations up/down, pytest on 4 parallel workers) and the integration test.
-`make check-fast` skips `-race`, pytest, the layout checks and the integration test (about 3
-minutes). The hub parts start a throw-away PostgreSQL on port 55432 (needs the `postgresql` and pgvector packages). Not covered
+checks incl. the desktop overlay), hub (ruff, mypy baseline, migrations up/down, pytest on 4
+parallel workers), the integration test, the desktop crates (cargo fmt, test, Windows clippy; each
+skipped with a line when cargo, the Windows target or the GTK packages are missing) and the
+advisories (`make audit`, plus `make audit-desktop` when `cargo-audit` is installed; their hits are listed as
+`warn` and do not fail the run, like CI's advisories job). The layout checks need a Chromium
+(`CHROMIUM=<path>` for one that is not Playwright's own).
+`make check-fast` skips `-race`, pytest, the layout checks, the integration test, the desktop
+clippy and client tests and the advisories (about 3 minutes). The hub parts start a throw-away PostgreSQL on port 55432 (needs the `postgresql` and pgvector packages). Not covered
 here, CI only: the Windows tests and the Docker image smoke test. pytest runs with
 `pytest-xdist`; every worker gets its own database (`topcoat_test_gw0`, ...), and parametrized
 test ids must be stable (no `uuid4()` in `parametrize`).
@@ -46,6 +51,13 @@ question in the Development chat) and the block program `research_report` one af
 one. Each restores the row it changed, the suite unloads the node at the end and lets background work go on. Without the pause the
 background rows (memory care, summaries) load their own models next to the one under test. Do not run `remote-ci.sh` meanwhile if the test
 machine is the node.
+
+A/B of two research programs (#354): `research_ab.py run QUESTIONS.json` asks each question with `research_report` and
+`research_team` (`--baseline`, `--candidate`) one after the other, the order alternating, and keeps the rule numbers (report
+metadata, revisions, wall time, time to the first draft, node use from the steps), the blind pairs `pairs/qNN/A.md`/`B.md`
+and their key; `research_ab.py table DIR --prefs prefs.json` applies the rule to adopt the candidate (backed share not lower,
+sources and hosts higher, preferred in 6 of 8 blind pairs, at most 1.25x the time). The example list is
+`research_ab.example.json`; keep the real one outside the repository.
 
 Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint`, web `npm test`. Then push, open the PR and
 carry on; do not wait for GitHub CI (hub job ~13 min). `remote-ci.sh` ships only the files that differ from `origin/main`
@@ -206,6 +218,12 @@ when the app's schema differs from the file, and `web/src/api/contract.test.ts` 
 `client.ts` calls a path or method the file does not have (it reads the calls from the source; a new
 transport helper beside `request`, `chatStream` and `imageBlob` goes into its `TRANSPORT` table).
 WebSocket routes are not part of OpenAPI; the file lists them under `x-topcoat-websockets`.
+
+Typed answers are a ratchet: `proto/api/untyped-operations.txt` lists the operations whose success
+answer has no typed body yet (`{}`, a bare title, `dict[str, Any]`). A new route needs a
+`response_model` (a pydantic model with named fields) or the hub test fails; once a listed operation
+is typed, drop it with `cd hub && uv run python -m topcoat_hub.openapi_contract --shrink`, which
+never adds a line.
 
 ## Overlay deploy (a short loop to a running hub)
 
@@ -448,10 +466,10 @@ environment. Answer `N` at the check step where those tools are missing.
 
 Windows PowerShell: `cd node; $env:CGO_ENABLED = "0"; go build -trimpath -o topcoat-node.exe ./cmd/topcoat-node`.
 
-GitHub Actions minutes are blocked for now (billing): run `make check` locally. Whether a
-self-hosted runner is also stopped by that is not verified; try it with one job before moving
-the workflow (`runs-on: [self-hosted, linux]`), and never give a runner on the family's Docker
-server the registry or update keys.
+CI runs on GitHub-hosted runners for every push and pull request; run `make check` before a push
+anyway, so a PR does not turn red for something a local run catches. Should a self-hosted runner
+ever be added (`runs-on: [self-hosted, linux]`), never give a runner on the family's Docker server
+the registry or update keys.
 
 CI (`.github/workflows/ci.yml`) builds and smoke-tests the hub image on every PR (job `image`).
 Every green push to `main` runs job `publish` (release channel **test**, ARCHITECTURE D123):

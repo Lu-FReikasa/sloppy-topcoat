@@ -63,9 +63,7 @@ def test_the_whole_description_comes_once_with_the_first_result(
     node.capability_answers["docker.ps"] = PS_OUTPUT
     node.handshake()
     node.serve()
-    eventually(
-        lambda: client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
-    )
+    eventually(lambda: _offered(client, node_id))
     model = use(
         client,
         tool("vm-docker", "docker.ps"),
@@ -126,3 +124,10 @@ def test_a_question_naming_a_windows_machine_keeps_its_windows_checks() -> None:
     # another machine's name, or a name inside a longer one, is no Windows question
     assert "windows.services" not in caps("Which containers run on vm?")
     assert "windows.services" not in caps("Which containers run on node-amd2?")
+
+
+def _offered(client: TestClient, node_id: str) -> list[Any]:
+    """The node's offered capabilities, once there are some (``eventually`` retries the assert)."""
+    offered = client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+    assert offered, "the node's inventory is not stored yet"
+    return offered

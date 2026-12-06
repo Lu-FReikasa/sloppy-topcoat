@@ -25,27 +25,28 @@ After an `if`, only what both branches define exists.
 
 | block | does | writes |
 |---|---|---|
-| `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`, `think`; `as: texts` asks for a JSON list, `schema` names an output form in `proto/agents/outputs/`, or a form built per run from its `form` columns: `row`, one result row with exactly those columns; `verdict_row`, the same with the verdict column held to `current`, `outdated`, `wrong`, `unclear`; `doc_rows`, a list of such rows each with `about_reading`) | text / texts |
+| `ask` | one request to a model (`prompt`, `system`, `pick`, `max_tokens`, `temperature`, `think`; `as: texts` asks for a JSON list and `max_items` keeps its first items, `schema` names an output form in `proto/agents/outputs/`, or a form built per run from its `form` columns: `row`, one result row with exactly those columns; `verdict_row`, the same with the verdict column held to `current`, `outdated`, `wrong`, `unclear`; `doc_rows`, a list of such rows each with `about_reading`) | text / texts |
 | `agent` | a task of an application (`app`, `depth`) under the person's rights and the application's tool ceiling (D69, D116); `report: false` makes a research one part of the program's work: it files no report of its own in the Ablage (the task carries `report: none` in its header; #354) | text |
 | `check` | a model reads `in` (against `question`) and answers `ok` + `issues`; `ok` with issues is not ok. `lint` (e.g. `theme`) adds the hub's own rule check; `decides: lint` lets that check alone decide | verdict |
 | `revise` | a model rewrites `draft` with the `issues`; default pick: the author's model | text |
 | `set` | a text from a template | text |
-| `if` | `cond` (`v.ok`, `not v.ok`, `c.agree`, a `bool`), `then`, `else` | what both define |
+| `if` | `cond` (`v.ok`, `not v.ok`, `c.agree`, a `bool`, a `texts` that has items), `then`, `else` | what both define |
 | `repeat_until` | `while not cond`: body, bounded by the **progress guard** (a round that changes none of the variables the body writes ends the loop) and an optional count `max` (0 = none); the hub's ceiling `programs_loop_ceiling` (an admin setting, D84) bounds every loop, the run's time budget `programs_time_budget_seconds` is checked before every block | body |
 | `parallel` | 2 to 8 `lanes`, at most `max_parallel` at a time (1 = one after another); lanes write different variables | lanes |
 | `compare` | the third agent: verdicts by a fixed rule (`all`, `majority`), texts by a judge model that did not write them (anonymous, order shuffled; `pick` runs twice with the order swapped and counts only a winner of both rounds; `merge`, `flag`) | verdict / compare |
 | `for_each` | a body per item of a `texts` | body |
 | `stop` | ends the run with a reason | |
 | `file_report` | files `in` in the Ablage (a new version of the report the agent filed, else a new report); with `sources` (a `pool`'s variable) the report is built on the pooled evidence: its sources, key claims and backed share come from all part tasks, the text gives foreword (before the first `##`) and chapters (D136) | |
-| `pool` | no model: the evidence of the agent tasks a `for_each … into` gathered in `in` (every agent block of that loop has `report: false`: one report per run) as one source list `S1`, `S2` … (de-duplicated by URL, search query or tool call); writes each item's text with its marks rewritten to S-ids and the cited sources with short excerpts, for writers who cite `[S#]` and never fetch (D136) | text |
+| `pool` | no model: the evidence of the agent tasks a `for_each … into` gathered in `in` (every agent block of that loop has `report: false`: one report per run) as one source list `S1`, `S2` … (de-duplicated by URL, search query or tool call); writes each item's text with its marks rewritten to S-ids and the cited sources with short excerpts, for writers who cite `[S#]` and never fetch (D136); `parts` (a `texts`) gets each item that found something as its own text, its findings and the sources it cites, for a writer per part | text |
 | `tool` | one named read-only capability (`capability`, `input`, `node`, `app`; `lines` reads a range, `field` keeps one field of the JSON answer); the answer becomes a source (`ref` holds its mark) | text |
 | `choose` | no model: the variable that `cases` names for the value of `field` in the JSON object `in` (`found` says whether a case matched) | text |
+| `join` | no model: the items of a `texts` as one text, an empty line between them (empty items left out) | text |
 | `ranges` | no model: line ranges of `size` lines over a file read that names `total_lines`; with `at` (a search's `path:line:def` lines) a range starts where a definition starts | texts |
 
 ## Picks
 
 A pick chooses model and node from the pool (`pick.py`, pure): `fixed` (`model` or `model@node`), `same_as` (a variable's author),
-`other_than` (variables whose authors are avoided; with no other model in the pool the best remaining one is used and the run says
+`other_than` (variables, lists included, whose authors are avoided; with no other model in the pool the best remaining one is used and the run says
 the result is not independent), `kind` (default `chat`), `rank` (`best`, `fastest`, `largest`, `loaded`, `rated`: the best score of the bench suite named by `suite`, default `answer`; with no current rating it falls back to `best` and the run notes say so), `node`, `min_tps`, `exclusive` (unload the other models of the node before the request: a small card holds one model at a time; skipped while the node answers somebody else).
 Only models of the node pools are candidates (`NodePolicy.pools`).
 
@@ -65,6 +66,16 @@ The editor (`web/src/blocks/BlockEditor.tsx`) shows the block catalogue the hub 
 saves an admin's own programs in the hub (`hub_settings.block_programs`); the built-in programs (`blocks/builtin.py`) are read-only. Besides
 `research_report` the hub ships the programs of Development (the issue programs, see [PIPELINE.md](PIPELINE.md)),
 Administration's probes, the theme designer and others; `GET /api/blocks/programs` lists them.
+
+`research_team` (#354, not the default) is a thorough research by a team: a planner splits the question into 3 to 6
+sub-questions (one is always where sources disagree), a researcher per sub-question works side by side with the others
+(`report: false`, `depth: default`, a tighter `stall_guard`, at most 3 at a time), `pool` turns what they read into one
+source list, a gap round (a model other than the planner) asks at most 2 follow-up questions that are researched and
+pooled the same way, a writer per part writes its chapter from its own findings (`pool … parts`), two writers add the
+foreword and the closing chapters, three checks side by side (facts against the pooled sources, coverage of the
+sub-questions, the form of D101) are merged by the rule `all`, revisions follow (at most 3), and `file_report … sources`
+files one report. It takes the inputs of `research_report` and writes `draft`, so an admin tries it by saving a copy and
+binding `research_report` to it; whether it becomes the default is decided by a measurement first (#354 step 4).
 
 ## A task's run settings (`run`, X2)
 

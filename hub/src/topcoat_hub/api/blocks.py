@@ -14,6 +14,7 @@ from topcoat_hub.blocks import program as prog
 from topcoat_hub.blocks.service import BlockError, BlockService, LiveBlockRun
 from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
 from topcoat_hub.db import get_db
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/blocks")
 
@@ -44,7 +45,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 
 
 def _service(request: Request) -> BlockService:
-    return request.app.state.blocks  # type: ignore[no-any-return]
+    return services(request).blocks  # type: ignore[no-any-return]
 
 
 class BindRequest(BaseModel):

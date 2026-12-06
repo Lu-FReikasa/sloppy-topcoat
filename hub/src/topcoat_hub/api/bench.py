@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.bench import suggest, suites, variants
 from topcoat_hub.bench.service import BenchError, BenchService, latest_ratings
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/bench")
 
@@ -19,7 +20,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 
 
 def _service(request: Request) -> BenchService:
-    return request.app.state.bench  # type: ignore[no-any-return]
+    return services(request).bench  # type: ignore[no-any-return]
 
 
 class StartRequest(BaseModel):
@@ -45,14 +46,14 @@ async def list_variants(_user: CurrentUser = Depends(require_admin)) -> Any:
 @router.get("/ratings")
 async def get_ratings(request: Request, _user: CurrentUser = Depends(require_admin)) -> Any:
     """The newest rating of every model, node and suite."""
-    return await latest_ratings(request.app.state.sessionmaker)
+    return await latest_ratings(services(request).sessionmaker)
 
 
 @router.get("/suggestion")
 async def get_suggestion(request: Request, _user: CurrentUser = Depends(require_admin)) -> Any:
     """A better default model of the pool, if the ratings show one (null otherwise). It changes
     nothing: the admin sets the model per application in the table of applications."""
-    state = request.app.state
+    state = services(request)
     pool = {v.name: set(v.models) for v in await state.gateway.node_views() if v.connected}
     default = await state.gateway.resolver.default_model()
     return {

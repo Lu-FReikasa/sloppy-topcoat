@@ -29,6 +29,7 @@ from topcoat_hub.db import get_db
 from topcoat_hub.models import DEV_ADMIN_ID, PSEUDO_USER_IDS, SignInSession, User
 from topcoat_hub.oidc import Identity, Issuer, OidcError
 from topcoat_hub.ratelimit import AddressLimiter
+from topcoat_hub.services import services
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -42,7 +43,7 @@ LOGIN_STARTS_PER_MINUTE = 20
 
 
 def _issuer(request: Request) -> Issuer:
-    issuer: Issuer | None = getattr(request.app.state, "oidc", None)
+    issuer: Issuer | None = getattr(services(request), "oidc", None)
     if issuer is None:
         raise HTTPException(404, {"code": "oidc_off", "message": "sign-in with OIDC is not set up"})
     return issuer
@@ -51,7 +52,7 @@ def _issuer(request: Request) -> Issuer:
 @router.get("/config")
 async def config(request: Request) -> dict[str, Any]:
     """What the sign-in page offers: OIDC (a "Sign in" button) or only the token field."""
-    return {"oidc": getattr(request.app.state, "oidc", None) is not None}
+    return {"oidc": getattr(services(request), "oidc", None) is not None}
 
 
 @router.get("/login")
@@ -60,7 +61,7 @@ async def login(request: Request, next: str | None = None) -> Response:
     # starting a login needs no sign-in: per address only a few a minute, so nobody can push the
     # waiting logins of others out (oidc.MAX_PENDING)
     address = client_address(request.client)
-    limiter: AddressLimiter | None = getattr(request.app.state, "login_starts", None)
+    limiter: AddressLimiter | None = getattr(services(request), "login_starts", None)
     if limiter is not None and not limiter.take(address):
         log.warning("OIDC: too many sign-in starts from %s", address)
         return _back_with("too_many_attempts")
@@ -95,14 +96,14 @@ async def callback(
         if error:
             raise OidcError("issuer_refused", "the sign-in service refused the sign-in")
         identity, next_path = await issuer.finish(handle, state, code)
-        user = await user_for(db, identity, request.app.state.settings)
+        user = await user_for(db, identity, services(request).settings)
     except OidcError as exc:
         log.warning("OIDC sign-in from %s refused: %s", client_address(request.client), exc.code)
         response = _back_with(exc.code)
         response.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
         return response
     value = secrets.token_urlsafe(32)
-    settings = request.app.state.settings
+    settings = services(request).settings
     now = datetime.now(UTC)
     db.add(
         SignInSession(
@@ -199,9 +200,9 @@ async def logout(
     if user.via_session and user.session_id:
         await db.execute(delete(SignInSession).where(SignInSession.id == user.session_id))
         await db.commit()
-        issuer: Issuer | None = getattr(request.app.state, "oidc", None)
+        issuer: Issuer | None = getattr(services(request), "oidc", None)
         if issuer is not None:
-            end = await issuer.end_session_url(request.app.state.settings.public_url)
+            end = await issuer.end_session_url(services(request).settings.public_url)
     response = JSONResponse({"end_session_url": end})
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
     return response

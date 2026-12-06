@@ -16,13 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.db import get_db
 from topcoat_hub.models import Node, NodeInventory, User
+from topcoat_hub.services import services
 from topcoat_hub.tools import ALL, Caller, ToolError, ToolService, enabled, offered, usable
 
 router = APIRouter(prefix="/api")
 
 
 def _tools(request: Request) -> ToolService:
-    return request.app.state.tools
+    return services(request).tools
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
@@ -115,7 +116,7 @@ async def put_grants(
     if bad:
         raise _error(422, "invalid_capability", f"not a capability name: {bad[0]!r}")
     await _tools(request).set_grants(db, node_id, user_id, body.capabilities, admin.uuid)
-    await request.app.state.nodes.record_event(
+    await services(request).nodes.record_event(
         node_id,
         "grants_changed",
         {"user_id": str(user_id), "capabilities": sorted(set(body.capabilities)), "by": admin.id},

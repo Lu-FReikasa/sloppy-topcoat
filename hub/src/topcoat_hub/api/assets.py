@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub.api.core import _is_admin
 from topcoat_hub.auth import CurrentUser, api_user
+from topcoat_hub.services import services
 from topcoat_hub.ui import assets as assets_mod
 from topcoat_hub.ui.assets import AssetError, AssetStore
 
@@ -50,7 +51,7 @@ async def add_asset(
     body: AssetCreate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Any:
     """Store one image of a theme or a persona, checked and encoded again."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = AssetStore(db)
         try:
             owner = await store.owner(body.owner.theme, body.owner.persona)
@@ -76,7 +77,7 @@ async def list_assets(
     user: CurrentUser = Depends(api_user),
 ) -> list[dict[str, Any]]:
     """The images of one theme or persona."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = AssetStore(db)
         try:
             owner = await store.owner(theme, persona)
@@ -93,7 +94,7 @@ async def load_asset(asset_id: str, request: Request, user: CurrentUser = Depend
     found = assets_mod.parse_id(asset_id)
     if found is None:
         raise _not_found()
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         row = await AssetStore(db).get(found)
         if row is None or not assets_mod.may_read(row.user_id, user.uuid):
             raise _not_found()
@@ -117,7 +118,7 @@ async def remove_asset(
     found = assets_mod.parse_id(asset_id)
     if found is None:
         raise _not_found()
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = AssetStore(db)
         row = await store.get(found)
         if row is None or not assets_mod.may_read(row.user_id, user.uuid):

@@ -11,6 +11,7 @@ from topcoat_hub.db import get_db
 from topcoat_hub.gateway import spawn
 from topcoat_hub.models import ChatReview
 from topcoat_hub.review_store import ReviewStore
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api")
 
@@ -67,7 +68,7 @@ async def lights(
     message id (``ok`` green, ``hint`` orange, ``error`` red) and the answers still waiting for
     it (yellow)."""
     verdicts = await ReviewStore(db, user.uuid).verdicts(conversation_id)
-    reviewer = getattr(request.app.state, "reviewer", None)
+    reviewer = getattr(services(request), "reviewer", None)
     waiting = reviewer.waiting_in(conversation_id) if reviewer is not None else []
     return {
         "lights": {str(m): v for m, v in verdicts.items()},
@@ -92,7 +93,7 @@ async def review_now(
 ) -> dict[str, Any]:
     """A model reads this answer now (the person asked; nothing reads on its own any more). Runs in
     the background; the light of the answer is yellow until the result is there."""
-    reviewer = getattr(request.app.state, "reviewer", None)
+    reviewer = getattr(services(request), "reviewer", None)
     if reviewer is None:
         raise HTTPException(503, detail={"code": "no_reviewer", "message": "reviews are off"})
     spawn(reviewer.review_now(user.uuid, message_id))

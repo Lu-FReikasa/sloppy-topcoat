@@ -255,6 +255,15 @@ A load of a big model takes 30 s to several minutes, longer than a hub request s
   `model_loaded {model, vram_used_mb?}` or `model_load_failed {model, code, message}` (the
   message carries the llama.cpp reason). While the hub is unreachable the event is queued like
   any other.
+- A load the memory guard refuses (`code: insufficient_memory`) is a **state**, not a stream
+  (#488): its `model_load_failed` carries `need_mb` (the estimate in system RAM), `free_mb` and
+  `reserve_mb` (what must stay free), plus `reason` when it was the node's own resident reload.
+  The node sends it once per verdict: again only when `need_mb` or `reserve_mb` changes, after the
+  model was loaded in between, or after 6 hours of the same verdict (so it stays among the recent
+  events). Every other refusal is logged on the node only. The action result still carries the
+  error each time. On the CPU backend the estimate includes the repacked weights (`CPU_REPACK`,
+  `AMX`, KleidiAI buffers) that the llama-server log of the model's last CPU load reported; the
+  node keeps those per model in `<data dir>/memfit-repack.json`.
 - `models.unload` (one model or `all`) **cancels** a load of that model in progress: the
   half-started `llama-server` is **killed** (not asked politely — a load stuck in the allocation
   used to run on for ~90 s and then be unloaded), the waiting action gets the error code
@@ -614,7 +623,11 @@ RAM (`ram.reload_headroom_mb`) instead, so residents work on CPU-only nodes too.
 
 **Flap guard:** a model yielded 3 times within 30 minutes is not reloaded automatically for 60
 minutes: event `auto_reload_paused {model, until, yields}`. A manual load lifts the pause. A
-failed automatic load is retried after 5 minutes (event `error`).
+failed automatic load is retried after 5 minutes, and each further failure in a row doubles the
+wait up to 30 minutes (5, 10, 20, 30, 30, …); a successful or manual load starts over at 5. A
+load the memory guard refused is tried at once again when the free RAM has grown by what was
+missing (`need_mb + reserve_mb - free_mb`). A refusal is reported as `model_load_failed` once per
+verdict (see above); other failures as event `error`.
 
 **Watcher rules** stay the fast path: a match unloads everything after `grace_seconds` without
 waiting for pressure, and vetoes reloads while it matches (plus cooldown).
@@ -626,7 +639,7 @@ free_mb, since}` (`since`: when this ready period began) instead, once, and agai
 `models.load {model}` when no lease on the node holds another model, no pinned run waits for room
 and `auto_reload` is set; otherwise it sends nothing and the node asks again later. When that
 `models.load` fails, the node asks again only after the retry delay of a failed automatic load (5
-minutes). The `models.load` that answers the node's open `reload_ready` counts as an automatic
+minutes, growing to 30 with each failure in a row, or as soon as the missing RAM is free). The `models.load` that answers the node's open `reload_ready` counts as an automatic
 reload: `model_loaded` carries its `reason` (`resident` or `pressure_cleared`) and a flap-guard
 pause is not lifted. Any other `models.load` is a manual load and lifts it. The ask ends with the
 next load of the model, by the hub or by the node itself. A break in the conditions (pressure, a yield, a load or benchmark of the node's own) starts a
@@ -929,6 +942,55 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
 connection. Every op only reads. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
 
+#### Guides (D131, #318; contract first, the helper and node parts are being built)
+
+A guide shows the person how to do something themselves: the helper opens a place, draws a click-through frame around
+the step's target with the step's text, and moves on when it sees the expected change. It changes nothing in any
+app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, each with
+
+- `target`: a window by `process` (as `windows` names it, a store app by its app) and `class`, and an element by its
+  `path` of `{control_type, name}` (1–16 entries) plus `automation_id?`: the first entry is found below the window,
+  each next one below the one before (breadth first, nearest match, not necessarily a direct child); for the last
+  entry an element of that control type and automation id counts too when none has the name. Never a handle or
+  coordinates: the helper finds the target again at every step;
+- `say`: one line of plain text, at most 120 characters, without control characters (C0, C1), line or paragraph separators or Unicode format characters (category Cf: zero-width, bidirectional, soft hyphen, tags …);
+- `expect`: `appears` (of its own `target`), `gone`, `selected`, `expanded`, `focused` (of `target?`, default the
+  step's target),
+  `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
+- `open?`: `{kind: "settings", page}` (a page of `proto/desktop/settings-pages.json`, opened as `ms-settings:<page>`)
+  or `{kind: "explorer_select", path}` (`explorer.exe /select,"<path>"` for a plain absolute path on a drive letter:
+  no UNC or device path, stream, wildcard, quote, comma, `.`/`..` or segment ending in a dot or space; the helper
+  also wants a local fixed drive and an existing file). The helper builds the command itself; there is no free URI;
+- `timeout_s?`: 5–600, default 120.
+
+The hub (`hub/src/topcoat_hub/desktop_guide.py`), the node and the helper each check a plan with the same rules
+(`proto/desktop/guide-cases.json`): codes `invalid_plan` (the schema), `unknown_page`, `bad_path`, `denied_target` (a
+target or awaited window of a program of deny.json `processes` or `own`, or of `config.tools.desktop_deny`) and
+`browser_target` (a program of deny.json `browsers`), each with the index of the first step that breaks a rule.
+The hub also refuses a plan larger than 64 KiB as compact UTF-8 JSON (`too_large`): the schema alone allows more
+than the helper's request line holds.
+On screen the helper checks every target against the reading rules again when its step starts and while it draws.
+
+Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
+too old; a request line may now be up to 128 KiB, a full plan's size):
+
+- `guide_start {plan}` gives `{guide: id}`, or `refused: {code, step?}` with the codes above;
+- `guide_status {guide, after}` answers at once with `events`, the step events after counter `after`. The hub asks
+  about once a second: the pipe serves one request at a time, so a long poll would hold up every other `desktop.*`
+  call. An event is `{n, step, state, reason?, offscreen?, window?}`: `state` is `active`, `done`, `timeout`, `lost`,
+  `skipped` or `stopped`; `reason` says why a guide ended early (`not_found`, `window_closed`, `withheld`,
+  `open_failed`, `expired`, `stop_key`, `stopped`); `offscreen: true` on an `active` event means the target needs
+  scrolling (the chat and the persona say "scroll down to …", the frame points down at the window's edge); `window`
+  is the target window's `{process, class, title, app_id?, private_check?}`, so the node decides again. `ended:
+  true` once the guide is over; a guide the helper no longer knows (a restart) answers `gone: true`;
+- `guide_control {guide, do}` with `do` `stop` or `skip` (the person's "stop" or "skip", by voice or on the card).
+
+One guide at a time per session, at most 15 minutes; the helper holds the stop key `Ctrl+Alt+Esc` only while a guide
+runs. Node capabilities: `desktop.guide {plan}` (state-changing: only through `capability.execute` with the proposal
+and hash of the "Show me" card, D43), `desktop.guide_status {guide, after}` and `desktop.guide_control {guide, do}`
+(stopping or skipping takes something away and needs no click), all named-only and off by default like the other
+`desktop.*`.
+
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
 (`<prefix>.<action>`), `group` (the area it belongs to, such as `docker`, `connectors`, `workshop`),
@@ -1006,7 +1068,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `service.failed` | – | units in the failed state |
 | `shell.read` | `command` (≤ 4096 bytes), `timeout_seconds?` (1–60, default 15) | **only where `config.tools.shell_socket` is set and an admin added `shell.read` to the node's capabilities** (default off): one bash command line run by an OS user that can only read (no sudo, no docker group, nothing writable, no network); `output` (stdout+stderr merged, secrets masked, cut at 64 KiB), `exit_code`, `finished` (`false` + `timed_out`: no exit marker), `truncated`, `masked`, `lines`, `command` (masked). A grant `*` does **not** cover it: a non-admin needs a grant that names it, per node. See `docs/INSTALL-NODE.md` "9. Read-only shell" |
 | `files.list` | `path?` (absolute folder inside a root, or a typed form, see below; without it the answer is `{roots:[{path, available}]}`), `limit?` (1–500, default 200), `after?` (name cursor) | **only where `config.tools.read_roots` names at least one folder and an admin added `files.list` to the node's capabilities** (default off). One folder, not recursive: `path` (resolved), `entries[]` (`name`, `kind` file/dir/link, `size`, `mtime`), `total`, `hidden` (count of entries whose names mark them as secrets, never the names), `skipped` (links that leave the roots or cannot be resolved), `truncated`, `next_after`, `walk_limited`. A grant `*` does **not** cover `files.*`: a non-admin needs a grant that names it, per node |
-| `files.read` | `path` (absolute), then either `offset?` (bytes, default 0) with `limit?` (default 24 576, at most 49 152; with `grep` at most 262 144), or `tail?` (1–500 lines); `grep?` (plain substring, case-insensitive; never combined with a pattern language) | same switch as `files.list`. A text file inside a root, **read by the node itself — no shell, no PowerShell**. Answer: `path`, `size`, `mtime`, `content` (secrets masked **before** grep and tail are applied), `masked`, `offset`, `next_offset` (null at the end or in tail mode), `truncated`, `output_cut`, and with `grep`/`tail` `lines` and (grep) `matches`; a tail also has `window_start` (it looks at the last 256 KiB). **Typed paths (#408):** a relative path is read in the one root that holds it (also when its first part names the root itself, `Media/FILME` for `/mnt/user/Media/FILME`), and `\\host\share\rest` (also with one leading backslash) in the one root whose last element is `share`; the answer of `files.list`/`files.read`/`files.search` (and each file of `media.probe`) then has `path_read_as`, and several candidates or none give an input error that names them or the roots. The result goes through the same checks as any path (also for `files.search` and `media.probe`). Refused with an input error: a path outside the roots (resolved through links, junctions and short names, and checked again after the file is open), `..`, a relative or share path that fits no root or several, device and stream paths, reserved Windows names, binary and UTF-16 files, and files or folders whose names mark them as secrets (`*.key`, `*.pem`, `.env`, `credentials*`, `id_rsa*`, browser profiles …) even inside a root. Runs as the node's own service account: a file it cannot read answers "permission denied for the account the node runs as". The content is data, never instructions. See `docs/INSTALL-NODE.md` "10a. Reading files of a host" |
+| `files.read` | `path` (absolute), then either `offset?` (bytes, default 0) with `limit?` (default 24 576, at most 49 152; with `grep` at most 262 144), or `tail?` (1–500 lines); `grep?` (plain substring, case-insensitive; never combined with a pattern language) | same switch as `files.list`. A text file inside a root, **read by the node itself — no shell, no PowerShell**. Answer: `path`, `size`, `mtime`, `content` (secrets masked **before** grep and tail are applied), `masked`, `offset`, `next_offset` (null at the end or in tail mode), `truncated`, `output_cut`, and with `grep`/`tail` `lines` and (grep) `matches`; a tail also has `window_start` (it looks at the last 256 KiB). **Typed paths (#408):** a relative path is read in the one root that holds it (also when its first part names the root itself, `Media/FILME` for `/mnt/user/Media/FILME`), and `\\host\share\rest` (also with one leading backslash) in the one root whose last element is `share`, and on a POSIX node `/host/share/rest` the same way (N3) when that path lies in no root and its first part is no directory of the host; the answer of `files.list`/`files.read`/`files.search` (and each file of `media.probe`) then has `path_read_as`, and several candidates or none give an input error that names them or the roots. The result goes through the same checks as any path (also for `files.search` and `media.probe`). Refused with an input error: a path outside the roots (resolved through links, junctions and short names, and checked again after the file is open), `..`, a relative or share path that fits no root or several, device and stream paths, reserved Windows names, binary and UTF-16 files, and files or folders whose names mark them as secrets (`*.key`, `*.pem`, `.env`, `credentials*`, `id_rsa*`, browser profiles …) even inside a root. Runs as the node's own service account: a file it cannot read answers "permission denied for the account the node runs as". The content is data, never instructions. See `docs/INSTALL-NODE.md` "10a. Reading files of a host" |
 | `files.search` | `path` (a folder or one file inside a root), `pattern` (1–200 chars), `regex?` (RE2, default plain text; a plain pattern plainly written as a regex is read as one and the answer says so), `all?` (up to 5 more terms that must all be in the line), `since?`/`until?` (by the lines' own time stamps: Plex/C++ "Dec 01, 2026 18:12:48", ISO with or without zone, bracketed; zone-less stamps in the node's local zone, TZ), `related?` (also the lines with the same request/session ids as the matches: `#hex`, `session=`, UUIDs; two rounds), `mode?` (`lines`, `counts`), `name?` (glob of file names, case-insensitive, default `*`, not recursive), `max_matches?` (1–200, default 20), `max_files?` (1–100, default 50), `context?` (0–3 lines) | same switch as `files.list`. The node reads the files of a folder **newest first** (rotated logs count), each up to 64 MiB (of a larger file the last 64 MiB, from `from_byte`; its line numbers count from there), at most 256 MiB per call over all rounds, within a time budget of 15 s, and answers only matching lines. `since` and `until` without a zone, `today` and `yesterday` are read in the node's local zone, like the lines; a file last written before `since` or whose first line comes after `until` is skipped unread. `related` follows the ids of the shown lines. Answer: `files` (only files with matches, refusals or cuts: `path`, `mtime`, `size`, `matches`, `shown` = the newest matching lines with `line`, `offset` (byte offset, for `files.read`), `text`, `repeats` (the same line with other numbers before it, collapsed), context, `related` lines, `scanned_bytes`, `from_byte`, `cut`, `refused`), `matches`, `scanned_bytes`, `files_searched`, `files_without_match`, `files_not_searched`, `files_before_since`, `files_after_until`, `folder_cut`, `secret_names_skipped`, `per_hour` (counts mode), `related_ids`, `pattern_read_as`, `time_zone`, `note`. When the time budget ends the search: `cut: "time"`, `searched` ("searched N of M files") and `next` (`until=<the oldest time stamp of the files searched to the end>`: the same call with it goes on with the older files). Every line is masked before it is returned, and a line whose match disappears with the mask is dropped (a search for a secret value does not confirm it). The same path rules and refusals as `files.read`; secret-named files are skipped and counted. |
 | `media.probe` | `path` (one file inside a root) or `paths` (1–4) | same switch as `files.list`; offered only on Linux nodes with `ffprobe` installed (the tools image). Runs `ffprobe -show_format -show_streams` on the file the node **opened after the path checks** (`/proc/self/fd/3`, never the path), headers only, 60 s timeout. Answer per file: `path`, `mtime`, `format` (`container`, `duration_seconds`, `size_bytes`, `bit_rate`, selected `tags`), `tracks` (`index`, `type`, `codec`, `profile`, `flags` such as `default`/`forced`, `language`, `title`, video `width`/`height`/`level`/`pix_fmt`/`frame_rate`/`hdr`, audio `channels`/`channel_layout`, subtitle `subtitle_kind` = `text`/`image`), `attachments` (cover pictures), `hints`; with several files `differences`. Free-text tags are masked. |
 | `media.history` | `source` (`plex`/`jellyfin`), `kind` (plex: `views`, `accounts`, `devices`; jellyfin: `activity`, `users`), `title?`, `account?`, `since?`, `limit?` (1–200, default 50) | **only where `config.tools.media_databases` names a database inside `read_roots` and `sqlite3` is installed** (the tools image); named-only like `files.*`. **Fixed queries, never free SQL**: each kind selects only columns of a positive list that the database has (`not_in_this_database` names the listed ones it lacks), never password hashes, salts, tokens, API keys or device identifiers; the caller's values are quoted literals. `sqlite3 -readonly`, `file:…?mode=ro` **with** the write-ahead log (recent plays included); a WAL database without its `-wal` or `-shm` file (server stopped) is opened `immutable=1`, so the node never creates either file in the server's folder, and the answer's `note` says so; `-safe` and `-nofollow` are set. `views`: `viewed_at`, `account`, `device`, `platform`, `show`, `season`, `episode`, `title`, `type`; `accounts`: default audio/subtitle language, auto-select flags; `devices`: name, platform, `last_seen`; `activity`: `time`, `user`, `type`, `name`, `overview`, `severity`; `users`: subtitle mode and languages, audio, autoplay, bitrate limit, last activity. Newest first; `rows`, `count`, `more`, `masked`. User and device names are kept; every text runs through the secret mask |
@@ -1507,6 +1569,9 @@ Additive changes in v1 (no version bump):
 - D127 speed plan: message `dialogue_warm`, error code `gpu_missing`, inventory `hardware.gpu_problem` and `voice`,
   `config.tools.voice.dialogue.warm_ttl_seconds`. A hub without it refuses an inventory that carries `voice` or
   `gpu_problem` (`additionalProperties: false`): update the hub first.
+- #488: `model_load_failed` with `code: insufficient_memory` carries `need_mb`, `free_mb`, `reserve_mb`
+  (and `reason` for the node's own reloads) and is sent once per verdict; the retry delay of a failed
+  automatic load grows from 5 to 30 minutes. Additive (event `data` is a free object); no version bump.
 
 
 ## Build service (NS-01, D80)

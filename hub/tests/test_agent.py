@@ -202,12 +202,24 @@ def test_a_tool_that_fails_is_an_observation_not_the_end(client: TestClient, vm)
     t = wait_for(client, start(client).json()["id"], "done")
     obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
     assert obs[0]["kind"] == "error" and "capability_failed: no such container" in obs[0]["text"]
+    # the hub adds where to look (H2): here no node knows it, so the inventory is named
+    assert "the inventory knows no container named nope" in obs[0]["text"]
     assert obs[0]["evidence"] is None and obs[1]["evidence"] == "E1"
     assert [e["ref"] for e in t["evidence"]] == ["E1"]  # nothing seen, no evidence for the failure
     # but the failure is not silent: the diagnosis keeps it for the card and the answer
     [failed] = t["diagnosis"]["failed_calls"]
     assert failed["capability"] == "docker.logs" and failed["code"] == "capability_failed"
     assert failed["message"] == "no such container"
+
+
+def test_a_number_above_the_tools_maximum_is_cut_to_it(client: TestClient, vm) -> None:
+    _, node = vm
+    use(client, tool("vm-docker", "docker.logs", container="web", lines=1000), finish())
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c for c in node.capability_calls if c["capability"] == "docker.logs"]
+    assert calls[0]["input"]["lines"] == 500
+    obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
+    assert "lines 1000 is more than docker.logs takes: 500 used" in obs[0]["text"]
 
 
 # --- what a log says is data ----------------------------------------------------------------

@@ -279,9 +279,7 @@ def test_the_read_only_shell_is_off_by_default_and_never_covered_by_a_star_grant
     node.capability_answers["shell.read"] = {"output": {"command": "ls", "output": "x"}}
     node.handshake()
     node.serve()
-    eventually(
-        lambda: client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
-    )
+    eventually(lambda: _offered(client, node_id))
     body = {"command": "ls /etc"}
     # the node offers it, the default config does not switch it on: nobody runs it, an admin neither
     cfg = client.get(f"/api/nodes/{node_id}", headers=AUTH).json()["config"]
@@ -425,3 +423,10 @@ def test_windows_read_capabilities_are_named_only_like_the_shell() -> None:
         assert not granted(user, {"*"}, cap)
         assert granted(user, {cap}, cap)
         assert granted(admin, set(), cap)
+
+
+def _offered(client: TestClient, node_id: str) -> list[Any]:
+    """The node's offered capabilities, once there are some (``eventually`` retries the assert)."""
+    offered = client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+    assert offered, "the node's inventory is not stored yet"
+    return offered
