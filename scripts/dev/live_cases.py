@@ -65,8 +65,20 @@ def psql(sql: str) -> list[list[str]]:
 
 # --- judges: (answer text, metrics, state) -> list of problems ---------------------------------------------------------
 
+# typography some models write (gpt-oss: "immich\u2011machine\u2011learning", "92\u202f%"): a rule
+# matches the plain character, so a right answer is not failed on its hyphens and spaces (r10)
+_PLAIN = str.maketrans(
+    {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u00ad": None,
+     "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2007": " "}
+)
+
+
+def plain(text: str) -> str:
+    return text.translate(_PLAIN)
+
+
 def _has(pattern: str, text: str) -> bool:
-    return re.search(pattern, text, re.I) is not None
+    return re.search(pattern, plain(text), re.I) is not None
 
 
 def theme_json(text: str) -> dict | None:
