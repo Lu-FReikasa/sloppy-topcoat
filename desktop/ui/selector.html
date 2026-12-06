@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Topcoat</title>
@@ -7,16 +7,16 @@
 </head>
 <body>
 <main id="pick">
-  <input id="q" type="text" placeholder="Programm …" autocomplete="off" spellcheck="false" aria-label="Programm suchen">
+  <input id="q" type="text" placeholder="Program …" autocomplete="off" spellcheck="false" aria-label="Search programs">
   <ul id="list" role="listbox"></ul>
-  <p class="hint">Enter öffnet · Esc schließt · <button id="cfg" type="button">Hub-Adresse</button></p>
+  <p class="hint"><span id="keys">Enter opens · Esc closes</span> · <button id="cfg" type="button">Hub address</button></p>
 </main>
 <form id="setup" hidden>
   <h1>Topcoat</h1>
-  <label for="hub">Adresse des Hubs</label>
+  <label for="hub" id="hub-label">Address of the hub</label>
   <input id="hub" type="url" placeholder="https://hub.example.lan:8443" required>
   <p id="err" class="err" role="alert"></p>
-  <button type="submit">Speichern</button>
+  <button type="submit" id="save">Save</button>
 </form>
 <script src="selector.js"></script>
 </body>
