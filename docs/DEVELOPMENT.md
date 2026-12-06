@@ -207,6 +207,12 @@ when the app's schema differs from the file, and `web/src/api/contract.test.ts` 
 transport helper beside `request`, `chatStream` and `imageBlob` goes into its `TRANSPORT` table).
 WebSocket routes are not part of OpenAPI; the file lists them under `x-topcoat-websockets`.
 
+Typed answers are a ratchet: `proto/api/untyped-operations.txt` lists the operations whose success
+answer has no typed body yet (`{}`, a bare title, `dict[str, Any]`). A new route needs a
+`response_model` (a pydantic model with named fields) or the hub test fails; once a listed operation
+is typed, drop it with `cd hub && uv run python -m topcoat_hub.openapi_contract --shrink`, which
+never adds a line.
+
 ## Overlay deploy (a short loop to a running hub)
 
 Building an image, moving it and recreating the hub takes the better part of an hour. For a hobby hub
