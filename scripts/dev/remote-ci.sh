@@ -6,7 +6,7 @@
 #   scripts/dev/remote-ci.sh                    all hub tests (~2 minutes on 12 cores)
 #   scripts/dev/remote-ci.sh changed            only the tests that belong to the changed files
 #   scripts/dev/remote-ci.sh tests/test_x.py -k pools     any pytest arguments
-#   scripts/dev/remote-ci.sh lint               ruff check + format --check
+#   scripts/dev/remote-ci.sh lint               ruff check + format --check + mypy (baseline)
 #   scripts/dev/remote-ci.sh fmt                ruff format on the changed Python files, copied back here
 #   scripts/dev/remote-ci.sh reset              ship the whole tree again (after a pull or a rebase)
 #   scripts/dev/remote-ci.sh stop               stop the pgvector container on the machine
@@ -87,7 +87,7 @@ hub_py_changed() { grep '^hub/.*\.py$' "$CHANGED_FILE" | while IFS= read -r f; d
 
 case "$mode" in
   lint)
-    uvrun 'uv run --frozen ruff check src tests && uv run --frozen ruff format --check src tests'
+    uvrun 'uv run --frozen ruff check src tests && uv run --frozen ruff format --check src tests && uv run --frozen python scripts/mypy_baseline.py'
     ;;
   fmt)
     files="$(hub_py_changed | tr '\n' ' ')"

@@ -47,7 +47,7 @@ one. Each restores the row it changed, the suite unloads the node at the end and
 background rows (memory care, summaries) load their own models next to the one under test. Do not run `remote-ci.sh` meanwhile if the test
 machine is the node.
 
-Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint`, web `npm test`. Then push, open the PR and
+Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint` (ruff and the mypy baseline), web `npm test`. Then push, open the PR and
 carry on; do not wait for GitHub CI (hub job ~13 min). `remote-ci.sh` ships only the files that differ from `origin/main`
 after the first run and keeps its pgvector container up (`remote-ci.sh stop` removes it, `reset` ships the whole tree again
 after a pull or rebase). Do not run it during a live model test on the same machine; it shares the CPU.
