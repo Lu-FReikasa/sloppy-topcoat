@@ -41,7 +41,7 @@ export const KINDS: Record<string, { required: string[]; optional: string[] }> =
   repeat_until: { required: ["cond", "stack"], optional: ["guard", "max"] },
   parallel: { required: ["lanes"], optional: ["max_parallel"] },
   compare: { required: ["in", "out"], optional: ["mode", "rule", "pick"] },
-  for_each: { required: ["in", "as", "stack"], optional: [] },
+  for_each: { required: ["in", "as", "stack"], optional: ["max_parallel"] },
   stop: { required: [], optional: ["reason"] },
   file_report: { required: ["in"], optional: ["title"] },
 };
