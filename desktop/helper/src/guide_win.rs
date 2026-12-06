@@ -10,7 +10,8 @@
 //! page changes and toggles (no UI Automation events are used yet), and that `ms-settings:` opens
 //! in an already open Settings window. Spike (e) checked these on the maintainer's PC (#318).
 //! Still UNVERIFIED after its fixes: that `EnumWindows` (and so `windows_over`) lists windows in
-//! z-order, front first; that a Settings page reached through `ms-settings:` gives its elements
+//! z-order, front first, and that its owned, untitled and tool windows of other programs (system
+//! overlays) do not keep the frame hidden too often; that a Settings page reached through `ms-settings:` gives its elements
 //! new runtime ids; and that the shared, wrapper-free depth finds VSCodium's activity bar.
 
 use std::cell::RefCell;
@@ -65,7 +66,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::guide::{self, Draw, Guides, Launch, Screen, Seen, Target, WindowRef};
 use crate::protocol::{Bounds, Desktop, Window};
 use crate::rules::Rules;
-use crate::win::{control_type, describe, parse_handle, process_name, Uia};
+use crate::win::{control_type, describe, parse_handle, process_name, stacked, Uia};
 
 /// How often a running guide looks at the screen.
 const TICK_MS: u32 = 200;
@@ -459,9 +460,10 @@ impl Screen for WinScreen<'_> {
     }
 
     fn windows_over(&self, area: &Bounds) -> Vec<Window> {
-        // what `windows` lists (visible, not cloaked); a program that cannot be named (an
-        // elevated one) comes with an empty process, which the rules withhold
-        let Ok(all) = self.uia.windows() else {
+        // every window shown (owned, untitled and tool windows too, not only what `windows`
+        // lists), front first; a program that cannot be named (an elevated one) comes with an
+        // empty process, which the rules withhold
+        let Ok(all) = (unsafe { stacked(self.frame) }) else {
             // nothing known: say there is a window nobody may draw over
             return vec![Window::default()];
         };

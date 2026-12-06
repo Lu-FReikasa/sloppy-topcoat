@@ -1463,6 +1463,13 @@ mod tests {
         // an elevated window (its program cannot be named) counts as withheld too
         screen.windows.borrow_mut()[0].process = String::new();
         assert_eq!(g.tick(300, &screen).draw, Draw::Hidden);
+        // an untitled dialog of the password manager (owned, a tool window) counts by its program
+        screen.windows.borrow_mut()[0] = Window {
+            title: String::new(),
+            class: "#32770".into(),
+            ..keepass(300, 120)
+        };
+        assert_eq!(g.tick(350, &screen).draw, Draw::Hidden);
         // far away it does not matter
         screen.windows.borrow_mut()[0] = keepass(5000, 3000);
         assert!(matches!(g.tick(400, &screen).draw, Draw::Frame { .. }));
