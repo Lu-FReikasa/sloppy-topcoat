@@ -219,9 +219,21 @@ fn step_ok(s: &Step) -> bool {
     open_ok
         && target_ok(&s.target)
         && chars_between(&s.say, 1, 120)
-        && !s.say.chars().any(|c| (c as u32) < 0x20 || c == '\u{7f}')
+        && !s.say.chars().any(hidden_or_control)
         && expect_ok
         && s.timeout_s.is_none_or(|t| (5..=600).contains(&t))
+}
+
+/// A control character, or a zero-width or bidirectional control character: a step's line must
+/// read on the screen as it reads on the card.
+fn hidden_or_control(c: char) -> bool {
+    let n = c as u32;
+    n < 0x20
+        || n == 0x7f
+        || (0x200b..=0x200f).contains(&n)
+        || (0x202a..=0x202e).contains(&n)
+        || (0x2066..=0x2069).contains(&n)
+        || n == 0xfeff
 }
 
 /// A plain absolute path on a drive letter: no UNC or device path (Windows would send the
