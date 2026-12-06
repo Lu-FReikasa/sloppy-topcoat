@@ -183,3 +183,78 @@ def sensitive_pages(plan: dict[str, Any]) -> list[Page]:
             if page and page.sensitive and page not in out:
                 out.append(page)
     return out
+
+
+# What the card may show of a name the agent copied from another program: no control character and
+# no character that turns or hides text (the set the schema refuses in ``say``, plus C1 controls,
+# the Arabic letter mark, line/paragraph separators and invisible operators).
+_HIDDEN = re.compile(
+    "["
+    "\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f"
+    "\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff"
+    "]"
+)
+# The program a plan's own ``open`` brings up: a step may wait for its window before any read
+# could have seen it.
+OPENS = {"settings": "systemsettings.exe", "explorer_select": "explorer.exe"}
+
+
+def shown(text: str, limit: int = 120) -> str:
+    """A name as the card shows it: hidden characters taken out, cut to ``limit``."""
+    clean = _HIDDEN.sub("", text).strip()
+    return clean if len(clean) <= limit else clean[: limit - 1] + "…"
+
+
+def processes(plan: dict[str, Any]) -> list[str]:
+    """Every program a (checked) plan points at or waits for, lower case, in order."""
+    out: list[str] = []
+    for step in plan["steps"]:
+        for window in _windows(step):
+            p = window["process"].lower()
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def opened(plan: dict[str, Any]) -> set[str]:
+    """The programs the plan's own ``open`` steps bring up (lower case)."""
+    return {OPENS[s["open"]["kind"]] for s in plan["steps"] if s.get("open")}
+
+
+def _target(t: dict[str, Any]) -> str:
+    last = t["path"][-1]
+    name = shown(last["name"], 80)
+    what = f'{last["control_type"]} "{name}"' if name else last["control_type"]
+    return f"{what} in {shown(t['window']['process'], 60)}"
+
+
+def _expect(e: dict[str, Any]) -> str:
+    kind = e["kind"]
+    if kind == "appears":
+        return f"{_target(e['target'])} appears"
+    if kind == "window":
+        return f"a {shown(e['window']['process'], 60)} window comes up"
+    own = f" ({_target(e['target'])})" if "target" in e else ""
+    if kind == "toggled":
+        return f"it is switched {e['state']}{own}"
+    words = {"gone": "it disappears", "selected": "it is selected", "expanded": "it is expanded"}
+    return words.get(kind, "it has the focus") + own
+
+
+def preview(plan: dict[str, Any]) -> str:
+    """Every step of a (checked) plan in plain words, for the card and its hash. The web card
+    shows the same plan in the person's language; this text is what the hash covers and what an
+    API reader sees."""
+    lines: list[str] = []
+    for i, step in enumerate(plan["steps"], 1):
+        lines.append(f"{i}. {shown(step['say'])}")
+        o = step.get("open")
+        if o and o["kind"] == "settings":
+            lines.append(f"   opens Settings: {o['page']}")
+        elif o:
+            lines.append(f"   shows in Explorer: {shown(o['path'], 260)}")
+        lines.append(f"   points at {_target(step['target'])}")
+        lines.append(f"   next when {_expect(step['expect'])}")
+    for page in sensitive_pages(plan):
+        lines.append(f"Careful: {page.page} changes how this PC is secured. {page.why}".rstrip())
+    return "\n".join(lines)

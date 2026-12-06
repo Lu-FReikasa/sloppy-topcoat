@@ -2600,6 +2600,15 @@ export class ApiClient {
     );
   }
 
+  /** Stop a guide started from its card, or skip its step (D131): only the signed-in person. */
+  guideControl(id: string, what: "stop" | "skip"): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(
+      "POST",
+      `/api/agent/proposals/${encodeURIComponent(id)}/guide`,
+      { do: what },
+    );
+  }
+
   /** The proposals one agent task made: the report card of a chat shows them with their buttons. */
   taskProposals(taskId: string): Promise<AgentProposal[]> {
     return this.request<AgentProposal[]>(

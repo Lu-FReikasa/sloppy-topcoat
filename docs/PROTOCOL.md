@@ -995,6 +995,17 @@ and hash of the "Show me" card, D43), `desktop.guide_status {guide, after}` and 
 (stopping or skipping takes something away and needs no click), all named-only and off by default like the other
 `desktop.*`.
 
+Hub: an agent run proposes a guide like any other change (`finish.proposals`, D43). Before the card exists the hub
+checks the plan (`desktop_guide.check`) and its ground: every program the plan points at or waits for must be shown
+by a cited live `desktop.windows`, `desktop.tree` or `desktop.focus` read of the same node, unless the plan opens it
+itself (`SystemSettings.exe` for a Settings page, `explorer.exe` for a file). The proposal's `preview` lists every
+step (the hash covers it); the card shows the steps in the person's language with a warning per sensitive page
+(`guide_sensitive` in the proposal view). After the click the hub follows the guide with quiet
+`desktop.guide_status` reads (no audit row per read), stores the events on the proposal (`result.guide`: `id`,
+`events`, `ended`, `why?`) and announces each change; the end becomes a line in the task's transcript. The card's
+Stop and Skip call `POST /api/agent/proposals/{id}/guide {do}` (signed-in person only), which runs
+`desktop.guide_control`.
+
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
 (`<prefix>.<action>`), `group` (the area it belongs to, such as `docker`, `connectors`, `workshop`),

@@ -1070,8 +1070,58 @@ export interface AgentProposal {
     ok: boolean;
     output?: unknown;
     error?: { code?: string; message?: string };
+    /** a started guide (desktop.guide, D131): its step events as the hub follows them */
+    guide?: GuideProgress;
   } | null;
   created_at: string | null;
+  /** a guide's Settings pages that change how the PC is secured (the card warns) */
+  guide_sensitive?: { page: string; why: string }[];
+}
+
+/** A guide's plan (proto/desktop/guide.schema.json): steps the person does themselves. */
+export interface GuideWindow {
+  process: string;
+  class: string;
+}
+
+export interface GuideTarget {
+  window: GuideWindow;
+  path: { control_type: string; name: string }[];
+  automation_id?: string;
+}
+
+export interface GuideStep {
+  open?: { kind: "settings"; page: string } | { kind: "explorer_select"; path: string };
+  target: GuideTarget;
+  say: string;
+  expect:
+    | { kind: "gone" | "selected" | "expanded" | "focused"; target?: GuideTarget }
+    | { kind: "appears"; target: GuideTarget }
+    | { kind: "toggled"; state: "on" | "off"; target?: GuideTarget }
+    | { kind: "window"; window: GuideWindow };
+  timeout_s?: number;
+}
+
+export interface GuidePlan {
+  v: 1;
+  steps: GuideStep[];
+}
+
+export type GuideState = "active" | "done" | "timeout" | "lost" | "skipped" | "stopped";
+
+export interface GuideEvent {
+  n: number;
+  step: number;
+  state: GuideState;
+  reason?: string;
+  offscreen?: boolean;
+}
+
+export interface GuideProgress {
+  id: string;
+  events: GuideEvent[];
+  ended: boolean;
+  why?: string;
 }
 
 /** A folder of notes the knowledge base indexes through a tool node (E2-03). */

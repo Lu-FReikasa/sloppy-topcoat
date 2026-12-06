@@ -4795,5 +4795,48 @@
     "stateTalking": "A conversation runs since {{since}} ({{model}}, {{voice}}).",
     "gpuDetectionFailed": "This node cannot read its GPU: models and the voice run on the CPU, far too slow to talk. Usually a driver update that needs a restart of the machine.",
     "gpuNoneForBackend": "This node was set up for its GPU but sees none now: models run on the CPU. Check the driver and restart the machine."
+  },
+  "guide": {
+    "showMe": "Show me",
+    "intro": "Topcoat changes nothing here: it frames each control on your screen and you do the step yourself. Ctrl+Alt+Esc stops it at any time.",
+    "target": "{{control}} \"{{name}}\" in {{program}}",
+    "targetUnnamed": "{{control}} in {{program}}",
+    "openSettings": "Opens Settings: {{page}}",
+    "openExplorer": "Shows in Explorer: {{path}}",
+    "next": "Next when",
+    "expect": {
+      "gone": "it disappears",
+      "selected": "it is selected",
+      "expanded": "it is expanded",
+      "focused": "it has the focus",
+      "appears": "this appears:",
+      "toggled_on": "it is switched on",
+      "toggled_off": "it is switched off",
+      "window": "a {{program}} window comes up"
+    },
+    "state": {
+      "active": "Now",
+      "done": "Done",
+      "timeout": "Timed out",
+      "lost": "Not found",
+      "skipped": "Skipped",
+      "stopped": "Stopped"
+    },
+    "reason": {
+      "not_found": "Topcoat could not find this control.",
+      "window_closed": "The window was closed.",
+      "withheld": "This window is withheld from reading, so the guide stopped.",
+      "open_failed": "The place could not be opened.",
+      "expired": "The guide ran too long and ended.",
+      "stop_key": "Stopped with Ctrl+Alt+Esc.",
+      "stopped": "Stopped from the card."
+    },
+    "offscreen": "Scroll to find it: it is outside the visible part.",
+    "sensitive": "Careful: the page {{page}} changes how this PC is secured.",
+    "over": "The guide is over: {{done}} of {{count}} steps done.",
+    "refused": "The PC did not start the guide: {{code}}",
+    "stop": "Stop",
+    "skip": "Skip this step",
+    "following": "The steps update while you go."
   }
 }
