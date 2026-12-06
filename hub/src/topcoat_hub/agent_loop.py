@@ -517,6 +517,12 @@ class KeptOutput:
             cut = self.first.endswith(_START_CUT)
             self.pos = len(self.first) - len(_START_CUT) if cut else len(self.text)
 
+    def rewind(self) -> bool:
+        """Start the parts again after the first one; whether there is a next part to ask for."""
+        self.pos = -1
+        self.__post_init__()
+        return self.pos > 0 if self.newest else self.pos < len(self.text)
+
     @classmethod
     def kept(cls, full: str, shown: str, newest: bool) -> "KeptOutput":
         text = full[-KEPT_OUTPUT_CHARS:] if newest else full[:KEPT_OUTPUT_CHARS]
@@ -2158,10 +2164,17 @@ class AgentLoop:
             if kept and ref in s.dropped and ref not in s.reshown:
                 # the result was dropped from the prompt to save room: show it once more
                 s.reshown.add(ref)
+                # its next parts can be asked for again: they left the prompt with it (live U1
+                # r15: the second part of a media.probe was read, dropped, and then refused as a
+                # repeat, so the subtitle tracks of the second file were out of reach)
+                again = kept.rewind()
+                note = "shown again"
+                if again:
+                    note += "; the same call again shows the next part"
                 await self._observe(
                     s,
                     "tool",
-                    prompts.observation(ref, label, kept.first, note="shown again"),
+                    prompts.observation(ref, label, kept.first, note=note),
                     evidence=ref,
                     tool={**info, "ok": True, "code": "shown_again"},
                 )
