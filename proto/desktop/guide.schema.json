@@ -74,14 +74,24 @@
       ]
     },
     "expect": {
-      "description": "The change that ends the step. `target` left out means the step's own target. There is no value to wait for: the reader reads no values.",
+      "description": "The change that ends the step. `target` left out means the step's own target (appears needs one of its own). There is no value to wait for: the reader reads no values.",
       "oneOf": [
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["kind"],
           "properties": {
-            "kind": { "enum": ["appears", "gone", "selected", "expanded", "focused"] },
+            "kind": { "enum": ["gone", "selected", "expanded", "focused"] },
+            "target": { "$ref": "#/$defs/target" }
+          }
+        },
+        {
+          "description": "appears names what appears: the step's own target is there already when the step starts.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "target"],
+          "properties": {
+            "kind": { "const": "appears" },
             "target": { "$ref": "#/$defs/target" }
           }
         },

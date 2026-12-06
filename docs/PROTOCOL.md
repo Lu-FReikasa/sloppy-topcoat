@@ -941,7 +941,8 @@ app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, eac
   entry an element of that control type and automation id counts too when none has the name. Never a handle or
   coordinates: the helper finds the target again at every step;
 - `say`: one line of plain text, at most 120 characters, without zero-width or bidirectional control characters;
-- `expect`: `appears`, `gone`, `selected`, `expanded`, `focused` (of `target?`, default the step's target),
+- `expect`: `appears` (of its own `target`), `gone`, `selected`, `expanded`, `focused` (of `target?`, default the
+  step's target),
   `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
 - `open?`: `{kind: "settings", page}` (a page of `proto/desktop/settings-pages.json`, opened as `ms-settings:<page>`)
   or `{kind: "explorer_select", path}` (`explorer.exe /select,"<path>"` for a plain absolute path on a drive letter:
