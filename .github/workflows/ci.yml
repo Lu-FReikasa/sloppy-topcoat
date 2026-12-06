@@ -236,6 +236,8 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       - run: npm run shell-layout
       - run: npm run sheets-layout
+      # the desktop overlay (CLAUDE.md: GUI changes are checked there first), simulated against the fake hub
+      - run: npm run overlay-layout
 
   e2e:
     name: integration (hub + two fake nodes)

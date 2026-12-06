@@ -85,5 +85,6 @@ audit: ## known advisories: web runtime packages, hub lock, node (needs network 
 	  && uvx pip-audit@2.10.1 --strict --disable-pip --no-deps -r .audit-req.txt; rc=$$?; rm -f .audit-req.txt; exit $$rc
 	cd node && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
-audit-desktop: ## check the desktop client's pinned crates (cargo install cargo-audit --locked)
-	cd desktop/src-tauri && cargo audit
+audit-desktop: ## check the desktop client's and helper's pinned crates (cargo install cargo-audit --locked)
+	cargo audit --file desktop/src-tauri/Cargo.lock
+	cargo audit --file desktop/helper/Cargo.lock
