@@ -161,6 +161,7 @@
     "residentPaused": "pausiert (manuell entladen) – „Laden“ schaltet es wieder ein",
     "residentHint": "„Automatisch bereithalten“: Der Node lädt das Modell von selbst, sobald genug VRAM frei ist, und gibt den Speicher frei, wenn andere Programme ihn brauchen.",
     "residentsMissing": "Automatisch bereithalten, aber nicht auf dem Node vorhanden:",
+    "refusedLoad": "{{model}} ist nicht geladen: zu wenig freier Arbeitsspeicher. Es braucht etwa {{need}} GB, und {{reserve}} GB müssen frei bleiben, frei waren aber nur {{free}} GB ({{time}}).",
     "residentRemove": "{{model}} nicht mehr bereithalten",
     "residentRemoveShort": "Entfernen",
     "pausedUntil": "bis {{time}} (zu oft freigegeben)",

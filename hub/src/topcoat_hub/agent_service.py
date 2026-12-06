@@ -37,6 +37,7 @@ from topcoat_hub.gateway import Gateway, GatewayError, background_work, split_mo
 from topcoat_hub.github_access import CAPABILITY as GITHUB_READ
 from topcoat_hub.github_access import GITHUB_NODE_ID, GitHubService
 from topcoat_hub.identity import IDENTITY_NODE_ID, IdentityService
+from topcoat_hub.inventory import CAPABILITY as INVENTORY_CAPABILITY
 from topcoat_hub.inventory import INVENTORY_NODE_ID, InventoryService
 from topcoat_hub.job_log import job_context
 from topcoat_hub.knowledge import KNOWLEDGE_NODE_ID, READ_CAPABILITY, KnowledgeService
@@ -334,7 +335,12 @@ class ToolsAdapter:
         if usable and self.knowledge is not None:
             usable = [*usable, *await self.knowledge.offer(caller.user_id)]
         if usable and self.inventory is not None:
-            usable = [*usable, *await self.inventory.offer(caller)]
+            listing = await self.inventory.offer(caller)
+            if listing:
+                # the raw snapshot is the hub's own input for inventory.list: one call per node,
+                # long, and no age; the model gets the stored list of all nodes instead (H1)
+                usable = [t for t in usable if t["capability"] != INVENTORY_CAPABILITY]
+            usable = [*usable, *listing]
         if usable and self.identity is not None:
             usable = [*usable, *await self.identity.offer(caller)]
         if self.topcoat is not None:  # Topcoat explains itself even with no node connected
@@ -377,6 +383,12 @@ class ToolsAdapter:
                 }
             out.append(entry)
         return out
+
+    async def locate(self, caller: Caller, name: str) -> list[dict[str, Any]]:
+        """Where the inventory saw a container or service of this name (for error hints)."""
+        if self.inventory is None:
+            return []
+        return await self.inventory.locate(caller, name)
 
     async def proposable(self, caller: Caller) -> list[dict[str, Any]]:
         """The state-changing actions the agent may *propose* for this caller (E3-01b)."""

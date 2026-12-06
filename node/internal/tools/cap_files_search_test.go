@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -143,9 +144,16 @@ func TestFilesSearchReadsARegexWrittenWithoutTheSwitch(t *testing.T) {
 func TestFileErrorsNameTheReleasedFoldersAndTheLikelyPath(t *testing.T) {
 	root, _ := filesTree(t)
 	o := Options{ReadRoots: []string{root}}
-	_, err := invoke(t, o, "files.list", pathArg("/host/logs/sub"))
+	_, err := invoke(t, o, "files.list", pathArg("/host/share/logs/sub"))
 	if err == nil || !strings.Contains(err.Error(), "Released folders on this node: "+root) || !strings.Contains(err.Error(), "Probably meant: "+filepath.Join(root, "sub")) {
 		t.Fatalf("%v", err)
+	}
+	if runtime.GOOS != "windows" {
+		// /host/logs/sub is the share form of the folder itself (N3): read, not refused
+		out, err := invoke(t, o, "files.list", pathArg("/host/logs/sub"))
+		if err != nil || out["path"] != filepath.Join(root, "sub") {
+			t.Fatalf("%v %v", out, err)
+		}
 	}
 }
 

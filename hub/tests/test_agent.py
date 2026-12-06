@@ -202,6 +202,8 @@ def test_a_tool_that_fails_is_an_observation_not_the_end(client: TestClient, vm)
     t = wait_for(client, start(client).json()["id"], "done")
     obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
     assert obs[0]["kind"] == "error" and "capability_failed: no such container" in obs[0]["text"]
+    # the hub adds where to look (H2): here no node knows it, so the inventory is named
+    assert "the inventory knows no container named nope" in obs[0]["text"]
     assert obs[0]["evidence"] is None and obs[1]["evidence"] == "E1"
     assert [e["ref"] for e in t["evidence"]] == ["E1"]  # nothing seen, no evidence for the failure
     # but the failure is not silent: the diagnosis keeps it for the card and the answer

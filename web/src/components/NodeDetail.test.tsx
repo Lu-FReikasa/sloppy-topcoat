@@ -319,6 +319,36 @@ describe("NodeDetailView", () => {
     ask.mockRestore();
   });
 
+  it("says which model the memory guard keeps refusing and why (#488)", async () => {
+    setup(
+      makeDetail({
+        events: [
+          {
+            id: 7,
+            kind: "model_load_failed",
+            data: {
+              model: "gpt-oss-20b",
+              code: "insufficient_memory",
+              message: "not enough free RAM",
+              need_mb: 13615,
+              free_mb: 15353,
+              reserve_mb: 4096,
+              reason: "resident",
+            },
+            ts: "2026-12-05T10:00:00Z",
+            received_at: "",
+          },
+        ],
+      }),
+    );
+    await screen.findByRole("heading", { name: "node-nvidia" });
+    const line = document.querySelector(".refused-loads li");
+    expect(line?.textContent).toContain("gpt-oss-20b ist nicht geladen: zu wenig freier Arbeitsspeicher");
+    expect(line?.textContent).toContain("etwa 13,3 GB");
+    expect(line?.textContent).toContain("4,0 GB müssen frei bleiben");
+    expect(line?.textContent).toContain("nur 15,0 GB");
+  });
+
   it("leaves copying and moving to the models page", async () => {
     setup(makeDetail());
     await screen.findByRole("heading", { name: "node-nvidia" });

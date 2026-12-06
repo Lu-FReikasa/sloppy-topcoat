@@ -1,14 +1,43 @@
 // The program selector of the desktop client: type, arrow keys, Enter opens the program's window.
 // The list is fixed for the spike; with the plugin contract it will come from /api/commands.
+// The page speaks the system's language: German when it is German, English otherwise (like
+// arrange.js; the tray menu follows the same rule in src-tauri/src/lang.rs).
+const de = (navigator.language || "").toLowerCase().startsWith("de");
+const T = de
+  ? {
+      search: "Programm …",
+      searchLabel: "Programm suchen",
+      keys: "Enter öffnet · Esc schließt",
+      cfg: "Hub-Adresse",
+      hub: "Adresse des Hubs",
+      save: "Speichern",
+    }
+  : {
+      search: "Program …",
+      searchLabel: "Search programs",
+      keys: "Enter opens · Esc closes",
+      cfg: "Hub address",
+      hub: "Address of the hub",
+      save: "Save",
+    };
+document.documentElement.lang = de ? "de" : "en";
+document.getElementById("q").placeholder = T.search;
+document.getElementById("q").setAttribute("aria-label", T.searchLabel);
+document.getElementById("keys").textContent = T.keys;
+document.getElementById("cfg").textContent = T.cfg;
+document.getElementById("hub-label").textContent = T.hub;
+document.getElementById("save").textContent = T.save;
+
+// words: what one may type in either language
 const PROGRAMS = [
   { key: "chat", name: "Chat", words: "chat posteingang inbox" },
-  { key: "research", name: "Recherche", words: "research recherche web wissen" },
-  { key: "dev", name: "Entwicklung", words: "dev entwicklung code repo werkstatt" },
-  { key: "project", name: "Projekte", words: "project projekte aufgaben" },
-  { key: "admin", name: "Verwaltung", words: "admin verwaltung maschinen modelle" },
-  { key: "files", name: "Dateien", words: "files dateien ablage" },
-  { key: "incognito", name: "Inkognito", words: "incognito inkognito privat" },
-  { key: "settings", name: "Einstellungen", words: "settings einstellungen persona anweisungen" },
+  { key: "research", name: de ? "Recherche" : "Research", words: "research recherche web wissen" },
+  { key: "dev", name: de ? "Entwicklung" : "Development", words: "dev development entwicklung code repo werkstatt" },
+  { key: "project", name: de ? "Projekte" : "Projects", words: "project projects projekte aufgaben tasks" },
+  { key: "admin", name: de ? "Verwaltung" : "Administration", words: "admin administration verwaltung maschinen machines modelle models" },
+  { key: "files", name: de ? "Dateien" : "Files", words: "files dateien ablage" },
+  { key: "incognito", name: de ? "Inkognito" : "Incognito", words: "incognito inkognito privat private" },
+  { key: "settings", name: de ? "Einstellungen" : "Settings", words: "settings einstellungen persona anweisungen instructions" },
 ];
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const q = document.getElementById("q");

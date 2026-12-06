@@ -21,9 +21,14 @@ Node.js ≥ 22.12, Docker (for the dev database), GNU make, golangci-lint v2 (on
 
 `make check` (= `scripts/dev/local-ci.sh`) runs what CI runs, locally: node (vet, vet for
 Windows, `-race`, golangci-lint, cross-compile), web (lint, typecheck, vitest, build, the layout
-checks), hub (ruff, migrations up/down, pytest on 4 parallel workers) and the integration test.
-`make check-fast` skips `-race`, pytest, the layout checks and the integration test (about 3
-minutes). The hub parts start a throw-away PostgreSQL on port 55432 (needs the `postgresql` and pgvector packages). Not covered
+checks incl. the desktop overlay), hub (ruff, mypy baseline, migrations up/down, pytest on 4
+parallel workers), the integration test, the desktop crates (cargo fmt, test, Windows clippy; each
+skipped with a line when cargo, the Windows target or the GTK packages are missing) and the
+advisories (`make audit`, plus `make audit-desktop` when `cargo-audit` is installed; their hits are listed as
+`warn` and do not fail the run, like CI's advisories job). The layout checks need a Chromium
+(`CHROMIUM=<path>` for one that is not Playwright's own).
+`make check-fast` skips `-race`, pytest, the layout checks, the integration test, the desktop
+clippy and client tests and the advisories (about 3 minutes). The hub parts start a throw-away PostgreSQL on port 55432 (needs the `postgresql` and pgvector packages). Not covered
 here, CI only: the Windows tests and the Docker image smoke test. pytest runs with
 `pytest-xdist`; every worker gets its own database (`topcoat_test_gw0`, ...), and parametrized
 test ids must be stable (no `uuid4()` in `parametrize`).
@@ -206,6 +211,12 @@ when the app's schema differs from the file, and `web/src/api/contract.test.ts` 
 `client.ts` calls a path or method the file does not have (it reads the calls from the source; a new
 transport helper beside `request`, `chatStream` and `imageBlob` goes into its `TRANSPORT` table).
 WebSocket routes are not part of OpenAPI; the file lists them under `x-topcoat-websockets`.
+
+Typed answers are a ratchet: `proto/api/untyped-operations.txt` lists the operations whose success
+answer has no typed body yet (`{}`, a bare title, `dict[str, Any]`). A new route needs a
+`response_model` (a pydantic model with named fields) or the hub test fails; once a listed operation
+is typed, drop it with `cd hub && uv run python -m topcoat_hub.openapi_contract --shrink`, which
+never adds a line.
 
 ## Overlay deploy (a short loop to a running hub)
 
@@ -448,10 +459,10 @@ environment. Answer `N` at the check step where those tools are missing.
 
 Windows PowerShell: `cd node; $env:CGO_ENABLED = "0"; go build -trimpath -o topcoat-node.exe ./cmd/topcoat-node`.
 
-GitHub Actions minutes are blocked for now (billing): run `make check` locally. Whether a
-self-hosted runner is also stopped by that is not verified; try it with one job before moving
-the workflow (`runs-on: [self-hosted, linux]`), and never give a runner on the family's Docker
-server the registry or update keys.
+CI runs on GitHub-hosted runners for every push and pull request; run `make check` before a push
+anyway, so a PR does not turn red for something a local run catches. Should a self-hosted runner
+ever be added (`runs-on: [self-hosted, linux]`), never give a runner on the family's Docker server
+the registry or update keys.
 
 CI (`.github/workflows/ci.yml`) builds and smoke-tests the hub image on every PR (job `image`).
 Every green push to `main` runs job `publish` (release channel **test**, ARCHITECTURE D123):
