@@ -292,3 +292,71 @@ def test_a_bare_s_token_in_prose_lists_no_extra_source() -> None:
     pooled = pool_parts([Part("one (E1)", [a]), Part("two (E1), see appendix S3", [b])])
     listed = [line.split(":", 1)[0] for line in pooled_text(pooled).splitlines()]
     assert "S2" in listed and "S3" not in listed  # S3 was read, but only named in prose
+
+
+def test_picks_and_calls_of_parallel_lanes_name_their_own_lane() -> None:
+    class Slow(FakePorts):
+        async def candidates(self):  # type: ignore[no-untyped-def]
+            await asyncio.sleep(0.01)  # the other lane starts its block meanwhile
+            return await super().candidates()
+
+    ports = Slow(lambda m, msgs: "x")
+    lanes = [
+        [{"b": "ask", "prompt": f"lane {i}", "pick": {"rank": "best"}, "out": f"a{i}"}]
+        for i in range(3)
+    ]
+    p = _prog({"b": "parallel", "max_parallel": 3, "lanes": lanes})
+    result = asyncio.run(BlockEngine(ports, seed=1).run(p, {"question": "q"}))
+    assert result.status == "ok", result.error
+    named = [s for s in result.steps if s["event"] in ("pick", "call")]
+    assert len(named) == 6
+    for s in named:  # a call and its pick name the lane whose block made them
+        lane = int(s["path"].split("lanes[", 1)[1][0])
+        assert s["path"] == f"stack[0].lanes[{lane}][0]"
+    assert sorted(s["path"] for s in named if s["event"] == "call") == [
+        f"stack[0].lanes[{i}][0]" for i in range(3)
+    ]
+
+
+def test_picks_and_calls_of_side_by_side_rounds_name_their_own_round() -> None:
+    class Slow(FakePorts):
+        async def candidates(self):  # type: ignore[no-untyped-def]
+            await asyncio.sleep(0.01)  # the other rounds start their block meanwhile
+            return await super().candidates()
+
+    p = _prog(
+        {"b": "ask", "prompt": "split", "as": "texts", "out": "subs"},
+        {
+            "b": "for_each",
+            "in": "subs",
+            "as": "sub",
+            "max_parallel": 3,
+            "stack": [{"b": "ask", "prompt": "{{sub}}", "pick": {"rank": "best"}, "out": "x"}],
+        },
+        {"b": "ask", "prompt": "after", "pick": {"rank": "best"}, "out": "y"},
+    )
+    ports = Slow(lambda m, msgs: '["a", "b", "c"]')
+    result = asyncio.run(BlockEngine(ports, seed=1).run(p, {"question": "q"}))
+    assert result.status == "ok", result.error
+    calls = [s for s in result.steps if s["event"] == "call"]
+    rounds = [s["path"] for s in calls if ".stack[" in s["path"]]
+    assert sorted(rounds) == [f"stack[1].stack[{i}][0]" for i in range(3)]
+    picks = [s["path"] for s in result.steps if s["event"] == "pick"]
+    assert sorted(picks) == sorted([*rounds, "stack[2]"])
+    assert calls[-1]["path"] == "stack[2]"  # the block after the rounds names itself again
+
+
+def test_a_range_mark_cites_every_source_in_it() -> None:
+    rows = [_row(f"E{i}", f"https://docs.example.org/{i}", f"page {i}.") for i in range(1, 6)]
+    pooled = pool_parts([Part("all (E1)", [PartTask("t1", rows)])])
+    pooled.texts[0] = "all [S2-S4] and [S5]"  # a writer's range, as the revisions keep it
+    listed = [line.split(":", 1)[0] for line in pooled_text(pooled).splitlines()]
+    assert [x for x in listed if x[1:].isdigit()] == ["S2", "S3", "S4", "S5"]
+
+
+def test_range_marks_are_written_out_for_the_report() -> None:
+    from topcoat_hub.report_pool import expand_ranges
+
+    assert expand_ranges("a [S2-S4], b [S7; S1\u2013S2] c [S9-S3] S4-S5") == (
+        "a [S2, S3, S4], b [S7, S1, S2] c [S9] S4-S5"
+    )

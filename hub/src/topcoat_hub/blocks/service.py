@@ -536,7 +536,9 @@ class HubBlockPorts:
             language=language,
             depth="thorough",
             summary="",
-            sections=report_pool.sections_of(body, report_service.title_of(question, question)),
+            sections=report_pool.sections_of(
+                report_pool.expand_ranges(body), report_service.title_of(question, question)
+            ),
             claims=[{"claim": c["claim"], "evidence": c["evidence"]} for c in pooled.claims],
             evidence=pooled.rows,
             open_points=[str(c["claim"]) for c in pooled.claims if c.get("tag") == "assumption"],

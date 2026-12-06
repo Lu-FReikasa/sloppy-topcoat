@@ -47,6 +47,12 @@ Emit = Callable[[str, dict[str, Any]], None]
 _SCOPE: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
     "block_scope", default=None
 )
+# Where a run is now (engine, block path, block kind): a context variable, so each lane of a
+# ``parallel`` and each round of a side-by-side ``for_each`` (its own asyncio task) keeps its own
+# place, and the ``pick`` and ``call`` events of its blocks name its path, not another lane's
+_WHERE: contextvars.ContextVar[tuple[int, str, str] | None] = contextvars.ContextVar(
+    "block_where", default=None
+)
 Progress = Callable[[dict[str, Any]], None]  # what an agent block reports while it works
 PREVIEW = 200
 DEFAULT_MAX_TOKENS = 4000
@@ -294,10 +300,6 @@ class BlockEngine:
         self.rng = random.Random(seed)  # noqa: S311 - order of candidates, not security
         self.result = RunResult()
         self.emit: Emit = lambda event, data: None
-        # where the engine is now: the path and kind of the block that runs (for the events of its
-        # picks and calls); set by _stack before each block, so a call is attributed to its block
-        self._at = "stack"
-        self._kind = ""
 
     # --- entry ------------------------------------------------------------------------------
 
@@ -329,6 +331,18 @@ class BlockEngine:
         self._event("run", {"status": self.result.status, "error": self.result.error})
         return self.result
 
+    # where the engine is now: the path and kind of the block that runs (for the events of its
+    # picks and calls); set by _stack before each block, so a call is attributed to its block
+    @property
+    def _at(self) -> str:
+        where = _WHERE.get()
+        return where[1] if where and where[0] == id(self) else "stack"
+
+    @property
+    def _kind(self) -> str:
+        where = _WHERE.get()
+        return where[2] if where and where[0] == id(self) else ""
+
     def _event(self, name: str, data: dict[str, Any]) -> None:
         # ``at`` is the hub's clock (seconds): a live view shows how long a block has been running
         data = {**data, "seq": len(self.result.steps), "at": round(time.time(), 2)}
@@ -341,7 +355,7 @@ class BlockEngine:
         for i, block in enumerate(blocks):
             where = f"{path}[{i}]"
             kind = block["b"]
-            self._at, self._kind = where, kind
+            _WHERE.set((id(self), where, kind))
             used = time.time() - self.result.started
             if self.budget_seconds and used > self.budget_seconds:
                 self._event("budget_end", {"path": where, "b": kind, "seconds": round(used)})

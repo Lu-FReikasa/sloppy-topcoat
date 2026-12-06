@@ -7,12 +7,14 @@ import type {
   GuideTarget,
 } from "../types";
 
-/** Characters that turn or hide text: a name copied from another program shows without them.
+/** Characters that turn or hide text, the set a step's line refuses (C0/C1 controls, line and
+ *  paragraph separators, Unicode 15.1 category Cf): a name copied from another program shows
+ *  without them.
  *  Matches the control characters, zero-width marks and bidi controls, e.g. the U+202E in
  *  "Safe\u202eexe.txt"; rejects every character of "Advanced display". */
-const HIDDEN =
+export const HIDDEN =
   // eslint-disable-next-line no-control-regex -- taking control characters out is the point
-  /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff]/g;
+  /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{ad}\u{600}-\u{605}\u{61c}\u{6dd}\u{70f}\u{890}-\u{891}\u{8e2}\u{180e}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2060}-\u{206f}\u{feff}\u{fff9}-\u{fffb}\u{110bd}\u{110cd}\u{13430}-\u{1343f}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0001}\u{e0020}-\u{e007f}]/gu;
 /** How much of a name, a program and a path the card shows (the hub's preview cuts alike). */
 const NAME_CHARS = 80;
 const PROGRAM_CHARS = 60;

@@ -144,7 +144,7 @@ TEAM_CHECK_FACTS = (
 TEAM_CHECK_COVERAGE = (
     "Check the coverage of the report: does it answer the question and every sub-question "
     "below? Name each sub-question or point that is missing or answered only in part.\n\n"
-    "Question:\n{{question}}\n\nSub-questions:\n{{subs}}\n{{gaps}}"
+    "Question:\n{{question}}\n\nSub-questions:\n{{subs}}\n\nFollow-up questions:\n{{gaps}}"
 )
 TEAM_CHECK_FORM = (
     "Check the form of the report as a paper: a foreword that opens with the 'At a glance' box "

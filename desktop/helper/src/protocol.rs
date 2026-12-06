@@ -384,6 +384,22 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
 
 /// Serves one connection until it ends: a line in, a line out. A request longer than the cap ends
 /// the connection, so a peer cannot make the helper buffer without bound.
+/// Marks the running guide as held up by a pipe request until dropped (also on a panic).
+struct Serving<'a>(&'a Guides);
+
+impl<'a> Serving<'a> {
+    fn new(guides: &'a Guides) -> Self {
+        guides.serving(true);
+        Serving(guides)
+    }
+}
+
+impl Drop for Serving<'_> {
+    fn drop(&mut self) {
+        self.0.serving(false);
+    }
+}
+
 pub fn serve<R: BufRead, W: Write>(
     reader: &mut R,
     writer: &mut W,
@@ -404,7 +420,11 @@ pub fn serve<R: BufRead, W: Write>(
             ));
         }
         line.pop();
-        let reply = answer(&line, desktop);
+        // the pipe serves one request at a time: a watcher's guide_status waits behind this one
+        let reply = {
+            let _held = Serving::new(desktop.guides());
+            answer(&line, desktop)
+        };
         let mut out = serde_json::to_vec(&reply).map_err(std::io::Error::other)?;
         out.push(b'\n');
         writer.write_all(&out)?;

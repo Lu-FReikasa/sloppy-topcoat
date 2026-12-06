@@ -21,6 +21,10 @@ const PAGES_JSON: &str = include_str!("../../../proto/desktop/settings-pages.jso
 pub const MAX_STEPS: usize = 12;
 /// A guide ends after this long in any case.
 pub const GUIDE_MS: u64 = 15 * 60 * 1000;
+/// A guide nobody asks about stops: the node decides again on every window only when it reads the
+/// guide's events, so after a hub restart or a lost watcher the guide must not run on alone. The
+/// hub asks about once a second.
+pub const UNWATCHED_MS: u64 = 10_000;
 const DEFAULT_TIMEOUT_S: u32 = 120;
 /// A target that cannot be found for this long is lost.
 const LOST_MS: u64 = 5000;
@@ -488,6 +492,11 @@ pub struct Guide {
     offscreen: bool,
     events: Vec<Event>,
     ended: bool,
+    /// when its events were last asked for (`guide_status`)
+    asked: u64,
+    /// a pipe request is being answered: the pipe serves one at a time, so a watcher's
+    /// `guide_status` waits behind it and the guide is not unwatched meanwhile
+    serving: bool,
 }
 
 impl Guide {
@@ -506,6 +515,8 @@ impl Guide {
             offscreen: false,
             events: Vec::new(),
             ended: false,
+            asked: now,
+            serving: false,
         };
         g.push(State::Active, None, None);
         g
@@ -626,6 +637,13 @@ impl Guide {
         tick
     }
 
+    /// A pipe request starts (`on`) or ends: a long one (a tree read waiting on a slow program)
+    /// holds up the watcher's next `guide_status`, so its time does not count as unwatched.
+    pub fn serving(&mut self, on: bool, now: u64) {
+        self.serving = on;
+        self.asked = self.asked.max(now);
+    }
+
     fn tick_inner(&mut self, now: u64, screen: &dyn Screen) -> Tick {
         let hidden = |launch| Tick {
             draw: Draw::Hidden,
@@ -636,6 +654,10 @@ impl Guide {
         }
         if now.saturating_sub(self.started) >= GUIDE_MS {
             self.end(State::Stopped, Some("expired"), None);
+            return hidden(None);
+        }
+        if !self.serving && now.saturating_sub(self.asked) >= UNWATCHED_MS {
+            self.end(State::Stopped, Some("unwatched"), None);
             return hidden(None);
         }
         let mut launch = None;
@@ -830,10 +852,21 @@ impl Guides {
     }
 
     /// `None`: no such guide (another id, or the helper restarted).
+    /// Asking keeps the guide alive ([`UNWATCHED_MS`]).
     pub fn status(&self, id: &str, after: u64) -> Option<Status> {
-        let slot = self.lock();
-        let g = slot.current.as_ref().filter(|g| g.id == id)?;
+        let now = self.now();
+        let mut slot = self.lock();
+        let g = slot.current.as_mut().filter(|g| g.id == id)?;
+        g.asked = now;
         Some((g.events_after(after), g.ended()))
+    }
+
+    /// Around every pipe request ([`Guide::serving`]).
+    pub fn serving(&self, on: bool) {
+        let now = self.now();
+        if let Some(g) = self.lock().current.as_mut() {
+            g.serving(on, now);
+        }
     }
 
     pub fn control(&self, id: &str, what: Control) -> bool {
@@ -1223,8 +1256,11 @@ mod tests {
         assert_eq!(g.tick(200, &screen).launch, None);
         g.tick(6000, &screen);
         assert!(!g.ended(), "a place that opens gets 10 s");
+        g.asked = 9_000; // the hub keeps asking
         g.tick(10_000, &screen);
         assert!(g.ended());
+        let last = g.events_after(0).pop().unwrap();
+        assert_eq!(last.reason, Some("not_found"));
     }
 
     #[test]
@@ -1330,6 +1366,42 @@ mod tests {
         denied.tick(LOST_MS + 200, &screen);
         let last = denied.events_after(0).pop().unwrap();
         assert_eq!((last.state, last.reason), (State::Lost, Some("not_found")));
+    }
+
+    #[test]
+    fn a_guide_nobody_asks_about_stops_after_ten_seconds() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        g.tick(UNWATCHED_MS - 1, &screen);
+        assert!(!g.ended());
+        g.asked = UNWATCHED_MS - 1; // the hub asked
+        g.tick(2 * UNWATCHED_MS - 2, &screen);
+        assert!(!g.ended(), "asking keeps it running");
+        assert_eq!(g.tick(2 * UNWATCHED_MS - 1, &screen).draw, Draw::Hidden);
+        assert!(g.ended());
+        let last = g.events_after(0).pop().unwrap();
+        assert_eq!(
+            (last.state, last.reason),
+            (State::Stopped, Some("unwatched"))
+        );
+    }
+
+    #[test]
+    fn a_watcher_held_up_behind_a_long_request_does_not_stop_the_guide() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        g.serving(true, 1000); // a tree read that takes 20 s
+        g.tick(15_000, &screen);
+        assert!(!g.ended(), "the watcher's guide_status waits behind it");
+        g.serving(false, 21_000);
+        g.tick(30_000, &screen);
+        assert!(!g.ended(), "the watcher gets its turn after the request");
+        g.tick(31_000, &screen);
+        assert!(g.ended());
+        let last = g.events_after(0).pop().unwrap();
+        assert_eq!(last.reason, Some("unwatched"));
     }
 
     #[test]

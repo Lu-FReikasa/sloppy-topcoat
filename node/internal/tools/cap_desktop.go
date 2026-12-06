@@ -233,7 +233,8 @@ func desktopGuideStatus(o Options, rules deskhelper.Rules) capability.Capability
 		name: "desktop.guide_status",
 		desc: "The step events of a running guide after counter after: state active, done, timeout, lost, skipped or " +
 			"stopped, with a reason when it ended early; offscreen: the target needs scrolling (say \"scroll down " +
-			"to …\"). ended: the guide is over; gone: the helper no longer knows it. Read-only.",
+			"to …\"); an active event that carries the window is the step's first sight of it, not a new step. ended: the " +
+			"guide is over; gone: the helper no longer knows it. A guide nobody reads for 10 s stops (unwatched). Read-only.",
 		schema: `{"type":"object","additionalProperties":false,"required":["guide"],"properties":{` + guideIDSchema +
 			`,"after":{"type":"integer","minimum":0,"description":"the last event counter seen (0: all)"}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
