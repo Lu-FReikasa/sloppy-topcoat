@@ -929,6 +929,39 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
 connection. Every op only reads. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
 
+#### Guides (D131, #318; contract first, the helper and node parts are being built)
+
+A guide shows the person how to do something themselves: the helper opens a place, draws a click-through frame around
+the step's target with the step's text, and moves on when it sees the expected change. It changes nothing in any
+app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, each with
+
+- `target`: a window by `process` (as `windows` names it, a store app by its app) and `class`, and an element by its
+  `path` of `{control_type, name}` from the window down (1–16 entries) plus `automation_id?`. Never a handle or
+  coordinates: the helper finds the target again at every step;
+- `say`: one line of plain text, at most 120 characters;
+- `expect`: `appears`, `gone`, `selected`, `expanded`, `focused` (of `target?`, default the step's target),
+  `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
+- `open?`: `{kind: "settings", page}` (a page of `proto/desktop/settings-pages.json`, opened as `ms-settings:<page>`)
+  or `{kind: "explorer_select", path}` (`explorer.exe /select,"<path>"` for a plain absolute path on a drive letter:
+  no UNC or device path, stream, wildcard, quote, comma, `.`/`..` or segment ending in a dot or space; the helper
+  also wants a local fixed drive and an existing file). The helper builds the command itself; there is no free URI;
+- `timeout_s?`: 5–600, default 120.
+
+The hub (`hub/src/topcoat_hub/desktop_guide.py`), the node and the helper each check a plan with the same rules
+(`proto/desktop/guide-cases.json`): codes `invalid_plan` (the schema), `unknown_page`, `bad_path`, `denied_target` (a
+target or awaited window of a program of deny.json `processes` or `own`, or of `config.tools.desktop_deny`) and
+`browser_target` (a program of deny.json `browsers`), each with the index of the first step that breaks a rule.
+On screen the helper checks every target against the reading rules again when its step starts and while it draws.
+
+Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
+too old): `guide_start {plan}` gives `{guide: id}` (a `guide_start` line may be up to 128 KiB, a full plan's size); `guide_status {guide, after, wait_ms ≤ 20000}` is a long poll
+that gives the step events after counter `after` (`{n, step, state}` with `state` `active`, `done`, `timeout`, `lost`,
+`skipped`, `stopped`, plus the facts of the target's window so the node decides again); `guide_stop {guide}`.
+One guide at a time per session, at most 15 minutes; a helper restart answers `gone`. Node capabilities:
+`desktop.guide` (state-changing: only through `capability.execute` with the proposal and hash of the "Show me"
+card, D43), `desktop.guide_status` and `desktop.guide_stop` (stopping takes something away and needs no click), all
+named-only and off by default like the other `desktop.*`.
+
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
 (`<prefix>.<action>`), `group` (the area it belongs to, such as `docker`, `connectors`, `workshop`),
