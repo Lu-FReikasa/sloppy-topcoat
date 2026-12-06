@@ -936,7 +936,9 @@ the step's target with the step's text, and moves on when it sees the expected c
 app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, each with
 
 - `target`: a window by `process` (as `windows` names it, a store app by its app) and `class`, and an element by its
-  `path` of `{control_type, name}` from the window down (1–16 entries) plus `automation_id?`. Never a handle or
+  `path` of `{control_type, name}` (1–16 entries) plus `automation_id?`: the first entry is found below the window,
+  each next one below the one before (breadth first, nearest match, not necessarily a direct child); for the last
+  entry an element of that control type and automation id counts too when none has the name. Never a handle or
   coordinates: the helper finds the target again at every step;
 - `say`: one line of plain text, at most 120 characters;
 - `expect`: `appears`, `gone`, `selected`, `expanded`, `focused` (of `target?`, default the step's target),

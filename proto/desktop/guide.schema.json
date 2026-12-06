@@ -27,7 +27,7 @@
       }
     },
     "target": {
-      "description": "An element by its path of (control type, name) from the window down, plus its automation id where it has one. Never coordinates.",
+      "description": "An element by its path of (control type, name), plus its automation id where it has one. Never coordinates. The first entry is found below the window, each next one below the one before (breadth first, the nearest match; not necessarily a direct child, since unnamed wrapper panes come and go between versions of an app). For the last entry an element of that control type and automation id counts too when none has the name.",
       "type": "object",
       "additionalProperties": false,
       "required": ["window", "path"],
