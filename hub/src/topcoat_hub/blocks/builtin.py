@@ -80,7 +80,7 @@ RESEARCH_REPORT: dict[str, Any] = {
 # checks look at facts, coverage and form, revisions follow, and ONE report is filed on the pooled
 # evidence. Not the default: an admin tries it by binding research_report to a saved copy (X3);
 # the default changes only after the measurement of #354 (step 4).
-TEAM_PARTS = 3  # parts at a time until the width follows the free places (#354 step 5)
+TEAM_PARTS = 3  # chapter writers at a time; the researchers take the free places (#354 step 5)
 TEAM_PLANNER = (
     "You plan a thorough research done by a team of researchers who work side by side. Split the "
     "question below into 3 to 6 sub-questions that together answer it and overlap as little as "
@@ -167,7 +167,9 @@ def _team_research(into: str, items: str, append: bool) -> dict[str, Any]:
         "b": "for_each",
         "in": items,
         "as": "sub",
-        "max_parallel": TEAM_PARTS,
+        # as many parts at a time as the Research row has free places now, at most the person's
+        # free agent runs (1 to 8); each part takes the node with the fewest agent runs (step 5)
+        "max_parallel": "places",
         "stack": [
             {
                 "b": "agent",

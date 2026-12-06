@@ -33,6 +33,8 @@ MAX_DEPTH = 8
 MAX_BLOCKS = 200
 COMPARE_MODES = ("pick", "merge", "flag")
 RULES = ("all", "majority")
+PLACES = "places"  # for_each max_parallel: the free places of the research row at the start
+MAX_ROUNDS_AT_ONCE = 8
 # checks without a model that a check block adds to its model's verdict (engine._lint):
 # theme = the hub's format check and css lint of a theme (ui/themes.lint_theme_answer)
 # persona = the manifest's schema and the building blocks of a persona (persona_draft.py, #57)
@@ -405,8 +407,11 @@ class _Walker:
             if not isinstance(b.get("append", False), bool):
                 raise ProgramError(f"{where}.append: true or false")
             limit = b.get("max_parallel", 1)
-            if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 8:
-                raise ProgramError(f"{where}.max_parallel: 1 to 8 rounds at a time")
+            # "places": as many rounds at a time as places are free at the start (#354 step 5)
+            if limit != PLACES and (
+                isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 8
+            ):
+                raise ProgramError(f"{where}.max_parallel: 1 to 8 rounds at a time, or places")
             if b.get("append") and "into" not in b:
                 raise ProgramError(f"{where}.append: needs collect and into")
         elif kind == "stop":

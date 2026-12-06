@@ -507,6 +507,17 @@ class HubBlockPorts:
         language = hub_language("", "\n".join(texts)[:2000])
         return report_pool.pooled_text(pooled, language), pooled
 
+    async def free_places(self) -> int:
+        """How many parts of a research may start now (``max_parallel: places``, #354 step 5): the
+        free places of the Research row's nodes, at most the person's free agent runs. The engine
+        keeps it from 1 to 8."""
+        places = await self.gateway.resolver.free_places("agent", research_profile.APPLICATION)
+        async with self.sessionmaker() as db:
+            active = await AgentStore(db, self.user.uuid).count_active()
+        runs = int(getattr(self.settings, "agent_max_active_per_user", 3)) - active
+        log.info("blocks: free places for parts %s, free agent runs %s", places, runs)
+        return min(sum(places.values()), runs)
+
     async def pool_part_texts(self, pooled: report_pool.Pool) -> list[str]:
         """Each part of a pool that found something, as its own chapter writer reads it (#354)."""
         language = hub_language("", "\n".join(pooled.texts)[:2000])

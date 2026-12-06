@@ -95,6 +95,14 @@ def files_report(prompt: str, from_block: bool) -> bool:
     return True
 
 
+def is_part(prompt: str, from_block: bool) -> bool:
+    """Whether a research task is one part of a block program's team: a block program's task
+    whose header (written by the hub) says ``report: none`` (#354 step 5, placement)."""
+    if not from_block or depth_in_prompt(prompt) == "quick":
+        return False
+    return not files_report(prompt, from_block)
+
+
 @dataclass(frozen=True)
 class Persona:
     """The pieces of the agent's system prompt that differ for Research."""

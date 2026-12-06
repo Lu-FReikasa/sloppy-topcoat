@@ -82,6 +82,7 @@ _IN_BACKGROUND_WORK: contextvars.ContextVar[bool] = contextvars.ContextVar(
 )
 
 
+CLAIM_SECONDS = 120.0  # how long a part's claim on a node counts before its first turn runs
 _CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id")
 
 
@@ -701,6 +702,9 @@ class Gateway:
         # next request prefers that node (A2-04). Released when the run ends (release_lease),
         # and it lapses after gateway_lease_seconds without a request (a run that was lost).
         self._leases: dict[uuid.UUID, tuple[str, str, float]] = {}
+        # a part of a research team that was given a node but has not started its first turn yet
+        # (#354 step 5): counted for that node, so parts started at the same moment spread out
+        self._claims: dict[uuid.UUID, tuple[str, float]] = {}
         # node name -> pinned requests of the hub's own runs that wait for room there right now
         # (#263); a resident is not reloaded into that room (D129)
         self._pinned_waits: dict[str, int] = {}
@@ -902,6 +906,7 @@ class Gateway:
     def release_lease(self, task_id: uuid.UUID) -> None:
         """The run ended: its model may be unloaded again like any idle one, and the node's
         resident may come back if the node said it fits (D129)."""
+        getattr(self, "_claims", {}).pop(task_id, None)  # a part that never started its turn
         lease = self._leases.pop(task_id, None)
         if lease is not None and getattr(self, "residents", None) is not None:
             spawn(self._after_lease(lease[0]))
@@ -990,6 +995,38 @@ class Gateway:
             if now - at > ttl:
                 self._leases.pop(task, None)
         return [(t, n, m) for t, (n, m, _at) in self._leases.items()]
+
+    def agent_runs(self, node: str) -> int:
+        """How many agent runs work on ``node`` now: those holding a lease there (between their
+        turns too), those whose turn runs there (a first turn has no lease yet), and those that
+        were just given the node (:meth:`claim_run`) and have not started."""
+        now = time.monotonic()
+        for task, (_n, at) in list(self._claims.items()):
+            if now - at > CLAIM_SECONDS:
+                self._claims.pop(task, None)
+        tasks = {str(t) for t, n, _m in self._live_leases() if n == node}
+        tasks |= {
+            str(b["task_id"])
+            for b in self._busy.values()
+            if b.get("node") == node and b.get("kind") == "agent" and b.get("task_id")
+        }
+        tasks |= {str(t) for t, (n, _at) in self._claims.items() if n == node}
+        return len(tasks)
+
+    def claim_run(self, node: str) -> None:
+        """The current agent run (job context) was given ``node`` for its first turn: count it there
+        until its turn runs (a lease follows) or :data:`CLAIM_SECONDS` pass."""
+        task = job_context().task_id
+        if task is not None:
+            self._claims[task] = (node, time.monotonic())
+
+    def free_places(self, cand: Candidate) -> int:
+        """How many more requests the node of ``cand`` could start right now (its reported slots
+        minus those running); a node without a queue yet counts its one place."""
+        queue = self._slots.get(cand.node_id)
+        if queue is None:
+            return 1
+        return max(0, int(queue.capacity) - sum(queue.running()))
 
     def leased(self, node: str, model: str) -> bool:
         """``model`` on ``node`` is held by a running agent run other than the current one (a

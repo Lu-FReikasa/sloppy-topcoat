@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from topcoat_hub import model_facts, node_chain
+from topcoat_hub.job_log import job_context
 from topcoat_hub.node_policy import ALL_NODES, AUTO, ROLES, SAME_AS_ANSWER, AppRow, Entry
 
 if TYPE_CHECKING:
@@ -234,6 +235,11 @@ class ModelResolver:
         ``same_as`` is the model of the answer a check or a summary belongs to."""
         return (await self._chain_from(role, application, same_as))[0]
 
+    async def free_places(self, role: str, application: str | None) -> dict[str, int]:
+        """The free places of the nodes of ``role``'s row for ``application`` (node -> places),
+        nodes that cannot take work now left out (#354 step 5)."""
+        return await node_chain.free_places(self.gateway, await self.chain(role, application))
+
     async def _chain_from(
         self, role: str, application: str | None, same_as: str | None = None
     ) -> tuple[list[tuple[str, str]], str]:
@@ -309,12 +315,19 @@ class ModelResolver:
             )
         chain, where = await self._chain_from(role, application, same_as)
         if chain:
-            got = await node_chain.pick(self.gateway, chain)
+            # a part of a research team: the node with the fewest agent runs (#354 step 5)
+            spread = bool(job_context().part) and role == "agent"
+            got = await node_chain.pick(self.gateway, chain, spread=spread)
             if got is not None:
                 reason = f"the first of {where} that can take it now ({got.node})"
                 # the model is chosen here, the node later: every node the row names for this
                 # model may take the request, whichever has a free place first
                 same_model = tuple(dict.fromkeys(n for n, m in chain if m == got.model))
+                if spread:  # the part stays on the node chosen for it, not the first free one
+                    same_model = ()
+                    claim = getattr(self.gateway, "claim_run", None)
+                    if claim is not None:
+                        claim(got.node)
                 return Choice(
                     got.model,
                     got.node,
