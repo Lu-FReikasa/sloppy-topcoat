@@ -451,6 +451,25 @@ def test_stopped_down_and_alternatives_mean_what_does_not_run():
     assert not _state_matches("created", "exited|dead") and not _state_matches("running", "|")
 
 
+def test_a_section_the_node_does_not_offer_is_no_gap() -> None:
+    # live: tools-unraid-host has no systemd, its services section is "not_offered"; a question
+    # without kind= must keep its count instead of a warning (#498 review)
+    from topcoat_hub.inventory import _blind
+
+    look = {
+        "status": "partial",
+        "collected_at": "2026-12-06T11:01:15Z",
+        "sections": {
+            "containers": {"state": "ok"},
+            "services": {"state": "failed", "code": "not_offered"},
+        },
+    }
+    assert _blind("unraid-host", look, None) == []
+    look["sections"]["services"] = {"state": "failed", "code": "error"}
+    assert "services could not be read" in _blind("unraid-host", look, None)[0]
+    assert _blind("unraid-host", look, "container") == []
+
+
 def test_a_named_node_without_a_usable_look_is_loud_not_none(
     client: TestClient, connect: Any
 ) -> None:

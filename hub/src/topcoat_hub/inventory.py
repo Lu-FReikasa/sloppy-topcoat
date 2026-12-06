@@ -748,6 +748,13 @@ def _caveats(name: str, v: dict[str, Any]) -> list[str]:
 _SECTION_OF = {"container": "containers", "compose": "containers", "service": "services"}
 
 
+def _section_failed(section: dict[str, Any] | None) -> bool:
+    """A section that could not be read. One the node does not offer (no systemd on Unraid or in
+    a container: ``not_offered``) is no gap: there is nothing of that kind to miss."""
+    s = section or {"state": "failed"}
+    return s.get("state") == "failed" and s.get("code") != "not_offered"
+
+
 def _blind(name: str, v: dict[str, Any], kind: str | None) -> list[str]:
     """Why the list says nothing reliable about this node: it was never read, it does not offer
     the inventory, or the section the question needs failed. Old and offline looks are only
@@ -755,9 +762,7 @@ def _blind(name: str, v: dict[str, Any], kind: str | None) -> list[str]:
     if v["status"] in ("never", "unavailable") or v["collected_at"] is None:
         return [f"{name}: the hub has no look at this node, so the list says nothing about it"]
     wanted = {_SECTION_OF[kind]} if kind else set(_SECTION_OF.values())
-    failed = sorted(
-        s for s in wanted if (v["sections"].get(s) or {"state": "failed"})["state"] == "failed"
-    )
+    failed = sorted(s for s in wanted if _section_failed(v["sections"].get(s)))
     if not failed:
         return []
     return [
