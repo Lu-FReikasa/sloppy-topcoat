@@ -903,7 +903,7 @@ only the service's SID read and write (`D:P(A;;GRGW;;;<sid>)`, the SID is the ta
 node opens the pipe of the console session at the anonymous impersonation level and trusts it only when it is served
 by a process of that session that runs the installed helper (the input helper's check, D24).
 
-The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 KiB out:
+The wire format is one JSON line each way, version 1, at most 1 MiB in (a guide's plan, #318: the largest plan the check lets through is about 540 KB) and 512 KiB out:
 
 - request `{"v":1, "op":"windows"|"focus"|"tree"|"registry", "deny":["notes.exe", …]?, "handle":"0x1a2b"?,
   "path":"…"?}`: `deny` carries the programs of `config.tools.desktop_deny` that the helper does not know by itself;
@@ -940,7 +940,8 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
   text, and 384 KiB in all (subkeys, then values, are dropped until the key fits). The node walks the subkeys, filters the value names and caps the answer.
 
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
-connection. Every op only reads. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
+connection. Every op only reads, except a guide's, which opens a place and draws a frame but changes nothing in any
+app. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
 
 #### Guides (D131, #318; contract first, the helper and node parts are being built)
 
@@ -959,7 +960,7 @@ app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, eac
   `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
 - `open?`: `{kind: "settings", page}` (a page of `proto/desktop/settings-pages.json`, opened as `ms-settings:<page>`)
   or `{kind: "explorer_select", path}` (`explorer.exe /select,"<path>"` for a plain absolute path on a drive letter:
-  no UNC or device path, stream, wildcard, quote, comma, `.`/`..` or segment ending in a dot or space; the helper
+  no UNC or device path, stream, wildcard, quote, comma, `.`/`..` segment ending in a dot or space, or reserved device name such as `NUL`, `COM1.txt`; the helper
   also wants a local fixed drive and an existing file). The helper builds the command itself; there is no free URI;
 - `timeout_s?`: 5–600, default 120.
 
@@ -969,10 +970,10 @@ target or awaited window of a program of deny.json `processes` or `own`, or of `
 `browser_target` (a program of deny.json `browsers`), each with the index of the first step that breaks a rule.
 The hub also refuses a plan larger than 64 KiB as compact UTF-8 JSON (`too_large`): the schema alone allows more
 than the helper's request line holds.
-On screen the helper checks every target against the reading rules again when its step starts and while it draws.
+On screen the helper checks every target against the reading rules again when its step starts and while it draws. The target search uses the guide's own rules (the helper's plus the request's `deny`), and the frame stays hidden while any window the rules withhold (an elevated one included) meets the area it may draw on, wherever that window is in the z-order.
 
 Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
-too old; a request line may now be up to 128 KiB, a full plan's size):
+too old; a request line may now be up to 1 MiB, the largest plan's size):
 
 - `guide_start {plan}` gives `{guide: id}`, or `refused: {code, step?}` with the codes above;
 - `guide_status {guide, after}` answers at once with `events`, the step events after counter `after`. The hub asks
@@ -981,15 +982,29 @@ too old; a request line may now be up to 128 KiB, a full plan's size):
   `skipped` or `stopped`; `reason` says why a guide ended early (`not_found`, `window_closed`, `withheld`,
   `open_failed`, `expired`, `stop_key`, `stopped`); `offscreen: true` on an `active` event means the target needs
   scrolling (the chat and the persona say "scroll down to …", the frame points down at the window's edge); `window`
-  is the target window's `{process, class, title, app_id?, private_check?}`, so the node decides again. `ended:
+  is the target window's `{process, class, title, app_id?, private_check?}`, so the node decides again (an `active` event carries it when a step first sees its window, so the node decides while the frame is up; `done`, `timeout` and an offscreen change carry it too). `ended:
   true` once the guide is over; a guide the helper no longer knows (a restart) answers `gone: true`;
 - `guide_control {guide, do}` with `do` `stop` or `skip` (the person's "stop" or "skip", by voice or on the card).
 
 One guide at a time per session, at most 15 minutes; the helper holds the stop key `Ctrl+Alt+Esc` only while a guide
-runs. Node capabilities: `desktop.guide {plan}` (state-changing: only through `capability.execute` with the proposal
+runs. A thread of the helper ticks the running guide every 200 ms (it re-reads the target; UI Automation
+events are not used yet) and draws the frame: a layered, click-through, topmost tool window kept out of screen
+captures. `topcoat-desktop-helper --try-guide <plan.json>` runs one guide without the node and logs to
+`<plan.json>.log.jsonl` (spike, `desktop/helper/spike/`). Node capabilities: `desktop.guide {plan}` (state-changing: only through `capability.execute` with the proposal
 and hash of the "Show me" card, D43), `desktop.guide_status {guide, after}` and `desktop.guide_control {guide, do}`
 (stopping or skipping takes something away and needs no click), all named-only and off by default like the other
 `desktop.*`.
+
+Hub: an agent run proposes a guide like any other change (`finish.proposals`, D43). Before the card exists the hub
+checks the plan (`desktop_guide.check`) and its ground: every program the plan points at or waits for must be shown
+by a cited live `desktop.windows`, `desktop.tree` or `desktop.focus` read of the same node, unless the plan opens it
+itself (`SystemSettings.exe` for a Settings page, `explorer.exe` for a file). The proposal's `preview` lists every
+step (the hash covers it); the card shows the steps in the person's language with a warning per sensitive page
+(`guide_sensitive` in the proposal view). After the click the hub follows the guide with quiet
+`desktop.guide_status` reads (no audit row per read), stores the events on the proposal (`result.guide`: `id`,
+`events`, `ended`, `why?`) and announces each change; the end becomes a line in the task's transcript. The card's
+Stop and Skip call `POST /api/agent/proposals/{id}/guide {do}` (signed-in person only), which runs
+`desktop.guide_control`.
 
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
@@ -1076,6 +1091,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `windows.registry` | `key` (an id of `proto/windows/registry.json`), `param?` (`file_association`: an extension `.pdf` or URL scheme `https`; `service`: a service name) | #317, offered and switched on like the other `windows.*`. Reads only the keys of the fixed list `proto/windows/registry.json` (startup `Run`/`RunOnce`/`StartupApproved`, installed apps, policies, Explorer options, file associations (`UserChoice\ProgId` only), a service's key, network profiles, Windows Update policies, display scaling), each in the hives the list names, down to its depth and with its value names only; never a path with a part of its `never` list (`SAM`, `SECURITY`, credentials, protected storage, browser profiles). HKLM is read by the node service (64-bit view); HKCU, the person's own hive, through the desktop helper (`registry` op), because the service account has no read right on it (D131 spike d); without a helper the HKCU part carries `error` and HKLM is still answered. Result `{key, param, hives: [{hive, entries: [{path, values: {name: value}}], missing?, truncated?, error?}], masked}`: strings and lists cut at 300 characters, numbers as numbers, binary up to 32 bytes as `hex:…` and longer by size; at most 300 entries per hive and 60 values per key; texts masked like every result, and a value whose name says it holds a secret (a token, a password) is withheld as `«masked:secret_key»` |
 | `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused, class?}], withheld, browsers_unverified, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, browsers_unverified, masked?, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read, and a browser's window (by program or window class) whose second check for private windows did not come back `clear` (#344; for a focus chain, the check of its top-level window), and every window of a listed browser until a real machine confirmed its private-window marker (`browsers_verified` in `deny.json`, empty for now; `browsers_unverified` counts them, for a focus chain `true`, #362); the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
 | `desktop.tree` | `handle` (required, `0x…` as `desktop.windows` gave it) | Offered and switched on like `desktop.windows` (#316). The UI Automation tree of one window that `desktop.windows` lists now, under the same rules: `{window: {handle, title, process, pid, bounds, monitor, focused, class?}, tree: [{depth, control_type, name, automation_id?, class?, process?, is_password?}], withheld, browsers_unverified, truncated, building, page_hidden, masked, untrusted}`, depth 0 = the window, at most 8 levels and 400 elements, in document order; never a value, never the name of a password field. A tree that touches a withheld program (a window can host another program's elements) comes back empty with `withheld: true`, as does a window the rules withhold; the node checks the window and every element again. `building`: a Chromium-based program had no page yet on the first contact, ask again; `page_hidden`: it showed only its frame again (browsers do not expose their page to this reader). Texts are cut at 300 characters |
+| `desktop.guide` `desktop.guide_status` `desktop.guide_control` | `plan` / `guide`, `after?` / `guide`, `do` (`stop`, `skip`) | #318, offered and switched on like `desktop.windows`. `desktop.guide` is **state-changing**: `capability.invoke` refuses it, only `capability.execute` runs it after the person's click on the "Show me" card. The node checks the plan with the shared rules first (see "Guides" under the desktop helper) and passes the node's `desktop_deny` along; `{started, guide}` or `{started: false, refused: {code, step?}}`. `desktop.guide_status` gives `{events: [{n, step, state, reason?, offscreen?, window?: {process, class}}], ended, gone?}`; the node decides again on every window the helper reports and stops a guide whose window its rules withhold (`stopped`, `withheld`); window titles stay on the node. `desktop.guide_control` stops a guide or skips its step (`{done, gone}`) |
 
 - **Nothing can run an arbitrary command.** Docker is reached over `GET` of three endpoints
   (`/containers/json`, `/containers/{id}/json`, `/containers/{id}/logs`) — the client has no

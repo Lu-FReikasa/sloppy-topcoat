@@ -5,6 +5,10 @@ import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import { tasksHref } from "../route";
 import type { AgentProposal } from "../types";
+import { GuideSteps } from "./GuideSteps";
+
+/** A guide (D131): steps the person does themselves, framed on their screen. */
+const GUIDE = "desktop.guide";
 
 interface Props {
   api: ApiClient;
@@ -52,6 +56,7 @@ export function ProposalCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const isGuide = p.capability === GUIDE;
 
   async function decide(kind: "execute" | "refuse") {
     setBusy(true);
@@ -66,6 +71,21 @@ export function ProposalCard({
       onChanged(); // the state may have changed (expired, already run)
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** The card's Stop or Skip of a running guide: it only takes something away. */
+  async function control(what: "stop" | "skip") {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.guideControl(p.id, what);
+    } catch (err) {
+      if (!(err instanceof UnauthorizedError))
+        setError(describeError(toActionError(err), t, i18n));
+    } finally {
+      setBusy(false);
+      onChanged();
     }
   }
 
@@ -101,8 +121,15 @@ export function ProposalCard({
           {t(`proposal.status.${p.status}`)}
         </span>
       </div>
-      <code className="event-data">{JSON.stringify(p.input)}</code>
-      {p.preview && (
+      {isGuide ? (
+        <>
+          <p className="muted small">{t("guide.intro")}</p>
+          <GuideSteps proposal={p} />
+        </>
+      ) : (
+        <code className="event-data">{JSON.stringify(p.input)}</code>
+      )}
+      {p.preview && !isGuide && (
         <details open className="proposal-preview">
           <summary>{t("proposal.preview")}</summary>
           <pre className="diff">{p.preview}</pre>
@@ -133,7 +160,11 @@ export function ProposalCard({
             disabled={busy}
             onClick={() => void decide("execute")}
           >
-            {busy ? t("proposal.running") : t("proposal.run")}
+            {busy
+              ? t("proposal.running")
+              : isGuide
+                ? t("guide.showMe")
+                : t("proposal.run")}
           </button>
           <button
             type="button"
@@ -149,7 +180,10 @@ export function ProposalCard({
           {t("proposal.running")}
         </p>
       )}
-      {p.status === "executed" && (
+      {p.status === "executed" && isGuide && (
+        <GuideRun proposal={p} busy={busy} onControl={(what) => void control(what)} />
+      )}
+      {p.status === "executed" && !isGuide && (
         <>
           <p className="notice">{t("proposal.done")}</p>
           <pre>{JSON.stringify(p.result?.output ?? {}, null, 2)}</pre>
@@ -175,5 +209,44 @@ export function ProposalCard({
         </p>
       )}
     </article>
+  );
+}
+
+/** A started guide: Stop and Skip while it runs; why it did not start when the PC refused. */
+function GuideRun({
+  proposal: p,
+  busy,
+  onControl,
+}: {
+  proposal: AgentProposal;
+  busy: boolean;
+  onControl: (what: "stop" | "skip") => void;
+}) {
+  const { t } = useTranslation();
+  const output = (p.result?.output ?? {}) as {
+    started?: boolean;
+    refused?: { code?: string; step?: number };
+  };
+  if (output.started === false)
+    return (
+      <p className="error" role="alert">
+        {t("guide.refused", { code: output.refused?.code ?? "?" })}
+      </p>
+    );
+  if (p.result?.guide?.ended) return null;
+  return (
+    <>
+      <p className="muted small" role="status">
+        {t("guide.following")}
+      </p>
+      <div className="dialog-actions">
+        <button type="button" disabled={busy} onClick={() => onControl("skip")}>
+          {t("guide.skip")}
+        </button>
+        <button type="button" disabled={busy} onClick={() => onControl("stop")}>
+          {t("guide.stop")}
+        </button>
+      </div>
+    </>
   );
 }

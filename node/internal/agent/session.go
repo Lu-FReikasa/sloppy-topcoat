@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -425,10 +424,4 @@ func (a *Agent) handleHubError(ctx context.Context, s *session, env protocol.Env
 		return
 	}
 	a.log.Warn("hub reported an error", "code", e.Code, "message", e.Message, "re", env.Re)
-}
-
-// errIsUnauthorized reports whether err is a rejected node identity (for callers/tests).
-func errIsUnauthorized(err error) bool {
-	var ue *unauthorizedError
-	return errors.As(err, &ue)
 }

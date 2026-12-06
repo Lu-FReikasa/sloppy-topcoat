@@ -11,6 +11,7 @@ import type { ChatMessage, Conversation, ConversationDetail, Persona } from "../
 import type { DiagEvent } from "./link";
 import { LiveTalkLine, useLiveTalk } from "./useLiveTalk";
 import "./voice.css";
+import type { Translate } from "../i18n/translate";
 
 interface Props {
   api: ApiClient;
@@ -260,7 +261,7 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   );
 }
 
-type T = (key: string, o?: Record<string, unknown>) => string;
+type T = Translate;
 
 /** The line under the Talk key: why it cannot start, that it starts, or who speaks. */
 function statusText(

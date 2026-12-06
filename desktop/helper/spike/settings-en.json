@@ -1,0 +1,84 @@
+{
+  "v": 1,
+  "steps": [
+    {
+      "open": {
+        "kind": "settings",
+        "page": "display"
+      },
+      "target": {
+        "window": {
+          "process": "SystemSettings.exe",
+          "class": "ApplicationFrameWindow"
+        },
+        "path": [
+          {
+            "control_type": "Button",
+            "name": "Night light"
+          }
+        ]
+      },
+      "say": "Turn night light on.",
+      "expect": {
+        "kind": "toggled",
+        "state": "on"
+      },
+      "timeout_s": 120
+    },
+    {
+      "target": {
+        "window": {
+          "process": "SystemSettings.exe",
+          "class": "ApplicationFrameWindow"
+        },
+        "path": [
+          {
+            "control_type": "Button",
+            "name": "Night light"
+          }
+        ]
+      },
+      "say": "And off again.",
+      "expect": {
+        "kind": "toggled",
+        "state": "off"
+      },
+      "timeout_s": 120
+    },
+    {
+      "open": {
+        "kind": "settings",
+        "page": "about"
+      },
+      "target": {
+        "window": {
+          "process": "SystemSettings.exe",
+          "class": "ApplicationFrameWindow"
+        },
+        "path": [
+          {
+            "control_type": "ListItem",
+            "name": "Display"
+          }
+        ]
+      },
+      "say": "Click System on the left, then Display.",
+      "expect": {
+        "kind": "appears",
+        "target": {
+          "window": {
+            "process": "SystemSettings.exe",
+            "class": "ApplicationFrameWindow"
+          },
+          "path": [
+            {
+              "control_type": "Text",
+              "name": "Scale"
+            }
+          ]
+        }
+      },
+      "timeout_s": 180
+    }
+  ]
+}

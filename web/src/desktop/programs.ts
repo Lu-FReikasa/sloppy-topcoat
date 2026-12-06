@@ -4,8 +4,9 @@ import { APPLICATION_HUE } from "../chat/applications";
 import { moduleMeta } from "../layout/modules/meta";
 import type { UiModuleInfo, Workspace } from "../layout/types";
 import type { ProgramInfo } from "./state";
+import type { Translate } from "../i18n/translate";
 
-type T = (key: string, o?: Record<string, unknown>) => string;
+type T = Translate;
 
 /** A fixed colour per built-in program (the same tag in the inbox); any other gets one from its key. */
 const HUES: Record<string, number> = {

@@ -48,6 +48,7 @@ from topcoat_hub import (
     step_check,
     tool_groups,
     tool_hints,
+    tool_inputs,
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
@@ -1813,6 +1814,11 @@ class AgentLoop:
             # no node named: the one node of the run that offers this capability is meant (the
             # project tools live on one node only; a model leaves it out)
             picked, said = pick_node(a.capability, tools)
+            if picked is None and said:
+                # several nodes offer it: the one where the inventory saw what the call names
+                by_inventory = await self._pick_by_inventory(s, a, tools)
+                if by_inventory is not None:
+                    picked, a.capability, said = by_inventory
             if picked is None:
                 said = said or unnamed_refusal(
                     a.capability, tools, await self.tools.available(s.caller)
@@ -1845,6 +1851,11 @@ class AgentLoop:
                 if note:
                     notes.append(note)
                 a.node, a.capability = node, cap
+        moved = tool_inputs.logs_reroute(a.node, a.capability, a.input, tools)
+        if moved is not None:
+            a.capability, a.input, note = moved
+            notes.append(note)
+            label_in = json.dumps(a.input, ensure_ascii=False, separators=(",", ":"))[:120]
         label = f"{a.capability} on {a.node} {label_in}"
         info = {"node": a.node, "capability": a.capability, "input": a.input}
         match = next(
@@ -1874,6 +1885,12 @@ class AgentLoop:
                     f"left out the input {', '.join(repr(k) for k in dropped)}: it names the "
                     "tool, it is no input of it"
                 )
+                info = {**info, "input": a.input}
+            a.input, fitted = tool_inputs.fit_numbers(
+                a.capability, a.input, match.get("input_schema")
+            )
+            if fitted:
+                notes += fitted
                 info = {**info, "input": a.input}
         raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
         if _ID_START.search(raw_input):
@@ -2268,6 +2285,25 @@ class AgentLoop:
             tool={**info, "ok": True, "call_id": result.get("call_id")},
         )
         await self._step_check(s, a.capability, True, "", full, a.input)
+
+    async def _pick_by_inventory(
+        self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]
+    ) -> tuple[str, str, str] | None:
+        """The node of a call without one, from the inventory (tool_hints.node_by_inventory)."""
+        locate = getattr(self.tools, "locate", None)
+        offering = _offering(a.capability, tools)
+        if locate is None or not isinstance(a.input, dict) or len({c for _, c in offering}) != 1:
+            return None  # a bare name that means several capabilities stays refused
+        # the capability as the run names it (a model writes docker_logs)
+        name = tool_hints.looked_for(offering[0][1], a.input)
+        if not name:
+            return None
+        try:
+            seen = list(await locate(s.caller, name))
+        except Exception:
+            log.exception("agent: the inventory could not be asked for a node")
+            return None
+        return tool_hints.node_by_inventory(a.capability, offering, seen)
 
     async def _hint(
         self,

@@ -212,6 +212,37 @@ def test_a_tool_that_fails_is_an_observation_not_the_end(client: TestClient, vm)
     assert failed["message"] == "no such container"
 
 
+def test_a_call_without_a_node_goes_where_the_inventory_saw_the_container(
+    client: TestClient, connect
+) -> None:
+    from tests.test_inventory import container, refresh, snapshot
+
+    a_id, a = tools_node(client, connect, "tools-a", with_inventory=True)
+    b_id, b = tools_node(client, connect, "tools-b", with_inventory=True)
+    a.capability_answers["inventory.snapshot"] = snapshot([container("web")])
+    b.capability_answers["inventory.snapshot"] = snapshot([container("plex")])
+    assert refresh(client, a_id).status_code == 200 and refresh(client, b_id).status_code == 200
+    b.capability_answers["docker.logs"] = LOGS
+    use(client, tool("", "docker.logs", container="plex"), finish())
+    t = wait_for(client, start(client).json()["id"], "done")
+    assert [c["capability"] for c in b.capability_calls if c["capability"] == "docker.logs"] == [
+        "docker.logs"
+    ]
+    assert not [c for c in a.capability_calls if c["capability"] == "docker.logs"]
+    obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
+    assert "used tools-b, where the inventory saw the container plex" in obs[0]["text"]
+
+
+def test_a_number_above_the_tools_maximum_is_cut_to_it(client: TestClient, vm) -> None:
+    _, node = vm
+    use(client, tool("vm-docker", "docker.logs", container="web", lines=1000), finish())
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c for c in node.capability_calls if c["capability"] == "docker.logs"]
+    assert calls[0]["input"]["lines"] == 500
+    obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
+    assert "lines 1000 is more than docker.logs takes: 500 used" in obs[0]["text"]
+
+
 # --- what a log says is data ----------------------------------------------------------------
 
 

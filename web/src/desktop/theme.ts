@@ -589,7 +589,7 @@ function cssRead(css: string): { flat: string; badUrl: boolean } {
 /** The style sheet as the browser reads it: comments out, escapes decoded, in one pass that knows
  *  strings (a `/*` inside a string starts no comment, an escaped `\/*` none either) and unquoted
  *  `url(…)` (`cssRead`). The checks look at this, so neither an escape nor a comment can hide a
- *  name from them. An escaped quote reads as U+FFFD. The same as the hub's `css_plain`. */
+ *  name from them. An escaped quote reads as U+FFFD. The same as the hub's `_css_read(css)[0]`. */
 export function cssPlain(css: string): string {
   return cssRead(css).flat;
 }

@@ -161,3 +161,22 @@ def test_looked_for_reads_the_name_key_of_the_capability() -> None:
     assert looked_for("service.status", {"unit": "smb.service"}) == "smb.service"
     assert looked_for("files.read", {"path": "/x"}) is None
     assert looked_for("docker.logs", {"container": 3}) is None
+
+
+def test_a_call_without_a_node_goes_where_the_inventory_saw_the_container() -> None:
+    from topcoat_hub.tool_hints import node_by_inventory
+
+    offering = [("tools-a", "docker.logs"), ("tools-b", "docker.logs")]
+    assert node_by_inventory("docker.logs", offering, [row("tools-b")]) == (
+        "tools-b",
+        "docker.logs",
+        "no node named: used tools-b, where the inventory saw the container plex",
+    )
+    # seen on both, on none of the run, only as gone, or only as a service: no pick
+    assert node_by_inventory("docker.logs", offering, [row("tools-a"), row("tools-b")]) is None
+    assert node_by_inventory("docker.logs", offering, [row("tools-hidden")]) is None
+    assert node_by_inventory("docker.logs", offering, [row("tools-b", gone=True)]) is None
+    assert node_by_inventory("docker.logs", offering, [row("tools-b", "service")]) is None
+    units = [("tools-a", "journal.logs"), ("tools-b", "journal.logs")]
+    picked = node_by_inventory("journal.logs", units, [row("tools-a", "service", "smb.service")])
+    assert picked is not None and picked[0] == "tools-a"

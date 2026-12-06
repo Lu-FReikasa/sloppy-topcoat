@@ -411,11 +411,6 @@ def tool_entries() -> list[dict[str, Any]]:
     ]
 
 
-def all_tool_entries() -> list[dict[str, Any]]:
-    """Every tool, whatever the tier (what the tests and the help tool look at)."""
-    return [_entry(name, spec) for name, spec in SPECS.items()]
-
-
 def _first_line(text: str) -> str:
     first = text.split(". ")[0].strip()
     return first if first.endswith(".") else first + "."

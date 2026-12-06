@@ -17,6 +17,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read, Write};
+use std::sync::Arc;
 
 use windows::core::{w, BOOL, PCWSTR, PWSTR};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
@@ -71,6 +72,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IsWindowVisible, GA_ROOT, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
 };
 
+use crate::guide::Guides;
 use crate::protocol::{serve, Bounds, Desktop, Element, TreeNode, Window, CLEAR, PRIVATE, UNKNOWN};
 use crate::registry::{RegKey, RegValue, MAX_SUBKEYS, MAX_VALUES};
 use crate::rules::Rules;
@@ -179,7 +181,15 @@ pub fn run(service_sid: &str) -> Result<(), String> {
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
         .ok()
         .map_err(|e| format!("COM: {e}"))?;
-    let desktop = Uia::new()?;
+    // guide ids carry the helper's start time, so an id of an earlier run is never taken for one
+    // of this run (#318)
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let guides = Arc::new(Guides::new(format!("{started:x}")));
+    crate::guide_win::spawn(guides.clone());
+    let desktop = Uia::new(guides)?;
     loop {
         if let Err(e) = unsafe { ConnectNamedPipe(pipe, None) } {
             if e.code() != ERROR_PIPE_CONNECTED.to_hresult() {
@@ -196,22 +206,25 @@ pub fn run(service_sid: &str) -> Result<(), String> {
     }
 }
 
-struct Uia {
-    automation: IUIAutomation,
+pub(crate) struct Uia {
+    pub(crate) automation: IUIAutomation,
     /// the fixed lists, for the second check (the request's own additions name programs only)
-    rules: Rules,
+    pub(crate) rules: Rules,
+    /// the guide of this session (#318), shared with the thread that draws its frame
+    guides: Arc<Guides>,
     /// the windows asked for their tree before (Desktop::first_read)
     seen: RefCell<HashSet<String>>,
 }
 
 impl Uia {
-    fn new() -> Result<Uia, String> {
+    pub(crate) fn new(guides: Arc<Guides>) -> Result<Uia, String> {
         let automation: IUIAutomation =
             unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
                 .map_err(|e| format!("UI Automation: {e}"))?;
         Ok(Uia {
             automation,
             rules: Rules::new(&[]),
+            guides,
             seen: RefCell::new(HashSet::new()),
         })
     }
@@ -364,7 +377,7 @@ unsafe extern "system" fn find_render_widget(hwnd: HWND, lparam: LPARAM) -> BOOL
 }
 
 /// The window behind a handle as the helper writes it (`0x1a2b`).
-fn parse_handle(handle: &str) -> Option<HWND> {
+pub(crate) fn parse_handle(handle: &str) -> Option<HWND> {
     let n = usize::from_str_radix(handle.strip_prefix("0x")?, 16).ok()?;
     (n != 0).then_some(HWND(n as *mut _))
 }
@@ -424,7 +437,7 @@ unsafe fn command_line(pid: u32) -> Option<String> {
 /// The image name of a process (`notepad.exe`), or "" when it cannot be read or the process runs
 /// elevated (D131: elevated windows are never read); a window or element without one is withheld
 /// by the rules.
-fn process_name(pid: u32) -> String {
+pub(crate) fn process_name(pid: u32) -> String {
     unsafe {
         let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return String::new();
@@ -532,6 +545,39 @@ unsafe fn alt_tab(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
     let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4);
     cloaked == 0
+}
+
+/// One top-level window with the facts the rules need (for a guide's frame, #318); `None` when its
+/// program cannot be named (an elevated program, a store app without its CoreWindow).
+pub(crate) unsafe fn describe(hwnd: HWND) -> Option<Window> {
+    let mut buf = [0u16; 512];
+    let n = GetWindowTextW(hwnd, &mut buf);
+    let (process, pid) = owner(hwnd);
+    if process.is_empty() {
+        return None;
+    }
+    let mut r = RECT::default();
+    let _ = DwmGetWindowAttribute(
+        hwnd,
+        DWMWA_EXTENDED_FRAME_BOUNDS,
+        &mut r as *mut RECT as *mut _,
+        std::mem::size_of::<RECT>() as u32,
+    );
+    Some(Window {
+        handle: format!("{:#x}", hwnd.0 as usize),
+        title: String::from_utf16_lossy(&buf[..n.max(0) as usize]),
+        process,
+        pid,
+        bounds: Bounds {
+            x: r.left,
+            y: r.top,
+            w: r.right - r.left,
+            h: r.bottom - r.top,
+        },
+        class: class_name(hwnd),
+        app_id: app_id(hwnd),
+        ..Window::default()
+    })
 }
 
 impl Desktop for Uia {
@@ -719,6 +765,10 @@ impl Desktop for Uia {
         std::thread::sleep(SETTLE);
     }
 
+    fn guides(&self) -> &Guides {
+        &self.guides
+    }
+
     fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String> {
         unsafe { read_hkcu(path) }
     }
@@ -896,7 +946,7 @@ unsafe fn element(e: &IUIAutomationElement) -> Element {
 }
 
 /// The UIA control type ids (UIA_*ControlTypeId) by name.
-fn control_type(id: i32) -> &'static str {
+pub(crate) fn control_type(id: i32) -> &'static str {
     match id {
         50000 => "Button",
         50001 => "Calendar",

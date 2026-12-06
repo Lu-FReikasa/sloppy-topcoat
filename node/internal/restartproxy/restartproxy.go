@@ -195,11 +195,8 @@ func Serve(ctx context.Context, listen, upstream string, allow []string, logger 
 	return ServeOn(ctx, ln, h)
 }
 
-// Listen opens the proxy's socket (see Serve). The Docker read proxy (package readproxy) listens
-// the same way.
-func Listen(listen string) (net.Listener, error) { return ListenShared(listen, -1) }
-
-// ListenShared is Listen with a group: socketGroup >= 0 makes a unix:// socket 0660 and gives it
+// ListenShared opens the proxy's socket (see Serve); the Docker read proxy (package readproxy)
+// listens the same way. socketGroup >= 0 makes a unix:// socket 0660 and gives it
 // to that group (a numeric GID), so a node running as another user in that group can connect.
 // This is for hosts without systemd (two containers sharing a volume, #387); with systemd the
 // .socket unit sets the owner. A negative socketGroup keeps the socket 0600 for the proxy's user.

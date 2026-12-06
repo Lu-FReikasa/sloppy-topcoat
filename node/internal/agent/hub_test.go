@@ -1035,3 +1035,9 @@ func TestNewRequiresKey(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// errIsUnauthorized reports whether err is a rejected node identity.
+func errIsUnauthorized(err error) bool {
+	var ue *unauthorizedError
+	return errors.As(err, &ue)
+}

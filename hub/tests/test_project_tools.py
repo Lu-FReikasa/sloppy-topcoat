@@ -227,10 +227,11 @@ async def test_the_offered_list_is_small_and_the_rest_is_one_step_away(
 ) -> None:
     import json
 
-    from topcoat_hub.project_tools import all_tool_entries
+    from topcoat_hub.project_tools import SPECS, _entry
 
     offered = await tools.offer(planner())
-    assert len(json.dumps(offered)) < len(json.dumps(all_tool_entries())) * 0.6
+    every = [_entry(name, spec) for name, spec in SPECS.items()]
+    assert len(json.dumps(offered)) < len(json.dumps(every)) * 0.6
 
     listing = (await tools.run_tool(planner(), "project.more.help", {}))["output"]
     names = {t["name"] for t in listing["tools"]}

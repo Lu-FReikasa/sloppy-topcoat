@@ -333,12 +333,15 @@ async def hand_on(
     conversation_id: uuid.UUID | None,
     decision: Route,
     chat_message_id: int | None = None,
+    model: str | None = None,
 ) -> HandedOn:
     """Hand a routed reading task on: an ``assistant.request`` in the Secretary project, queued
     for the employee at once (no click: the contract hands on only to reading, D112), and an
     order that remembers it. A request the queue refuses fails at once, with the reason (it would
     wait for nothing). ``service`` is a :class:`topcoat_hub.message_service.MessageService`.
-    Raises ``ValueError`` for a decision the contract does not allow."""
+    Raises ``ValueError`` for a decision the contract does not allow. ``model``: ``model@node``
+    when the conversation is pinned to a node; the worker's run keeps that pin (or its row refuses
+    it, naming the pin), instead of a model of the worker's own row."""
     from topcoat_hub import messages
     from topcoat_hub.message_service import Actor
 
@@ -363,7 +366,7 @@ async def hand_on(
     marked = conversation_id is not None and await _conversation_marked(
         service.store._sessionmaker, user_id, conversation_id
     )
-    node, reason = await service.queue(user_id, admin, node, screen_read=marked)
+    node, reason = await service.queue(user_id, admin, node, screen_read=marked, model=model)
     if reason and node.msg_state == "sent" and node.task_id is None:
         # the queue refused it (or there is none): nothing queues it later, so it ends here with
         # the reason, and the order is failed at once instead of staying "sent" forever

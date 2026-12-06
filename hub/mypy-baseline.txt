@@ -10,7 +10,6 @@ src/topcoat_hub/agent_prompts.py: [union-attr] Item "None" of "Any | list[Any] |
 src/topcoat_hub/agent_prompts.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
 src/topcoat_hub/agent_stages.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
 src/topcoat_hub/api/chat.py: [assignment] Incompatible types in assignment (expression has type "int", target has type "bool | str | dict[str, Any] | None")
-src/topcoat_hub/api/chat.py: [index] Value of type "dict[str, Any] | None" is not indexable
 src/topcoat_hub/api/memory.py: [assignment] Incompatible types in assignment (expression has type "MemoryItem | None", variable has type "MemoryItem")
 src/topcoat_hub/api/project.py: [union-attr] Item "None" of "datetime | None" has no attribute "isoformat"
 src/topcoat_hub/api/scheduling.py: [var-annotated] Need type annotation for "detail" (hint: "detail: dict[<type>, <type>] = ...")
@@ -30,9 +29,7 @@ src/topcoat_hub/chat_digest.py: [assignment] Incompatible types in assignment (e
 src/topcoat_hub/chat_digest.py: [str-unpack] Unpacking a string is disallowed
 src/topcoat_hub/chat_engine/answer.py: [arg-type] Argument 1 to "CheckTrace" has incompatible type "_SilentLog | ActivityLog"; expected "ActivityLog"
 src/topcoat_hub/chat_engine/answer.py: [arg-type] Argument 1 to "ThinkingTrace" has incompatible type "_SilentLog | ActivityLog"; expected "ActivityLog"
-src/topcoat_hub/chat_engine/answer.py: [arg-type] Argument 2 to "sse" has incompatible type "str"; expected "dict[str, Any]"
 src/topcoat_hub/chat_engine/answer.py: [assignment] Incompatible types in assignment (expression has type "dict[str, Any] | None", variable has type "dict[str, Any]")
-src/topcoat_hub/chat_engine/answer.py: [assignment] Incompatible types in assignment (expression has type "dict[str, Any] | None", variable has type "str")
 src/topcoat_hub/chat_engine/answer.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
 src/topcoat_hub/chat_engine/answer.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
 src/topcoat_hub/chat_engine/answer.py: [type-var] Value of type variable "_SupportsAcloseT" of "aclosing" cannot be "AsyncIterator[str]"
@@ -151,19 +148,6 @@ src/topcoat_hub/research_profile.py: [misc] Cannot infer type of lambda
 src/topcoat_hub/retention.py: [call-overload] No overload variant of "select" matches argument type "object"
 src/topcoat_hub/retention.py: [operator] Unsupported operand types for > ("datetime" and "object")
 src/topcoat_hub/review_store.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "Callable[[Config, Callable[[], SSLContext]], SSLContext] | None"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "Literal['auto', 'asgi3', 'asgi2', 'wsgi']"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "Literal['auto', 'on', 'off']"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "Literal['none', 'auto', 'asyncio', 'uvloop', 'zuvloop'] | str"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "bool | None"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "bool"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "list[str] | str | None"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "list[tuple[str, str]] | None"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "str | None"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "str | PathLike[str] | None"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "str"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "type[Protocol] | Literal['auto', 'h11', 'httptools', 'zttp'] | str"
-src/topcoat_hub/serve.py: [arg-type] Argument 10 to "run" has incompatible type "**dict[str, int]"; expected "type[Protocol] | Literal['auto', 'none', 'websockets', 'websockets-sansio', 'wsproto'] | str"
 src/topcoat_hub/sheets/compare.py: [arg-type] Argument 2 to "_lines" has incompatible type "str"; expected "Section"
 src/topcoat_hub/sheets/compare.py: [assignment] Incompatible types in assignment (expression has type "Section", variable has type "str")
 src/topcoat_hub/sheets/compare.py: [attr-defined] "str" has no attribute "kind"

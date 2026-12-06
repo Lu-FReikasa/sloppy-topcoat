@@ -1199,6 +1199,50 @@
     "title": "GrantRequest",
     "type": "object"
    },
+   "GuideControl": {
+    "additionalProperties": false,
+    "properties": {
+     "do": {
+      "enum": [
+       "stop",
+       "skip"
+      ],
+      "title": "Do",
+      "type": "string"
+     }
+    },
+    "required": [
+     "do"
+    ],
+    "title": "GuideControl",
+    "type": "object"
+   },
+   "GuideControlAnswer": {
+    "description": "What the node said to Stop or Skip: ``{done, gone}`` (a guide the helper no longer knows\nis ``gone``; the card then shows it as over).",
+    "properties": {
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "output": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "title": "GuideControlAnswer",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -5509,6 +5553,57 @@
      }
     },
     "summary": "Execute Proposal"
+   }
+  },
+  "/api/agent/proposals/{proposal_id}/guide": {
+   "post": {
+    "description": "Stop a guide the person started from this card, or skip its step (D131, #318). Only the\nsigned-in person: a guide is on their screen.",
+    "operationId": "control_guide_api_agent_proposals__proposal_id__guide_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "proposal_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Proposal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GuideControl"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GuideControlAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Control Guide"
    }
   },
   "/api/agent/proposals/{proposal_id}/refuse": {

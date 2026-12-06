@@ -5,8 +5,9 @@ import i18n from ".";
 import de from "./de.json";
 import en from "./en.json";
 import { SHIPPED_TITLE_KEY, blockProgramTitle, capabilityDescription, programTitle } from "./shipped";
+import type { Translate } from "./translate";
 
-const t = i18n.t.bind(i18n) as (key: string, o?: Record<string, unknown>) => string;
+const t = i18n.t.bind(i18n) as Translate;
 const before = i18n.language;
 afterAll(() => void i18n.changeLanguage(before));
 

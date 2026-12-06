@@ -1115,7 +1115,10 @@
       "desktop": {
         "windows": "Die Fenster auf deinem Bildschirm (Titel, Programm, Lage, welches den Fokus hat); Passwortmanager, Anmeldefenster und private Browserfenster werden nie aufgeführt.",
         "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds.",
-        "tree": "Die Elemente eines Fensters auf deinem Bildschirm (Schaltflächen, Texte, Felder mit ihren Namen); nie der Inhalt eines Felds, nichts von Passwortmanagern oder privaten Browserfenstern."
+        "tree": "Die Elemente eines Fensters auf deinem Bildschirm (Schaltflächen, Texte, Felder mit ihren Namen); nie der Inhalt eines Felds, nichts von Passwortmanagern oder privaten Browserfenstern.",
+        "guide": "Dir Schritt für Schritt auf deinem Bildschirm zeigen, wie du etwas selbst machst: öffnet eine Einstellungsseite oder eine Datei im Explorer und rahmt ein, was du anklicken sollst. Ändert nichts; startet erst nach deinem Klick auf „Zeig es mir“.",
+        "guide_status": "Wie weit eine Anleitung auf deinem Bildschirm ist (welcher Schritt, erledigt, übersprungen, beendet).",
+        "guide_control": "Eine Anleitung auf deinem Bildschirm beenden oder ihren aktuellen Schritt überspringen."
       },
       "windows": {
         "system": "Windows-Version und Build, Laufzeit, Modell, RAM, CPU, BIOS, Zeitzone und die neuesten Updates.",
@@ -4792,5 +4795,48 @@
     "stateTalking": "Seit {{since}} läuft ein Gespräch ({{model}}, {{voice}}).",
     "gpuDetectionFailed": "Dieser Rechner kann seine Grafikkarte nicht lesen: Modelle und Stimme laufen auf der CPU, viel zu langsam zum Sprechen. Meist ein Treiber-Update, das einen Neustart braucht.",
     "gpuNoneForBackend": "Dieser Rechner ist für seine Grafikkarte eingerichtet, sieht aber gerade keine: Modelle laufen auf der CPU. Treiber prüfen und den Rechner neu starten."
+  },
+  "guide": {
+    "showMe": "Zeig es mir",
+    "intro": "Topcoat ändert hier nichts: Es rahmt jedes Bedienelement auf deinem Bildschirm ein, und du machst den Schritt selbst. Strg+Alt+Esc beendet es jederzeit.",
+    "target": "{{control}} „{{name}}“ in {{program}}",
+    "targetUnnamed": "{{control}} in {{program}}",
+    "openSettings": "Öffnet die Einstellungen: {{page}}",
+    "openExplorer": "Zeigt im Explorer: {{path}}",
+    "next": "Weiter, sobald",
+    "expect": {
+      "gone": "es verschwindet",
+      "selected": "es ausgewählt ist",
+      "expanded": "es aufgeklappt ist",
+      "focused": "es den Fokus hat",
+      "appears": "das erscheint:",
+      "toggled_on": "es eingeschaltet ist",
+      "toggled_off": "es ausgeschaltet ist",
+      "window": "ein Fenster von {{program}} aufgeht"
+    },
+    "state": {
+      "active": "Jetzt",
+      "done": "Erledigt",
+      "timeout": "Zeit abgelaufen",
+      "lost": "Nicht gefunden",
+      "skipped": "Übersprungen",
+      "stopped": "Beendet"
+    },
+    "reason": {
+      "not_found": "Topcoat hat dieses Bedienelement nicht gefunden.",
+      "window_closed": "Das Fenster wurde geschlossen.",
+      "withheld": "Dieses Fenster wird nicht gelesen, deshalb wurde die Anleitung beendet.",
+      "open_failed": "Der Ort ließ sich nicht öffnen.",
+      "expired": "Die Anleitung lief zu lange und wurde beendet.",
+      "stop_key": "Mit Strg+Alt+Esc beendet.",
+      "stopped": "Auf der Karte beendet."
+    },
+    "offscreen": "Scroll, um es zu finden: Es liegt außerhalb des sichtbaren Teils.",
+    "sensitive": "Vorsicht: Die Seite {{page}} ändert, wie dieser PC geschützt ist.",
+    "over": "Die Anleitung ist vorbei: {{done}} von {{count}} Schritten erledigt.",
+    "refused": "Der PC hat die Anleitung nicht gestartet: {{code}}",
+    "stop": "Beenden",
+    "skip": "Diesen Schritt überspringen",
+    "following": "Die Schritte werden aktualisiert, während du sie machst."
   }
 }

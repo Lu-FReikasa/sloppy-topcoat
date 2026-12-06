@@ -536,24 +536,42 @@ class ChatReviewer:
             found = (
                 await db.execute(
                     text(
-                        "SELECT id, conversation_id AS cid, user_id AS uid, model, node "
-                        "FROM messages WHERE id = :m AND user_id = :u AND role = 'assistant'"
+                        "SELECT m.id, m.conversation_id AS cid, m.user_id AS uid, m.model, "
+                        "m.node, c.node AS pin FROM messages m JOIN conversations c "
+                        "ON c.id = m.conversation_id AND c.user_id = m.user_id "
+                        "WHERE m.id = :m AND m.user_id = :u AND m.role = 'assistant'"
                     ),
                     {"m": message_id, "u": user_id},
                 )
             ).first()
         if found is None:
             return False
+        allowed = self.gateway.background_allowed()
+        pinned = {n for n in (found.pin or "").split(",") if n}
+        if pinned:
+            # a pinned conversation's second look stays on the pin, or does not run; the row of
+            # the work (background) still wins over the pin
+            allowed = pinned if allowed is None else allowed & pinned
+            if not allowed:
+                log.info(
+                    "review of message %s refused: pinned to %r, and the row 'background' keeps "
+                    "it free of this work",
+                    message_id,
+                    found.pin,
+                )
+                return False
         reviewer = pick_reviewer(
             await self.gateway.list_models(),
             None,  # the author's model is welcome: it is loaded
             self._step().model,
             await self.gateway.resolver.chain("check"),
             None,
-            self.gateway.background_allowed(),
+            allowed,
             workers=self.gateway.policy.workers,
         )
         if reviewer is None:
+            if pinned:
+                log.info("review of message %s: no model on the pin %r", message_id, found.pin)
             return False
         self._waiting[message_id] = found.cid
         try:

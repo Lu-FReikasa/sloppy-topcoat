@@ -286,6 +286,40 @@ async def refuse_proposal(
         raise _error(exc.status, exc.code, exc.message) from exc
 
 
+class GuideControl(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    do: Literal["stop", "skip"]
+
+
+class GuideControlAnswer(BaseModel):
+    """What the node said to Stop or Skip: ``{done, gone}`` (a guide the helper no longer knows
+    is ``gone``; the card then shows it as over)."""
+
+    ok: bool
+    output: dict[str, Any] | None = None
+
+
+@router.post("/proposals/{proposal_id}/guide")
+async def control_guide(
+    proposal_id: uuid.UUID,
+    body: GuideControl,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> GuideControlAnswer:
+    """Stop a guide the person started from this card, or skip its step (D131, #318). Only the
+    signed-in person: a guide is on their screen."""
+    _signed_in(user)
+    try:
+        out = await _proposals(request).guide_control(Caller.of(user), proposal_id, body.do)
+    except ProposalError as exc:
+        raise _error(exc.status, exc.code, exc.message) from exc
+    output = out.get("output")
+    return GuideControlAnswer(
+        ok=bool(out.get("ok")), output=output if isinstance(output, dict) else None
+    )
+
+
 # --- how the agent talks to a model ---------------------------------------------------------
 
 
