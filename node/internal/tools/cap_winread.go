@@ -120,6 +120,8 @@ type winCap struct {
 	name, desc, schema, script string
 	// params validates the input and returns the TC_* variables of the script (nil = no input).
 	params func(raw json.RawMessage, o Options) (map[string]string, error)
+	// post shapes the parsed result (nil = as the script gave it).
+	post func(data any) any
 }
 
 func (w winCap) capability(o Options) capability.Capability {
@@ -149,6 +151,9 @@ func (w winCap) capability(o Options) capability.Capability {
 				cut, _ := headBytes(text, DefaultMaxOutputBytes)
 				res["text"], res["truncated"] = cut, true // cut JSON is not valid JSON: hand over as text
 			case json.Unmarshal([]byte(text), &data) == nil:
+				if w.post != nil {
+					data = w.post(data)
+				}
 				res["data"], res["truncated"] = data, false
 			default:
 				res["text"], res["truncated"] = text, false
@@ -181,20 +186,49 @@ func oneOf(name, v string, def string, allowed ...string) (string, error) {
 }
 
 // eventFilter is what a windows.events preset sets (#317). The wlan preset reads WLAN-AutoConfig's
-// own log, which a caller cannot name otherwise. UNVERIFIED on real hardware: the provider names
-// and ids are Microsoft's documented ones, not seen on a machine here.
+// own log, which a caller cannot name otherwise. Each group is one provider with its own ids (none =
+// all its ids) and becomes its own query, so a provider that this log lacks only empties its group
+// and the ids of one provider do not apply to another (#541). UNVERIFIED on real hardware: the
+// provider names and ids are Microsoft's documented ones, not seen on a machine here.
 type eventFilter struct {
 	log, level string
-	providers  []string
-	ids        []int
+	groups     []eventGroup
+}
+
+type eventGroup struct {
+	provider string
+	ids      []int
+}
+
+// each gives every provider the same ids (the presets before #541).
+func each(ids []int, providers ...string) []eventGroup {
+	g := make([]eventGroup, 0, len(providers))
+	for _, p := range providers {
+		g = append(g, eventGroup{p, ids})
+	}
+	return g
 }
 
 var eventPresets = map[string]eventFilter{
-	"app_crash":      {log: "Application", level: "information", providers: []string{"Application Error", "Windows Error Reporting"}, ids: []int{1000, 1001}},
-	"kernel_power":   {log: "System", level: "information", providers: []string{"Microsoft-Windows-Kernel-Power"}, ids: []int{41}},
-	"disk":           {log: "System", level: "warning", providers: []string{"disk", "Ntfs", "Microsoft-Windows-Ntfs", "volmgr"}},
-	"wlan":           {log: "Microsoft-Windows-WLAN-AutoConfig/Operational", level: "warning", providers: []string{"Microsoft-Windows-WLAN-AutoConfig"}},
-	"windows_update": {log: "System", level: "information", providers: []string{"Microsoft-Windows-WindowsUpdateClient"}, ids: []int{20, 31}},
+	"app_crash":      {log: "Application", level: "information", groups: each([]int{1000, 1001}, "Application Error", "Windows Error Reporting")},
+	"kernel_power":   {log: "System", level: "information", groups: each([]int{41}, "Microsoft-Windows-Kernel-Power")},
+	"disk":           {log: "System", level: "warning", groups: each(nil, "disk", "Ntfs", "Microsoft-Windows-Ntfs", "volmgr")},
+	"wlan":           {log: "Microsoft-Windows-WLAN-AutoConfig/Operational", level: "warning", groups: each(nil, "Microsoft-Windows-WLAN-AutoConfig")},
+	"windows_update": {log: "System", level: "information", groups: each([]int{20, 31}, "Microsoft-Windows-WindowsUpdateClient")},
+	"system_crash":   {log: "System", level: "information", groups: systemCrashGroups},
+}
+
+// groupsEnv is TC_GROUPS: "provider=id,id;provider=" (provider names hold no = or ;).
+func groupsEnv(groups []eventGroup) string {
+	parts := make([]string, 0, len(groups))
+	for _, g := range groups {
+		ids := make([]string, 0, len(g.ids))
+		for _, id := range g.ids {
+			ids = append(ids, fmt.Sprint(id))
+		}
+		parts = append(parts, g.provider+"="+strings.Join(ids, ","))
+	}
+	return strings.Join(parts, ";")
 }
 
 // eventPreset checks a preset against the fields it sets itself.
@@ -205,7 +239,7 @@ func eventPreset(name, log, provider string, ids []int) (eventFilter, error) {
 	p, ok := eventPresets[name]
 	switch {
 	case !ok:
-		return eventFilter{}, inputErr("preset must be one of app_crash, kernel_power, disk, wlan, windows_update")
+		return eventFilter{}, inputErr("preset must be one of app_crash, kernel_power, system_crash, disk, wlan, windows_update")
 	case log != "" || provider != "" || len(ids) > 0:
 		return eventFilter{}, inputErr("preset sets log, provider and ids itself: leave them out")
 	}
@@ -222,10 +256,27 @@ func windowsCaps(o Options) []capability.Capability {
 
 var winCaps = []winCap{
 	{
-		name:   "windows.system",
-		desc:   "Windows version and build, uptime and last boot, model, RAM, CPU, BIOS version, time zone and the 15 newest installed updates (hotfixes).",
+		name: "windows.system",
+		desc: "Windows version and build, uptime and last boot, model, RAM, CPU, BIOS version, time zone, the 15 newest installed updates (hotfixes) " +
+			"and the crash dumps: the dump setting and the names, times and sizes of the minidumps and of MEMORY.DMP (never their content). " +
+			"A dump status not_readable means the node may not look, not that there are no dumps.",
 		schema: noInput,
-		script: `$os=Get-CimInstance Win32_OperatingSystem;$cs=Get-CimInstance Win32_ComputerSystem;$bios=Get-CimInstance Win32_BIOS;` +
+		// crash_dumps (#541): CrashControl's settings, then only metadata of *.dmp in the minidump
+		// folder and of the one full dump file, at the paths that key names (defaults otherwise).
+		script: `function C($r,$p){$c="$($r.CategoryInfo.Category)";` +
+			`$s=if($r.Exception -is [System.UnauthorizedAccessException] -or $c -eq 'PermissionDenied'){'not_readable'}` +
+			`elseif($r.Exception -is [System.Management.Automation.ItemNotFoundException] -or $c -eq 'ObjectNotFound'){'missing'}else{'error'};` +
+			`$o=@{path=$p;status=$s};if($s -eq 'error'){$o.error=$r.Exception.Message};$o};` +
+			`function M($p){try{$f=@(Get-ChildItem -LiteralPath $p -Filter '*.dmp' -File -Force -ErrorAction Stop);` +
+			`@{path=$p;status='ok';count=$f.Count;files=@($f|Sort-Object LastWriteTime -Descending|Select-Object -First 30 Name,` +
+			`@{n='time';e={$_.LastWriteTime.ToString('o')}},@{n='size_kb';e={[math]::Round($_.Length/1KB)}})}}catch{C $_ $p}};` +
+			`function F($p){try{$f=Get-Item -LiteralPath $p -Force -ErrorAction Stop;` +
+			`@{path=$p;status='ok';time=$f.LastWriteTime.ToString('o');size_mb=[math]::Round($f.Length/1MB)}}catch{C $_ $p}};` +
+			`function K{$k=Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\CrashControl' -ErrorAction SilentlyContinue;` +
+			`$md=if($k -and $k.MinidumpDir){[Environment]::ExpandEnvironmentVariables([string]$k.MinidumpDir)}else{Join-Path $env:SystemRoot 'Minidump'};` +
+			`$df=if($k -and $k.DumpFile){[Environment]::ExpandEnvironmentVariables([string]$k.DumpFile)}else{Join-Path $env:SystemRoot 'MEMORY.DMP'};` +
+			`@{settings=@{CrashDumpEnabled=$k.CrashDumpEnabled;AutoReboot=$k.AutoReboot};minidump=(M $md);memory_dmp=(F $df)}};` +
+			`$os=Get-CimInstance Win32_OperatingSystem;$cs=Get-CimInstance Win32_ComputerSystem;$bios=Get-CimInstance Win32_BIOS;` +
 			`$cpu=@(Get-CimInstance Win32_Processor)|Select-Object -First 1;` +
 			`J @{os=$os.Caption;version=$os.Version;build=$os.BuildNumber;arch=$os.OSArchitecture;` +
 			`install_date=$os.InstallDate.ToString('yyyy-MM-dd');last_boot=$os.LastBootUpTime.ToString('o');` +
@@ -233,7 +284,8 @@ var winCaps = []winCap{
 			`ram_gb=[math]::Round($cs.TotalPhysicalMemory/1GB,1);free_ram_gb=[math]::Round($os.FreePhysicalMemory/1MB,1);` +
 			`cpu=$cpu.Name;cores=$cpu.NumberOfCores;threads=$cpu.NumberOfLogicalProcessors;bios=$bios.SMBIOSBIOSVersion;` +
 			`timezone=(Get-TimeZone).Id;hotfixes=@(T{@(Get-HotFix|Sort-Object InstalledOn -Descending|Select-Object -First 15 ` +
-			`HotFixID,Description,@{n='installed';e={if($_.InstalledOn){$_.InstalledOn.ToString('yyyy-MM-dd')}}})})}`,
+			`HotFixID,Description,@{n='installed';e={if($_.InstalledOn){$_.InstalledOn.ToString('yyyy-MM-dd')}}})});crash_dumps=(T{K})}`,
+		post: shapeSystem,
 	},
 	{
 		name:   "windows.power",
@@ -246,7 +298,11 @@ var winCaps = []winCap{
 	},
 	{
 		name: "windows.events",
-		desc: "Windows event log entries of the System or Application log (never Security), newest first, filtered by time, minimum severity and provider; messages are cut at 600 characters.",
+		desc: "Windows event log entries of the System or Application log (never Security), newest first, filtered by time, minimum severity and provider; messages are cut at 600 characters. " +
+			"Crash, hang and hardware events carry a small data object with the event's own fields, e.g. Kernel-Power 41 BugcheckCode with bugcheck_hex and bugcheck_name " +
+			"(BugcheckCode 0 = no blue screen was recorded: a hang, a power loss or a reset button). " +
+			"The whole PC crashed, froze, restarted by itself or showed a blue screen: preset system_crash, then windows.system for the crash dump files. " +
+			"One program closed or crashed while the PC kept running: preset app_crash. Only the power-loss record: kernel_power.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"log":{"type":"string","enum":["System","Application"],"description":"default System"},` +
 			`"since":{"type":"string","maxLength":40,"description":"default 24h; a duration like 15m, 2h or 3d, today, yesterday, a date such as 2026-09-30 or an RFC 3339 timestamp"},` +
@@ -255,7 +311,8 @@ var winCaps = []winCap{
 			`"contains":{"type":"string","maxLength":100,"description":"text that must appear in the message, case-insensitive, plain text (no regex). Only the newest 1000 events of the window are searched, so keep since short for text searches"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":100,"description":"default 30"},` +
 			`"ids":{"type":"array","maxItems":10,"items":{"type":"integer","minimum":1,"maximum":65535},"description":"only these event ids"},` +
-			`"preset":{"type":"string","enum":["app_crash","kernel_power","disk","wlan","windows_update"],"description":"a common fault: app_crash (Application Error 1000, Windows Error Reporting 1001), kernel_power (Kernel-Power 41, the PC lost power or hung), disk (disk, NTFS and volume errors), wlan (WLAN-AutoConfig, its own log), windows_update (WindowsUpdateClient 20 install failed, 31 download failed). It sets log, provider and ids; level defaults to information"}}}`,
+			`"preset":{"type":"string","enum":["app_crash","kernel_power","system_crash","disk","wlan","windows_update"],"description":"a common fault: app_crash (one program crashed: Application Error 1000, Windows Error Reporting 1001), kernel_power (Kernel-Power 41 only, the PC lost power or hung), ` +
+			`system_crash (the whole PC crashed or rebooted: Kernel-Power 41, EventLog 6008 unexpected shutdown, BugCheck 1001 with the stop code, WHEA-Logger 17-20/47 hardware errors, Display 4101 and the GPU drivers nvlddmkm/amdkmdag (driver stopped responding), volmgr 161/162 crash dump written or failed), disk (disk, NTFS and volume errors), wlan (WLAN-AutoConfig, its own log), windows_update (WindowsUpdateClient 20 install failed, 31 download failed). It sets log, provider and ids; level defaults to information"}}}`,
 		params: func(raw json.RawMessage, o Options) (map[string]string, error) {
 			var in struct {
 				Log, Since, Level, Provider, Contains, Preset string
@@ -281,12 +338,8 @@ var winCaps = []winCap{
 			if err != nil {
 				return nil, err
 			}
-			ids := in.IDs
-			if in.Preset != "" {
-				ids = preset.ids
-			}
-			idList := make([]string, 0, len(ids))
-			for _, id := range ids {
+			idList := make([]string, 0, len(in.IDs))
+			for _, id := range in.IDs {
 				if id < 1 || id > 65535 {
 					return nil, inputErr("ids must be 1..65535")
 				}
@@ -315,27 +368,35 @@ var winCaps = []winCap{
 			levels := map[string]string{"critical": "1", "error": "1,2", "warning": "1,2,3", "information": "1,2,3,4"}[level]
 			// The text is passed only as an environment variable, never inside the script text.
 			return map[string]string{"TC_LOG": log, "TC_SINCE": t.UTC().Format("2006-01-02T15:04:05Z"), "TC_LEVELS": levels,
-				"TC_PROVIDER": in.Provider, "TC_PROVIDERS": strings.Join(preset.providers, "|"), "TC_IDS": strings.Join(idList, ","),
-				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains}, nil
+				"TC_PROVIDER": in.Provider, "TC_GROUPS": groupsEnv(preset.groups), "TC_IDS": strings.Join(idList, ","),
+				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains, "TC_DATA": eventDataEnv()}, nil
 		},
 		// A provider that never writes to this log makes Get-WinEvent fail with LogsAndProvidersDontOverlap;
 		// that means "no events", not an error. With contains, the newest 1000 events are scanned first.
-		script: `$f=@{LogName=$env:TC_LOG;StartTime=[datetime]::Parse($env:TC_SINCE,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind);` +
-			`Level=[int[]]($env:TC_LEVELS -split ',')};if($env:TC_PROVIDER){$f.ProviderName=$env:TC_PROVIDER};` +
-			`if($env:TC_IDS){$f.Id=[int[]]($env:TC_IDS -split ',')};` +
-			`$scan=if($env:TC_CONTAINS){1000}else{[int]$env:TC_LIMIT};` +
+		script: `$b=@{LogName=$env:TC_LOG;StartTime=[datetime]::Parse($env:TC_SINCE,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind);` +
+			`Level=[int[]]($env:TC_LEVELS -split ',')};` +
+			`$scan=if($env:TC_CONTAINS){1000}else{[int]$env:TC_LIMIT};$q=@();` +
+			// a preset (#317) is one query per provider (#541): only the providers this machine has, none = no events
+			`if($env:TC_GROUPS){foreach($g in ($env:TC_GROUPS -split ';')){$p,$i=$g -split '=',2;` +
+			`if(Get-WinEvent -ListProvider $p -ErrorAction SilentlyContinue){$f=$b.Clone();$f.ProviderName=$p;if($i){$f.Id=[int[]]($i -split ',')};$q+=,$f}}}` +
 			// an unknown provider name (a word like "audio" given as a provider) is no events, not a failure (0.2.5)
-			`$known=$true;if($env:TC_PROVIDER -and -not $env:TC_PROVIDER.Contains('*')){$known=[bool](Get-WinEvent -ListProvider $env:TC_PROVIDER -ErrorAction SilentlyContinue)};` +
-			// a preset names several providers (#317): only those this machine has, none = no events
-			`if($env:TC_PROVIDERS){$ps=@(($env:TC_PROVIDERS -split '\|')|Where-Object{Get-WinEvent -ListProvider $_ -ErrorAction SilentlyContinue});` +
-			`if($ps.Count){$f.ProviderName=[string[]]$ps}else{$known=$false}};` +
-			`$e=@();if($known){try{$e=@(Get-WinEvent -FilterHashtable $f -MaxEvents $scan)}` +
+			`else{$known=$true;if($env:TC_PROVIDER -and -not $env:TC_PROVIDER.Contains('*')){$known=[bool](Get-WinEvent -ListProvider $env:TC_PROVIDER -ErrorAction SilentlyContinue)};` +
+			`if($known){$f=$b.Clone();if($env:TC_PROVIDER){$f.ProviderName=$env:TC_PROVIDER};if($env:TC_IDS){$f.Id=[int[]]($env:TC_IDS -split ',')};$q+=,$f}};` +
+			`$e=@();foreach($f in $q){try{$e+=@(Get-WinEvent -FilterHashtable $f -MaxEvents $scan)}` +
 			// a wildcard provider has no pre-check: no provider of that pattern is no events too (0.2.6)
 			`catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*' -or $_.FullyQualifiedErrorId -like 'LogsAndProvidersDontOverlap*' -or ` +
-			`$_.FullyQualifiedErrorId -like 'NoMatchingProvidersFound*'){$e=@()}else{throw}}};` +
+			`$_.FullyQualifiedErrorId -like 'NoMatchingProvidersFound*'){}else{throw}}};` +
+			`$e=@($e|Sort-Object TimeCreated,RecordId -Descending|Select-Object -First $scan);` +
 			`if($env:TC_CONTAINS){$e=@($e|Where-Object{([string]$_.Message) -like ('*'+$env:TC_CONTAINS+'*')}|Select-Object -First ([int]$env:TC_LIMIT))};` +
+			// EventData (#541): only for the provider/id pairs of TC_DATA and only the names listed there;
+			// a field without a name is named by its place, #0, #1 ...
+			`$dk=@{};if($env:TC_DATA){foreach($d in ($env:TC_DATA -split ';')){$k,$v=$d -split ':',2;$dk[$k]=@($v -split ',')}};` +
+			`function D($ev){$n=$dk[$ev.ProviderName+'/'+$ev.Id];if(-not $n){return $null};$o=[ordered]@{};$x=([xml]$ev.ToXml()).Event.EventData;` +
+			`if($x){$j=0;foreach($el in @($x.GetElementsByTagName('Data'))){$k=$el.GetAttribute('Name');if(-not $k){$k='#'+$j};` +
+			`if($n -contains $k){$t=[string]$el.InnerText;if($t.Length -gt 200){$t=$t.Substring(0,200)};$o[$k]=$t};$j++}};$o};` +
 			`J @($e|Select-Object @{n='time';e={$_.TimeCreated.ToString('o')}},Id,ProviderName,LevelDisplayName,` +
-			`@{n='message';e={$m=[string]$_.Message;if($m.Length -gt 600){$m.Substring(0,600)}else{$m}}})`,
+			`@{n='message';e={$m=[string]$_.Message;if($m.Length -gt 600){$m.Substring(0,600)}else{$m}}},@{n='data';e={D $_}})`,
+		post: shapeEvents,
 	},
 	{
 		name: "windows.services",
