@@ -108,6 +108,14 @@ class Turn:
     chain_state: str | None = None
     # the person (or the picker's memory of their last choice) named the model or the node
     picked: bool = False
+    # the node(s) the person pinned this conversation to (``conversation.node``): every run this
+    # answer starts (its second look, a revision, a hand-over to the queue or to a worker) keeps
+    # the pin or is refused with it as the reason; the row of the application still wins
+    pin: str | None = None
+    # ``model@pin`` as the person pinned it, kept when the answer itself goes to a stand-in of the
+    # row (D85, ``pipeline.reserve`` swaps ``requested``): the runs this answer starts use this,
+    # not the stand-in (None without a pin)
+    pinned: str | None = None
     # the node chosen before the prompt is built (SCH-03 step 2)
     placement: Any = None
     # the application (workspace) of the conversation: the notes this answer may use
@@ -323,7 +331,8 @@ async def prepare(
     second_look = policy.wants_second_look(level)
     verify_model = None
     if second_look:
-        verify_model = model
+        # a pinned conversation's second look stays on the pin (the person chose that machine)
+        verify_model = f"{model}@{conv.node}" if conv.node else model
     turn = Turn(
         replaces=replaces,
         conversation_id=conversation_id,
@@ -351,6 +360,8 @@ async def prepare(
         chain_from=chain_from,
         chain_state=chain_state,
         picked=bool(conv.model or conv.node),
+        pin=conv.node or None,
+        pinned=requested if conv.node else None,
         application=conv.application or "chat",
         row=row,
         in_program=conv.application is not None,

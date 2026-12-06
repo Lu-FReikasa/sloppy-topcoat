@@ -201,11 +201,18 @@ class MessageService:
         return await self.queue(user_id, admin, node) if confirm else (node, "")
 
     async def queue(
-        self, user_id: uuid.UUID, admin: bool, node: ProjectNode, *, screen_read: bool = False
+        self,
+        user_id: uuid.UUID,
+        admin: bool,
+        node: ProjectNode,
+        *,
+        screen_read: bool = False,
+        model: str | None = None,
     ) -> tuple[ProjectNode, str]:
         """Put a sent request into the agent queue of its target application. ``screen_read``: the
         request was written from a conversation that read the person's screen, so its task makes
-        no call that leaves the network (D131, #440)."""
+        no call that leaves the network (D131, #440). ``model``: the ``model@node`` of a pinned
+        conversation that handed it on (None: the row of the target application picks)."""
         if node.msg_state != "sent" or node.task_id is not None:
             return node, ""
         if screen_read:
@@ -234,7 +241,7 @@ class MessageService:
             task = await self.agents.start(
                 user,
                 request_prompt(project.title, node),
-                None,
+                model,
                 application=node.target_app,
                 screen_read=screen_read,
                 project_id=node.project_id,
