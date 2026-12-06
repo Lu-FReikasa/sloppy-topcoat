@@ -969,7 +969,7 @@ too old; a request line may now be up to 1 MiB, the largest plan's size):
   `skipped` or `stopped`; `reason` says why a guide ended early (`not_found`, `window_closed`, `withheld`,
   `open_failed`, `expired`, `stop_key`, `stopped`); `offscreen: true` on an `active` event means the target needs
   scrolling (the chat and the persona say "scroll down to …", the frame points down at the window's edge); `window`
-  is the target window's `{process, class, title, app_id?, private_check?}`, so the node decides again. `ended:
+  is the target window's `{process, class, title, app_id?, private_check?}`, so the node decides again (an `active` event carries it when a step first sees its window, so the node decides while the frame is up; `done`, `timeout` and an offscreen change carry it too). `ended:
   true` once the guide is over; a guide the helper no longer knows (a restart) answers `gone: true`;
 - `guide_control {guide, do}` with `do` `stop` or `skip` (the person's "stop" or "skip", by voice or on the card).
 

@@ -630,7 +630,12 @@ impl Guide {
                 self.end(State::Lost, Some("withheld"), Some(w));
                 return hidden(launch);
             }
-            self.window_seen = true;
+            if !self.window_seen {
+                // the step's first sight of its window: the node decides on it again (its rules,
+                // its deny list) while the frame is up, not only when the step ends
+                self.window_seen = true;
+                self.push(State::Active, None, Some(w));
+            }
         }
         let seen = window
             .as_ref()
@@ -1069,13 +1074,18 @@ mod tests {
         assert!(g.ended());
         assert_eq!(
             states(&g),
-            vec![(0, State::Active, None), (0, State::Done, None)]
+            vec![
+                (0, State::Active, None),
+                (0, State::Active, None),
+                (0, State::Done, None)
+            ]
         );
-        // the done event carries the window's facts, so the node can decide again
-        assert_eq!(
-            g.events_after(1)[0].window.as_ref().unwrap().process,
-            SETTINGS
-        );
+        // the first sight of the window and the done event carry the window's facts, so the node
+        // can decide again while the frame is up and at the end
+        let events = g.events_after(1);
+        assert_eq!(events[0].window.as_ref().unwrap().process, SETTINGS);
+        assert_eq!(events[1].window.as_ref().unwrap().process, SETTINGS);
+        assert!(g.events_after(0)[0].window.is_none());
     }
 
     #[test]
@@ -1123,7 +1133,9 @@ mod tests {
             states(&g),
             vec![
                 (0, State::Active, None),
+                (0, State::Active, None),
                 (0, State::Done, None),
+                (1, State::Active, None),
                 (1, State::Active, None),
                 (1, State::Done, None)
             ]
@@ -1140,7 +1152,7 @@ mod tests {
         g.tick(200, &screen);
         assert!(!g.ended());
         g.tick(400, &screen);
-        assert_eq!(states(&g)[1], (0, State::Done, None));
+        assert_eq!(states(&g)[2], (0, State::Done, None));
     }
 
     #[test]
@@ -1151,7 +1163,7 @@ mod tests {
         g.tick(4900, &screen);
         assert!(!g.ended());
         g.tick(5000, &screen);
-        assert_eq!(states(&g)[1], (0, State::Lost, Some("not_found")));
+        assert_eq!(states(&g)[2], (0, State::Lost, Some("not_found")));
 
         screen.show("Display", at(10));
         let mut slow = guide(vec![Step {
@@ -1160,7 +1172,7 @@ mod tests {
         }]);
         slow.tick(0, &screen);
         slow.tick(5000, &screen);
-        assert_eq!(states(&slow)[1].1, State::Timeout);
+        assert_eq!(states(&slow)[2].1, State::Timeout);
     }
 
     #[test]
@@ -1172,7 +1184,7 @@ mod tests {
         screen.windows.borrow_mut().clear();
         g.tick(100, &screen);
         g.tick(5200, &screen);
-        assert_eq!(states(&g)[1], (0, State::Lost, Some("window_closed")));
+        assert_eq!(states(&g)[2], (0, State::Lost, Some("window_closed")));
     }
 
     #[test]
@@ -1222,8 +1234,12 @@ mod tests {
         );
         g.tick(200, &screen);
         let events = g.events_after(0);
-        assert_eq!(events.len(), 2);
-        assert!(events[1].offscreen && events[1].state == State::Active);
+        assert_eq!(
+            events.len(),
+            3,
+            "start, first sight of the window, offscreen"
+        );
+        assert!(events[2].offscreen && events[2].state == State::Active);
     }
 
     #[test]
