@@ -783,7 +783,10 @@ def step_events(step: Any) -> list[dict[str, Any]]:
             return []
         if text.startswith("steer:"):  # a pause or resume: the chat already showed the click
             return []
-        return [{"seq": step.seq, "kind": "note", "text": text[:300]}]
+        ev: dict[str, Any] = {"seq": step.seq, "kind": "note", "text": text[:300]}
+        if isinstance(data.get("moved_from"), str):  # a part of a research moved (#354)
+            ev["moved_from"] = data["moved_from"]
+        return [ev]
     if step.kind == "step_check":  # Gründlich: the second node's one line on a tool step
         return [
             {

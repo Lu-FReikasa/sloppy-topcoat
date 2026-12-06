@@ -115,6 +115,10 @@ export function describeActivity(
           },
         };
       }
+      if (kind === "note" && text("moved_from")) {
+        // a part of a research left a node that became busy (#354): the run view says so
+        return { key: "moved", values: { node: text("moved_from") } };
+      }
       if (kind === "note" || kind === "step_check") {
         return { key: "note", values: { text: text("text") || text("note") } };
       }

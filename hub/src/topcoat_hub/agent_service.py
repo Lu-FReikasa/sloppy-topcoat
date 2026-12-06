@@ -186,7 +186,11 @@ class GatewayModel:
         except GatewayError as exc:
             # 503 (no node right now, context_full) and 504 are worth asking again later
             raise ModelFailure(
-                exc.message, retry=exc.status in (503, 504) and not exc.reason, reason=exc.reason
+                exc.message,
+                retry=exc.status in (503, 504) and not exc.reason,
+                reason=exc.reason,
+                code=exc.code,
+                node=self._bound_node(name),
             ) from exc
         text, tokens, calls, finish_reason, prompt_tokens = "", 0, None, "", 0
         choices = data.get("choices")
@@ -251,6 +255,19 @@ class GatewayModel:
             min_context=self.settings.agent_min_context,
             label="agent",
         )
+
+    def _bound_node(self, name: str) -> str:
+        """The one node a request for ``name`` was bound to: its pin (``model@node``), else the node
+        the current run holds its lease on; "" when the request could go to several nodes."""
+        model, pin = split_model(name)
+        if pin:
+            return pin if "," not in pin else ""
+        lease_node = getattr(self.gateway, "lease_node", None)
+        return (lease_node(model) or "") if lease_node is not None else ""
+
+    def leave(self, task_id: uuid.UUID) -> None:
+        """A run moves off the node it worked on (#354): its claim and lease there end."""
+        self.gateway.release_lease(task_id)
 
     async def _call(self, name: str, payload: dict[str, Any], native: bool) -> dict[str, Any]:
         """One request; a 400/422 about an option the server does not know is asked again without

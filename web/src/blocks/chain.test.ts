@@ -74,6 +74,16 @@ describe("activity and progress", () => {
     expect(describeActivity(step({ event: "activity", seq: 0, what: "tool_step", data: { kind: "other" } }))).toBeNull();
   });
 
+  it("says that a part of a research moved off a node that became busy", () => {
+    const moved = step({
+      event: "activity",
+      seq: 0,
+      what: "tool_step",
+      data: { kind: "note", text: "node-amd cannot take work now", moved_from: "node-amd" },
+    });
+    expect(describeActivity(moved)).toEqual({ key: "moved", values: { node: "node-amd" } });
+  });
+
   it("counts the top-level blocks that are done", () => {
     const stack: Block[] = [{ b: "agent" }, { b: "check" }, { b: "repeat_until" }];
     const live = liveByPath(
