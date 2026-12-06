@@ -6,9 +6,11 @@ of one run came back from the weak engines only. The gate therefore
 
 * sends the searches of all runs one at a time, at least ``min_interval`` apart;
 * answers the same query (same node, same input) from a cache for ``cache_seconds``;
-* asks a search again after a wait (``retry_waits``) when it failed or came back degraded (a main
-  engine was unresponsive, or no hit at all while an engine failed), instead of dropping it; after
-  the last wait it gives the best answer it got, with a note;
+* asks a search again when it failed or came back degraded (a main engine was unresponsive, or no
+  hit at all while an engine failed), instead of dropping it: then ALL searches cool down for the
+  next of ``retry_waits`` (longer with each degraded answer in a row, back to the first after a
+  good one), so a blocked engine is not hammered; after its last attempt a search gives the best
+  answer it got, with a note;
 * books every second a run waited for the gate under its agent task, so that the run's time budget
   does not pay for it (:func:`waited`, :func:`take_waited`).
 
@@ -96,6 +98,8 @@ class SearchGate:
         self.clock, self.sleep = clock, sleep
         self._lock = asyncio.Lock()
         self._last = -1e18
+        self._cool_until = -1e18  # no search goes out before this (a main engine blocked)
+        self._strikes = 0  # blocked answers in a row: each makes the next cool-down longer
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
     @classmethod
@@ -141,14 +145,11 @@ class SearchGate:
         why = ""
         waited_total = 0.0
         for attempt in range(len(self.retry_waits) + 1):
-            if attempt:
-                pause = self.retry_waits[attempt - 1]
-                await self.sleep(pause)
-                _book(pause)
-                waited_total += pause
-            result = await self._send_in_turn(send)
+            result, waited_now = await self._send_in_turn(send)
+            waited_total += waited_now
             why = self.degraded(result)
             if not why:
+                self._strikes = 0  # the engines answer again: the next block starts short
                 if result.get("ok") and self.cache_seconds:
                     self._remember(key, result)
                 if attempt:
@@ -161,23 +162,34 @@ class SearchGate:
                 and str((result.get("error") or {}).get("code")) in _FINAL_CODES
             ):
                 break
+            self._cool_down()
         if best is None:  # pragma: no cover - the loop runs at least once
             raise RuntimeError("the search gate sent nothing")
         if best.get("ok"):
             _output(best)["gate_note"] = (
-                f"asked {len(self.retry_waits) + 1} times over {int(waited_total)} s; "
+                f"asked {len(self.retry_waits) + 1} times, waited {int(waited_total)} s; "
                 f"still: {why}. These hits come from the other engines only."
             )
         return best
 
-    async def _send_in_turn(self, send: Send) -> dict[str, Any]:
+    def _cool_down(self) -> None:
+        """A degraded answer: ALL searches wait (not only this one), each block in a row longer,
+        so that a blocked engine is not asked again and again while it blocks (live r12: with
+        each search waiting on its own, Google CSE stayed blocked for over 7 minutes)."""
+        if not self.retry_waits:
+            return
+        self._strikes += 1
+        pause = self.retry_waits[min(self._strikes, len(self.retry_waits)) - 1]
+        self._cool_until = max(self._cool_until, self.clock() + pause)
+
+    async def _send_in_turn(self, send: Send) -> tuple[dict[str, Any], float]:
         async with self._lock:
-            gap = self._last + self.min_interval - self.clock()
+            gap = max(self._last + self.min_interval, self._cool_until) - self.clock()
             if gap > 0:
                 await self.sleep(gap)
                 _book(gap)
             try:
-                return await send()
+                return await send(), max(0.0, gap)
             finally:
                 self._last = self.clock()
 

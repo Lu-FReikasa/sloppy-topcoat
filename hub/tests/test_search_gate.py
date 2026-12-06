@@ -66,7 +66,7 @@ def test_after_the_last_wait_the_best_answer_comes_with_a_note() -> None:
     result = asyncio.run(g.run("k", send))
     out = result["result"]["output"]
     assert len(calls) == 3 and out["count"] == 3
-    assert "asked 3 times over 30 s" in out["gate_note"] and "google cse" in out["gate_note"]
+    assert "asked 3 times, waited 30 s" in out["gate_note"] and "google cse" in out["gate_note"]
 
 
 def test_a_failure_that_cannot_change_is_not_repeated() -> None:
@@ -123,3 +123,28 @@ def test_cache_key_ignores_case_and_spacing_of_the_query() -> None:
     a = search_gate.cache_key("n", {"query": "RED4ext   GPU crash", "limit": 5})
     b = search_gate.cache_key("n", {"limit": 5, "query": "red4ext gpu crash"})
     assert a == b and a != search_gate.cache_key("n", {"query": "red4ext gpu crash", "limit": 6})
+
+
+def test_a_block_makes_every_search_wait_and_each_block_in_a_row_longer() -> None:
+    clock, calls = Clock(), []
+    g = gate(clock, min_interval=0, retry_waits=(10, 40))
+    answers = [answer(2, ["google cse"]), answer(2, ["google cse"]), answer(5), answer(4)]
+    send = sender(answers, calls, clock)
+
+    async def main() -> None:
+        await g.run("a", send)  # blocked, cool 10; blocked again, cool 40; then fine
+        await g.run("b", send)  # the block is over: straight out
+
+    asyncio.run(main())
+    assert calls == [0.0, 10.0, 50.0, 50.0]
+
+    clock2, calls2 = Clock(), []
+    g2 = gate(clock2, min_interval=0, retry_waits=(10, 40))
+    send2 = sender([answer(2, ["google cse"]), answer(3), answer(4)], calls2, clock2)
+
+    async def two() -> None:
+        await g2.run("a", send2)  # blocked at 0: everyone waits 10 s
+        await g2.run("b", send2)
+
+    asyncio.run(two())
+    assert calls2 == [0.0, 10.0, 10.0]
