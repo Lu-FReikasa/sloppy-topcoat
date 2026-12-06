@@ -938,6 +938,11 @@ td.resident input.priority {
   margin: 0.5rem 0;
 }
 
+.refused-loads {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
 .missing-resident {
   margin-right: 0.75rem;
 }

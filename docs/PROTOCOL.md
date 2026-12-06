@@ -255,6 +255,15 @@ A load of a big model takes 30 s to several minutes, longer than a hub request s
   `model_loaded {model, vram_used_mb?}` or `model_load_failed {model, code, message}` (the
   message carries the llama.cpp reason). While the hub is unreachable the event is queued like
   any other.
+- A load the memory guard refuses (`code: insufficient_memory`) is a **state**, not a stream
+  (#488): its `model_load_failed` carries `need_mb` (the estimate in system RAM), `free_mb` and
+  `reserve_mb` (what must stay free), plus `reason` when it was the node's own resident reload.
+  The node sends it once per verdict: again only when `need_mb` or `reserve_mb` changes, after the
+  model was loaded in between, or after 6 hours of the same verdict (so it stays among the recent
+  events). Every other refusal is logged on the node only. The action result still carries the
+  error each time. On the CPU backend the estimate includes the repacked weights (`CPU_REPACK`,
+  `AMX`, KleidiAI buffers) that the llama-server log of the model's last CPU load reported; the
+  node keeps those per model in `<data dir>/memfit-repack.json`.
 - `models.unload` (one model or `all`) **cancels** a load of that model in progress: the
   half-started `llama-server` is **killed** (not asked politely — a load stuck in the allocation
   used to run on for ~90 s and then be unloaded), the waiting action gets the error code
@@ -614,7 +623,11 @@ RAM (`ram.reload_headroom_mb`) instead, so residents work on CPU-only nodes too.
 
 **Flap guard:** a model yielded 3 times within 30 minutes is not reloaded automatically for 60
 minutes: event `auto_reload_paused {model, until, yields}`. A manual load lifts the pause. A
-failed automatic load is retried after 5 minutes (event `error`).
+failed automatic load is retried after 5 minutes, and each further failure in a row doubles the
+wait up to 30 minutes (5, 10, 20, 30, 30, …); a successful or manual load starts over at 5. A
+load the memory guard refused is tried at once again when the free RAM has grown by what was
+missing (`need_mb + reserve_mb - free_mb`). A refusal is reported as `model_load_failed` once per
+verdict (see above); other failures as event `error`.
 
 **Watcher rules** stay the fast path: a match unloads everything after `grace_seconds` without
 waiting for pressure, and vetoes reloads while it matches (plus cooldown).
@@ -626,7 +639,7 @@ free_mb, since}` (`since`: when this ready period began) instead, once, and agai
 `models.load {model}` when no lease on the node holds another model, no pinned run waits for room
 and `auto_reload` is set; otherwise it sends nothing and the node asks again later. When that
 `models.load` fails, the node asks again only after the retry delay of a failed automatic load (5
-minutes). The `models.load` that answers the node's open `reload_ready` counts as an automatic
+minutes, growing to 30 with each failure in a row, or as soon as the missing RAM is free). The `models.load` that answers the node's open `reload_ready` counts as an automatic
 reload: `model_loaded` carries its `reason` (`resident` or `pressure_cleared`) and a flap-guard
 pause is not lifted. Any other `models.load` is a manual load and lifts it. The ask ends with the
 next load of the model, by the hub or by the node itself. A break in the conditions (pressure, a yield, a load or benchmark of the node's own) starts a
@@ -1507,6 +1520,9 @@ Additive changes in v1 (no version bump):
 - D127 speed plan: message `dialogue_warm`, error code `gpu_missing`, inventory `hardware.gpu_problem` and `voice`,
   `config.tools.voice.dialogue.warm_ttl_seconds`. A hub without it refuses an inventory that carries `voice` or
   `gpu_problem` (`additionalProperties: false`): update the hub first.
+- #488: `model_load_failed` with `code: insufficient_memory` carries `need_mb`, `free_mb`, `reserve_mb`
+  (and `reason` for the node's own reloads) and is sent once per verdict; the retry delay of a failed
+  automatic load grows from 5 to 30 minutes. Additive (event `data` is a free object); no version bump.
 
 
 ## Build service (NS-01, D80)
