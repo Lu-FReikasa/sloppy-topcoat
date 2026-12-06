@@ -890,7 +890,7 @@ only the service's SID read and write (`D:P(A;;GRGW;;;<sid>)`, the SID is the ta
 node opens the pipe of the console session at the anonymous impersonation level and trusts it only when it is served
 by a process of that session that runs the installed helper (the input helper's check, D24).
 
-The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 KiB out:
+The wire format is one JSON line each way, version 1, at most 128 KiB in (a guide's plan, #318) and 512 KiB out:
 
 - request `{"v":1, "op":"windows"|"focus"|"tree"|"registry", "deny":["notes.exe", …]?, "handle":"0x1a2b"?,
   "path":"…"?}`: `deny` carries the programs of `config.tools.desktop_deny` that the helper does not know by itself;
@@ -927,7 +927,8 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
   text, and 384 KiB in all (subkeys, then values, are dropped until the key fits). The node walks the subkeys, filters the value names and caps the answer.
 
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
-connection. Every op only reads. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
+connection. Every op only reads, except a guide's, which opens a place and draws a frame but changes nothing in any
+app. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
 
 #### Guides (D131, #318; contract first, the helper and node parts are being built)
 
@@ -970,7 +971,10 @@ too old; a request line may now be up to 128 KiB, a full plan's size):
 - `guide_control {guide, do}` with `do` `stop` or `skip` (the person's "stop" or "skip", by voice or on the card).
 
 One guide at a time per session, at most 15 minutes; the helper holds the stop key `Ctrl+Alt+Esc` only while a guide
-runs. Node capabilities: `desktop.guide {plan}` (state-changing: only through `capability.execute` with the proposal
+runs. A thread of the helper ticks the running guide every 200 ms (it re-reads the target; UI Automation
+events are not used yet) and draws the frame: a layered, click-through, topmost tool window kept out of screen
+captures. `topcoat-desktop-helper --try-guide <plan.json>` runs one guide without the node and logs to
+`<plan.json>.log.jsonl` (spike, `desktop/helper/spike/`). Node capabilities: `desktop.guide {plan}` (state-changing: only through `capability.execute` with the proposal
 and hash of the "Show me" card, D43), `desktop.guide_status {guide, after}` and `desktop.guide_control {guide, do}`
 (stopping or skipping takes something away and needs no click), all named-only and off by default like the other
 `desktop.*`.

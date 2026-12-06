@@ -1,15 +1,18 @@
 //! The wire format between the node service and this helper (D131, version 1): one JSON request
-//! line, one JSON reply line. The node's side is `node/internal/deskhelper`; both only read.
+//! line, one JSON reply line. The node's side is `node/internal/deskhelper`. Everything only reads,
+//! except a guide (#318), which opens a place and draws a frame but changes nothing in any app.
 
 use std::io::{BufRead, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::guide::{self, Control, Event, Guides, Refusal};
 use crate::registry::{self, RegKey};
 use crate::rules::Rules;
 
 pub const VERSION: u32 = 1;
-const MAX_REQUEST: usize = 4 << 10;
+/// A `guide_start` line carries a whole plan (#318).
+const MAX_REQUEST: usize = 128 << 10;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {
@@ -23,6 +26,18 @@ pub struct Request {
     /// The key of the person's hive a `registry` request reads, below HKCU (#317).
     #[serde(default)]
     pub path: String,
+    /// `guide_start`: the plan (`proto/desktop/guide.schema.json`), checked here again.
+    #[serde(default)]
+    pub plan: Option<serde_json::Value>,
+    /// `guide_status`, `guide_control`: the guide's id as `guide_start` gave it.
+    #[serde(default)]
+    pub guide: String,
+    /// `guide_status`: the events after this counter.
+    #[serde(default)]
+    pub after: u64,
+    /// `guide_control`: `stop` or `skip`.
+    #[serde(default, rename = "do")]
+    pub action: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -139,6 +154,22 @@ pub struct Reply {
     /// private-window marker is not yet confirmed on a real machine (#362).
     #[serde(skip_serializing_if = "is_zero")]
     pub browsers_unverified: usize,
+    /// `guide_start`: the id of the guide that runs now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guide: Option<String>,
+    /// `guide_start`: why the plan is refused (the codes of `proto/desktop/guide-cases.json`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refused: Option<Refusal>,
+    /// `guide_status`: the events after `after`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub events: Option<Vec<Event>>,
+    /// `guide_status`: the guide is over.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
+    /// `guide_status`, `guide_control`: the helper does not know this guide (another id, or it
+    /// restarted).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
 }
@@ -168,6 +199,8 @@ pub trait Desktop {
     /// One key below HKCU, the person's own hive (#317); None when it does not exist. Asked only
     /// for paths [`registry::allowed`] lets through.
     fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String>;
+    /// The guide of this session (#318), shared with the thread that draws its frame.
+    fn guides(&self) -> &Guides;
 }
 
 /// The window class of every Chromium-based program (Chrome, Edge, Electron).
@@ -312,6 +345,37 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
             Ok(None) => reply.missing = true,
             Err(e) => reply.error = e,
         },
+        "guide_start" => {
+            let Some(plan) = req.plan.as_ref() else {
+                reply.error = "guide_start needs a plan".into();
+                return reply;
+            };
+            match guide::check(plan, &rules) {
+                Err(r) => reply.refused = Some(r),
+                Ok(plan) => match desktop.guides().start(plan, rules) {
+                    Ok(id) => reply.guide = Some(id),
+                    Err(e) => reply.error = e,
+                },
+            }
+        }
+        "guide_status" => match desktop.guides().status(&req.guide, req.after) {
+            Some((events, ended)) => {
+                reply.events = Some(events);
+                reply.ended = ended;
+            }
+            None => reply.gone = true,
+        },
+        "guide_control" => {
+            let what = match req.action.as_str() {
+                "stop" => Control::Stop,
+                "skip" => Control::Skip,
+                _ => {
+                    reply.error = "guide_control does stop or skip".into();
+                    return reply;
+                }
+            };
+            reply.gone = !desktop.guides().control(&req.guide, what);
+        }
         _ => reply.error = "unknown request".into(),
     }
     reply
@@ -362,6 +426,7 @@ mod tests {
         reads: std::cell::Cell<usize>,
         seen: std::cell::RefCell<Vec<String>>,
         settled: std::cell::Cell<usize>,
+        guides: Guides,
     }
 
     impl Desktop for Fake {
@@ -413,6 +478,9 @@ mod tests {
                 subkeys: vec![],
             }))
         }
+        fn guides(&self) -> &Guides {
+            &self.guides
+        }
     }
 
     fn win(title: &str, process: &str) -> Window {
@@ -452,6 +520,7 @@ mod tests {
             reads: std::cell::Cell::new(0),
             seen: std::cell::RefCell::new(Vec::new()),
             settled: std::cell::Cell::new(0),
+            guides: Guides::new("test".into()),
         }
     }
 
@@ -815,5 +884,79 @@ mod tests {
             .unwrap()
             .contains("not on the list"));
         assert_eq!(f.asked.borrow().len(), 2, "a refused path is never read");
+    }
+
+    fn ask1(desktop: &dyn Desktop, line: &str) -> Vec<serde_json::Value> {
+        ask(desktop, &format!("{line}\n"))
+    }
+
+    fn plan_line(op_extra: &str) -> String {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../../proto/desktop/guide-cases.json")).unwrap();
+        let plan = &cases["plans"][0]["plan"];
+        format!(r#"{{"v":1,"op":"guide_start","plan":{plan}{op_extra}}}"#)
+    }
+
+    #[test]
+    fn a_guide_starts_reports_its_steps_and_stops() {
+        let f = fake();
+        let got = ask1(&f, &plan_line(""));
+        let id = got[0]["guide"].as_str().unwrap().to_string();
+        let busy = ask1(&f, &plan_line(""));
+        assert!(busy[0]["error"].as_str().unwrap().contains("running"));
+        let status = ask1(
+            &f,
+            &format!(r#"{{"v":1,"op":"guide_status","guide":"{id}","after":0}}"#),
+        );
+        assert_eq!(status[0]["events"][0]["state"], "active");
+        assert!(status[0].get("ended").is_none());
+        let stop = ask1(
+            &f,
+            &format!(r#"{{"v":1,"op":"guide_control","guide":"{id}","do":"stop"}}"#),
+        );
+        assert!(stop[0].get("gone").is_none());
+        let status = ask1(
+            &f,
+            &format!(r#"{{"v":1,"op":"guide_status","guide":"{id}","after":1}}"#),
+        );
+        assert_eq!(status[0]["events"][0]["state"], "stopped");
+        assert_eq!(status[0]["ended"], true);
+        let other = ask1(&f, r#"{"v":1,"op":"guide_status","guide":"x-1","after":0}"#);
+        assert_eq!(other[0]["gone"], true);
+        let bad = ask1(
+            &f,
+            &format!(r#"{{"v":1,"op":"guide_control","guide":"{id}","do":"click"}}"#),
+        );
+        assert!(bad[0]["error"].is_string());
+    }
+
+    #[test]
+    fn a_plan_is_checked_again_with_the_requests_deny_list() {
+        let f = fake();
+        let got = ask1(&f, &plan_line(r#","deny":["systemsettings.exe"]"#));
+        assert_eq!(got[0]["refused"]["code"], "denied_target");
+        assert_eq!(got[0]["refused"]["step"], 0);
+        let none = ask1(&f, r#"{"v":1,"op":"guide_start"}"#);
+        assert!(none[0]["error"].is_string());
+    }
+
+    #[test]
+    fn a_full_plan_fits_in_a_request_line() {
+        let f = fake();
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../../proto/desktop/guide-cases.json")).unwrap();
+        let mut plan = cases["plans"][0]["plan"].clone();
+        let mut big = plan["steps"][0].clone();
+        big["target"]["path"] = serde_json::Value::Array(
+            (0..16)
+                .map(|_| serde_json::json!({"control_type": "Group", "name": "x".repeat(200)}))
+                .collect(),
+        );
+        big["expect"] = serde_json::json!({"kind": "appears", "target": big["target"].clone()});
+        plan["steps"] = serde_json::Value::Array(vec![big; 12]);
+        let line = format!("{{\"v\":1,\"op\":\"guide_start\",\"plan\":{plan}}}\n");
+        assert!(line.len() < MAX_REQUEST, "{}", line.len());
+        let got = ask(&f, &line);
+        assert!(got[0]["guide"].is_string(), "{got:?}");
     }
 }

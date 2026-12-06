@@ -1,0 +1,1220 @@
+//! Guides (D131, #318): steps the person does themselves, shown on their screen.
+//!
+//! A guide is a fixed plan the person confirmed on one card ("Show me"). The helper opens a place
+//! (a Settings page of `proto/desktop/settings-pages.json`, or a local file in Explorer), draws a
+//! click-through frame around the step's target with the step's line, and moves on when it sees
+//! the expected change. It changes nothing in any app. This file is the part without Windows: the
+//! plan and its checks (the same as the hub's and the node's, `proto/desktop/guide-cases.json`),
+//! the command a place is opened with, and the state machine a tick drives. `guide_win.rs` reads
+//! the screen for it and draws the frame.
+
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
+
+use serde::{Deserialize, Serialize};
+
+use crate::protocol::{Bounds, Window};
+use crate::rules::Rules;
+
+const PAGES_JSON: &str = include_str!("../../../proto/desktop/settings-pages.json");
+
+pub const MAX_STEPS: usize = 12;
+/// A guide ends after this long in any case.
+pub const GUIDE_MS: u64 = 15 * 60 * 1000;
+const DEFAULT_TIMEOUT_S: u32 = 120;
+/// A target that cannot be found for this long is lost.
+const LOST_MS: u64 = 5000;
+/// A step that opens a place gives the place this long to come up before its target can be lost.
+const OPEN_GRACE_MS: u64 = 10_000;
+/// The height of the strip at a window's lower edge that points at an off-screen target.
+const DOWN_STRIP: i32 = 48;
+
+// ---- the plan -------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    pub v: u32,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    #[serde(default)]
+    pub open: Option<Open>,
+    pub target: Target,
+    pub say: String,
+    pub expect: Expect,
+    #[serde(default)]
+    pub timeout_s: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindowRef {
+    pub process: String,
+    pub class: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PathPart {
+    pub control_type: String,
+    pub name: String,
+}
+
+/// An element by its path of (control type, name) from the window's children down, plus its
+/// automation id where it has one. Never a handle or coordinates.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Target {
+    pub window: WindowRef,
+    pub path: Vec<PathPart>,
+    #[serde(default)]
+    pub automation_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Open {
+    Settings { page: String },
+    ExplorerSelect { path: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OnOff {
+    On,
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Expect {
+    Appears {
+        #[serde(default)]
+        target: Option<Target>,
+    },
+    Gone {
+        #[serde(default)]
+        target: Option<Target>,
+    },
+    Selected {
+        #[serde(default)]
+        target: Option<Target>,
+    },
+    Expanded {
+        #[serde(default)]
+        target: Option<Target>,
+    },
+    Focused {
+        #[serde(default)]
+        target: Option<Target>,
+    },
+    Toggled {
+        state: OnOff,
+        #[serde(default)]
+        target: Option<Target>,
+    },
+    Window {
+        window: WindowRef,
+    },
+}
+
+impl Expect {
+    /// The element this change is about (`None` for a window), its step's own when left out.
+    fn target<'a>(&'a self, own: &'a Target) -> Option<&'a Target> {
+        match self {
+            Expect::Appears { target }
+            | Expect::Gone { target }
+            | Expect::Selected { target }
+            | Expect::Expanded { target }
+            | Expect::Focused { target }
+            | Expect::Toggled { target, .. } => Some(target.as_ref().unwrap_or(own)),
+            Expect::Window { .. } => None,
+        }
+    }
+}
+
+/// Why a plan is refused: the codes of `proto/desktop/guide-cases.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Refusal {
+    pub code: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<usize>,
+}
+
+fn refused(code: &'static str, step: Option<usize>) -> Refusal {
+    Refusal { code, step }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Page {
+    page: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct PagesFile {
+    pages: Vec<Page>,
+}
+
+fn pages() -> &'static [String] {
+    static PAGES: OnceLock<Vec<String>> = OnceLock::new();
+    PAGES.get_or_init(|| {
+        let f: PagesFile =
+            serde_json::from_str(PAGES_JSON).expect("proto/desktop/settings-pages.json is valid");
+        f.pages.into_iter().map(|p| p.page).collect()
+    })
+}
+
+fn chars_between(s: &str, min: usize, max: usize) -> bool {
+    let n = s.chars().count();
+    (min..=max).contains(&n)
+}
+
+fn process_ok(p: &str) -> bool {
+    let n = p.chars().count();
+    if !(5..=64).contains(&n) || !p.to_lowercase().ends_with(".exe") {
+        return false;
+    }
+    let stem: String = p.chars().take(n - 4).collect();
+    !stem
+        .chars()
+        .any(|c| (c as u32) < 0x20 || "\\/:*?\"<>|".contains(c))
+}
+
+fn window_ok(w: &WindowRef) -> bool {
+    process_ok(&w.process) && chars_between(&w.class, 1, 128)
+}
+
+fn target_ok(t: &Target) -> bool {
+    window_ok(&t.window)
+        && (1..=16).contains(&t.path.len())
+        && t.path.iter().all(|p| {
+            chars_between(&p.control_type, 1, 32)
+                && p.control_type.chars().all(|c| c.is_ascii_alphabetic())
+                && p.name.chars().count() <= 200
+        })
+        && t.automation_id
+            .as_deref()
+            .is_none_or(|a| chars_between(a, 1, 128))
+}
+
+fn step_ok(s: &Step) -> bool {
+    let open_ok = match &s.open {
+        None => true,
+        Some(Open::Settings { page }) => {
+            chars_between(page, 1, 64)
+                && page
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        }
+        Some(Open::ExplorerSelect { path }) => chars_between(path, 3, 260),
+    };
+    let expect_ok = match &s.expect {
+        Expect::Window { window } => window_ok(window),
+        e => e.target(&s.target).is_some_and(target_ok),
+    };
+    open_ok
+        && target_ok(&s.target)
+        && chars_between(&s.say, 1, 120)
+        && !s.say.chars().any(|c| (c as u32) < 0x20 || c == '\u{7f}')
+        && expect_ok
+        && s.timeout_s.is_none_or(|t| (5..=600).contains(&t))
+}
+
+/// A plain absolute path on a drive letter: no UNC or device path (Windows would send the
+/// person's NTLM hash to a server), no stream, no wildcard, no quote or comma (they would break
+/// `explorer.exe /select,"…"`), no `.`/`..` and no segment Windows would rename (a trailing dot or
+/// space). That the drive is a local fixed one and the file exists is checked on the machine.
+pub fn local_path_ok(path: &str) -> bool {
+    let b = path.as_bytes();
+    if path.chars().count() > 260
+        || b.len() < 3
+        || !b[0].is_ascii_alphabetic()
+        || b[1] != b':'
+        || b[2] != b'\\'
+    {
+        return false;
+    }
+    let rest = &path[3..];
+    if rest
+        .chars()
+        .any(|c| (c as u32) < 0x20 || "\"*?<>|,/:".contains(c))
+    {
+        return false;
+    }
+    rest.is_empty()
+        || rest
+            .split('\\')
+            .all(|s| !(s.is_empty() || s == "." || s == ".." || s.ends_with(['.', ' '])))
+}
+
+fn windows_of(step: &Step) -> Vec<&WindowRef> {
+    let mut out = vec![&step.target.window];
+    match &step.expect {
+        Expect::Window { window } => out.push(window),
+        e => {
+            if let Some(t) = e.target(&step.target) {
+                out.push(&t.window);
+            }
+        }
+    }
+    out
+}
+
+/// Checks a plan with the rules the hub and the node use too.
+pub fn check(value: &serde_json::Value, rules: &Rules) -> Result<Plan, Refusal> {
+    let plan: Plan =
+        serde_json::from_value(value.clone()).map_err(|_| refused("invalid_plan", None))?;
+    if plan.v != 1
+        || plan.steps.is_empty()
+        || plan.steps.len() > MAX_STEPS
+        || !plan.steps.iter().all(step_ok)
+    {
+        return Err(refused("invalid_plan", None));
+    }
+    for (i, step) in plan.steps.iter().enumerate() {
+        match &step.open {
+            Some(Open::Settings { page }) if !pages().contains(page) => {
+                return Err(refused("unknown_page", Some(i)))
+            }
+            Some(Open::ExplorerSelect { path }) if !local_path_ok(path) => {
+                return Err(refused("bad_path", Some(i)))
+            }
+            _ => {}
+        }
+        for w in windows_of(step) {
+            if let Some(code) = rules.guide_refusal(&w.process) {
+                return Err(refused(code, Some(i)));
+            }
+        }
+    }
+    Ok(plan)
+}
+
+/// How a place is opened. The helper builds it; the plan never carries a URI or a command line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Launch {
+    /// `ShellExecuteW("open", uri)`; only ever `ms-settings:<page of the list>`.
+    Uri(String),
+    /// `explorer.exe /select,"<path>"`, after the machine-side checks of the path.
+    ExplorerSelect(String),
+}
+
+pub fn launch(open: &Open) -> Launch {
+    match open {
+        Open::Settings { page } => Launch::Uri(format!("ms-settings:{page}")),
+        Open::ExplorerSelect { path } => Launch::ExplorerSelect(path.clone()),
+    }
+}
+
+/// The command line Explorer is started with (its program path is the system's, not a search).
+pub fn explorer_args(path: &str) -> String {
+    format!("explorer.exe /select,\"{path}\"")
+}
+
+// ---- the state machine ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    Active,
+    Done,
+    Timeout,
+    Lost,
+    Skipped,
+    Stopped,
+}
+
+/// The facts of a target's window that the node decides on again.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WindowFacts {
+    pub process: String,
+    pub class: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub app_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub private_check: String,
+}
+
+impl From<&Window> for WindowFacts {
+    fn from(w: &Window) -> Self {
+        WindowFacts {
+            process: w.process.clone(),
+            class: w.class.clone(),
+            title: w.title.chars().take(300).collect(),
+            app_id: w.app_id.clone(),
+            private_check: w.private_check.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Event {
+    pub n: u64,
+    pub step: usize,
+    pub state: State,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub offscreen: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowFacts>,
+}
+
+/// What the helper sees of an element now.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Seen {
+    pub bounds: Bounds,
+    /// its window is shown on this desktop (not minimised, not cloaked)
+    pub visible: bool,
+    /// scrolled out of view (`IsOffscreen`)
+    pub offscreen: bool,
+    pub toggled: Option<bool>,
+    pub selected: bool,
+    pub expanded: bool,
+    pub focused: bool,
+}
+
+/// The screen as a guide needs it. `guide_win.rs` reads it through UI Automation; tests fake it.
+pub trait Screen {
+    /// The top-level window of this program and class (the first in z-order) as `windows` lists
+    /// it, with the second check for private windows filled in where the rules want it.
+    fn window(&self, w: &WindowRef) -> Option<Window>;
+    /// The element in that window now.
+    fn find(&self, window: &Window, t: &Target) -> Option<Seen>;
+    /// The window in front; `None` when it cannot be named (elevated, the secure desktop).
+    fn foreground(&self) -> Option<Window>;
+    /// Does another window cover this point of the window?
+    fn covered(&self, window: &Window, x: i32, y: i32) -> bool;
+}
+
+/// What the frame shows after a tick.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Draw {
+    Hidden,
+    /// A frame around `bounds` with the step's line; `down`: the target is below the window's
+    /// visible part, the frame is a strip at its lower edge that points down.
+    Frame {
+        bounds: Bounds,
+        say: String,
+        down: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tick {
+    pub draw: Draw,
+    pub launch: Option<Launch>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    Stop,
+    Skip,
+}
+
+pub struct Guide {
+    pub id: String,
+    plan: Plan,
+    rules: Rules,
+    step: usize,
+    started: u64,
+    step_started: u64,
+    opened: bool,
+    missing_since: Option<u64>,
+    window_seen: bool,
+    gone_ticks: u32,
+    offscreen: bool,
+    events: Vec<Event>,
+    ended: bool,
+}
+
+impl Guide {
+    pub fn new(id: String, plan: Plan, rules: Rules, now: u64) -> Guide {
+        let mut g = Guide {
+            id,
+            plan,
+            rules,
+            step: 0,
+            started: now,
+            step_started: now,
+            opened: false,
+            missing_since: None,
+            window_seen: false,
+            gone_ticks: 0,
+            offscreen: false,
+            events: Vec::new(),
+            ended: false,
+        };
+        g.push(State::Active, None, None);
+        g
+    }
+
+    pub fn ended(&self) -> bool {
+        self.ended
+    }
+
+    /// The events after counter `after` (events are numbered from 1).
+    pub fn events_after(&self, after: u64) -> Vec<Event> {
+        self.events
+            .iter()
+            .filter(|e| e.n > after)
+            .cloned()
+            .collect()
+    }
+
+    fn push(&mut self, state: State, reason: Option<&'static str>, window: Option<&Window>) {
+        let n = self.events.len() as u64 + 1;
+        self.events.push(Event {
+            n,
+            step: self.step,
+            state,
+            reason,
+            offscreen: state == State::Active && self.offscreen,
+            window: window.map(WindowFacts::from),
+        });
+    }
+
+    fn end(&mut self, state: State, reason: Option<&'static str>, window: Option<&Window>) {
+        if !self.ended {
+            self.push(state, reason, window);
+            self.ended = true;
+        }
+    }
+
+    fn advance(&mut self, now: u64) {
+        self.step += 1;
+        if self.step >= self.plan.steps.len() {
+            self.step = self.plan.steps.len() - 1;
+            self.ended = true;
+            return;
+        }
+        self.step_started = now;
+        self.opened = false;
+        self.missing_since = None;
+        self.window_seen = false;
+        self.gone_ticks = 0;
+        self.offscreen = false;
+        self.push(State::Active, None, None);
+    }
+
+    pub fn control(&mut self, what: Control, now: u64) {
+        if self.ended {
+            return;
+        }
+        match what {
+            Control::Stop => self.end(State::Stopped, Some("stopped"), None),
+            Control::Skip => {
+                self.push(State::Skipped, None, None);
+                self.advance(now);
+            }
+        }
+    }
+
+    /// The person pressed the stop key.
+    pub fn stop_key(&mut self) {
+        self.end(State::Stopped, Some("stop_key"), None);
+    }
+
+    /// Opening the step's place failed (Settings did not start, a path that is not a local file).
+    pub fn open_failed(&mut self) {
+        self.end(State::Lost, Some("open_failed"), None);
+    }
+
+    /// Is the step's expected change there?
+    fn met(&mut self, screen: &dyn Screen) -> bool {
+        let step = &self.plan.steps[self.step];
+        if let Expect::Window { window } = &step.expect {
+            return screen
+                .window(window)
+                .is_some_and(|w| !self.rules.window_withheld(&w));
+        }
+        let Some(t) = step.expect.target(&step.target) else {
+            return false;
+        };
+        let seen = screen
+            .window(&t.window)
+            .filter(|w| !self.rules.window_withheld(w))
+            .and_then(|w| screen.find(&w, t));
+        match (&step.expect, seen) {
+            (Expect::Gone { .. }, None) => {
+                // two reads in a row: one empty read is not yet a change
+                self.gone_ticks += 1;
+                self.gone_ticks >= 2
+            }
+            (Expect::Gone { .. }, Some(_)) => {
+                self.gone_ticks = 0;
+                false
+            }
+            (_, None) => false,
+            (Expect::Appears { .. }, Some(_)) => true,
+            (Expect::Selected { .. }, Some(s)) => s.selected,
+            (Expect::Expanded { .. }, Some(s)) => s.expanded,
+            (Expect::Focused { .. }, Some(s)) => s.focused,
+            (Expect::Toggled { state, .. }, Some(s)) => s.toggled == Some(*state == OnOff::On),
+            (Expect::Window { .. }, Some(_)) => false,
+        }
+    }
+
+    pub fn tick(&mut self, now: u64, screen: &dyn Screen) -> Tick {
+        let hidden = |launch| Tick {
+            draw: Draw::Hidden,
+            launch,
+        };
+        if self.ended {
+            return hidden(None);
+        }
+        if now.saturating_sub(self.started) >= GUIDE_MS {
+            self.end(State::Stopped, Some("expired"), None);
+            return hidden(None);
+        }
+        let mut launch = None;
+        if !self.opened {
+            self.opened = true;
+            launch = self.plan.steps[self.step].open.as_ref().map(self::launch);
+        }
+        let step = self.plan.steps[self.step].clone();
+        let window = screen.window(&step.target.window);
+        if let Some(w) = &window {
+            if self.rules.window_withheld(w) {
+                self.end(State::Lost, Some("withheld"), Some(w));
+                return hidden(launch);
+            }
+            self.window_seen = true;
+        }
+        let seen = window.as_ref().and_then(|w| screen.find(w, &step.target));
+        if self.met(screen) {
+            self.push(State::Done, None, window.as_ref());
+            self.advance(now);
+            return hidden(launch);
+        }
+        let timeout = u64::from(step.timeout_s.unwrap_or(DEFAULT_TIMEOUT_S)) * 1000;
+        if now.saturating_sub(self.step_started) >= timeout {
+            self.end(State::Timeout, None, window.as_ref());
+            return hidden(launch);
+        }
+        let (Some(w), Some(s)) = (window, seen) else {
+            let since = *self.missing_since.get_or_insert(now);
+            let grace = if step.open.is_some() {
+                OPEN_GRACE_MS
+            } else {
+                LOST_MS
+            };
+            if now.saturating_sub(since) >= LOST_MS
+                && now.saturating_sub(self.step_started) >= grace
+            {
+                let reason = if self.window_seen && screen.window(&step.target.window).is_none() {
+                    "window_closed"
+                } else {
+                    "not_found"
+                };
+                self.end(State::Lost, Some(reason), None);
+            }
+            return hidden(launch);
+        };
+        self.missing_since = None;
+        if s.offscreen != self.offscreen {
+            self.offscreen = s.offscreen;
+            self.push(State::Active, None, Some(&w));
+        }
+        let front = screen.foreground();
+        if !s.visible || !front.is_some_and(|f| self.rules.frame_allowed_over(&f)) {
+            return hidden(launch);
+        }
+        let draw = if s.offscreen {
+            let b = &w.bounds;
+            Draw::Frame {
+                bounds: Bounds {
+                    x: b.x,
+                    y: b.y + b.h - DOWN_STRIP,
+                    w: b.w,
+                    h: DOWN_STRIP,
+                },
+                say: step.say.clone(),
+                down: true,
+            }
+        } else if screen.covered(&w, s.bounds.x + s.bounds.w / 2, s.bounds.y + s.bounds.h / 2) {
+            Draw::Hidden
+        } else {
+            Draw::Frame {
+                bounds: s.bounds.clone(),
+                say: step.say.clone(),
+                down: false,
+            }
+        };
+        Tick { draw, launch }
+    }
+}
+
+// ---- the guides of this session -------------------------------------------------------------
+
+/// The guide of this session (one at a time), shared by the pipe and the thread that draws. The
+/// last guide stays after it ended, so its final events can still be read.
+pub struct Guides {
+    epoch: Instant,
+    prefix: String,
+    slot: Mutex<Slot>,
+    /// how long the drawing thread's ticks take (count, total ms, longest ms), for the spike
+    ticks: Mutex<(u64, u64, u64)>,
+}
+
+#[derive(Default)]
+struct Slot {
+    count: u64,
+    current: Option<Guide>,
+}
+
+/// What `guide_status` answers: the events after `after`, and whether the guide is over.
+pub type Status = (Vec<Event>, bool);
+
+impl Guides {
+    /// `prefix` keeps ids apart across restarts of the helper (its start time).
+    pub fn new(prefix: String) -> Guides {
+        Guides {
+            epoch: Instant::now(),
+            prefix,
+            slot: Mutex::new(Slot::default()),
+            ticks: Mutex::new((0, 0, 0)),
+        }
+    }
+
+    /// Notes how long one tick took (reading the screen, deciding, drawing).
+    pub fn record_tick(&self, ms: u64) {
+        let mut t = self.ticks.lock().unwrap_or_else(|e| e.into_inner());
+        *t = (t.0 + 1, t.1 + ms, t.2.max(ms));
+    }
+
+    /// (ticks, mean ms, longest ms) so far.
+    pub fn tick_stats(&self) -> (u64, u64, u64) {
+        let t = *self.ticks.lock().unwrap_or_else(|e| e.into_inner());
+        (t.0, t.1.checked_div(t.0).unwrap_or(0), t.2)
+    }
+
+    pub fn now(&self) -> u64 {
+        self.epoch.elapsed().as_millis() as u64
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Slot> {
+        self.slot.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Starts a checked plan; refused while another guide runs.
+    pub fn start(&self, plan: Plan, rules: Rules) -> Result<String, String> {
+        let now = self.now();
+        let mut slot = self.lock();
+        if slot.current.as_ref().is_some_and(|g| !g.ended()) {
+            return Err("a guide is running; stop it first".into());
+        }
+        slot.count += 1;
+        let id = format!("{}-{}", self.prefix, slot.count);
+        slot.current = Some(Guide::new(id.clone(), plan, rules, now));
+        Ok(id)
+    }
+
+    /// `None`: no such guide (another id, or the helper restarted).
+    pub fn status(&self, id: &str, after: u64) -> Option<Status> {
+        let slot = self.lock();
+        let g = slot.current.as_ref().filter(|g| g.id == id)?;
+        Some((g.events_after(after), g.ended()))
+    }
+
+    pub fn control(&self, id: &str, what: Control) -> bool {
+        let now = self.now();
+        let mut slot = self.lock();
+        match slot.current.as_mut().filter(|g| g.id == id) {
+            Some(g) => {
+                g.control(what, now);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Runs `f` on the running guide, if there is one (the drawing thread's tick).
+    pub fn with_running<T>(&self, f: impl FnOnce(&mut Guide) -> T) -> Option<T> {
+        let mut slot = self.lock();
+        slot.current.as_mut().filter(|g| !g.ended()).map(f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    #[derive(Deserialize)]
+    struct Cases {
+        plans: Vec<PlanCase>,
+        paths: Vec<PathCase>,
+    }
+
+    #[derive(Deserialize)]
+    struct PlanCase {
+        why: String,
+        plan: serde_json::Value,
+        error: Option<String>,
+        #[serde(default)]
+        step: Option<usize>,
+        #[serde(default)]
+        deny: Vec<String>,
+    }
+
+    #[derive(Deserialize)]
+    struct PathCase {
+        why: String,
+        path: String,
+        ok: bool,
+    }
+
+    fn cases() -> Cases {
+        serde_json::from_str(include_str!("../../../proto/desktop/guide-cases.json")).unwrap()
+    }
+
+    #[test]
+    fn the_shared_plan_cases() {
+        for c in cases().plans {
+            let got = check(&c.plan, &Rules::new(&c.deny));
+            match (&c.error, got) {
+                (None, Ok(_)) => {}
+                (Some(code), Err(r)) => {
+                    assert_eq!((r.code, r.step), (code.as_str(), c.step), "{}", c.why)
+                }
+                (want, got) => panic!("{}: want {want:?}, got {got:?}", c.why),
+            }
+        }
+    }
+
+    #[test]
+    fn the_spike_plans_pass_the_check() {
+        for (name, raw) in [
+            ("settings-de", include_str!("../spike/settings-de.json")),
+            ("settings-en", include_str!("../spike/settings-en.json")),
+            ("explorer", include_str!("../spike/explorer.json")),
+            ("vscode", include_str!("../spike/vscode.json")),
+        ] {
+            let v: serde_json::Value = serde_json::from_str(raw).unwrap();
+            assert!(check(&v, &Rules::new(&[])).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_shared_path_cases() {
+        for c in cases().paths {
+            assert_eq!(local_path_ok(&c.path), c.ok, "{}", c.why);
+        }
+    }
+
+    #[test]
+    fn a_place_is_opened_by_a_command_the_helper_builds() {
+        let settings = Open::Settings {
+            page: "display".into(),
+        };
+        assert_eq!(launch(&settings), Launch::Uri("ms-settings:display".into()));
+        assert_eq!(
+            explorer_args("C:\\Users\\Public\\a b.txt"),
+            "explorer.exe /select,\"C:\\Users\\Public\\a b.txt\""
+        );
+    }
+
+    // ---- the state machine, on a fake screen ----
+
+    const SETTINGS: &str = "SystemSettings.exe";
+
+    fn target(name: &str) -> Target {
+        Target {
+            window: WindowRef {
+                process: SETTINGS.into(),
+                class: "ApplicationFrameWindow".into(),
+            },
+            path: vec![PathPart {
+                control_type: "ListItem".into(),
+                name: name.into(),
+            }],
+            automation_id: None,
+        }
+    }
+
+    fn step(name: &str, expect: Expect) -> Step {
+        Step {
+            open: None,
+            target: target(name),
+            say: format!("Click {name}"),
+            expect,
+            timeout_s: None,
+        }
+    }
+
+    fn settings_window() -> Window {
+        Window {
+            handle: "0x10".into(),
+            title: "Settings".into(),
+            process: SETTINGS.into(),
+            class: "ApplicationFrameWindow".into(),
+            bounds: Bounds {
+                x: 0,
+                y: 0,
+                w: 1000,
+                h: 800,
+            },
+            ..Window::default()
+        }
+    }
+
+    #[derive(Default)]
+    struct Fake {
+        windows: RefCell<Vec<Window>>,
+        elements: RefCell<HashMap<String, Seen>>,
+        front: RefCell<Option<Window>>,
+        covered: RefCell<bool>,
+    }
+
+    impl Fake {
+        fn settings() -> Fake {
+            let f = Fake::default();
+            f.windows.borrow_mut().push(settings_window());
+            *f.front.borrow_mut() = Some(settings_window());
+            f
+        }
+        fn show(&self, name: &str, seen: Seen) {
+            self.elements.borrow_mut().insert(name.into(), seen);
+        }
+        fn hide(&self, name: &str) {
+            self.elements.borrow_mut().remove(name);
+        }
+    }
+
+    fn at(x: i32) -> Seen {
+        Seen {
+            bounds: Bounds {
+                x,
+                y: 100,
+                w: 200,
+                h: 40,
+            },
+            visible: true,
+            ..Seen::default()
+        }
+    }
+
+    impl Screen for Fake {
+        fn window(&self, w: &WindowRef) -> Option<Window> {
+            self.windows
+                .borrow()
+                .iter()
+                .find(|x| x.process.eq_ignore_ascii_case(&w.process) && x.class == w.class)
+                .cloned()
+        }
+        fn find(&self, _: &Window, t: &Target) -> Option<Seen> {
+            self.elements
+                .borrow()
+                .get(&t.path.last().unwrap().name)
+                .cloned()
+        }
+        fn foreground(&self) -> Option<Window> {
+            self.front.borrow().clone()
+        }
+        fn covered(&self, _: &Window, _: i32, _: i32) -> bool {
+            *self.covered.borrow()
+        }
+    }
+
+    fn guide(steps: Vec<Step>) -> Guide {
+        Guide::new("g-1".into(), Plan { v: 1, steps }, Rules::new(&[]), 0)
+    }
+
+    fn states(g: &Guide) -> Vec<(usize, State, Option<&'static str>)> {
+        g.events_after(0)
+            .into_iter()
+            .map(|e| (e.step, e.state, e.reason))
+            .collect()
+    }
+
+    #[test]
+    fn a_step_is_framed_and_done_when_the_expected_element_appears() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step(
+            "Display",
+            Expect::Appears {
+                target: Some(target("Scale")),
+            },
+        )]);
+        let t = g.tick(100, &screen);
+        assert_eq!(
+            t.draw,
+            Draw::Frame {
+                bounds: at(10).bounds,
+                say: "Click Display".into(),
+                down: false
+            }
+        );
+        screen.show("Scale", at(300));
+        assert_eq!(g.tick(300, &screen).draw, Draw::Hidden);
+        assert!(g.ended());
+        assert_eq!(
+            states(&g),
+            vec![(0, State::Active, None), (0, State::Done, None)]
+        );
+        // the done event carries the window's facts, so the node can decide again
+        assert_eq!(
+            g.events_after(1)[0].window.as_ref().unwrap().process,
+            SETTINGS
+        );
+    }
+
+    #[test]
+    fn steps_follow_each_other_and_a_toggle_waits_for_its_state() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        screen.show("Night light", at(10));
+        let mut g = guide(vec![
+            step("Display", Expect::Selected { target: None }),
+            step(
+                "Night light",
+                Expect::Toggled {
+                    state: OnOff::On,
+                    target: None,
+                },
+            ),
+        ]);
+        g.tick(0, &screen);
+        screen.show(
+            "Display",
+            Seen {
+                selected: true,
+                ..at(10)
+            },
+        );
+        g.tick(200, &screen);
+        screen.show(
+            "Night light",
+            Seen {
+                toggled: Some(false),
+                ..at(10)
+            },
+        );
+        g.tick(400, &screen);
+        assert!(!g.ended());
+        screen.show(
+            "Night light",
+            Seen {
+                toggled: Some(true),
+                ..at(10)
+            },
+        );
+        g.tick(600, &screen);
+        assert_eq!(
+            states(&g),
+            vec![
+                (0, State::Active, None),
+                (0, State::Done, None),
+                (1, State::Active, None),
+                (1, State::Done, None)
+            ]
+        );
+    }
+
+    #[test]
+    fn gone_needs_two_empty_reads() {
+        let screen = Fake::settings();
+        screen.show("OK", at(10));
+        let mut g = guide(vec![step("OK", Expect::Gone { target: None })]);
+        g.tick(0, &screen);
+        screen.hide("OK");
+        g.tick(200, &screen);
+        assert!(!g.ended());
+        g.tick(400, &screen);
+        assert_eq!(states(&g)[1], (0, State::Done, None));
+    }
+
+    #[test]
+    fn a_target_not_found_for_five_seconds_is_lost_and_a_slow_step_times_out() {
+        let screen = Fake::settings();
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        g.tick(0, &screen);
+        g.tick(4900, &screen);
+        assert!(!g.ended());
+        g.tick(5000, &screen);
+        assert_eq!(states(&g)[1], (0, State::Lost, Some("not_found")));
+
+        screen.show("Display", at(10));
+        let mut slow = guide(vec![Step {
+            timeout_s: Some(5),
+            ..step("Display", Expect::Focused { target: None })
+        }]);
+        slow.tick(0, &screen);
+        slow.tick(5000, &screen);
+        assert_eq!(states(&slow)[1].1, State::Timeout);
+    }
+
+    #[test]
+    fn a_closed_window_ends_the_guide_as_window_closed() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        g.tick(0, &screen);
+        screen.windows.borrow_mut().clear();
+        g.tick(100, &screen);
+        g.tick(5200, &screen);
+        assert_eq!(states(&g)[1], (0, State::Lost, Some("window_closed")));
+    }
+
+    #[test]
+    fn a_step_that_opens_a_place_launches_it_once_and_waits_longer_for_it() {
+        let screen = Fake::default();
+        let mut g = guide(vec![Step {
+            open: Some(Open::Settings {
+                page: "display".into(),
+            }),
+            ..step("Display", Expect::Focused { target: None })
+        }]);
+        assert_eq!(
+            g.tick(0, &screen).launch,
+            Some(Launch::Uri("ms-settings:display".into()))
+        );
+        assert_eq!(g.tick(200, &screen).launch, None);
+        g.tick(6000, &screen);
+        assert!(!g.ended(), "a place that opens gets 10 s");
+        g.tick(10_000, &screen);
+        assert!(g.ended());
+    }
+
+    #[test]
+    fn an_offscreen_target_points_down_at_the_windows_edge_and_says_so_once() {
+        let screen = Fake::settings();
+        screen.show(
+            "Bluetooth",
+            Seen {
+                offscreen: true,
+                ..at(10)
+            },
+        );
+        let mut g = guide(vec![step("Bluetooth", Expect::Focused { target: None })]);
+        let t = g.tick(0, &screen);
+        assert_eq!(
+            t.draw,
+            Draw::Frame {
+                bounds: Bounds {
+                    x: 0,
+                    y: 800 - DOWN_STRIP,
+                    w: 1000,
+                    h: DOWN_STRIP
+                },
+                say: "Click Bluetooth".into(),
+                down: true
+            }
+        );
+        g.tick(200, &screen);
+        let events = g.events_after(0);
+        assert_eq!(events.len(), 2);
+        assert!(events[1].offscreen && events[1].state == State::Active);
+    }
+
+    #[test]
+    fn the_frame_hides_over_protected_windows_and_when_covered() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        for front in [
+            Some(Window {
+                process: "KeePassXC.exe".into(),
+                title: "Passwords".into(),
+                ..Window::default()
+            }),
+            Some(Window {
+                process: "Topcoat.exe".into(),
+                title: "Topcoat".into(),
+                ..Window::default()
+            }),
+            Some(Window {
+                process: "msedge.exe".into(),
+                class: "Chrome_WidgetWin_1".into(),
+                title: "Hub".into(),
+                private_check: "clear".into(),
+                ..Window::default()
+            }),
+            Some(Window {
+                process: "unlisted.exe".into(),
+                class: "Chrome_WidgetWin_1".into(),
+                title: "Topcoat - Chat".into(),
+                private_check: "clear".into(),
+                ..Window::default()
+            }),
+            None, // elevated or the secure desktop
+        ] {
+            *screen.front.borrow_mut() = front.clone();
+            assert_eq!(g.tick(100, &screen).draw, Draw::Hidden, "{front:?}");
+        }
+        *screen.front.borrow_mut() = Some(settings_window());
+        *screen.covered.borrow_mut() = true;
+        assert_eq!(g.tick(100, &screen).draw, Draw::Hidden);
+        assert!(!g.ended(), "hiding is not losing");
+    }
+
+    #[test]
+    fn a_target_window_the_rules_withhold_ends_the_guide() {
+        let screen = Fake::default();
+        screen.windows.borrow_mut().push(Window {
+            title: "Settings - InPrivate".into(),
+            ..settings_window()
+        });
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        g.tick(0, &screen);
+        assert_eq!(states(&g)[1], (0, State::Lost, Some("withheld")));
+    }
+
+    #[test]
+    fn skip_moves_on_stop_and_the_stop_key_end_and_a_guide_expires() {
+        let screen = Fake::settings();
+        screen.show("A", at(10));
+        let mut g = guide(vec![
+            step("A", Expect::Focused { target: None }),
+            step("B", Expect::Focused { target: None }),
+        ]);
+        g.control(Control::Skip, 10);
+        g.control(Control::Stop, 20);
+        g.control(Control::Skip, 30); // after the end: nothing
+        assert_eq!(
+            states(&g),
+            vec![
+                (0, State::Active, None),
+                (0, State::Skipped, None),
+                (1, State::Active, None),
+                (1, State::Stopped, Some("stopped"))
+            ]
+        );
+        let mut k = guide(vec![step("A", Expect::Focused { target: None })]);
+        k.stop_key();
+        assert_eq!(states(&k)[1].2, Some("stop_key"));
+        let mut e = guide(vec![Step {
+            timeout_s: Some(600),
+            ..step("A", Expect::Focused { target: None })
+        }]);
+        e.tick(GUIDE_MS, &screen);
+        assert_eq!(states(&e)[1], (0, State::Stopped, Some("expired")));
+    }
+
+    #[test]
+    fn one_guide_at_a_time_and_ids_differ_across_restarts() {
+        let plan = Plan {
+            v: 1,
+            steps: vec![step("A", Expect::Focused { target: None })],
+        };
+        let guides = Guides::new("t1".into());
+        let id = guides.start(plan.clone(), Rules::new(&[])).unwrap();
+        assert!(guides.start(plan.clone(), Rules::new(&[])).is_err());
+        assert!(guides.control(&id, Control::Stop));
+        let (events, ended) = guides.status(&id, 0).unwrap();
+        assert!(ended && events.len() == 2);
+        assert_eq!(guides.status(&id, 2).unwrap().0, vec![]);
+        let next = guides.start(plan, Rules::new(&[])).unwrap();
+        assert_ne!(next, id);
+        assert!(guides.status(&id, 0).is_none(), "the old id is gone");
+        assert!(Guides::new("t2".into()).status(&next, 0).is_none());
+    }
+}
