@@ -11,8 +11,9 @@ use crate::registry::{self, RegKey};
 use crate::rules::Rules;
 
 pub const VERSION: u32 = 1;
-/// A `guide_start` line carries a whole plan (#318).
-const MAX_REQUEST: usize = 128 << 10;
+/// A `guide_start` line carries a whole plan (#318): 12 steps of two 16-part paths of 200-character
+/// names, as the node's JSON writes them (`\u2028` is six bytes), stay below this (about 540 KB).
+const MAX_REQUEST: usize = 1 << 20;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {
@@ -938,6 +939,35 @@ mod tests {
         assert_eq!(got[0]["refused"]["step"], 0);
         let none = ask1(&f, r#"{"v":1,"op":"guide_start"}"#);
         assert!(none[0]["error"].is_string());
+    }
+
+    #[test]
+    fn the_largest_plan_the_check_lets_through_fits_in_a_request_line() {
+        // every text at its longest, in a character JSON writers escape to six bytes (Go escapes
+        // U+2028); window classes and automation ids too
+        let wide = |n: usize| "\u{2028}".repeat(n);
+        let target = serde_json::json!({
+            "window": {"process": format!("{}.exe", "p".repeat(60)), "class": wide(128)},
+            "path": (0..16)
+                .map(|_| serde_json::json!({"control_type": "x".repeat(32), "name": wide(200)}))
+                .collect::<Vec<_>>(),
+            "automation_id": wide(128),
+        });
+        let step = serde_json::json!({
+            "open": {"kind": "explorer_select", "path": format!("C:\\{}", "a".repeat(257))},
+            "target": target,
+            "say": wide(120),
+            "expect": {"kind": "toggled", "state": "on", "target": target},
+            "timeout_s": 600,
+        });
+        let plan = serde_json::json!({"v": 1, "steps": vec![step; 12]});
+        let f = fake();
+        assert!(guide::check(&plan, &Rules::new(&[])).is_ok());
+        let line = format!("{{\"v\":1,\"op\":\"guide_start\",\"plan\":{plan}}}\n")
+            .replace('\u{2028}', "\\u2028");
+        assert!(line.len() < MAX_REQUEST, "{}", line.len());
+        let got = ask(&f, &line);
+        assert!(got[0]["guide"].is_string(), "{got:?}");
     }
 
     #[test]

@@ -890,7 +890,7 @@ only the service's SID read and write (`D:P(A;;GRGW;;;<sid>)`, the SID is the ta
 node opens the pipe of the console session at the anonymous impersonation level and trusts it only when it is served
 by a process of that session that runs the installed helper (the input helper's check, D24).
 
-The wire format is one JSON line each way, version 1, at most 128 KiB in (a guide's plan, #318) and 512 KiB out:
+The wire format is one JSON line each way, version 1, at most 1 MiB in (a guide's plan, #318: the largest plan the check lets through is about 540 KB) and 512 KiB out:
 
 - request `{"v":1, "op":"windows"|"focus"|"tree"|"registry", "deny":["notes.exe", …]?, "handle":"0x1a2b"?,
   "path":"…"?}`: `deny` carries the programs of `config.tools.desktop_deny` that the helper does not know by itself;
@@ -957,7 +957,7 @@ target or awaited window of a program of deny.json `processes` or `own`, or of `
 On screen the helper checks every target against the reading rules again when its step starts and while it draws.
 
 Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
-too old; a request line may now be up to 128 KiB, a full plan's size):
+too old; a request line may now be up to 1 MiB, the largest plan's size):
 
 - `guide_start {plan}` gives `{guide: id}`, or `refused: {code, step?}` with the codes above;
 - `guide_status {guide, after}` answers at once with `events`, the step events after counter `after`. The hub asks
