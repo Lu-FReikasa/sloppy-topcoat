@@ -131,12 +131,20 @@ describe("a guide on its card", () => {
         ended: true,
         events: [
           { n: 1, step: 0, state: "done" },
-          { n: 2, step: 1, state: "stopped", reason: "stop_key" },
+          {
+            n: 2,
+            step: 1,
+            state: "stopped",
+            reason: "stop_key",
+            offscreen: true,
+          },
         ],
       }),
     );
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText(/1 von 2 Schritten erledigt/)).toBeTruthy();
+    // a step that is over no longer asks the person to scroll to it
+    expect(screen.queryByText(/Scroll, um es zu finden/)).toBeNull();
     expect(screen.getByText("Mit Strg+Alt+Esc beendet.")).toBeTruthy();
   });
 

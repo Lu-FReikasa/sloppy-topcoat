@@ -94,7 +94,7 @@ export function GuideSteps({ proposal: p }: { proposal: AgentProposal }) {
   return (
     <div className="guide" data-testid="guide-steps">
       {(p.guide_sensitive ?? []).map((s) => (
-        <p key={s.page} className="notice guide-sensitive" role="note">
+        <p key={s.page} className="warn-text guide-sensitive" role="note">
           {t("guide.sensitive", { page: s.page })}
           {s.why && <span className="muted small"> {s.why}</span>}
         </p>
@@ -135,7 +135,9 @@ export function GuideSteps({ proposal: p }: { proposal: AgentProposal }) {
                 <li>
                   {t("guide.next")} <Expect step={step} />
                 </li>
-                {ev?.offscreen && <li>{t("guide.offscreen")}</li>}
+                {ev?.offscreen && ev.state === "active" && (
+                  <li>{t("guide.offscreen")}</li>
+                )}
                 {ev?.reason && (
                   <li>{t(`guide.reason.${ev.reason}`, ev.reason)}</li>
                 )}
