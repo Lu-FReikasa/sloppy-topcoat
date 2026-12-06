@@ -84,11 +84,18 @@ INVENTORY = {
 
 
 def eventually(check: Callable[[], Any], timeout: float = 5.0) -> Any:
-    """Retry ``check`` until it stops raising AssertionError (WS handling is asynchronous)."""
+    """Retry ``check`` until it stops raising AssertionError (WS handling is asynchronous).
+
+    A check that returns ``False`` counts as not yet, too: ``eventually(lambda: a == b)`` waits
+    (it returned at once before, PR #508). Any other value, ``None`` and ``[]`` included, is the
+    result; a check that waits for a non-empty value asserts it."""
     deadline = time.monotonic() + timeout
     while True:
         try:
-            return check()
+            result = check()
+            if result is False:
+                raise AssertionError("the check stayed False")
+            return result
         except AssertionError:
             if time.monotonic() > deadline:
                 raise
