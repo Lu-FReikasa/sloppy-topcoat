@@ -322,7 +322,8 @@ def _refusal(exc: jsonschema.ValidationError) -> str:
 def normalise_send(tool_input: dict[str, Any]) -> dict[str, Any]:
     """The answer of a run in the shape the schema wants, from the shapes small models write
     (live 2026-11-04 to 06: 45 refusals). ``coverage`` as ``true``, a text or a list per point, or
-    the whole of it as a list of points; a claim as a bare string or with extra keys (``tag``);
+    the whole of it as a list of points; a claim as a bare string, with extra keys (``tag``) or
+    under another name (``text``);
     ``open_points`` as one text. Nothing is invented: a value that cannot be read stays as it is
     and the schema refuses it."""
     if not isinstance(tool_input, dict):

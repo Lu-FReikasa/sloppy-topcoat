@@ -55,6 +55,27 @@ def test_claims_with_extra_keys_or_as_strings() -> None:
     _valid(doc)
 
 
+def test_a_claim_under_another_name_is_taken() -> None:
+    # gpt-oss wrote {"text": ..., "evidence": [...]} (live 2026-12-05: eight refusals in a row)
+    doc = normalise_send(
+        {
+            "kind": "result",
+            "summary": "s",
+            "claims": [
+                {"text": "A", "evidence": ["E1"]},
+                {"statement": "B", "evidence": "E2"},
+                {"claim": "C", "text": "not this", "evidence": []},
+            ],
+        }
+    )
+    assert doc["claims"] == [
+        {"claim": "A", "evidence": ["E1"]},
+        {"claim": "B", "evidence": ["E2"]},
+        {"claim": "C", "evidence": []},
+    ]
+    _valid(doc)
+
+
 def test_unreadable_values_stay_and_are_refused() -> None:
     doc = normalise_send({"kind": "result", "summary": "s", "claims": [42]})
     assert doc["claims"] == [42]
