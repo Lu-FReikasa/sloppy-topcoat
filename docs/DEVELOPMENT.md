@@ -24,7 +24,8 @@ Windows, `-race`, golangci-lint, cross-compile), web (lint, typecheck, vitest, b
 checks incl. the desktop overlay), hub (ruff, mypy baseline, migrations up/down, pytest on 4
 parallel workers), the integration test, the desktop crates (cargo fmt, test, Windows clippy; each
 skipped with a line when cargo, the Windows target or the GTK packages are missing) and the
-advisories (`make audit`, plus `cargo audit` when installed). The layout checks need a Chromium
+advisories (`make audit`, plus `make audit-desktop` when `cargo-audit` is installed; their hits are listed as
+`warn` and do not fail the run, like CI's advisories job). The layout checks need a Chromium
 (`CHROMIUM=<path>` for one that is not Playwright's own).
 `make check-fast` skips `-race`, pytest, the layout checks, the integration test, the desktop
 clippy and client tests and the advisories (about 3 minutes). The hub parts start a throw-away PostgreSQL on port 55432 (needs the `postgresql` and pgvector packages). Not covered

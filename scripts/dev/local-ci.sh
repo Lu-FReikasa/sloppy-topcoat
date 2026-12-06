@@ -11,6 +11,8 @@
 # desktop needs cargo (skipped with a line without it); its client tests need the GTK/WebKit dev packages
 # CI installs, its Windows clippy the x86_64-pc-windows-gnu target (rustup) and for the client MinGW.
 # audit needs network to the advisory databases; the desktop crates are checked when cargo-audit is installed.
+# Its findings are listed as `warn` and do not fail the run (like CI's advisories job, which gates nothing):
+# an advisory published upstream, or no route to vuln.go.dev, must not turn every branch's check red.
 #
 # Not covered (CI only): Windows tests (node-windows), Docker image + smoke test.
 # `hub` and `e2e` need a PostgreSQL 16 server with pgvector (postgresql-16 + postgresql-16-pgvector);
@@ -30,6 +32,7 @@ done
 [ ${#PARTS[@]} -eq 0 ] && PARTS=(node web hub e2e desktop audit)
 
 FAILED=()
+WARNED=()
 SUMMARY=()
 run() { # run <label> <dir> <cmd...>
   local label="$1" dir="$2"
@@ -41,6 +44,19 @@ run() { # run <label> <dir> <cmd...>
   else
     SUMMARY+=("FAIL  $((SECONDS - t0))s  $label")
     FAILED+=("$label")
+  fi
+}
+
+advise() { # advise <label> <dir> <cmd...>: like run, but a failure is a warning, not a FAIL
+  local label="$1" dir="$2"
+  shift 2
+  local t0=$SECONDS
+  echo "::: $label"
+  if (cd "$ROOT/$dir" && "$@"); then
+    SUMMARY+=("ok    $((SECONDS - t0))s  $label")
+  else
+    SUMMARY+=("warn  $((SECONDS - t0))s  $label (advisories found or database unreachable, see above)")
+    WARNED+=("$label")
   fi
 }
 
@@ -177,10 +193,9 @@ for part in "${PARTS[@]}"; do
         SUMMARY+=("skip  -     audit (--fast)")
         continue
       fi
-      run "audit: web, hub, node (make audit)" . make audit
+      advise "audit: web, hub, node (make audit)" . make audit
       if command -v cargo-audit >/dev/null; then
-        run "audit: desktop crates (cargo audit)" . bash -c \
-          "cargo audit --file desktop/src-tauri/Cargo.lock && cargo audit --file desktop/helper/Cargo.lock"
+        advise "audit: desktop crates (make audit-desktop)" . make audit-desktop
       else
         SUMMARY+=("skip  -     audit: desktop crates (cargo install cargo-audit --locked --version 0.23.0)")
       fi
@@ -191,4 +206,5 @@ done
 echo
 echo "=== summary (CI-only: windows tests, docker image + smoke test) ==="
 printf '%s\n' "${SUMMARY[@]}"
+[ ${#WARNED[@]} -gt 0 ] && echo "WARNINGS (not failing): ${WARNED[*]}"
 [ ${#FAILED[@]} -eq 0 ] && echo "ALL OK" || { echo "FAILED: ${FAILED[*]}"; exit 1; }
