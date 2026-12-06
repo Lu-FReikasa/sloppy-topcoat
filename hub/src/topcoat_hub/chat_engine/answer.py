@@ -1586,8 +1586,13 @@ _ABOUT_PROJECTS = re.compile(r"\b(?:projekt\w*|aufgabe\w*|project\w*|tasks?)\b",
 # in a conversation with the workshop (Development) "the project" is the repository: there only
 # words that name the project system itself redirect (live_dev r10, 2026-12-06: "the main language
 # of the project" went to Projects before any model saw it)
+# Tasks count only next to a project ("the tasks of project X", not "which tasks fail in CI"), and
+# topics not at all: "themen?" also matched the English "theme", and Development builds themes.
 _ABOUT_PROJECT_SYSTEM = re.compile(
-    r"\b(?:projekte|projects|aufgabe\w*|tasks?|themen?|topics?)\b", re.I
+    r"\b(?:projekte|projects)\b"
+    r"|\b(?:aufgabe\w*|tasks?)\b.*\b(?:projekt\w*|project\w*)\b"
+    r"|\b(?:projekt\w*|project\w*)\b.*\b(?:aufgabe\w*|tasks?)\b",
+    re.I | re.S,
 )
 
 
