@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub.db import get_db
 from topcoat_hub.models import DEV_ADMIN_ID, ApiKey, SignInSession, User
 from topcoat_hub.ratelimit import AddressLimiter
+from topcoat_hub.services import services
 
 API_KEY_PREFIX = "tc_"
 
@@ -109,7 +110,7 @@ async def api_user(request: Request, db: AsyncSession = Depends(get_db)) -> Curr
     any user; revoked keys are rejected. Everything that needs "who is calling" depends on
     this, so OIDC can replace it later without touching the endpoints (stage 5). Until then
     other users exist for isolation (D20) and authenticate with API keys."""
-    settings = request.app.state.settings
+    settings = services(request).settings
     cookie = request.cookies.get(SESSION_COOKIE)
     if cookie and settings.oidc_issuer:
         session_user = await user_of_session(db, cookie, settings)
@@ -124,7 +125,7 @@ async def api_user(request: Request, db: AsyncSession = Depends(get_db)) -> Curr
     token = bearer_token(request.headers)
     if token is None:
         raise _unauthorized()
-    limiter: AddressLimiter | None = getattr(request.app.state, "sign_ins", None)
+    limiter: AddressLimiter | None = getattr(services(request), "sign_ins", None)
     address = client_address(request.client)
     if limiter is not None and limiter.blocked(address):
         raise _too_many(limiter.retry_after(address))

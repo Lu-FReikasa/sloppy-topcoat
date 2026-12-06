@@ -18,6 +18,7 @@ from tests.test_core import store_call
 from tests.test_memory import chat_once
 from tests.users import make_user
 from topcoat_hub import chat_review, gateway
+from topcoat_hub.node_policy import AppRow, NodePolicy
 
 A_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
 LONG = (
@@ -767,3 +768,25 @@ def test_a_model_of_the_authors_family_checks_last() -> None:
     assert same_family("openai_gpt-oss-20b-MXFP4@node-desk", "gpt-oss-20b-Q4@x")
     assert not same_family("openai_gpt-oss-20b-MXFP4", "Qwen3-Coder-30B-A3B-IQ4_NL")
     assert not same_family(None, "gpt-oss")
+
+
+def test_a_pinned_conversation_is_read_on_its_pin_or_not_at_all(client: TestClient, world) -> None:
+    """The pinned lane: a look the person asks for in a conversation pinned to a node keeps the
+    pin (here the author's own model on it, not the other model of another node); a pin that the
+    row of the work keeps free is refused, not moved to another node."""
+    _, _, rv, _ = world
+    conv = new_conv(client, model="small", node="node-a")
+    chat_once(client, "Wo läuft Plex?", conv)
+    answer_id = _answer_with_evidence(client, conv, {"E1": "plex: up"})
+    rv.settings.review_scheduled = False
+    gw = client.app.state.gateway
+    policy = gw.policy
+    gw.set_policy(NodePolicy(applications={"background": AppRow(nodes=("node-b",))}))
+    try:
+        assert client.portal.call(rv.review_now, A_ID, answer_id) is False
+    finally:
+        gw.set_policy(policy)
+    assert client.portal.call(rv.review_now, A_ID, answer_id) is True
+    reviews = client.get(f"/api/conversations/{conv}/reviews", headers=AUTH).json()
+    [review] = [r for r in reviews if r["reviewer_model"] != chat_review.HUB_CHECK]
+    assert review["reviewer_model"] == "small"  # "other" on node-b would leave the pin

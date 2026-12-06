@@ -20,17 +20,18 @@ from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
 from topcoat_hub.db import get_db
 from topcoat_hub.models import AgentEvidence, AgentStep, AgentTask
 from topcoat_hub.proposals import ProposalError, ProposalService
+from topcoat_hub.services import services
 from topcoat_hub.tools import Caller
 
 router = APIRouter(prefix="/api/agent")
 
 
 def _service(request: Request) -> AgentService:
-    return request.app.state.agents
+    return services(request).agents
 
 
 def _proposals(request: Request) -> ProposalService:
-    return request.app.state.proposals
+    return services(request).proposals
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
@@ -299,7 +300,7 @@ async def _tool_modes(request: Request, db: AsyncSession) -> dict[str, Any]:
     modes = {k: v for k, v in value.items() if v in TOOL_MODES} if isinstance(value, dict) else {}
     return {
         "tool_modes": modes,
-        "default_tool_mode": request.app.state.settings.agent_tool_mode,
+        "default_tool_mode": services(request).settings.agent_tool_mode,
         "modes": list(TOOL_MODES),
     }
 

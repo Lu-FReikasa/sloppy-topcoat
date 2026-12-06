@@ -23,6 +23,7 @@ from topcoat_hub.chat_engine.turn import Turn, replace_old_answer
 from topcoat_hub.gateway import CONTEXT_FULL_MESSAGE, GatewayError, Upstream, is_context_full
 from topcoat_hub.job_log import set_job_context
 from topcoat_hub.memory import Recalled, is_followup
+from topcoat_hub.services import services
 
 log = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ async def pipeline_events(
     tools: str,
     outcome: "asyncio.Future[Response | None]",
 ) -> AsyncIterator[str]:
-    state = request.app.state
+    state = services(request)
     emoji = await steps._reaction_for(request, turn)
     if emoji is not None:
         await replace_old_answer(state, user, turn)
@@ -240,7 +241,7 @@ async def pipeline_events(
         notes = await steps._second_look_block(request, user, turn) + notes
         notes += turn.accepted_hint  # last, next to the person's "ja": what it agreed to
         earlier = await chat_tools.earlier_check(
-            request.app.state.sessionmaker, user.uuid, turn.conversation_id
+            services(request).sessionmaker, user.uuid, turn.conversation_id
         )
         if earlier is not None:  # a follow-up without a check still sees what was read (1.3)
             room = min(max(budget // 3, 0) * chat.CHARS_PER_TOKEN, chat_tools.EARLIER_CHARS)
@@ -395,7 +396,7 @@ async def pipeline_events(
         after_done = None
         # a revision is asked with what the model was shown, the images included
         shown_prompt = replace(prompt, messages=sent) if sent is not None else prompt
-        held = steps._held_for(turn, shown_prompt, on_tool, request.app.state.settings)
+        held = steps._held_for(turn, shown_prompt, on_tool, services(request).settings)
         if held is None and turn.second_look and turn.verify_model:
             # "thorough": a second look at every answer; without a check there is no evidence, the
             # reviewer marks what looks wrong or cannot be known without looking (quality.py)

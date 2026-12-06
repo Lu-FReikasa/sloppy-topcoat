@@ -23,6 +23,7 @@ from topcoat_hub.models import (
     Conversation,
     Message,
 )
+from topcoat_hub.services import services
 
 log = logging.getLogger(__name__)
 
@@ -120,11 +121,11 @@ async def _defaults(db: AsyncSession, request: Request, store: ChatStore) -> dic
         "user": user,
         "hub": {
             # model families whose quality level also sets how long the model thinks
-            "effort_families": chat.effort_families(request.app.state.settings.chat_effort),
+            "effort_families": chat.effort_families(services(request).settings.chat_effort),
         },
         # what a conversation without its own pick uses: the model of the row of the chat
         "effective_model": (
-            await request.app.state.gateway.resolver.resolve("answer", application="chat")
+            await services(request).gateway.resolver.resolve("answer", application="chat")
         ).model,
     }
 

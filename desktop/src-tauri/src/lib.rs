@@ -14,6 +14,7 @@
 //! `"mode": "windows"` keeps the selector and a native window per program.
 
 mod nav;
+mod lang;
 mod devtools;
 mod overlay;
 mod arrange;
@@ -601,9 +602,10 @@ pub fn run() {
                 }
             }
             let show = MenuItem::with_id(app, "overlay", "Overlay", true, None::<&str>)?;
-            let open = MenuItem::with_id(app, "open", "Programm wählen", true, None::<&str>)?;
-            let tidy = MenuItem::with_id(app, "arrange", "Fenster anordnen", cfg!(windows), None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
+            let say = lang::tray_texts(lang::system_is_german());
+            let open = MenuItem::with_id(app, "open", say.open, true, None::<&str>)?;
+            let tidy = MenuItem::with_id(app, "arrange", say.arrange, cfg!(windows), None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", say.quit, true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &open, &tidy, &quit])?;
             let mut tray = TrayIconBuilder::with_id(TRAY).menu(&menu).tooltip("Topcoat");
             if let Some(icon) = app.default_window_icon() {

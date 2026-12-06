@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub import agent_contract, plugin_registry
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.models import UiGrant, UiProfile, UiTemplate, User
+from topcoat_hub.services import services
 from topcoat_hub.ui import prefs as prefs_mod
 from topcoat_hub.ui import themes as themes_mod
 from topcoat_hub.ui.access import Access, effective_agent, resolve_access
@@ -40,12 +41,12 @@ def _fail(exc: UiError) -> HTTPException:
 
 
 def _runtime(request: Request) -> UiRuntime:
-    runtime: UiRuntime = request.app.state.ui
+    runtime: UiRuntime = services(request).ui
     return runtime
 
 
 def _publish(request: Request, event: str, data: dict[str, Any]) -> None:
-    request.app.state.bus.publish(event, data)
+    services(request).bus.publish(event, data)
 
 
 def _not_found() -> HTTPException:
@@ -92,7 +93,7 @@ async def bootstrap(request: Request, user: CurrentUser = Depends(api_user)) -> 
     """Everything the web needs to draw: the person's access, choices (the desktop), the modules
     they may open and the programs they are offered."""
     runtime = _runtime(request)
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         access = await resolve_access(db, user.uuid, user.role)
         templates = await TemplateStore(db).all()
         prefs = await PrefsStore(db, user.uuid).get()
@@ -113,7 +114,7 @@ async def bootstrap(request: Request, user: CurrentUser = Depends(api_user)) -> 
 
 async def _offered(request: Request, user: CurrentUser) -> tuple[list[dict[str, Any]], set[str]]:
     """The manifests a person is offered and the programs they may open (D105)."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         access = await resolve_access(db, user.uuid, user.role)
         templates = await TemplateStore(db).all()
         active, registered = await plugin_registry.Registry(db).state()
@@ -151,7 +152,7 @@ class PrefsBody(BaseModel):
 
 @router.get("/prefs")
 async def get_prefs(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         return await PrefsStore(db, user.uuid).get()
 
 
@@ -162,7 +163,7 @@ async def put_prefs(
     """Change the choices that are present; each value is checked against its list or range."""
     patch = body.model_dump(exclude_none=True)
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             new = await PrefsStore(db, user.uuid).apply(patch)
             await db.commit()
     except UiError as exc:
@@ -179,7 +180,7 @@ async def list_themes(
     request: Request, _user: CurrentUser = Depends(api_user)
 ) -> list[dict[str, Any]]:
     """The custom themes everybody can choose from (the built-in ones come with the web build)."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         previews = await AssetStore(db).previews()
         return [
             themes_mod.view(t, previews.get(t.key)) for t in await themes_mod.ThemeStore(db).all()
@@ -192,7 +193,7 @@ async def check_theme(
 ) -> Any:
     """What is wrong with a theme document, without storing it (the editor asks while typing)."""
     fixed, notes = themes_mod.normalise(doc)
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         known = await themes_mod.known_views(db)
     return {"problems": themes_mod.theme_problems(fixed, known), "normalised": notes}
 
@@ -207,7 +208,7 @@ async def put_theme(
             400, detail={"code": "invalid_theme", "message": "the key of the theme must be " + key}
         )
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             row, created = await themes_mod.ThemeStore(db).put(doc, admin.uuid)
             await db.commit()
             view = themes_mod.view(row)
@@ -225,7 +226,7 @@ async def delete_theme(
     key: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> None:
     """Delete a custom theme; whoever had chosen it draws the terminal from now on."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         gone = await themes_mod.ThemeStore(db).delete(key)
         await db.commit()
     if not gone:
@@ -251,7 +252,7 @@ async def workspace_agent(
 
     ``language`` (``de``/``en``) is the language the GUI shows; without it the contract is in the
     person's stored language, else English."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         template, access = await _visible(db, user, key)
         if language not in agent_contract.LANGUAGES:
             row = await db.get(User, user.uuid)
@@ -289,7 +290,7 @@ class DuplicateBody(BaseModel):
 async def list_templates(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         return {"templates": [template_view(t) for t in await TemplateStore(db).all()]}
 
 
@@ -297,7 +298,7 @@ async def list_templates(
 async def get_template(
     key: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         template = await TemplateStore(db).get(key)
         if template is None:
             raise _not_found()
@@ -312,7 +313,7 @@ async def put_template(
     runtime = _runtime(request)
     try:
         fields = clean_template_fields(body.model_dump(), runtime.manifest)
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             store = TemplateStore(db)
             row = await store.get(key)
             created = row is None
@@ -335,7 +336,7 @@ async def duplicate_template(
 ) -> dict[str, Any]:
     runtime = _runtime(request)
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             store = TemplateStore(db)
             source = await store.get(key)
             if source is None:
@@ -366,7 +367,7 @@ async def delete_template(
     key: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             store = TemplateStore(db)
             row = await store.get(key)
             if row is None:
@@ -412,7 +413,7 @@ def profile_view(p: UiProfile, grants: list[UiGrant]) -> dict[str, Any]:
 async def list_profiles(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         rows = await ProfileStore(db).all()
         return {"profiles": [profile_view(p, g) for p, g in rows]}
 
@@ -423,7 +424,7 @@ async def put_profile(
 ) -> dict[str, Any]:
     try:
         grants = clean_grants([g.model_dump() for g in body.grants])
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             store = ProfileStore(db)
             row = await store.put(name, body.description, grants, body.default)
             await db.commit()
@@ -441,7 +442,7 @@ async def delete_profile(
     name: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             store = ProfileStore(db)
             row = await store.get(name)
             if row is None:
@@ -458,8 +459,8 @@ async def delete_profile(
 async def list_users(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
-    async with request.app.state.sessionmaker() as db:
-        idle = timedelta(hours=request.app.state.settings.session_idle_hours)
+    async with services(request).sessionmaker() as db:
+        idle = timedelta(hours=services(request).settings.session_idle_hours)
         return {"users": await ProfileStore(db).users(idle)}
 
 
@@ -477,7 +478,7 @@ async def put_user_profile(
     _admin: CurrentUser = Depends(require_admin),
 ) -> dict[str, Any]:
     try:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             await ProfileStore(db).set_user_profile(user_id, body.profile)
             await db.commit()
     except UiError as exc:

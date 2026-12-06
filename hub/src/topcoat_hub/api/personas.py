@@ -18,6 +18,7 @@ from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.models import Conversation, User
 from topcoat_hub.personas import PersonaError, PersonaStore
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/personas")
 
@@ -31,7 +32,7 @@ def _refused(exc: PersonaError) -> HTTPException:
 
 
 async def _db(request: Request) -> Any:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         yield db
 
 
@@ -209,7 +210,7 @@ async def confirm(
     )
     await db.commit()
     try:
-        await request.app.state.core.sync_settings(
+        await services(request).core.sync_settings(
             user.uuid, settings.system_prompt if settings else None, address
         )
     except PersonaError as exc:

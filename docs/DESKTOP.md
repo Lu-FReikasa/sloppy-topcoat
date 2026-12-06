@@ -116,7 +116,7 @@ taskbar stays.
 - The theme controls saturation, density, ornament, motion.
 - The shells Terminal (tile), Schreibtisch (desk) and the narrow stack, the per-shell layout
   documents (`ui_layouts`, `ui_templates.layouts`, `/api/ui/layouts`, `/api/ui/templates/{key}/
-  layouts`, `proto/ui/layout.schema.json`), the shell choice and the "add window" menu.
+  layouts`, the layout schema that was `proto/ui/layout.schema.json`), the shell choice and the "add window" menu.
 - The menu bar with workspaces, shell picker, appearance, look, language, add node, logout: the
   language and logging out are in the person's menu on the taskbar, adding a node is a view of
   Administration and an action of the palette.

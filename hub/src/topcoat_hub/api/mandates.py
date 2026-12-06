@@ -19,6 +19,7 @@ from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_mandates import DEFAULT_DAYS, MAX_DAYS, mandate_view
 from topcoat_hub.project_store import ProjectError
 from topcoat_hub.project_views import node_view
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/project")
 
@@ -49,7 +50,7 @@ async def release_order(
     _person(user)
     await card_nonce.require(request, user, "mandate", order_id)
     store = _store(request)
-    service = MessageService(store, request.app.state.agents, request.app.state.proposals)
+    service = MessageService(store, services(request).agents, services(request).proposals)
     try:
         order, mandate, note = await service.release_order(
             user.uuid, True, order_id, days=body.days, text=body.text, push=body.push

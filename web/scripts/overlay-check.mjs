@@ -17,7 +17,7 @@
 // SHOTS=<dir> keeps two screenshots of each step: `*.png` as the page draws itself (see-through)
 // and `*-desk.png` over a busy desktop with the client's dark tint, as a person sees it.
 // CHANNEL=msedge (or chrome) uses an installed browser instead of Playwright's own Chromium;
-// CHROMIUM=<path> a browser binary. DIST=<dir> checks another build. Not part of CI (no browsers).
+// CHROMIUM=<path> a browser binary. DIST=<dir> checks another build. Runs in CI (web job) and in `make check`.
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";

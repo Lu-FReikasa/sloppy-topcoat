@@ -19,12 +19,13 @@ from topcoat_hub.releases import (
     ReleaseService,
     build_view,
 )
+from topcoat_hub.services import services
 
 router = APIRouter()
 
 
 def _service(request: Request) -> ReleaseService:
-    return request.app.state.releases  # type: ignore[no-any-return]
+    return services(request).releases  # type: ignore[no-any-return]
 
 
 def _http(exc: ReleaseError) -> HTTPException:
@@ -52,7 +53,7 @@ class PublishBody(BaseModel):
 @router.get("/api/releases")
 async def overview(request: Request, user: CurrentUser = Depends(require_admin)) -> dict[str, Any]:
     service = _service(request)
-    updates = request.app.state.updates
+    updates = services(request).updates
     return {
         "enabled": service.enabled,
         "channel_enabled": updates.enabled,
@@ -107,7 +108,7 @@ async def manifests(
         "channel": channel,
         "created": created,
         "previous_version": service.previous_version(channel),
-        "key_ids": request.app.state.updates.key_ids,
+        "key_ids": services(request).updates.key_ids,
         "build": build_view(build),
         "manifests": listed,
     }

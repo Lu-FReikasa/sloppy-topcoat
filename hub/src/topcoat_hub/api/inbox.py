@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from topcoat_hub import inbox
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.inbox import InboxStore, item_view
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/inbox")
 
@@ -18,12 +19,12 @@ def _not_found() -> HTTPException:
 
 
 def _changed(request: Request, user: CurrentUser) -> None:
-    request.app.state.bus.publish("inbox", {"_user": user.id})
+    services(request).bus.publish("inbox", {"_user": user.id})
 
 
 async def _look(request: Request, user: CurrentUser) -> None:
     """Bring the items in line with their sources; the other tabs hear about new ones."""
-    state = request.app.state
+    state = services(request)
     if await inbox.sync(state.sessionmaker, user.uuid, getattr(state, "proposals", None)):
         _changed(request, user)
 
@@ -37,7 +38,7 @@ async def listing(
     """Unread items and urgent ones that are not settled, in their groups (decide, errors,
     results). A read item is gone from here; the thing it is about stays in its application."""
     await _look(request, user)
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = InboxStore(db, user.uuid)
         items = await store.listing(application)
         return {"items": [item_view(i) for i in items], "counts": await store.counts()}
@@ -46,7 +47,7 @@ async def listing(
 @router.get("/counts")
 async def counts(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     await _look(request, user)
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         return await InboxStore(db, user.uuid).counts()
 
 
@@ -56,7 +57,7 @@ async def read_all(
 ) -> dict[str, Any]:
     """Mark everything read (of one application, if named); what still waits for an action stays
     in the inbox."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         n = await InboxStore(db, user.uuid).read_all(application)
         await db.commit()
     _changed(request, user)
@@ -68,7 +69,7 @@ async def open_item(
     item_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     """Opening an item marks it read; it leaves the inbox unless it is urgent and not settled."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         item = await InboxStore(db, user.uuid).open(item_id)
         if item is None:
             raise _not_found()
@@ -83,7 +84,7 @@ async def resolve_item(
     item_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     """The person says the matter is settled (a failure acknowledged)."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         item = await InboxStore(db, user.uuid).resolve(item_id)
         if item is None:
             raise _not_found()
@@ -97,7 +98,7 @@ async def resolve_item(
 async def delete_item(
     item_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> None:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         if not await InboxStore(db, user.uuid).delete(item_id):
             raise _not_found()
         await db.commit()

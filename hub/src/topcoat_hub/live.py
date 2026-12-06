@@ -146,7 +146,7 @@ class NodeSessions:
     def __init__(self) -> None:
         self._sessions: dict[uuid.UUID, NodeSession] = {}
         # called when a node connects: work that waited for a node may start now
-        self.on_connect: list[Callable[[], None]] = []
+        self.on_connect: list[Callable[[], object]] = []  # what they return is ignored
         # when a node's session last ended (monotonic seconds), until it is back (#397)
         self._left: dict[uuid.UUID, float] = {}
         # calls that wait for a node to come back (wait_back)

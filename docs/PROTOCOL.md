@@ -942,6 +942,55 @@ The wire format is one JSON line each way, version 1, at most 4 KiB in and 512 K
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
 connection. Every op only reads. The node applies the deny rules again to every reply (`node/internal/deskhelper`).
 
+#### Guides (D131, #318; contract first, the helper and node parts are being built)
+
+A guide shows the person how to do something themselves: the helper opens a place, draws a click-through frame around
+the step's target with the step's text, and moves on when it sees the expected change. It changes nothing in any
+app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, each with
+
+- `target`: a window by `process` (as `windows` names it, a store app by its app) and `class`, and an element by its
+  `path` of `{control_type, name}` (1–16 entries) plus `automation_id?`: the first entry is found below the window,
+  each next one below the one before (breadth first, nearest match, not necessarily a direct child); for the last
+  entry an element of that control type and automation id counts too when none has the name. Never a handle or
+  coordinates: the helper finds the target again at every step;
+- `say`: one line of plain text, at most 120 characters, without control characters (C0, C1), line or paragraph separators or Unicode format characters (category Cf: zero-width, bidirectional, soft hyphen, tags …);
+- `expect`: `appears` (of its own `target`), `gone`, `selected`, `expanded`, `focused` (of `target?`, default the
+  step's target),
+  `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
+- `open?`: `{kind: "settings", page}` (a page of `proto/desktop/settings-pages.json`, opened as `ms-settings:<page>`)
+  or `{kind: "explorer_select", path}` (`explorer.exe /select,"<path>"` for a plain absolute path on a drive letter:
+  no UNC or device path, stream, wildcard, quote, comma, `.`/`..` or segment ending in a dot or space; the helper
+  also wants a local fixed drive and an existing file). The helper builds the command itself; there is no free URI;
+- `timeout_s?`: 5–600, default 120.
+
+The hub (`hub/src/topcoat_hub/desktop_guide.py`), the node and the helper each check a plan with the same rules
+(`proto/desktop/guide-cases.json`): codes `invalid_plan` (the schema), `unknown_page`, `bad_path`, `denied_target` (a
+target or awaited window of a program of deny.json `processes` or `own`, or of `config.tools.desktop_deny`) and
+`browser_target` (a program of deny.json `browsers`), each with the index of the first step that breaks a rule.
+The hub also refuses a plan larger than 64 KiB as compact UTF-8 JSON (`too_large`): the schema alone allows more
+than the helper's request line holds.
+On screen the helper checks every target against the reading rules again when its step starts and while it draws.
+
+Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
+too old; a request line may now be up to 128 KiB, a full plan's size):
+
+- `guide_start {plan}` gives `{guide: id}`, or `refused: {code, step?}` with the codes above;
+- `guide_status {guide, after}` answers at once with `events`, the step events after counter `after`. The hub asks
+  about once a second: the pipe serves one request at a time, so a long poll would hold up every other `desktop.*`
+  call. An event is `{n, step, state, reason?, offscreen?, window?}`: `state` is `active`, `done`, `timeout`, `lost`,
+  `skipped` or `stopped`; `reason` says why a guide ended early (`not_found`, `window_closed`, `withheld`,
+  `open_failed`, `expired`, `stop_key`, `stopped`); `offscreen: true` on an `active` event means the target needs
+  scrolling (the chat and the persona say "scroll down to …", the frame points down at the window's edge); `window`
+  is the target window's `{process, class, title, app_id?, private_check?}`, so the node decides again. `ended:
+  true` once the guide is over; a guide the helper no longer knows (a restart) answers `gone: true`;
+- `guide_control {guide, do}` with `do` `stop` or `skip` (the person's "stop" or "skip", by voice or on the card).
+
+One guide at a time per session, at most 15 minutes; the helper holds the stop key `Ctrl+Alt+Esc` only while a guide
+runs. Node capabilities: `desktop.guide {plan}` (state-changing: only through `capability.execute` with the proposal
+and hash of the "Show me" card, D43), `desktop.guide_status {guide, after}` and `desktop.guide_control {guide, do}`
+(stopping or skipping takes something away and needs no click), all named-only and off by default like the other
+`desktop.*`.
+
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
 (`<prefix>.<action>`), `group` (the area it belongs to, such as `docker`, `connectors`, `workshop`),

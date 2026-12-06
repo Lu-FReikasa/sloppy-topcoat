@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from topcoat_hub.services import services
+
 
 def make_engine(url: str) -> AsyncEngine:
     return create_async_engine(url, pool_pre_ping=True)
@@ -21,5 +23,5 @@ def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
 
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
     """FastAPI dependency yielding a session bound to the app's engine."""
-    async with request.app.state.sessionmaker() as session:
+    async with services(request).sessionmaker() as session:
         yield session
