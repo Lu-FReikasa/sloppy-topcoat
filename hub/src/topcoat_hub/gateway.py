@@ -511,10 +511,10 @@ class StreamAssembler:
         }
 
 
-_background: set[asyncio.Task[None]] = set()
+_background: set[asyncio.Task[Any]] = set()
 
 
-def spawn(coro: Awaitable[None]) -> "asyncio.Future[None]":
+def spawn[T](coro: Awaitable[T]) -> "asyncio.Future[T]":
     """Run cleanup that must not be cut short by a cancelled request (a client that went
     away cancels the response task; awaiting in a ``finally`` there would be cancelled too), or
     work that outlives its request (an answer, E3-07). Returns the task."""
@@ -745,7 +745,7 @@ class Gateway:
         # the proofs, so a new rating is used after the next load_proofs)
         self.answer_quality: dict[str, float] = {}
         # one queue for the nodes that can serve a request: the node is chosen late (pool_queue.py)
-        self.free_listeners: list[Callable[[], None]] = []
+        self.free_listeners: list[Callable[[], object]] = []  # what they return is ignored
         self._pool = PoolQueue(
             lambda offer: self._slot(offer.node_id, getattr(offer, "slots", None)),
             max_waiting=settings.gateway_queue_max_waiting,

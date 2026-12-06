@@ -40,6 +40,7 @@ from topcoat_hub.node_policy import (
     spoken_row,
 )
 from topcoat_hub.protocol import ProtocolError
+from topcoat_hub.services import services
 from topcoat_hub.views import node_summary
 
 log = logging.getLogger(__name__)
@@ -141,7 +142,7 @@ def _embedding_choices(nodes: list[dict[str, Any]], chosen: str) -> list[str]:
 
 
 async def _view(request: Request, db: AsyncSession) -> dict[str, Any]:
-    state = request.app.state
+    state = services(request)
     policy: NodePolicy = state.gateway.policy
     rows = await db.execute(
         select(Node, NodeInventory)
@@ -189,7 +190,7 @@ async def get_scheduling(
 async def _store(request: Request, db: AsyncSession, policy: NodePolicy) -> Any:
     await set_hub_setting(db, POLICY_KEY, policy.to_json() or None)
     await db.commit()
-    request.app.state.gateway.set_policy(policy)
+    services(request).gateway.set_policy(policy)
     return await _view(request, db)
 
 
@@ -211,7 +212,7 @@ async def put_scheduling(
     db: AsyncSession = Depends(get_db),
     user: CurrentUser = Depends(require_admin),
 ) -> Any:
-    current: NodePolicy = request.app.state.gateway.policy
+    current: NodePolicy = services(request).gateway.policy
     try:
         policy = parse_policy(
             {
@@ -225,10 +226,10 @@ async def put_scheduling(
     except PolicyError as exc:
         return _error(400, "invalid_policy", str(exc))
     log.info("scheduling changed by %s: %s", user.name, policy.to_json())
-    request.app.state.scheduling_log.add("policy", user.name, _describe(policy))
+    services(request).scheduling_log.add("policy", user.name, _describe(policy))
     view = await _store(request, db, policy)
     if policy.embedding_model != current.embedding_model:
-        embedder = getattr(request.app.state, "embedder", None)
+        embedder = getattr(services(request), "embedder", None)
         refresh = getattr(embedder, "refresh", None)
         if refresh is not None:
             spawn(refresh())
@@ -278,7 +279,7 @@ async def _row_preview(state: Any, key: str) -> dict[str, Any]:
 
 
 async def _table_view(request: Request) -> dict[str, Any]:
-    state = request.app.state
+    state = services(request)
     policy: NodePolicy = state.gateway.policy
     keys = list(row_keys())
     return {
@@ -307,7 +308,7 @@ async def put_table(
 ) -> Any:
     """Replace the table. Every node named must exist and every row must parse; a row that has
     models or nodes decides for its application, an empty row leaves it to the older lists."""
-    current: NodePolicy = request.app.state.gateway.policy
+    current: NodePolicy = services(request).gateway.policy
     try:
         policy = replace(
             current, applications=parse_policy({"applications": body.rows}).applications
@@ -316,7 +317,7 @@ async def put_table(
     except PolicyError as exc:
         return _error(400, "invalid_table", str(exc))
     log.info("scheduling table changed by %s: %s", user.name, policy.to_json().get("applications"))
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "table",
         user.name,
         "; ".join(
@@ -329,7 +330,7 @@ async def put_table(
 
 
 async def _pools_view(request: Request) -> dict[str, Any]:
-    gateway = request.app.state.gateway
+    gateway = services(request).gateway
     policy: NodePolicy = gateway.policy
     nodes = []
     for view in await gateway.node_views(all_models=True):
@@ -400,14 +401,14 @@ async def put_pools(
     user: CurrentUser = Depends(require_admin),
 ) -> Any:
     """Replace the pools. Every node must exist; an empty list (or no entry) means every model."""
-    current: NodePolicy = request.app.state.gateway.policy
+    current: NodePolicy = services(request).gateway.policy
     try:
         policy = replace(current, pools=parse_policy({"pools": body.pools}).pools)
         check_nodes(policy, await _known_nodes(db))
     except PolicyError as exc:
         return _error(400, "invalid_pools", str(exc))
     log.info("scheduling pools changed by %s: %s", user.name, policy.to_json().get("pools"))
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "pools",
         user.name,
         "; ".join(f"{n}: {len(m)} models" for n, m in policy.pools.items()) or "no pools",
@@ -426,7 +427,7 @@ async def put_house(
     """Replace the house models and the workers. With house models the model lists of the table
     no longer decide (model_resolver.house_entries); keeping the model loaded is the node's
     ``residents`` entry, which the page sets next to this."""
-    current: NodePolicy = request.app.state.gateway.policy
+    current: NodePolicy = services(request).gateway.policy
     try:
         order = body.order
         if order is None:
@@ -438,7 +439,7 @@ async def put_house(
     except PolicyError as exc:
         return _error(400, "invalid_house", str(exc))
     log.info("house models changed by %s: %s, workers %s", user.name, policy.house, policy.workers)
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "house",
         user.name,
         ", ".join(f"{n}={m}" for n, m in policy.house.items()) or "none",
@@ -458,7 +459,7 @@ async def _sync_house_residents(
         return
     rows = await db.execute(select(Node.name, Node.id).where(Node.name.in_(changed)))
     ids = {name: node_id for name, node_id in rows.all()}
-    state = request.app.state
+    state = services(request)
     for name in sorted(changed):
         node_id = ids.get(name)
         if node_id is None:
@@ -486,7 +487,7 @@ async def put_max_loaded(
     user: CurrentUser = Depends(require_admin),
 ) -> Any:
     """Replace the limits of loaded models per node (a small card holds one)."""
-    current: NodePolicy = request.app.state.gateway.policy
+    current: NodePolicy = services(request).gateway.policy
     try:
         policy = replace(
             current, max_loaded=parse_policy({"max_loaded": body.max_loaded}).max_loaded
@@ -495,7 +496,7 @@ async def put_max_loaded(
     except PolicyError as exc:
         return _error(400, "invalid_max_loaded", str(exc))
     log.info("max loaded models changed by %s: %s", user.name, policy.max_loaded)
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "max_loaded",
         user.name,
         ", ".join(f"{n}={c}" for n, c in policy.max_loaded.items()) or "none",
@@ -512,7 +513,7 @@ async def put_model_kinds(
     user: CurrentUser = Depends(require_admin),
 ) -> Any:
     """Replace the kinds set by hand (``model_facts.KINDS``); returns the pools view."""
-    current: NodePolicy = request.app.state.gateway.policy
+    current: NodePolicy = services(request).gateway.policy
     try:
         policy = replace(
             current, model_kinds=parse_policy({"model_kinds": body.model_kinds}).model_kinds
@@ -520,7 +521,7 @@ async def put_model_kinds(
     except PolicyError as exc:
         return _error(400, "invalid_model_kinds", str(exc))
     log.info("model kinds changed by %s: %s", user.name, policy.to_json().get("model_kinds"))
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "model_kinds",
         user.name,
         ", ".join(f"{m}={'+'.join(k)}" for m, k in policy.model_kinds.items()) or "none",
@@ -544,7 +545,7 @@ async def run_model_probes(
 ) -> Any:
     """Prove what a model on one node can do (tool call, embedding). The probe waits behind every
     real request, and the gateway never puts a model on a game's node. Stored as ``proven``."""
-    gateway = request.app.state.gateway
+    gateway = services(request).gateway
     view = {v.name: v for v in await gateway.node_views()}.get(body.node)  # the pool only
     if view is None or not view.connected:
         return _error(409, "node_unavailable", f"{body.node} is not connected")
@@ -607,7 +608,7 @@ async def put_chat_policy(
     except chat_policy.PolicyError as exc:
         return _error(400, "invalid_chat_policy", str(exc))
     log.info("chat policy changed by %s: %s", user.name, sorted(doc))
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "chat_policy", user.name, ", ".join(sorted(doc)) or "reset"
     )
     await chat_policy.save(db, doc)
@@ -706,7 +707,7 @@ async def put_quality_floor(
     else:
         floors[body.application] = body.floor
     log.info("quality floor changed by %s: %s=%s", user.name, body.application, body.floor)
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "quality_floor", user.name, f"{body.application}: {body.floor}"
     )
     await set_hub_setting(db, FLOOR_KEY, floors or None)
@@ -731,7 +732,7 @@ async def put_model_profile(
     """Take a setting the bench showed best (one of its fixed presets) for a model and a kind of
     work, or give it back. The gateway adds it to the requests of that kind; what a caller set
     itself is kept. Returns the pools view."""
-    gateway = request.app.state.gateway
+    gateway = services(request).gateway
     profiles = {m: dict(s) for m, s in gateway.profiles.items()}
     settings = profiles.setdefault(body.model, {})
     if body.variant:
@@ -745,7 +746,7 @@ async def put_model_profile(
     log.info(
         "model profile changed by %s: %s %s=%s", user.name, body.model, body.function, body.variant
     )
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "model_profile", user.name, f"{body.model}: {body.function}={body.variant or 'default'}"
     )
     await set_hub_setting(db, model_profiles.PROFILE_KEY, clean or None)
@@ -830,11 +831,11 @@ async def put_choice_mode(
     if mode not in ("alt", "neu"):
         return _error(422, "invalid_mode", "mode must be alt or neu")
     log.info("gateway choice switched to %s by %s", mode, user.name)
-    request.app.state.scheduling_log.add("choice", user.name, mode)
+    services(request).scheduling_log.add("choice", user.name, mode)
     await set_hub_setting(db, CHOICE_KEY, mode)
     await db.commit()
-    await request.app.state.gateway.load_proofs()
-    return {"mode": request.app.state.gateway.choice_mode}
+    await services(request).gateway.load_proofs()
+    return {"mode": services(request).gateway.choice_mode}
 
 
 @router.get("/scheduling/model-switches")
@@ -862,7 +863,7 @@ async def model_switches(
     )
     summary = model_switches_view.summarize([dict(r._mapping) for r in rows.all()])
     summary["review_load_share"] = model_switches_view.review_load_share(summary["totals"])
-    return {"days": days, "choice_mode": request.app.state.gateway.choice_mode, **summary}
+    return {"days": days, "choice_mode": services(request).gateway.choice_mode, **summary}
 
 
 @router.delete("/scheduling")
@@ -873,7 +874,7 @@ async def reset_scheduling(
 ) -> Any:
     """Back to the environment's order and background nodes, nothing kept free, no pause."""
     log.info("scheduling reset by %s", user.name)
-    request.app.state.scheduling_log.add("reset", user.name)
+    services(request).scheduling_log.add("reset", user.name)
     return await _store(request, db, NodePolicy())
 
 
@@ -886,10 +887,10 @@ async def pause_background(
 ) -> Any:
     """Pause all background work (summaries, memory care, the second look) for some minutes —
     the nodes then stay free for what the admin does by hand. Models already loaded stay loaded."""
-    current: NodePolicy = request.app.state.gateway.policy
+    current: NodePolicy = services(request).gateway.policy
     until = datetime.now(UTC) + timedelta(minutes=body.minutes) if body.minutes else None
     log.info("background work paused by %s until %s", user.name, until)
-    request.app.state.scheduling_log.add(
+    services(request).scheduling_log.add(
         "pause" if until else "resume", user.name, until.isoformat() if until else ""
     )
     return await _store(
@@ -918,8 +919,8 @@ async def run_background_task(
     starter = RUNNABLE.get(task)
     if starter is None:
         return _error(404, "unknown_task", f"unknown task: {task}")
-    gateway_policy: NodePolicy = request.app.state.gateway.policy
-    log_ = request.app.state.scheduling_log
+    gateway_policy: NodePolicy = services(request).gateway.policy
+    log_ = services(request).scheduling_log
     if gateway_policy.paused():
         log_.add("run", user.name, task, ok=False)
         return _error(409, "background_paused", "background work is paused")

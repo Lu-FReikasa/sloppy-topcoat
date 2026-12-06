@@ -11,12 +11,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from topcoat_hub import chat_images
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.incognito import MAX_MESSAGE_CHARS, IncognitoError, IncognitoService, Tab
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/incognito")
 
 
 def _service(request: Request) -> IncognitoService:
-    service: IncognitoService = request.app.state.incognito
+    service: IncognitoService = services(request).incognito
     return service
 
 

@@ -28,6 +28,7 @@ from topcoat_hub.memory_store import (
     SecretBlocked,
 )
 from topcoat_hub.models import HOUSEHOLD_ID, SYSTEM_ID, MemoryItem, MemoryProposal
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/core")
 
@@ -37,7 +38,7 @@ def _http(status: int, code: str, message: str) -> HTTPException:
 
 
 async def _db(request: Request) -> Any:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         yield db
 
 
@@ -134,7 +135,7 @@ async def overview(
 ) -> Any:
     """The core of the caller: its parts with their budget, the proposals waiting for a click,
     and ``preview`` — the block exactly as the assistant gets it in a new conversation."""
-    core = request.app.state.core
+    core = services(request).core
     store = MemoryStore(db, user.uuid)
     settings = await ChatStore(db, user.uuid).get_settings()
     memory_enabled = settings.memory_enabled if settings else True
@@ -219,7 +220,7 @@ async def create_item(
         raise _refused(exc) from exc
     await db.commit()
     await _write_through(request, user, item)
-    return item_view(item, request.app.state.core.care_config)
+    return item_view(item, services(request).core.care_config)
 
 
 @router.patch("/items/{item_id}")
@@ -243,7 +244,7 @@ async def update_item(
     if body.core is not None:
         kwargs["core"] = body.core
     if not kwargs:
-        return item_view(item, request.app.state.core.care_config)
+        return item_view(item, services(request).core.care_config)
     try:
         changed = await store.change(
             item_id,
@@ -256,7 +257,7 @@ async def update_item(
     await db.commit()
     assert changed is not None  # noqa: S101
     await _write_through(request, user, changed)
-    return item_view(changed, request.app.state.core.care_config)
+    return item_view(changed, services(request).core.care_config)
 
 
 @router.delete("/items/{item_id}")
@@ -273,7 +274,7 @@ async def delete_item(
     )
     await db.commit()
     assert item is not None  # noqa: S101
-    return item_view(item, request.app.state.core.care_config)
+    return item_view(item, services(request).core.care_config)
 
 
 async def _write_through(request: Request, user: CurrentUser, item: MemoryItem) -> None:
@@ -282,7 +283,7 @@ async def _write_through(request: Request, user: CurrentUser, item: MemoryItem) 
     key = (item.source_ref or {}).get("legacy")
     if key not in ("system_prompt", "address"):
         return
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         chat_store = ChatStore(db, user.uuid)
         row = await chat_store.get_settings()
         if row is None:
@@ -328,7 +329,7 @@ async def create_household_item(
     except (ProtectedWrite, SecretBlocked) as exc:
         raise _refused(exc) from exc
     await db.commit()
-    return item_view(item, request.app.state.core.care_config)
+    return item_view(item, services(request).core.care_config)
 
 
 @router.patch("/household/items/{item_id}")
@@ -354,7 +355,7 @@ async def update_household_item(
         raise _refused(exc) from exc
     await db.commit()
     assert item is not None  # noqa: S101
-    return item_view(item, request.app.state.core.care_config)
+    return item_view(item, services(request).core.care_config)
 
 
 @router.delete("/household/items/{item_id}")
@@ -369,7 +370,7 @@ async def delete_household_item(
     )
     await db.commit()
     assert item is not None  # noqa: S101
-    return item_view(item, request.app.state.core.care_config)
+    return item_view(item, services(request).core.care_config)
 
 
 @router.put("/system/{lang}")
@@ -452,7 +453,7 @@ async def accept_proposal(
     await db.commit()
     return {
         "proposal": proposal_view(proposal),
-        "item": item_view(item, request.app.state.core.care_config) if item else None,
+        "item": item_view(item, services(request).core.care_config) if item else None,
     }
 
 

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.live_settings import LiveSettings, SettingError
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/admin/params")
 
@@ -29,7 +30,7 @@ class ParamPreset(BaseModel):
 
 
 def _live(request: Request) -> LiveSettings:
-    live: LiveSettings = request.app.state.live
+    live: LiveSettings = services(request).live
     return live
 
 

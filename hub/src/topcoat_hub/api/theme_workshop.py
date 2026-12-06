@@ -24,6 +24,7 @@ from topcoat_hub.project_base import ProjectError
 from topcoat_hub.project_events import PERSON
 from topcoat_hub.project_iterations import IterationStore, theme_in
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.services import services
 from topcoat_hub.ui import theme_patch, themes
 
 log = logging.getLogger(__name__)
@@ -108,7 +109,7 @@ def check(theme: dict[str, Any]) -> tuple[dict[str, Any], list[str], list[str]]:
 
 
 async def _model(request: Request, picked: str | None) -> str:
-    resolver = request.app.state.gateway.resolver
+    resolver = services(request).gateway.resolver
     choice = await resolver.resolve(
         "answer",
         application="dev",
@@ -127,7 +128,7 @@ async def _ask(request: Request, model: str, messages: list[dict[str, str]]) -> 
         "temperature": 0.4,
         "max_tokens": MAX_TOKENS,
     }
-    data = await request.app.state.gateway.call(model, "/v1/chat/completions", payload, label=LABEL)
+    data = await services(request).gateway.call(model, "/v1/chat/completions", payload, label=LABEL)
     return answer_text(data)[0]
 
 
@@ -291,7 +292,7 @@ async def workshop_save(
             raise HTTPException(
                 403, detail={"code": "forbidden", "message": "only an administrator stores a theme"}
             )
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             try:
                 row, _created = await themes.ThemeStore(db).put(doc, user.uuid)
             except themes.ThemeError as exc:
@@ -302,7 +303,7 @@ async def workshop_save(
             out["stored"] = True
             out["theme"] = themes.view(row)
     if body.task_id is not None:
-        store = ProjectStore(request.app.state.sessionmaker, PERSON)
+        store = ProjectStore(services(request).sessionmaker, PERSON)
         try:
             task = await store.get_node(user.uuid, body.task_id)
             if task.kind != "task":
@@ -319,7 +320,7 @@ async def workshop_save(
                 parent_id=task.id,
             )
             feedback = "; ".join(s.message.strip() for s in body.steps)[:4000]
-            number = await IterationStore(request.app.state.sessionmaker, PERSON).file(
+            number = await IterationStore(services(request).sessionmaker, PERSON).file(
                 user.uuid,
                 task.id,
                 report.id,
@@ -347,7 +348,7 @@ async def workshop_start(
     an empty one."""
     if base is not None:
         try:
-            node = await ProjectStore(request.app.state.sessionmaker).get_node(user.uuid, base)
+            node = await ProjectStore(services(request).sessionmaker).get_node(user.uuid, base)
         except ProjectError as exc:
             raise HTTPException(404, detail={"code": "not_found", "message": str(exc)}) from exc
         found = theme_in(node.body)
@@ -358,7 +359,7 @@ async def workshop_start(
         doc, _, lint = check(found)
         return {"theme": doc, "lint": lint, "from": node.number}
     if key:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             for row in await themes.ThemeStore(db).all():
                 if row.key == key:
                     doc, _, lint = check(themes.view(row))

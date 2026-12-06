@@ -25,6 +25,7 @@ from topcoat_hub.auth import (
     user_of_session,
     user_of_token,
 )
+from topcoat_hub.services import services
 from topcoat_hub.tools import Caller
 from topcoat_hub.voice import (
     LANGUAGE,
@@ -473,7 +474,7 @@ class VoiceSession:
 @router.get("/api/voice")
 async def status(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, bool]:
     """Whether push to talk can work for this person now: the client shows its key only then."""
-    service: VoiceService = request.app.state.voice
+    service: VoiceService = services(request).voice
     return (await service.available(Caller.of(user))).view()
 
 
@@ -501,7 +502,7 @@ async def _sign_in_token(ws: WebSocket) -> tuple[str | None, int]:
 @router.websocket("/api/voice/ws")
 async def voice_ws(ws: WebSocket) -> None:
     await ws.accept()
-    state = ws.app.state
+    state = services(ws)
     user = None
     close_code = CLOSE_UNAUTHORIZED
     # a browser's sign-in session (D130): its cookie comes with the upgrade, from our own page only;
