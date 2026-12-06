@@ -233,6 +233,16 @@ def test_a_call_without_a_node_goes_where_the_inventory_saw_the_container(
     assert "used tools-b, where the inventory saw the container plex" in obs[0]["text"]
 
 
+def test_a_number_above_the_tools_maximum_is_cut_to_it(client: TestClient, vm) -> None:
+    _, node = vm
+    use(client, tool("vm-docker", "docker.logs", container="web", lines=1000), finish())
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c for c in node.capability_calls if c["capability"] == "docker.logs"]
+    assert calls[0]["input"]["lines"] == 500
+    obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
+    assert "lines 1000 is more than docker.logs takes: 500 used" in obs[0]["text"]
+
+
 # --- what a log says is data ----------------------------------------------------------------
 
 

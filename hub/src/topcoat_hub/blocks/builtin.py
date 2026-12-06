@@ -2,6 +2,8 @@
 
 ``research_report``  a thorough research by the agent, a check by another model, revision until the
                      check is satisfied (or a round changes nothing), then filed in the Ablage
+``research_team``    the same as a team (#354): sub-questions researched side by side, their
+                     sources pooled, a gap round, a writer per part, three checks, one report
 ``two_node_check``   the same question answered on two nodes one after another (or side by side),
                      a third model compares the answers
 ``theme_design``     a desktop theme from a prompt: three inspirations from Research, the theme
@@ -69,6 +71,263 @@ RESEARCH_REPORT: dict[str, Any] = {
         {"b": "file_report", "in": "draft", "title": "{{question}}"},
     ],
 }
+
+# A thorough research by a team (#354 step 3; plan: section 3 of the issue's plan, D136): a planner
+# splits the question into sub-questions, a researcher per sub-question works side by side with the
+# others (report: false, each files no report of its own), the pool turns what they read into one
+# source list S1..Sn, a gap round asks at most two follow-up questions, a writer per part writes its
+# chapter from its pooled findings (citing [S#], never fetching), two writers add the frame, three
+# checks look at facts, coverage and form, revisions follow, and ONE report is filed on the pooled
+# evidence. Not the default: an admin tries it by binding research_report to a saved copy (X3);
+# the default changes only after the measurement of #354 (step 4).
+TEAM_PARTS = 3  # parts at a time until the width follows the free places (#354 step 5)
+TEAM_PLANNER = (
+    "You plan a thorough research done by a team of researchers who work side by side. Split the "
+    "question below into 3 to 6 sub-questions that together answer it and overlap as little as "
+    "possible. Each sub-question is one sentence that also says what it must establish (facts, "
+    "versions, numbers, trade-offs). One sub-question is always where sources disagree and what "
+    "the limits of the evidence are. Write the sub-questions in the language of the question.\n\n"
+    "Question:\n{{question}}"
+)
+TEAM_PART = (
+    "You are one researcher of a team. The team answers this question:\n{{question}}\n\n"
+    "YOUR part is this sub-question:\n{{sub}}\n\n"
+    "The other researchers work on these sub-questions at the same time (stay in your lane, do "
+    "not research theirs):\n{{subs}}\n\n"
+    "Find and read the sources your part needs. Begin your answer with the line 'Sub-question: ' "
+    "and your sub-question. Then your findings for your part only: "
+    "every statement with its evidence mark [E1], numbers and versions as the sources give "
+    "them, and what you could not find. No introduction and no conclusion for the whole question."
+)
+TEAM_GAPS = (
+    "A team researched the question below in parts; their findings follow. What is missing "
+    "or contradictory, so that the question cannot be answered well? Answer with at most two "
+    "follow-up questions for a further research, each one sentence, in the language of the "
+    "question. If nothing important is missing, answer with an empty list [].\n\n"
+    "Question:\n{{question}}\n\nSub-questions researched:\n{{subs}}\n\nFindings:\n{{pooled}}"
+)
+TEAM_CHAPTER = (
+    "You write one chapter of a report in the manner of a scientific paper, in Markdown, in the "
+    "language of the question. The report answers:\n{{question}}\n\n"
+    "Write the chapter from the findings of ONE part below only. Start with a heading line "
+    "'## ' that names the chapter's content. Every statement carries the mark of its source as "
+    "the findings give it ([S1], [S2, S4]); use only marks of the list below, add no facts the "
+    "findings do not hold, and keep numbers and versions exact. Compare options in a Markdown "
+    "table where that is clearer. No foreword, no conclusion of the whole report, no list of "
+    "sources (the hub writes it).\n\n{{part}}"
+)
+TEAM_INTRO = (
+    "The chapters of a report in the manner of a scientific paper follow; they answer the "
+    "question below. Write only what comes BEFORE them, in Markdown, in the language of the "
+    "question: a chapter '## Foreword' (in German '## Vorwort'), opened by a quote block for a "
+    "quick reader whose first line is '> **At a glance**' (German: '> **Auf einen Blick**') and "
+    "then 3 to 5 lines '> - ...' with the main results and the recommendation, then what the "
+    "report is about, what it paid special attention to and what it left out; then a chapter "
+    "'## ' on the question and its scope. Cite only marks the chapters use ([S1]). Do not repeat "
+    "the chapters.\n\nQuestion:\n{{question}}\n\nChapters:\n{{body}}"
+)
+TEAM_CLOSING = (
+    "The chapters of a report in the manner of a scientific paper follow; they answer the "
+    "question below. Write only what comes AFTER them, in Markdown, in the language of the "
+    "question: a chapter '## ' on where the sources disagree and why (name both sides with "
+    "their marks; if they agree, say so in a sentence), then a chapter '## ' with the "
+    "conclusions and a recommendation. Cite only marks the chapters use ([S1]); add no new "
+    "facts.\n\nQuestion:\n{{question}}\n\nChapters:\n{{body}}"
+)
+TEAM_CHECK_FACTS = (
+    "Check the facts of the report against the findings and sources below: is every statement "
+    "backed by the source its mark [S#] names, are numbers and versions exact, is a "
+    "disagreement between sources stated instead of smoothed over, does it cite a mark the "
+    "list does not hold? Name each fault with the statement and the mark.\n\n"
+    "Question:\n{{question}}\n\nFindings and sources:\n{{pooled}}"
+)
+TEAM_CHECK_COVERAGE = (
+    "Check the coverage of the report: does it answer the question and every sub-question "
+    "below? Name each sub-question or point that is missing or answered only in part.\n\n"
+    "Question:\n{{question}}\n\nSub-questions:\n{{subs}}\n{{gaps}}"
+)
+TEAM_CHECK_FORM = (
+    "Check the form of the report as a paper: a foreword that opens with the 'At a glance' box "
+    "(3 to 5 lines), a chapter on the question and scope, chapters titled by their content, a "
+    "chapter on where sources disagree, conclusions with a recommendation; every statement with "
+    "a mark [S#]; no table of contents, no list of sources, no chapter on how the research was "
+    "done. Name each fault.\n\nQuestion:\n{{question}}"
+)
+TEAM_REVISE = (
+    "Keep the marks [S#] as they are and cite only marks the text already uses; add no facts "
+    "that the findings below do not hold. Answer with the whole revised report in Markdown.\n\n"
+    "Findings and sources:\n{{pooled}}"
+)
+
+
+def _team_research(into: str, items: str, append: bool) -> dict[str, Any]:
+    """A researcher per sub-question, side by side; each round gathers what its researcher found
+    (a part that fails gathers nothing and the others go on; the pool names it in the limits)."""
+    loop: dict[str, Any] = {
+        "b": "for_each",
+        "in": items,
+        "as": "sub",
+        "max_parallel": TEAM_PARTS,
+        "stack": [
+            {
+                "b": "agent",
+                "app": "research",
+                "depth": "default",
+                "report": False,  # one report per run (D136): the parts file none
+                "on_fail": "empty",
+                "hooks": {"stall_guard": 8},
+                "prompt": TEAM_PART,
+                "out": "found",
+            },
+        ],
+        "collect": "found",
+        "into": into,
+    }
+    if append:
+        loop["append"] = True
+    return loop
+
+
+def _team_checks() -> list[dict[str, Any]]:
+    """Three checks side by side (facts, coverage, form), merged by the rule "all" (no model)."""
+    lanes = [
+        [
+            {
+                "b": "check",
+                "in": "draft",
+                "question": goal,
+                # not the writers of the frame: the check is a second pair of eyes
+                "pick": {"other_than": ["draft", "intro"]},
+                "think": False,  # the check answers one JSON object
+                "out": out,
+            }
+        ]
+        for goal, out in (
+            ("goal_facts", "facts"),
+            ("goal_coverage", "coverage"),
+            ("goal_form", "form"),
+        )
+    ]
+    return [
+        {"b": "parallel", "max_parallel": 3, "lanes": lanes},
+        {"b": "compare", "in": ["facts", "coverage", "form"], "rule": "all", "out": "verdict"},
+    ]
+
+
+RESEARCH_TEAM: dict[str, Any] = {
+    "name": "research_team",
+    "title": "Research report by a team of researchers side by side",
+    "inputs": {"question": "text"},  # the inputs of research_report: a copy can be bound to it
+    "stack": [
+        {
+            "b": "ask",
+            "prompt": TEAM_PLANNER,
+            "as": "texts",
+            "max_items": 6,
+            "role": "planner",
+            "out": "subs",
+        },
+        {
+            "b": "if",
+            "cond": "not subs",
+            "then": [{"b": "stop", "reason": "the planner named no sub-question"}],
+        },
+        _team_research("parts", "subs", append=False),
+        {"b": "pool", "in": "parts", "out": "pooled", "parts": "part_texts"},
+        {
+            "b": "ask",
+            "prompt": TEAM_GAPS,
+            "as": "texts",
+            "max_items": 2,
+            "on_fail": "empty",  # no gap round: the report rests on the first round
+            "pick": {"other_than": ["subs"]},  # not the planner: a second view of the plan
+            "role": "gaps",
+            "out": "gaps",
+        },
+        {
+            "b": "if",
+            "cond": "gaps",
+            "then": [
+                _team_research("parts", "gaps", append=True),
+                {"b": "pool", "in": "parts", "out": "pooled", "parts": "part_texts"},
+            ],
+        },
+        {
+            "b": "if",
+            "cond": "not part_texts",
+            "then": [{"b": "stop", "reason": "no part of the research found anything"}],
+        },
+        {
+            "b": "for_each",
+            "in": "part_texts",
+            "as": "part",
+            "max_parallel": TEAM_PARTS,
+            "stack": [
+                {
+                    "b": "ask",
+                    "prompt": TEAM_CHAPTER,
+                    "think": False,  # a chapter from given findings: reasoning only spends tokens
+                    "on_fail": "empty",  # a chapter that failed is left out; the check notices
+                    "role": "writer",
+                    "out": "chapter",
+                }
+            ],
+            "collect": "chapter",
+            "into": "chapters",
+        },
+        {"b": "join", "in": "chapters", "out": "body"},
+        {
+            "b": "parallel",
+            "max_parallel": 2,
+            "lanes": [
+                [
+                    {
+                        "b": "ask",
+                        "prompt": TEAM_INTRO,
+                        "think": False,
+                        "role": "editor",
+                        "out": "intro",
+                    }
+                ],
+                [
+                    {
+                        "b": "ask",
+                        "prompt": TEAM_CLOSING,
+                        "think": False,
+                        "role": "editor",
+                        "out": "closing",
+                    }
+                ],
+            ],
+        },
+        {"b": "set", "value": "{{intro}}\n\n{{body}}\n\n{{closing}}", "out": "draft"},
+        {"b": "set", "value": TEAM_CHECK_FACTS, "out": "goal_facts"},
+        {"b": "set", "value": TEAM_CHECK_COVERAGE, "out": "goal_coverage"},
+        {"b": "set", "value": TEAM_CHECK_FORM, "out": "goal_form"},
+        *_team_checks(),
+        {
+            "b": "repeat_until",
+            "cond": "verdict.ok",
+            "guard": "progress",
+            "max": 3,
+            "stack": [
+                {
+                    "b": "revise",
+                    "draft": "draft",
+                    "issues": "verdict",
+                    "instruction": TEAM_REVISE,
+                    "pick": {"same_as": "intro", "exclusive": True},
+                    "think": False,  # a revision rewrites a text (live 2026-11-13, see above)
+                    "max_tokens": 16000,  # the whole report, not a paragraph
+                    "out": "draft",
+                },
+                *_team_checks(),
+            ],
+        },
+        {"b": "file_report", "in": "draft", "title": "{{question}}", "sources": "pooled"},
+    ],
+}
+
 
 THEME_WRITER = (
     "You design a desktop theme for Topcoat. Answer with ONE JSON document, the whole theme, and "
@@ -1386,6 +1645,7 @@ PROGRAMS: dict[str, dict[str, Any]] = {
     p["name"]: p
     for p in (
         RESEARCH_REPORT,
+        RESEARCH_TEAM,
         THEME_DESIGN,
         PERSONA_DESIGN,
         TWO_NODE_CHECK,

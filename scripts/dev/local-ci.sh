@@ -4,7 +4,15 @@
 #
 #   scripts/dev/local-ci.sh [--fast] [part ...]
 #
-# parts: node web hub e2e   (default: all; --fast skips the slow ones: -race, full pytest, e2e)
+# parts: node web hub e2e desktop audit
+#   (default: all; --fast skips the slow ones: -race, layout checks, full pytest, e2e, desktop clippy and
+#   client tests, audit)
+#
+# desktop needs cargo (skipped with a line without it); its client tests need the GTK/WebKit dev packages
+# CI installs, its Windows clippy the x86_64-pc-windows-gnu target (rustup) and for the client MinGW.
+# audit needs network to the advisory databases; the desktop crates are checked when cargo-audit is installed.
+# Its findings are listed as `warn` and do not fail the run (like CI's advisories job, which gates nothing):
+# an advisory published upstream, or no route to vuln.go.dev, must not turn every branch's check red.
 #
 # Not covered (CI only): Windows tests (node-windows), Docker image + smoke test.
 # `hub` and `e2e` need a PostgreSQL 16 server with pgvector (postgresql-16 + postgresql-16-pgvector);
@@ -17,13 +25,14 @@ PARTS=()
 for a in "$@"; do
   case "$a" in
     --fast) FAST=1 ;;
-    node | web | hub | e2e) PARTS+=("$a") ;;
+    node | web | hub | e2e | desktop | audit) PARTS+=("$a") ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
-[ ${#PARTS[@]} -eq 0 ] && PARTS=(node web hub e2e)
+[ ${#PARTS[@]} -eq 0 ] && PARTS=(node web hub e2e desktop audit)
 
 FAILED=()
+WARNED=()
 SUMMARY=()
 run() { # run <label> <dir> <cmd...>
   local label="$1" dir="$2"
@@ -35,6 +44,19 @@ run() { # run <label> <dir> <cmd...>
   else
     SUMMARY+=("FAIL  $((SECONDS - t0))s  $label")
     FAILED+=("$label")
+  fi
+}
+
+advise() { # advise <label> <dir> <cmd...>: like run, but a failure is a warning, not a FAIL
+  local label="$1" dir="$2"
+  shift 2
+  local t0=$SECONDS
+  echo "::: $label"
+  if (cd "$ROOT/$dir" && "$@"); then
+    SUMMARY+=("ok    $((SECONDS - t0))s  $label")
+  else
+    SUMMARY+=("warn  $((SECONDS - t0))s  $label (advisories found or database unreachable, see above)")
+    WARNED+=("$label")
   fi
 }
 
@@ -102,10 +124,11 @@ for part in "${PARTS[@]}"; do
       run "web: build" web npm run build
       # the layout checks need a Chromium (npx playwright install chromium; CHROMIUM=<path> for another)
       if [ $FAST -eq 1 ]; then
-        SUMMARY+=("skip  -     web: shell-layout/sheets-layout (--fast)")
+        SUMMARY+=("skip  -     web: shell-layout/sheets-layout/overlay-layout (--fast)")
       else
         run "web: shell-layout" web npm run shell-layout
         run "web: sheets-layout" web npm run sheets-layout
+        run "web: overlay-layout" web npm run overlay-layout
       fi
       ;;
     hub)
@@ -134,10 +157,54 @@ for part in "${PARTS[@]}"; do
         SUMMARY+=("FAIL  -     e2e: no database"); FAILED+=("e2e db")
       fi
       ;;
+    desktop)
+      if ! command -v cargo >/dev/null; then
+        SUMMARY+=("skip  -     desktop: no cargo (install Rust from https://rustup.rs)")
+        continue
+      fi
+      run "desktop helper: cargo fmt --check" desktop/helper cargo fmt --check
+      run "desktop helper: cargo test" desktop/helper cargo test --locked
+      if [ $FAST -eq 1 ]; then
+        SUMMARY+=("skip  -     desktop: windows clippy, client tests (--fast)")
+        continue
+      fi
+      WIN_TARGET=0
+      rustup target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-gnu && WIN_TARGET=1
+      if [ $WIN_TARGET -eq 1 ]; then
+        run "desktop helper: clippy (windows)" desktop/helper \
+          cargo clippy --locked --target x86_64-pc-windows-gnu -- -D warnings
+      else
+        SUMMARY+=("skip  -     desktop: windows clippy (rustup target add x86_64-pc-windows-gnu)")
+      fi
+      if pkg-config --exists webkit2gtk-4.1 gtk+-3.0 2>/dev/null; then
+        run "desktop client: cargo test --lib" desktop/src-tauri cargo test --locked --lib
+      else
+        SUMMARY+=("skip  -     desktop client: cargo test (needs libwebkit2gtk-4.1-dev libgtk-3-dev, see ci.yml)")
+      fi
+      if [ $WIN_TARGET -eq 1 ] && command -v x86_64-w64-mingw32-gcc >/dev/null; then
+        run "desktop client: clippy (windows)" desktop/src-tauri \
+          cargo clippy --locked --target x86_64-pc-windows-gnu -- -D warnings
+      else
+        SUMMARY+=("skip  -     desktop client: windows clippy (needs the windows target and gcc-mingw-w64-x86-64)")
+      fi
+      ;;
+    audit)
+      if [ $FAST -eq 1 ]; then
+        SUMMARY+=("skip  -     audit (--fast)")
+        continue
+      fi
+      advise "audit: web, hub, node (make audit)" . make audit
+      if command -v cargo-audit >/dev/null; then
+        advise "audit: desktop crates (make audit-desktop)" . make audit-desktop
+      else
+        SUMMARY+=("skip  -     audit: desktop crates (cargo install cargo-audit --locked --version 0.23.0)")
+      fi
+      ;;
   esac
 done
 
 echo
 echo "=== summary (CI-only: windows tests, docker image + smoke test) ==="
 printf '%s\n' "${SUMMARY[@]}"
+[ ${#WARNED[@]} -gt 0 ] && echo "WARNINGS (not failing): ${WARNED[*]}"
 [ ${#FAILED[@]} -eq 0 ] && echo "ALL OK" || { echo "FAILED: ${FAILED[*]}"; exit 1; }

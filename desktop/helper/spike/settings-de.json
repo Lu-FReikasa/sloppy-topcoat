@@ -1,0 +1,84 @@
+{
+  "v": 1,
+  "steps": [
+    {
+      "open": {
+        "kind": "settings",
+        "page": "display"
+      },
+      "target": {
+        "window": {
+          "process": "SystemSettings.exe",
+          "class": "ApplicationFrameWindow"
+        },
+        "path": [
+          {
+            "control_type": "Button",
+            "name": "Nachtmodus"
+          }
+        ]
+      },
+      "say": "Schalte den Nachtmodus ein.",
+      "expect": {
+        "kind": "toggled",
+        "state": "on"
+      },
+      "timeout_s": 120
+    },
+    {
+      "target": {
+        "window": {
+          "process": "SystemSettings.exe",
+          "class": "ApplicationFrameWindow"
+        },
+        "path": [
+          {
+            "control_type": "Button",
+            "name": "Nachtmodus"
+          }
+        ]
+      },
+      "say": "Und wieder aus.",
+      "expect": {
+        "kind": "toggled",
+        "state": "off"
+      },
+      "timeout_s": 120
+    },
+    {
+      "open": {
+        "kind": "settings",
+        "page": "about"
+      },
+      "target": {
+        "window": {
+          "process": "SystemSettings.exe",
+          "class": "ApplicationFrameWindow"
+        },
+        "path": [
+          {
+            "control_type": "ListItem",
+            "name": "Bildschirm"
+          }
+        ]
+      },
+      "say": "Klicke links auf System, dann auf Bildschirm.",
+      "expect": {
+        "kind": "appears",
+        "target": {
+          "window": {
+            "process": "SystemSettings.exe",
+            "class": "ApplicationFrameWindow"
+          },
+          "path": [
+            {
+              "control_type": "Text",
+              "name": "Skalierung"
+            }
+          ]
+        }
+      },
+      "timeout_s": 180
+    }
+  ]
+}

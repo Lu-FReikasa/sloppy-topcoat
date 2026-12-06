@@ -223,6 +223,34 @@ fn cut(s: &str) -> String {
     out
 }
 
+/// The rules for guides (#318).
+impl Rules {
+    /// Why a program may never be a guide's target or awaited window: `denied_target` (the deny
+    /// list, Topcoat's own programs, the request's `deny`) or `browser_target` (a listed browser:
+    /// its page is not readable, and Topcoat's web GUI may be in it).
+    pub fn guide_refusal(&self, process: &str) -> Option<&'static str> {
+        let p = image(process);
+        if self.processes.contains(&p) {
+            Some("denied_target")
+        } else if self.browsers.contains(&p) {
+            Some("browser_target")
+        } else {
+            None
+        }
+    }
+
+    /// May the frame be drawn while this window is in front? Never over a withheld window (the
+    /// deny list, Topcoat's own programs, a private or unverified browser window), a listed
+    /// browser's window (Topcoat's web GUI may be in it), or a browser-class window that names
+    /// Topcoat.
+    pub fn frame_allowed_over(&self, w: &Window) -> bool {
+        !(self.window_withheld(w)
+            || self.browsers.contains(&image(&w.process))
+            || (self.needs_private_check(&w.process, &w.class)
+                && w.title.to_lowercase().contains("topcoat")))
+    }
+}
+
 /// The rules for one window's tree (#316).
 impl Rules {
     /// Would `windows` withhold this window? (The same rules, for one window.)

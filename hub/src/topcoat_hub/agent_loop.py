@@ -48,6 +48,7 @@ from topcoat_hub import (
     step_check,
     tool_groups,
     tool_hints,
+    tool_inputs,
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
@@ -1848,6 +1849,11 @@ class AgentLoop:
                 if note:
                     notes.append(note)
                 a.node, a.capability = node, cap
+        moved = tool_inputs.logs_reroute(a.node, a.capability, a.input, tools)
+        if moved is not None:
+            a.capability, a.input, note = moved
+            notes.append(note)
+            label_in = json.dumps(a.input, ensure_ascii=False, separators=(",", ":"))[:120]
         label = f"{a.capability} on {a.node} {label_in}"
         info = {"node": a.node, "capability": a.capability, "input": a.input}
         match = next(
@@ -1877,6 +1883,12 @@ class AgentLoop:
                     f"left out the input {', '.join(repr(k) for k in dropped)}: it names the "
                     "tool, it is no input of it"
                 )
+                info = {**info, "input": a.input}
+            a.input, fitted = tool_inputs.fit_numbers(
+                a.capability, a.input, match.get("input_schema")
+            )
+            if fitted:
+                notes += fitted
                 info = {**info, "input": a.input}
         raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
         if _ID_START.search(raw_input):

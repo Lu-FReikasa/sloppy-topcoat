@@ -12,6 +12,7 @@ from starlette.types import Receive, Scope, Send
 from topcoat_hub.auth import CurrentUser, gateway_user
 from topcoat_hub.gateway import Gateway, GatewayError, Upstream
 from topcoat_hub.job_log import set_job_context
+from topcoat_hub.services import services
 
 log = logging.getLogger(__name__)
 
@@ -51,11 +52,11 @@ class UpstreamResponse(StreamingResponse):
 
 
 def _gateway(request: Request) -> Gateway:
-    return request.app.state.gateway
+    return services(request).gateway
 
 
 async def _payload(request: Request) -> dict[str, Any]:
-    limit = request.app.state.settings.gateway_max_request_bytes
+    limit = services(request).settings.gateway_max_request_bytes
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > limit:
         raise GatewayError(413, "request_too_large", f"request body larger than {limit} bytes")

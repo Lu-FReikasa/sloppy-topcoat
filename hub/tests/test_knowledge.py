@@ -516,8 +516,9 @@ def test_the_search_tool_checks_its_input(client: TestClient, world: dict[str, A
     r = client.post("/api/agent/tasks", headers=AUTH, json={"prompt": "check"})
     done = wait_for(client, r.json()["id"], "done")
     obs = [s["data"].get("text", "") for s in done["steps"] if s["kind"] == "observation"]
-    assert sum("invalid_input" in o for o in obs) == 3
-    assert done["evidence"] == []
+    assert sum("invalid_input" in o for o in obs) == 2
+    # a limit above the most the tool takes is cut to it (tool_inputs.fit_numbers), not refused
+    assert "limit 99 is more than knowledge.search takes: 8 used" in obs[1]
 
 
 def test_reindex_answers_with_the_source_already_indexing(

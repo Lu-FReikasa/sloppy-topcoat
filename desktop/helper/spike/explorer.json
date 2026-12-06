@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "steps": [
+    {
+      "open": {
+        "kind": "explorer_select",
+        "path": "C:\\Windows\\win.ini"
+      },
+      "target": {
+        "window": {
+          "process": "explorer.exe",
+          "class": "CabinetWClass"
+        },
+        "path": [
+          {
+            "control_type": "ListItem",
+            "name": "win.ini"
+          }
+        ]
+      },
+      "say": "This file is selected. The frame stays for 30 seconds.",
+      "expect": {
+        "kind": "window",
+        "window": {
+          "process": "spike-never-opens.exe",
+          "class": "None"
+        }
+      },
+      "timeout_s": 30
+    }
+  ]
+}

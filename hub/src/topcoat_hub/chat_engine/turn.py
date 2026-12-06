@@ -31,6 +31,7 @@ from topcoat_hub.chat_engine.common import (
 from topcoat_hub.chat_store import ChatStore, title_from
 from topcoat_hub.models import DOSSIER_KIND, VOICE_ORIGIN, Message, User
 from topcoat_hub.segments import parse_breaks
+from topcoat_hub.services import services
 
 SEGMENT_BLOCK_TOKENS = 600  # at most this much goes to hand-over and recalled segments
 
@@ -107,6 +108,14 @@ class Turn:
     chain_state: str | None = None
     # the person (or the picker's memory of their last choice) named the model or the node
     picked: bool = False
+    # the node(s) the person pinned this conversation to (``conversation.node``): every run this
+    # answer starts (its second look, a revision, a hand-over to the queue or to a worker) keeps
+    # the pin or is refused with it as the reason; the row of the application still wins
+    pin: str | None = None
+    # ``model@pin`` as the person pinned it, kept when the answer itself goes to a stand-in of the
+    # row (D85, ``pipeline.reserve`` swaps ``requested``): the runs this answer starts use this,
+    # not the stand-in (None without a pin)
+    pinned: str | None = None
     # the node chosen before the prompt is built (SCH-03 step 2)
     placement: Any = None
     # the application (workspace) of the conversation: the notes this answer may use
@@ -175,7 +184,7 @@ async def prepare(
     model of the ``voice`` row when it decides. Raises HTTPException for unknown conversations /
     nothing to answer."""
     started = time.monotonic()
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         conv = await store.get_conversation(conversation_id)
         if conv is None:
@@ -229,16 +238,16 @@ async def prepare(
     level = quality.level_of(conv.quality or d["user"]["quality"])
     chosen = quality.models_for(level, conv.model, d["effective_model"])
     model = chosen["answer"]
-    policy = await chat_policy.load(request.app.state.sessionmaker, level)
+    policy = await chat_policy.load(services(request).sessionmaker, level)
     requested = f"{model}@{conv.node}" if conv.node else model
     chain_from = chain_state = None
     row = conv.application or "chat"
     if spoken:
-        row = node_policy.spoken_row(request.app.state.gateway.policy, conv.application)
+        row = node_policy.spoken_row(services(request).gateway.policy, conv.application)
     if conv.model is None and conv.node is None and not continue_last:
         # no pick of the person: the answer role of this application (model_resolver.py); with
         # no list ordered, or none of its nodes able to answer now, it stays the default model
-        choice = await request.app.state.gateway.resolver.resolve(
+        choice = await services(request).gateway.resolver.resolve(
             "answer", application=row, fallback=model, if_none="default"
         )
         model, requested = choice.model, choice.requested
@@ -246,8 +255,8 @@ async def prepare(
     if policy.node and "@" not in requested:  # placement by the policy, unless chosen
         requested = f"{model}@{policy.node}"
     segment_block = ""
-    if request.app.state.settings.main_thread_enabled and not continue_last:
-        segments = request.app.state.segments
+    if services(request).settings.main_thread_enabled and not continue_last:
+        segments = services(request).segments
         plan = await segments.plan(
             user.uuid,
             conversation_id,
@@ -271,14 +280,14 @@ async def prepare(
     vision: dict[str, Any] | None = None
     if shown and not continue_last:
         sight = await chat_images.sight(
-            request.app.state.gateway, requested, picked=bool(conv.model or conv.node)
+            services(request).gateway, requested, picked=bool(conv.model or conv.node)
         )
         if sight.sees:
             model, requested = sight.model, sight.requested
             newest_first = [
                 (i["id"], i["bytes"]) for k in sorted(shown, reverse=True) for i in shown[k]
             ]
-            async with request.app.state.sessionmaker() as db:
+            async with services(request).sessionmaker() as db:
                 image_data = await chat_images.ChatImageStore(db, user.uuid).data(
                     chat_images.pick_for_prompt(newest_first)
                 )
@@ -322,7 +331,8 @@ async def prepare(
     second_look = policy.wants_second_look(level)
     verify_model = None
     if second_look:
-        verify_model = model
+        # a pinned conversation's second look stays on the pin (the person chose that machine)
+        verify_model = f"{model}@{conv.node}" if conv.node else model
     turn = Turn(
         replaces=replaces,
         conversation_id=conversation_id,
@@ -350,6 +360,8 @@ async def prepare(
         chain_from=chain_from,
         chain_state=chain_state,
         picked=bool(conv.model or conv.node),
+        pin=conv.node or None,
+        pinned=requested if conv.node else None,
         application=conv.application or "chat",
         row=row,
         in_program=conv.application is not None,

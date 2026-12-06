@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, Response
 from topcoat_hub.api.node import authenticated_node
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.models import Node
+from topcoat_hub.services import services
 from topcoat_hub.updates import (
     MAX_MANIFEST_BYTES,
     UpdateError,
@@ -30,7 +31,7 @@ Platform = Annotated[str, Path(pattern=r"^[a-z0-9_]{1,16}-[a-z0-9_]{1,16}$")]
 
 
 def _store(request: Request) -> UpdateStore:
-    return request.app.state.updates
+    return services(request).updates
 
 
 def _http(exc: UpdateError) -> HTTPException:

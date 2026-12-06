@@ -19,6 +19,7 @@ from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_messages import chain_view
 from topcoat_hub.project_store import ProjectError
 from topcoat_hub.project_views import node_view
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/project")
 
@@ -106,7 +107,7 @@ async def stop_chain(
     are canceled, and the chain takes no new message. Stopping twice changes nothing."""
     store = _store(request)
     try:
-        stopped = await MessageService(store, request.app.state.agents).stop_chain(
+        stopped = await MessageService(store, services(request).agents).stop_chain(
             user.uuid, chain_id
         )
         chain = await store.get_chain(user.uuid, chain_id)
@@ -137,7 +138,7 @@ async def decide_proposal(
     await card_nonce.require(request, user, "message_proposal", node_id)
     store = _store(request)
     try:
-        node = await MessageService(store, request.app.state.agents).decide_proposal(
+        node = await MessageService(store, services(request).agents).decide_proposal(
             user.uuid, node_id, accept=body.accept
         )
         project = await store.get_project(user.uuid, node.project_id)
