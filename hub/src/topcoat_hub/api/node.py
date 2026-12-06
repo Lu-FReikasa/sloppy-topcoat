@@ -348,15 +348,17 @@ async def node_ws(ws: WebSocket) -> None:
 
 
 async def _keep_house_model(state: Any, node: Node) -> tuple[dict[str, Any], str]:
-    """Make the node's house model an auto-reloading resident again (plan step 1.6) and return
-    the config to send. A failure leaves the stored config as it was: the node still connects."""
+    """Make the node's house model an auto-reloading resident again (plan step 1.6; an on-demand
+    node: no resident) and return the config to send. A failure leaves the stored config as it
+    was: the node still connects."""
     gateway = getattr(state, "gateway", None)
     model = gateway.policy.house.get(node.name) if gateway is not None else None
     if not model:
         return node.config, node.config_hash
+    keep = gateway.policy.keeps_house_loaded(node.name)
     try:
         config, hash_, _ = await keep_house_resident(
-            state.nodes, state.schemas, node.id, model, source="house_reconnect"
+            state.nodes, state.schemas, node.id, model, keep=keep, source="house_reconnect"
         )
     except (LookupError, ProtocolError) as exc:
         log.warning("node %s: could not keep house model %s: %s", node.name, model, exc)
