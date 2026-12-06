@@ -454,7 +454,8 @@ def result_digest(capability: str, output: Any, full: str) -> str:
     """What two results must share to be "the same result": the text shown, or for a line search
     its matches without the counters that grow with a log still being written."""
     if capability in LINE_SEARCHES and isinstance(output, dict):
-        full = json.dumps(_without_counters(output), sort_keys=True, ensure_ascii=False, default=str)
+        kept = _without_counters(output)
+        full = json.dumps(kept, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(full.encode("utf-8", "replace")).hexdigest()
 
 
