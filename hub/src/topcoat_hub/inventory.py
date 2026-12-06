@@ -20,6 +20,7 @@ The rules that make it something to rely on:
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -74,8 +75,9 @@ LIST_SCHEMA: dict[str, Any] = {
         "state": {
             "type": "string",
             "maxLength": 32,
-            "description": "e.g. running, exited, created, active, failed; not_running = "
-            "everything that does not run (exited, created, dead, failed, inactive ...)",
+            "description": "e.g. running, exited, created, active, failed; not_running (also "
+            "stopped, down) = everything that does not run (exited, created, dead, failed, "
+            "inactive ...); several with | (exited|dead)",
         },
         "include_gone": {
             "type": "boolean",
@@ -116,11 +118,25 @@ def _node_matches(name: str, asked: str) -> bool:
 RUNNING_STATES = ("running", "active", "restarting")
 
 
+# what a person or a model says for "does not run" (live r6: state="stopped" matched no row and
+# the answer read "no stopped containers")
+NOT_RUNNING_WORDS = frozenset(
+    {"not_running", "notrunning", "stopped_or_failed", "stopped", "down", "not_up", "off"}
+)
+
+
 def _state_matches(state: str, asked: str) -> bool:
-    a = asked.strip().lower().replace("-", "_").replace(" ", "_")
-    if a in ("not_running", "notrunning", "stopped_or_failed"):
-        return state.lower() not in RUNNING_STATES
-    return state.lower() == a
+    """One state, a word for "does not run", or several of them with | or ,."""
+    for part in re.split(r"[|,]", asked):
+        a = part.strip().lower().replace("-", "_").replace(" ", "_")
+        if not a:
+            continue
+        if a in NOT_RUNNING_WORDS:
+            if state.lower() not in RUNNING_STATES:
+                return True
+        elif state.lower() == a:
+            return True
+    return False
 
 
 def utcnow() -> datetime:
@@ -562,6 +578,28 @@ class InventoryService:
             )
         return out
 
+    async def locate(self, caller: Caller, name: str) -> list[dict[str, Any]]:
+        """Where the inventory saw a container or service of this name (case and a ``.service``
+        ending ignored), on the nodes this caller may see: for the hints of a failed call."""
+        want = _bare(name)
+        if not want:
+            return []
+        out = []
+        for v in await self.view(caller):
+            for row in (*v["containers"], *v["services"]):
+                if _bare(row["name"]) == want:
+                    out.append(
+                        {
+                            "node": v["node"]["name"],
+                            "kind": row["kind"],
+                            "name": row["name"],
+                            "state": row["state"],
+                            "gone": row["gone"],
+                            "age_seconds": v["age_seconds"],
+                        }
+                    )
+        return out
+
     # --- the chat's tool ----------------------------------------------------------------
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
@@ -593,12 +631,15 @@ class InventoryService:
         items: list[dict[str, Any]] = []
         nodes: list[dict[str, Any]] = []
         notes: list[str] = []
+        blind: list[str] = []
         for v in views:
             name = v["node"]["name"]
             if node and not _node_matches(name, node):
                 continue
             nodes.append(_node_line(v))
             notes.extend(_caveats(name, v))
+            if node:
+                blind.extend(_blind(name, v, kind))
             for row in (*v["containers"], *v["services"], *v["compose"]):
                 if kind and row["kind"] != kind:
                     continue
@@ -610,12 +651,24 @@ class InventoryService:
                     continue
                 items.append({"node": name, **_brief(row)})
         total = len(items)
-        out: dict[str, Any] = {
-            "nodes": nodes,
-            "items": items[:limit],
-            "count": total,
-            "truncated": total > limit,
-        }
+        if node and not nodes:
+            blind.append(
+                f"no node named {node.strip()} is known, or you may not see its inventory: "
+                "nothing is known about it, this is not 'nothing runs there'"
+            )
+        out: dict[str, Any] = {}
+        if blind:
+            # first, so a model reads it before the (empty or old) list: "none" cannot be read
+            # off a machine the hub could not look at (live r6, U3)
+            out["warning"] = " · ".join(blind)
+        out.update(
+            {
+                "nodes": nodes,
+                "items": items[:limit],
+                "count": None if blind else total,
+                "truncated": total > limit,
+            }
+        )
         if notes:
             out["caveats"] = notes
         if not nodes:
@@ -626,6 +679,11 @@ class InventoryService:
             "at": utcnow().isoformat(),
             "bytes": len(str(out)),
         }
+
+
+def _bare(name: str) -> str:
+    n = name.strip().lower().lstrip("/")
+    return n[: -len(".service")] if n.endswith(".service") else n
 
 
 def _haystack(row: dict[str, Any]) -> str:
@@ -684,6 +742,33 @@ def _caveats(name: str, v: dict[str, Any]) -> list[str]:
     if v["status"] == "unavailable":
         out.append(f"{name}: this node does not offer the inventory ({v['error']})")
     return out
+
+
+# which section of a look answers which kind of row (compose rows come from the containers)
+_SECTION_OF = {"container": "containers", "compose": "containers", "service": "services"}
+
+
+def _section_failed(section: dict[str, Any] | None) -> bool:
+    """A section that could not be read. One the node does not offer (no systemd on Unraid or in
+    a container: ``not_offered``) is no gap: there is nothing of that kind to miss."""
+    s = section or {"state": "failed"}
+    return s.get("state") == "failed" and s.get("code") != "not_offered"
+
+
+def _blind(name: str, v: dict[str, Any], kind: str | None) -> list[str]:
+    """Why the list says nothing reliable about this node: it was never read, it does not offer
+    the inventory, or the section the question needs failed. Old and offline looks are only
+    caveats: they still say what was there."""
+    if v["status"] in ("never", "unavailable") or v["collected_at"] is None:
+        return [f"{name}: the hub has no look at this node, so the list says nothing about it"]
+    wanted = {_SECTION_OF[kind]} if kind else set(_SECTION_OF.values())
+    failed = sorted(s for s in wanted if _section_failed(v["sections"].get(s)))
+    if not failed:
+        return []
+    return [
+        f"{name}: the {' and '.join(failed)} could not be read, so the list may miss what runs "
+        "there; ask the node itself (docker.ps, service.failed)"
+    ]
 
 
 def _age(seconds: int | None) -> str:

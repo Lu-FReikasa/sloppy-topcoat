@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"topcoat/node/internal/pressure"
 	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/providers/runner"
 )
@@ -94,7 +95,9 @@ func loadError(model string, err error) *protocol.Error {
 
 // reportLoadFailure emits model_load_failed: the reason an action result may never deliver.
 // A load that was canceled on purpose is no failure: it is reported as EventModelLoadCancelled.
-func (a *Agent) reportLoadFailure(j *loadJob, model string, perr *protocol.Error) {
+// A load the memory guard refuses with the same verdict as the last time is logged, not reported
+// again (see refusedOnce).
+func (a *Agent) reportLoadFailure(j *loadJob, model string, perr *protocol.Error, err error) {
 	if perr.Code == protocol.ErrCanceled {
 		reason, _ := j.reason.Load().(string)
 		a.log.Info("model load canceled", "model", model, "reason", reason)
@@ -103,8 +106,76 @@ func (a *Agent) reportLoadFailure(j *loadJob, model string, perr *protocol.Error
 		})
 		return
 	}
+	data := map[string]any{"model": model, "code": perr.Code, "message": perr.Message}
+	if short, ok := shortfallOf(err); ok {
+		if !a.refusedOnce(model, short) {
+			a.log.Info("model load refused again for lack of memory", "model", model, "need_mb", short.NeedMB, "free_mb", short.FreeMB, "reserve_mb", short.ReserveMB)
+			return
+		}
+		addShortfall(data, short)
+	}
 	a.log.Warn("model load failed", "model", model, "code", perr.Code, "message", perr.Message)
-	a.emit(protocol.EventModelLoadFailed, map[string]any{"model": model, "code": perr.Code, "message": perr.Message})
+	a.emit(protocol.EventModelLoadFailed, data)
+}
+
+// refusal is a memory-guard verdict reported as an event.
+type refusal struct {
+	needMB, reserveMB int64
+	at                time.Time
+}
+
+// refusalRepeat: a verdict that stays the same is reported again after this long, so it stays
+// among the recent events the node page shows.
+const refusalRepeat = 6 * time.Hour
+
+// shortfallOf returns the memory guard's verdict of a refused load.
+func shortfallOf(err error) (*runner.MemoryShortfall, bool) {
+	var short *runner.MemoryShortfall
+	if errors.As(err, &short) {
+		return short, true
+	}
+	return nil, false
+}
+
+// pressureShortfall is what the pressure controller needs of a failed load: zero unless the
+// memory guard refused it.
+func pressureShortfall(err error) pressure.Shortfall {
+	if short, ok := shortfallOf(err); ok {
+		return pressure.Shortfall{FreeMB: short.FreeMB, MissingMB: short.MissingMB()}
+	}
+	return pressure.Shortfall{}
+}
+
+// addShortfall adds the verdict to an event's data: what the load needs, what was free and what
+// must stay free (the node page shows it as the model's state, #488).
+func addShortfall(data map[string]any, short *runner.MemoryShortfall) {
+	data["need_mb"] = short.NeedMB
+	data["free_mb"] = short.FreeMB
+	data["reserve_mb"] = short.ReserveMB
+}
+
+// refusedOnce records a refusal of model and reports whether it is news: the first refusal, a
+// different need or reserve than the last reported one (the free RAM alone moves all the time),
+// or the same verdict after refusalRepeat. A successful load forgets it (loadedNow).
+func (a *Agent) refusedOnce(model string, short *runner.MemoryShortfall) bool {
+	now := a.opts.Now()
+	a.refusedMu.Lock()
+	defer a.refusedMu.Unlock()
+	if r, ok := a.refused[model]; ok && r.needMB == short.NeedMB && r.reserveMB == short.ReserveMB && now.Sub(r.at) < refusalRepeat {
+		return false
+	}
+	if a.refused == nil {
+		a.refused = map[string]refusal{}
+	}
+	a.refused[model] = refusal{needMB: short.NeedMB, reserveMB: short.ReserveMB, at: now}
+	return true
+}
+
+// loadedNow forgets the refusals of model: it is loaded, a later refusal is news again.
+func (a *Agent) loadedNow(model string) {
+	a.refusedMu.Lock()
+	delete(a.refused, model)
+	a.refusedMu.Unlock()
 }
 
 // cancelWait bounds how long an unload waits for a canceled load to be over: the runner kills

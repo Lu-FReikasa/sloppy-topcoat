@@ -276,12 +276,12 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 		bctx := a.jobCtx()
 		if err != nil {
 			perr := loadError(model, err)
-			a.reportLoadFailure(j, model, perr)
+			a.reportLoadFailure(j, model, perr, err)
 			_, _ = a.takeAsked(model)
 			if perr.Code != protocol.ErrCanceled && a.reloadByHub() {
 				// In hub mode this is how a resident comes back: wait as after a failed
 				// automatic load, so the hub is not asked to load it again every reload_after.
-				a.press.ReloadFailed(model, a.opts.Now())
+				a.press.ReloadFailed(model, a.opts.Now(), pressureShortfall(err))
 			}
 			a.sendHeartbeat(bctx)
 			return lm, perr
@@ -292,11 +292,12 @@ func (a *Agent) actModelsLoad(ctx context.Context, args map[string]json.RawMessa
 				a.log.Error("unload after game start", "model", model, "err", err)
 			}
 			perr := errorf(protocol.ErrBusy, "a game started while loading %s; it was unloaded again", model)
-			a.reportLoadFailure(j, model, perr)
+			a.reportLoadFailure(j, model, perr, nil)
 			a.sendHeartbeat(bctx)
 			return lm, perr
 		}
 		a.touch(model)
+		a.loadedNow(model)
 		a.setTTL(model, opts.TTL)
 		data := map[string]any{"model": lm.Name}
 		if reason, asked := a.takeAsked(model); asked {
