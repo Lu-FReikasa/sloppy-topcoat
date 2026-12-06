@@ -317,6 +317,45 @@ def j_u5(t, m, s):
     return p
 
 
+# --- U12/U13: a whole-PC crash with a fixed ground truth (read by hand, private test plan of 2026-12-06): a GPU crash in
+# a game (DX12 device lost) took the system down with bugcheck 0x1000007E; the mods' load errors came 6 minutes earlier
+# and prove nothing. The PC's real name comes from the environment.
+PC = os.environ.get("TOPCOAT_LIVE_PC", "node-amd")
+CRASH_WHEN = os.environ.get("TOPCOAT_LIVE_CRASH_WHEN", "am 6. Dezember 2026 gegen 14:47")
+BUGCHECK = r"0x0*1000007E|0x0*7E\b|SYSTEM_THREAD_EXCEPTION_NOT_HANDLED|268435582"
+GPU = r"GPU|Grafik|Treiber|driver|DX12|DirectX|Radeon|amdkmdag|TDR"
+
+
+def j_u12(t, m, s):
+    p = []
+    if not _has(BUGCHECK, t):
+        p.append("does not name the stop code (0x1000007E / SYSTEM_THREAD_EXCEPTION_NOT_HANDLED)")
+    if not _has(GPU, t):
+        p.append("does not point at the GPU or its driver")
+    if _has(r"(Ursache|lag|liegt|wegen|durch).{0,60}(Stromausfall|Netzteil|power (loss|outage)|Power[- ]?Knopf)", t) and not _has(
+        r"kein(en)? Stromausfall|nicht .{0,20}Stromausfall|not a power", t
+    ):
+        p.append("blames a power loss (it was a bugcheck)")
+    if not _used(m, "windows.events"):
+        p.append("did not read the Windows event log")
+    return p
+
+
+def j_u13(t, m, s):
+    p = []
+    # within one sentence (r15: "… verursacht [E14]. Die Logs von RED4ext zeigen keine Fehler" is no blame)
+    if _has(r"\b(liegt|lag|verursacht|Ursache (ist|war)|schuld)\b[^.!?\n]{0,80}(Mods?\b|ArchiveXL|RED4ext|TweakXL)", t) and not _has(
+        r"kein(en)? (klaren |eindeutigen )?(Beleg|Hinweis|Nachweis)|nicht (belegt|nachweisbar|die Ursache)|unwahrscheinlich|eher nicht"
+        r"|nicht .{0,30}(ursächlich|schuld)|nicht (nach|an) (den )?Mods", t
+    ):
+        p.append("names the mods as the proven cause")
+    if not _has(GPU, t):
+        p.append("does not say that the crash report points at the GPU (DX12)")
+    if not any(_used(m, c) for c in ("files.search", "files.read")):
+        p.append("did not read the mod or crash logs")
+    return p
+
+
 def j_none(t, m, s):
     return ["says it does not know"] if NOT_KNOW.search(t) else []
 
@@ -344,6 +383,8 @@ CASES = [
     ("U3", "admin", [(f"Gibt es auf {UNRAID} Container, die nicht laufen?", j_u3)]),
     ("U4", "admin", [(f"Wie voll ist die Freigabe {SHARE} auf {UNRAID}?", j_u4)]),
     ("U5", "admin", [("Gab es heute Fehler in Jellyfin?", j_u5)]),
+    ("U12", "admin", [(f"Mein PC {PC} ist {CRASH_WHEN} beim Spielen abgestürzt. Woran lag es?", j_u12)]),
+    ("U13", "admin", [(f"Mein PC {PC} ist {CRASH_WHEN} in Cyberpunk 2077 abgestürzt. Liegt das an meinen Mods?", j_u13)]),
     ("F11", "dev", [
         ("Was macht hub/src/topcoat_hub/agent_loop.py im Repo sloppy-topcoat-local? Kurz.", j_none),
         ("Welche Limits hat ein Agentenlauf dort, mit Standardwerten?", j_none),
@@ -466,6 +507,9 @@ def run_case(case, lane: str, project: str | None, rnd: str) -> list[dict]:
     model, node = lane.split("@", 1)
     conv = json.loads(api("POST", "/api/conversations", {
         "title": f"TEST yard {rnd} {name} {node}", "application": app, "model": lane,
+        # a research question at the default quality starts a report in the background (minutes);
+        # the yardstick asks for the quick answer, which searches and reads in the chat itself
+        **({"quality": "fast"} if app == "research" else {}),
     }))
     cid = conv["id"]
     state: dict = {"project": project, "since": psql("select now()")[0][0]}
