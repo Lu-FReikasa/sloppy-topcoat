@@ -561,6 +561,15 @@ impl Guide {
     }
 
     pub fn tick(&mut self, now: u64, screen: &dyn Screen) -> Tick {
+        let mut tick = self.tick_inner(now, screen);
+        if self.ended {
+            // a guide that ended in this tick (its window withheld, a timeout) opens nothing more
+            tick.launch = None;
+        }
+        tick
+    }
+
+    fn tick_inner(&mut self, now: u64, screen: &dyn Screen) -> Tick {
         let hidden = |launch| Tick {
             draw: Draw::Hidden,
             launch,
@@ -1166,6 +1175,23 @@ mod tests {
         let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
         g.tick(0, &screen);
         assert_eq!(states(&g)[1], (0, State::Lost, Some("withheld")));
+    }
+
+    #[test]
+    fn a_guide_that_ends_in_a_tick_opens_no_place() {
+        let screen = Fake::default();
+        screen.windows.borrow_mut().push(Window {
+            title: "Settings - InPrivate".into(),
+            ..settings_window()
+        });
+        let mut g = guide(vec![Step {
+            open: Some(Open::Settings {
+                page: "display".into(),
+            }),
+            ..step("Display", Expect::Focused { target: None })
+        }]);
+        assert_eq!(g.tick(0, &screen).launch, None);
+        assert!(g.ended());
     }
 
     #[test]

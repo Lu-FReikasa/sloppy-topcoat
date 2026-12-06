@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use windows::core::{w, HSTRING, PCWSTR, PWSTR};
+use windows::core::{w, Interface, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
     CloseHandle, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
 };
@@ -35,9 +35,10 @@ use windows::Win32::System::Threading::{
     CreateProcessW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTUPINFOW,
 };
 use windows::Win32::UI::Accessibility::{
-    ExpandCollapseState_Expanded, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
-    IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationTreeWalker,
-    ToggleState_On, UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
+    ExpandCollapseState_Expanded, IUIAutomation2, IUIAutomationElement,
+    IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
+    IUIAutomationTogglePattern, IUIAutomationTreeWalker, ToggleState_On,
+    UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
 };
 use windows::Win32::UI::HiDpi::{
     GetDpiForMonitor, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -68,6 +69,8 @@ const TICK_MS: u32 = 200;
 const IDLE_MS: u32 = 500;
 /// The hot key id of the stop key.
 const STOP_KEY: i32 = 0x5447;
+/// The longest a single UI Automation call of a tick may wait for a program.
+const UIA_TIMEOUT_MS: u32 = 1500;
 /// How many elements below the previous part are looked at to find the next part of a path, and
 /// how deep.
 const MAX_BELOW: usize = 2000;
@@ -95,6 +98,13 @@ unsafe fn engine(guides: &Guides) -> Result<(), String> {
         .ok()
         .map_err(|e| format!("COM: {e}"))?;
     let uia = Uia::new(Arc::new(Guides::new(String::new())))?;
+    // a tick holds the guide's lock while it reads the screen, and the pipe's guide_status and
+    // guide_control wait for that lock: a hung program must not keep UI Automation (and so a
+    // Stop) waiting for its default 20 s
+    if let Ok(a2) = uia.automation.cast::<IUIAutomation2>() {
+        let _ = a2.SetConnectionTimeout(UIA_TIMEOUT_MS);
+        let _ = a2.SetTransactionTimeout(UIA_TIMEOUT_MS);
+    }
     let frame = Frame::new()?;
     let screen = WinScreen {
         uia: &uia,
@@ -355,8 +365,18 @@ impl Screen for WinScreen<'_> {
                 current = below(&walker, &current, &part.control_type, &part.name, id)?;
             }
             // an element of a program the rules withhold (a window can host another's elements)
+            // (an element whose program cannot be named, an elevated one, counts as withheld),
+            // and never a password field (D131)
             let pid = current.CurrentProcessId().ok()? as u32;
-            if self.uia.rules.guide_refusal(&process_name(pid)).is_some() {
+            let program = process_name(pid);
+            if program.is_empty() || self.uia.rules.guide_refusal(&program).is_some() {
+                return None;
+            }
+            if current
+                .CurrentIsPassword()
+                .map(|b| b.as_bool())
+                .unwrap_or(true)
+            {
                 return None;
             }
             let r = current.CurrentBoundingRectangle().ok()?;
