@@ -957,7 +957,7 @@ target or awaited window of a program of deny.json `processes` or `own`, or of `
 `browser_target` (a program of deny.json `browsers`), each with the index of the first step that breaks a rule.
 The hub also refuses a plan larger than 64 KiB as compact UTF-8 JSON (`too_large`): the schema alone allows more
 than the helper's request line holds.
-On screen the helper checks every target against the reading rules again when its step starts and while it draws.
+On screen the helper checks every target against the reading rules again when its step starts and while it draws. The target search uses the guide's own rules (the helper's plus the request's `deny`), and the frame stays hidden while any window the rules withhold (an elevated one included) meets the area it may draw on, wherever that window is in the z-order.
 
 Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
 too old; a request line may now be up to 1 MiB, the largest plan's size):

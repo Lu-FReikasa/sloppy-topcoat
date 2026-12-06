@@ -349,7 +349,7 @@ impl Screen for WinScreen<'_> {
         Some(self.checked(found))
     }
 
-    fn find(&self, window: &Window, t: &Target) -> Option<Seen> {
+    fn find(&self, window: &Window, t: &Target, rules: &Rules) -> Option<Seen> {
         let hwnd = parse_handle(&window.handle)?;
         unsafe {
             let auto = &self.uia.automation;
@@ -369,7 +369,7 @@ impl Screen for WinScreen<'_> {
             // and never a password field (D131)
             let pid = current.CurrentProcessId().ok()? as u32;
             let program = process_name(pid);
-            if program.is_empty() || self.uia.rules.guide_refusal(&program).is_some() {
+            if program.is_empty() || rules.guide_refusal(&program).is_some() {
                 return None;
             }
             if current
@@ -420,6 +420,19 @@ impl Screen for WinScreen<'_> {
                     .unwrap_or(false),
             })
         }
+    }
+
+    fn windows_over(&self, area: &Bounds) -> Vec<Window> {
+        // what `windows` lists (visible, not cloaked); a program that cannot be named (an
+        // elevated one) comes with an empty process, which the rules withhold
+        let Ok(all) = self.uia.windows() else {
+            // nothing known: say there is a window nobody may draw over
+            return vec![Window::default()];
+        };
+        all.into_iter()
+            .filter(|w| guide::meets(&w.bounds, area))
+            .map(|w| self.checked(w))
+            .collect()
     }
 
     fn foreground(&self) -> Option<Window> {
