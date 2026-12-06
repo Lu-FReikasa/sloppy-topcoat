@@ -352,7 +352,9 @@ async def _keep_house_model(state: Any, node: Node) -> tuple[dict[str, Any], str
     node: no resident) and return the config to send. A failure leaves the stored config as it
     was: the node still connects."""
     gateway = getattr(state, "gateway", None)
-    model = gateway.policy.house.get(node.name) if gateway is not None else None
+    if gateway is None:
+        return node.config, node.config_hash
+    model = gateway.policy.house.get(node.name)
     if not model:
         return node.config, node.config_hash
     keep = gateway.policy.keeps_house_loaded(node.name)
