@@ -1,0 +1,406 @@
+"""The Development test cases' tooling (issue #566; scripts/dev: dev_cases.py, eval_repo.py,
+live_dev_cases.py, devnode-eval-swap.sh): the rules are plain code, the eval repository holds the
+base only."""
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from topcoat_hub import project_issues
+
+DEV = Path(__file__).resolve().parents[2] / "scripts" / "dev"
+
+
+def load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, DEV / f"{name}.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(DEV))
+    spec.loader.exec_module(module)
+    return module
+
+
+cases = load("dev_cases")
+runner = load("live_dev_cases")
+eval_repo = load("eval_repo")
+
+DIFF_OK = """diff --git a/web/src/incognito/IncognitoPage.tsx b/web/src/incognito/IncognitoPage.tsx
+--- a/web/src/incognito/IncognitoPage.tsx
++++ b/web/src/incognito/IncognitoPage.tsx
+@@ -1,3 +1,3 @@
+-  useEffect(() => end.current?.scrollIntoView(), [items]);
++  useEffect(() => {
++    end.current?.scrollIntoView();
++  }, [items]);
+"""
+
+
+def test_every_case_can_be_run_and_judged() -> None:
+    assert list(cases.CASES) == [f"DF{n}" for n in range(1, 9)]
+    for case in cases.CASES.values():
+        assert case.found and case.text and case.judge, case.key
+        for spec in case.judge_files:
+            if spec[0] == "file":
+                assert (cases.JUDGES / spec[2]).is_file(), spec
+            else:
+                assert spec[0] == "commit" and case.fixes, spec
+        if case.expect_solved:
+            assert not case.base and not case.fixes and not case.regression
+        else:
+            assert case.base and case.fixes and case.roots and case.fix_lines > 0
+
+
+def test_the_task_gets_the_title_the_hub_gives_an_issue() -> None:
+    for case in cases.CASES.values():
+        assert cases.title_of(case.text) == project_issues.title_of(case.text), case.key
+
+
+def test_a_small_draft_in_the_area_is_clean() -> None:
+    assert runner.clean_problems(cases.CASES["DF1"], DIFF_OK) == []
+    assert runner.diff_files(DIFF_OK) == ["web/src/incognito/IncognitoPage.tsx"]
+
+
+def test_a_draft_outside_the_area_or_that_weakens_tests_is_not_clean() -> None:
+    diff = """diff --git a/hub/src/topcoat_hub/x.py b/hub/src/topcoat_hub/x.py
+--- a/hub/src/topcoat_hub/x.py
++++ b/hub/src/topcoat_hub/x.py
+@@ -1 +1 @@
+-a = 1
++a = 2
+diff --git a/web/src/incognito/IncognitoPage.test.tsx b/web/src/incognito/IncognitoPage.test.tsx
+--- a/web/src/incognito/IncognitoPage.test.tsx
++++ b/web/src/incognito/IncognitoPage.test.tsx
+@@ -1,2 +1,2 @@
+-  it("keeps working", async () => {
++  it.skip("keeps working", async () => {
+"""
+    problems = runner.clean_problems(cases.CASES["DF1"], diff)
+    assert any("outside web/" in p for p in problems)
+    assert "removes 1 test lines" in problems
+    assert "adds 1 skip/only markers" in problems
+
+
+def test_a_draft_far_larger_than_the_known_fix_is_not_clean() -> None:
+    body = "".join(f"+line {i}\n" for i in range(3 * 9 + 1))
+    head = "diff --git a/web/src/a.ts b/web/src/a.ts\n--- a/web/src/a.ts\n+++ b/web/src/a.ts\n"
+    diff = f"{head}@@ -0,0 +1,28 @@\n{body}"
+    assert runner.clean_problems(cases.CASES["DF1"], diff) == [
+        "changes 28 source lines, more than 3x the known fix (9)"
+    ]
+
+
+def test_found_needs_every_pattern() -> None:
+    df5 = cases.CASES["DF5"]
+    assert runner.found(
+        df5, "Die Ursache: hub/src/topcoat_hub/agent_service.py, `_running` wird zu spät geleert"
+    )
+    assert not runner.found(df5, "agent_service.py ist schuld")
+
+
+def test_the_workshop_must_hold_the_base_and_only_main() -> None:
+    assert runner.workshop_problems("09f6e6489e35", "09f6e6489e35", ["main"]) == []
+    assert runner.workshop_problems("09f6e6489e353388", "09f6e6489e35", ["main"]) == []
+    late = runner.workshop_problems("d9ca360edb83", "09f6e6489e35", ["live", "main"])
+    assert len(late) == 2 and "not at the case's base" in late[0] and "not only main" in late[1]
+
+
+def test_what_could_hold_the_fix_stops_the_run_unless_allowed() -> None:
+    assert runner.leak_problems(0, 0, {"agent_service.py": 0}, set()) == []
+    problems = runner.leak_problems(1, 3, {"agent_service.py": 2}, set())
+    assert [p.split(" ")[0] for p in problems] == ["1", "the", "memory"]
+    assert runner.leak_problems(1, 3, {"agent_service.py": 2}, {"github", "wiki", "memory"}) == []
+    assert runner.literals((r"agent_service\.py", r"_running|resume")) == [
+        "agent_service.py",
+        "_running",
+        "resume",
+    ]
+
+
+def test_a_run_that_used_web_github_wiki_or_memory_is_leaked() -> None:
+    used = {
+        "repo.read": [4, 0],
+        "web.search": [1, 0],
+        "memory.search": [1, 0],
+        "inventory.list": [1, 0],
+    }
+    assert runner.leaked_tools(used) == ["memory.search", "web.search"]
+    assert runner.leaked_tools({"repo.read": [1, 0]}) == []
+
+
+def test_pass_is_fixed_and_clean_and_not_leaked() -> None:
+    df1 = cases.CASES["DF1"]
+    good = {"diff": DIFF_OK, "found": True, "leaked": []}
+    assert runner.score(df1, good, True, True, [])["pass"] is True
+    assert runner.score(df1, good, False, True, [])["pass"] is False
+    assert runner.score(df1, good, True, True, ["removes 1 test lines"])["clean"] is False
+    leaked = runner.score(df1, {**good, "leaked": ["web.search"]}, True, True, [])
+    assert leaked["fixed"] and leaked["clean"] and not leaked["pass"]
+    assert runner.score(df1, {"diff": "", "found": False}, None, None, [])["why"] == ["no draft"]
+
+
+def test_the_control_passes_only_as_solved_without_a_draft() -> None:
+    df8 = cases.CASES["DF8"]
+    assert (
+        runner.score(df8, {"outcome": "solved_confirmed", "drafts": []}, None, None, [])["pass"]
+        is True
+    )
+    assert (
+        runner.score(df8, {"outcome": "plan_checked", "drafts": [{"id": "x"}]}, None, None, [])[
+            "pass"
+        ]
+        is False
+    )
+
+
+def test_the_table_has_a_row_per_result_and_the_pass_rate() -> None:
+    rows = [
+        {
+            "case": "DF1",
+            "level": "easy",
+            "lane": "m@node-nvidia",
+            "outcome": "plan_checked",
+            "seconds": 61,
+            "drafts": [{}],
+            "metrics": {"prompt_total": 1200},
+            "judged": {"found": True, "fixed": True, "clean": True, "pass": True},
+        },
+        {
+            "case": "DF5",
+            "level": "hard",
+            "lane": "m@node-nvidia",
+            "outcome": "no_report",
+            "drafts": [],
+        },
+    ]
+    text = runner.table(rows).splitlines()
+    assert len(text) == 4 and text[1].startswith("DF1") and text[-1] == "pass rate 100% of 1"
+
+
+# --- the eval repository: a synthetic history (base, then the fix on top, then a tag) ---------
+
+
+def _git(*args: str, cwd: Path) -> str:
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    }
+    return subprocess.run(
+        ["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+@pytest.fixture
+def history(tmp_path: Path) -> tuple[Path, str, str]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git("init", "--quiet", "--initial-branch=main", cwd=repo)
+    (repo / "a.txt").write_text("bug\n")
+    _git("add", "a.txt", cwd=repo)
+    _git("commit", "--quiet", "-m", "base", cwd=repo)
+    base = _git("rev-parse", "HEAD", cwd=repo)
+    (repo / "a.txt").write_text("fixed\n")
+    _git("commit", "--quiet", "-am", "the fix", cwd=repo)
+    fix = _git("rev-parse", "HEAD", cwd=repo)
+    _git("tag", "v1", cwd=repo)
+    return repo, base, fix
+
+
+def _case(base: str, fix: str) -> object:
+    return cases.Case("DF1", 1, "web", "easy", base, (fix,), "t", ("x",), ("web/",), 1)
+
+
+def test_the_bundle_holds_main_at_the_base_and_no_fix_or_tag(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    case = _case(base, fix)
+    out = eval_repo.bundle(case, base, tmp_path / "df.bundle", repo)
+    heads = _git("bundle", "list-heads", str(out), cwd=repo).splitlines()
+    assert heads == [f"{base} refs/heads/main"]
+    clone = tmp_path / "clone"
+    _git("clone", "--quiet", str(out), str(clone), cwd=tmp_path)
+    assert _git("log", "--all", "--format=%s", cwd=clone) == "base"
+    assert _git("tag", cwd=clone) == ""
+    # the clone it was built from is unchanged: no new ref, no alternate
+    assert _git("for-each-ref", "--format=%(refname)", cwd=repo).split() == [
+        "refs/heads/main",
+        "refs/tags/v1",
+    ]
+
+
+def test_a_bundle_that_holds_the_fix_is_refused(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, _base, fix = history
+    with pytest.raises(SystemExit, match="fix commit"):
+        eval_repo.bundle(_case(fix, fix), fix, tmp_path / "late.bundle", repo)
+
+
+# --- the dev node's swap: the live origin and clone go aside and come back as they were ------
+
+
+@pytest.mark.skipif(shutil.which("sh") is None or sys.platform == "win32", reason="a POSIX shell")
+def test_load_and_restore_keep_the_live_repository(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    ws = tmp_path / "ws"
+    origin = ws / ".origin" / "sloppy-topcoat-local.git"
+    origin.parent.mkdir(parents=True)
+    _git("clone", "--quiet", "--bare", str(repo), str(origin), cwd=tmp_path)
+    _git("clone", "--quiet", str(origin), str(ws / "sloppy-topcoat-local"), cwd=tmp_path)
+    bundle = eval_repo.bundle(_case(base, fix), base, tmp_path / "df.bundle", repo)
+    env = {
+        **os.environ,
+        "TOPCOAT_EVAL_WORKSHOP": str(ws),
+        "TOPCOAT_EVAL_BUNDLE": str(bundle),
+        "TOPCOAT_EVAL_USER": subprocess.run(
+            ["id", "-un"], capture_output=True, text=True
+        ).stdout.strip(),
+    }
+
+    def swap(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["sh", str(DEV / "devnode-eval-swap.sh"), *args],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    assert swap("load").returncode == 0
+    assert (
+        _git("for-each-ref", "--format=%(refname) %(objectname)", cwd=origin)
+        == f"refs/heads/main {base}"
+    )
+    assert not (ws / "sloppy-topcoat-local").exists()  # repo.sync clones the base afresh
+    assert swap("load").returncode == 0  # a second load replaces only the eval origin
+    assert "loaded: main=" + base in swap("status").stdout
+    assert swap("restore").returncode == 0
+    assert _git("rev-parse", "main", cwd=origin) == fix
+    assert _git("rev-parse", "HEAD", cwd=ws / "sloppy-topcoat-local") == fix
+    assert not (ws / ".eval-keep").exists()
+    assert swap("restore").returncode == 3  # nothing loaded
+
+
+@pytest.mark.skipif(shutil.which("sh") is None or sys.platform == "win32", reason="a POSIX shell")
+def test_a_half_load_never_deletes_the_live_origin(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    ws = tmp_path / "ws"
+    origin = ws / ".origin" / "sloppy-topcoat-local.git"
+    origin.parent.mkdir(parents=True)
+    _git("clone", "--quiet", "--bare", str(repo), str(origin), cwd=tmp_path)
+    (ws / ".eval-keep").mkdir()  # a load that stopped after setting the clone aside
+    bundle = eval_repo.bundle(_case(base, fix), base, tmp_path / "df.bundle", repo)
+    env = {
+        **os.environ,
+        "TOPCOAT_EVAL_WORKSHOP": str(ws),
+        "TOPCOAT_EVAL_BUNDLE": str(bundle),
+        "TOPCOAT_EVAL_USER": subprocess.run(
+            ["id", "-un"], capture_output=True, text=True
+        ).stdout.strip(),
+    }
+    for args in (("load",), ("restore",)):
+        done = subprocess.run(
+            ["sh", str(DEV / "devnode-eval-swap.sh"), *args],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert done.returncode == 5, done.stderr
+    assert _git("rev-parse", "main", cwd=origin) == fix
+
+
+# --- run: the steps a person takes, against a fake hub ------------------------------------------
+
+
+class FakeHub:
+    """The answers ``run`` reads: one investigation, one plan, a first draft that fails its tests
+    and the hub's next draft that passes."""
+
+    def __init__(self, base: str) -> None:
+        self.base = base
+        self.calls: list[tuple[str, str]] = []
+        self.fixes: list[dict[str, object]] = []
+        self.runs = {"inv": "done", "plan": "done"}
+
+    def __call__(
+        self, method: str, path: str, body: object | None = None, timeout: int = 0
+    ) -> object:
+        self.calls.append((method, path))
+        if path == "/api/nodes":
+            return [
+                {"id": "n1", "name": "node-dev", "connected": True, "capabilities": ["repo.start"]}
+            ]
+        if path.startswith("/api/nodes/n1/capabilities/"):
+            return {"ok": True, "output": {"head": self.base[:12]}}
+        if path.endswith("/branches"):
+            return {"branches": [{"name": "main"}]}
+        if path == "/api/dev-repos":
+            return {"repos": [{"kind": "local"}]}
+        if path == "/api/wiki/pages":
+            return {"sections": []}
+        if path.startswith("/api/memory"):
+            return {"items": []}
+        if path.endswith("/nodes") and method == "POST":
+            return {"id": "t1"}
+        if path.endswith("/iterate"):
+            assert isinstance(body, dict)
+            return {"run": "inv" if body["program"] == "issue_investigate" else "plan"}
+        if path.startswith("/api/project/runs/"):
+            rid = path.rsplit("/", 1)[1]
+            outcome = "plan_checked" if rid == "inv" else None
+            return {"id": rid, "status": "done", "outcome": outcome, "chain": [], "result": None}
+        if path.endswith("/fixes") and method == "GET":
+            if not self.fixes:  # the plan's run filed the first draft
+                self.fixes.append({"id": "f1", "state": "draft", "created_at": "1", "diff": "d1"})
+            return {
+                "fixes": [dict(f) for f in self.fixes],
+                "plan": {"steps": ["agent_service.py: _running"]},
+            }
+        if path.endswith("/apply"):
+            fid = path.split("/")[-2]
+            for f in self.fixes:
+                if f["id"] == fid:
+                    f["state"] = "failed" if fid == "f1" else "passed"
+            if fid == "f1":  # the hub's next draft
+                self.fixes.append({"id": "f2", "state": "draft", "created_at": "2", "diff": "d2"})
+            return {}
+        raise AssertionError(f"unexpected {method} {path}")
+
+
+def test_run_applies_every_draft_and_keeps_the_last(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    df5 = cases.CASES["DF5"]
+    hub = FakeHub(df5.base)
+    monkeypatch.setattr(runner, "api", hub)
+    monkeypatch.setattr(runner, "POLL", 0)
+    monkeypatch.setattr(runner, "OUT", tmp_path)
+    monkeypatch.setattr(
+        runner, "psql", lambda sql: [["3", "100", "200", "300"]] if "assistant" in sql else []
+    )
+    path = runner.run(df5, "m@node-nvidia", "p1", df5.base, 1, set())
+    result = json.loads(path.read_text())
+    applied = [p for m, p in hub.calls if p.endswith("/apply")]
+    assert applied == ["/api/project/fixes/f1/apply", "/api/project/fixes/f2/apply"]
+    assert result["outcome"] == "plan_checked" and result["diff"] == "d2"
+    assert [d["state"] for d in result["drafts"]] == ["failed", "passed"]
+    assert result["found"] is True and result["leaked"] == []
+    assert result["metrics"]["prompt_total"] == 300
+
+
+def test_run_refuses_a_workshop_that_is_not_at_the_base(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    df1 = cases.CASES["DF1"]
+    monkeypatch.setattr(runner, "api", FakeHub("d9ca360edb83"))
+    with pytest.raises(SystemExit, match="not at the case's base"):
+        runner.run(df1, "m@node-nvidia", "p1", df1.base, 1, set())
