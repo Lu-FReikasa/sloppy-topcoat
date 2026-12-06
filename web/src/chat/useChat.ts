@@ -75,8 +75,9 @@ export function useChat(
   const [state, dispatchNow] = useReducer(chatReducer, initialChatState);
   // An answer that arrives after unmount (a list or a detail still loading when the page closes)
   // is dropped: dispatching then reaches into a page that is gone, and in tests into a torn-down
-  // jsdom ("window is not defined", #524).
-  const mounted = useRef(false);
+  // jsdom ("window is not defined", #524). It starts true: an update made while the page mounts
+  // (a layout effect, a child's effect) runs before this effect and must not be lost.
+  const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {

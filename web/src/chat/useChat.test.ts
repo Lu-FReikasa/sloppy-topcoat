@@ -1,4 +1,5 @@
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
+import { StrictMode, useLayoutEffect } from "react";
 import { describe, expect, it } from "vitest";
 import type { ApiClient } from "../api/client";
 import type { Conversation } from "../types";
@@ -31,5 +32,27 @@ describe("useChat", () => {
       else delete (window as { event?: unknown }).event;
     }
     expect(reads).toBe(0);
+  });
+
+  it("keeps an update made while mounting, before the hook's own effects ran", () => {
+    const api = {
+      listConversations: () => new Promise<Conversation[]>(() => undefined),
+    } as unknown as ApiClient;
+    const conversation = { id: "c1", title: "Early" } as Conversation;
+    // the host's layout effect runs before the hook's passive effects: an update from there is real
+    const { result } = renderHook(() => {
+      const chat = useChat(api);
+      useLayoutEffect(() => chat.adopt(conversation), []); // eslint-disable-line react-hooks/exhaustive-deps
+      return chat;
+    });
+    expect(result.current.state.details.c1?.title).toBe("Early");
+  });
+
+  it("still loads the list under StrictMode's unmount and remount of effects", async () => {
+    const list = [{ id: "c1", title: "Kept" } as Conversation];
+    const api = { listConversations: () => Promise.resolve(list) } as unknown as ApiClient;
+    const { result } = renderHook(() => useChat(api), { wrapper: StrictMode });
+    await waitFor(() => expect(result.current.state.listLoaded).toBe(true));
+    expect(result.current.state.conversations.map((c) => c.id)).toEqual(["c1"]);
   });
 });
