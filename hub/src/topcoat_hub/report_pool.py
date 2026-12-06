@@ -29,7 +29,10 @@ SOURCES_SHOWN = 80  # at most this many sources in the writers' list
 EXCERPT_JOIN = "\n…\n"
 _REFS = re.compile(r"[\[(]\s*(E\d{1,4}(?:\s*[,;]\s*E\d{1,4})*)\s*[\])]")
 # an S-mark in brackets, as the pool writes it ("[S1]", "[S2, S5]"); a bare "S3" in prose is no mark
-_S_REFS = re.compile(r"\[\s*(S\d{1,4}(?:\s*[,;]\s*S\d{1,4})*)\s*\]")
+# a mark may name a range: "[S1-S3]" or "[S2-S4, S7]" (an en dash too) cites each source in it
+_S_ONE = r"S\d{1,4}(?:\s*[-\u2013]\s*S?\d{1,4})?"
+_S_REFS = re.compile(rf"\[\s*({_S_ONE}(?:\s*[,;]\s*{_S_ONE})*)\s*\]")
+_S_RANGE_MAX = 50  # a range wider than this is a typo, not a citation
 
 LABELS = {
     "de": {
@@ -271,12 +274,33 @@ def _sources(rows: Sequence[PooledRow], t: Mapping[str, str]) -> list[str]:
     return out
 
 
+def _span(ref: str) -> list[int]:
+    """The source numbers one item of a mark names: "S3" -> [3], "S2-S4" -> [2, 3, 4]; a range
+    that runs backwards or wider than :data:`_S_RANGE_MAX` names its first source only."""
+    first, _, last = re.sub(r"[S\s]", "", ref).replace("\u2013", "-").partition("-")
+    low = int(first)
+    high = int(last) if last else low
+    return list(range(low, high + 1)) if low <= high <= low + _S_RANGE_MAX else [low]
+
+
+def expand_ranges(text: str) -> str:
+    """A writer's range marks written out ("[S2-S4]" -> "[S2, S3, S4]"), so the report numbers
+    every source of the range (report_doc reads single marks only)."""
+
+    def one(match: re.Match[str]) -> str:
+        refs = [n for ref in re.split(r"[,;]", match.group(1)) for n in _span(ref)]
+        return "[" + ", ".join(f"S{n}" for n in dict.fromkeys(refs)) + "]"
+
+    return _S_REFS.sub(one, text or "")
+
+
 def _cited(texts: Sequence[str], claims: Sequence[Mapping[str, Any]]) -> set[int]:
     cited = {
-        int(ref.strip()[1:])
+        n
         for text in texts
         for group in _S_REFS.findall(text)
         for ref in re.split(r"[,;]", group)
+        for n in _span(ref)
     }
     return cited | {int(r[1:]) for c in claims for r in c["evidence"]}
 
