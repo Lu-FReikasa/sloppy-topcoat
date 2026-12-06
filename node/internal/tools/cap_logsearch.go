@@ -23,6 +23,23 @@ type lineQuery struct {
 	// as Plex's "#d4f6" are counters that come round again; a request's lines are minutes apart.
 	near []time.Time
 	span time.Duration
+	// level: keep only lines whose level marker is this rank or worse (0: no filter, #530)
+	level int
+	// levels, when set, counts the lines that match everything but the level, per level
+	levels levelCounts
+}
+
+// keepLevel counts a line that matched the text and the time by its level and says whether it
+// passes the level filter. line is the masked line.
+func (q *lineQuery) keepLevel(line string) bool {
+	if q.level == levelUnmarked && q.levels == nil {
+		return true
+	}
+	rank := lineLevel(line)
+	if q.levels != nil {
+		q.levels.add(rank)
+	}
+	return rank >= q.level
 }
 
 // matchText: the terms, never the time (inWindow decides that).
