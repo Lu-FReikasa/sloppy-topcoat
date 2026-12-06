@@ -38,6 +38,9 @@ class JobContext:
     # the kind of work a model is needed for when the caller does not name one: "agent" (the
     # default), or "check" for a second look at another application's work (node_policy ROLES)
     role: str | None = None
+    # a part of a research team (#354 step 5): its first turn goes to the node of the row that
+    # runs the fewest agent runs, so the parts take one node each before a node's second slot
+    part: bool | None = None
 
 
 _CONTEXT: contextvars.ContextVar[JobContext | None] = contextvars.ContextVar(

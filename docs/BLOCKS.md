@@ -34,7 +34,7 @@ After an `if`, only what both branches define exists.
 | `repeat_until` | `while not cond`: body, bounded by the **progress guard** (a round that changes none of the variables the body writes ends the loop) and an optional count `max` (0 = none); the hub's ceiling `programs_loop_ceiling` (an admin setting, D84) bounds every loop, the run's time budget `programs_time_budget_seconds` is checked before every block | body |
 | `parallel` | 2 to 8 `lanes`, at most `max_parallel` at a time (1 = one after another); lanes write different variables | lanes |
 | `compare` | the third agent: verdicts by a fixed rule (`all`, `majority`), texts by a judge model that did not write them (anonymous, order shuffled; `pick` runs twice with the order swapped and counts only a winner of both rounds; `merge`, `flag`) | verdict / compare |
-| `for_each` | a body per item of a `texts` | body |
+| `for_each` | a body per item of a `texts`; `max_parallel` runs up to that many items at a time (1 to 8), `places` as many as the Research row's nodes have free places when the loop starts, at most the person's free agent runs | body |
 | `stop` | ends the run with a reason | |
 | `file_report` | files `in` in the Ablage (a new version of the report the agent filed, else a new report); with `sources` (a `pool`'s variable) the report is built on the pooled evidence: its sources, key claims and backed share come from all part tasks, the text gives foreword (before the first `##`) and chapters (D136) | |
 | `pool` | no model: the evidence of the agent tasks a `for_each … into` gathered in `in` (every agent block of that loop has `report: false`: one report per run) as one source list `S1`, `S2` … (de-duplicated by URL, search query or tool call); writes each item's text with its marks rewritten to S-ids and the cited sources with short excerpts, for writers who cite `[S#]` and never fetch (D136); `parts` (a `texts`) gets each item that found something as its own text, its findings and the sources it cites, for a writer per part | text |
@@ -69,7 +69,8 @@ Administration's probes, the theme designer and others; `GET /api/blocks/program
 
 `research_team` (#354, not the default) is a thorough research by a team: a planner splits the question into 3 to 6
 sub-questions (one is always where sources disagree), a researcher per sub-question works side by side with the others
-(`report: false`, `depth: default`, a tighter `stall_guard`, at most 3 at a time), `pool` turns what they read into one
+(`report: false`, `depth: default`, a tighter `stall_guard`, `max_parallel: places`; each part's first turn goes to the node
+of the row that runs the fewest agent runs, so the parts take one node each before a node's second slot), `pool` turns what they read into one
 source list, a gap round (a model other than the planner) asks at most 2 follow-up questions that are researched and
 pooled the same way, a writer per part writes its chapter from its own findings (`pool … parts`), two writers add the
 foreword and the closing chapters, three checks side by side (facts against the pooled sources, coverage of the

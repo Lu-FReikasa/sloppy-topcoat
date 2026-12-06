@@ -56,6 +56,7 @@ _WHERE: contextvars.ContextVar[tuple[int, str, str] | None] = contextvars.Contex
 Progress = Callable[[dict[str, Any]], None]  # what an agent block reports while it works
 PREVIEW = 200
 DEFAULT_MAX_TOKENS = 4000
+PLACES_FALLBACK = 3  # max_parallel "places" where the port cannot count places (a test, a fake)
 MAX_RETRY_TOKENS = 12000
 TOOL_TEXT_LIMIT = 12000  # what a tool block keeps of an answer (a fact sheet, not a dump)
 MAX_LIST_ITEMS = 100  # an ask that answers a list: at most this many items
@@ -157,6 +158,8 @@ class Ports(Protocol):
     # optional (read with getattr, so older ports stay valid): ``async pool_sources(texts, tasks) ->
     # (text, pool)``, the evidence of the agent tasks of each gathered item as one source list
     # (D136): the text the writers read, and the pool itself for ``file_report``'s ``sources``
+    # optional too: ``async free_places() -> int``, the places free now for parts of a research
+    # (``for_each`` with ``max_parallel: places``, #354 step 5)
     # optional too: ``async pool_part_texts(pool) -> list[str]``, each part that found something
     # as its own writer reads it (``pool`` with ``parts``, #354 step 3)
 
@@ -728,8 +731,9 @@ class BlockEngine:
     async def _b_for_each(self, b: dict[str, Any], where: str) -> None:
         gathered: list[str] = []
         tasks: list[list[str]] = []
-        if int(b.get("max_parallel", 1)) > 1:
-            gathered, tasks = await self._rounds_side_by_side(b, where)
+        width = await self._width(b, where)
+        if width > 1:
+            gathered, tasks = await self._rounds_side_by_side(b, where, width)
             if "into" in b:
                 self._gather_into(b, gathered, tasks)
             return
@@ -752,13 +756,25 @@ class BlockEngine:
         self._set(b["into"], gathered)
         self.result.collected_tasks[b["into"]] = tasks
 
+    async def _width(self, b: dict[str, Any], where: str) -> int:
+        """How many rounds of a for_each run at a time: its number, or with ``places`` the free
+        places the port names now (1 to 8; without the port :data:`PLACES_FALLBACK`)."""
+        limit = b.get("max_parallel", 1)
+        if limit != prog.PLACES:
+            return int(limit)
+        count = getattr(self.ports, "free_places", None)
+        width = int(await count()) if count is not None else PLACES_FALLBACK
+        width = max(1, min(prog.MAX_ROUNDS_AT_ONCE, width))
+        self._event("width", {"path": where, "rounds_at_once": width})
+        return width
+
     async def _rounds_side_by_side(
-        self, b: dict[str, Any], where: str
+        self, b: dict[str, Any], where: str, width: int
     ) -> tuple[list[str], list[list[str]]]:
         """The rounds of a for_each with ``max_parallel`` > 1: at most that many at a time, each in
         its own scope (its item, what it writes, its agent tasks), gathered in the order of the
         items whatever order they end in."""
-        gate = asyncio.Semaphore(int(b["max_parallel"]))
+        gate = asyncio.Semaphore(width)
         parent = _SCOPE.get()
 
         async def one(i: int, item: Any) -> tuple[str, list[str]]:

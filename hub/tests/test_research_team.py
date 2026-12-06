@@ -87,6 +87,9 @@ class TeamPorts(FakePorts):
         self.pooled.append((list(texts), [list(t) for t in tasks]))
         return f"POOLED {len(texts)} [S1]", SimpleNamespace(texts=list(texts))
 
+    async def free_places(self) -> int:
+        return 2
+
     async def pool_part_texts(self, pooled: Any) -> list[str]:
         return [f"Part {n}:\n{t}" for n, t in enumerate(pooled.texts, 1) if t]
 
@@ -118,8 +121,9 @@ def test_the_team_researches_side_by_side_pools_fills_a_gap_and_files_one_report
     assert all(x["depth"] == "default" for x in ports.agent_extra)
     assert len(ports.prompts) == 5
     assert "Which tool fits?" in ports.prompts[0] and '["a","b","c","d"]' in ports.prompts[0]
-    # side by side, at most TEAM_PARTS at a time
-    assert 1 < ports.parts_peak <= builtin.TEAM_PARTS
+    # side by side, as many at a time as the port names free places (the fake: 2)
+    assert ports.parts_peak == 2
+    assert [s["rounds_at_once"] for s in result.steps if s["event"] == "width"] == [2, 2]
     # pooled after round 1 and again after the gap round, which appended its part
     assert [len(texts) for texts, _ in ports.pooled] == [4, 5]
     texts, tasks = ports.pooled[1]

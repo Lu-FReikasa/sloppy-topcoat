@@ -907,6 +907,8 @@ class AgentLoop:
             **({"application": application} if application else {}),
             # a reviewer run is the second look at a message: its model comes from the check row
             role="check" if origin == "review" else None,
+            # a part of a research team takes the node with the fewest agent runs (#354 step 5)
+            part=research_profile.is_part(prompt, origin == BLOCK_ORIGIN) or None,
         )
         # what this run's loads need (D135): its own floor, and the whole card for heavy work
         set_context_need(

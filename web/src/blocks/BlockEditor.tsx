@@ -384,7 +384,8 @@ function FieldEditor({
               aria-label={label(field)}
             />
           );
-        } else if (NUMBERS.includes(field)) {
+        } else if (NUMBERS.includes(field) && typeof value !== "string") {
+          // a word in a number field (max_parallel "places") stays a word: the text input below
           control = (
             <input
               type="number"
