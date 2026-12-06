@@ -29,14 +29,35 @@ sched_reserve:        CPU compute buffer size =   398.38 MiB
 `
 
 func TestRepackBuffersAreReadFromTheLog(t *testing.T) {
-	if got := repackBuffersMB(repackLog); got != 5412 {
-		t.Fatalf("repack %d MB, want 5412", got)
+	for _, c := range []struct {
+		log    string
+		want   int64
+		wantOK bool
+	}{
+		{repackLog, 5412, true},
+		{"load_tensors:   AMX model buffer size = 100.25 MiB\nload_tensors: CPU_KLEIDIAI model buffer size = 50.00 MiB\n", 150, true},
+		// mapped weights and device buffers are no repack
+		{"load_tensors:   CPU_Mapped model buffer size = 11536.18 MiB\nload_tensors: CUDA0 model buffer size = 4403.49 MiB\n", 0, true},
+		// load_tensors cut off the 64 KiB tail: the log says nothing about repacking
+		{"srv  log_server_r: request: GET /health 127.0.0.1 200\n", 0, false},
+	} {
+		if got, ok := repackBuffersMB(c.log); got != c.want || ok != c.wantOK {
+			t.Errorf("repackBuffersMB(%.40q) = %d, %v; want %d, %v", c.log, got, ok, c.want, c.wantOK)
+		}
 	}
-	if got := repackBuffersMB("load_tensors:   AMX model buffer size = 100.25 MiB\nload_tensors: CPU_KLEIDIAI model buffer size = 50.00 MiB\n"); got != 150 {
-		t.Fatalf("AMX + KleidiAI %d MB, want 150", got)
+}
+
+// A CPU load whose kept log no longer holds the load_tensors lines must not forget the figure.
+func TestACutLogKeepsTheRememberedRepack(t *testing.T) {
+	fs := &fakeStarter{log: "main: server is listening on http://127.0.0.1\n"}
+	l, data := newTestServer(t, "cpu", fs)
+	sparseModel(t, filepath.Join(data, "models"), "oss.gguf", 64<<20)
+	l.setRepackMB("oss", 5412)
+	if _, err := l.Load(context.Background(), "oss", LoadOptions{ContextLength: 4096}); err != nil {
+		t.Fatal(err)
 	}
-	if got := repackBuffersMB("load_tensors:   CPU_Mapped model buffer size = 11536.18 MiB\nload_tensors: CUDA0 model buffer size = 4403.49 MiB\n"); got != 0 {
-		t.Fatalf("mapped weights and device buffers are no repack: %d", got)
+	if got := l.repackMB("oss"); got != 5412 {
+		t.Fatalf("remembered %d MB after a load with a cut log, want 5412", got)
 	}
 }
 

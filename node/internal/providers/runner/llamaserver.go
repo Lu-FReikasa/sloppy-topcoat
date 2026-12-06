@@ -1037,7 +1037,9 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 		backend = llamacpp.BackendCPU // no device in use, whatever build runs it
 	}
 	if backend == llamacpp.BackendCPU {
-		l.setRepackMB(name, repackBuffersMB(logText)) // counted by the memory guard next time (#488)
+		if mb, ok := repackBuffersMB(logText); ok {
+			l.setRepackMB(name, mb) // counted by the memory guard next time (#488)
+		}
 	}
 	in := &instance{
 		lm: LoadedModel{

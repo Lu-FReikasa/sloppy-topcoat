@@ -24,15 +24,24 @@ import (
 //	load_tensors:   CPU_REPACK model buffer size =  5412.00 MiB
 var repackBufRe = regexp.MustCompile(`\b(?:CPU_REPACK|CPU_AARCH64|CPU_KLEIDIAI|AMX)\s+model buffer size\s*=\s*([0-9.]+)\s*MiB`)
 
-// repackBuffersMB sums the repacked weight buffers of a llama-server log.
-func repackBuffersMB(log string) int64 {
+// modelBufRe matches any weight buffer line of load_tensors: the log still holds that part.
+var modelBufRe = regexp.MustCompile(`model buffer size\s*=`)
+
+// repackBuffersMB sums the repacked weight buffers of a llama-server log. ok is false when the
+// log holds no weight buffer line at all (the runner keeps only the log's last 64 KiB, so a
+// verbose start can push load_tensors out): then the log says nothing about repacking, and a
+// figure measured earlier must stay.
+func repackBuffersMB(log string) (mb int64, ok bool) {
+	if !modelBufRe.MatchString(log) {
+		return 0, false
+	}
 	var sum float64
 	for _, m := range repackBufRe.FindAllStringSubmatch(log, -1) {
 		if v, err := strconv.ParseFloat(m[1], 64); err == nil {
 			sum += v
 		}
 	}
-	return int64(sum + 0.5)
+	return int64(sum + 0.5), true
 }
 
 const repackFile = "memfit-repack.json"
