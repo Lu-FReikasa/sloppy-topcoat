@@ -66,6 +66,7 @@ from topcoat_hub.models import (
 )
 from topcoat_hub.personas import PersonaError, PersonaStore
 from topcoat_hub.segments import SegmentStore, parse_breaks, split
+from topcoat_hub.services import services, services_of
 from topcoat_hub.steering import SteeringError
 from topcoat_hub.tools import Caller, ToolError
 from topcoat_hub.topcoat_self import TOPCOAT_NODE
@@ -275,7 +276,7 @@ async def list_conversations(
     channel: Literal["text", "voice"] | None = None,
     user: CurrentUser = Depends(api_user),
 ) -> list[dict[str, Any]]:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         rows = await store.list_conversations(q, channel=channel)
         running = await store.running_conversations()
@@ -286,7 +287,7 @@ async def list_conversations(
 async def create_conversation(
     body: ConversationCreate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         if body.persona_ref is not None:
             await _visible_persona(db, user, body.persona_ref)
         context = conversation_context.clean(body.context.model_dump() if body.context else None)
@@ -318,7 +319,7 @@ async def create_conversation(
 async def get_conversation(
     conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         conv = await store.get_conversation(conversation_id)
         if conv is None:
@@ -356,7 +357,7 @@ async def _card_language(request: Request, user: CurrentUser, language: str | No
     """The language of a work card: the one the GUI shows, else the person's stored one."""
     if language in ("en", "de"):
         return language
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         row = await db.get(User, user.uuid)
         return (row.language if row else None) or "en"
 
@@ -370,11 +371,11 @@ async def conversation_orders(
 ) -> list[dict[str, Any]]:
     """The work cards of a conversation (D112, issue #37): each task the secretary handed on in
     it, with the employee, the task, the state and the result summary through the filter."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         if await ChatStore(db, user.uuid).get_conversation(conversation_id) is None:
             raise _http(404, "not_found", "unknown conversation")
     lang = await _card_language(request, user, language)
-    return await secretary.cards(request.app.state.sessionmaker, user.uuid, conversation_id, lang)
+    return await secretary.cards(services(request).sessionmaker, user.uuid, conversation_id, lang)
 
 
 @router.post("/orders/{order_id}/direct")
@@ -388,7 +389,7 @@ async def talk_to_employee_directly(
     conversation with the task and the result, made on the first click and found again on the
     next. It is the person's own click and changes nothing outside the person's conversations."""
     lang = await _card_language(request, user, language)
-    found = await secretary.talk_directly(request.app.state.sessionmaker, user.uuid, order_id, lang)
+    found = await secretary.talk_directly(services(request).sessionmaker, user.uuid, order_id, lang)
     if found is None:
         raise _http(404, "not_found", "unknown order")
     conversation_id, application = found
@@ -401,7 +402,7 @@ async def get_chat_image(
 ) -> Response:
     """An image sent with a message (D125), only for its person (D20): another person's image is
     a 404, whatever its id."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         image = await chat_images.ChatImageStore(db, user.uuid).get(image_id)
     if image is None:
         raise _http(404, "not_found", "unknown image")
@@ -421,7 +422,7 @@ async def update_conversation(
     pinned, done = fields.pop("pinned", None), fields.pop("done", None)
     if "tool_scope" in fields:
         fields["tool_scope"] = body.tool_scope.model_dump() if body.tool_scope else None
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         if fields.get("persona_ref") is not None:
             await _visible_persona(db, user, fields["persona_ref"])
         if "persona_ref" in fields and fields["persona_ref"] is not None:
@@ -453,7 +454,7 @@ async def message_reference(
     assistant lets it read how that answer was handled (``trace.read``), and nothing else of the
     history. Only the person can ask for it; a model cannot make one up."""
     try:
-        ref = await request.app.state.trace.reference(user.uuid, conversation_id, message_id)
+        ref = await services(request).trace.reference(user.uuid, conversation_id, message_id)
     except ToolError as exc:
         raise _http(exc.status, exc.code, exc.message) from exc
     return {"reference": ref, "short": f"{str(conversation_id)[:8]}:{message_id}"}
@@ -466,10 +467,10 @@ async def conversation_background(
     """What the hub still does in the background for this chat (``running``, ``waiting`` or
     ``idle``): the running summary and the second look. Writing never waits for it; the page
     shows a note while it is not ``idle``."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         if await ChatStore(db, user.uuid).get_conversation(conversation_id) is None:
             raise _http(404, "not_found", "unknown conversation")
-    return {"state": request.app.state.digester.work_state(conversation_id)}
+    return {"state": services(request).digester.work_state(conversation_id)}
 
 
 @router.get("/conversations/{conversation_id}/segments")
@@ -479,8 +480,8 @@ async def conversation_segments(
     """The archive of one continuous conversation: its segments, newest last, with the summary
     written for each closed one before the running summary existed; the last closed one shows
     the running summary of the chat (``null`` where there is none)."""
-    settings = request.app.state.settings
-    async with request.app.state.sessionmaker() as db:
+    settings = services(request).settings
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         conv = await store.get_conversation(conversation_id)
         if conv is None:
@@ -530,8 +531,8 @@ async def next_section(
     chat while it was used within ``segment_idle_seconds``; after a rest, or when the user asked
     for a new section, a new chat that continues it (same model, servers and persona) and
     starts from a hand-over. Nothing is deleted. ``created`` tells which of the two it is."""
-    settings = request.app.state.settings
-    async with request.app.state.sessionmaker() as db:
+    settings = services(request).settings
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         conv = await store.get_conversation(conversation_id)
         if conv is None:
@@ -548,7 +549,7 @@ async def next_section(
             return {"created": False, "conversation": current}
     # nothing to wait for: the new section starts from the running summary of the chat just left
     # (brought up to date after every answer) and the messages that summary does not cover yet
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         conv = await store.get_conversation(conversation_id)
         if conv is None:
@@ -569,8 +570,8 @@ async def conversation_thread(
     """The continuous conversation as the user sees it: the chats the open one continues, oldest
     first and the open one last, each with the summary the hub wrote when it was left (``null``
     while there is none). ``more``: older sections exist beyond the ones listed."""
-    settings = request.app.state.settings
-    async with request.app.state.sessionmaker() as db:
+    settings = services(request).settings
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         conv = await store.get_conversation(conversation_id)
         if conv is None:
@@ -621,7 +622,7 @@ async def new_segment(
     """ "New section": the next message starts a new segment, as if the conversation had rested.
     Nothing is deleted; the section just closed is handed over like any other.
     Asked twice without a message in between it changes nothing (``created`` false)."""
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         conv = await store.get_conversation(conversation_id)
         if conv is None:
@@ -637,7 +638,7 @@ async def new_segment(
         breaks.append(datetime.now(UTC))
         conv.segment_breaks = [b.isoformat() for b in breaks[-SEGMENT_BREAKS_KEPT:]]
         await db.commit()
-    return {"created": True, "enabled": request.app.state.settings.main_thread_enabled}
+    return {"created": True, "enabled": services(request).settings.main_thread_enabled}
 
 
 @router.post("/conversations/{conversation_id}/messages/{message_id}/feedback")
@@ -650,7 +651,7 @@ async def message_feedback(
 ) -> dict[str, Any]:
     """ "Helped" / "did not fit" for one answer — the count per persona is the user's own."""
     value = {"helped": 1, "unfit": -1, None: None}[body.verdict]
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         msg = await ChatStore(db, user.uuid).set_feedback(conversation_id, message_id, value)
         if msg is None:
             raise _http(404, "not_found", "unknown message")
@@ -666,7 +667,7 @@ async def get_prompt_snapshot(
     user has is "not found" here."""
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise _http(404, "not_found", "unknown prompt")
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         snap = await ChatStore(db, user.uuid).get_snapshot(digest)
         if snap is None:
             raise _http(404, "not_found", "unknown prompt")
@@ -692,7 +693,7 @@ async def get_prompt_snapshot(
 async def delete_conversation(
     conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> None:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         if not await ChatStore(db, user.uuid).delete_conversation(conversation_id):
             raise _http(404, "not_found", "unknown conversation")
         await db.commit()
@@ -704,7 +705,7 @@ async def delete_conversation(
 @router.get("/chat/models")
 async def chat_models(request: Request, _user: CurrentUser = Depends(api_user)) -> list[Any]:
     """Models the picker offers: those on connected nodes that allow gateway requests."""
-    return await request.app.state.gateway.list_models()
+    return await services(request).gateway.list_models()
 
 
 @router.get("/chat/tools")
@@ -716,10 +717,10 @@ async def chat_tools_overview(
     """What the user could let the assistant use in a conversation: the nodes and tool groups of
     the capabilities they may run (their grants, D20) — the choice never goes beyond this. With
     ``application``: only what that application allows (its ceiling, app_scope.py)."""
-    available = await request.app.state.agents.tools.available(Caller.of(user, "agent"))
+    available = await services(request).agents.tools.available(Caller.of(user, "agent"))
     limit: dict[str, Any] | None = None
     if application is not None:
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             limit = await app_scope.ceiling(db, user, application)
         allowed = set(app_scope.groups_within(list(tool_groups.KEYS), limit))
         available = [
@@ -754,7 +755,7 @@ async def chat_tools_overview(
     # see every machine anyway); the web node is the internet switch, not a server.
     known: dict[str, str] = {}
     if user.is_admin and limit is None:  # machines without tools: not in an application's list
-        async with request.app.state.sessionmaker() as db:
+        async with services(request).sessionmaker() as db:
             known = {n: s for n, s in (await db.execute(select(Node.name, Node.state))).all()}
         with_tools = {t["node"] for t in available}
         for name in known:
@@ -785,7 +786,7 @@ async def chat_tools_overview(
 
 @router.get("/chat/settings")
 async def get_chat_settings(request: Request, user: CurrentUser = Depends(api_user)) -> Any:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         return await _defaults(db, request, ChatStore(db, user.uuid))
 
 
@@ -793,7 +794,7 @@ async def get_chat_settings(request: Request, user: CurrentUser = Depends(api_us
 async def put_chat_settings(
     body: ChatSettingsUpdate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Any:
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         await store.set_settings(
             body.system_prompt,
@@ -806,10 +807,10 @@ async def put_chat_settings(
         await db.commit()
     # the notes that mirror the system prompt and the form of address follow (E3-06)
     try:
-        await request.app.state.core.sync_settings(user.uuid, body.system_prompt, body.address)
+        await services(request).core.sync_settings(user.uuid, body.system_prompt, body.address)
     except PersonaError as exc:
         raise _http(exc.status, exc.code, exc.message) from exc
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         return await _defaults(db, request, ChatStore(db, user.uuid))
 
 
@@ -874,7 +875,7 @@ async def voice_turn(
         await _until_settled(run)
         yield "error", f"the answer could not start ({failed.status_code})"
         return
-    app.state.bus.publish(
+    services_of(app).bus.publish(
         "chat_message",
         {"conversation_id": str(conversation_id), "message_id": run.message_id, "_user": user.id},
     )
@@ -959,10 +960,10 @@ async def attach_to_answer(
     """Follow an answer from the event ``offset`` on (the same events, numbered, that the request
     which started it got): the rest of a running answer, or — when the run is over and gone, or the
     hub restarted — one ``snapshot`` event with the stored message. Only the user's own."""
-    run = request.app.state.runs.live(message_id)
+    run = services(request).runs.live(message_id)
     if run is not None and run.user_id == user.uuid:
         return _sse_response(run.subscribe(offset))
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         row = await db.scalar(
             select(Message).where(Message.id == message_id, Message.user_id == user.uuid)
         )
@@ -983,8 +984,8 @@ async def stop_answer(
 ) -> dict[str, Any]:
     """Stop a running answer for real (closing the page does not): the text so far is kept as
     the answer, status ``stopped``. ``409 not_running`` if it is over already."""
-    stopped = await request.app.state.runs.stop(user.uuid, message_id)
-    async with request.app.state.sessionmaker() as db:
+    stopped = await services(request).runs.stop(user.uuid, message_id)
+    async with services(request).sessionmaker() as db:
         row = await db.scalar(
             select(Message).where(Message.id == message_id, Message.user_id == user.uuid)
         )
@@ -1009,7 +1010,7 @@ class PauseBody(BaseModel):
 
 def _steerable(request: Request, user: CurrentUser, message_id: int) -> AnswerRun:
     """The running answer of this user whose check can be steered, else a clear error."""
-    run = request.app.state.runs.live(message_id)
+    run = services(request).runs.live(message_id)
     if run is None or run.user_id != user.uuid or run.finished:
         raise _http(409, "not_running", "this answer is not being generated any more")
     if run.agent_task_id is None:
@@ -1026,7 +1027,7 @@ async def steer_check(
     run = _steerable(request, user, message_id)
     assert run.agent_task_id is not None  # noqa: S101  (checked by _steerable)
     try:
-        note = request.app.state.steering.push(run.agent_task_id, body.text)
+        note = services(request).steering.push(run.agent_task_id, body.text)
     except SteeringError as exc:
         raise _http(409 if exc.code == "too_many" else 422, exc.code, str(exc)) from exc
     _, chunk = run.turn.activity.add("steer", status="info", detail=note)
@@ -1043,7 +1044,7 @@ async def pause_check(
     not use up its time budget; one nobody ends is ended after a quarter of an hour."""
     run = _steerable(request, user, message_id)
     assert run.agent_task_id is not None  # noqa: S101
-    board = request.app.state.steering
+    board = services(request).steering
     if body.paused:
         board.pause(run.agent_task_id)
     else:
@@ -1063,7 +1064,7 @@ async def stop_conversation_answer(
     """Stop the answer that is being generated in this conversation — for a reader that does not
     know the message yet (the model is still reading the prompt). ``409 not_running`` if there is
     none."""
-    if not await request.app.state.runs.stop_conversation(user.uuid, conversation_id):
+    if not await services(request).runs.stop_conversation(user.uuid, conversation_id):
         raise _http(409, "not_running", "no answer is being generated in this conversation")
     return {"stopped": True}
 
@@ -1121,7 +1122,7 @@ async def start_research_in_chat(
     (the same as a thorough research the chat starts itself, ``_research_start_events``)."""
     from topcoat_hub.api.research import _may_research
 
-    state = request.app.state
+    state = services(request)
     await _may_research(request, user)
     async with state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)

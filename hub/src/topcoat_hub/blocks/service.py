@@ -507,6 +507,11 @@ class HubBlockPorts:
         language = hub_language("", "\n".join(texts)[:2000])
         return report_pool.pooled_text(pooled, language), pooled
 
+    async def pool_part_texts(self, pooled: report_pool.Pool) -> list[str]:
+        """Each part of a pool that found something, as its own chapter writer reads it (#354)."""
+        language = hub_language("", "\n".join(pooled.texts)[:2000])
+        return report_pool.part_texts(pooled, language)
+
     async def _file_pooled(
         self, store: ReportStore, title: str, body: str, pooled: report_pool.Pool, author: str
     ) -> uuid.UUID:

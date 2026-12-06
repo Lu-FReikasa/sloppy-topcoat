@@ -110,9 +110,12 @@ def test_the_plugin_takes_over_and_the_hub_tool_comes_back_when_it_stops(
 
     # stopped: the hub's tool is offered again, and a call to the gone plug-in falls back to it
     node.close()
-    eventually(
-        lambda: client.portal.call(client.app.state.tools.sessions.get, uuid.UUID(node_id)) is None
-    )
+
+    def gone() -> None:
+        sessions = client.app.state.tools.sessions
+        assert client.portal.call(sessions.get, uuid.UUID(node_id)) is None
+
+    eventually(gone)
     assert offered(client, adapter, admin) == [(gh.GITHUB_NODE, str(gh.GITHUB_NODE_ID))]
     assert call(client, adapter, admin, uuid.UUID(node_id))["output"] == {"from": "hub"}
     assert call(client, adapter, admin, gh.GITHUB_NODE_ID)["output"] == {"from": "hub"}

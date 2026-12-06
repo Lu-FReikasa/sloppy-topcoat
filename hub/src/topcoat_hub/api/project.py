@@ -52,6 +52,7 @@ from topcoat_hub.project_views import (
     relation_view,
     reminder_view,
 )
+from topcoat_hub.services import services
 from topcoat_hub.tools import Caller, ToolError
 
 router = APIRouter(prefix="/api/project")
@@ -179,7 +180,7 @@ class AnswerBody(BaseModel):
 
 def _store(request: Request) -> ProjectStore:
     return ProjectStore(
-        request.app.state.sessionmaker, PERSON, request.app.state.settings.hub_timezone
+        services(request).sessionmaker, PERSON, services(request).settings.hub_timezone
     )
 
 
@@ -429,7 +430,7 @@ async def run_node(
     """Start one task node in its application (``run.application``). The node shows in progress
     until the run ends; the result is checked against its form (project_runs.py)."""
     try:
-        task = await request.app.state.project_runs.start_node(user.uuid, node_id, model=model)
+        task = await services(request).project_runs.start_node(user.uuid, node_id, model=model)
     except ProgramsBusy as exc:
         raise _busy() from exc
     except RunError as exc:
@@ -500,7 +501,7 @@ async def iterate_node(
             keep=body.keep,
             rating=body.rating,
         )
-        task = await request.app.state.project_runs.start_node(
+        task = await services(request).project_runs.start_node(
             user.uuid, node_id, model=body.model, iterate=True, program=body.program
         )
     except ProgramsBusy as exc:
@@ -554,7 +555,7 @@ async def give_plan(
     """The person writes the plan of an issue themself ("Plan vorgeben"): the hub holds it against
     the live code, files it as the issue's result, and "Plan umsetzen" carries it out."""
     try:
-        plan, problems = await request.app.state.project_runs.given_plan(
+        plan, problems = await services(request).project_runs.given_plan(
             user.uuid, node_id, body.model_dump()
         )
     except ProjectError as exc:
@@ -575,7 +576,7 @@ async def get_run(
     next drafts), its own result or why there is none, the models and nodes that served it and
     the seconds per kind of work. ``/iterate`` returns the run's id as ``run``."""
     try:
-        return await request.app.state.project_runs.run_record(user.uuid, run_id)
+        return await services(request).project_runs.run_record(user.uuid, run_id)
     except RunError as exc:
         raise HTTPException(status_code=404, detail="no such run") from exc
 
@@ -618,7 +619,7 @@ async def file_issue(
     """The person's click on "file as issue" (project_issues.py): the task with its context."""
     from topcoat_hub import project_issues
 
-    title = (getattr(request.app.state.settings, "issue_project", "") or "").strip()
+    title = (getattr(services(request).settings, "issue_project", "") or "").strip()
     title = title or project_issues.DEFAULT_PROJECT
     try:
         task, alike = await project_issues.file_issue(
@@ -662,7 +663,7 @@ async def check_open_issues(
     if not wanted:
         return {"batch": None, "count": 0}
     try:
-        batch = await request.app.state.project_runs.create_batch(
+        batch = await services(request).project_runs.create_batch(
             user.uuid, body.project_id, wanted, max_runs=max(body.max_runs, len(wanted))
         )
     except RunError as exc:
@@ -674,7 +675,7 @@ async def check_open_issues(
 
 def _iterations(request: Request) -> IterationStore:
     return IterationStore(
-        request.app.state.sessionmaker, PERSON, request.app.state.settings.hub_timezone
+        services(request).sessionmaker, PERSON, services(request).settings.hub_timezone
     )
 
 
@@ -689,7 +690,7 @@ async def create_batch(
     their applications have places; a blocked task holds back its dependants, and the limit of
     runs ends the batch."""
     try:
-        batch = await request.app.state.project_runs.create_batch(
+        batch = await services(request).project_runs.create_batch(
             user.uuid, project_id, body.node_ids, body.max_runs
         )
     except RunError as exc:
@@ -704,7 +705,7 @@ async def list_batches(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     try:
-        rows = await request.app.state.project_runs.batches(user.uuid, project_id)
+        rows = await services(request).project_runs.batches(user.uuid, project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {"batches": [batch_view(b) for b in rows]}
@@ -716,7 +717,7 @@ async def batch_state(
 ) -> dict[str, Any]:
     """The batch and the state of each of its tasks (the chat card reads it while it runs)."""
     try:
-        return await request.app.state.project_runs.detail(user.uuid, batch_id)
+        return await services(request).project_runs.detail(user.uuid, batch_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
 
@@ -727,7 +728,7 @@ async def stop_batch(
 ) -> dict[str, Any]:
     """The person's stop: no further task of the batch starts; a run going on finishes."""
     try:
-        batch = await request.app.state.project_runs.stop_batch(user.uuid, batch_id)
+        batch = await services(request).project_runs.stop_batch(user.uuid, batch_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
     return batch_view(batch)
@@ -778,7 +779,7 @@ async def decide_request(
     a ``confirm`` grant."""
     await card_nonce.require(request, user, "request", node_id)
     store = _store(request)
-    service = MessageService(store, request.app.state.agents)
+    service = MessageService(store, services(request).agents)
     try:
         node, _ = await service.decide(user.uuid, user.is_admin, node_id, confirm=body.confirm)
         project = await store.get_project(user.uuid, node.project_id)
@@ -815,7 +816,7 @@ async def _apply_call(request: Request, user: CurrentUser, set_id: uuid.UUID) ->
     ) -> dict[str, Any]:
         caller = Caller(user.uuid, False, "gui", application=APPLICATION, task_id=task_id)
         try:
-            done = await request.app.state.project_tools.run_tool(caller, capability, tool_input)
+            done = await services(request).project_tools.run_tool(caller, capability, tool_input)
         except ToolError as exc:
             raise CallRefused(exc.code, exc.message) from exc
         return dict(done["output"])
@@ -873,11 +874,11 @@ async def start_run(
         raise _refused(exc) from exc
     # the project's id travels in the prompt: the project tools take it as an argument, and the
     # digest (built by code, titles only) is what the agent knows about the project to begin with
-    zone = await user_zone(request.app.state.sessionmaker, user.uuid, _zone_of(request))
+    zone = await user_zone(services(request).sessionmaker, user.uuid, _zone_of(request))
     digest = await project_digest(_store(request), user.uuid, project_id, zone=zone)
     prompt = f"[project {project.id}: {project.title}]\n{digest}\n\n{body.prompt.strip()}"
     try:
-        task = await request.app.state.agents.start(
+        task = await services(request).agents.start(
             # the person's own words, not the digest the hub built from the project's nodes
             user,
             prompt,
@@ -969,7 +970,7 @@ async def akte_size(request: Request, user: CurrentUser = Depends(api_user)) -> 
     if not user.is_admin:
         raise HTTPException(403, {"error": "forbidden", "message": "only an admin sees the sizes"})
     report = await _store(request).size_report()
-    limit_mb = request.app.state.settings.project_akte_warn_mb
+    limit_mb = services(request).settings.project_akte_warn_mb
     total = (report["events_bytes"] + report["versions_bytes"]) / (1 << 20)
     return {**report, "warn_mb": limit_mb, "warning": limit_mb > 0 and total > limit_mb}
 
@@ -1195,7 +1196,7 @@ class NotificationPrefs(BaseModel):
 async def read_notification_settings(
     request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
-    return await read_prefs(request.app.state.sessionmaker, user.uuid)
+    return await read_prefs(services(request).sessionmaker, user.uuid)
 
 
 @router.put("/notification-settings")
@@ -1206,7 +1207,7 @@ async def put_notification_settings(
     of overdue tasks may reach the inbox (none = no digest)."""
     try:
         return await write_prefs(
-            request.app.state.sessionmaker,
+            services(request).sessionmaker,
             user.uuid,
             quiet_start=body.quiet_start,
             quiet_end=body.quiet_end,
@@ -1359,7 +1360,7 @@ async def purge_node(
 
 
 def _zone_of(request: Request) -> Any:
-    return request.app.state.settings.hub_timezone
+    return services(request).settings.hub_timezone
 
 
 @router.get("/nodes")
@@ -1375,7 +1376,7 @@ async def search_nodes(
     """Nodes across the person's projects: ``filter`` is the query language of the help route,
     ``sort`` a rule like ``dueDate:asc,priority:desc``."""
     store = _store(request)
-    zone = await user_zone(request.app.state.sessionmaker, user.uuid, _zone_of(request))
+    zone = await user_zone(services(request).sessionmaker, user.uuid, _zone_of(request))
     try:
         found = await store.search_nodes(
             user.uuid,
@@ -1410,7 +1411,7 @@ async def read_digest(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, str]:
     """What the project agent has in its context about a project."""
-    zone = await user_zone(request.app.state.sessionmaker, user.uuid, _zone_of(request))
+    zone = await user_zone(services(request).sessionmaker, user.uuid, _zone_of(request))
     try:
         return {"digest": await project_digest(_store(request), user.uuid, project_id, zone=zone)}
     except ProjectError as exc:
@@ -1516,7 +1517,7 @@ class ApplyBody(BaseModel):
 
 
 def _sets(request: Request) -> ChangeSetStore:
-    return ChangeSetStore(request.app.state.sessionmaker, request.app.state.settings.hub_timezone)
+    return ChangeSetStore(services(request).sessionmaker, services(request).settings.hub_timezone)
 
 
 async def _set_view(request: Request, user_id: uuid.UUID, row: Any) -> dict[str, Any]:
@@ -1613,10 +1614,10 @@ async def list_fixes(
 ) -> dict[str, Any]:
     from topcoat_hub.issue_fixes import fix_view
 
-    fixes = request.app.state.fixes
+    fixes = services(request).fixes
     await fixes.sync_rollouts()  # an outcome the host wrote while the hub restarted
     # the settled plan of the investigation, which "Plan umsetzen" carries out in steps
-    plan = await request.app.state.project_runs.issue_plan(user.uuid, node_id)
+    plan = await services(request).project_runs.issue_plan(user.uuid, node_id)
     # the person's probe mandate: whether the investigation may try (issue_probes.py, D83)
     from topcoat_hub.issue_fixes import LIVE_REPO
     from topcoat_hub.issue_probes import ACTION, probe_branch, probe_scope
@@ -1648,7 +1649,7 @@ async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) ->
     the maintainer's checkout before the next deploy from there)."""
     from topcoat_hub.issue_fixes import fix_view
 
-    fixes = request.app.state.fixes
+    fixes = services(request).fixes
     await fixes.sync_rollouts()
     out = []
     store = _store(request)
@@ -1671,7 +1672,7 @@ async def apply_fix(
     from topcoat_hub.tools import Caller
 
     try:
-        fix = await request.app.state.fixes.apply(Caller.of(user), fix_id)
+        fix = await services(request).fixes.apply(Caller.of(user), fix_id)
     except FixError as exc:
         raise _fix_refused(exc) from exc
     return fix_view(fix)
@@ -1698,7 +1699,7 @@ async def rollout_fix(
 
     digest = body.diff_sha256 if body is not None else ""
     try:
-        fix = await request.app.state.fixes.rollout(Caller.of(user), fix_id, digest)
+        fix = await services(request).fixes.rollout(Caller.of(user), fix_id, digest)
     except FixError as exc:
         raise _fix_refused(exc) from exc
     return fix_view(fix)
@@ -1711,7 +1712,7 @@ async def discard_fix(
     from topcoat_hub.issue_fixes import FixError, fix_view
 
     try:
-        fix = await request.app.state.fixes.discard(user.uuid, fix_id)
+        fix = await services(request).fixes.discard(user.uuid, fix_id)
     except FixError as exc:
         raise _fix_refused(exc) from exc
     return fix_view(fix)
@@ -1747,10 +1748,10 @@ async def confirm_issue(
         await _iterations(request).begin(
             user.uuid, node_id, based_on=None, feedback=feedback, keep=True
         )
-        program = await request.app.state.fixes.last_program(user.uuid, node_id)
+        program = await services(request).fixes.last_program(user.uuid, node_id)
         if program == "issue_plan":  # a settled plan that does not work: investigate again
             program = "issue_investigate"
-        task = await request.app.state.project_runs.start_node(
+        task = await services(request).project_runs.start_node(
             user.uuid, node_id, iterate=True, program=program
         )
     except ProgramsBusy as exc:

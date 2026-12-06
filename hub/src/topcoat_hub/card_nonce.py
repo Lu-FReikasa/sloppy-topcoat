@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.models import CardNonce
+from topcoat_hub.services import services
 
 HEADER = "x-card-nonce"
 TTL = timedelta(minutes=30)
@@ -123,7 +124,7 @@ async def require(request: Request, user: CurrentUser, kind: str, target: uuid.U
     Callers without a session (OIDC off) pass: their click is checked as before."""
     if not user.via_session:
         return
-    async with request.app.state.sessionmaker() as db:
+    async with services(request).sessionmaker() as db:
         ok = await consume(db, user, kind, str(target), request.headers.get(HEADER))
     if not ok:
         raise HTTPException(

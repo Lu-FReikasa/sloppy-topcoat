@@ -19,6 +19,7 @@ import { PreparedChanges } from "../chat/PreparedChanges";
 import { ResearchOffer } from "../chat/ResearchOffer";
 import { ReportCardView } from "../chat/ReportCard";
 import { ReviewNote, useReviewLights, useReviews } from "../chat/ReviewNote";
+import { takePendingPrompt } from "../chat/pending";
 import { useChat } from "../chat/useChat";
 import { ImageAttachButton, ImageDraftStrip, MessageImages } from "../chat/ChatImages";
 import { imageFiles, pastedImages, useImageDraft, type DraftImage } from "../chat/images";
@@ -289,6 +290,15 @@ export function TalkPage({
     );
     if (detail && last && !state.streams[detail.id]) attach(detail.id, last.id);
   }, [detail, state.streams, attach]);
+
+  // a chat opened to ask about something ("ask about this" in the library, #339) brings its first
+  // message along: it goes out once the new, still empty conversation is open (taken once, so a
+  // second render or a reload does not send it again)
+  useEffect(() => {
+    if (!detail || detail.messages.length > 0 || state.streams[detail.id]) return;
+    const text = takePendingPrompt(detail.id);
+    if (text !== null && text.trim() !== "") send(detail.id, text);
+  }, [detail, state.streams, send]);
 
   const messages = detail ? visibleMessages(detail.messages) : [];
   useEffect(() => {

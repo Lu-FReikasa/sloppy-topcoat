@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "type": "event",
+  "id": "7b1e9f00-0000-4000-8000-000000000088",
+  "ts": "2026-01-01T12:00:00Z",
+  "body": {
+    "kind": "model_load_failed",
+    "data": {
+      "model": "gpt-oss-20b-MXFP4",
+      "code": "insufficient_memory",
+      "message": "load gpt-oss-20b-MXFP4: insufficient memory: not enough free RAM: the model needs about 13615 MB (weights 11549, KV cache 1536, overhead 530) and 4096 MB must stay free, but only 15353 MB are free",
+      "need_mb": 13615,
+      "free_mb": 15353,
+      "reserve_mb": 4096,
+      "reason": "resident"
+    }
+  }
+}

@@ -289,3 +289,25 @@ func TestAutoContextKeepOnDeviceFillsTheCardNotTheRAM(t *testing.T) {
 		t.Fatalf("spilling model: grow into RAM as before, got %+v", r)
 	}
 }
+
+// #488: gpt-oss-20b MXFP4 on the CPU of a 32 GB laptop with 32k context took about 19 GB (RAM
+// used 7.6 -> 27.2 GB) where the estimate said 13.6 GB: llama.cpp held repacked weights next to
+// the mapped file. With the repacked size of an earlier load (5.4 GB, from the llama-server log)
+// the estimate of that load would have been about 19 GB.
+func TestRepackedWeightsCountOnTheCPUOnly(t *testing.T) {
+	m := Model{FileBytes: 11549 << 20, Context: 32768}
+	plain := Estimate(m)
+	m.RepackMB = 5412
+	cpu := Estimate(m)
+	if cpu.RepackMB != 5412 || cpu.SystemMB != plain.SystemMB+5412 {
+		t.Fatalf("cpu %+v vs %+v", cpu, plain)
+	}
+	if v := Check(m, 15353, 4096); v.OK || !strings.Contains(v.Message(), "repacked weights 5412") {
+		t.Fatalf("%+v %s", v, v.Message())
+	}
+	// an offloading load keeps the weights on the device (or in the iGPU's buffers): no repack
+	m.GPU, m.Integrated = true, true
+	if igpu := Estimate(m); igpu.RepackMB != 0 || igpu.SystemMB != plain.SystemMB {
+		t.Fatalf("igpu %+v", igpu)
+	}
+}

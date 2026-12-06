@@ -10,7 +10,7 @@ import {
 import type { HubEvents } from "../data/hubEvents";
 import { describeError } from "../errors";
 import { bytesToGb, formatDateTime, formatDecimal, formatInt } from "../format";
-import { eventDetailKey, loadEventText } from "../nodeActivity";
+import { eventDetailKey, loadEventText, refusedLoads } from "../nodeActivity";
 import {
   DEFAULT_RESIDENT_PRIORITY,
   effectivePressure,
@@ -496,6 +496,7 @@ function ModelsPanel({
         </button>
       </div>
       {offline && <p className="muted">{t("detail.offlineHint")}</p>}
+      <RefusedLoads node={node} />
       {node.models.length === 0 ? (
         <p className="muted">{t("detail.noModels")}</p>
       ) : (
@@ -586,6 +587,36 @@ function ModelsPanel({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Models the node's memory guard keeps refusing (#488): a line each with what the load needs and
+ * what was free, instead of a silent fallback to another node.
+ */
+function RefusedLoads({ node }: { node: NodeDetail }) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
+  const refused = refusedLoads(
+    node.events,
+    new Set(node.loaded.map((m) => m.name)),
+  );
+  if (refused.length === 0) return null;
+  const gb = (mb: number) => formatDecimal(mb / 1024, locale);
+  return (
+    <ul className="refused-loads">
+      {refused.map((r) => (
+        <li key={r.model} className="warn-text">
+          {t("detail.refusedLoad", {
+            model: r.model,
+            need: gb(r.needMb),
+            reserve: gb(r.reserveMb),
+            free: gb(r.freeMb),
+            time: formatDateTime(r.ts, locale),
+          })}
+        </li>
+      ))}
+    </ul>
   );
 }
 

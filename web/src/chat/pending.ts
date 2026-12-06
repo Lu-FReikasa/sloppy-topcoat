@@ -1,12 +1,15 @@
 // The first message of a new conversation (a report asked about in the library) waits here until the new conversation is open and
-// the chat page sends it (sessionStorage: it survives the hash change, not the tab).
+// the chat page sends it. localStorage, not sessionStorage: in the desktop client a document in a window of its own hands the chat
+// over to the chat's own window, another web view with its own sessionStorage (#339 review); all web views of the client share
+// localStorage. A message that waited longer than MAX_AGE_MS is dropped, so a chat opened much later does not send it.
 const KEY = "topcoat.pendingPrompt";
+const MAX_AGE_MS = 120_000; // two minutes
 
 export function setPendingPrompt(conversationId: string, text: string): void {
   try {
-    window.sessionStorage.setItem(
+    window.localStorage.setItem(
       KEY,
-      JSON.stringify({ id: conversationId, text }),
+      JSON.stringify({ id: conversationId, text, at: Date.now() }),
     );
   } catch {
     /* storage blocked: the conversation opens empty and the user types again */
@@ -16,11 +19,15 @@ export function setPendingPrompt(conversationId: string, text: string): void {
 /** The waiting message for this conversation, removed on read; null if there is none. */
 export function takePendingPrompt(conversationId: string): string | null {
   try {
-    const raw = window.sessionStorage.getItem(KEY);
+    const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
-    const v = JSON.parse(raw) as { id?: unknown; text?: unknown };
+    const v = JSON.parse(raw) as { id?: unknown; text?: unknown; at?: unknown };
+    if (typeof v.at !== "number" || Math.abs(Date.now() - v.at) > MAX_AGE_MS) {
+      window.localStorage.removeItem(KEY);
+      return null;
+    }
     if (v.id !== conversationId || typeof v.text !== "string") return null;
-    window.sessionStorage.removeItem(KEY);
+    window.localStorage.removeItem(KEY);
     return v.text;
   } catch {
     return null;

@@ -117,6 +117,9 @@ async def test_a_clarification_makes_the_request_wait_and_asks_the_person_once(
     with pytest.raises(ToolError) as again:  # the request waits: no second answer from this run
         await world.send("research", tid, **body)
     assert again.value.status == 409
+    assert (
+        "first answer was taken" in again.value.message and "finish the run" in again.value.message
+    )
     # the run ending afterwards changes nothing about the waiting request
     await world.service.on_task_event(DEV_ADMIN_ID, tid, "done")
     assert (await world.store.get_node(DEV_ADMIN_ID, request.id)).msg_state == "waiting"
@@ -137,6 +140,10 @@ async def test_a_waiting_request_is_stopped_with_its_chain(world: World) -> None
     )
     await world.service.stop_chain(DEV_ADMIN_ID, request.chain_id)
     assert (await world.store.get_node(DEV_ADMIN_ID, request.id)).msg_state == "stopped"
+    with pytest.raises(ToolError) as late:  # a stopped request: no "your answer was taken"
+        await world.send("research", request.task_id, kind="result", summary="s")
+    assert late.value.status == 409 and "it was stopped" in late.value.message
+    assert "first answer" not in late.value.message
 
 
 # --- asking each other ---

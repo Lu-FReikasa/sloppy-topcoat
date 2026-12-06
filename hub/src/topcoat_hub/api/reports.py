@@ -18,6 +18,7 @@ from topcoat_hub.db import get_db
 from topcoat_hub.models import AgentTask, Report, ReportComment, ReportImage, ReportVersion
 from topcoat_hub.report_service import revision_prompt
 from topcoat_hub.report_store import COMMENT_MAX, ReportError, ReportStore
+from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/reports")
 
@@ -264,7 +265,7 @@ async def resolve_comment(
 
 async def _sync(request: Request, user: CurrentUser) -> None:
     """A release changed: the released reports in the knowledge base are brought up to date."""
-    index = getattr(request.app.state, "report_index", None)
+    index = getattr(services(request), "report_index", None)
     if index is not None:
         await index.try_sync_user(user.uuid)
 
@@ -306,7 +307,7 @@ async def revise(
         comments = await store.comments(report.id, report.current_version, open_only=True)
     except ReportError as exc:
         raise _error(exc) from exc
-    agents = getattr(request.app.state, "agents", None)
+    agents = getattr(services(request), "agents", None)
     if agents is None:
         raise HTTPException(503, detail={"code": "agent_disabled", "message": "no agent"})
     prompt = revision_prompt(

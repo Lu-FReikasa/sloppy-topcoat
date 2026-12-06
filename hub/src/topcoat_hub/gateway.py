@@ -235,6 +235,22 @@ def background_work(
     return decorate if fn is None else decorate(fn)
 
 
+def _pin_nodes(pin: str) -> str:
+    """The nodes of a pin in words: ``the node 'a'`` or ``the nodes 'a', 'b'``."""
+    names = [n for n in pin.split(",") if n]
+    if len(names) == 1:
+        return f"the node {names[0]!r}"
+    return "the nodes " + ", ".join(repr(n) for n in names)
+
+
+def _pin_kept_free(pin: str, row: str) -> str:
+    """The refusal of a pinned request whose nodes the row ``row`` keeps free: it names the pin."""
+    return (
+        f"pinned to {pin!r}: the row {row!r} of the table of applications keeps "
+        f"{_pin_nodes(pin)} free of this work, and the row wins over a pin (node policy)"
+    )
+
+
 def pin_target(model: str, node: str | None) -> str:
     """``model@node`` for the node that wrote an answer, else the plain model name. A flow's answer
     carries the node ``"hub"``, which is no node a request can be pinned to."""
@@ -511,10 +527,10 @@ class StreamAssembler:
         }
 
 
-_background: set[asyncio.Task[None]] = set()
+_background: set[asyncio.Task[Any]] = set()
 
 
-def spawn(coro: Awaitable[None]) -> "asyncio.Future[None]":
+def spawn[T](coro: Awaitable[T]) -> "asyncio.Future[T]":
     """Run cleanup that must not be cut short by a cancelled request (a client that went
     away cancels the response task; awaiting in a ``finally`` there would be cancelled too), or
     work that outlives its request (an answer, E3-07). Returns the task."""
@@ -745,7 +761,7 @@ class Gateway:
         # the proofs, so a new rating is used after the next load_proofs)
         self.answer_quality: dict[str, float] = {}
         # one queue for the nodes that can serve a request: the node is chosen late (pool_queue.py)
-        self.free_listeners: list[Callable[[], None]] = []
+        self.free_listeners: list[Callable[[], object]] = []  # what they return is ignored
         self._pool = PoolQueue(
             lambda offer: self._slot(offer.node_id, getattr(offer, "slots", None)),
             max_waiting=settings.gateway_queue_max_waiting,
@@ -856,6 +872,22 @@ class Gateway:
     def background_nodes(self) -> list[str]:
         """Nodes that background work prefers (the admin's choice, else the environment's)."""
         return sorted(self._background_nodes)
+
+    def pin_refusal(self, pin: str | None, application: str) -> str | None:
+        """Why a run pinned to ``pin`` for ``application`` would be refused by the row of that
+        application, or ``None`` when the row leaves one of the pinned nodes (or there is no pin).
+        The same rule as the gateway applies to the run itself (``_allowed_by_policy``), asked
+        before a run is started for another program (a secretary hand-over), so the person hears
+        the reason at once instead of a run that fails later."""
+        if not pin:
+            return None
+        row = self._policy.applications.get(application)
+        named = self._policy.row_nodes(application)
+        if not named or row is None or ALL_NODES in row.nodes:
+            return None
+        if any(n in named for n in pin.split(",")):
+            return None
+        return _pin_kept_free(pin, application)
 
     def background_allowed(self) -> set[str] | None:
         """The nodes background work may use by the node policy, or ``None`` for all of them.
@@ -1276,9 +1308,9 @@ class Gateway:
             wanted = pin.split(",")
             nodes = [n for n in nodes if n.name in wanted]
             if not nodes:
-                raise GatewayError(404, "node_not_found", f"unknown node {pin!r}")
+                raise GatewayError(404, "node_not_found", f"pinned to {pin!r}: unknown node")
         having = [n for n in nodes if model in n.models or model in n.loading]
-        having = self._allowed_by_policy(model, having)
+        having = self._allowed_by_policy(model, having, pin)
         # the nodes of a several-node pin come in the order the row names them: that order, not the
         # alphabet, says which node the person would expect
         listed = pin.split(",") if pin else []
@@ -1374,11 +1406,12 @@ class Gateway:
             out = [by_name[n] for n in names]
         if out:
             return Route(out, first.name if first else None, first.state if first else None)
+        pinned = f"pinned to {pin!r}: " if pin else ""  # a refusal names the pin as its reason
         if blocked:
             raise GatewayError(
                 503,
                 "model_unavailable",
-                f"model {model!r} is on a node that is busy (game or other programs); "
+                f"{pinned}model {model!r} is on a node that is busy (game or other programs); "
                 "try again later",
                 retry_after=self.settings.gateway_retry_after_seconds,
             )
@@ -1387,14 +1420,22 @@ class Gateway:
             raise GatewayError(
                 503,
                 "model_unavailable",
-                f"no connected node can serve {model!r} right now ({detail})",
+                f"{pinned}no connected node can serve {model!r} right now ({detail})",
                 retry_after=self.settings.gateway_retry_after_seconds,
+            )
+        if pin:
+            raise GatewayError(
+                404, "model_not_found", f"{pinned}model {model!r} is not on {_pin_nodes(pin)}"
             )
         raise GatewayError(404, "model_not_found", f"model {model!r} is not on any node")
 
-    def _allowed_by_policy(self, model: str, having: list[_NodeView]) -> list[_NodeView]:
+    def _allowed_by_policy(
+        self, model: str, having: list[_NodeView], pin: str | None = None
+    ) -> list[_NodeView]:
         """The nodes the admin's scheduling choices leave for this kind of work (interactive or
-        background). Raises 503 when they leave none of the nodes that have ``model``."""
+        background). Raises 503 when they leave none of the nodes that have ``model``. The row
+        wins over a person's pin (``pin``: the row protects a person's own machine); the refusal
+        then names the pin as the reason, so the person knows why their pick was not served."""
         policy = self._policy
         background = _IN_BACKGROUND_WORK.get()
         if background and policy.paused() and having:
@@ -1418,11 +1459,17 @@ class Gateway:
         else:
             left = list(having)
         if having and not left:
+            if pin:
+                message = _pin_kept_free(pin, key)
+            else:
+                message = (
+                    f"the nodes that have {model!r} are not in the row {key!r} of the table of "
+                    "applications (node policy)"
+                )
             raise GatewayError(
                 503,
                 "node_kept_free",
-                f"the nodes that have {model!r} are not in the row {key!r} of the table of "
-                f"applications (node policy)",
+                message,
                 retry_after=self.settings.gateway_retry_after_seconds,
             )
         return left

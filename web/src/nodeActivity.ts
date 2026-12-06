@@ -202,3 +202,42 @@ export function bestTgPerModel(rows: BenchmarkRow[]): Set<string> {
   }
   return new Set([...best.values()].map(rowKey));
 }
+
+/** A model the node's memory guard refuses to load (#488), from its newest refusal event. */
+export interface RefusedLoad {
+  model: string;
+  needMb: number;
+  freeMb: number;
+  reserveMb: number;
+  ts: string;
+}
+
+/**
+ * Models whose newest load outcome is a refusal for lack of RAM (model_load_failed with code
+ * insufficient_memory and the figures) and that are not loaded now. The node reports such a
+ * refusal once per verdict, so the newest one is the state until a model_loaded follows.
+ */
+export function refusedLoads(
+  events: readonly NodeEvent[],
+  loaded: ReadonlySet<string>,
+): RefusedLoad[] {
+  const newest = new Map<string, NodeEvent>();
+  for (const e of events) {
+    if (e.kind !== "model_loaded" && e.kind !== "model_load_failed") continue;
+    const model = str(e.data.model);
+    if (!model) continue;
+    const seen = newest.get(model);
+    if (!seen || e.ts > seen.ts || (e.ts === seen.ts && e.id > seen.id)) newest.set(model, e);
+  }
+  const out: RefusedLoad[] = [];
+  for (const [model, e] of newest) {
+    if (e.kind !== "model_load_failed" || e.data.code !== "insufficient_memory") continue;
+    if (loaded.has(model)) continue;
+    const needMb = num(e.data.need_mb);
+    const freeMb = num(e.data.free_mb);
+    const reserveMb = num(e.data.reserve_mb);
+    if (needMb === null || freeMb === null || reserveMb === null) continue;
+    out.push({ model, needMb, freeMb, reserveMb, ts: e.ts });
+  }
+  return out.sort((a, b) => a.model.localeCompare(b.model));
+}

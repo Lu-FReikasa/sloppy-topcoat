@@ -479,11 +479,104 @@ func TestReloadFailureRetriesLater(t *testing.T) {
 	c := New(defaults(), []protocol.Resident{resident("a", 50, true)})
 	step(t, c, r, 0)
 	wantReload(t, step(t, c, r, 60*time.Second), "a", ReasonResident)
-	c.ReloadFailed("a", t0.Add(60*time.Second))
+	if d := c.ReloadFailed("a", t0.Add(60*time.Second), Shortfall{}); d != RetryAfterFailure {
+		t.Fatalf("first delay = %v, want %v", d, RetryAfterFailure)
+	}
 	wantNone(t, step(t, c, r, 61*time.Second))
 	wantNone(t, step(t, c, r, 60*time.Second+RetryAfterFailure-time.Second))
 	step(t, c, r, 60*time.Second+RetryAfterFailure)
 	wantReload(t, step(t, c, r, 120*time.Second+RetryAfterFailure), "a", ReasonResident)
+}
+
+// #488: a resident the memory guard refuses was tried every reload_after, all night long.
+func TestRetryDelayDoublesUpTo30Minutes(t *testing.T) {
+	want := []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 30 * time.Minute, 30 * time.Minute}
+	for i, w := range want {
+		if got := RetryDelay(i + 1); got != w {
+			t.Errorf("RetryDelay(%d) = %v, want %v", i+1, got, w)
+		}
+	}
+}
+
+// reloadAt steps the controller from `from` on in 10 s steps until it asks for a reload of "a"
+// and returns when (relative to t0); it fails after `limit`.
+func reloadAt(t *testing.T, c *Controller, r *rig, from, limit time.Duration) time.Duration {
+	t.Helper()
+	for at := from; at <= limit; at += 10 * time.Second {
+		if act := step(t, c, r, at); act != nil && act.Kind == Reload && act.Model == "a" {
+			return at
+		}
+	}
+	t.Fatalf("no reload of a between %v and %v", from, limit)
+	return 0
+}
+
+func TestRefusedReloadsBackOffAndASuccessResetsThem(t *testing.T) {
+	r := newRig()
+	r.noGPU = true
+	r.onDisk = map[string]int64{"a": 2000}
+	r.ramTotal, r.ramUsed = 32768, 16000 // plenty by the file size; the memory guard refuses anyway
+	c := New(defaults(), []protocol.Resident{resident("a", 50, true)})
+	short := Shortfall{FreeMB: 16768, MissingMB: 1300}
+	at := reloadAt(t, c, r, 0, 5*time.Minute)
+	var waits []time.Duration
+	for range 5 {
+		d := c.ReloadFailed("a", t0.Add(at), short)
+		next := reloadAt(t, c, r, at+10*time.Second, at+2*time.Hour)
+		if next < at+d {
+			t.Fatalf("reloaded after %v, before the delay of %v", next-at, d)
+		}
+		waits = append(waits, d)
+		at = next
+	}
+	want := []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 30 * time.Minute, 30 * time.Minute}
+	for i := range want {
+		if waits[i] != want[i] {
+			t.Fatalf("delays %v, want %v", waits, want)
+		}
+	}
+	c.Reloaded("a", 0, 0)
+	if d := c.ReloadFailed("a", t0.Add(at), short); d != RetryAfterFailure {
+		t.Fatalf("delay after a successful load = %v, want %v again", d, RetryAfterFailure)
+	}
+	c.ManualLoad("a")
+	if d := c.ReloadFailed("a", t0.Add(at), short); d != RetryAfterFailure {
+		t.Fatalf("delay after a manual load = %v, want %v again", d, RetryAfterFailure)
+	}
+}
+
+func TestRefusedReloadComesBackOnceTheMissingMemoryIsFree(t *testing.T) {
+	r := newRig()
+	r.noGPU = true
+	r.onDisk = map[string]int64{"a": 2000}
+	r.ramTotal, r.ramUsed = 32768, 16000 // 16768 free
+	c := New(defaults(), []protocol.Resident{resident("a", 50, true)})
+	at := reloadAt(t, c, r, 0, 5*time.Minute)
+	// the guard wanted 1300 MB more than was free
+	c.ReloadFailed("a", t0.Add(at), Shortfall{FreeMB: 16768, MissingMB: 1300})
+	r.ramUsed = 15000 // 1768 MB more free: not enough
+	for s := at + 10*time.Second; s < at+3*time.Minute; s += 10 * time.Second {
+		wantNone(t, step(t, c, r, s))
+	}
+	r.ramUsed = 14700 // 2068 MB more free: what was missing
+	got := reloadAt(t, c, r, at+3*time.Minute, at+RetryAfterFailure)
+	if got >= at+RetryAfterFailure {
+		t.Fatalf("reloaded only after the delay (%v)", got-at)
+	}
+}
+
+func TestOtherFailuresWaitTheWholeDelay(t *testing.T) {
+	r := newRig()
+	r.noGPU = true
+	r.onDisk = map[string]int64{"a": 2000}
+	r.ramTotal, r.ramUsed = 32768, 16000
+	c := New(defaults(), []protocol.Resident{resident("a", 50, true)})
+	at := reloadAt(t, c, r, 0, 5*time.Minute)
+	c.ReloadFailed("a", t0.Add(at), Shortfall{}) // not the memory guard: free RAM says nothing
+	r.ramUsed = 4000
+	if got := reloadAt(t, c, r, at+10*time.Second, at+time.Hour); got < at+RetryAfterFailure {
+		t.Fatalf("reloaded after %v, before the delay", got-at)
+	}
 }
 
 func TestManualUnloadRestartsTheTimer(t *testing.T) {

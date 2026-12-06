@@ -11,13 +11,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.inventory import InventoryService
 from topcoat_hub.proposals import MANUAL_CAPABILITIES
+from topcoat_hub.services import services
 from topcoat_hub.tools import Caller
 
 router = APIRouter(prefix="/api/inventory")
 
 
 def _inventory(request: Request) -> InventoryService:
-    return request.app.state.inventory
+    return services(request).inventory
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
@@ -35,13 +36,13 @@ async def _with_actions(
     capabilities they may run on a connected node) and ``can.change`` (restart buttons, only where
     proposals are on and the node offers the change). Nothing is revealed that a click would not
     allow anyway; the click is checked again by the services."""
-    tools = request.app.state.tools
+    tools = services(request).tools
     readable: dict[str, list[str]] = {}
     for t in await tools.usable_tools(caller):
         if t["capability"] in LOG_CAPABILITIES:
             readable.setdefault(t["node_id"], []).append(t["capability"])
     changeable: dict[str, list[str]] = {}
-    if request.app.state.proposals.enabled and caller.via == "gui":
+    if services(request).proposals.enabled and caller.via == "gui":
         for t in await tools.proposable_tools(caller):
             if t["capability"] in MANUAL_CAPABILITIES:
                 changeable.setdefault(t["node_id"], []).append(t["capability"])
@@ -86,10 +87,10 @@ async def refresh_node(
     svc, caller = _inventory(request), Caller.of(user)
     if not await svc.view(caller, node_id):
         raise _error(404, "not_found", "unknown node")
-    if request.app.state.sessions.get(node_id) is None:
+    if services(request).sessions.get(node_id) is None:
         raise _error(409, "node_offline", "the node is not connected")
     await svc.collect(node_id)
-    await request.app.state.nodes.record_event(
+    await services(request).nodes.record_event(
         node_id, "inventory_refresh", {"by": user.id, "via": caller.via}
     )
     views = await _with_actions(request, caller, await svc.view(caller, node_id))

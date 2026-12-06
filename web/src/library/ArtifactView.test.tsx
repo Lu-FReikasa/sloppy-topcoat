@@ -6,7 +6,7 @@ import type { Artifact } from "../types";
 import { ArtifactView } from "./ArtifactView";
 
 afterEach(() => {
-  window.sessionStorage.clear();
+  window.localStorage.removeItem("topcoat.pendingPrompt");
   window.location.hash = "";
 });
 
@@ -49,7 +49,7 @@ describe("ArtifactView", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Dazu fragen" }));
     await waitFor(() => expect(window.location.hash).toBe("#/chat/c9"));
-    expect(window.sessionStorage.getItem("topcoat.pendingPrompt")).toContain(
+    expect(window.localStorage.getItem("topcoat.pendingPrompt")).toContain(
       "zu wenig Speicher",
     );
   });

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
 from topcoat_hub.models import SetlistItemRow, SetlistRow, SheetRow
+from topcoat_hub.services import services
 from topcoat_hub.sheets import chordpro
 from topcoat_hub.sheets.render import render
 from topcoat_hub.sheets.research import Request as ResearchRequest
@@ -87,7 +88,7 @@ async def start_research(
     body: ResearchStart, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     """Search the web for the song's chord sheets; the result is a sheet and a report."""
-    service = request.app.state.sheet_research
+    service = services(request).sheet_research
     try:
         job = await service.start(
             user,
@@ -100,7 +101,7 @@ async def start_research(
 
 @router.get("/research")
 async def list_research(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
-    return {"jobs": [j.view() for j in request.app.state.sheet_research.jobs_of(user.uuid)]}
+    return {"jobs": [j.view() for j in services(request).sheet_research.jobs_of(user.uuid)]}
 
 
 @router.get("/research/{job_id}")
@@ -108,7 +109,7 @@ async def get_research(
     job_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     try:
-        return request.app.state.sheet_research.job(user.uuid, job_id).view()
+        return services(request).sheet_research.job(user.uuid, job_id).view()
     except SheetError as exc:
         raise _refused(exc) from exc
 

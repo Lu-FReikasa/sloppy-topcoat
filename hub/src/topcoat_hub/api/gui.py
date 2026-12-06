@@ -25,6 +25,7 @@ from topcoat_hub.live import ActionTimeout, EventBus, NodeOffline, NodeReadOnly
 from topcoat_hub.models import Node, NodeInventory, User
 from topcoat_hub.protocol import DEFAULT_RESIDENT_PRIORITY, ProtocolError
 from topcoat_hub.service import NodeService
+from topcoat_hub.services import services
 from topcoat_hub.stopping import stopping
 from topcoat_hub.views import node_summary
 from topcoat_hub.wake import send_to, wake_addresses
@@ -51,7 +52,7 @@ ModelName = Annotated[str, Path(min_length=1, max_length=255)]
 
 
 def _service(request: Request) -> NodeService:
-    return request.app.state.nodes
+    return services(request).nodes
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
@@ -98,7 +99,7 @@ async def _me(
 async def me(
     request: Request, db: AsyncSession = Depends(get_db), user: CurrentUser = Depends(api_user)
 ) -> dict[str, str | None]:
-    return await _me(db, user, request.app.state.settings.hub_timezone)
+    return await _me(db, user, services(request).settings.hub_timezone)
 
 
 @router.put("/me/language")
@@ -113,7 +114,7 @@ async def put_my_language(
         update(User).where(User.id == uuid.UUID(user.id)).values(language=body.language)
     )
     await db.commit()
-    return await _me(db, user, request.app.state.settings.hub_timezone)
+    return await _me(db, user, services(request).settings.hub_timezone)
 
 
 @router.put("/me/timezone")
@@ -133,7 +134,7 @@ async def put_my_timezone(
         update(User).where(User.id == uuid.UUID(user.id)).values(timezone=body.timezone)
     )
     await db.commit()
-    return await _me(db, user, request.app.state.settings.hub_timezone)
+    return await _me(db, user, services(request).settings.hub_timezone)
 
 
 @router.get("/nodes")
@@ -142,7 +143,7 @@ async def list_nodes(
     db: AsyncSession = Depends(get_db),
     _user: CurrentUser = Depends(require_admin),
 ) -> list[dict[str, Any]]:
-    sessions = request.app.state.sessions
+    sessions = services(request).sessions
     rows = await db.execute(
         select(Node, NodeInventory)
         .outerjoin(NodeInventory, NodeInventory.node_id == Node.id)
@@ -169,7 +170,7 @@ async def activity(
 ) -> dict[str, Any]:
     """What the nodes do for the hub right now, which model each standing task uses, and the
     state of the chat digest: the central view of the nodes page."""
-    state = request.app.state
+    state = services(request)
     sessions = state.sessions
     rows = await db.execute(
         select(Node, NodeInventory)
@@ -251,7 +252,7 @@ async def put_node_config(
     await db.close()
     try:
         config = await request.json()
-        request.app.state.schemas.validate("node_config", config)
+        services(request).schemas.validate("node_config", config)
     except ValueError as exc:  # also ProtocolError
         message = str(exc) if isinstance(exc, ProtocolError) else "body is not valid JSON"
         raise _error(400, "invalid_config", message) from exc
@@ -269,7 +270,7 @@ async def _change_config(
     request: Request, node_id: uuid.UUID, mutate: Callable[[dict[str, Any]], bool]
 ) -> tuple[dict[str, Any], str, bool]:
     """Apply ``mutate`` to the stored config; the result must still match the schema."""
-    schemas = request.app.state.schemas
+    schemas = services(request).schemas
 
     def checked(config: dict[str, Any]) -> bool:
         if not mutate(config):
@@ -434,7 +435,7 @@ async def trigger_action(
     if action.name not in node.config.get("allowed_actions", []):
         raise _error(403, "not_allowed", f"action {action.name!r} is not allowed on this node")
 
-    state = request.app.state
+    state = services(request)
     try:
         result = await state.sessions.dispatch(
             node_id, action.name, action.args, _action_timeout(state.settings, action.name)
@@ -481,7 +482,7 @@ async def rename_node(
         result = await node_rename.rename(db, node_id, body.name, user.uuid)
     except node_rename.RenameError as exc:
         raise _error(exc.status, exc.code, exc.message) from exc
-    await node_rename.load_aliases(request.app.state.sessionmaker)
+    await node_rename.load_aliases(services(request).sessionmaker)
     return result
 
 
@@ -497,7 +498,7 @@ async def wake_node(
     node = await db.get(Node, node_id)
     if node is None:
         raise _error(404, "not_found", "unknown node")
-    state = request.app.state
+    state = services(request)
     if state.sessions.is_connected(node_id):
         raise _error(409, "already_online", "the node is connected; it does not need waking")
     inventory = await db.get(NodeInventory, node_id)
@@ -527,7 +528,7 @@ async def new_pairing_code(
     db: AsyncSession = Depends(get_db),
     user: CurrentUser = Depends(require_admin),
 ) -> dict[str, str | None]:
-    state = request.app.state
+    state = services(request)
     code: dict[str, str | None] = dict(
         await create_pairing_code(db, user.id, state.settings.pairing_code_ttl_seconds)
     )
@@ -541,7 +542,7 @@ async def new_pairing_code(
 @router.get("/tls")
 async def tls_info(request: Request) -> dict[str, str | bool | None]:
     """TLS mode and CA fingerprint. No auth: both are public information."""
-    material = request.app.state.tls
+    material = services(request).tls
     return {
         "mode": material.mode,
         "ca_fingerprint": material.ca_fingerprint,
@@ -552,7 +553,7 @@ async def tls_info(request: Request) -> dict[str, str | bool | None]:
 @router.get("/tls/ca.pem")
 async def tls_ca(request: Request) -> Response:
     """The hub CA certificate, for installing it in a browser or OS trust store."""
-    material = request.app.state.tls
+    material = services(request).tls
     if material.ca_pem is None:
         raise HTTPException(404, detail={"code": "not_found", "message": "no CA certificate"})
     return Response(
@@ -623,7 +624,7 @@ async def sse_stream(
 
 @router.get("/stream")
 async def stream(request: Request, user: CurrentUser = Depends(require_admin)) -> StreamingResponse:
-    state = request.app.state
+    state = services(request)
     # the admin stream: only a session or the admin token (no key) reaches it
     signed_in = sign_in_check(state.sessionmaker, user)
     return StreamingResponse(
