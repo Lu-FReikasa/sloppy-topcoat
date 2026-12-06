@@ -361,17 +361,16 @@ unsafe fn runtime_key(e: &IUIAutomationElement) -> String {
         return String::new();
     }
     let a = &*sa;
-    let n = if a.cDims == 1 && a.cbElements == 4 && !a.pvData.is_null() {
-        a.rgsabound[0].cElements as usize
+    // `from_raw_parts` needs a non-null pointer even for no elements
+    let key = if a.cDims == 1 && a.cbElements == 4 && !a.pvData.is_null() {
+        std::slice::from_raw_parts(a.pvData as *const i32, a.rgsabound[0].cElements as usize)
+            .iter()
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(".")
     } else {
-        0
+        String::new()
     };
-    let ids = std::slice::from_raw_parts(a.pvData as *const i32, n);
-    let key = ids
-        .iter()
-        .map(|i| i.to_string())
-        .collect::<Vec<_>>()
-        .join(".");
     let _ = SafeArrayDestroy(sa);
     key
 }
