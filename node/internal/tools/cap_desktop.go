@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -256,8 +257,12 @@ func desktopGuideStatus(o Options, rules deskhelper.Rules) capability.Capability
 			events := make([]map[string]any, 0, len(rep.Events))
 			for _, e := range rep.Events {
 				if e.Window != nil && rules.GuideWindowWithheld(*e.Window) {
-					// the helper's rules missed it: the node ends the guide itself
-					_, _ = askGuide(ctx, o, deskhelper.Request{Op: deskhelper.OpGuideControl, Guide: in.Guide, Do: "stop"})
+					// the helper's rules missed it: the node ends the guide itself. If the helper does
+					// not take the stop, say so: "ended" would leave its frame on a withheld window
+					// while the hub stops watching.
+					if _, err := askGuide(ctx, o, deskhelper.Request{Op: deskhelper.OpGuideControl, Guide: in.Guide, Do: "stop"}); err != nil {
+						return nil, fmt.Errorf("the guide's window is withheld and the node could not stop the guide: %w", err)
+					}
 					events = append(events, map[string]any{"n": e.N, "step": e.Step, "state": "stopped", "reason": "withheld"})
 					return map[string]any{"events": events, "ended": true}, nil
 				}

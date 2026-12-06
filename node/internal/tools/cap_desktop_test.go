@@ -435,12 +435,13 @@ func TestWindowsRegistryWithholdsValuesNamedLikeSecrets(t *testing.T) {
 // recordingDesktop answers per op and keeps every request.
 type recordingDesktop struct {
 	replies map[string]deskhelper.Reply
+	errs    map[string]error
 	asked   []deskhelper.Request
 }
 
 func (f *recordingDesktop) Ask(_ context.Context, req deskhelper.Request) (deskhelper.Reply, error) {
 	f.asked = append(f.asked, req)
-	return f.replies[req.Op], nil
+	return f.replies[req.Op], f.errs[req.Op]
 }
 
 const guidePlan = `{"v":1,"steps":[{"target":{"window":{"process":"SystemSettings.exe","class":"ApplicationFrameWindow"},` +
@@ -525,6 +526,13 @@ func TestDesktopGuideStatusDecidesAgainAndKeepsTitlesBack(t *testing.T) {
 	if len(f.asked) != 2 || f.asked[1].Op != deskhelper.OpGuideControl || f.asked[1].Do != "stop" {
 		t.Fatalf("the guide was not stopped: %+v", f.asked)
 	}
+	// a stop the helper does not take is an error, not "ended": the frame would stay up unwatched
+	f.errs = map[string]error{deskhelper.OpGuideControl: errors.New("pipe closed")}
+	c, _ := NewRegistry(Options{Desktop: f}).Get("desktop.guide_status")
+	if _, err := c.Invoke(context.Background(), json.RawMessage(`{"guide":"18c-1","after":2}`)); err == nil {
+		t.Fatal("a failed stop of a withheld guide was reported as ended")
+	}
+	f.errs = nil
 	f.replies[deskhelper.OpGuideStatus] = deskhelper.Reply{V: 1, Gone: true}
 	if out = guideCall(t, Options{Desktop: f}, "desktop.guide_status", `{"guide":"18c-1"}`); out["gone"] != true || out["ended"] != true {
 		t.Fatalf("got %v", out)
