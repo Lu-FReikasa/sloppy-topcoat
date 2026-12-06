@@ -1,0 +1,41 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { BlockEditor, parallelValue } from "./BlockEditor";
+import type { Program } from "./edit";
+
+const PROGRAM = {
+  inputs: { questions: "texts" },
+  stack: [{ b: "for_each", in: "questions", as: "q", max_parallel: "places", stack: [{ b: "set", value: "{{q}}", out: "a" }] }],
+} as unknown as Program;
+
+describe("max_parallel", () => {
+  it("stores digits as a number and a word as it is", () => {
+    expect(parallelValue("3")).toBe(3);
+    expect(parallelValue(" 12 ")).toBe(12);
+    expect(parallelValue("places")).toBe("places");
+    expect(parallelValue("")).toBeUndefined();
+  });
+
+  it("is a field of a for_each block, and a typed digit goes to the program as a number", () => {
+    const onFields = vi.fn();
+    render(<BlockEditor program={PROGRAM} catalogue={null} onStructure={() => true} onFields={onFields} onRefuse={() => {}} />);
+    fireEvent.click(screen.getByTestId("block-for_each"));
+    const field = within(screen.getByTestId("block-fields")).getByLabelText("Höchstens gleichzeitig") as HTMLInputElement;
+    expect(field.value).toBe("places");
+    fireEvent.change(field, { target: { value: "4" } });
+    const next = onFields.mock.calls.at(-1)?.[0] as { stack: Record<string, unknown>[] };
+    expect(next.stack[0]?.max_parallel).toBe(4);
+  });
+
+  it("stays a number field in a parallel block, which takes no places", () => {
+    const program = {
+      inputs: { q: "text" },
+      stack: [{ b: "parallel", max_parallel: 2, lanes: [[{ b: "set", value: "{{q}}", out: "a" }], [{ b: "set", value: "{{q}}", out: "c" }]] }],
+    } as unknown as Program;
+    render(<BlockEditor program={program} catalogue={null} onStructure={() => true} onFields={() => {}} onRefuse={() => {}} />);
+    fireEvent.click(screen.getByTestId("block-parallel"));
+    const field = within(screen.getByTestId("block-fields")).getByLabelText("Höchstens gleichzeitig") as HTMLInputElement;
+    expect(field.type).toBe("number");
+    expect(field.getAttribute("list")).toBeNull();
+  });
+});

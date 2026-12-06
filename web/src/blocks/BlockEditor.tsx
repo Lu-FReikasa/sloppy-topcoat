@@ -52,6 +52,13 @@ interface EditorProps {
 
 const TEMPLATES = ["prompt", "system", "value", "title", "instruction", "reason"];
 const NUMBERS = ["max", "max_tokens", "temperature", "max_parallel"];
+
+/** A max_parallel field's text as the program stores it: digits as a number, a word as it is. */
+export function parallelValue(text: string): number | string | undefined {
+  const t = text.trim();
+  if (t === "") return undefined;
+  return /^\d+$/.test(t) ? Number(t) : t;
+}
 const HIDDEN = new Set(["then", "else", "stack", "lanes", "guard", "pick", "hooks"]);
 const DRAG = "application/x-topcoat-block";
 
@@ -384,8 +391,24 @@ function FieldEditor({
               aria-label={label(field)}
             />
           );
-        } else if (NUMBERS.includes(field) && typeof value !== "string") {
-          // a word in a number field (max_parallel "places") stays a word: the text input below
+        } else if (field === "max_parallel" && block.b === "for_each") {
+          // a number, or the word "places" (the free places of the research row; only a for_each
+          // takes it, a parallel block keeps the number field); a typed digit is stored as a
+          // number, so the hub's check sees 3, not "3"
+          control = (
+            <>
+              <input
+                list="block-max-parallel"
+                value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
+                onChange={(e) => set(field, parallelValue(e.target.value))}
+                aria-label={label(field)}
+              />
+              <datalist id="block-max-parallel">
+                <option value="places" />
+              </datalist>
+            </>
+          );
+        } else if (NUMBERS.includes(field)) {
           control = (
             <input
               type="number"
