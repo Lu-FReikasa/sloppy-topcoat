@@ -42,3 +42,24 @@ def test_sensitive_pages_are_named_once_for_the_card():
     risky = {**step, "open": {"kind": "settings", "page": "remotedesktop"}}
     got = desktop_guide.sensitive_pages({"v": 1, "steps": [risky, risky]})
     assert [p.page for p in got] == ["remotedesktop"]
+
+
+def _patterns(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("pattern"), str):
+            yield node["pattern"]
+        for value in node.values():
+            yield from _patterns(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _patterns(value)
+
+
+def test_schema_patterns_mean_the_same_in_go_and_rust():
+    # Go's regexp (the node's schema library) has no \\u escape: such a pattern does not compile
+    # there. Escapes are written \\xHH, which ECMA-262, Python, Go and Rust all read alike.
+    schema = json.loads((REPO_ROOT / "proto" / "desktop" / "guide.schema.json").read_text("utf-8"))
+    patterns = list(_patterns(schema))
+    assert len(patterns) >= 4
+    for pattern in patterns:
+        assert "\\u" not in pattern, pattern

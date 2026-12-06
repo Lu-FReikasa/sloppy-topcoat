@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://topcoat.invalid/desktop/guide.schema.json",
   "title": "A guide: steps the person does themselves, shown on their screen (D131, #318)",
-  "description": "The plan the agent writes and the person confirms on one card (\"Show me\"). Topcoat opens a place (a Settings page of proto/desktop/settings-pages.json, or a local file in Explorer), draws a frame around the step's target with the step's text, and moves to the next step when it sees the expected change. It changes nothing in any app. The hub, the node and the desktop helper each check a plan against this file plus the rules beside it (proto/desktop/guide-cases.json keeps them alike): a page must be on the list, a path must be a plain local path, and no target or awaited window may belong to a program of deny.json (processes, own) or to a listed browser. The helper keeps no JSON Schema library: it checks the same shapes by hand, so keep this file to plain types, lengths, patterns, enums and oneOf.",
+  "description": "The plan the agent writes and the person confirms on one card (\"Show me\"). Topcoat opens a place (a Settings page of proto/desktop/settings-pages.json, or a local file in Explorer), draws a frame around the step's target with the step's text, and moves to the next step when it sees the expected change. It changes nothing in any app. The hub, the node and the desktop helper each check a plan against this file plus the rules beside it (proto/desktop/guide-cases.json keeps them alike): a page must be on the list, a path must be a plain local path, and no target or awaited window may belong to a program of deny.json (processes, own) or to a listed browser. The helper keeps no JSON Schema library: it checks the same shapes by hand, so keep this file to plain types, lengths, patterns, enums and oneOf. Patterns must mean the same in ECMA-262, Python, Go (RE2) and Rust: escapes as \\xHH (Go has no \\uHHHH), and `$` means the end of the text (the hub makes Python's `$` stop there too).",
   "type": "object",
   "additionalProperties": false,
   "required": ["v", "steps"],
@@ -22,7 +22,7 @@
       "additionalProperties": false,
       "required": ["process", "class"],
       "properties": {
-        "process": { "type": "string", "pattern": "^[^\\\\/:*?\"<>|\\u0000-\\u001f]{1,60}\\.[Ee][Xx][Ee]$" },
+        "process": { "type": "string", "pattern": "^[^\\\\/:*?\"<>|\\x00-\\x1f]{1,60}\\.[Ee][Xx][Ee]$" },
         "class": { "type": "string", "minLength": 1, "maxLength": 128 }
       }
     },
@@ -116,7 +116,7 @@
         "say": {
           "description": "What the step says (chat, card, the frame's line, the persona's voice): plain text in the person's language, one line.",
           "type": "string",
-          "pattern": "^[^\\u0000-\\u001f\\u007f]{1,120}$"
+          "pattern": "^[^\\x00-\\x1f\\x7f]{1,120}$"
         },
         "expect": { "$ref": "#/$defs/expect" },
         "timeout_s": { "type": "integer", "minimum": 5, "maximum": 600, "default": 120 }
