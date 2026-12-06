@@ -954,14 +954,24 @@ target or awaited window of a program of deny.json `processes` or `own`, or of `
 On screen the helper checks every target against the reading rules again when its step starts and while it draws.
 
 Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
-too old): `guide_start {plan}` gives `{guide: id}` (a `guide_start` line may be up to 128 KiB, a full plan's size); `guide_status {guide, after}` answers at once
-with the step events after counter `after` (the hub asks about once a second: the pipe serves one request at a time,
-so a long poll would hold up every other `desktop.*` call) (`{n, step, state}` with `state` `active`, `done`, `timeout`, `lost`,
-`skipped`, `stopped`, plus the facts of the target's window so the node decides again); `guide_stop {guide}`.
-One guide at a time per session, at most 15 minutes; a helper restart answers `gone`. Node capabilities:
-`desktop.guide` (state-changing: only through `capability.execute` with the proposal and hash of the "Show me"
-card, D43), `desktop.guide_status` and `desktop.guide_stop` (stopping takes something away and needs no click), all
-named-only and off by default like the other `desktop.*`.
+too old; a request line may now be up to 128 KiB, a full plan's size):
+
+- `guide_start {plan}` gives `{guide: id}`, or `refused: {code, step?}` with the codes above;
+- `guide_status {guide, after}` answers at once with `events`, the step events after counter `after`. The hub asks
+  about once a second: the pipe serves one request at a time, so a long poll would hold up every other `desktop.*`
+  call. An event is `{n, step, state, reason?, offscreen?, window?}`: `state` is `active`, `done`, `timeout`, `lost`,
+  `skipped` or `stopped`; `reason` says why a guide ended early (`not_found`, `window_closed`, `withheld`,
+  `open_failed`, `expired`, `stop_key`, `stopped`); `offscreen: true` on an `active` event means the target needs
+  scrolling (the chat and the persona say "scroll down to …", the frame points down at the window's edge); `window`
+  is the target window's `{process, class, title, app_id?, private_check?}`, so the node decides again. `ended:
+  true` once the guide is over; a guide the helper no longer knows (a restart) answers `gone: true`;
+- `guide_control {guide, do}` with `do` `stop` or `skip` (the person's "stop" or "skip", by voice or on the card).
+
+One guide at a time per session, at most 15 minutes; the helper holds the stop key `Ctrl+Alt+Esc` only while a guide
+runs. Node capabilities: `desktop.guide {plan}` (state-changing: only through `capability.execute` with the proposal
+and hash of the "Show me" card, D43), `desktop.guide_status {guide, after}` and `desktop.guide_control {guide, do}`
+(stopping or skipping takes something away and needs no click), all named-only and off by default like the other
+`desktop.*`.
 
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
