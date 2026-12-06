@@ -105,6 +105,9 @@ of the last hour); use logs.search to find a text in all containers and the jour
 certs.expiry and net.check where they exist. Take project names and compose file paths from compose.projects, never guess them. Then prefer few precise calls (one container, one unit, \
 a line count, a time range) to broad ones and do not repeat a call. Take the compact form of a listing first and ask for \
 details of one item only. Stop when you can answer.
+- For errors, give logs.search and files.search level=error where their input offers it: it keeps \
+the lines whose own level marker ([ERR], ERROR, level=error) says error, not the warnings that only \
+mention the word, and its levels count shows how many errors stand among the warnings.
 - A search that finds nothing (lines=0, no matches) is an answer: nothing matched in that time \
 range. Do not repeat it with other words; widen the time range once at most, or finish and say \
 that nothing was found. A call refused for a missing required input (*) still counts as a call.
@@ -1100,6 +1103,9 @@ at once, compose.logs to read all containers of one compose project (stack) merg
 Take project names and compose file paths from compose.projects, never guess them. Then prefer few precise calls (one container, \
 one unit, a line count, a time range) to broad ones and do not repeat a call. Take the compact \
 form of a listing first and ask for details of one item only. Stop when you can answer.
+- For errors, give logs.search and files.search level=error where their input offers it: it keeps \
+the lines whose own level marker ([ERR], ERROR, level=error) says error, not the warnings that only \
+mention the word, and its levels count shows how many errors stand among the warnings.
 - Keep the diagnosis short: a summary of 2-4 sentences and at most 4 findings, one sentence each.
 - The summary may only state what your findings tagged live, doc or web show. Anything else \
 belongs in an "assumption" finding, and the summary words it as "probably" or leaves it out.

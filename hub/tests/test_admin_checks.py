@@ -232,6 +232,48 @@ def test_the_error_note_counts_the_lines_with_their_references() -> None:
     assert "/mnt/user/appdata/jellyfin/log (E2): no error lines in that time" in note
 
 
+def _with_level(tools: list[dict], node: str) -> list[dict]:
+    level = {"properties": {"level": {"type": "string"}, "pattern": {"type": "string"}}}
+    return [
+        {**t, "input_schema": level}
+        if t["node"] == node and t["capability"] in ("files.search", "logs.search")
+        else t
+        for t in tools
+    ]
+
+
+def test_a_node_whose_search_knows_levels_is_asked_for_level_error() -> None:
+    # #530: "error" as a word also hits the warnings that mention it; the level marker does not
+    tools = _with_level(FILES, "tools-unraid-host")
+    plan = admin_checks.route("Gab es heute Fehler in Jellyfin auf unraid-host?", tools)
+    assert plan is not None
+    listed = (plan.calls[0], "E1", json.dumps(ROOTS))
+    search, logs = admin_checks.more_calls(plan, [listed])
+    for call in (search, logs):
+        assert call.input["level"] == "error", call
+        assert "pattern" not in call.input and "regex" not in call.input
+    assert search.input["since"] == "today" and search.input["name"] == "*.log*"
+    assert logs.input["container"] == "jellyfin"
+    # an older node (no level in its schema) keeps the words
+    old = admin_checks.route("Gab es heute Fehler in Jellyfin auf unraid-host?", FILES)
+    assert old is not None
+    search, logs = admin_checks.more_calls(old, [(old.calls[0], "E1", json.dumps(ROOTS))])
+    assert search.input["pattern"] == admin_checks.ERROR_PATTERN and "level" not in search.input
+    # the note names the warnings the level left out, so that they are not read as errors
+    found = {
+        "matches": 211,
+        "files": [{"path": "log_20261206.log", "matches": 211}],
+        "level": "error and worse",
+        "levels": {"error": 211, "warning": 3957, "info": 800},
+    }
+    note = admin_checks.hub_note(plan, [listed, (search, "E2", json.dumps(found))])
+    besides = "besides them 3957 warning lines, which are not errors"
+    assert f"211 error lines in 1 file(s); {besides}" in note
+    words = {"matches": 7, "files": [{"path": "x.log", "matches": 7}], "levels": {"warning": 3}}
+    note = admin_checks.hub_note(plan, [listed, (search, "E2", json.dumps(words))])
+    assert "besides them" not in note  # no level asked: the counts are of the matches themselves
+
+
 # --- U1: why a file transcodes --------------------------------------------------------------
 
 MEDIA = FILES + [

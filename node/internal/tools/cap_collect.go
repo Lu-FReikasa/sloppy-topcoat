@@ -449,12 +449,16 @@ func journalErrors(ctx context.Context, o Options, since time.Time, keep int) ([
 
 // --- logs.search ---------------------------------------------------------------------------
 
+// journalPriority is journalctl's -p for a level filter: that priority and every worse one.
+var journalPriority = map[int]string{levelWarning: "warning", levelError: "err", levelCritical: "crit"}
+
 func logsSearch(o Options) capability.Capability {
 	return fn{
 		name: "logs.search",
-		desc: "Search a text (or a regular expression) in the logs of all containers and in the journal in one call, within a time range: matching lines with their source, newest last, and counts per source. Bounded: at most the last 2000 lines per container and 3000 journal lines are read (the answer says how many were scanned). Secrets are masked.",
-		schema: `{"type":"object","additionalProperties":false,"required":["pattern"],"properties":{` +
-			`"pattern":{"type":"string","minLength":1,"maxLength":100,"description":"the text to find (case-insensitive), or a regular expression with regex=true"},` +
+		desc: "Search a text (or a regular expression) in the logs of all containers and in the journal in one call, within a time range: matching lines with their source, newest last, and counts per source and per level (`levels`). `level=error` (or warning, critical) keeps only lines whose level marker ([ERR], ERROR, level=error) is that level or worse, and journal lines of that priority or worse; the pattern may then be left out. Bounded: at most the last 2000 lines per container and 3000 journal lines are read (the answer says how many were scanned). Secrets are masked.",
+		schema: `{"type":"object","additionalProperties":false,"properties":{` +
+			`"pattern":{"type":"string","minLength":1,"maxLength":100,"description":"the text to find (case-insensitive), or a regular expression with regex=true; required unless level is given"},` +
+			levelSchema + `,` +
 			`"regex":{"type":"boolean","description":"read pattern as a regular expression (RE2 syntax; default false: plain text)"},` +
 			`"since":{"type":"string","maxLength":40,"description":"how far back (default 1h): a duration (30m, 2h, 3d), today, yesterday, a date or an RFC 3339 time"},` +
 			`"until":{"type":"string","maxLength":40,"description":"as since; end of the range (default now)"},` +
@@ -465,6 +469,7 @@ func logsSearch(o Options) capability.Capability {
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
 				Pattern    string `json:"pattern"`
+				Level      string `json:"level"`
 				Regex      bool   `json:"regex"`
 				Since      string `json:"since"`
 				Until      string `json:"until"`
@@ -476,8 +481,12 @@ func logsSearch(o Options) capability.Capability {
 			if err := decodeInput(raw, &in); err != nil {
 				return nil, err
 			}
-			if strings.TrimSpace(in.Pattern) == "" || len(in.Pattern) > 100 {
-				return nil, inputErr("pattern must hold 1 to 100 characters")
+			level, err := parseLevel(in.Level)
+			if err != nil {
+				return nil, err
+			}
+			if (level == levelUnmarked || in.Pattern != "") && (strings.TrimSpace(in.Pattern) == "" || len(in.Pattern) > 100) {
+				return nil, inputErr("pattern must hold 1 to 100 characters (or give level and leave pattern out)")
 			}
 			expr := in.Pattern
 			if !in.Regex {
@@ -487,6 +496,7 @@ func logsSearch(o Options) capability.Capability {
 			if err != nil {
 				return nil, inputErr("pattern is not a valid regular expression: %v", err)
 			}
+			q := &lineQuery{re: re, level: level, levels: levelCounts{}}
 			if in.Where == "" {
 				in.Where = "all"
 			}
@@ -551,7 +561,7 @@ func logsSearch(o Options) capability.Capability {
 						scanned["containers"]++
 						scanned["container_lines"] += len(lines)
 						for _, l := range lines {
-							if re.MatchString(l) {
+							if re.MatchString(l) && q.keepLevel(l) {
 								counts["container "+cs[i].Name]++
 								matches = append(matches, match{"container " + cs[i].Name, l})
 							}
@@ -567,6 +577,10 @@ func logsSearch(o Options) capability.Capability {
 				if in.Unit != "" {
 					args = append(args, "-u", in.Unit)
 				}
+				if level != levelUnmarked {
+					// the journal knows each line's priority: 0..3 is err and worse, 0..2 crit and worse
+					args = append(args, "-p", journalPriority[level])
+				}
 				if o.NoSystemd {
 					unavailable = append(unavailable, map[string]string{"section": "journal", "error": errNoSystemd.Error()})
 				} else if out, err := o.Commander.Run(ctx, "journalctl", args...); err != nil {
@@ -578,6 +592,13 @@ func logsSearch(o Options) capability.Capability {
 						}
 						scanned["journal_lines"]++
 						if re.MatchString(l) {
+							// -p already kept only this priority or worse: a line whose text names
+							// no level (or a milder one) counts as the asked level
+							rank := lineLevel(l)
+							if rank < level {
+								rank = level
+							}
+							q.levels.add(rank)
 							f := strings.Fields(l)
 							src := "journal"
 							if len(f) >= 3 {
@@ -607,10 +628,18 @@ func logsSearch(o Options) capability.Capability {
 				"pattern": in.Pattern, "regex": in.Regex, "since": in.Since, "total_matches": total, "truncated": truncated,
 				"matches": matches, "counts": counts, "scanned": scanned,
 			}
+			if len(q.levels) > 0 {
+				res["levels"] = q.levels
+			}
+			if level != levelUnmarked {
+				res["level"] = levelNames[level] + " and worse"
+			}
 			if len(unavailable) > 0 {
 				res["unavailable"] = unavailable
 			}
 			if note := plainPipeNote(in.Pattern, in.Regex, total); note != "" {
+				res["note"] = note
+			} else if note := levelNote(level, total, q.levels); note != "" {
 				res["note"] = note
 			}
 			v, masked := finishOutput(res, nil)
