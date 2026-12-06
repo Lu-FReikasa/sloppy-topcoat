@@ -720,6 +720,17 @@ Everything else works with the rights the account already has. If a section lack
 still answers and that section holds `{"error": "…"}` — that tells you what to grant, nothing is
 guessed.
 
+**Crash dumps (optional, #541).** `windows.system` lists the names, times and sizes of the crash dumps
+(`C:\Windows\Minidump\*.dmp`, `C:\Windows\MEMORY.DMP`, or the paths `CrashControl` names), never their
+content. Only administrators and SYSTEM may list the minidump folder by default, so the answer says
+`not_readable` (which is not "no dumps"). To let the service list it, without the right to open a dump:
+
+```powershell
+icacls "$env:SystemRoot\Minidump" /grant "NT SERVICE\topcoat-node:(RD)"
+```
+
+UNVERIFIED on real hardware; way back: `icacls "$env:SystemRoot\Minidump" /remove "NT SERVICE\topcoat-node"`.
+
 **Switch it on (GUI: the node's page, "Windows checks", one checkbox for all eleven; or the config
 editor / `PUT /api/nodes/{id}/config`):** the checkbox adds the `windows.*` names to the node's
 `capabilities` and makes sure `capability.invoke` is in its `allowed_actions`. By hand: add the

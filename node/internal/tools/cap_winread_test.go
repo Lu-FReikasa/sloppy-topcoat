@@ -313,21 +313,21 @@ func TestWindowsEventPresetsSetLogProvidersAndIDs(t *testing.T) {
 	if _, err := winCall(t, ps, "windows.events", `{"preset":"app_crash","since":"3d"}`); err != nil {
 		t.Fatal(err)
 	}
-	if ps.env["TC_LOG"] != "Application" || ps.env["TC_PROVIDERS"] != "Application Error|Windows Error Reporting" ||
-		ps.env["TC_IDS"] != "1000,1001" || ps.env["TC_LEVELS"] != "1,2,3,4" || ps.env["TC_PROVIDER"] != "" {
+	if ps.env["TC_LOG"] != "Application" || ps.env["TC_GROUPS"] != "Application Error=1000,1001;Windows Error Reporting=1000,1001" ||
+		ps.env["TC_IDS"] != "" || ps.env["TC_LEVELS"] != "1,2,3,4" || ps.env["TC_PROVIDER"] != "" {
 		t.Errorf("app_crash: %v", ps.env)
 	}
 	if _, err := winCall(t, ps, "windows.events", `{"preset":"wlan","level":"error"}`); err != nil {
 		t.Fatal(err)
 	}
-	if ps.env["TC_LOG"] != "Microsoft-Windows-WLAN-AutoConfig/Operational" || ps.env["TC_LEVELS"] != "1,2" || ps.env["TC_IDS"] != "" {
+	if ps.env["TC_LOG"] != "Microsoft-Windows-WLAN-AutoConfig/Operational" || ps.env["TC_LEVELS"] != "1,2" || ps.env["TC_GROUPS"] != "Microsoft-Windows-WLAN-AutoConfig=" {
 		t.Errorf("wlan: %v", ps.env)
 	}
 	// ids without a preset
 	if _, err := winCall(t, ps, "windows.events", `{"provider":"Microsoft-Windows-Kernel-Power","ids":[41,42]}`); err != nil {
 		t.Fatal(err)
 	}
-	if ps.env["TC_IDS"] != "41,42" || ps.env["TC_PROVIDERS"] != "" || ps.env["TC_LOG"] != "System" {
+	if ps.env["TC_IDS"] != "41,42" || ps.env["TC_GROUPS"] != "" || ps.env["TC_LOG"] != "System" {
 		t.Errorf("ids: %v", ps.env)
 	}
 	if strings.Contains(ps.script, "WLAN") || strings.Contains(ps.script, "Application Error") {
