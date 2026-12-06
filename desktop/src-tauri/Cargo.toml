@@ -24,7 +24,7 @@ url = "2"
 
 # the window manager (wm_win.rs, #320); the same windows crate Tauri already builds on
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Globalization",
