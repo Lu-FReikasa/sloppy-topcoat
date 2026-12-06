@@ -304,9 +304,14 @@ def _claim_under_other_keys(c: dict[str, Any]) -> dict[str, Any]:
             text, marks = pairs[0][1], [pairs[0][0]]
     if text is None:
         return c
+    # marks as written under these keys: "E4, E5", ["[E1]"], ["E2 docker.ps"]; anything that is
+    # not a mark (a URL, a tool name) is dropped, and message_check sees the claim unmarked
     if isinstance(marks, str):
-        marks = re.findall(r"E\d{1,4}", marks)
-    return {"claim": text, "evidence": marks if isinstance(marks, list) else []}
+        marks = [marks]
+    if not isinstance(marks, list):
+        marks = []
+    found = [m for x in marks if isinstance(x, str) for m in re.findall(r"E\d{1,4}", x)]
+    return {"claim": text, "evidence": list(dict.fromkeys(found))}
 
 
 def _refusal(exc: jsonschema.ValidationError) -> str:
@@ -618,11 +623,16 @@ class MessageTools:
             if request.msg_state not in ("queued", "running"):
                 # the run sent its answer and sends again (live 2026-12-06: 3 of 12): say that
                 # the first one counts, so the next step is finish, not another send
+                why = (
+                    "it was stopped"
+                    if request.msg_state == "stopped"
+                    else "your first answer was taken and is final"
+                )
                 raise ToolError(
                     409,
                     "already_answered",
-                    f"the request is {request.msg_state}: your first answer was taken and is "
-                    "final; send nothing more and finish the run",
+                    f"the request is {request.msg_state}: {why}; send nothing more and finish "
+                    "the run",
                 )
             async with self.sm() as db:
                 agent_store = AgentStore(db, user_id)
