@@ -594,3 +594,31 @@ def test_a_research_part_of_a_block_program_files_no_report(
     assert view["status"] == "ok", view
     assert "web was killed for memory" in view["variables"]["part"]
     assert client.get("/api/reports", headers=AUTH).json()["reports"] == []
+
+
+# --- the person's own machines come first (#551) ---------------------------------------------
+
+
+def test_a_research_run_reads_the_machine_facts_first_and_newer_sources_weigh_more(
+    client: TestClient,
+    vm,  # noqa: F811
+) -> None:
+    from tests.test_agent import start, use, wait_for
+
+    model = use(client, *[finish("Nothing to do.")] * 20)
+    task_id = _ask_research(client, "default")
+    wait_for(client, task_id, "done")
+    research = [c for c in model.calls if "depth: default" in c[1]["content"]]
+    assert research, "the research run never asked the model"
+    system, first = research[0][0]["content"], research[0][1]["content"]
+    assert "Known facts about the person's own machines" in first
+    assert "- vm-docker: linux amd64; CPU Fake VM CPU (4 cores); RAM 8 GB; no GPU reported" in first
+    assert research_profile.NEWER_FIRST in system
+
+    # a run of another application (a server check) gets no such block
+    model.calls.clear()
+    other = start(client).json()["id"]
+    wait_for(client, other, "done", "failed")
+    assert model.calls and all(
+        "Known facts about the person's own machines" not in c[1]["content"] for c in model.calls
+    )

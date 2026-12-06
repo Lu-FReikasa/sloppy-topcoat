@@ -33,11 +33,13 @@ from topcoat_hub import (
     agent_done,
     agent_hits,
     agent_hooks,
+    agent_sources,
     agent_stages,
     agent_tests,
     agent_workshop,
     app_catalogue,
     context_fill,
+    machine_facts,
     message_tools,
     project_write_tools,
     recent_change,
@@ -114,6 +116,12 @@ LOG_CAPABILITIES = (
     "journal.logs",
     agent_tests.STATUS,
 )  # long output: keep the newest lines
+# logs read on page by page (#530, live 2026-12-06: 20 more pages of the same docker.logs, back
+# through access lines a logs.search had already ruled out, until the time budget ran out): after
+# a few pages of one call, or a few more in all, the next ask points to a search instead
+PAGED_LOGS = ("docker.logs", "compose.logs", "journal.logs")
+LOG_PAGES_PER_CALL = 3
+LOG_PAGES_PER_RUN = 6
 
 
 def _virtual(tool: dict[str, Any]) -> bool:
@@ -491,6 +499,13 @@ class KeptOutput:
     newest: bool
     total: int
     pos: int = -1  # forward: next start; backward (a log): end of the part not yet shown
+    parts: int = 0  # how many next parts were shown
+
+    def left(self) -> int:
+        """Characters not shown yet (the kept part that is still to come, and what was not kept)."""
+        if self.newest:
+            return self.pos + self.total - len(self.text)
+        return max(0, len(self.text) - self.pos) + self.total - len(self.text)
 
     def __post_init__(self) -> None:
         if self.pos >= 0:
@@ -515,8 +530,9 @@ class KeptOutput:
                 return None
             start = max(0, self.pos - limit)
             part, self.pos = self.text[start : self.pos], start
+            self.parts += 1
             more = (
-                "\n[… earlier lines: ask the same again]"
+                f"\n[… earlier lines: about {-(-start // limit)} more part(s); ask the same again]"
                 if start > 0
                 else "\n[the earliest lines: all of it has been shown now; do not ask again]"
             )
@@ -525,6 +541,7 @@ class KeptOutput:
             return None
         part = self.text[self.pos : self.pos + limit]
         first, self.pos = self.pos + 1, self.pos + len(part)
+        self.parts += 1
         if self.pos < len(self.text):
             part += "\n[… cut; ask the same again for the next part]"
         elif len(self.text) < self.total:
@@ -532,6 +549,62 @@ class KeptOutput:
         else:
             part += "\n[end: this was the last part, all of it has been shown; do not ask again]"
         return part, f"continued: characters {first}-{self.pos} of {self.total}"
+
+
+def log_page_cap(
+    node: str,
+    capability: str,
+    call_input: Any,
+    ref: str,
+    kept: KeptOutput,
+    pages: int,
+    tools: list[dict[str, Any]],
+) -> str:
+    """Why the next page of a log is not shown, and what finds the answer instead (#530)."""
+    given = call_input if isinstance(call_input, dict) else {}
+    offered = {t["capability"] for t in tools if t.get("node") == node}
+    search_props = next(
+        (
+            (t.get("input_schema") or {}).get("properties") or {}
+            for t in tools
+            if t.get("node") == node and t["capability"] == "logs.search"
+        ),
+        {},
+    )
+    why = (
+        f"you have read {kept.parts} more part(s) of this log after [{ref}]"
+        if kept.parts >= LOG_PAGES_PER_CALL
+        else f"this run has read {pages} log parts already"
+    )
+    text = (
+        f"No next part: {why}, and about {kept.left()} characters are still not shown. Paging "
+        "back through a log rarely finds the cause and costs a step per part."
+    )
+    if "logs.search" in offered:
+        search: dict[str, Any] = {
+            "pattern": "<the error or word you look for>",
+            "since": "<how far back>",
+        }
+        if capability == "journal.logs":
+            search["where"] = "journal"
+            if isinstance(given.get("unit"), str) and given["unit"]:
+                search["unit"] = given["unit"]
+        else:
+            search["where"] = "containers"
+            if isinstance(given.get("container"), str) and given["container"]:
+                search["container"] = given["container"]
+        text += (
+            f" Search the log instead: logs.search {json.dumps(search, ensure_ascii=False)} on "
+            f"{node}; it reads further back and shows only the matching lines."
+        )
+        if "level" in search_props:
+            text += ' For the error lines without a word to look for: "level": "error".'
+    if capability in ("docker.logs", "compose.logs") and "docker.inspect" in offered:
+        text += (
+            " Why a container stops or restarts: docker.inspect shows its exit code, OOM flag, "
+            "restart count and health."
+        )
+    return text + " Or finish with what you have and say how far back you read."
 
 
 CUT_CALL_SHOWN = 300
@@ -1045,6 +1118,9 @@ class AgentLoop:
         if any(str(t["capability"]).startswith("repo.") for t in tools):
             state.repos = await self._repos(user_id)
         state.name_notes = await self._name_notes(user_id, application, prompt)
+        if research_depth is not None and user is not None and user.role == "admin":
+            # the same reach as topcoat.state: every machine's hardware only for an admin
+            state.machine_facts = await self._machine_facts()
         state.scope = scope
         # Topcoat's own state reads the chat's scope from the caller (pruefauftrag T2.3)
         state.caller = replace(caller, scope=scope)
@@ -1420,6 +1496,18 @@ class AgentLoop:
                 await self._observe(s, "error", problem)
                 return True
             s.hints.append("the branch named in the answer was not shown by a repo result")
+        if claims:
+            # a claim about one source that cites a read of another (#530, live 2026-12-06:
+            # "access to the journal failed [E3]", E3 a logs.search, the journal never read)
+            async with self._store(s.user_id) as store:
+                reads = agent_sources.reads_of(await store.evidence(s.task_id))
+            problem = agent_sources.wrong_source(f.summary, f.findings, reads)
+            if problem:
+                if not s.source_nudged:
+                    s.source_nudged = True
+                    await self._observe(s, "error", problem)
+                    return True
+                s.hints.append("a claim cites a read of another source than the one it names")
         problem = prompts.blanket_evidence(f)
         if problem and not s.blanket_nudged:
             s.blanket_nudged = True  # once: a second draft like it is delivered (and checked)
@@ -1530,6 +1618,15 @@ class AgentLoop:
         except Exception:  # a hint must never cost the run
             log.exception("agent: could not list the registered repositories")
             return []
+
+    async def _machine_facts(self) -> str:
+        """The block of machine facts a Research run reads first (machine_facts.py, #551)."""
+        try:
+            async with self.sessionmaker() as db:
+                return machine_facts.hint(await machine_facts.read(db))
+        except Exception:  # a hint must never cost the run
+            log.exception("agent: could not read the machine facts for a research run")
+            return ""
 
     async def _name_notes(
         self, user_id: uuid.UUID, application: str | None, prompt: str
@@ -1727,6 +1824,7 @@ class AgentLoop:
                             prompts.wifi_hint(s.prompt, tools),
                             prompts.settings_change_hint(s.prompt, tools),
                             prompts.names_hint(s.name_notes),
+                            s.machine_facts,
                         )
                         if h
                     ),
@@ -2022,11 +2120,30 @@ class AgentLoop:
                     tool={**info, "ok": True, "code": "shown_again"},
                 )
                 return
+            if (
+                kept
+                and a.capability in PAGED_LOGS
+                and kept.left() > 0
+                and (kept.parts >= LOG_PAGES_PER_CALL or s.log_pages >= LOG_PAGES_PER_RUN)
+            ):
+                # no next page: a search finds what paging would look for (#530)
+                if key in s.log_capped:
+                    s.repeats += 1  # asked again after being told: a real repeat
+                s.log_capped.add(key)
+                await self._observe(
+                    s,
+                    "error",
+                    log_page_cap(a.node, a.capability, a.input, ref, kept, s.log_pages, tools),
+                    tool={**info, "ok": False, "code": "page_cap"},
+                )
+                return
             more = kept.next_part(s.limits.observation_chars) if kept else None
             if more is not None:
                 # the result was cut for the prompt: asking again shows its next part instead of
                 # a refusal (live: project.get asked three times for the rest it never got)
                 text, note = more
+                if a.capability in PAGED_LOGS:
+                    s.log_pages += 1
                 # reading on is progress (live 2026-11-17: three parts of a client list and one
                 # repeat ended the run as no_progress before the phone in part four was seen)
                 s.informative += 1
@@ -2818,7 +2935,12 @@ class _Run:
     repos: list[tuple[str, str]] = field(default_factory=list)  # (name, mode) the user registered
     # the person's notes about names the question quotes ("Luxel" -> which device that is)
     name_notes: dict[str, list[str]] = field(default_factory=dict)
+    # Research: what the nodes report about the person's machines, read first (#551)
+    machine_facts: str = ""
     branch_nudged: bool = False
+    log_pages: int = 0  # next parts of logs shown in this run (LOG_PAGES_PER_RUN)
+    log_capped: set[str] = field(default_factory=set)  # log calls told to search instead
+    source_nudged: bool = False  # a draft citing a read of another source was sent back once
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
     prechecked: bool = False
