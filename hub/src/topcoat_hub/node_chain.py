@@ -35,7 +35,9 @@ async def pick(
     first_state: str | None = None
     full: Pick | None = None  # the first entry that could take it, but only after a wait
     spread_by = getattr(gateway, "agent_runs", None) if spread else None
-    best: tuple[int, Pick] | None = None  # with spread: the free entry of the least busy node
+    own = getattr(gateway, "run_node", None) if spread_by is not None else None
+    stay = own() if own is not None else None  # the node this part was given or works on
+    spread_free: list[Pick] = []  # with spread: the entries with a free place
     has_room = getattr(gateway, "_has_room", None)
     # "can take it now": never wake an asleep node here (the caller's own route does that), or an
     # asleep first entry holds up the whole row for the wake timeout
@@ -58,14 +60,17 @@ async def pick(
         )  # fmt: skip
         free = has_room is None or any(has_room(c) for c in route.candidates)
         if free:
-            if spread_by is None:
+            if spread_by is None or node == stay:  # a part stays where it was put (cache)
                 return found
-            runs = int(spread_by(node))
-            if best is None or runs < best[0]:
-                best = (runs, found)
+            spread_free.append(found)
             continue
         full = full or found
-    return best[1] if best is not None else full
+    if spread_by is not None and spread_free:
+        # counted after the last await: the caller claims the node before any other part runs,
+        # so parts that resolve at the same moment see each other's claims (min keeps the
+        # row's order among equals)
+        return min(spread_free, key=lambda p: int(spread_by(p.node)))
+    return full
 
 
 async def free_places(gateway: Gateway, chain: list[tuple[str, str]]) -> dict[str, int]:

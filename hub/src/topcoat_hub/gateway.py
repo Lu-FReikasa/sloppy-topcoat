@@ -999,7 +999,10 @@ class Gateway:
     def agent_runs(self, node: str) -> int:
         """How many agent runs work on ``node`` now: those holding a lease there (between their
         turns too), those whose turn runs there (a first turn has no lease yet), and those that
-        were just given the node (:meth:`claim_run`) and have not started."""
+        were just given the node (:meth:`claim_run`) and have not started.
+
+        The current run (job context) is not counted: a part that asks again for its next turn
+        must not see its own place as taken."""
         now = time.monotonic()
         for task, (_n, at) in list(self._claims.items()):
             if now - at > CLAIM_SECONDS:
@@ -1011,7 +1014,21 @@ class Gateway:
             if b.get("node") == node and b.get("kind") == "agent" and b.get("task_id")
         }
         tasks |= {str(t) for t, (n, _at) in self._claims.items() if n == node}
+        own = job_context().task_id
+        tasks.discard(str(own) if own is not None else "")
         return len(tasks)
+
+    def run_node(self) -> str | None:
+        """The node the current agent run (job context) was given or works on: its claim, else
+        its lease. A part asks the resolver again before every turn and stays there (#354)."""
+        task = job_context().task_id
+        if task is None:
+            return None
+        claim = self._claims.get(task)
+        if claim is not None and time.monotonic() - claim[1] <= CLAIM_SECONDS:
+            return claim[0]
+        live = {t: n for t, n, _m in self._live_leases()}
+        return live.get(task)
 
     def claim_run(self, node: str) -> None:
         """The current agent run (job context) was given ``node`` for its first turn: count it there

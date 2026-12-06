@@ -115,6 +115,9 @@ def test_the_gateway_counts_leases_turns_and_fresh_claims_per_node() -> None:
     assert gw.agent_runs("node-amd") == 2 and gw.agent_runs("node-nvidia") == 0
     set_job_context(task_id=c)
     gw.claim_run("node-nvidia")
+    assert gw.agent_runs("node-nvidia") == 0  # the run itself is not counted (review)
+    assert gw.run_node() == "node-nvidia"
+    set_job_context(task_id=uuid.uuid4())  # another run sees the claim
     assert gw.agent_runs("node-nvidia") == 1
     gw._claims[c] = ("node-nvidia", time.monotonic() - 1000)  # a claim lapses
     assert gw.agent_runs("node-nvidia") == 0
@@ -175,3 +178,56 @@ def test_the_validator_takes_places_and_numbers_only() -> None:
     program.validate(_loop("places"))
     with pytest.raises(program.ProgramError, match="or places"):
         program.validate(_loop("many"))
+
+
+class CountingNodes(Nodes):
+    """Nodes whose runs and claims are counted by the gateway's own code (review of PR #539)."""
+
+    agent_runs = Gateway.agent_runs
+    claim_run = Gateway.claim_run
+    run_node = Gateway.run_node
+    _live_leases = Gateway._live_leases
+
+    def __init__(self, free: dict[str, int]) -> None:
+        super().__init__(free, {})
+        self.settings = SimpleNamespace(research_min_context=0, gateway_lease_seconds=1800.0)
+        self._leases: dict[uuid.UUID, tuple[str, str, float]] = {}
+        self._busy: dict[int, dict[str, Any]] = {}
+        self._claims: dict[uuid.UUID, tuple[str, float]] = {}
+
+    async def route_now(self, requested: str) -> SimpleNamespace:
+        await asyncio.sleep(0)  # a real route awaits: other parts run in between
+        return await super().route_now(requested)
+
+    route = route_now
+
+
+def test_a_part_asking_again_stays_on_its_node() -> None:
+    # the agent loop asks the resolver before every turn (tool mode, then the call itself); the
+    # part's own claim and lease must not push it to another node
+    gw = CountingNodes({"node-amd": 1, "node-nvidia": 1, "node-c": 1})
+
+    async def turns() -> list[str]:
+        set_job_context(task_id=uuid.uuid4(), application="research", part=True)
+        out = [(await gw.resolver.resolve("agent", application="research")).node or ""]
+        out.append((await gw.resolver.resolve("agent", application="research")).node or "")
+        task = next(iter(gw._claims))
+        gw._leases[task] = ("node-amd", "gpt-oss", time.monotonic())  # after its first turn
+        gw._claims.clear()
+        out.append((await gw.resolver.resolve("agent", application="research")).node or "")
+        return out
+
+    assert asyncio.run(turns()) == ["node-amd", "node-amd", "node-amd"]
+
+
+def test_parts_resolving_at_the_same_moment_take_different_nodes() -> None:
+    gw = CountingNodes({"node-amd": 2, "node-nvidia": 1, "node-c": 1})
+
+    async def part() -> str:
+        set_job_context(task_id=uuid.uuid4(), application="research", part=True)
+        return (await gw.resolver.resolve("agent", application="research")).node or ""
+
+    async def three() -> list[str]:
+        return list(await asyncio.gather(part(), part(), part()))
+
+    assert sorted(asyncio.run(three())) == ["node-amd", "node-c", "node-nvidia"]
