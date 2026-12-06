@@ -9,6 +9,7 @@ import type {
   IdentitySource,
   IdentityView,
 } from "../types";
+import type { Translate } from "../i18n/translate";
 
 interface Props {
   api: ApiClient;
@@ -83,7 +84,7 @@ export function IdentityPage({ api, isAdmin }: Props) {
   );
 }
 
-function ageText(seconds: number, t: (k: string, o?: Record<string, unknown>) => string): string {
+function ageText(seconds: number, t: Translate): string {
   if (seconds < 90) return t("inventory.ageSeconds", { count: seconds });
   if (seconds < 5400) return t("inventory.ageMinutes", { count: Math.round(seconds / 60) });
   return t("inventory.ageHours", { count: Math.round(seconds / 3600) });

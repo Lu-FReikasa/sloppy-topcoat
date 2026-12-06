@@ -5,6 +5,7 @@ import { formatDateTime } from "../format";
 import { requestOpen } from "../layout/intent";
 import { INBOX_GROUPS, type InboxCounts, type InboxItem } from "../types";
 import { APPLICATIONS, AppTag } from "./AppTag";
+import type { Translate } from "../i18n/translate";
 
 const POLL_MS = 30_000;
 
@@ -38,7 +39,7 @@ export function rowsOf(items: readonly InboxItem[]): Row[] {
 
 /** What an item is called: the hub's titles of the second look are fixed English words, the kind
  *  says the same in the person's language. */
-function titleOf(item: InboxItem, t: (k: string, o?: Record<string, unknown>) => string): string {
+function titleOf(item: InboxItem, t: Translate): string {
   return REVIEW_KINDS.includes(item.kind) ? t(`inbox.kind.${item.kind}`, { defaultValue: item.title }) : item.title;
 }
 

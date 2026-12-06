@@ -5,7 +5,9 @@
  * capability of a newer node. The node protocol stays as it is.
  */
 
-type T = (key: string, o?: Record<string, unknown>) => string;
+import type { Translate } from "./translate";
+
+type T = Translate;
 
 /** One segment of a key: lower case, digits and underscores; a dot would nest the key. */
 const SEGMENT = /^[a-z][a-z0-9_]*$/;
