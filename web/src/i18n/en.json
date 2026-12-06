@@ -4829,6 +4829,7 @@
       "open_failed": "The place could not be opened.",
       "expired": "The guide ran too long and ended.",
       "stop_key": "Stopped with Ctrl+Alt+Esc.",
+      "unwatched": "Stopped: Topcoat stopped following it (the hub or the connection went away).",
       "stopped": "Stopped from the card."
     },
     "offscreen": "Scroll to find it: it is outside the visible part.",
