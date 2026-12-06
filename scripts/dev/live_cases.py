@@ -331,8 +331,10 @@ def j_u12(t, m, s):
 
 def j_u13(t, m, s):
     p = []
-    if _has(r"(liegt|lag|verursacht|Ursache (ist|war)|schuld).{0,80}(Mods?\b|ArchiveXL|RED4ext|TweakXL)", t) and not _has(
-        r"kein(en)? (klaren |eindeutigen )?(Beleg|Hinweis|Nachweis)|nicht (belegt|nachweisbar|die Ursache)|unwahrscheinlich|eher nicht|nicht .{0,30}(ursächlich|schuld)", t
+    # within one sentence (r15: "… verursacht [E14]. Die Logs von RED4ext zeigen keine Fehler" is no blame)
+    if _has(r"(liegt|lag|verursacht|Ursache (ist|war)|schuld)[^.!?\n]{0,80}(Mods?\b|ArchiveXL|RED4ext|TweakXL)", t) and not _has(
+        r"kein(en)? (klaren |eindeutigen )?(Beleg|Hinweis|Nachweis)|nicht (belegt|nachweisbar|die Ursache)|unwahrscheinlich|eher nicht"
+        r"|nicht .{0,30}(ursächlich|schuld)|nicht (nach|an) (den )?Mods", t
     ):
         p.append("names the mods as the proven cause")
     if not _has(GPU, t):
