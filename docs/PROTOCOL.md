@@ -941,7 +941,7 @@ app. The plan is `proto/desktop/guide.schema.json`, version 1: 1–12 steps, eac
   each next one below the one before (breadth first, nearest match, not necessarily a direct child); for the last
   entry an element of that control type and automation id counts too when none has the name. Never a handle or
   coordinates: the helper finds the target again at every step;
-- `say`: one line of plain text, at most 120 characters, without zero-width or bidirectional control characters;
+- `say`: one line of plain text, at most 120 characters, without control characters (C0, C1), line or paragraph separators or Unicode format characters (category Cf: zero-width, bidirectional, soft hyphen, tags …);
 - `expect`: `appears` (of its own `target`), `gone`, `selected`, `expanded`, `focused` (of `target?`, default the
   step's target),
   `toggled` with `state` `on`/`off`, or `window` (a window of `{process, class}` opens). No value to wait for;
