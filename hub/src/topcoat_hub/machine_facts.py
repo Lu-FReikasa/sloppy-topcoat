@@ -39,6 +39,11 @@ class NodeFacts:
     reported: datetime | None
 
 
+def _text(value: Any, limit: int = 120) -> str:
+    """A string a node reported, on one line and short: it lands inside the task message."""
+    return " ".join(str(value).split())[:limit]
+
+
 def _mb(value: Any) -> str | None:
     if not isinstance(value, int) or value <= 0:
         return None
@@ -53,7 +58,7 @@ def _cpu(cpu: Any) -> str | None:
         counts.append(f"{cpu['cores']} cores")
     if isinstance(cpu.get("threads"), int):
         counts.append(f"{cpu['threads']} threads")
-    return f"CPU {cpu['model']}" + (f" ({', '.join(counts)})" if counts else "")
+    return f"CPU {_text(cpu['model'])}" + (f" ({', '.join(counts)})" if counts else "")
 
 
 def _gpu(gpu: Any) -> str | None:
@@ -65,7 +70,7 @@ def _gpu(gpu: Any) -> str | None:
         parts.append("integrated")
     if vram and not gpu.get("integrated"):
         parts.append(f"{vram} VRAM")
-    return f"GPU {gpu['name']}" + (f" ({', '.join(parts)})" if parts else "")
+    return f"GPU {_text(gpu['name'])}" + (f" ({', '.join(parts)})" if parts else "")
 
 
 def node_facts(n: NodeFacts) -> list[str]:
@@ -85,16 +90,21 @@ def node_facts(n: NodeFacts) -> list[str]:
         out.append(f"RAM {ram}")
     gpus = [g for g in (_gpu(g) for g in hw.get("gpus") or []) if g]
     out.extend(gpus or ["no GPU reported"])
+    # an object {code, message} (inventory.schema.json): the node cannot use a GPU it should have
     problem = hw.get("gpu_problem")
-    if isinstance(problem, str) and problem:
-        out.append(f"GPU problem reported: {problem}")
+    if isinstance(problem, dict) and problem.get("code"):
+        said = _text(problem.get("message") or "", 200)
+        out.append(
+            f"GPU problem reported: {_text(problem['code'])}" + (f" ({said})" if said else "")
+        )
     return out
 
 
 def lines(nodes: Iterable[NodeFacts], mapping: machines.MachineMap) -> list[str]:
     """One line per machine: the nodes on it, what their reports say and the date of the newest
     report. Nodes on the same machine (``node-x`` and ``tools-x``) share a line; the facts of the
-    first node that reports hardware stand for the machine (they report the same box)."""
+    first node that reports hardware stand for the machine (they report the same box), and the
+    date is that node's: another node's newer heartbeat says nothing about this hardware."""
     nodes = sorted(nodes, key=lambda n: n.name)
     on = machines.view(mapping, [n.name for n in nodes])["node_machine"]
     grouped: dict[str, list[NodeFacts]] = {}
@@ -103,16 +113,17 @@ def lines(nodes: Iterable[NodeFacts], mapping: machines.MachineMap) -> list[str]
     out = []
     for group in grouped.values():
         facts: list[str] = []
+        source: NodeFacts | None = None
         for n in group:
             facts = node_facts(n)
             if facts:
+                source = n
                 break
-        if not facts:
+        if source is None:
             continue
         names = " and ".join(n.name for n in group)
         same = " (same machine)" if len(group) > 1 else ""
-        dates = [n.reported for n in group if n.reported is not None]
-        when = f"; reported {max(dates).strftime('%Y-%m-%d')}" if dates else ""
+        when = f"; reported {source.reported.strftime('%Y-%m-%d')}" if source.reported else ""
         out.append(f"- {names}{same}: {'; '.join(facts)}{when}")
         if len(out) >= MAX_MACHINES:
             break
