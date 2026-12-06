@@ -138,6 +138,7 @@ def restore() -> None:
     if not host:
         raise SystemExit("TOPCOAT_DEVNODE_HOST is not set (environment or .dev/hosts.env)")
     ssh(host, "sudo -n -u topcoat-dev /usr/local/sbin/topcoat-eval-swap restore")
+    print("restored; if the hub was deployed during the round, run push-live-to-devnode.sh (the import was refused)")
     hub = found.get("TOPCOAT_OVERLAY_HOST", "")
     script = ROOT / "scripts" / "dev" / "workshop_live.py"
     if hub:

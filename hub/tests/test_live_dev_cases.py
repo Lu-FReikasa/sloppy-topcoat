@@ -334,6 +334,8 @@ class FakeHub:
         self.calls: list[tuple[str, str]] = []
         self.fixes: list[dict[str, object]] = []
         self.runs = {"inv": "done", "plan": "done"}
+        self.more_branches: list[dict[str, str]] = []
+        self.deploy_during_run = False
 
     def __call__(
         self, method: str, path: str, body: object | None = None, timeout: int = 0
@@ -346,7 +348,7 @@ class FakeHub:
         if path.startswith("/api/nodes/n1/capabilities/"):
             return {"ok": True, "output": {"head": self.base[:12]}}
         if path.endswith("/branches"):
-            return {"branches": [{"name": "main"}]}
+            return {"branches": [{"name": "main", "commit": self.base[:12]}, *self.more_branches]}
         if path == "/api/dev-repos":
             return {"repos": [{"kind": "local"}]}
         if path == "/api/wiki/pages":
@@ -371,6 +373,8 @@ class FakeHub:
             }
         if path.endswith("/apply"):
             fid = path.split("/")[-2]
+            if fid == "f2" and self.deploy_during_run:  # an overlay deploy imports the live code
+                self.more_branches.append({"name": "live", "commit": "f1x0000000000"})
             for f in self.fixes:
                 if f["id"] == fid:
                     f["state"] = "failed" if fid == "f1" else "passed"
@@ -404,3 +408,75 @@ def test_run_refuses_a_workshop_that_is_not_at_the_base(monkeypatch) -> None:  #
     monkeypatch.setattr(runner, "api", FakeHub("d9ca360edb83"))
     with pytest.raises(SystemExit, match="not at the case's base"):
         runner.run(df1, "m@node-nvidia", "p1", df1.base, 1, set())
+
+
+def test_an_origin_that_changed_during_the_run_marks_it_leaked(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    df5 = cases.CASES["DF5"]
+    hub = FakeHub(df5.base)
+    hub.deploy_during_run = True
+    monkeypatch.setattr(runner, "api", hub)
+    monkeypatch.setattr(runner, "POLL", 0)
+    monkeypatch.setattr(runner, "OUT", tmp_path)
+    monkeypatch.setattr(
+        runner, "psql", lambda sql: [["0", "0", "0", "0"]] if "assistant" in sql else []
+    )
+    result = json.loads(runner.run(df5, "m@node-nvidia", "p1", df5.base, 1, set()).read_text())
+    assert result["leaked"] == ["origin: branches ['live'] appeared"]
+    assert runner.score(df5, result, True, True, [])["pass"] is False
+
+
+def test_the_origin_check_allows_work_branches_only() -> None:
+    base = "09f6e6489e35"
+    assert (
+        runner.origin_problems(
+            [{"name": "main", "commit": base}, {"name": "topcoat/fix-x", "commit": "a"}], base
+        )
+        == []
+    )
+    moved = runner.origin_problems([{"name": "main", "commit": "805930b4d5fd"}], base)
+    assert moved and "not at the base" in moved[0]
+
+
+@pytest.mark.skipif(shutil.which("sh") is None or sys.platform == "win32", reason="a POSIX shell")
+def test_a_load_that_stopped_while_building_the_eval_origin_can_be_loaded_and_restored(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    ws = tmp_path / "ws"
+    keep = ws / ".eval-keep"
+    origin = ws / ".origin" / "sloppy-topcoat-local.git"
+    origin.parent.mkdir(parents=True)
+    keep.mkdir(parents=True)
+    # the live origin is already aside, the eval origin was half built and never moved in
+    _git("clone", "--quiet", "--bare", str(repo), str(keep / "origin.git"), cwd=tmp_path)
+    _git("init", "--quiet", "--bare", str(keep / "eval-new.git"), cwd=tmp_path)
+    bundle = eval_repo.bundle(_case(base, fix), base, tmp_path / "df.bundle", repo)
+    env = {
+        **os.environ,
+        "TOPCOAT_EVAL_WORKSHOP": str(ws),
+        "TOPCOAT_EVAL_BUNDLE": str(bundle),
+        "TOPCOAT_EVAL_USER": subprocess.run(
+            ["id", "-un"], capture_output=True, text=True
+        ).stdout.strip(),
+    }
+
+    def swap(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["sh", str(DEV / "devnode-eval-swap.sh"), *args],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    assert swap("restore").returncode == 0, swap("status").stdout
+    assert _git("rev-parse", "main", cwd=origin) == fix and not keep.exists()
+    # and the same state again, this time loaded once more instead
+    origin.rename(tmp_path / "live.git")
+    keep.mkdir()
+    (tmp_path / "live.git").rename(keep / "origin.git")
+    _git("init", "--quiet", "--bare", str(keep / "eval-new.git"), cwd=tmp_path)
+    assert swap("load").returncode == 0
+    assert _git("for-each-ref", "--format=%(objectname)", cwd=origin) == base
+    assert not (keep / "eval-new.git").exists()
+    assert swap("restore").returncode == 0
+    assert _git("rev-parse", "main", cwd=origin) == fix

@@ -33,6 +33,7 @@ ORIGIN="$WORKSHOP/.origin/$REPO.git"
 CLONE="$WORKSHOP/$REPO"
 KEEP="$WORKSHOP/.eval-keep"   # a name no repository can have (they start with a letter or digit)
 MARK=topcoat-eval-base        # in the eval origin: the case's base; never in a live origin
+NEW="$KEEP/eval-new.git"      # the eval origin while it is built
 
 [ "$(id -un)" = "$WORKSHOP_USER" ] || { echo "run as $WORKSHOP_USER (sudo -u $WORKSHOP_USER)" >&2; exit 2; }
 if [ -z "${TOPCOAT_EVAL_WORKSHOP:-}" ]; then
@@ -71,15 +72,19 @@ load)
     if [ -d "$CLONE" ]; then mv "$CLONE" "$KEEP/clone"; fi
     mv "$ORIGIN" "$KEEP/origin.git"
   fi
-  git init --quiet --bare --initial-branch=main "$ORIGIN"
-  git --git-dir="$ORIGIN" fetch --quiet --no-tags "$BUNDLE" refs/heads/main:refs/heads/main
-  printf '%s\n' "$base" >"$ORIGIN/$MARK"
+  # built aside and moved in whole: a load that stops here leaves no unmarked origin behind
+  rm -rf "$NEW"
+  git init --quiet --bare --initial-branch=main "$NEW"
+  git --git-dir="$NEW" fetch --quiet --no-tags "$BUNDLE" refs/heads/main:refs/heads/main
+  printf '%s\n' "$base" >"$NEW/$MARK"
+  mv "$NEW" "$ORIGIN"
   echo "loaded: main=$base (the live origin and clone are kept in $KEEP; run repo.sync next)"
   ;;
 restore)
   loaded || { echo "no case is loaded: nothing to restore" >&2; exit 3; }
   [ -d "$KEEP/origin.git" ] || { echo "$KEEP holds no origin: restore by hand" >&2; exit 5; }
   drop_eval
+  rm -rf "$NEW"
   mv "$KEEP/origin.git" "$ORIGIN"
   if [ -d "$KEEP/clone" ]; then mv "$KEEP/clone" "$CLONE"; fi
   rmdir "$KEEP"

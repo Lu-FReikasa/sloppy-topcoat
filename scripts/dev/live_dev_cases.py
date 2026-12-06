@@ -19,7 +19,9 @@ Out of reach during a run (the hub has no switch for these per run): ``run`` ref
 repository is registered (the GitHub reader reads those), when the run user has wiki pages (the
 investigation reads them) or memory notes that name the case's file or symbol; ``--allow`` takes the
 risk for one of them and the result says so. Afterwards every tool call of the round is read from the
-database: a ``web.*``, ``github.*``, ``wiki.*`` or ``memory.*`` call marks the run ``leaked``.
+database: a ``web.*``, ``github.*``, ``wiki.*`` or ``memory.*`` call marks the run ``leaked``, and so does an
+origin whose ``main`` left the base or that got another branch (an overlay deploy during the round imports the live
+code; topcoat-live-import refuses that while a case is loaded, once the dev node has the new script).
 
 ``judge`` (a full clone with the toolchains: uv and Postgres for the hub, npm for the web, Go for the node)
 puts the last draft on the base in a throw-away worktree, runs the case's regression set on it, then adds the
@@ -127,6 +129,19 @@ def workshop_problems(head: str, base: str, branches: list[str]) -> list[str]:
         p.append(f"the workshop is at {head or '?'}, not at the case's base {base[:12]} (eval_repo.py push CASE)")
     if sorted(branches) != ["main"]:
         p.append(f"the origin holds {sorted(branches)}, not only main: load the case again (eval_repo.py push CASE)")
+    return p
+
+
+def origin_problems(branches: list[dict[str, Any]], base: str) -> list[str]:
+    """What reached the workshop's origin during the run that could hold the fix (an overlay deploy
+    imports the live code into it): ``main`` moved off the base, or a branch other than ``topcoat/*``."""
+    heads = {str(b.get("name")): str(b.get("commit") or "") for b in branches}
+    p = []
+    if not at_base(heads.get("main", ""), base):
+        p.append(f"origin: main is at {heads.get('main') or '?'}, not at the base {base[:12]}")
+    other = sorted(n for n in heads if n != "main" and not n.startswith("topcoat/"))
+    if other:
+        p.append(f"origin: branches {other} appeared")
     return p
 
 
@@ -295,12 +310,16 @@ def metrics(since: str, until: str) -> dict[str, Any]:
             "prompt_total": int(row[3]), "tools_used": {u[0]: [int(u[1]), int(u[2])] for u in used if u[0]}}
 
 
+def origin_branches() -> list[dict[str, Any]]:
+    return list(api("GET", f"/api/dev-repos/{LIVE_REPO}/branches").get("branches") or [])
+
+
 def preflight(case: dev_cases.Case, base: str, allow: set[str]) -> str:
     node = dev_node()
     step(node, "repo.sync")
     step(node, "repo.start", {"topic": "live"})
     head = str(step(node, "repo.status").get("head") or "")
-    branches = [str(b.get("name")) for b in (api("GET", f"/api/dev-repos/{LIVE_REPO}/branches").get("branches") or [])]
+    branches = [str(b.get("name")) for b in origin_branches()]
     problems = workshop_problems(head, base, branches)
     repos = api("GET", "/api/dev-repos")
     repos = repos.get("repos", repos) if isinstance(repos, dict) else repos
@@ -374,6 +393,10 @@ def run(case: dev_cases.Case, lane: str, project: str, base: str, minutes: float
     except (OSError, subprocess.CalledProcessError) as exc:  # no database at hand: numbers and audit missing
         result["metrics"] = {"error": str(exc)}
         result["leaked"] = None
+    # the origin itself: an overlay deploy during the round would have put the live code (the fix) in it
+    moved = origin_problems(origin_branches(), base)
+    if moved:
+        result["leaked"] = [*(result["leaked"] or []), *moved]
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{case.key}_{re.sub(r'[^A-Za-z0-9.-]+', '-', lane)}_{int(started)}.json"
     path.write_text(json.dumps(result, indent=1, ensure_ascii=False))
