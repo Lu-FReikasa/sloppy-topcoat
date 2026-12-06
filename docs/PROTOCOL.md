@@ -1364,7 +1364,8 @@ program or a host from the caller (every schema is `additionalProperties: false`
   `logs.search` asks `journalctl -p` for the priority instead (`warning`, `err`, `crit`); a journal line
   whose text names no level counts as the asked one. `levels` counts the matching lines per level
   (`unmarked`, `debug`, `info`, `warning`, `error`, `critical`) before the level filter, with or without
-  one, so an answer shows "211 error, 3957 warning" before its lines. Adding `level` made `pattern`
+  one, so an answer shows "211 error, 3957 warning" before its lines (the journal's lines only after
+  `-p`: journalctl returns no milder ones). Adding `level` made `pattern`
   optional in both schemas: a hub whose own calls send `level` checks the node's schema for it first
   (older nodes refuse the unknown property).
 - **`certs.expiry`** `{warn_days 1–365 (21), target?}` over `config.tools.cert_targets`

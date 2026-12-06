@@ -274,6 +274,36 @@ def test_a_node_whose_search_knows_levels_is_asked_for_level_error() -> None:
     assert "besides them" not in note  # no level asked: the counts are of the matches themselves
 
 
+def test_a_level_search_over_lines_without_markers_falls_back_to_the_error_words() -> None:
+    # #530 review: "sshd: error: …" or a bare Java exception carries no level marker, so
+    # level=error keeps nothing; that must not read as "no errors", and the next round looks
+    # for the error words in the same place, as before the level filter
+    tools = _with_level(FILES, "tools-unraid-host")
+    plan = admin_checks.route("Gab es heute Fehler in Jellyfin auf unraid-host?", tools)
+    assert plan is not None
+    listed = (plan.calls[0], "E1", json.dumps(ROOTS))
+    search, logs = admin_checks.more_calls(plan, [listed])
+    bare = {"matches": 0, "files": [], "files_searched": 2, "levels": {"unmarked": 120}}
+    bare_logs = {"total_matches": 0, "levels": {"unmarked": 80}}
+    marked = {"matches": 0, "files": [], "files_searched": 2, "levels": {"info": 40, "unmarked": 3}}
+    results = [listed, (search, "E2", json.dumps(bare)), (logs, "E3", json.dumps(bare_logs))]
+    again = admin_checks.more_calls(plan, results)
+    made = {admin_checks.call_key(c) for c, _r, _t in results}
+    fresh = [c for c in again if admin_checks.call_key(c) not in made]
+    assert {c.capability for c in fresh} == {"files.search", "logs.search"}
+    for c in fresh:
+        assert "level" not in c.input and c.input["pattern"] == admin_checks.ERROR_PATTERN
+        assert c.input["regex"] is True and c.input["since"] == "today"
+    note = admin_checks.hub_note(plan, results)
+    assert note.count("not 'no errors'") == 2 and "no error lines in that time" not in note
+    # lines with markers of other levels: no error is an answer, no word search follows
+    results = [listed, (search, "E2", json.dumps(marked))]
+    made = {admin_checks.call_key(c) for c, _r, _t in results}
+    again = admin_checks.more_calls(plan, results)
+    assert [c for c in again if admin_checks.call_key(c) not in made] == [logs]
+    assert "no error lines in that time" in admin_checks.hub_note(plan, results)
+
+
 # --- U1: why a file transcodes --------------------------------------------------------------
 
 MEDIA = FILES + [
