@@ -129,6 +129,16 @@ not pinned waits in the block port up to `block_room_wait_seconds` (default 10 m
 free of this row's work even when a run is pinned to it, `context_full`) fails the step at once, and
 the task's status line names the model, the node and the gateway's reason.
 
+**A person's pin does not override the row (pinned lane, 2026-12-06).** A conversation pinned to a
+node (the picker's node) still obeys the row of its application: the row protects a person's own
+machine. A refusal of a pinned request names the pin as its reason (`pinned to 'node-x': ...`). Every
+run the pinned conversation starts keeps the pin or is refused with that reason: the thorough second
+look and its revisions (the checker is chosen on the pinned nodes), a hand-over to the queue, a
+secretary hand-over to a worker (refused at once when the worker's row keeps the pinned node free)
+and a look the person asks for at an answer. The chat answer itself keeps its stand-in: a pick that
+cannot be served is answered by the row and says whom it replaces (`fallback_from`). Background care
+of the conversation (digest, notes) is the row `background`'s work and is not pinned.
+
 **Why one queue and not one per task or per node type:** a queue per kind of work brings the problem
 back, because a node would have to decide which queue to look into. A job's lists already say which
 nodes fit, so the hub filters one list.

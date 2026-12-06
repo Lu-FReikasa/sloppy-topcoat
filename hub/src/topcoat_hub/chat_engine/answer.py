@@ -234,7 +234,10 @@ def _meta_event(
                 "internet": turn.internet,
                 **({"internet_node": turn.internet_node} if turn.internet_node else {}),
                 "quality": turn.quality,
-                **({"verify_model": turn.verify_model} if turn.verify_model else {}),
+                # the model only: a pin's node is no part of the name the person sees
+                **(
+                    {"verify_model": split_model(turn.verify_model)[0]} if turn.verify_model else {}
+                ),
                 **({"vision": turn.vision} if turn.vision else {}),
             },
         )
@@ -2033,10 +2036,14 @@ async def _secretary_events(
             state.agents,
             getattr(state, "proposals", None),
         )
+        refused = state.gateway.pin_refusal(turn.pin, decision.to)
         try:
+            if refused:  # the worker's row keeps the pinned node free: no run that fails later
+                raise ValueError(refused)
             handed = await secretary.hand_on(
                 service, user.uuid, user.is_admin, turn.conversation_id, decision,
                 chat_message_id=turn.message_id,
+                model=turn.requested if turn.pin else None,  # the worker's run keeps the pin
             )  # fmt: skip
         except (ValueError, ProjectError) as exc:
             text = say["failed"].format(reason=str(exc)[:200], who=who)
@@ -2078,7 +2085,9 @@ async def _start_handoff(
         task = await state.agents.start(
             user,
             chat_tools.task_prompt(turn.last_user_text, turn.task_history or turn.history),
-            None,
+            # a pinned conversation's task keeps the pin (the row of the application still wins
+            # and refuses with the pin as the reason); otherwise the row picks the model
+            turn.requested if turn.pin else None,
             scope=turn.scope,
             conversation_id=turn.conversation_id,
             person_text=turn.person_text,
@@ -2766,17 +2775,9 @@ async def _verify_answer(
     state = request.app.state
     # a model other than the answering one looks at the answer where the nodes serve another;
     # otherwise the same model does and the verification says so
-    reviewer = turn.verify_model or turn.requested
+    # (it may be the author's own model on another node: then it says so)
+    reviewer = await _pick_checker(state, turn, message.get("node"))
     same_model = split_model(reviewer)[0] == turn.model
-    if same_model:
-        try:
-            other = chat_review.pick_reviewer(
-                await state.gateway.list_models(), turn.model, "", None, message.get("node")
-            )
-        except Exception:
-            other = None
-        if other:  # it may be the author's own model on another node: then it says so
-            reviewer, same_model = other, split_model(other)[0] == turn.model
     shown = split_model(reviewer)[0]  # the person sees the model; the call is pinned to its node
     item_id, chunk = turn.activity.add("check", shown, data={"second_look": True})
     if chunk:
@@ -2874,8 +2875,11 @@ async def _revise(
     }
     try:
         data = await state.gateway.call(
-            # with images (D125) only where the model sees them
-            turn.requested if getattr(turn, "vision_history", None) is not None else turn.model,
+            # with images (D125) only where the model sees them; a pinned conversation's revision
+            # stays on the pin (turn.requested carries it)
+            turn.requested
+            if getattr(turn, "vision_history", None) is not None or getattr(turn, "pin", None)
+            else turn.model,
             "/v1/chat/completions",
             payload,
             min_context=state.settings.agent_min_context,
@@ -2898,13 +2902,25 @@ async def _pick_checker(state: Any, turn: Turn, node: str | None) -> str:
     if split_model(reviewer)[0] == turn.model:
         try:
             other = chat_review.pick_reviewer(
-                await state.gateway.list_models(), turn.model, "", None, node
+                await state.gateway.list_models(),
+                turn.model,
+                "",
+                None,
+                node,
+                # a pinned conversation's check stays on the pinned node(s): the person chose them
+                allowed=pin_nodes(turn.pin),
             )
         except Exception:
             other = None
         if other:
             reviewer = other
     return reviewer
+
+
+def pin_nodes(pin: str | None) -> set[str] | None:
+    """The nodes of a conversation's pin (``a`` or ``a,b``), or ``None`` when it has none."""
+    names = {n for n in (pin or "").split(",") if n}
+    return names or None
 
 
 async def _finalize_held(
