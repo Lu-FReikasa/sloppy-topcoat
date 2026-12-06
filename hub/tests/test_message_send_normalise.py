@@ -127,3 +127,23 @@ def test_a_claim_without_text_is_refused_with_where_and_the_shape() -> None:
         raise AssertionError("a claim without text was accepted")
     assert text.startswith("claims/0: 'claim' is a required property")
     assert '{"claim": "<one statement>", "evidence": ["E1"]}' in text
+
+
+def test_marks_under_other_keys_keep_only_the_marks() -> None:
+    doc = normalise_send(
+        {
+            "kind": "result",
+            "summary": "s",
+            "claims": [
+                {"statement": "A", "sources": ["[E1]", "E2 docker.ps", "E1"]},
+                {"text": "B", "refs": ["https://example.lan/x"]},
+                {"fact": "C", "ref": 3},
+            ],
+        }
+    )
+    assert doc["claims"] == [
+        {"claim": "A", "evidence": ["E1", "E2"]},
+        {"claim": "B", "evidence": []},
+        {"claim": "C", "evidence": []},
+    ]
+    jsonschema.validate(doc, schema_for("admin"))
