@@ -53,6 +53,9 @@ class Plan:
     since: str = ""
     # the machines whose container logs can be searched too (logs.search)
     logs_nodes: tuple[str, ...] = field(default_factory=tuple)
+    # the (node, capability) pairs whose search takes a ``level`` (nodes since #530): an error
+    # search asks for level=error there instead of the ERROR_PATTERN words
+    level_caps: tuple[tuple[str, str], ...] = field(default_factory=tuple)
 
 
 # the hub's own rounds of one check at most (the first and the ones that read its results)
@@ -304,7 +307,26 @@ def _app_errors(question: str, tools: list[dict[str, Any]], follow_up: bool) -> 
         question=question,
         since=_since(question),
         logs_nodes=tuple(n for n in chosen if (n, "logs.search") in offered),
+        level_caps=_level_caps(tools, chosen),
     )
+
+
+def _level_caps(tools: list[dict[str, Any]], nodes: list[str]) -> tuple[tuple[str, str], ...]:
+    out: list[tuple[str, str]] = []
+    for t in tools:
+        node, cap = str(t.get("node")), str(t.get("capability"))
+        props = (t.get("input_schema") or {}).get("properties") or {}
+        if node in nodes and cap in ("files.search", "logs.search") and "level" in props:
+            out.append((node, cap))
+    return tuple(out)
+
+
+def _error_filter(plan: Plan, node: str, capability: str) -> dict[str, Any]:
+    """The part of an error search that picks the error lines: the lines' own level marker where
+    the node's search knows it (a warning that mentions "error" is no error, #530), else words."""
+    if (node, capability) in plan.level_caps:
+        return {"level": "error"}
+    return {"pattern": ERROR_PATTERN, "regex": True}
 
 
 def _word_in(word: str, path: str) -> bool:
@@ -340,8 +362,7 @@ def _app_error_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
                     {
                         "path": path,
                         "name": "*.log*",
-                        "pattern": ERROR_PATTERN,
-                        "regex": True,
+                        **_error_filter(plan, call.node, "files.search"),
                         "since": plan.since,
                         "max_matches": 30,
                     },
@@ -354,8 +375,7 @@ def _app_error_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
                     call.node,
                     "logs.search",
                     {
-                        "pattern": ERROR_PATTERN,
-                        "regex": True,
+                        **_error_filter(plan, call.node, "logs.search"),
                         "since": plan.since,
                         "where": "containers",
                         "container": found[0][1],
@@ -364,7 +384,26 @@ def _app_error_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
                     f"error lines of a {found[0][1]} container",
                 )
             )
+    # a level search over lines that carry no level marker this node knows (lower-case
+    # "sshd: error:", a bare Java exception) keeps nothing although errors may be there: the
+    # next round searches the same place for the error words, as before #530
+    for call, ref, text in results:
+        if ref and text and call.input.get("level") and _no_markers(_parse(text)):
+            by_words = {k: v for k, v in call.input.items() if k != "level"}
+            by_words |= {"pattern": ERROR_PATTERN, "regex": True}
+            calls.append(Call(call.node, call.capability, by_words, "error words: no level marker"))
     return tuple(calls)
+
+
+def _no_markers(out: Any) -> bool:
+    """A level search that kept nothing because none of its lines carries a level marker."""
+    if not isinstance(out, dict):
+        return False
+    kept = out.get("matches") if "files" in out else out.get("total_matches")
+    levels = out.get("levels")
+    if kept or not isinstance(levels, dict) or not levels:
+        return False
+    return set(levels) == {"unmarked"}
 
 
 # "why does this file transcode on Plex" (U1): the answer has two halves, what in the file can make
@@ -790,8 +829,11 @@ def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
                     f"was searched (not 'no errors'); files.list path={where} shows where the "
                     "log files are"
                 )
+            elif _no_markers(out):
+                part += _NO_MARKERS
             else:
                 part += "no error lines in that time"
+            part += _warnings_besides(out)
             if out.get("cut"):
                 part += f" (cut: {out.get('searched') or 'the time budget ended'})"
             lines.append(part)
@@ -799,7 +841,11 @@ def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
             n = out.get("total_matches", 0)
             who = call.input.get("container", "")
             part = f"- {node} logs.search containers named like {who} ({ref}): "
-            part += f"{n} error lines" if n else "no error lines in that time"
+            if n:
+                part += f"{n} error lines"
+            else:
+                part += _NO_MARKERS if _no_markers(out) else "no error lines in that time"
+            part += _warnings_besides(out)
             if out.get("unavailable"):
                 part += " (the container logs could not all be read)"
             lines.append(part)
@@ -812,6 +858,25 @@ def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
             "in general, these words named no application: look on as for any question"
         )
     return "\n".join(lines)
+
+
+# a level search over lines without level markers found nothing: that is not "no errors"
+_NO_MARKERS = (
+    "no line here carries a level marker, so level=error kept none (not 'no errors'); "
+    "the search for error words in the same place says more"
+)
+
+
+def _warnings_besides(out: dict[str, Any]) -> str:
+    """A level search counts the lines of the other levels too: the warnings it left out are named,
+    so that they are not taken for errors (live r10, U5: 211 errors under 3957 warnings)."""
+    levels = out.get("levels")
+    if not out.get("level") or not isinstance(levels, dict):
+        return ""
+    warnings = levels.get("warning")
+    if not isinstance(warnings, int) or warnings <= 0:
+        return ""
+    return f"; besides them {warnings} warning lines, which are not errors"
 
 
 def _brief(row: dict[str, Any]) -> str:
