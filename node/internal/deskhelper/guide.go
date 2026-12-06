@@ -170,7 +170,7 @@ func openOK(o *guideOpen) bool {
 		return false
 	case *o.Kind == "settings" && o.Page != nil && o.Path == nil:
 		return runes(*o.Page, 1, 64) && !strings.ContainsFunc(*o.Page, func(r rune) bool {
-			return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-')
+			return !pageRune(r)
 		})
 	case *o.Kind == "explorer_select" && o.Path != nil && o.Page == nil:
 		return runes(*o.Path, 3, 260)
@@ -201,11 +201,15 @@ func stepOK(s guideStep) bool {
 		expectOK(s.Expect) && (s.TimeoutS == nil || (*s.TimeoutS >= 5 && *s.TimeoutS <= 600))
 }
 
+func pageRune(r rune) bool { return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' }
+
+func isLetter(b byte) bool { return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' }
+
 // LocalPathOK is a plain absolute path on a drive letter: no UNC or device path (Windows would
 // send the person's NTLM hash to a server), no stream, no wildcard, no quote or comma, no "." or
 // ".." and no segment Windows would rename (a trailing dot or space).
 func LocalPathOK(p string) bool {
-	if utf8.RuneCountInString(p) > 260 || len(p) < 3 || !(p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z') ||
+	if utf8.RuneCountInString(p) > 260 || len(p) < 3 || !isLetter(p[0]) ||
 		p[1] != ':' || p[2] != '\\' {
 		return false
 	}
