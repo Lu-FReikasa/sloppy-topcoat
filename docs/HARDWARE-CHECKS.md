@@ -1,0 +1,128 @@
+# Hardware checks: the ledger of `UNVERIFIED on real hardware`
+
+Code that could not be run on real hardware carries the mark `UNVERIFIED on real hardware` (see "Hardware" in
+`CLAUDE.md` and `docs/DEVELOPMENT.md`). This page lists every file that carries it, grouped by the live session
+that can check it, with what is unverified and what the check is. Machines are named by role, never by host.
+
+**Ticking a line off.** When a live check passes, the PR that says so removes the mark from the file (or narrows
+it to what is still unchecked) and drops or narrows the line here. When a check fails, the PR fixes the code and
+keeps the line until a check passes.
+
+**Kept in step by a test:** `hub/tests/test_hardware_ledger.py` fails when a file gains the mark without a line here,
+or keeps a line here after its last mark is gone. Not listed: `docs/decisions/` (decisions record what was unverified
+when they were taken), the rule texts in `CLAUDE.md`, `docs/DEVELOPMENT.md` and `node/README.md`, and the image
+generation runner (`node/internal/providers/runner/sdserver.go`), which is the maintainer's area.
+
+## 1. Linux compute node with an NVIDIA GPU
+
+| File | Unverified | Live check |
+|---|---|---|
+| `node/internal/providers/gpu/nvml_linux.go` | NVML reads of memory and utilisation | `system.info` on the node; compare with `nvidia-smi` |
+| `node/internal/providers/gpu/nvidiasmi.go` | the `nvidia-smi` fallback parser | same check with NVML unavailable |
+| `node/internal/providers/runner/llamaserver.go` | process start, health and stop of the pinned llama-server; `--fit` and the fill sizing against real VRAM; the memory estimate; the vision projector (D125); the embedding model on the pinned build; `--n-cpu-moe` expert offload; the proxy target | load and unload a chat, a vision and an embedding model; a fill load with `nvidia-smi` beside it; an expert-offload load of a MoE model; one chat through the gateway |
+| `node/internal/providers/runner/repack.go` | the buffer names and the "model buffer size" line of a CPU load | one CPU load; compare the read sizes with the llama-server log |
+| `node/internal/bench/bench.go` | `llama-bench -fitt` without `-ngl` | a benchmark from the GUI |
+| `node/internal/protocol/config.go` | `no_host` and `n_cpu_moe` model options | covered by the llama-server loads above |
+| `node/internal/agent/pressure.go` | the reload question to the hub in hub mode (D129) | free memory on the node and watch the resident come back |
+| `hub/tests/test_gateway_leases.py` | run leases on a node with real slots (fakes only) | two runs on a two-slot node |
+| `hub/tests/test_resident_keeper.py` | a pinned run waiting for room, `auto_reload` (fakes only) | a pinned run while the resident holds the GPU |
+| `hub/src/topcoat_hub/agent_service.py` | places per node from the reported slots instead of a lock per model | two agent runs on a one-slot and a two-slot node |
+
+## 2. Linux node with an AMD GPU or an iGPU
+
+| File | Unverified | Live check |
+|---|---|---|
+| `node/internal/providers/gpu/amd_sysfs_linux.go` | sysfs and fdinfo reads (tested with fixtures) | `system.info` during a load; compare with `amdgpu_top` or `radeontop` |
+| `node/internal/providers/sysinfo/topology_linux.go` | hybrid core layouts (tested with fixtures) | `system.info` on a hybrid CPU |
+| `node/internal/providers/activity/activity_linux.go` | the `loginctl` output of the distribution in use | log in and out at the console; watch the node's activity |
+| `node/internal/providers/power/power_linux.go` | `systemctl suspend` from the service | sleep from the GUI, wake on LAN |
+| `node/internal/service/service_linux.go` | install, restart and program replacement of the systemd unit | install, update and uninstall a node |
+| `deploy/readshell/setup-readshell.sh` | the read-shell units on systemd 249+ | run the script, then a `shell.read` call |
+| `deploy/build-service/topcoat-build.service` | the build service as its own user with rootless Docker | `build.node_release` on the build node |
+| `node/internal/buildsvc/exec.go` | the real git, docker and bash steps | same build |
+| `node/internal/buildsvc/buildsvc.go` | the build arguments of the CPU node image | `build.node_container_image` |
+
+## 3. Windows node (service account)
+
+| File | Unverified | Live check |
+|---|---|---|
+| `node/internal/service/service_windows.go` | everything: install, update, the input helper task | install, update and uninstall a node |
+| `node/internal/service/firewall.go` | the `netsh` rules and their quoting | install with the firewall option; list the rules |
+| `node/internal/store/store.go` | the restricted ACL of the program data folder | `icacls` on the folder after install |
+| `node/internal/update/apply.go` | the update host (real implementation in `internal/service`) | an update through the hub |
+| `node/internal/providers/sysinfo/sysinfo_windows.go` | memory and CPU calls | `system.info` |
+| `node/internal/providers/sysinfo/topology_windows.go` | core topology | `system.info` on a hybrid CPU |
+| `node/internal/providers/activity/activity_windows.go` | everything: console session and input idle from the service account | use the PC, then leave it; watch the node's activity |
+| `node/internal/providers/activity/cpu_windows.go` | which counters the service account may read | same check |
+| `node/internal/providers/gpu/dxgi_windows.go` | DXGI adapter memory | `system.info` during a load |
+| `node/internal/providers/netinfo/platform_windows.go` | adapters joined with the driver's wake settings | `system.info` network part; compare with the adapter's settings |
+| `node/internal/providers/power/power_windows.go` | `SetSuspendState` from the service | sleep from the GUI, wake on LAN |
+| `node/internal/providers/watcher/procs_windows.go` | the process list as the service account | start a game; watch the node yield |
+| `node/internal/winproc/winproc_windows.go` | the service account asking about a user's process | same check |
+| `node/internal/proc/proc_windows.go` | job objects, memory counters, suspend and resume | load a model, then start a game (the runner is suspended and resumed) |
+| `node/internal/winreg/local_windows.go` | everything (written without a Windows machine) | `windows.programs` and `windows.startup` |
+| `node/internal/diskfree/diskfree_windows.go` | free space of the path's drive | a model download near a full disk |
+| `node/internal/transfer/transfer.go` | routing between real nodes and the Windows firewall | a direct model transfer between two nodes |
+| `node/internal/tools/cap_winread.go` | the PowerShell of the `windows.*` capabilities; the event providers and ids of the presets | each `windows.*` capability once, `windows.events` with each preset |
+| `node/internal/tools/cap_wincrash.go` | provider names, event ids and the dump list of a crash | after a real bugcheck: `windows.system` with the crash preset |
+| `node/internal/tools/cap_files.go` | junctions, short names, case, alternate streams | `files.list` and `files.read` on such paths |
+| `node/internal/tools/files_path.go` | the same path rules | same check |
+| `node/internal/tools/files_path_test.go` | the same rules, tests written without Windows | the Windows CI job plus the check above |
+| `node/internal/tools/cap_files_windows_test.go` | the same rules, tests written without Windows | same |
+| `node/internal/tools/connectors_windows.go` | the secret file check (regular file, not a link) | a connector with its secret file, then with a link |
+| `node/internal/inputhelper/inputhelper.go` | the Windows input helper | the input helper's log after a console login |
+| `node/internal/inputhelper/pipe_windows.go` | everything: the scheduled task, the pipe and its server check | same check |
+| `node/internal/deskhelper/client_windows.go` | the pipe dial and the server check of the desktop helper | a desktop read from the hub |
+| `docs/INSTALL-NODE.md` | the Windows read setup (minidump ACL, groups), host file reading, the Unraid snapshot, the dev workshop, the firewall rule, the service restart after moving the hub | follow each marked section once on a real machine |
+
+## 4. Windows desktop client and helper
+
+| File | Unverified | Live check |
+|---|---|---|
+| `desktop/src-tauri/src/overlay.rs` | one window per screen with different DPI, the screen of the mouse, the rebuild after sleep | two screens with different scaling; sleep and wake |
+| `desktop/src-tauri/src/wm_win.rs` | everything (type-checked without Windows) | move, tile and focus program windows |
+| `desktop/src-tauri/src/arrange_win.rs` | everything (type-checked without Windows) | the arranger with several windows |
+| `desktop/src-tauri/src/devtools.rs` | WebView2 reading its extra browser arguments | open the dev tools in a debug build |
+| `desktop/src-tauri/src/lib.rs` | the sign-in redirect inside WebView2 | sign in through the identity provider |
+| `desktop/README.md` | the overlay key, the WebView2 prompts, the arranger, the window fixes | the steps of the README once |
+| `desktop/helper/src/win.rs` | everything (type-checked without Windows) | a desktop read through the helper |
+| `desktop/helper/src/guide_win.rs` | everything (type-checked without Windows) | one guide ("show me") from start to end |
+| `web/scripts/overlay-capture.mjs` | attaching to the client's WebView2, the shot of a see-through window | `npm run overlay-capture` |
+
+## 5. Tool node with home lab services
+
+| File | Unverified | Live check |
+|---|---|---|
+| `node/internal/tools/cap_media.go` | `media.probe` beyond one Unraid host | `media.probe` on files of another host |
+| `node/internal/tools/cap_mediahistory.go` | the table and column names of the media servers | `media.history` against Plex and Jellyfin |
+| `node/internal/tools/cap_keycloak.go` | the admin API of a real Keycloak | `keycloak.snapshot`, `keycloak.user` |
+| `node/internal/tools/cap_kuma.go` | a running Uptime Kuma | `kuma.monitors` |
+| `node/internal/tools/cap_omada.go` | the Omada firmware's logs and events | `omada.events`, `omada.alerts`, `omada.audit_logs` |
+| `node/internal/workshop/docker.go` | reading a watched run's log (needs a readable log driver) | `repo.test` with an idle timeout on the dev node |
+| `node/internal/workshop/browser.go` | starting the browser session container | a `browser.audit` run |
+| `deploy/workshop/browser/helper.mjs` | the Playwright side of the browser helper | same run |
+| `deploy/unraid/topcoat-snapshot.sh` | the cleaned snapshot on a real Unraid host | the first snapshot run |
+| `deploy/node-tools/README.md` | the node tools container on its first run | the steps of the README once |
+| `hub/src/topcoat_hub/message_check.py` | how the workshop reports a Development result | one Development run to its result |
+| `scripts/dev/research_ab.py` | node use read from the run's steps | one A/B run with both variants |
+
+## 6. Voice (resting until the node build with the faster-whisper worker)
+
+| File | Unverified | Live check |
+|---|---|---|
+| `node/cmd/topcoat-node/main.go` | voice model downloads from the model hub | first start of a voice node |
+| `node/internal/voice/dialogue.go` | the warm worker on a GPU; the worker through a node | a live talk on the voice node |
+| `node/internal/voice/cli.go` | speak and transcribe through a node | `voice.speak`, `voice.transcribe` |
+| `node/internal/voice/reference.go` | how close the clone of a Piper recording sounds | listen to both |
+| `node/internal/agent/capability_output_test.go` | real Piper audio through a node | `voice.speak` with Piper |
+| `hub/src/topcoat_hub/voice_dialogue.py` | real audio (tests drive a fake) | a live talk |
+| `hub/tests/test_voice_frames.py` | real audio from a choppy player (fakes only) | same |
+| `hub/tests/test_voice_hold.py` | holding the person's utterance with real audio | same |
+| `web/src/voice/audio.ts` | the browser's microphone and the Web Audio parts | a live talk in the browser and in the client |
+| `web/src/voice/level.ts` | the speech level threshold with a room microphone | a live talk with a room microphone |
+
+## 7. Reference pages
+
+| File | Unverified | Live check |
+|---|---|---|
+| `docs/PROTOCOL.md` | `no_host` and `n_cpu_moe`, the voice reference and warm worker, the input helper log, sleep and wake | the checks of sections 1, 3 and 6 |
