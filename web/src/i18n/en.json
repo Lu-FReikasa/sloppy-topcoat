@@ -4459,6 +4459,7 @@
     "repeat": "repeat",
     "collapse": "Collapse repeats",
     "asAbove": "as above",
+    "tabs": "Views of the sheet",
     "tab": {
       "sheet": "Sheet",
       "sources": "Sources ({{n}})",
