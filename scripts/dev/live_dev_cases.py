@@ -58,6 +58,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CTX = ssl.create_default_context()
 CTX.check_hostname, CTX.verify_mode = False, ssl.CERT_NONE  # the hub host's loopback, the hub's own CA
 
+REPOS_API = "/api/dev/repos"  # the hub's registered repositories (api/dev_repos.py)
 LIVE_REPO = "sloppy-topcoat-local"  # what the issue pipeline reads (hub: issue_fixes.LIVE_REPO)
 ISSUE_RUN = {"application": "dev", "program": "issue_investigate", "result": ["Diagnose"]}
 PLANNED = ("plan_checked", "plan_unreviewed")
@@ -311,7 +312,7 @@ def metrics(since: str, until: str) -> dict[str, Any]:
 
 
 def origin_branches() -> list[dict[str, Any]]:
-    return list(api("GET", f"/api/dev-repos/{LIVE_REPO}/branches").get("branches") or [])
+    return list(api("GET", f"{REPOS_API}/{LIVE_REPO}/branches").get("branches") or [])
 
 
 def preflight(case: dev_cases.Case, base: str, allow: set[str]) -> str:
@@ -321,7 +322,7 @@ def preflight(case: dev_cases.Case, base: str, allow: set[str]) -> str:
     head = str(step(node, "repo.status").get("head") or "")
     branches = [str(b.get("name")) for b in origin_branches()]
     problems = workshop_problems(head, base, branches)
-    repos = api("GET", "/api/dev-repos")
+    repos = api("GET", REPOS_API)
     repos = repos.get("repos", repos) if isinstance(repos, dict) else repos
     external = sum(1 for r in repos or [] if r.get("kind") == "external")
     wiki = sum(len(s.get("pages") or []) for s in api("GET", "/api/wiki/pages").get("sections") or [])
@@ -444,7 +445,7 @@ def put_judge(case: dev_cases.Case, tree: Path, checkout: Path) -> None:
         target = tree / spec[1]
         target.parent.mkdir(parents=True, exist_ok=True)
         if spec[0] == "commit":
-            target.write_text(git("show", f"{case.fixes[0]}:{spec[1]}", cwd=checkout))
+            target.write_bytes(git("show", f"{case.fixes[0]}:{spec[1]}", cwd=checkout).encode())
         else:
             shutil.copyfile(dev_cases.JUDGES / spec[2], target)
 
@@ -465,7 +466,7 @@ def judge(path: Path, checkout: Path) -> dict[str, Any]:
         applies = True
         if diff:
             patch = tmp / "draft.diff"
-            patch.write_text(diff if diff.endswith("\n") else diff + "\n")
+            patch.write_bytes((diff if diff.endswith("\n") else diff + "\n").encode())
             done = subprocess.run(["git", "apply", "--whitespace=nowarn", str(patch)], cwd=tree,
                                   capture_output=True, text=True)
             applies = done.returncode == 0

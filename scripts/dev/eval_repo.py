@@ -76,7 +76,8 @@ def bundle(case: dev_cases.Case, base: str, out: Path, repo: Path) -> Path:
     with tempfile.TemporaryDirectory(prefix="eval-bundle-") as tmp:
         bare = Path(tmp) / "eval.git"
         git("init", "--quiet", "--bare", "--initial-branch=main", str(bare))
-        (bare / "objects" / "info" / "alternates").write_text(f"{objects}\n")
+        # bytes, so Windows writes no CRLF: git would read the path with a trailing \\r
+        (bare / "objects" / "info" / "alternates").write_bytes(f"{objects}\n".encode())
         git("update-ref", "refs/heads/main", base, cwd=bare)
         out.parent.mkdir(parents=True, exist_ok=True)
         git("bundle", "create", "--quiet", str(out), "main", cwd=bare)
