@@ -27,7 +27,7 @@ import jsonschema
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import memory_filter, screen_reads
+from topcoat_hub import memory_filter, node_actions, screen_reads
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.config import Settings
@@ -341,6 +341,8 @@ class ToolService:
                         "input_schema": off[name].get("input_schema", {}),
                     }
                 )
+            # the node's own whitelisted actions a proposal may name (D134 S2), admins only
+            out.extend(node_actions.offered(caller.admin, [(str(node.id), node.name, node.config)]))
         return out
 
     # --- audit ---------------------------------------------------------------------

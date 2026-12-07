@@ -1529,6 +1529,7 @@
       "refused": "Abgelehnt",
       "expired": "Abgelaufen"
     },
+    "nodeAction": "Eine Node-Aktion (nur für Admins): Sie geht so an den Node wie dein eigener Klick auf der Seite des Nodes, und der Node prüft sie noch einmal.",
     "preview": "Die Änderung, die committet wird"
   },
   "knowledge": {

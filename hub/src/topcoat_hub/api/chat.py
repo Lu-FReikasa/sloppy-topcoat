@@ -58,6 +58,7 @@ from topcoat_hub.github_access import GITHUB_NODE
 from topcoat_hub.identity import IDENTITY_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
 from topcoat_hub.knowledge import KNOWLEDGE_NODE
+from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import (
     Conversation,
     Message,
@@ -745,6 +746,7 @@ async def chat_tools_overview(
             GITHUB_NODE,
             KNOWLEDGE_NODE,
             IDENTITY_NODE,
+            MODELS_NODE,
         ) or tool_groups.is_github(t)  # the GitHub plug-in node stands in for the hub's view
         sources.setdefault(group, set()).add("hub" if own else "node")
         if own:  # the hub's own view, not a server to pick
