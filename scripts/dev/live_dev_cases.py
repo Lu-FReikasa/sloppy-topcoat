@@ -445,7 +445,10 @@ def put_judge(case: dev_cases.Case, tree: Path, checkout: Path) -> None:
         target = tree / spec[1]
         target.parent.mkdir(parents=True, exist_ok=True)
         if spec[0] == "commit":
-            target.write_bytes(git("show", f"{case.fixes[0]}:{spec[1]}", cwd=checkout).encode())
+            # the blob's own bytes: text mode would decode it with the Windows code page and turn CRLF into LF
+            blob = subprocess.run(["git", "show", f"{case.fixes[0]}:{spec[1]}"], cwd=checkout, capture_output=True,
+                                  check=True).stdout
+            target.write_bytes(blob)
         else:
             shutil.copyfile(dev_cases.JUDGES / spec[2], target)
 

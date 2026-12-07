@@ -519,3 +519,37 @@ def test_the_alternates_file_has_no_carriage_return(
         mp.setattr(Path, "write_bytes", spy)
         eval_repo.bundle(_case(base, fix), base, tmp_path / "df.bundle", repo)
     assert written and b"\r" not in written[0] and written[0].endswith(b"\n")
+
+
+def test_a_judge_file_from_the_fix_commit_keeps_the_blob_bytes(tmp_path: Path) -> None:
+    """put_judge decoded `git show` as text: on Windows with the code page (UTF-8 umlauts turned to
+    mojibake) and everywhere with universal newlines. The judge file must be the blob as is."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git("init", "--quiet", "--initial-branch=main", cwd=repo)
+    _git("config", "core.autocrlf", "false", cwd=repo)
+    target = repo / "web" / "x.test.ts"
+    target.parent.mkdir()
+    target.write_bytes(b"old\n")
+    _git("add", ".", cwd=repo)
+    _git("commit", "--quiet", "-m", "base", cwd=repo)
+    blob = "it(\u201eKl\u00e4rung\u201c)\r\n".encode()
+    target.write_bytes(blob)
+    _git("commit", "--quiet", "-am", "the fix", cwd=repo)
+    fix = _git("rev-parse", "HEAD", cwd=repo)
+    case = cases.Case(
+        "DF1",
+        1,
+        "web",
+        "easy",
+        fix,
+        (fix,),
+        "t",
+        ("x",),
+        ("web/",),
+        1,
+        judge_files=(("commit", "web/x.test.ts"),),
+    )
+    tree = tmp_path / "tree"
+    runner.put_judge(case, tree, repo)
+    assert (tree / "web" / "x.test.ts").read_bytes() == blob
