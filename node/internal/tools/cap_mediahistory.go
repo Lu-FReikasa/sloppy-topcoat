@@ -219,18 +219,19 @@ func mediaHistoryCap(o Options) capability.Capability {
 		desc: "Play history and playback settings from the databases of the media servers on this host (" + strings.Join(sources, ", ") + "), read-only with fixed queries. " +
 			"plex: kind views (who played what on which device and when: account, device, platform, show, season, episode, title, viewed_at), accounts (default audio and subtitle language, auto-select flags), devices (name, platform, last seen). " +
 			"jellyfin: kind activity (the activity log: time, user, type, name, overview, severity), users (playback settings: subtitle mode and languages, audio, autoplay, bitrate limit). " +
-			"Filters: title (text in a title or name), account (one account or user), since, limit (newest first). User and device names are shown; passwords, tokens and keys never. For why a file transcodes: media.probe the file and files.search the server's log.",
+			"Filters: title (text in a title or name), account (one account or user), since, until, limit (newest first). User and device names are shown; passwords, tokens and keys never. For why a file transcodes: media.probe the file and files.search the server's log.",
 		schema: `{"type":"object","additionalProperties":false,"required":["source","kind"],"properties":{` +
 			`"source":{"type":"string","enum":["plex","jellyfin"]},` +
 			`"kind":{"type":"string","enum":["views","accounts","devices","activity","users"],"description":"plex: views, accounts, devices; jellyfin: activity, users"},` +
 			`"title":{"type":"string","maxLength":100,"description":"only rows whose title or name contains this text (case-insensitive)"},` +
 			`"account":{"type":"string","maxLength":100,"description":"only this account (Plex) or user (Jellyfin), exact name"},` +
 			`"since":{"type":"string","maxLength":40,"description":"how far back: a duration (2h, 3d), today, yesterday, a date or an RFC 3339 time"},` +
+			`"until":{"type":"string","maxLength":40,"description":"as since; end of the range (default now)"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":200,"description":"at most this many rows (default 50)"}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
-				Source, Kind, Title, Account, Since string
-				Limit                               int
+				Source, Kind, Title, Account, Since, Until string
+				Limit                                      int
 			}
 			if err := decodeInput(raw, &in); err != nil {
 				return nil, err
@@ -278,6 +279,16 @@ func mediaHistoryCap(o Options) capability.Capability {
 			if hasSince && k.when == "" {
 				return nil, inputErr("since is not a filter of %s %s", in.Source, in.Kind)
 			}
+			until, hasUntil, err := parseWhen(in.Until, o.now()) // #754, as the other time-filtered reads
+			if err != nil {
+				return nil, err
+			}
+			if hasUntil && k.when == "" {
+				return nil, inputErr("until is not a filter of %s %s", in.Source, in.Kind)
+			}
+			if hasSince && hasUntil && !until.After(since) {
+				return nil, inputErr("until must be later than since")
+			}
 			// the database file is checked like any file a person released: inside a read root,
 			// not a link out of it, no secret name; sqlite3 gets the resolved path
 			r, err := o.resolveRead(path)
@@ -287,16 +298,16 @@ func mediaHistoryCap(o Options) capability.Capability {
 			if st, err := os.Lstat(r.real); err != nil || !st.Mode().IsRegular() {
 				return nil, fmt.Errorf("the configured %s database is not a regular file", in.Source)
 			}
-			return o.mediaQuery(ctx, r.real, in.Source, in.Kind, k, mediaFilter{title: in.Title, account: in.Account, since: since, hasSince: hasSince, limit: limit})
+			return o.mediaQuery(ctx, r.real, in.Source, in.Kind, k, mediaFilter{title: in.Title, account: in.Account, since: since, hasSince: hasSince, until: until, hasUntil: hasUntil, limit: limit})
 		},
 	}
 }
 
 type mediaFilter struct {
-	title, account string
-	since          time.Time
-	hasSince       bool
-	limit          int
+	title, account     string
+	since, until       time.Time
+	hasSince, hasUntil bool
+	limit              int
 }
 
 // mediaQuery asks the database which of the listed columns it has, builds the fixed query from
@@ -378,8 +389,15 @@ func (o Options) mediaQuery(ctx context.Context, db, source, kind string, k mhKi
 		out = []map[string]any{}
 	}
 	res := map[string]any{"source": source, "kind": kind, "rows": out, "count": len(out), "limit": f.limit, "masked": masked}
+	// the resolved window (#753/#754): the model sees what since and until became
+	if f.hasSince {
+		res["since"] = f.since.UTC().Format(time.RFC3339)
+	}
+	if f.hasUntil {
+		res["until"] = f.until.UTC().Format(time.RFC3339)
+	}
 	if len(out) == f.limit {
-		res["more"] = "possibly: the limit was reached; narrow with since, title or account"
+		res["more"] = "possibly: the limit was reached; narrow with since, until, title or account"
 	}
 	if len(missing) > 0 {
 		res["not_in_this_database"] = missing
@@ -446,12 +464,20 @@ func buildMediaSQL(k mhKind, have map[string]map[string]bool, f mediaFilter) (st
 			where = append(where, "0") // no account table in this database: nothing matches
 		}
 	}
-	if f.hasSince && have[k.table][k.when] {
-		w := "t." + sqlIdent(k.when)
-		if k.whenUnix {
-			where = append(where, "(CASE WHEN typeof("+w+")='integer' THEN "+w+" ELSE CAST(strftime('%s',"+w+") AS INTEGER) END) >= "+strconv.FormatInt(f.since.Unix(), 10))
-		} else {
-			where = append(where, "datetime("+w+") >= datetime("+sqlText(f.since.UTC().Format("2006-01-02 15:04:05"))+")")
+	if have[k.table][k.when] {
+		bound := func(op string, at time.Time) {
+			w := "t." + sqlIdent(k.when)
+			if k.whenUnix {
+				where = append(where, "(CASE WHEN typeof("+w+")='integer' THEN "+w+" ELSE CAST(strftime('%s',"+w+") AS INTEGER) END) "+op+" "+strconv.FormatInt(at.Unix(), 10))
+			} else {
+				where = append(where, "datetime("+w+") "+op+" datetime("+sqlText(at.UTC().Format("2006-01-02 15:04:05"))+")")
+			}
+		}
+		if f.hasSince {
+			bound(">=", f.since)
+		}
+		if f.hasUntil {
+			bound("<=", f.until) // #754
 		}
 	}
 	sql := "SELECT " + strings.Join(sel, ", ") + " FROM " + from
