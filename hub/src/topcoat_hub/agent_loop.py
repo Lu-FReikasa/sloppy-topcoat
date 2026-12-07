@@ -2114,6 +2114,10 @@ class AgentLoop:
             )
             a.input, events = tool_inputs.events_fix(a.capability, a.input)
             fitted += events
+            a.input, blanks = tool_inputs.blank_text(
+                a.capability, a.input, match.get("input_schema")
+            )
+            fitted += blanks
             if fitted:
                 notes += fitted
                 info = {**info, "input": a.input}
@@ -2490,7 +2494,9 @@ class AgentLoop:
             )
         s.tags[ev.ref] = tag
         s.texts[ev.ref] = full[:KEPT_OUTPUT_CHARS]  # what a finding's quote is checked against
-        if a.capability == "logs.search":  # shown as lines (agent_prompts.search_text)
+        # logs.search is shown as lines (agent_prompts.search_text), and a files.search of the
+        # hub's own checks can be longer than what a run keeps: the hub's parsers read the JSON
+        if a.capability in ("logs.search", "files.search"):
             s.json_texts[ev.ref] = json.dumps(
                 result.get("output"), ensure_ascii=False, separators=(",", ":")
             )
@@ -2696,7 +2702,15 @@ class AgentLoop:
     async def _conclude(self, s: "_Run", f: prompts.Finish, stop_reason: str | None) -> None:
         if s.stages is not None and s.task_prompt:
             s.prompt = s.task_prompt  # the checks below read the task, not the last step's text
-        diagnosis = prompts.check_findings(f, s.tags, s.texts)
+        # a quote may come from past what a run keeps of a long search (a hub note's example line
+        # is read from the whole JSON): the quote check reads that JSON too
+        quotable = {
+            ref: f"{text}\n{s.json_texts[ref]}"
+            if len(s.json_texts.get(ref, "")) > len(text)
+            else text
+            for ref, text in s.texts.items()
+        }
+        diagnosis = prompts.check_findings(f, s.tags, quotable)
         if "table" in diagnosis and not prompts.asks_for_table(s.prompt):
             # a table nobody asked for (live 2026-11-10: a one-column table with an empty row)
             diagnosis.pop("table")

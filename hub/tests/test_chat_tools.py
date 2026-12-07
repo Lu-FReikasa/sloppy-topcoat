@@ -231,6 +231,7 @@ def test_a_forced_check_shows_its_steps_and_the_answer_rests_on_the_evidence(
     # the report card says it all (E3-07 D3): the model is told not to copy it, and answers
     assert "do NOT copy it" in sent[0]["content"] and "only look" in sent[0]["content"]
     assert "[assumption]" in sent[-1]["content"]  # but it has the findings to say what matters
+    assert "whether you should look further" in sent[0]["content"]  # u-d07c, U12
 
     message = events[-1][1]["message"]
     assert message["agent_task_id"] == done_tools["task_id"] and message["status"] == "complete"
@@ -948,3 +949,17 @@ def test_a_verwaltung_check_on_a_slow_stand_in_keeps_its_small_frame(
     assert events[0][1]["fallback_from"] == "node-a" and events[-1][0] == "done"
     seen = next(str(c[-1]["content"]) for c in model.calls if "[E1]" in str(c[-1]))
     assert "END-OF-OUTPUT" not in seen
+
+
+@pytest.mark.parametrize("compact", [False, True])
+@pytest.mark.parametrize("report_shown", [False, True])
+def test_the_answer_after_a_check_is_told_not_to_offer_another_look(
+    compact: bool, report_shown: bool
+) -> None:
+    """Live u-d07c (U12): the agent's finish had no offer; the chat's closing answer ended on
+    "Soll ich versuchen, weitere Systemereignisse ... zu durchsuchen?"."""
+    caps = chat.Capabilities(tools=("host",))
+    prompt = chat.system_prompt(caps=caps, compact=compact, check=True, report_shown=report_shown)
+    assert "whether to look further" in prompt or "whether you should look further" in prompt
+    # a reply without a check has its own rules
+    assert "look further" not in chat.system_prompt(caps=caps, compact=compact)

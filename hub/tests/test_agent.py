@@ -297,6 +297,16 @@ def test_a_windows_events_preset_with_the_fields_it_sets_itself_still_runs(
     assert "left out the provider: it is no event source name" in obs
 
 
+def test_an_optional_text_that_says_nothing_is_left_out_of_the_call(client: TestClient, vm) -> None:
+    _, node = vm
+    use(client, tool("vm-docker", "docker.ps", name="null"), finish())
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c for c in node.capability_calls if c["capability"] == "docker.ps"]
+    assert calls[0]["input"] == {}
+    obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
+    assert "left out the empty name: docker.ps without it uses its default" in obs[0]["text"]
+
+
 # --- what a log says is data ----------------------------------------------------------------
 
 

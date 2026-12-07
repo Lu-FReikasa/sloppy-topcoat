@@ -67,10 +67,11 @@ class FakeTools:
         self, caller: Caller, node_id: uuid.UUID, capability: str, tool_input: dict[str, Any]
     ) -> dict[str, Any]:
         self.calls.append((caller.user_id, capability, tool_input, caller.via))
-        if self.fail.get(capability) == "raise":
-            raise ToolError(504, "timeout", "the node did not answer in time")
+        raised = self.fail.get(capability) == "raise"
         ok = capability not in self.fail
         async with self.sessionmaker() as db:
+            # like ToolService.invoke, a raised refusal (timeout, offline) is audited for the
+            # caller before it is raised: the first reader keeps a row whoever that is (#586)
             row = ToolCall(
                 user_id=caller.user_id,
                 node_id=node_id,
@@ -79,11 +80,13 @@ class FakeTools:
                 input=tool_input,
                 via=caller.via,
                 ok=ok,
-                code=None if ok else self.fail[capability],
+                code="timeout" if raised else None if ok else self.fail[capability],
             )
             db.add(row)
             await db.commit()
             call_id = row.id
+        if raised:
+            raise ToolError(504, "timeout", "the node did not answer in time")
         if not ok:
             return {"ok": False, "call_id": call_id, "error": {"code": self.fail[capability]}}
         return {"ok": True, "call_id": call_id, "output": OUTPUT.get(capability, {})}
