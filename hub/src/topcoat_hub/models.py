@@ -89,6 +89,8 @@ class User(Base):
     project_quiet_start: Mapped[int | None] = mapped_column(SmallInteger)
     project_quiet_end: Mapped[int | None] = mapped_column(SmallInteger)
     project_digest_hour: Mapped[int | None] = mapped_column(SmallInteger)
+    # D133: the person switched their own lab digest off (the hub-wide switch is a setting)
+    lab_digest_off: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # L1 (D60): the profile that decides which workspaces and tool groups the person is offered;
     # NULL = the default profile. The admin role ignores profiles.
     profile_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -779,6 +781,33 @@ class ToolCall(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
+
+
+class LabDigest(Base):
+    """One node's part of a scheduled lab digest run for one person (D133 §4). Personal (D20):
+    a digest is what this person's grants could read at run time, only ever read through
+    :class:`topcoat_hub.lab_digest.LabDigestStore`. ``sections`` holds ``logs`` (logs.digest),
+    ``health`` (health.check) and ``monitors`` (kuma.monitors), each with a ``status`` of ``ok``,
+    ``unavailable`` or ``offline``; ``findings`` stays empty until the rules (stage 3).
+    ``tool_call_ids`` are this person's own audit rows the digest rests on."""
+
+    __tablename__ = "lab_digests"
+    __table_args__ = (Index("ix_lab_digests_user_node_run", "user_id", "node_id", "run_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    node_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("nodes.id", ondelete="SET NULL")
+    )
+    node: Mapped[str] = mapped_column(String(63))  # the name, so the row outlives the node
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sections: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    findings: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    tool_call_ids: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
 
 
 class AgentTask(Base):

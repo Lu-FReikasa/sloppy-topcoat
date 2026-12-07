@@ -34,6 +34,18 @@ function rememberView(id: string, view: SetlistView) {
   }
 }
 
+// a deleted setlist's chosen view goes with it (#598)
+function forgetView(id: string) {
+  try {
+    const all = views();
+    if (!(id in all)) return;
+    delete all[id];
+    window.localStorage.setItem(VIEW_KEY, JSON.stringify(all));
+  } catch {
+    /* nothing stored, or storage refused: nothing to forget */
+  }
+}
+
 function rememberedSetlist(): string {
   try {
     return window.localStorage.getItem(SETLIST_KEY) ?? "";
@@ -130,6 +142,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError }
     if (!window.confirm(t("sheets.setlists.deleteConfirm", { name: s.name }))) return;
     try {
       await api.setlistDelete(s.id);
+      forgetView(s.id);
       setSetlists((all) => (all ?? []).filter((x) => x.id !== s.id));
       setSelected("");
     } catch (e) {

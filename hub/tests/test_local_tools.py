@@ -12,7 +12,13 @@ def test_the_state_functions_are_offered_only_with_their_group():
     always = [local_tools.RECORD, local_tools.ABOUT]  # the record and the contract (1.9)
     assert _names(set()) == always
     assert _names({"topcoat"}) == [local_tools.NODE_STATE, *always]
-    assert _names({"monitors", "host"}) == [local_tools.MONITOR_STATE, *always]
+    assert _names({"monitors"}) == [local_tools.MONITOR_STATE, *always]
+    # the lab digest comes with the host tools (D133 stage 2)
+    assert _names({"monitors", "host"}) == [
+        local_tools.MONITOR_STATE,
+        local_tools.LAB_DIGEST,
+        *always,
+    ]
 
 
 def test_arguments_have_safe_defaults():

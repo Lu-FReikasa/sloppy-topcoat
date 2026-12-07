@@ -169,6 +169,8 @@ export function fakeApi(detail: ProjectDetail) {
     putProjectNotificationSettings: vi.fn(
       async (b: ProjectNotificationSettings) => b,
     ),
+    labDigestSettings: vi.fn(async () => ({ on: true, hub_on: true })),
+    putLabDigestSettings: vi.fn(async (on: boolean) => ({ on, hub_on: true })),
     putMyTimezone: vi.fn(async (tz: string | null) => ({
       id: "u1",
       name: "Lu",

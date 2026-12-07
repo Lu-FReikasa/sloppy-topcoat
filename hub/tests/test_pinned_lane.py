@@ -137,9 +137,12 @@ def test_the_second_look_of_a_pinned_conversation_stays_on_the_pin(
 
 
 class _Gateway:
-    def __init__(self, models: list[dict[str, Any]] | None = None) -> None:
+    def __init__(
+        self, models: list[dict[str, Any]] | None = None, workers: tuple[str, ...] = ()
+    ) -> None:
         self.models = models or []
         self.calls: list[str] = []
+        self.policy = SimpleNamespace(workers=workers)
 
     async def list_models(self) -> list[dict[str, Any]]:
         return self.models
@@ -162,7 +165,6 @@ def _fleet() -> list[dict[str, Any]]:
 
 def _turn(**over: Any) -> SimpleNamespace:
     base = {
-        "verify_model": "small@node-a",
         "requested": "small@node-a",
         "model": "small",
         "pin": "node-a",
@@ -179,8 +181,29 @@ async def test_the_checker_of_a_pinned_answer_is_chosen_on_the_pin() -> None:
     # with no other model on the pin, the answering model checks itself there
     assert await answer._pick_checker(alone, _turn(), "node-a") == "small@node-a"
     # an unpinned answer keeps the old rule: another model first, wherever it is
-    loose = _turn(pin=None, verify_model="small", requested="small")
+    loose = _turn(pin=None, requested="small")
     assert await answer._pick_checker(alone, loose, "node-a") == "other@node-b"
+
+
+async def test_a_worker_node_never_checks_while_another_node_can() -> None:
+    """#603: the second look of a Gründlich answer skips the worker nodes (NodePolicy.workers),
+    like the review the person asks for (ChatReviewer.review_now)."""
+    loose = _turn(pin=None, requested="small")
+    # node-b keeps a small model for background work: "third" on the author's node checks
+    worker_b = SimpleNamespace(gateway=_Gateway(_fleet(), workers=("node-b",)))
+    assert await answer._pick_checker(worker_b, loose, "node-a") == "third@node-a"
+    # with only the worker beside the author's own model, the answering model checks itself
+    only_worker = SimpleNamespace(gateway=_Gateway(_fleet()[:2], workers=("node-b",)))
+    assert await answer._pick_checker(only_worker, loose, "node-a") == "small@node-a"
+
+
+async def test_the_checker_keeps_the_pin_after_a_stand_in_answered() -> None:
+    """The pinned node was away, so the row's stand-in ("other" on node-b) answered (D85,
+    pipeline.reserve). With nothing loaded on the pin the check still goes to the pin (where it
+    is refused, as every run of a pinned conversation), never to the stand-in's node."""
+    stand_in = _turn(requested="other@node-b", model="other")
+    away = SimpleNamespace(gateway=_Gateway(_fleet()[1:2]))
+    assert await answer._pick_checker(away, stand_in, "node-b") == "small@node-a"
 
 
 async def test_the_revision_of_a_pinned_answer_stays_on_the_pin() -> None:

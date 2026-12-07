@@ -582,6 +582,42 @@
           },
           "description": "the SQLite databases of media servers that media.history reads with fixed queries (#400): the database file of each, inside one of read_roots (com.plexapp.plugins.library.db, jellyfin.db). The caller never names a path; without an entry media.history is not offered"
         },
+        "log_sources": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "kind"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"},
+              "kind": {"type": "string", "enum": ["docker", "journald", "plex", "jellyfin"]},
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "^(?:/|[A-Za-z]:[\\\\/])(?:[^*?\\[\\]\\\\/\\x00]+[\\\\/])*[^\\\\/\\x00]+$"
+                },
+                "uniqueItems": true
+              },
+              "units": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {"type": "string", "pattern": "^[A-Za-z0-9:_.@\\\\][A-Za-z0-9:_.@\\\\-]{0,255}$"},
+                "uniqueItems": true
+              }
+            },
+            "allOf": [
+              {"if": {"properties": {"kind": {"enum": ["plex", "jellyfin"]}}}, "then": {"required": ["files"], "not": {"required": ["units"]}}},
+              {"if": {"properties": {"kind": {"const": "journald"}}}, "then": {"not": {"required": ["files"]}}},
+              {"if": {"properties": {"kind": {"const": "docker"}}}, "then": {"allOf": [{"not": {"required": ["files"]}}, {"not": {"required": ["units"]}}]}}
+            ]
+          },
+          "description": "the log sources logs.digest reads (D133 stage 1). Each has a name (unique on the node) and a kind from a fixed list; plex and jellyfin name their files as absolute paths whose last part may be a glob (log_*.log), each inside one of read_roots, or the source is not offered; journald may name units. The caller never names a path, a unit or a format. Missing = a docker source (where docker_host is set) and a journald source (where the host has systemd)"
+        },
         "desktop_deny": {
           "type": "array",
           "maxItems": 50,

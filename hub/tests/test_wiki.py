@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
+from topcoat_hub import wiki_tools
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.tool_groups import group_of
@@ -208,6 +209,58 @@ def test_projekte_verwaltung_chat_and_entwicklung_read_the_wiki_in_its_current_v
     with pytest.raises(ToolError) as missing:
         invoke(client, "project", "wiki.read", {"path": "B13"})
     assert "B Hub/B12 Wissensbasis" in missing.value.message
+
+
+def test_wiki_list_with_a_query_names_the_pages_that_hold_its_words_best_first(
+    client: TestClient,
+) -> None:
+    """#618: "what does the wiki say about X" is one look, not a list of every page and a guess."""
+    doc, _ = document(client, body=BODY + "\nDer Index nutzt pgvector und eine Volltextsuche.\n")
+    client.post(f"/api/project/nodes/{doc}/wiki", headers=AUTH)
+    other, _ = document(
+        client, body="# B7 Gateway\n\nDer Gateway wählt Knoten; pgvector kommt hier nicht vor.\n",
+        task="B7 Gateway",
+    )  # fmt: skip
+    client.post(f"/api/project/nodes/{other}/wiki", headers=AUTH)
+    assert len(invoke(client, "admin", "wiki.list", {})["pages"]) == 2  # no query: every page
+
+    out = invoke(client, "admin", "wiki.list", {"query": "pgvector Volltextsuche"})
+    # the page with both words first, then the one with one word
+    assert [p["title"] for p in out["pages"]] == ["B12 Wissensbasis", "B7 Gateway"]
+    assert "Volltextsuche" in out["pages"][0]["excerpt"]
+    assert out["pages"][0]["path"] and out["pages"][0]["version"] == 1
+    # a word in the title counts too
+    titled = invoke(client, "project", "wiki.list", {"query": "gateway"})
+    assert [p["title"] for p in titled["pages"]] == ["B7 Gateway"]
+    nothing = invoke(client, "project", "wiki.list", {"query": "kubernetes"})
+    assert nothing["pages"] == [] and "without a query" in nothing["note"]
+    for bad in ({"query": "!!"}, {"query": "x" * 201}, {"filter": "x"}):
+        with pytest.raises(ToolError):
+            invoke(client, "project", "wiki.list", bad)
+
+
+def test_a_natural_question_ranks_the_page_of_its_topic_above_pages_full_of_common_words() -> None:
+    """#618 review: words that stand on most pages ("was", "das", "wiki") must not lift them above
+    the one page that holds the topic, and the excerpt sits on the topic word."""
+    common = "Was der Hub hier tut, steht im Wiki; das Gateway wählt Knoten. " * 3
+    pages = {f"B{i} Teil {i}": f"# B{i} Teil {i}\n\n" + common for i in range(1, 7)}
+    pages["B9 Sicherung"] = (
+        "# B9 Sicherung\n\n"
+        + "Der Dienst läuft nachts. " * 12
+        + ("Ein Backup der Datenbank entsteht jede Nacht mit pg_dump.")
+    )
+    words = ["was", "sagt", "das", "wiki", "über", "backup"]
+    rarity = wiki_tools.rarities(words, [t + "\n" + x for t, x in pages.items()])
+    scored = {t: wiki_tools.matches(words, t, x, rarity) for t, x in pages.items()}
+    assert max(scored, key=lambda t: scored[t][0]) == "B9 Sicherung"
+    assert "Backup der Datenbank" in scored["B9 Sicherung"][1]
+
+
+def test_the_excerpt_sits_on_the_hit_when_lowering_changes_the_text_length() -> None:
+    """ "İ".lower() is two characters: an offset found in a lowered copy points past the hit."""
+    text = "İ" * 1000 + " the needle is here"
+    _, excerpt = wiki_tools.matches(["needle"], "Page", text)
+    assert "needle" in excerpt
 
 
 def test_the_seeds_give_the_wiki_group_to_projekte_verwaltung_chat_and_entwicklung() -> None:

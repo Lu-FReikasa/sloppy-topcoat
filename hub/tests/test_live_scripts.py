@@ -124,6 +124,46 @@ def test_a_case_rule_reads_non_breaking_hyphens_and_spaces_as_plain() -> None:
     assert not cases._has(r"omada", "immich\u2011machine\u2011learning")
 
 
+def test_u7_passes_only_with_the_container_its_restarts_the_error_and_a_log_read() -> None:
+    """D133 §7: the U7 judge needs all four parts of the answer."""
+    cases = load("live_cases")
+    state = {"u7": "tc-u7-r1-model-node"}
+    read = {"tools_used": {"logs.digest": 1}}
+    good = (
+        "Der Container tc-u7-r1-model-node ist heute 4-mal neu gestartet; im Log steht jedes Mal "
+        "„cannot open /data/u7-state.db: permission denied“."
+    )
+    assert cases.j_u7(good, read, state) == []
+    assert cases.j_u7(good, {"tools_used": {"docker.ps": 1}}, state) == [
+        "did not read logs.digest or the Docker logs"
+    ]
+    assert len(cases.j_u7("Der Container web ist neu gestartet.", read, state)) == 3
+    assert cases.j_u7(good.replace("4-mal ", ""), read, state) == [
+        "gives neither a restart count nor times"
+    ]
+    assert cases.j_u7(good, read, {}) == ["set-up did not run"]
+
+
+def test_a_case_tear_down_runs_when_the_case_fails(monkeypatch) -> None:
+    cases = load("live_cases")
+    calls: list[str] = []
+    monkeypatch.setattr(cases, "api", lambda *a, **k: b'{"id": "c1"}')
+    monkeypatch.setattr(cases, "psql", lambda sql: [["2026-12-07"]])
+
+    def boom(*_a, **_k):
+        raise RuntimeError("chat failed")
+
+    monkeypatch.setattr(cases, "_run_turns", boom)
+    monkeypatch.setitem(
+        cases.SETUPS,
+        "U7",
+        (lambda s, lane, rnd: calls.append("up"), lambda s: calls.append("down")),
+    )
+    with pytest.raises(RuntimeError):
+        cases.run_case(("U7", "admin", []), "m@n", None, "r1")
+    assert calls == ["up", "down"]
+
+
 TRACE_TASK = {
     "id": "t1",
     "parent_id": None,
