@@ -152,6 +152,25 @@ def test_a_variable_defined_in_one_branch_only_does_not_exist_afterwards() -> No
     program.validate(prog(ASK, CHECK, both, {"b": "set", "out": "y", "value": "{{x}}"}))
 
 
+def test_a_lane_that_holds_a_loop_or_a_branch_gives_only_what_exists_after_it() -> None:
+    """#665: the names inside a for_each (and in one branch only) are no variables after the
+    lane; the check used to crash on them with a KeyError instead of checking the program."""
+    loop = {"b": "for_each", "in": "items", "as": "it", "collect": "row", "into": "rows",
+            "stack": [{"b": "ask", "prompt": "{{it}}", "out": "row"}]}  # fmt: skip
+    branch = {"b": "if", "cond": "v.ok", "then": [{"b": "set", "out": "x", "value": "1"}]}
+    lanes = {"b": "parallel", "lanes": [[loop], [CHECK, branch]]}
+    after = {"b": "set", "out": "y", "value": "{{rows}} {{v.ok}}"}
+    program.validate(prog({**ASK, "as": "texts", "out": "items"}, ASK, lanes, after))
+    for ghost in ("row", "x"):
+        late = {"b": "set", "out": "y", "value": "{{" + ghost + "}}"}
+        with pytest.raises(ProgramError, match="not defined"):
+            program.validate(prog({**ASK, "as": "texts", "out": "items"}, ASK, lanes, late))
+    # two lanes whose loops write the same name inside still clash: they share the run's names
+    twice = {"b": "parallel", "lanes": [[loop], [{**loop, "into": "more"}]]}
+    with pytest.raises(ProgramError, match="both write row"):
+        program.validate(prog({**ASK, "as": "texts", "out": "items"}, twice))
+
+
 def test_a_program_needs_a_name_an_input_and_a_block() -> None:
     for bad in (
         {"inputs": {"q": "text"}, "stack": [ASK]},
