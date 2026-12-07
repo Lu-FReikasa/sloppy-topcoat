@@ -182,6 +182,9 @@ class Settings(BaseSettings):
     # (0 = never on its own).
     retention_node_events_days: int = 90
     retention_tool_calls_days: int = 365
+    # node benchmark history (pp/tg per run): the newest one with a speed per node and model always
+    # stays, it is what the gateway estimates with (#607)
+    retention_node_benchmarks_days: int = 365
     retention_tick_seconds: float = 6 * 3600.0
     # The inventory of what runs on the nodes (E3-10): how often each connected node is read
     # (0 = only on demand), how long a container or service that vanished stays listed as gone.
@@ -425,6 +428,9 @@ class Settings(BaseSettings):
     # Prototype: what each quality level sends to a model family to set how long it thinks, e.g.
     # TOPCOAT_CHAT_EFFORT='{"qwen": {"fast": {"reasoning_effort": "low"}}}' (empty = nothing sent).
     chat_effort: dict[str, dict[str, dict[str, Any]]] = {}
+    # #570: a fixed sampling seed sent with chat answers and the agent's model calls, for a
+    # measurement run (scripts/dev/live_cases.py --seed); 0 = none, each node picks its own
+    measure_seed: int = 0
     # the project issues from the running system are filed in (project_issues.py), by its title
     issue_project: str = "Topcoat"
     # the directory the hub hands a fix to the host's roll-out (issue_fixes.py, D104); empty: none

@@ -10,7 +10,8 @@ The rules it keeps:
 
 - **Nothing is stored.** The audio lives in memory for one request. The calls go through
   :meth:`ToolService.invoke` (grant, node config, schema: every check of a capability call) and are
-  audited without their input or output (``private``); an incognito call leaves no row at all.
+  audited without their input or output (``private``), an incognito one too: the row says that
+  a call happened, never what was said.
 - **The transcript is not sent anywhere from here.** The client posts it as the person's message
   through the normal chat path, so every rule of the chat applies to it and a spoken "yes" is the
   same as a typed one: it never confirms an action, the approval cards stay click or key
@@ -35,7 +36,7 @@ from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
-from topcoat_hub.tools import Caller, ToolError, ToolService
+from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
 from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_dialogue import (
     DIALOGUE,
@@ -206,7 +207,6 @@ class VoiceService:
         capability: str,
         tool_input: dict[str, Any],
         *,
-        incognito: bool,
         wait_seconds: float,
         max_input_bytes: int | None = None,
         prefer: uuid.UUID | None = None,
@@ -223,10 +223,9 @@ class VoiceService:
                 node_id,
                 capability,
                 tool_input,
-                unrecorded=incognito,
                 private=PRIVATE,
                 wait_seconds=wait_seconds,
-                **({"max_input_bytes": max_input_bytes} if max_input_bytes else {}),
+                max_input_bytes=max_input_bytes or MAX_INPUT_BYTES,
             )
         except ToolError as exc:
             raise VoiceError(exc.code, exc.message) from exc
@@ -239,7 +238,7 @@ class VoiceService:
         return output
 
     async def transcribe(
-        self, caller: Caller, pcm: bytes, rate: int, language: str = "auto", incognito: bool = False
+        self, caller: Caller, pcm: bytes, rate: int, language: str = "auto"
     ) -> dict[str, str]:
         """The text of one recording (raw 16-bit mono samples at ``rate``)."""
         if not pcm:
@@ -253,7 +252,6 @@ class VoiceService:
             caller,
             TRANSCRIBE,
             {"audio_base64": audio, "language": language},
-            incognito=incognito,
             wait_seconds=TRANSCRIBE_TIMEOUT,
             max_input_bytes=TRANSCRIBE_INPUT_BYTES,
         )
@@ -264,7 +262,6 @@ class VoiceService:
         caller: Caller,
         text: str,
         voice: str | None = None,
-        incognito: bool = False,
         node: uuid.UUID | None = None,
     ) -> bytes:
         """One piece (at most 600 characters) as a WAV, on ``node`` when it offers voice.speak to
@@ -278,7 +275,6 @@ class VoiceService:
                 caller,
                 SPEAK,
                 tool_input,
-                incognito=incognito,
                 wait_seconds=SPEAK_TIMEOUT,
                 prefer=node,
             )
@@ -290,7 +286,6 @@ class VoiceService:
                 caller,
                 SPEAK,
                 {"text": tool_input["text"]},
-                incognito=incognito,
                 wait_seconds=SPEAK_TIMEOUT,
                 prefer=node,
             )

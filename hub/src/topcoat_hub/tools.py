@@ -162,6 +162,13 @@ def takes_only(exc: jsonschema.ValidationError) -> str:
     return f"; remove it. It takes only: {', '.join(props) or 'no input'}"
 
 
+def withheld_error(capability: str, exc: jsonschema.ValidationError) -> str:
+    """A schema refusal for the audit of a private call: the rule of the schema it broke, never the
+    validator's message or the path in the input (both can quote what the person said)."""
+    rule = "/".join(str(p) for p in exc.absolute_schema_path)
+    return f"input does not fit {capability}: schema rule {rule or exc.validator}"
+
+
 def offered(inventory: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     """The capabilities a node build offers, by name (from its last inventory)."""
     return {c["name"]: c for c in (inventory or {}).get("capabilities", []) or []}
@@ -523,11 +530,12 @@ class ToolService:
         try:
             jsonschema.Draft202012Validator(info["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:
-            raise await refuse(
-                422,
-                "invalid_input",
-                f"input does not fit {capability}: {exc.message}{takes_only(exc)}",
-            ) from exc
+            message = f"input does not fit {capability}: {exc.message}{takes_only(exc)}"
+            if private is None:
+                raise await refuse(422, "invalid_input", message) from exc
+            # the validator's message can quote the input: a private call's row keeps only where
+            await audit(row(ok=False, code="invalid_input", error=withheld_error(capability, exc)))
+            raise ToolError(422, "invalid_input", message) from exc
         except jsonschema.SchemaError:
             log.warning("node %s sent an invalid input schema for %s", node_name, capability)
 
@@ -603,7 +611,8 @@ class ToolService:
                 row(
                     ok=False,
                     code=err.get("code", "error"),
-                    error=err.get("message"),
+                    # the node's message can quote the input: not kept for a private call
+                    error=err.get("message") if private is None else f"[withheld: {private}]",
                     duration_ms=took,
                 )
             )

@@ -117,3 +117,20 @@ def test_a_level_without_an_entry_and_a_model_without_a_family_send_nothing() ->
 def test_the_agent_level_is_a_live_setting_with_the_three_levels() -> None:
     param = BY_KEY["agent_effort"]
     assert param.kind == "enum" and param.choices == ("fast", "balanced", "thorough")
+
+
+# --- #570: a fixed seed for a measurement run ----------------------------------------------
+
+
+def test_a_measurement_seed_goes_with_the_agents_model_calls_and_none_by_default() -> None:
+    assert _complete("qwen3-8b@node-amd", measure_seed=4242)["seed"] == 4242
+    assert "seed" not in _complete("qwen3-8b@node-amd", measure_seed=0)
+    assert "seed" not in _complete("qwen3-8b@node-amd")  # settings without the field
+
+
+def test_the_measurement_seed_is_a_live_setting_off_by_default() -> None:
+    from topcoat_hub.config import Settings
+
+    param = BY_KEY["measure_seed"]
+    assert param.kind == "int" and param.low == 0
+    assert Settings.model_fields["measure_seed"].default == 0

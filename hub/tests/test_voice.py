@@ -64,12 +64,16 @@ DIALOGUE_CAP = {
 
 
 def voice_node(
-    client: TestClient, connect: Any, transcript: str = "wie spät ist es", dialogue: bool = False
+    client: TestClient,
+    connect: Any,
+    transcript: str = "wie spät ist es",
+    dialogue: bool = False,
+    caps: list[dict[str, Any]] | None = None,
 ) -> FakeNode:
     node_id, key = pair(client, "node-voice", role="tools")
     node = connect(node_id, key)
     inv = tools_inventory()
-    inv["capabilities"] += VOICE_CAPS + ([DIALOGUE_CAP] if dialogue else [])
+    inv["capabilities"] += (caps or VOICE_CAPS) + ([DIALOGUE_CAP] if dialogue else [])
     node.inventory = inv
     node.capability_answers["voice.transcribe"] = {"text": f" {transcript} ", "language": "de"}
 
@@ -289,7 +293,11 @@ def test_a_recording_becomes_its_transcript_and_nothing_of_it_is_kept(
     engine.dispose()
 
 
-def test_an_incognito_recording_and_answer_leave_no_row(client: TestClient, connect: Any) -> None:
+def test_an_incognito_recording_and_answer_are_audited_without_content(
+    client: TestClient, connect: Any
+) -> None:
+    """``incognito`` is the client's word: it never skips the audit, and the row holds nothing of
+    what was said either way."""
     voice_node(client, connect)
     with opened(client) as ws:
         ws.receive_json()
@@ -301,7 +309,47 @@ def test_an_incognito_recording_and_answer_leave_no_row(client: TestClient, conn
         assert ws.receive_json()["type"] == "audio"
         ws.receive_bytes()
         assert ws.receive_json()["type"] == "spoken"
-    assert audit_rows() == []
+    rows = audit_rows()
+    assert [r["capability"] for r in rows] == ["voice.transcribe", "voice.speak"]
+    for r in rows:
+        assert set(r["input"]) == {"withheld"} and r["output_excerpt"] is None
+    assert "Hallo" not in json.dumps(rows) and "spät" not in json.dumps(rows)
+
+
+def test_a_refused_private_call_keeps_no_word_of_what_was_said(
+    client: TestClient, connect: Any
+) -> None:
+    """The schema's message and the node's error can quote the input: a voice call's audit row
+    keeps neither, while the person still gets the full reason."""
+    caps = json.loads(json.dumps(VOICE_CAPS))
+    caps[1]["input_schema"]["properties"]["text"]["maxLength"] = 8
+    node = voice_node(client, connect, caps=caps)
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "speak", "id": "s1", "text": "Geheimnis Nummer eins."}))
+        refused = ws.receive_json()
+        assert refused["type"] == "error" and refused["code"] == "invalid_input"
+        assert "Geheimnis" in refused["message"]
+    node.capability_answers["voice.speak"] = lambda args: {
+        "error": {"code": "capability_failed", "message": f"cannot say {args['text']!r}"}
+    }
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "speak", "id": "s2", "text": "Kuchen."}))
+        assert ws.receive_json()["code"] == "capability_failed"
+    engine = create_engine(TEST_DB_URL)
+    with engine.connect() as conn:
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                text("SELECT code, error, input FROM tool_calls WHERE capability = 'voice.speak'")
+            ).mappings()
+        ]
+    engine.dispose()
+    assert [r["code"] for r in rows] == ["invalid_input", "capability_failed"]
+    assert "maxLength" in rows[0]["error"]
+    kept = json.dumps(rows)
+    assert "Geheimnis" not in kept and "Kuchen" not in kept
 
 
 def test_a_recording_over_the_limit_is_refused(client: TestClient, connect: Any) -> None:

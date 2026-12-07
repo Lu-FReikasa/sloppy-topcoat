@@ -261,6 +261,13 @@ def sampling_params(
     return dict(table[max(hits, key=len)]) if hits else {}
 
 
+def seed_params(seed: int | None) -> dict[str, int]:
+    """#570: the fixed seed of a measurement run (live setting ``measure_seed``), or nothing. A seed
+    alone does not make runs repeatable: llama.cpp is not bit-exact across batch sizes with
+    ``cache_prompt``; it takes one source of difference out."""
+    return {"seed": seed} if seed and seed > 0 else {}
+
+
 # --- effort of the model by quality level (prototype) ---------------------------------------------
 # The quality level (fast / balanced / thorough) says how much effort an answer gets. Besides the
 # steps of the server check (quality.py), a model that has a thinking mode can be told how long to

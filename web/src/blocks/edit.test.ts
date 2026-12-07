@@ -96,6 +96,31 @@ describe("the typing rules", () => {
   });
 });
 
+describe("a for_each that gathers (collect, into, append)", () => {
+  const loop = (extra: Record<string, unknown>): Program => ({
+    name: "team",
+    inputs: { parts: "texts" },
+    stack: [
+      { b: "for_each", in: "parts", as: "part", stack: [{ b: "agent", prompt: "{{part}}", out: "found" }], ...extra },
+      { b: "ask", prompt: "{{found_all}}", out: "summary" },
+    ],
+  });
+
+  it("makes `into` a list of texts after the loop", () => {
+    const program = loop({ collect: "found", into: "found_all", append: true });
+    expect(analyze(program)).toEqual([]);
+    expect(variablesAt(program, [], 1).found_all).toBe("texts");
+  });
+
+  it("says what is wrong, as the hub does", () => {
+    const messages = (extra: Record<string, unknown>) => analyze(loop(extra)).map((i) => i.message);
+    expect(messages({ collect: "found" })).toContain("collect and into go together");
+    expect(messages({ collect: "part", into: "found_all" })).toContain("a text the stack of the loop writes");
+    expect(messages({ collect: "found", into: "found_all", append: "yes" })).toContain("true or false");
+    expect(messages({ append: true })).toContain("needs collect and into");
+  });
+});
+
 describe("what exists at a place", () => {
   it("lists the variables before a block, inside loops too", () => {
     expect(variablesAt(PROGRAM, [], 0)).toEqual({ question: "text" });

@@ -397,3 +397,39 @@ def test_a_research_left_running_by_a_restart_is_cut_not_continuable(
 
 
 _: Callable[..., Any] | None = None
+
+
+@pytest.mark.parametrize("how", ["stop", "shutdown"])
+def test_a_run_stopped_in_the_tick_it_started_is_settled_and_forgotten(how: str) -> None:
+    """#590: a stop (or the hub going down) right after start, before the run's task took its
+    first step, still settles the message and forgets the run."""
+    from topcoat_hub.chat_runs import AnswerRun, AnswerRuns
+
+    async def scenario() -> tuple[list[int], AnswerRun, bool]:
+        runs = AnswerRuns(None, keep_seconds=0)  # type: ignore[arg-type]  # no database here
+        user, settled = uuid.uuid4(), []
+
+        async def body():  # type: ignore[no-untyped-def]
+            await asyncio.Event().wait()  # the model still reads the prompt
+            yield 'event: delta\ndata: {"text":"never"}\n\n'
+
+        async def save(run: AnswerRun, text_: str) -> None:
+            pass
+
+        async def finalize(run: AnswerRun) -> dict[str, Any] | None:
+            settled.append(run.message_id)
+            return {"id": run.message_id, "status": "interrupted"}
+
+        run = AnswerRun(user, uuid.uuid4(), 7, type("Turn", (), {"interrupted": False})())
+        runs.start(run, body(), save=save, finalize=finalize)
+        if how == "stop":
+            assert await runs.stop(user, 7)
+        else:
+            assert await runs.shutdown() == 1
+        await asyncio.sleep(0.01)  # keep_seconds=0: the run is forgotten on the next tick
+        return settled, run, runs.live(7) is None
+
+    settled, run, forgotten = asyncio.run(scenario())
+    assert settled == [7]
+    assert run.finished and run.cancelled
+    assert forgotten

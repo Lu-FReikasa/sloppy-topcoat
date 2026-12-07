@@ -300,7 +300,25 @@ func (hc *hubConn) handshake(t *testing.T, cfg string) {
 	if env := hc.next(t); env.Type != protocol.TypeInventory {
 		t.Fatalf("got %s, want inventory", env.Type)
 	}
-	hc.waitType(t, protocol.TypeHeartbeat)
+	// An event the node emitted before the session was up (a resident loaded while the
+	// inventory went out) arrives inside queued_events, and one emitted after the session went
+	// live but before the first heartbeat arrives on its own: keep both for a later waitEvent
+	// instead of dropping them (ledger #586).
+	var queued []protocol.Envelope
+	hc.waitFor(t, protocol.TypeHeartbeat, func(e protocol.Envelope) bool {
+		if e.Type == protocol.TypeEvent {
+			queued = append(queued, e)
+		}
+		if e.Type == protocol.TypeQueuedEvents {
+			var qe protocol.QueuedEvents
+			if err := e.DecodeBody(&qe); err != nil {
+				t.Fatalf("queued_events: %v", err)
+			}
+			queued = append(queued, qe.Events...)
+		}
+		return e.Type == protocol.TypeHeartbeat
+	})
+	hc.stash = append(hc.stash, queued...)
 }
 
 // --- agent harness -------------------------------------------------------------
@@ -346,6 +364,9 @@ func newHarness(t *testing.T, hubURL, dirPath string, profile fake.Profile, mods
 	h := &harness{world: world, watcher: fake.NewWatcher(), dir: d, logs: &syncBuffer{}, sleeps: make(chan time.Duration, 1024)}
 	var out io.Writer = h.logs
 	fr := world.Runner()
+	// HandshakeTimeout is the production one: a test stalled for a few seconds on a busy (Windows)
+	// runner before it sends the config must not make the node reconnect behind its back
+	// (ledger #586). Tests of the timeout itself set a short one.
 	opts := Options{
 		Identity:          store.Identity{HubURL: hubURL, NodeID: testNodeID, InsecureHTTP: true},
 		Key:               testKey,
@@ -360,7 +381,7 @@ func newHarness(t *testing.T, hubURL, dirPath string, profile fake.Profile, mods
 		AgentVersion:      "0.1.0-test",
 		Logger:            slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Backoff:           &backoff.Backoff{Min: 10 * time.Millisecond, Max: 80 * time.Millisecond},
-		HandshakeTimeout:  3 * time.Second,
+		HandshakeTimeout:  30 * time.Second,
 		HeartbeatInterval: time.Hour,
 		IdleCheckInterval: time.Hour,
 	}
