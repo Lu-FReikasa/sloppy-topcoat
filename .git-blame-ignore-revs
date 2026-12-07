@@ -5,3 +5,6 @@
 
 # cargo fmt desktop/src-tauri (#738)
 5ad61b637f5673fe3fee6ea13f9d350b8ca58e94
+
+# ruff format scripts/ and node/scripts/ (#739)
+09f6a9b7d7259296a7f570da0c729e756f01ab79

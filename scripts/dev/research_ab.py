@@ -51,7 +51,16 @@ PREFER_SHARE = 6 / 8  # the reader prefers the candidate in at least this share 
 MAX_TIME_RATIO = 1.25  # the candidate's wall time, at most this times the baseline's
 POLL_SECONDS = 10
 # the numbers of a report's metadata that the table shows (sums over the questions)
-NUMBERS = ("sources", "hosts", "searches", "pages", "claims_total", "claims_backed", "chapters", "chars")
+NUMBERS = (
+    "sources",
+    "hosts",
+    "searches",
+    "pages",
+    "claims_total",
+    "claims_backed",
+    "chapters",
+    "chars",
+)
 JUDGE = {
     "name": "research_ab_judge",
     "inputs": {"a": "text", "b": "text", "question": "text"},
@@ -168,14 +177,19 @@ def measure(view: dict[str, Any], meta: dict[str, Any], body: str) -> dict[str, 
     loop_end = next((s.get("reason") for s in steps if s.get("event") == "loop_end"), None)
     busy: dict[str, float] = {}
     for m in meta.get("models") or []:  # the agents' model requests, per node
-        busy[str(m.get("node") or "?")] = busy.get(str(m.get("node") or "?"), 0) + (m.get("ms") or 0) / 1000
+        busy[str(m.get("node") or "?")] = (
+            busy.get(str(m.get("node") or "?"), 0) + (m.get("ms") or 0) / 1000
+        )
     spans = _intervals(steps)
     for a, b, node in spans:
         if node:
             busy[node] = busy.get(node, 0) + (b - a)
     total, backed = int(meta.get("claims_total") or 0), int(meta.get("claims_backed") or 0)
     pool = meta.get("pool") or {}
-    task = {"status": "done" if view.get("status") == "ok" else view.get("status"), "stop_reason": None}
+    task = {
+        "status": "done" if view.get("status") == "ok" else view.get("status"),
+        "stop_reason": None,
+    }
     return {
         "status": view.get("status"),
         "filed": bool(view.get("filed")),
@@ -201,7 +215,9 @@ def measure(view: dict[str, Any], meta: dict[str, Any], body: str) -> dict[str, 
         "nodes": sorted(busy),
         "busy_s": {k: round(v) for k, v in sorted(busy.items())},
         "parallel_share": parallel_share(spans, start, end),
-        "waits": sum(1 for s in steps if s.get("event") == "activity" and s.get("what") == "tools_wait"),
+        "waits": sum(
+            1 for s in steps if s.get("event") == "activity" and s.get("what") == "tools_wait"
+        ),
         "floor": live_judge.judge_research(task, meta, body) if meta else ["no report was filed"],
     }
 
@@ -213,8 +229,13 @@ def blind(n: int, baseline: str, candidate: str, rng: random.Random) -> dict[str
     return {"A": pair[0], "B": pair[1]}
 
 
-def decide(results: dict[str, dict[str, dict[str, Any]]], key: dict[str, dict[str, str]],
-           prefs: dict[str, str] | None, baseline: str, candidate: str) -> list[str]:
+def decide(
+    results: dict[str, dict[str, dict[str, Any]]],
+    key: dict[str, dict[str, str]],
+    prefs: dict[str, str] | None,
+    baseline: str,
+    candidate: str,
+) -> list[str]:
     """The rule to adopt the candidate, line by line, ending with ADOPT or KEEP (or OPEN when the
     reader's preferences are not given yet)."""
     both = [q for q, r in results.items() if baseline in r and candidate in r]
@@ -240,20 +261,32 @@ def decide(results: dict[str, dict[str, dict[str, Any]]], key: dict[str, dict[st
     b, c = total(baseline, "wall_s"), total(candidate, "wall_s")
     ratio = c / b if b else float("inf")
     ok &= ratio <= MAX_TIME_RATIO
-    lines.append(f"wall time {ratio:.2f}x (at most {MAX_TIME_RATIO}x): {'ok' if ratio <= MAX_TIME_RATIO else 'TOO SLOW'}")
+    lines.append(
+        f"wall time {ratio:.2f}x (at most {MAX_TIME_RATIO}x): {'ok' if ratio <= MAX_TIME_RATIO else 'TOO SLOW'}"
+    )
     if prefs is None:
         lines += ["reader's preferences: not given (--prefs)", "OPEN" if ok else "KEEP"]
         return lines
     won = sum(1 for q in both if key.get(q, {}).get(str(prefs.get(q, "")).upper()) == candidate)
     needed = PREFER_SHARE * len(both)
     ok &= won >= needed
-    lines.append(f"reader prefers the candidate in {won} of {len(both)} (at least {needed:g}): {'ok' if won >= needed else 'NO'}")
+    lines.append(
+        f"reader prefers the candidate in {won} of {len(both)} (at least {needed:g}): {'ok' if won >= needed else 'NO'}"
+    )
     lines.append("ADOPT" if ok else "KEEP")
     return lines
 
 
 def table(results: dict[str, dict[str, dict[str, Any]]], baseline: str, candidate: str) -> str:
-    cols = ("wall_s", "first_draft_s", *NUMBERS, "backed_share", "revisions", "parts_failed", "parallel_share")
+    cols = (
+        "wall_s",
+        "first_draft_s",
+        *NUMBERS,
+        "backed_share",
+        "revisions",
+        "parts_failed",
+        "parallel_share",
+    )
     head = "q   program            " + " ".join(f"{c[:9]:>9}" for c in cols)
     out = [head, "-" * len(head)]
     for q in sorted(results):
@@ -296,7 +329,9 @@ def _load(out: Path) -> tuple[dict[str, dict[str, dict[str, Any]]], dict[str, di
 
 def cmd_run(questions_file: str, opts: dict[str, str]) -> int:
     questions = json.loads(Path(questions_file).read_text())
-    if not isinstance(questions, list) or not all(isinstance(q, str) and q.strip() for q in questions):
+    if not isinstance(questions, list) or not all(
+        isinstance(q, str) and q.strip() for q in questions
+    ):
         sys.exit("the question list is a JSON list of texts")
     baseline, candidate = opts["baseline"], opts["candidate"]
     out = Path(opts["out"]).expanduser()
@@ -312,9 +347,13 @@ def cmd_run(questions_file: str, opts: dict[str, str]) -> int:
         texts: dict[str, str] = {}
         for name in order:
             print(f"q{q} {name}: {question[:70]}", flush=True)
-            view = run_program({"name": name, "inputs": {"question": question}}, int(opts["minutes"]))
+            view = run_program(
+                {"name": name, "inputs": {"question": question}}, int(opts["minutes"])
+            )
             meta, body = report_of(view)
-            (out / f"q{q}-{name}.json").write_text(json.dumps({"view": view, "meta": meta}, indent=1))
+            (out / f"q{q}-{name}.json").write_text(
+                json.dumps({"view": view, "meta": meta}, indent=1)
+            )
             results.setdefault(q, {})[name] = measure(view, meta, body)
             texts[name] = body
             (out / "results.json").write_text(json.dumps(results, indent=1))
@@ -347,14 +386,21 @@ def cmd_table(out_dir: str, opts: dict[str, str]) -> int:
     print(table(results, baseline, candidate))
     judged = [r["judge"]["winner"] for r in results.values() if "judge" in r]
     if judged:
-        print(f"judge (apart from the rule score): candidate {judged.count(candidate)}, "
-              f"baseline {judged.count(baseline)}, ties {judged.count('=')}")
+        print(
+            f"judge (apart from the rule score): candidate {judged.count(candidate)}, "
+            f"baseline {judged.count(baseline)}, ties {judged.count('=')}"
+        )
     print("\n".join(decide(results, key, prefs, baseline, candidate)))
     return 0
 
 
 def main(argv: list[str]) -> int:
-    defaults = {"baseline": "research_report", "candidate": "research_team", "out": str(OUT), "minutes": "90"}
+    defaults = {
+        "baseline": "research_report",
+        "candidate": "research_team",
+        "out": str(OUT),
+        "minutes": "90",
+    }
     rest, opts = _args(argv[1:], defaults)
     if len(rest) == 2 and rest[0] == "run":
         return cmd_run(rest[1], opts)

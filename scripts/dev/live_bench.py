@@ -29,7 +29,11 @@ def unload_all(nodes: list[str]) -> None:
     for pool in api("GET", "/api/scheduling/pools")["nodes"]:
         if pool["node"] in nodes and pool["node"] in known:
             for model in (m["name"] for m in pool["models"] if m["loaded"]):
-                api("POST", f"/api/nodes/{known[pool['node']]}/actions", {"name": "models.unload", "args": {"model": model}})
+                api(
+                    "POST",
+                    f"/api/nodes/{known[pool['node']]}/actions",
+                    {"name": "models.unload", "args": {"model": model}},
+                )
 
 
 def main(argv: list[str]) -> int:
@@ -46,7 +50,9 @@ def main(argv: list[str]) -> int:
     runs: dict[str, str] = {}
     try:
         for node in nodes:
-            started = api("POST", "/api/bench/runs", {"model": model, "node": node, "suites": suites})
+            started = api(
+                "POST", "/api/bench/runs", {"model": model, "node": node, "suites": suites}
+            )
             runs[node] = started["run_id"]  # type: ignore[index]
         end = time.time() + minutes * 60
         views: dict[str, dict] = {}

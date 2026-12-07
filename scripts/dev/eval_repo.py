@@ -53,16 +53,36 @@ def base_of(case: dev_cases.Case, given: str | None, repo: Path) -> str:
     base = given or case.base
     if not base:
         raise SystemExit(f"{case.key} has no fixed base: give --base (main at the round's start)")
-    if given and case.base and not case.base.startswith(given[:12]) and not given.startswith(case.base):
+    if (
+        given
+        and case.base
+        and not case.base.startswith(given[:12])
+        and not given.startswith(case.base)
+    ):
         raise SystemExit(f"{case.key}'s base is {case.base}, not {given}")
     if not _SHA.match(base):
         raise SystemExit(f"the base must be a commit id, not {base!r}")
     full = git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", cwd=repo, check=False)
     if not full:
-        raise SystemExit(f"{base} is not in {repo}: fetch the full history first (git fetch --unshallow)")
+        raise SystemExit(
+            f"{base} is not in {repo}: fetch the full history first (git fetch --unshallow)"
+        )
     if case.expect_solved:  # the control: the base must already hold DF5's fix
-        fix = git("rev-parse", "--verify", "--quiet", f"{dev_cases.DF5_FIX_MERGE}^{{commit}}", cwd=repo, check=False)
-        if not fix or subprocess.run(["git", "merge-base", "--is-ancestor", fix, full], cwd=repo).returncode != 0:
+        fix = git(
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            f"{dev_cases.DF5_FIX_MERGE}^{{commit}}",
+            cwd=repo,
+            check=False,
+        )
+        if (
+            not fix
+            or subprocess.run(
+                ["git", "merge-base", "--is-ancestor", fix, full], cwd=repo
+            ).returncode
+            != 0
+        ):
             raise SystemExit(f"{case.key}'s base must hold DF5's fix ({dev_cases.DF5_FIX_MERGE})")
     return full
 
@@ -71,8 +91,12 @@ def bundle(case: dev_cases.Case, base: str, out: Path, repo: Path) -> Path:
     """A bundle whose only ref is ``refs/heads/main`` = ``base``. The objects come from ``repo``
     through an alternate of a throw-away bare repository, so ``repo`` itself is not changed."""
     if git("rev-parse", "--is-shallow-repository", cwd=repo) == "true":
-        raise SystemExit(f"{repo} is a shallow clone: git fetch --unshallow first (the bundle needs the whole history)")
-    objects = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=repo)) / "objects"
+        raise SystemExit(
+            f"{repo} is a shallow clone: git fetch --unshallow first (the bundle needs the whole history)"
+        )
+    objects = (
+        Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=repo)) / "objects"
+    )
     with tempfile.TemporaryDirectory(prefix="eval-bundle-") as tmp:
         bare = Path(tmp) / "eval.git"
         git("init", "--quiet", "--bare", "--initial-branch=main", str(bare))
@@ -87,7 +111,9 @@ def bundle(case: dev_cases.Case, base: str, out: Path, repo: Path) -> Path:
 
 def verify(path: Path, case: dev_cases.Case, base: str) -> None:
     """One ref (``refs/heads/main`` at ``base``) and no fix commit in the bundle; raises otherwise."""
-    heads = [line.split() for line in git("bundle", "list-heads", str(path)).splitlines() if line.strip()]
+    heads = [
+        line.split() for line in git("bundle", "list-heads", str(path)).splitlines() if line.strip()
+    ]
     if len(heads) != 1 or heads[0][1] != "refs/heads/main":
         raise SystemExit(f"{path}: the bundle must hold exactly refs/heads/main, it holds {heads}")
     if not heads[0][0].startswith(base) and not base.startswith(heads[0][0]):
@@ -100,7 +126,12 @@ def verify(path: Path, case: dev_cases.Case, base: str) -> None:
         if refs != ["refs/heads/main"]:
             raise SystemExit(f"{path}: unexpected refs {refs}")
         for fix in case.fixes:
-            if subprocess.run(["git", "cat-file", "-e", f"{fix}^{{commit}}"], cwd=bare, capture_output=True).returncode == 0:
+            if (
+                subprocess.run(
+                    ["git", "cat-file", "-e", f"{fix}^{{commit}}"], cwd=bare, capture_output=True
+                ).returncode
+                == 0
+            ):
                 raise SystemExit(f"{path}: the fix commit {fix} is in the bundle")
 
 
@@ -127,10 +158,18 @@ def push(case: dev_cases.Case, base: str, repo: Path) -> None:
         raise SystemExit("TOPCOAT_DEVNODE_HOST is not set (environment or .dev/hosts.env)")
     with tempfile.TemporaryDirectory(prefix="eval-push-") as tmp:
         out = bundle(case, base, Path(tmp) / f"{case.key}.bundle", repo)
-        subprocess.run(["scp", "-q", "-o", "BatchMode=yes", str(out), f"{host}:{REMOTE_BUNDLE}.new"], check=True)
-    ssh(host, f"chmod 0644 {REMOTE_BUNDLE}.new && mv -f {REMOTE_BUNDLE}.new {REMOTE_BUNDLE} && "
-              "sudo -n -u topcoat-dev /usr/local/sbin/topcoat-eval-swap load")
-    print(f"{case.key}: the workshop's origin holds {base[:12]} only; run live_dev_cases.py run {case.key} next")
+        subprocess.run(
+            ["scp", "-q", "-o", "BatchMode=yes", str(out), f"{host}:{REMOTE_BUNDLE}.new"],
+            check=True,
+        )
+    ssh(
+        host,
+        f"chmod 0644 {REMOTE_BUNDLE}.new && mv -f {REMOTE_BUNDLE}.new {REMOTE_BUNDLE} && "
+        "sudo -n -u topcoat-dev /usr/local/sbin/topcoat-eval-swap load",
+    )
+    print(
+        f"{case.key}: the workshop's origin holds {base[:12]} only; run live_dev_cases.py run {case.key} next"
+    )
 
 
 def restore() -> None:
@@ -139,15 +178,28 @@ def restore() -> None:
     if not host:
         raise SystemExit("TOPCOAT_DEVNODE_HOST is not set (environment or .dev/hosts.env)")
     ssh(host, "sudo -n -u topcoat-dev /usr/local/sbin/topcoat-eval-swap restore")
-    print("restored; if the hub was deployed during the round, run push-live-to-devnode.sh (the import was refused)")
+    print(
+        "restored; if the hub was deployed during the round, run push-live-to-devnode.sh (the import was refused)"
+    )
     hub = found.get("TOPCOAT_OVERLAY_HOST", "")
     script = ROOT / "scripts" / "dev" / "workshop_live.py"
     if hub:
         with script.open("rb") as f:
-            subprocess.run(["ssh", "-o", "BatchMode=yes", hub,
-                            "TOPCOAT_ENV_FILE=$HOME/topcoat/deploy/hub.env python3 -"], stdin=f, check=True)
+            subprocess.run(
+                [
+                    "ssh",
+                    "-o",
+                    "BatchMode=yes",
+                    hub,
+                    "TOPCOAT_ENV_FILE=$HOME/topcoat/deploy/hub.env python3 -",
+                ],
+                stdin=f,
+                check=True,
+            )
     else:
-        print("TOPCOAT_OVERLAY_HOST is not set: run workshop_live.py on the hub host (repo.sync, repo.start live)")
+        print(
+            "TOPCOAT_OVERLAY_HOST is not set: run workshop_live.py on the hub host (repo.sync, repo.start live)"
+        )
 
 
 def main(argv: list[str]) -> int:

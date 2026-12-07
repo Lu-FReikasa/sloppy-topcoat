@@ -38,13 +38,23 @@ def main(argv: list[str]) -> int:
             if pool["node"] in nodes:
                 for m in pool["models"]:
                     if m["name"] == model:
-                        print(pool["node"], "kinds", m["kinds"], m["kinds_source"], m.get("capabilities"))
+                        print(
+                            pool["node"],
+                            "kinds",
+                            m["kinds"],
+                            m["kinds_source"],
+                            m.get("capabilities"),
+                        )
     finally:
         known = {n["name"]: n["id"] for n in api("GET", "/api/nodes")}  # type: ignore[union-attr]
         for node in nodes:
             if node in known:
                 try:
-                    api("POST", f"/api/nodes/{known[node]}/actions", {"name": "models.unload", "args": {"model": model}})
+                    api(
+                        "POST",
+                        f"/api/nodes/{known[node]}/actions",
+                        {"name": "models.unload", "args": {"model": model}},
+                    )
                 except Exception:
                     pass
         api("POST", "/api/scheduling/pause", {"minutes": 0})

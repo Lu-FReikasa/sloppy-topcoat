@@ -19,7 +19,10 @@ import time
 import urllib.request
 
 QUESTIONS = [
-    ("proxy", "Erkläre in drei Sätzen, was ein Reverse Proxy ist und wann ich ihn im Homelab brauche."),
+    (
+        "proxy",
+        "Erkläre in drei Sätzen, was ein Reverse Proxy ist und wann ich ihn im Homelab brauche.",
+    ),
     (
         "vram",
         "Ich habe 16 GB VRAM. Passt ein 14B-Modell in Q4_K_M mit 16k Kontext komplett auf die GPU? "
@@ -39,7 +42,9 @@ QUESTIONS = [
 ]
 
 
-def ask(base: str, key: str, model: str, text: str, insecure: bool, extra: dict | None = None) -> dict:
+def ask(
+    base: str, key: str, model: str, text: str, insecure: bool, extra: dict | None = None
+) -> dict:
     body = {
         "model": model,
         "temperature": 0.3,
@@ -87,7 +92,12 @@ def main() -> int:
         for qid, text in QUESTIONS:
             try:
                 results[model][qid] = ask(
-                    args.base_url, key, model, text, args.insecure, json.loads(args.extra) if args.extra else None
+                    args.base_url,
+                    key,
+                    model,
+                    text,
+                    args.insecure,
+                    json.loads(args.extra) if args.extra else None,
                 )
             except Exception as exc:  # a node that is gone: the answer is the reason
                 results[model][qid] = {"seconds": 0, "answer": f"[failed: {str(exc)[:100]}]"}

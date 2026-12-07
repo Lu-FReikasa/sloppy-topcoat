@@ -37,14 +37,22 @@ def unload_all(nodes: list[str]) -> None:
     for pool in api("GET", "/api/scheduling/pools")["nodes"]:
         if pool["node"] in nodes and pool["node"] in known:
             for model in (m["name"] for m in pool["models"] if m["loaded"]):
-                api("POST", f"/api/nodes/{known[pool['node']]}/actions", {"name": "models.unload", "args": {"model": model}})
+                api(
+                    "POST",
+                    f"/api/nodes/{known[pool['node']]}/actions",
+                    {"name": "models.unload", "args": {"model": model}},
+                )
 
 
 def run_node(node: str, models: list[str], suites: list[str], out: dict, variant: str = "") -> None:
     for model in models:
         key = (model, node)
         try:
-            started = api("POST", "/api/bench/runs", {"model": model, "node": node, "suites": suites, "variant": variant})
+            started = api(
+                "POST",
+                "/api/bench/runs",
+                {"model": model, "node": node, "suites": suites, "variant": variant},
+            )
         except Exception as exc:  # a refusal (not in the pool, node gone): note it, go on
             out[key] = {"status": f"skipped ({exc})", "results": []}
             continue
