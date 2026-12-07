@@ -52,6 +52,8 @@ class AnswerRun:
         self.finished = False
         self.stop_requested = False
         self.cancelled = False
+        # _drive has run its first line: from here on its finally settles the message (#590)
+        self.started = False
         self.task: asyncio.Future[None] | None = None
         self.final_message: dict[str, Any] | None = None
         self.text = ""  # the answer text so far, as the subscribers saw it (for the saved copy)
@@ -155,6 +157,7 @@ class AnswerRuns:
         save: Callable[[AnswerRun, str], Awaitable[None]],
         finalize: Callable[[AnswerRun], Awaitable[dict[str, Any] | None]],
     ) -> None:
+        run.started = True
         try:
             async for chunk in body:
                 run.publish(chunk)
@@ -218,6 +221,7 @@ class AnswerRuns:
         if run is None or run.user_id != user_id or run.finished or run.task is None:
             return False
         run.stop_requested = True
+        await _until_started(run)
         run.task.cancel()
         await asyncio.wait({run.task}, timeout=wait)
         return True
@@ -239,11 +243,21 @@ class AnswerRuns:
         runs = [r for r in self._by_message.values() if not r.finished and r.task is not None]
         for run in runs:
             run.turn.interrupted = True
+            await _until_started(run)
             assert run.task is not None  # noqa: S101
             run.task.cancel()
         if runs:
             await asyncio.wait({r.task for r in runs if r.task}, timeout=grace)
         return len(runs)
+
+
+async def _until_started(run: AnswerRun) -> None:
+    """Let a run that was started in this loop tick take its first step before it is cancelled:
+    a task cancelled before its first line never runs its ``try``/``finally``, so the message
+    would stay ``running``, the run would never be forgotten and its readers would wait (#590).
+    One yield is enough: the task's first step was queued when it was created, before this."""
+    if not run.started and run.task is not None and not run.task.done():
+        await asyncio.sleep(0)
 
 
 def _error_chunk(code: str, message: str) -> str:
