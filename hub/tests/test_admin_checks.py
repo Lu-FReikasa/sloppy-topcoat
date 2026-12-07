@@ -1066,8 +1066,12 @@ def test_the_kinds_are_read_from_an_error_search_longer_than_a_run_keeps(
         ],
     }
     node.capability_answers["logs.search"] = {"total_matches": 0, "matches": [], "counts": {}}
-    model = use(client, finish("Two kinds."))
-    wait_for(
+    # the model quotes the example line the hub's note gave for the saver kind: it lies past
+    # what the run keeps of the result, and the quote still counts (the finding stays live)
+    quote = "MovieNfoSaver read-only"
+    saver = {"claim": "The saver failed", "tag": "live", "evidence": ["E2"], "quote": quote}
+    model = use(client, finish("Two kinds.", findings=[saver]))
+    task = wait_for(
         client,
         start(client, "Gab es heute Fehler in Jellyfin auf unraid-host?").json()["id"],
         "done",
@@ -1075,3 +1079,5 @@ def test_the_kinds_are_read_from_an_error_search_longer_than_a_run_keeps(
     assert len(json.dumps(node.capability_answers["files.search"])) > agent_loop.KEPT_OUTPUT_CHARS
     sent = json.dumps(model.calls[0], ensure_ascii=False)
     assert "kinds among the lines shown (2)" in sent and "MovieNfoSaver" in sent
+    (finding,) = task["diagnosis"]["findings"]
+    assert finding["tag"] == "live" and "misquoted" not in finding

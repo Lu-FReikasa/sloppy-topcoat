@@ -2698,7 +2698,15 @@ class AgentLoop:
     async def _conclude(self, s: "_Run", f: prompts.Finish, stop_reason: str | None) -> None:
         if s.stages is not None and s.task_prompt:
             s.prompt = s.task_prompt  # the checks below read the task, not the last step's text
-        diagnosis = prompts.check_findings(f, s.tags, s.texts)
+        # a quote may come from past what a run keeps of a long search (a hub note's example line
+        # is read from the whole JSON): the quote check reads that JSON too
+        quotable = {
+            ref: f"{text}\n{s.json_texts[ref]}"
+            if len(s.json_texts.get(ref, "")) > len(text)
+            else text
+            for ref, text in s.texts.items()
+        }
+        diagnosis = prompts.check_findings(f, s.tags, quotable)
         if "table" in diagnosis and not prompts.asks_for_table(s.prompt):
             # a table nobody asked for (live 2026-11-10: a one-column table with an empty row)
             diagnosis.pop("table")
