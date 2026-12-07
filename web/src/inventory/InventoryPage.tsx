@@ -6,6 +6,9 @@ import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import type { InventoryItem, InventoryNode } from "../types";
 import { ChangeDialog, LogsDialog, type Target } from "./Actions";
+import { usePoll } from "../data/usePoll";
+
+const POLL_MS = 30_000;
 
 interface Props {
   api: ApiClient;
@@ -43,9 +46,8 @@ export function InventoryPage({ api }: Props) {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 30000);
-    return () => clearInterval(timer);
   }, [load]);
+  usePoll(load, POLL_MS);
 
   return (
     <section className="inventory">

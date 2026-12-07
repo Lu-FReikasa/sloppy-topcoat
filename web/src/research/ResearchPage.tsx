@@ -4,6 +4,7 @@ import type { ApiClient, ResearchRun } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { requestOpen } from "../layout/intent";
 import { REPORT_PREFIX } from "../library/ReportsPage";
+import { usePoll } from "../data/usePoll";
 
 const POLL_MS = 3000;
 
@@ -29,10 +30,8 @@ export function ResearchPage({ api }: { api: ApiClient }) {
   const running = runs.some((r) => r.status === "running");
   useEffect(() => {
     load();
-    if (!running) return;
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
   }, [load, running]);
+  usePoll(load, POLL_MS, running);
 
   async function start(e: FormEvent) {
     e.preventDefault();

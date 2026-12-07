@@ -97,6 +97,14 @@ describe("IncognitoPage", () => {
     expect(await screen.findByText("Noch kein Inkognito-Tab.")).toBeTruthy();
   });
 
+  it("has a page heading for heading navigation, which also names the page (#621)", async () => {
+    const { api } = hub();
+    render(<IncognitoPage api={api} />);
+    const heading = await screen.findByRole("heading", { level: 1, name: "Inkognito" });
+    expect(heading.className).toContain("sr-only");
+    expect(screen.getByRole("region", { name: "Inkognito" })).toBeTruthy();
+  });
+
   it("opens a tab, asks and shows the answer; the title is the first question", async () => {
     const { api, mock } = hub();
     render(<IncognitoPage api={api} />);

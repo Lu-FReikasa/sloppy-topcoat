@@ -8,6 +8,7 @@ import type {
   ProjectSavedView,
   ProjectTaskStatus,
 } from "./types";
+import { usePoll } from "../data/usePoll";
 
 // changes that come in a burst (three new tasks) are one reload
 const LIVE_RELOAD_MS = 300;
@@ -278,15 +279,12 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
   // keep the page current while a run is in progress (the node's status and the batch change on
   // the hub)
   const running = nodes.some((n) => n.status === "in_progress");
-  useEffect(() => {
-    // only while a project is open: Today, Trash, Templates and Settings are no project address
-    if (!running || !selected || !isProject) return;
-    const timer = window.setInterval(
-      () => void loadDetail(selected),
-      RUNNING_POLL_MS,
-    );
-    return () => window.clearInterval(timer);
-  }, [running, selected, isProject, loadDetail]);
+  // only while a project is open: Today, Trash, Templates and Settings are no project address
+  usePoll(
+    () => selected && void loadDetail(selected),
+    RUNNING_POLL_MS,
+    running && !!selected && isProject,
+  );
 
   // a report that was replaced by a newer one is greyed and left out unless asked for
   const currentNodes = useMemo(

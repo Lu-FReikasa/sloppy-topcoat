@@ -7,7 +7,7 @@
  * status moved); a fix's own steps (testing, passed) send none, so the view also looks again
  * every few seconds while a sub-task runs.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { ApiError, UnauthorizedError, type ApiClient } from "../api/client";
 import type { SseEvent } from "../api/sse";
 import { toActionError } from "../errors";
@@ -15,6 +15,7 @@ import type { LargeTaskTick, LargeTaskView } from "../project/types";
 import type { ActionError } from "../types";
 import type { HubEvents } from "./hubEvents";
 import { RELOAD, useResource, type Resource } from "./useResource";
+import { usePoll } from "./usePoll";
 
 type LargeTaskApi = Pick<
   ApiClient,
@@ -48,11 +49,7 @@ export function useLargeTask(
   const running = resource.data?.subtasks.some((s) => s.state === "running") ?? false;
   const { reload } = resource;
   const pollMs = options.pollMs ?? POLL_MS;
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => void reload(), pollMs);
-    return () => window.clearInterval(timer);
-  }, [running, reload, pollMs]);
+  usePoll(reload, pollMs, running);
   return resource;
 }
 
