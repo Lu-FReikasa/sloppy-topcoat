@@ -1066,6 +1066,23 @@
     "title": "DefaultBody",
     "type": "object"
    },
+   "DigestList": {
+    "additionalProperties": false,
+    "properties": {
+     "digests": {
+      "items": {
+       "$ref": "#/components/schemas/DigestRow"
+      },
+      "title": "Digests",
+      "type": "array"
+     }
+    },
+    "required": [
+     "digests"
+    ],
+    "title": "DigestList",
+    "type": "object"
+   },
    "DigestQueued": {
     "additionalProperties": false,
     "description": "How many chats were queued for the digest (a count, not a flag).",
@@ -1079,6 +1096,79 @@
      "started"
     ],
     "title": "DigestQueued",
+    "type": "object"
+   },
+   "DigestRow": {
+    "additionalProperties": false,
+    "properties": {
+     "findings": {
+      "items": {},
+      "title": "Findings",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "run_at": {
+      "title": "Run At",
+      "type": "string"
+     },
+     "sections": {
+      "additionalProperties": true,
+      "title": "Sections",
+      "type": "object"
+     },
+     "tool_call_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Tool Call Ids",
+      "type": "array"
+     },
+     "window_end": {
+      "title": "Window End",
+      "type": "string"
+     },
+     "window_start": {
+      "title": "Window Start",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "node",
+     "run_at",
+     "window_start",
+     "window_end",
+     "sections",
+     "findings",
+     "tool_call_ids"
+    ],
+    "title": "DigestRow",
+    "type": "object"
+   },
+   "DigestSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "hub_on": {
+      "title": "Hub On",
+      "type": "boolean"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on",
+     "hub_on"
+    ],
+    "title": "DigestSettings",
     "type": "object"
    },
    "DigestStatus": {
@@ -1098,6 +1188,19 @@
      "waiting"
     ],
     "title": "DigestStatus",
+    "type": "object"
+   },
+   "DigestSwitch": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "DigestSwitch",
     "type": "object"
    },
    "DuplicateBody": {
@@ -13722,6 +13825,109 @@
      }
     },
     "summary": "Upload"
+   }
+  },
+  "/api/lab-digest": {
+   "get": {
+    "description": "The newest digest per machine (or the runs of one machine), with the sections this person\nmay still read.",
+    "operationId": "listing_api_lab_digest_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "node",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 63,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Node"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DigestList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Listing"
+   }
+  },
+  "/api/lab-digest/settings": {
+   "get": {
+    "operationId": "get_settings_api_lab_digest_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DigestSettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Settings"
+   },
+   "put": {
+    "description": "Switch this person's own digest on or off; the next run follows it.",
+    "operationId": "put_settings_api_lab_digest_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DigestSwitch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DigestSettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Settings"
    }
   },
   "/api/machines": {

@@ -151,6 +151,27 @@ TASKS: dict[str, TaskSpec] = {
             ),
         ),
         TaskSpec(
+            "lab_digest",
+            "The lab digest",
+            "Every hour while nobody chats and once at night the hub reads the logs (as templates "
+            "with counts), the health and the monitors of every machine, with no model, and keeps "
+            "a digest for each person whose grants cover them (D133).",
+            lambda s: {
+                "on": s.lab_digest_enabled,
+                "hour": s.lab_digest_hour,
+                "every_hours": s.lab_digest_idle_every_hours,
+                "event": "the night hour, or the hub is idle",
+            },
+            (
+                StepSpec(
+                    "collect",
+                    "Read the machines",
+                    "logs.digest, health.check and kuma.monitors once per machine and run; each "
+                    "person gets the sections their grants cover.",
+                ),
+            ),
+        ),
+        TaskSpec(
             "resume",
             "Continue stuck tasks",
             "When a node comes online, tasks that stopped for lack of one go on.",
