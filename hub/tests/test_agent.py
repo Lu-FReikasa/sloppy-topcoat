@@ -333,6 +333,26 @@ def test_a_call_the_hub_made_equal_to_an_earlier_one_shows_that_result_again_wit
     assert refused.startswith("The hub changed your call (left out the empty name")
 
 
+def test_a_changed_call_sent_again_word_for_word_is_a_repeat(client: TestClient, vm) -> None:
+    # review of #748: the model asked the same as before; the hub's change does not buy it a
+    # second showing, so a real repeat loop is refused as soon as before
+    _, node = vm
+    model = use(
+        client,
+        tool("vm-docker", "docker.ps", name=""),
+        tool("vm-docker", "docker.ps", name=""),
+        finish(),
+        max_same_results=0,
+    )
+    t = wait_for(client, start(client).json()["id"], "done")
+    assert len([c for c in node.capability_calls if c["capability"] == "docker.ps"]) == 1
+    codes = [
+        s["data"].get("tool", {}).get("code") for s in t["steps"] if s["kind"] == "observation"
+    ]
+    assert codes[1] == "repeat", codes
+    assert model.calls[2][-1]["content"].startswith("The hub changed your call (left out")
+
+
 # --- what a log says is data ----------------------------------------------------------------
 
 

@@ -2100,6 +2100,12 @@ class AgentLoop:
             )
             return
         changed: list[str] = []  # what the hub changed in the call's input (said with a repeat)
+        # the call as the model wrote it: sent again word for word, it is a real repeat, also
+        # when the hub changed it (review of #748)
+        raw_key = call_key(a.node, a.capability, a.input) if isinstance(a.input, dict) else None
+        sent_before = raw_key is not None and raw_key in s.raw_calls
+        if raw_key is not None:
+            s.raw_calls.add(raw_key)
         if isinstance(a.input, dict):
             a.input, dropped = drop_stray_keys(
                 a.node, a.capability, a.input, match.get("input_schema")
@@ -2235,7 +2241,7 @@ class AgentLoop:
                     tool={**info, "ok": True, "code": "shown_again"},
                 )
                 return
-            if changed and kept and key not in s.changed_shown:
+            if changed and kept and not sent_before and key not in s.changed_shown:
                 # the hub changed the input (a field a preset sets itself, an empty value) and
                 # what is left asks the same as an earlier call: the model did not ask the same,
                 # so it gets that result again with the reason, once (live U12 2026-12-07: a
@@ -3058,6 +3064,7 @@ class _Run:
     repeats: int = 0
     file_reads: dict[str, list[str]] = field(default_factory=dict)  # file key -> refs of its reads
     changed_shown: set[str] = field(default_factory=set)  # repeats made by a hub input change
+    raw_calls: set[str] = field(default_factory=set)  # call keys of inputs as the model wrote
     file_next: dict[str, int | None] = field(default_factory=dict)  # file key -> next start line
     failed_keys: dict[str, str] = field(default_factory=dict)  # call key -> "code: message"
     outputs: dict[str, "KeptOutput"] = field(default_factory=dict)  # call key -> its output
