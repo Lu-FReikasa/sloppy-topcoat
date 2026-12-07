@@ -500,8 +500,9 @@ Providers are interfaces in `node/internal/providers/` (`GPUProvider`, `ModelRun
 3. Add unit tests that run without the hardware (parse recorded API responses / sysfs
    fixtures in `testdata/`, or an `httptest` server for HTTP APIs such as llama-server's).
 4. Mark everything you could not run on the real machine with
-   `// UNVERIFIED on real hardware` and list it in the PR; remove the marker once it has been
-   tested locally.
+   `// UNVERIFIED on real hardware`, list it in the PR and give the file a line in
+   `docs/HARDWARE-CHECKS.md` (a hub test checks it); remove the marker and the line once it has
+   been tested locally.
 
 ## Generating the knowledge directory
 
