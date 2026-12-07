@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 DEV = Path(__file__).resolve().parents[2] / "scripts" / "dev"
 
 
@@ -120,3 +122,160 @@ def test_a_case_rule_reads_non_breaking_hyphens_and_spaces_as_plain() -> None:
     assert cases._has(r"92 ?%", "92\u202f% belegt")
     assert cases._has(r"metadata", "meta\u00addata saver")
     assert not cases._has(r"omada", "immich\u2011machine\u2011learning")
+
+
+TRACE_TASK = {
+    "id": "t1",
+    "parent_id": None,
+    "kind": "single",
+    "model": "m",
+    "status": "done",
+    "stop_reason": None,
+    "created": 100.0,
+    "finished": 131.25,
+}
+
+
+def test_a_trace_keeps_order_times_sizes_and_tool_calls_but_no_texts() -> None:
+    """#582: the trace says what happened and how long it took, not what a model or tool wrote."""
+    cases = load("live_cases")
+    answer = "the whole answer " * 50
+    output = "tool output " * 400
+    steps = [
+        {
+            "task_id": "t1",
+            "seq": 2,
+            "kind": "observation",
+            "at": 108.04,
+            "data": {
+                "kind": "tool",
+                "text": output,
+                "tool": {
+                    "node": "tools-a",
+                    "capability": "docker.ps",
+                    "input": {"all": True, "pad": "x" * 500},
+                    "ok": True,
+                },
+            },
+        },
+        {
+            "task_id": "t1",
+            "seq": 1,
+            "kind": "assistant",
+            "at": 104.5,
+            "data": {"content": "{...}", "tokens": 3100},
+        },
+        {
+            "task_id": "t1",
+            "seq": 3,
+            "kind": "observation",
+            "at": 109.0,
+            "data": {
+                "kind": "error",
+                "text": "You called docker.ps with the same input again. " + "y" * 400,
+            },
+        },
+        {
+            "task_id": "t1",
+            "seq": 4,
+            "kind": "assistant",
+            "at": 130.0,
+            "data": {"content": answer, "tokens": 4200},
+        },
+        {"task_id": "other", "seq": 1, "kind": "assistant", "at": 1.0, "data": {}},
+    ]
+    calls = [
+        {
+            "task_id": "t1",
+            "at": 125.0,
+            "chosen_node": "node-nvidia",
+            "chosen_model": "m",
+            "prompt_tokens": 4200,
+            "cached_tokens": 3000,
+            "duration_ms": 5000,
+            "error_code": None,
+        },
+        {
+            "task_id": "t1",
+            "at": 101.0,
+            "chosen_node": "node-nvidia",
+            "chosen_model": "m",
+            "prompt_tokens": 3100,
+            "cached_tokens": 0,
+            "waited_ms": 900,
+        },
+    ]
+    [task] = cases.shape_trace([TRACE_TASK], steps, calls)
+    assert task["seconds"] == 31.2 and task["status"] == "done"
+    assert [s["seq"] for s in task["steps"]] == [1, 2, 3, 4]
+    first, tool, sent_back, last = task["steps"]
+    assert first == {"seq": 1, "at": 4.5, "kind": "assistant", "tokens": 3100, "chars": 5}
+    assert tool["at"] == 8.0 and tool["sub"] == "tool" and tool["chars"] == len(output)
+    assert tool["tool"]["cap"] == "docker.ps" and tool["tool"]["ok"] is True
+    assert len(tool["tool"]["input"]) == cases.HEAD
+    assert "head" not in tool  # a tool output is kept by size only
+    assert sent_back["sub"] == "error" and sent_back["head"].startswith("You called docker.ps")
+    assert len(sent_back["head"]) == cases.HEAD
+    assert last["chars"] == len(answer) and "head" not in last
+    assert [c["at"] for c in task["calls"]] == [1.0, 25.0]
+    assert task["calls"][0] == {
+        "at": 1.0,
+        "chosen_node": "node-nvidia",
+        "chosen_model": "m",
+        "prompt_tokens": 3100,
+        "cached_tokens": 0,
+        "waited_ms": 900,
+    }
+    assert "error_code" not in task["calls"][1]
+
+
+def test_a_trace_lists_sub_tasks_after_their_parent_and_an_unfinished_task_has_no_seconds() -> None:
+    cases = load("live_cases")
+    child = {**TRACE_TASK, "id": "t2", "parent_id": "t1", "created": 110.0, "finished": None}
+    out = cases.shape_trace([child, TRACE_TASK], [], [])
+    assert [t["task"] for t in out] == ["t1", "t2"]
+    assert out[1]["parent"] == "t1" and out[1]["seconds"] is None and out[1]["steps"] == []
+
+
+def test_a_trace_file_is_one_compact_json_and_warns_above_what_a_note_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cases = load("live_cases")
+    monkeypatch.setattr(cases, "OUT", tmp_path)
+    path = cases.write_trace("r1", [{"case": "F8", "tasks": []}])
+    assert path == tmp_path / "r1_trace.json"
+    assert len(path.read_text().splitlines()) == 1
+    stored = cases.json.loads(path.read_text())
+    assert stored == {"round": "r1", "turns": [{"case": "F8", "tasks": []}]}
+    assert capsys.readouterr().err == ""
+    monkeypatch.setattr(cases, "NOTE_BYTES", 10)
+    cases.write_trace("r1", [])
+    assert "more than one note holds" in capsys.readouterr().err
+
+
+def test_a_round_run_without_trace_is_traced_afterwards_once_per_conversation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cases = load("live_cases")
+    monkeypatch.setattr(cases, "OUT", tmp_path)
+    rows = [
+        {"case": "F1-2.1", "lane": "m@n", "conversation": "c1"},
+        {"case": "F1-2.2", "lane": "m@n", "conversation": "c1"},
+        {"case": "F8", "lane": "m@n", "conversation": "c2"},
+        {"case": "F9", "lane": "m@n", "problems": ["crashed: x"]},
+    ]
+    (tmp_path / "r1_m_n.json").write_text(cases.json.dumps(rows))
+    (tmp_path / "r1_trace.json").write_text("{}")  # an earlier trace file is not read as results
+    asked: list[str] = []
+
+    def fake_trace(cid: str) -> list[dict[str, str]]:
+        asked.append(cid)
+        return [{"task": cid}]
+
+    monkeypatch.setattr(cases, "trace", fake_trace)
+    turns = cases.trace_round("r1")
+    assert asked == ["c1", "c2"]
+    assert [(t["case"], t["conversation"], t["tasks"]) for t in turns] == [
+        ("F1-2", "c1", [{"task": "c1"}]),
+        ("F8", "c2", [{"task": "c2"}]),
+    ]

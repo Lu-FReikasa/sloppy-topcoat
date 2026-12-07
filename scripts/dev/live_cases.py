@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The yardstick: fixed questions from real chats, asked in TEST chats, judged by rules, measured from the database.
 
-    live_cases.py ROUND MODEL@NODE[,MODEL@NODE...] [--only F1,F5] [--project TEST_PROJECT_ID]
+    live_cases.py ROUND MODEL@NODE[,MODEL@NODE...] [--only F1,F5] [--project TEST_PROJECT_ID] [--trace]
+    live_cases.py compare ROUND [ROUND...]
+    live_cases.py trace ROUND
 
 Runs on the hub host next to hubapi.py (token from hub.env, never printed). Every lane (MODEL@NODE) runs its cases one after
 the other; the lanes run at the same time. Each case is a conversation of one application with one or more turns; every turn
@@ -10,7 +12,10 @@ tool calls and how many failed, prompt tokens per call (mean, max), total prompt
 
 Nothing stays changed: chats are titled ``TEST yard …``; a theme is only checked (``/api/ui/themes/check``), never stored;
 F7 works in the TEST project only and every pending change of that project made by this run is refused at the end.
-Results: ``results/ROUND_<lane>.json`` and one table on stdout.
+Results: ``results/ROUND_<lane>.json`` and one table on stdout. ``--trace`` also writes ``results/ROUND_trace.json`` (#582):
+per turn every agent task behind the answer with its steps (time, kind, tokens, size, tool call, short hub notes) and its
+model requests (node, model, waits and timings, prompt/cached tokens), compact, to attach to a note as it is (it warns
+above the 512 KB a note holds). ``trace ROUND`` writes the same file afterwards for a round run without it, per conversation.
 """
 
 import argparse
@@ -430,6 +435,104 @@ def metrics(conversation: str, after_id: int) -> dict:
     }
 
 
+# --- trace export (#582): a round's steps, sizes and timings as one file to attach to a note ---------------------------
+NOTE_BYTES = 512 * 1024  # what one note of the notes exchange holds
+HEAD = 160  # characters kept of a tool input or a hub note; answers and tool outputs only by size
+
+
+def _json_rows(sql: str) -> list[dict]:
+    return [json.loads(r[0]) for r in psql(f"select row_to_json(x) from ({sql}) x")]
+
+
+def _step(row: dict, t0: float) -> dict:
+    """One step of a task, compact: when, what, how big; no answer text or tool output."""
+    data = row.get("data") or {}
+    text = data.get("content") if row["kind"] == "assistant" else data.get("text")
+    out: dict = {"seq": row["seq"], "at": round(row["at"] - t0, 1), "kind": row["kind"]}
+    if row["kind"] == "observation" and data.get("kind"):
+        out["sub"] = data["kind"]
+    if data.get("tokens") is not None:
+        out["tokens"] = data["tokens"]
+    if isinstance(text, str):
+        out["chars"] = len(text)
+    tool = data.get("tool")
+    if isinstance(tool, dict):
+        out["tool"] = {k: v for k, v in {
+            "cap": tool.get("capability"), "node": tool.get("node"), "ok": tool.get("ok"), "code": tool.get("code"),
+            "input": json.dumps(tool["input"], ensure_ascii=False)[:HEAD] if tool.get("input") is not None else None,
+        }.items() if v is not None}
+    elif isinstance(text, str) and row["kind"] != "assistant":
+        out["head"] = text[:HEAD]  # a hub note, a send-back, a hint: short and written by the hub
+    return out
+
+
+CALL_KEYS = ("work", "chosen_node", "chosen_model", "source", "outcome", "error_code", "model_loaded", "waited_ms",
+             "duration_ms", "prompt_ms", "predicted_ms", "prompt_tokens", "cached_tokens", "tokens", "finish_reason")
+
+
+def shape_trace(tasks: list[dict], steps: list[dict], calls: list[dict]) -> list[dict]:
+    """Tasks in start order, each with its steps and model requests; times in seconds since the task was created."""
+    out = []
+    for task in sorted(tasks, key=lambda t: t["created"]):
+        t0 = task["created"]
+        mine = sorted((s for s in steps if s["task_id"] == task["id"]), key=lambda s: s["seq"])
+        reqs = sorted((c for c in calls if c["task_id"] == task["id"]), key=lambda c: c["at"])
+        out.append({
+            "task": task["id"], "parent": task.get("parent_id"), "kind": task.get("kind"), "model": task.get("model"),
+            "status": task.get("status"), "stop": task.get("stop_reason"),
+            "seconds": round(task["finished"] - t0, 1) if task.get("finished") else None,
+            "steps": [_step(s, t0) for s in mine],
+            "calls": [{"at": round(c["at"] - t0, 1), **{k: c[k] for k in CALL_KEYS if c.get(k) is not None}} for c in reqs],
+        })
+    return out
+
+
+def trace(conversation: str, after_id: int = 0) -> list[dict]:
+    """The agent tasks behind the answers after message ``after_id`` (children included), with steps and model requests."""
+    tasks = _json_rows(
+        "select id, parent_id, kind, model, status, stop_reason, extract(epoch from created_at) as created, "
+        "extract(epoch from finished_at) as finished from agent_tasks where id in (select agent_task_id from messages "
+        "where conversation_id='%s' and id > %d and agent_task_id is not null)" % (conversation, after_id)
+    )
+    if not tasks:
+        return []
+    tasks += _json_rows(
+        "select id, parent_id, kind, model, status, stop_reason, extract(epoch from created_at) as created, "
+        "extract(epoch from finished_at) as finished from agent_tasks where parent_id in (%s)"
+        % ",".join(f"'{t['id']}'" for t in tasks)
+    )
+    ids = ",".join(f"'{t['id']}'" for t in tasks)
+    steps = _json_rows(f"select task_id, seq, kind, data, extract(epoch from created_at) as at from agent_steps where task_id in ({ids})")
+    calls = _json_rows(f"select *, extract(epoch from created_at) as at from job_records where task_id in ({ids})")
+    return shape_trace(tasks, steps, calls)
+
+
+def write_trace(rnd: str, turns: list[dict]) -> Path:
+    """One compact file per round; says so when it is too big for one note."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"{rnd}_trace.json"
+    body = json.dumps({"round": rnd, "turns": turns}, ensure_ascii=False, separators=(",", ":"))
+    path.write_text(body + "\n")
+    size = len(body.encode())
+    if size > NOTE_BYTES:
+        print(f"{path}: {size // 1024} KB, more than one note holds ({NOTE_BYTES // 1024} KB); split it with --only", file=sys.stderr)
+    return path
+
+
+def trace_round(rnd: str) -> list[dict]:
+    """Traces of a round that ran without --trace, read from its stored result files: one entry per conversation."""
+    turns, seen = [], set()
+    for f in sorted(OUT.glob(f"{rnd}_*.json")):
+        if f.name.endswith(("_trace.json", "_table.md")):
+            continue
+        for r in json.loads(f.read_text()):
+            cid = r.get("conversation")
+            if cid and cid not in seen:
+                seen.add(cid)
+                turns.append({"case": r["case"].split(".")[0], "lane": r["lane"], "conversation": cid, "tasks": trace(cid)})
+    return turns
+
+
 def last_id(conversation: str) -> int:
     rows = psql("select coalesce(max(id),0) from messages where conversation_id='%s'" % conversation)
     return int(rows[0][0])
@@ -502,7 +605,7 @@ def isolate(lanes: list[str]) -> dict:
     return original
 
 
-def run_case(case, lane: str, project: str | None, rnd: str) -> list[dict]:
+def run_case(case, lane: str, project: str | None, rnd: str, traces: list | None = None) -> list[dict]:
     name, app, turns = case
     model, node = lane.split("@", 1)
     conv = json.loads(api("POST", "/api/conversations", {
@@ -535,6 +638,13 @@ def run_case(case, lane: str, project: str | None, rnd: str) -> list[dict]:
         if OFFERS.search(body):
             problems.append("offers to look instead of looking")
         during = foreign(node, model)
+        if traces is not None:
+            try:
+                tasks = trace(cid, before)
+            except Exception as exc:  # noqa: BLE001  (a trace never fails the case)
+                tasks = [{"error": f"trace failed: {exc}"}]
+            traces.append({"case": name if len(turns) == 1 else f"{name}.{i}", "lane": lane, "conversation": cid,
+                           "seconds": secs, "pass": not problems, "tasks": tasks})
         out.append({
             "case": name if len(turns) == 1 else f"{name}.{i}", "lane": lane, "seconds": secs, "pass": not problems,
             "problems": problems, "metrics": m, "answer_node": answer.get("node"), "conversation": cid,
@@ -551,11 +661,11 @@ def run_case(case, lane: str, project: str | None, rnd: str) -> list[dict]:
     return out
 
 
-def run_lane(lane: str, cases, project, rnd, results: dict) -> None:
+def run_lane(lane: str, cases, project, rnd, results: dict, traces: list | None = None) -> None:
     rows: list[dict] = []
     for case in cases:
         try:
-            rows += run_case(case, lane, project, rnd)
+            rows += run_case(case, lane, project, rnd, traces)
         except Exception as exc:  # noqa: BLE001
             rows.append({"case": case[0], "lane": lane, "pass": False, "problems": [f"crashed: {exc}"], "metrics": {}})
         OUT.mkdir(parents=True, exist_ok=True)
@@ -585,6 +695,7 @@ def main() -> int:
     ap.add_argument("lanes")
     ap.add_argument("--only", default="")
     ap.add_argument("--project", default=None)
+    ap.add_argument("--trace", action="store_true", help="also write ROUND_trace.json: steps, sizes and timings per turn")
     args = ap.parse_args()
     only = {x.strip() for x in args.only.split(",") if x.strip()}
     cases = [c for c in CASES if not only or c[0] in only or any(o in c[0] for o in only)]
@@ -598,7 +709,11 @@ def main() -> int:
     # in the middle of a measurement (2026-12-04: a 30B model pushed the measured one off the card)
     api("POST", "/api/scheduling/pause", {"minutes": 180})
     original = isolate(lanes)
-    threads = [threading.Thread(target=run_lane, args=(lane, cases, args.project, args.round, results)) for lane in args.lanes.split(",")]
+    traces: list | None = [] if args.trace else None
+    threads = [
+        threading.Thread(target=run_lane, args=(lane, cases, args.project, args.round, results, traces))
+        for lane in args.lanes.split(",")
+    ]
     for t in threads:
         t.start()
     try:
@@ -620,6 +735,8 @@ def main() -> int:
             except Exception:  # noqa: BLE001
                 pass
         api("POST", "/api/scheduling/pause", {"minutes": 0})
+        if traces is not None:
+            print(f"trace: {write_trace(args.round, traces)}", flush=True)
     text = table(results)
     (OUT / f"{args.round}_table.md").write_text(text + "\n")
     print(text)
@@ -662,5 +779,8 @@ def compare(rounds: list[str]) -> str:
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "compare":
         print(compare(sys.argv[2:]))
+        raise SystemExit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == "trace":
+        print(write_trace(sys.argv[2], trace_round(sys.argv[2])))
         raise SystemExit(0)
     raise SystemExit(main())
