@@ -10,12 +10,28 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import agent_contract, plugin_registry
+from topcoat_hub.api.ui_answers import (
+    Bootstrap,
+    Commands,
+    Deleted,
+    Plugins,
+    Prefs,
+    PrefsDefaults,
+    Profile,
+    Profiles,
+    Theme,
+    ThemeCheck,
+    UserProfile,
+    Users,
+    Workspace,
+    WorkspaceAgent,
+    Workspaces,
+)
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.models import UiGrant, UiProfile, UiTemplate, User
 from topcoat_hub.services import services
@@ -88,7 +104,7 @@ async def _visible(db: AsyncSession, user: CurrentUser, key: str) -> tuple[UiTem
 # --- what a person is offered --------------------------------------------------------------------
 
 
-@router.get("/bootstrap")
+@router.get("/bootstrap", response_model=Bootstrap)
 async def bootstrap(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """Everything the web needs to draw: the person's access, choices (the desktop), the modules
     they may open and the programs they are offered."""
@@ -125,7 +141,7 @@ async def _offered(request: Request, user: CurrentUser) -> tuple[list[dict[str, 
     return manifests, visible
 
 
-@router.get("/plugins")
+@router.get("/plugins", response_model=Plugins)
 async def plugins_list(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """The plug-ins a person is offered (D105): the version in force of every enabled plug-in
     of a program they may see, and of the enabled plug-ins that are no program."""
@@ -133,7 +149,7 @@ async def plugins_list(request: Request, user: CurrentUser = Depends(api_user)) 
     return {"plugins": manifests}
 
 
-@router.get("/commands")
+@router.get("/commands", response_model=Commands)
 async def commands_list(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """The one list of commands every menu reads (D105): the palette, a theme's menus, the
     desktop client's selector and tray, the Windows command palette. Follows the registry: a
@@ -150,13 +166,13 @@ class PrefsBody(BaseModel):
     desktop: dict[str, Any] | None = None
 
 
-@router.get("/prefs")
+@router.get("/prefs", response_model=Prefs)
 async def get_prefs(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     async with services(request).sessionmaker() as db:
         return await PrefsStore(db, user.uuid).get()
 
 
-@router.put("/prefs")
+@router.put("/prefs", response_model=Prefs)
 async def put_prefs(
     body: PrefsBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -175,7 +191,7 @@ async def put_prefs(
 # --- themes (docs/THEMES.md) ---------------------------------------------------------------------
 
 
-@router.get("/themes")
+@router.get("/themes", response_model=list[Theme])
 async def list_themes(
     request: Request, _user: CurrentUser = Depends(api_user)
 ) -> list[dict[str, Any]]:
@@ -187,7 +203,7 @@ async def list_themes(
         ]
 
 
-@router.post("/themes/check")
+@router.post("/themes/check", response_model=ThemeCheck)
 async def check_theme(
     doc: dict[str, Any], request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -198,9 +214,13 @@ async def check_theme(
     return {"problems": themes_mod.theme_problems(fixed, known), "normalised": notes}
 
 
-@router.put("/themes/{key}")
+@router.put("/themes/{key}", response_model=Theme)
 async def put_theme(
-    key: str, doc: dict[str, Any], request: Request, admin: CurrentUser = Depends(require_admin)
+    key: str,
+    doc: dict[str, Any],
+    request: Request,
+    response: Response,
+    admin: CurrentUser = Depends(require_admin),
 ) -> Any:
     """Create a theme or replace the one of this key. The document must carry the same key."""
     if doc.get("key") != key:
@@ -218,7 +238,8 @@ async def put_theme(
             detail={"code": "invalid_theme", "message": str(exc), "problems": exc.problems},
         ) from exc
     _publish(request, "ui_themes", {})
-    return JSONResponse(view, status_code=201 if created else 200)
+    response.status_code = 201 if created else 200
+    return view
 
 
 @router.delete("/themes/{key}", status_code=204)
@@ -234,12 +255,12 @@ async def delete_theme(
     _publish(request, "ui_themes", {})
 
 
-@router.get("/prefs/defaults")
+@router.get("/prefs/defaults", response_model=PrefsDefaults)
 async def prefs_defaults(_user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     return {"prefs": prefs_mod.DEFAULT_PREFS}
 
 
-@router.get("/workspaces/{key}/agent")
+@router.get("/workspaces/{key}/agent", response_model=WorkspaceAgent)
 async def workspace_agent(
     key: str,
     request: Request,
@@ -286,7 +307,7 @@ class DuplicateBody(BaseModel):
     title: str | None = None
 
 
-@router.get("/templates")
+@router.get("/templates", response_model=Workspaces)
 async def list_templates(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -294,7 +315,7 @@ async def list_templates(
         return {"templates": [template_view(t) for t in await TemplateStore(db).all()]}
 
 
-@router.get("/templates/{key}")
+@router.get("/templates/{key}", response_model=Workspace)
 async def get_template(
     key: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -305,9 +326,13 @@ async def get_template(
         return template_view(template)
 
 
-@router.put("/templates/{key}")
+@router.put("/templates/{key}", response_model=Workspace)
 async def put_template(
-    key: str, body: TemplateBody, request: Request, admin: CurrentUser = Depends(require_admin)
+    key: str,
+    body: TemplateBody,
+    request: Request,
+    response: Response,
+    admin: CurrentUser = Depends(require_admin),
 ) -> Any:
     """Create a workspace or replace an own one (a built-in one is duplicated first)."""
     runtime = _runtime(request)
@@ -327,10 +352,11 @@ async def put_template(
     except UiError as exc:
         raise _fail(exc) from exc
     _publish(request, "ui_access", {})
-    return JSONResponse(view, status_code=201 if created else 200)
+    response.status_code = 201 if created else 200
+    return view
 
 
-@router.post("/templates/{key}/duplicate", status_code=201)
+@router.post("/templates/{key}/duplicate", status_code=201, response_model=Workspace)
 async def duplicate_template(
     key: str, body: DuplicateBody, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -362,7 +388,7 @@ async def duplicate_template(
     return view
 
 
-@router.delete("/templates/{key}")
+@router.delete("/templates/{key}", response_model=Deleted)
 async def delete_template(
     key: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -409,7 +435,7 @@ def profile_view(p: UiProfile, grants: list[UiGrant]) -> dict[str, Any]:
     }
 
 
-@router.get("/profiles")
+@router.get("/profiles", response_model=Profiles)
 async def list_profiles(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -418,7 +444,7 @@ async def list_profiles(
         return {"profiles": [profile_view(p, g) for p, g in rows]}
 
 
-@router.put("/profiles/{name}")
+@router.put("/profiles/{name}", response_model=Profile)
 async def put_profile(
     name: str, body: ProfileBody, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -437,7 +463,7 @@ async def put_profile(
     return view
 
 
-@router.delete("/profiles/{name}")
+@router.delete("/profiles/{name}", response_model=Deleted)
 async def delete_profile(
     name: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -455,7 +481,7 @@ async def delete_profile(
     return {"deleted": name}
 
 
-@router.get("/users")
+@router.get("/users", response_model=Users)
 async def list_users(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -470,7 +496,7 @@ class UserProfileBody(BaseModel):
     profile: str | None
 
 
-@router.put("/users/{user_id}/profile")
+@router.put("/users/{user_id}/profile", response_model=UserProfile)
 async def put_user_profile(
     user_id: uuid.UUID,
     body: UserProfileBody,
