@@ -138,9 +138,13 @@ func TestDownloadResumesAndVerifies(t *testing.T) {
 	}
 }
 
-// fastStall is a stall policy for tests: tens of milliseconds instead of minutes.
+// fastStall is a stall policy for tests: tenths of a second instead of minutes. It must still
+// let a healthy connection through on a slow CI runner (Windows) that pauses for a while before
+// the first byte or between writes; 1 MiB/s over 150 ms and 80 ms without a byte made the
+// resumed connection stall again there (3 GETs, ledger #586). The trickle (about 200 bytes/s)
+// and the hang stay far below these limits.
 func fastStall(tries int) StallPolicy {
-	return StallPolicy{MinBytesPerSec: 1 << 20, Window: 150 * time.Millisecond, NoByte: 80 * time.Millisecond, Tries: tries, Backoff: time.Millisecond}
+	return StallPolicy{MinBytesPerSec: 16 << 10, Window: 300 * time.Millisecond, NoByte: 400 * time.Millisecond, Tries: tries, Backoff: time.Millisecond}
 }
 
 func TestDownloadResumesOnAFreshConnection(t *testing.T) {
