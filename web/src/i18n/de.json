@@ -1589,7 +1589,7 @@
     "fast": "Schnell",
     "balanced": "Ausgewogen",
     "thorough": "Gründlich",
-    "fastHint": "Schnell: sofort auf der schnellsten bereiten Node (Ziel: etwa 5 Minuten Rechenzeit), höchstens 2 Werkzeugaufrufe, keine Nachprüfung.",
+    "fastHint": "Schnell: sofort auf dem schnellsten bereiten Node (Ziel: etwa 5 Minuten Rechenzeit), höchstens 2 Werkzeugaufrufe, keine Nachprüfung.",
     "balancedHint": "Ausgewogen: ein gutes Modell auf einem GPU-Node (Ziel: etwa 30 Minuten Rechenzeit).",
     "thoroughHint": "Gründlich: das beste Ergebnis, egal wie lange; das große Modell sieht sich jede Antwort noch einmal an.",
     "models": "Antwort: {{model}}",
@@ -1936,7 +1936,7 @@
   "identity": {
     "heading": "Identitäten",
     "intro": "Wer in welcher Gruppe ist und welche Gruppe welche App öffnet, gelesen aus Keycloak über einen Werkzeug-Node. Hier wird nichts verändert. Die Seite zeigt, wie alt der Blick ist und was er nicht sehen kann.",
-    "none": "Hier ist keine Quelle sichtbar: Ein Admin muss dir keycloak.snapshot auf einem Node erlauben, deren Connectors-Datei den Abschnitt keycloak hat.",
+    "none": "Hier ist keine Quelle sichtbar: Ein Admin muss dir keycloak.snapshot auf einem Node erlauben, dessen Connectors-Datei den Abschnitt keycloak hat.",
     "realm": "Realm {{realm}}",
     "refresh": "Neu lesen",
     "sourceFailed": "Diese Quelle ließ sich nicht lesen: {{message}}",
