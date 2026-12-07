@@ -2556,6 +2556,7 @@ class Gateway:
         payload: dict[str, Any],
         min_context: int = 0,
         label: str = "",
+        placement: Placement | None = None,
     ) -> dict[str, Any]:
         """Like :meth:`call`, but the request is a stream and the pieces are put together again
         into the answer a non-streaming request would have returned.
@@ -2579,6 +2580,7 @@ class Gateway:
                 body,
                 accept="text/event-stream",
                 min_context=min_context,
+                placement=placement,
                 wait_pinned=label in WAIT_PINNED_LABELS,
             )
         assembler = StreamAssembler()

@@ -1,0 +1,181 @@
+"""A block ``ask`` step is cut to the context of the node that serves it (#604).
+
+The lead of an issue investigation reads up to 40,000 characters of findings plus the wiki
+excerpt and decisions (roughly 13-18k tokens); on a model loaded with 8k or 16k its late rounds
+overflowed, because block steps neither fitted their prompt nor asked for a context."""
+
+import asyncio
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from tests.test_blocks import FakePorts, prog
+from topcoat_hub.blocks import prompt_budget, service
+from topcoat_hub.blocks.engine import BlockEngine
+from topcoat_hub.gateway import GatewayError
+from topcoat_hub.model_resolver import ModelResolver
+from topcoat_hub.node_policy import NodePolicy
+
+OK = {"choices": [{"message": {"content": "ok"}}]}
+
+
+def findings(rounds: int) -> str:
+    """Rounds of findings as the investigation writes them: prose, and a quote per round."""
+    parts = ["QUESTION: why does the hub drop the session?"]
+    for i in range(rounds):
+        parts.append(f"round {i}: " + "the reader looked at the gateway and found nothing. " * 20)
+        parts.append(f"hub/src/topcoat_hub/gateway_{i}.py:{100 + i} closes the socket early")
+    parts.append("NEWEST: the last round's answer")
+    return "\n".join(parts)
+
+
+def test_a_text_that_fits_stays_as_it_is() -> None:
+    text = findings(2)
+    assert prompt_budget.trim_text(text, len(text)) == text
+
+
+def test_the_cut_keeps_the_start_the_newest_part_and_the_quotes_between() -> None:
+    text = findings(60)
+    cut = prompt_budget.trim_text(text, 12_000)
+    assert len(cut) <= 12_000
+    assert cut.startswith("QUESTION: why does the hub drop the session?")
+    assert cut.endswith("NEWEST: the last round's answer")
+    assert "characters left out to fit the model's context" in cut
+    # a quote from the middle survives without its prose around it
+    assert "hub/src/topcoat_hub/gateway_20.py:120 closes the socket early" in cut
+    assert "round 20:" not in cut
+
+
+def test_when_the_quotes_do_not_all_fit_the_newest_are_kept() -> None:
+    text = findings(400)
+    cut = prompt_budget.trim_text(text, 6_000)
+    assert len(cut) <= 6_000
+    middle = cut.split("their path:line quotes follow]")[1]
+    assert "gateway_399.py:499" in cut and "gateway_10.py:110" not in cut
+    assert "gateway_" in middle.split("[... the newest part follows]")[0]
+
+
+def test_a_time_of_day_is_no_quote() -> None:
+    assert prompt_budget.QUOTE.search("the run started at 12:30") is None
+    assert prompt_budget.QUOTE.search("see web/src/blocks/edit.ts:41") is not None
+
+
+def test_the_budget_leaves_room_for_the_answer() -> None:
+    chars = prompt_budget.budget_chars(8192, 3500)
+    assert chars == int((8192 - 3500 - prompt_budget.MARGIN_TOKENS) * 3.0)
+    assert prompt_budget.budget_chars(2048, 3500) == prompt_budget.MIN_CHARS
+
+
+def test_fit_cuts_the_longest_message_and_leaves_the_system_prompt() -> None:
+    system = {"role": "system", "content": "You lead an issue investigation."}
+    user = {"role": "user", "content": findings(80)}
+    fitted, left_out = prompt_budget.fit([system, user], 10_000)
+    assert fitted[0] == system
+    assert left_out > 0 and prompt_budget.message_chars(fitted) <= 10_000
+    assert user["content"] == findings(80)  # the caller's messages are not changed
+
+
+class Gateway:
+    """Reserves a node with a small context and records what was sent."""
+
+    def __init__(self, context: int | None, refuse: bool = False) -> None:
+        self.policy = NodePolicy()
+        self.resolver = ModelResolver(self)  # type: ignore[arg-type]
+        self.context = context
+        self.refuse = refuse
+        self.reserved: list[tuple[str, int]] = []
+        self.sent: list[dict[str, Any]] = []
+
+    async def reserve(self, requested: str, min_context: int = 0) -> SimpleNamespace:
+        self.reserved.append((requested, min_context))
+        if self.refuse:
+            raise GatewayError(503, "busy", "the node is busy")
+        return SimpleNamespace(context_length=self.context, cand=SimpleNamespace(name="node-a"))
+
+    async def call_streamed(
+        self, requested, path, payload, label="", min_context=0, placement=None
+    ):  # type: ignore[no-untyped-def]
+        self.sent.append(
+            {"messages": payload["messages"], "min_context": min_context, "placement": placement}
+        )
+        return OK
+
+
+def ports(gateway: Gateway, **settings: Any) -> service.HubBlockPorts:
+    return service.HubBlockPorts(gateway, None, None, SimpleNamespace(**settings), None)  # type: ignore[arg-type]
+
+
+PICKED = SimpleNamespace(requested="coder@node-a", model="coder", exclusive=False, node="node-a")
+
+
+@pytest.mark.asyncio
+async def test_a_long_step_is_cut_to_the_reserved_nodes_context() -> None:
+    gw = Gateway(context=8192)
+    messages = [{"role": "user", "content": findings(80)}]
+    assert await ports(gw).ask(messages, PICKED, 3500, 0.0) == ("ok", "coder")  # type: ignore[arg-type]
+    assert gw.reserved == [("coder@node-a", 0)]
+    sent = gw.sent[0]
+    assert sent["placement"] is not None  # the call goes to the node the budget came from
+    assert prompt_budget.message_chars(sent["messages"]) <= prompt_budget.budget_chars(8192, 3500)
+    assert sent["messages"][0]["content"].endswith("NEWEST: the last round's answer")
+
+
+@pytest.mark.asyncio
+async def test_the_planner_asks_for_its_context_and_is_budgeted_with_it() -> None:
+    gw = Gateway(context=8192)
+    messages = [{"role": "user", "content": findings(80)}]
+    p = ports(gw, block_planner_min_context=16384)
+    await p.ask(messages, PICKED, 3500, 0.0, role="planner")  # type: ignore[arg-type]
+    assert gw.reserved == [("coder@node-a", 16384)]
+    sent = gw.sent[0]
+    assert sent["min_context"] == 16384
+    # the gateway loads the model again with the floor: the budget is the floor's
+    assert prompt_budget.message_chars(sent["messages"]) <= prompt_budget.budget_chars(16384, 3500)
+    assert prompt_budget.message_chars(sent["messages"]) > prompt_budget.budget_chars(8192, 3500)
+
+
+@pytest.mark.asyncio
+async def test_a_short_step_needs_no_reservation() -> None:
+    gw = Gateway(context=8192)
+    messages = [{"role": "user", "content": "a short question"}]
+    await ports(gw).ask(messages, PICKED, 500, 0.0)  # type: ignore[arg-type]
+    assert gw.reserved == [] and gw.sent[0]["messages"] == messages
+
+
+@pytest.mark.asyncio
+async def test_a_failed_reservation_sends_the_prompt_as_before() -> None:
+    gw = Gateway(context=8192, refuse=True)
+    messages = [{"role": "user", "content": findings(80)}]
+    await ports(gw).ask(messages, PICKED, 3500, 0.0)  # type: ignore[arg-type]
+    assert gw.sent[0]["messages"] == messages and gw.sent[0]["placement"] is None
+
+
+class RolePorts(FakePorts):
+    def __init__(self) -> None:
+        super().__init__(lambda m, msgs: "a plan")
+        self.roles: list[str] = []
+
+    async def ask(
+        self, messages, picked, max_tokens, temperature, think=None, schema=None, role=""
+    ):  # type: ignore[no-untyped-def]
+        self.roles.append(role)
+        return await super().ask(messages, picked, max_tokens, temperature, think, schema)
+
+
+def test_the_engine_passes_the_blocks_role_to_a_port_that_takes_it() -> None:
+    ports_ = RolePorts()
+    p = prog(
+        {"b": "ask", "prompt": "{{question}}", "out": "a", "role": "planner"},
+        {"b": "ask", "prompt": "{{a}}", "out": "b"},
+    )
+    result = asyncio.run(BlockEngine(ports_, seed=1).run(p, {"question": "why?"}))
+    assert result.status == "ok"
+    assert ports_.roles == ["planner", ""]
+
+
+def test_a_port_without_the_role_parameter_is_called_as_before() -> None:
+    ports_ = FakePorts(lambda m, msgs: "a plan")
+    p = prog({"b": "ask", "prompt": "{{question}}", "out": "a", "role": "planner"})
+    result = asyncio.run(BlockEngine(ports_, seed=1).run(p, {"question": "why?"}))
+    assert result.status == "ok"

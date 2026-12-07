@@ -29,7 +29,7 @@ from topcoat_hub.agent_service import ORIGIN_BLOCK, AgentService
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.bench.service import latest_ratings
-from topcoat_hub.blocks import bindings, builtin
+from topcoat_hub.blocks import bindings, builtin, prompt_budget
 from topcoat_hub.blocks import pick as picks
 from topcoat_hub.blocks.engine import (
     AgentOutcome,
@@ -44,7 +44,7 @@ from topcoat_hub.build_info import BUILD
 from topcoat_hub.chat import hub_language
 from topcoat_hub.chat_tools import ToolCheck
 from topcoat_hub.config import Settings
-from topcoat_hub.gateway import CUT, ROOM_CODES, Gateway, GatewayError
+from topcoat_hub.gateway import CUT, ROOM_CODES, Gateway, GatewayError, Placement
 from topcoat_hub.report_doc import ReportInput, build_document
 from topcoat_hub.report_store import ReportError, ReportStore, utcnow
 from topcoat_hub.tools import Caller, ToolError
@@ -224,7 +224,14 @@ class HubBlockPorts:
                 return f"{c.model}@{c.node}", c.model
         return None
 
-    async def _call(self, requested: str, model: str, payload: dict[str, Any]) -> dict[str, Any]:
+    async def _call(
+        self,
+        requested: str,
+        model: str,
+        payload: dict[str, Any],
+        min_context: int = 0,
+        placement: Placement | None = None,
+    ) -> dict[str, Any]:
         """One request of a block step. No room for the model right now (``ROOM_CODES``) is a
         bounded wait on the gateway's ``retry_after`` (``block_room_wait_seconds``), not a failed
         run (#263); a pinned request waits in the gateway instead."""
@@ -237,7 +244,7 @@ class HubBlockPorts:
         until = asyncio.get_running_loop().time() + bound
         while True:
             try:
-                return await self._call_once(requested, model, payload)
+                return await self._call_once(requested, model, payload, min_context, placement)
             except GatewayError as exc:
                 left = until - asyncio.get_running_loop().time()
                 if exc.code not in ROOM_CODES or exc.status != 503 or left <= 0:
@@ -248,15 +255,24 @@ class HubBlockPorts:
                     exc.message, pause,
                 )  # fmt: skip
                 await asyncio.sleep(pause)
+                placement = None  # after a wait for room the request routes afresh
 
     async def _call_once(
-        self, requested: str, model: str, payload: dict[str, Any]
+        self,
+        requested: str,
+        model: str,
+        payload: dict[str, Any],
+        min_context: int = 0,
+        placement: Placement | None = None,
     ) -> dict[str, Any]:
         """One request. A server that refuses the enforced form (400/422 while
         ``response_format`` is set) is asked again without it, and the model is remembered."""
+        extra: dict[str, Any] = {"min_context": min_context} if min_context else {}
+        if placement is not None:
+            extra["placement"] = placement
         try:
             return await self.gateway.call_streamed(
-                requested, "/v1/chat/completions", payload, label="block"
+                requested, "/v1/chat/completions", payload, label="block", **extra
             )
         except GatewayError as exc:
             if "response_format" not in payload or exc.status not in (400, 422) or exc.reason:
@@ -265,8 +281,39 @@ class HubBlockPorts:
             payload.pop("response_format")
             log.warning("block step: %s refused json_schema (%s), asked without it", model, exc)
             return await self.gateway.call_streamed(
-                requested, "/v1/chat/completions", payload, label="block"
+                requested, "/v1/chat/completions", payload, label="block", **extra
             )
+
+    async def _fit(
+        self,
+        requested: str,
+        messages: list[dict[str, str]],
+        max_tokens: int,
+        min_context: int,
+    ) -> tuple[list[dict[str, str]], Placement | None]:
+        """The step's messages cut to the context of the node that will serve it (#604): the
+        gateway reserves that node (and loads the model there), so its context length is known
+        before the prompt goes out. A prompt that fits every node needs no reservation; a
+        reservation that fails leaves the prompt as it is and the call routes as before."""
+        if not prompt_budget.may_overflow(messages, max_tokens):
+            return messages, None
+        try:
+            placement = await self.gateway.reserve(requested, min_context)
+        except GatewayError as exc:
+            log.info("block step: no reservation for %s (%s)", requested, exc.message)
+            return messages, None
+        context = placement.context_length
+        if not context:
+            return messages, placement
+        # a floor the loaded model falls short of: the gateway loads it again with the floor
+        chars = prompt_budget.budget_chars(max(context, min_context), max_tokens)
+        fitted, left_out = prompt_budget.fit(messages, chars)
+        if left_out:
+            log.warning(
+                "block step: %d characters of the prompt left out to fit %s tokens on %s",
+                left_out, context, placement.cand.name,
+            )  # fmt: skip
+        return fitted, placement
 
     async def ask(
         self,
@@ -276,7 +323,9 @@ class HubBlockPorts:
         temperature: float,
         think: bool | None = None,
         schema: dict[str, Any] | None = None,
+        role: str = "",
     ) -> tuple[str, str]:
+        """``role``: the block's role; a ``planner`` asks for ``block_planner_min_context``."""
         if picked is not None:
             requested, model = picked.requested, picked.model
         elif (target := await self._house_target()) is not None:
@@ -301,8 +350,13 @@ class HubBlockPorts:
             }
         if picked is not None and picked.exclusive and picked.node:
             await self.gateway.unload_others(picked.node, picked.model)
+        floor = int(getattr(self.settings, "block_planner_min_context", 0) or 0)
+        min_context = floor if role == "planner" else 0
+        payload["messages"], placement = await self._fit(
+            requested, messages, max_tokens, min_context
+        )
         try:
-            data = await self._call(requested, model, payload)
+            data = await self._call(requested, model, payload, min_context, placement)
         except GatewayError as exc:
             if exc.reason != CUT:
                 raise BlockFailure(failure_text(requested, exc)) from exc
@@ -315,7 +369,7 @@ class HubBlockPorts:
             log.warning("block step: %s broke off (%s), once more on %s", requested, exc, again[0])
             requested, model = again
             try:
-                data = await self._call(requested, model, payload)
+                data = await self._call(requested, model, payload, min_context)
             except GatewayError as exc2:
                 raise BlockFailure(
                     f"{exc.message}; once more on {requested}: {exc2.message}"
