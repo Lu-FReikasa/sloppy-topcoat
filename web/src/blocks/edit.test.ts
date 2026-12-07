@@ -52,7 +52,7 @@ describe("the typing rules", () => {
 
   it("wants a verdict or a yes/no to test, in the right form", () => {
     expect(analyze(setField(PROGRAM, [], 2, "cond", "draft.ok"))[0]?.message).toContain(
-      "not a bool, verdict or compare",
+      "not a bool, verdict, compare or texts",
     );
     expect(analyze(setField(PROGRAM, [], 2, "cond", "v"))[0]?.message).toBe("use v.ok here");
     expect(analyze(setField(PROGRAM, [], 2, "cond", "not v.ok"))).toEqual([]);
@@ -326,6 +326,33 @@ describe("agrees with the hub", () => {
       "{{row}} is not defined",
     ],
     [
+      // #689: an ask that answers with a list feeds a for_each, in the editor too
+      {
+        inputs: { q: "text" },
+        stack: [
+          { b: "ask", prompt: "{{q}}", as: "texts", out: "items" },
+          { b: "for_each", in: "items", as: "it", stack: [{ b: "set", value: "{{it}}", out: "row" }] },
+        ],
+      },
+      null,
+    ],
+    [{ inputs: { q: "text" }, stack: [{ b: "ask", prompt: "{{q}}", as: "list", out: "items" }] }, "one of text, texts"],
+    // review of #704: a list can be avoided as its author and tested for items, as on the hub
+    [
+      {
+        inputs: { q: "text" },
+        stack: [
+          { b: "ask", prompt: "{{q}}", as: "texts", out: "subs" },
+          { b: "if", cond: "not subs", then: [{ b: "set", value: "{{q}}", out: "none" }], else: [] },
+          { b: "ask", prompt: "{{q}}", pick: { other_than: ["subs"] }, out: "second" },
+        ],
+      },
+      null,
+    ],
+    [
+      { inputs: { q: "text" }, stack: [{ b: "ask", prompt: "{{q}}", max_items: 3, out: "items" }] },
+      "only for as: texts",
+    ],
       // #688: two lanes whose loops use the same item name share it at run time
       {
         inputs: { items: "texts" },

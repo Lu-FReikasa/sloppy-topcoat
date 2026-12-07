@@ -3408,6 +3408,7 @@
       "report": "Files its own report",
       "mode": "Mode",
       "rule": "Rule",
+      "askAs": "Answers as",
       "as": "Each item is called",
       "collect": "Gathers after each round",
       "into": "Into the list",

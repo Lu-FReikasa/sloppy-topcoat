@@ -3408,6 +3408,7 @@
       "report": "Legt einen eigenen Bericht ab",
       "mode": "Art",
       "rule": "Regel",
+      "askAs": "Antwortet als",
       "as": "Jedes Element heißt",
       "collect": "Sammelt nach jeder Runde",
       "into": "In die Liste",
