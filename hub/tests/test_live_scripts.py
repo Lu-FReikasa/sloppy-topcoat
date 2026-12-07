@@ -279,3 +279,15 @@ def test_a_round_run_without_trace_is_traced_afterwards_once_per_conversation(
         ("F1-2", "c1", [{"task": "c1"}]),
         ("F8", "c2", [{"task": "c2"}]),
     ]
+
+
+def test_compare_skips_the_trace_file_of_a_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cases = load("live_cases")
+    monkeypatch.setattr(cases, "OUT", tmp_path)
+    rows = [{"case": "F8", "lane": "m@n", "pass": True, "seconds": 9, "metrics": {}}]
+    (tmp_path / "r1_m_n.json").write_text(cases.json.dumps(rows))
+    cases.write_trace("r1", [])
+    lines = cases.compare(["r1"]).splitlines()
+    assert len(lines) == 3 and "| r1 | m_n | 1/1 |" in lines[2]

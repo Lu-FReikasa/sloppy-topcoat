@@ -767,6 +767,8 @@ def compare(rounds: list[str]) -> str:
     lines = [head, "|" + "---|" * 11]
     for rnd in rounds:
         for f in sorted(OUT.glob(f"{rnd}_*.json")):
+            if f.name == f"{rnd}_trace.json":  # the trace file (#582) is no lane's results
+                continue
             s = summary(json.loads(f.read_text()))
             lane = f.stem[len(rnd) + 1 :]
             lines.append(
