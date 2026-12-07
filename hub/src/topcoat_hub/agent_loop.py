@@ -482,11 +482,22 @@ def _without_counters(value: Any) -> Any:
     return value
 
 
+# Results that echo what they searched (#753: windows.events `scope`, and its `note` on an empty
+# answer): the echo holds the resolved window, which moves with the clock ("since 24h" is another
+# time stamp on every call), so the same events would never count as "the same result". The
+# events alone are compared, as before the echo.
+SCOPE_ECHO = {"windows.events": frozenset({"scope", "note"})}
+
+
 def result_digest(capability: str, output: Any, full: str) -> str:
     """What two results must share to be "the same result": the text shown, or for a line search
     its matches without the counters that grow with a log still being written."""
     if capability in LINE_SEARCHES and isinstance(output, dict):
         kept = _without_counters(output)
+        full = json.dumps(kept, sort_keys=True, ensure_ascii=False, default=str)
+    elif capability in SCOPE_ECHO and isinstance(output, dict):
+        echo = SCOPE_ECHO[capability]
+        kept = {k: v for k, v in output.items() if k not in echo}
         full = json.dumps(kept, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(full.encode("utf-8", "replace")).hexdigest()
 
