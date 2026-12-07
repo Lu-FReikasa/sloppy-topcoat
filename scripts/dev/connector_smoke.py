@@ -54,7 +54,9 @@ def needs_input(info: dict) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("families", nargs="*", help="capability name prefixes (default: omada. kuma. keycloak.)")
+    ap.add_argument(
+        "families", nargs="*", help="capability name prefixes (default: omada. kuma. keycloak.)"
+    )
     ap.add_argument("--all", action="store_true", help="every read-only capability")
     ap.add_argument("--node", action="append", help="only this node (name); repeatable")
     args = ap.parse_args()
@@ -83,19 +85,26 @@ def main() -> int:
             try:
                 res = api("POST", f"/api/nodes/{node['id']}/capabilities/{name}", {"input": body})
             except urllib.error.HTTPError as e:
-                res = {"ok": False, "error": {"code": f"http_{e.code}", "message": e.read().decode()[:200]}}
+                res = {
+                    "ok": False,
+                    "error": {"code": f"http_{e.code}", "message": e.read().decode()[:200]},
+                }
             ms = int((time.monotonic() - t0) * 1000)
             if res.get("ok"):
                 out = res.get("output")
                 size = len(json.dumps(out))
                 extra = ""
                 if isinstance(out, dict):
-                    extra = " ".join(f"{k}={out[k]}" for k in ("total", "shown", "matched") if k in out)
+                    extra = " ".join(
+                        f"{k}={out[k]}" for k in ("total", "shown", "matched") if k in out
+                    )
                 print(f"  ok   {node['name']:<18} {name:<22} {ms:>5} ms {size:>7} B  {extra}")
             else:
                 failed += 1
                 err = res.get("error") or {}
-                print(f"  FAIL {node['name']:<18} {name:<22} {ms:>5} ms  {err.get('code')}: {err.get('message')}")
+                print(
+                    f"  FAIL {node['name']:<18} {name:<22} {ms:>5} ms  {err.get('code')}: {err.get('message')}"
+                )
     print("all ok" if not failed else f"{failed} failed")
     return 1 if failed else 0
 

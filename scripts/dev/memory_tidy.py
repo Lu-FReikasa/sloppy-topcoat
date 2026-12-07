@@ -133,13 +133,19 @@ async def tidy_user(db: Any, user_id: uuid.UUID, apply: bool, out: Counter) -> N
     # 1. no memory by the new rules
     for n in notes:
         if rule := memory_filter.transient(n.text):
-            await change(n, f"archive:{rule}", reason=f"{WHY}: {rule}, not a memory", status="archived")
+            await change(
+                n, f"archive:{rule}", reason=f"{WHY}: {rule}, not a memory", status="archived"
+            )
             gone.add(n.id)
     notes = [n for n in notes if n.id not in gone]
 
     # 2. the core keeps what is about the person
     for n in notes:
-        if n.application is None and n.kind in ("person", "preference") and not about_the_person(n.text):
+        if (
+            n.application is None
+            and n.kind in ("person", "preference")
+            and not about_the_person(n.text)
+        ):
             program = await program_of(db, n)
             if program and program != DEFAULT_APPLICATION:
                 out["move"] += 1
@@ -182,7 +188,9 @@ async def tidy_user(db: Any, user_id: uuid.UUID, apply: bool, out: Counter) -> N
         if n.id in vectors and n.status == "active":
             groups[(n.application, n.embedder)].append(n)
     for group in groups.values():
-        group.sort(key=lambda n: (n.used_count or 0, n.recalled_count or 0, n.created_at), reverse=True)
+        group.sort(
+            key=lambda n: (n.used_count or 0, n.recalled_count or 0, n.created_at), reverse=True
+        )
         kept: list[MemoryItem] = []
         for n in group:
             twin = next(

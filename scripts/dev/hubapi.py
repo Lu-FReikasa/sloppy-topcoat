@@ -24,7 +24,11 @@ from pathlib import Path
 
 
 def _token() -> str:
-    env_file = Path(os.environ.get("TOPCOAT_ENV_FILE", Path(__file__).resolve().parent.parent / "deploy" / "hub.env"))
+    env_file = Path(
+        os.environ.get(
+            "TOPCOAT_ENV_FILE", Path(__file__).resolve().parent.parent / "deploy" / "hub.env"
+        )
+    )
     for line in env_file.read_text().splitlines():
         if line.startswith("TOPCOAT_DEV_ADMIN_TOKEN="):
             return line.split("=", 1)[1].strip().strip("'\"")

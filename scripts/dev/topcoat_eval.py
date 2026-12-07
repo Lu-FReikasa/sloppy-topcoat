@@ -60,7 +60,7 @@ _FALLBACK_REVIEW_SYSTEM = (
     "the operator asked. A statement that no source mentions is NOT a finding: you cannot know it "
     "is wrong, so say nothing about it. Ignore style, tone and opinions. For each finding name "
     'the source in `source` ("N1", "E2" or "C") and quote the words of that source that show it '
-    "in `quote`, word for word. Rate it: \"major\" if acting on the wrong statement would send "
+    'in `quote`, word for word. Rate it: "major" if acting on the wrong statement would send '
     "the operator the wrong way (a wrong target, command, host, setting or decision), "
     '"minor" for anything else (a detail, a number that changes nothing, wording). Reply with '
     'ONE JSON object and nothing else: {"findings": [{"claim": "<the statement, quoted short>", '

@@ -62,7 +62,14 @@ def task_of(pin: str, since: str) -> dict | None:
     """The agent task that answered the chat. A chat check carries no conversation id, so it is found
     by what the test pinned: origin ``chat``, the model ``MODEL@NODE``, started after the test began (newest first)."""
     tasks = json.loads(api("GET", "/api/agent/tasks?include_chat=true&limit=100"))
-    return next((t for t in tasks if t.get("origin") == "chat" and t.get("model") == pin and t["created_at"] >= since), None)
+    return next(
+        (
+            t
+            for t in tasks
+            if t.get("origin") == "chat" and t.get("model") == pin and t["created_at"] >= since
+        ),
+        None,
+    )
 
 
 def main(argv: list[str]) -> int:
@@ -76,7 +83,11 @@ def main(argv: list[str]) -> int:
     # the chat is pinned to MODEL@NODE: the table is not touched, so nodes can be tested side by side
     started = time.time()
     since = datetime.fromtimestamp(started - 5, timezone.utc).isoformat()
-    body = {"title": f"TEST dev live {nodes[0]}", "application": "dev", "model": f"{model}@{nodes[0]}"}
+    body = {
+        "title": f"TEST dev live {nodes[0]}",
+        "application": "dev",
+        "model": f"{model}@{nodes[0]}",
+    }
     conv = json.loads(api("POST", "/api/conversations", body))
     raw = api(
         "POST",
@@ -84,9 +95,15 @@ def main(argv: list[str]) -> int:
         {"content": QUESTION, "tools": "auto"},
         timeout=minutes * 60,
     )
-    events = [line[7:] for line in raw.decode("utf-8", "replace").splitlines() if line.startswith("event: ")]
+    events = [
+        line[7:]
+        for line in raw.decode("utf-8", "replace").splitlines()
+        if line.startswith("event: ")
+    ]
     detail = json.loads(api("GET", f"/api/conversations/{conv['id']}"))
-    answer = next((m for m in reversed(detail.get("messages", [])) if m.get("role") == "assistant"), {})
+    answer = next(
+        (m for m in reversed(detail.get("messages", [])) if m.get("role") == "assistant"), {}
+    )
     task = task_of(f"{model}@{nodes[0]}", since)
     problems = judge(answer, task, model, nodes)
     print(
@@ -96,8 +113,8 @@ def main(argv: list[str]) -> int:
                 "seconds": int(time.time() - started),
                 "events": sorted(set(events)),
                 "tool_events": sum(1 for e in events if e.startswith("tool")),
-            "tool_calls": task.get("tool_calls") if task else None,
-            "stop_reason": task.get("stop_reason") if task else None,
+                "tool_calls": task.get("tool_calls") if task else None,
+                "stop_reason": task.get("stop_reason") if task else None,
                 "status": answer.get("status"),
                 "model": answer.get("model"),
                 "node": answer.get("node"),

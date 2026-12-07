@@ -130,7 +130,12 @@ def main(argv: list[str]) -> int:
             for think in (False, True):
                 for _ in range(repeat):
                     r = ask(model, fmt, think)
-                    print(model, fmt, "think" if think else "nothink", json.dumps(r, ensure_ascii=False))
+                    print(
+                        model,
+                        fmt,
+                        "think" if think else "nothink",
+                        json.dumps(r, ensure_ascii=False),
+                    )
                     sys.stdout.flush()
     return 0
 
