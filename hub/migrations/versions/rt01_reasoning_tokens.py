@@ -1,7 +1,7 @@
 """job records: the tokens a reasoning model spent thinking
 
 Revision ID: rt01_reasoning_tokens
-Revises: ld02_lab_digests
+Revises: sr01_template_screen_read
 Create Date: 2026-12-07
 
 One nullable column on ``job_records``: ``reasoning_tokens``, the part of the generated tokens a
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "rt01_reasoning_tokens"
-down_revision: str | None = "ld02_lab_digests"
+down_revision: str | None = "sr01_template_screen_read"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
