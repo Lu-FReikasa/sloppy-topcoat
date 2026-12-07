@@ -71,7 +71,11 @@ def test_a_container_question_without_a_machine_looks_at_every_docker_machine() 
     ],
 )
 def test_other_questions_are_no_container_check(question: str) -> None:
-    assert admin_checks.route(question, LAB) is None
+    plan = admin_checks.route(question, LAB)
+    if "Freigabe" in question:  # the share question has its own shape
+        assert plan is not None and plan.shape == "share_fill"
+    else:
+        assert plan is None
 
 
 @pytest.mark.parametrize(
@@ -809,3 +813,113 @@ def test_error_kinds_take_a_malformed_result_without_failing(out: dict[str, Any]
     for capability in ("files.search", "logs.search"):
         for _kind, n, _line in admin_checks.error_kinds(out, capability):
             assert n >= 1
+
+
+# --- U4: how full a share is --------------------------------------------------------------------
+
+DISKS = [
+    {"node": n, "capability": c, "node_id": n}
+    for n in ("node-unraid-host", "tools-unraid-host", "vm-docker")
+    for c in ("disk.usage", "files.list")
+]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Wie voll ist die Freigabe Media auf unraid-host?",
+        "How full is the Media share on unraid-host?",
+        "Wie viel Platz ist noch frei auf unraid-host?",
+        "How much free space is left on the array of unraid-host?",
+        "Wie ist der Füllstand der Platten auf unraid-host?",
+    ],
+)
+def test_a_share_fill_question_reads_every_node_of_the_machine(question: str) -> None:
+    plan = admin_checks.route(question, DISKS)
+    assert plan is not None and plan.shape == "share_fill"
+    # the model node and the tool node of the machine: only the tool node sees the shares
+    assert [(c.node, c.capability, c.input) for c in plan.calls] == [
+        ("node-unraid-host", "disk.usage", {}),
+        ("tools-unraid-host", "disk.usage", {}),
+    ]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Wie viel RAM ist frei auf unraid-host?",
+        "How much memory is free on unraid-host?",
+        "Ist ein Container auf unraid-host voll?",
+        "Lösche alte Downloads auf der Freigabe Media, damit Platz frei wird",
+        "How do I free space on the Media share?",
+        "Gibt es Fehler bei der Freigabe Media?",
+        "Wie voll ist die GPU auf unraid-host?",
+    ],
+)
+def test_other_questions_about_space_are_no_share_fill(question: str) -> None:
+    plan = admin_checks.route(question, DISKS)
+    assert plan is None or plan.shape != "share_fill"
+
+
+def test_the_share_fill_note_leads_with_the_mount_named_like_the_share() -> None:
+    plan = admin_checks.route("Wie voll ist die Freigabe Media auf unraid-host?", DISKS)
+    assert plan is not None
+    model_node = {
+        "filesystems": [
+            {"mount": "/data", "used_percent": 58.9, "avail_mb": 395483, "total_mb": 976761},
+            {"mount": "/", "used_percent": 47.3, "avail_mb": 21575, "total_mb": 40960},
+        ]
+    }
+    tool_node = {
+        "filesystems": [
+            {
+                "mount": "/mnt/user/Media",
+                "used_percent": 92.0,
+                "avail_mb": 3952000,
+                "total_mb": 49e6,
+            },
+            {"mount": "/mnt/cache", "used_percent": 40.0, "avail_mb": 600000, "total_mb": 1e6},
+        ]
+    }
+    results = [
+        (plan.calls[0], "E1", json.dumps(model_node)),
+        (plan.calls[1], "E2", json.dumps(tool_node)),
+    ]
+    note = admin_checks.hub_note(plan, results)
+    lines = note.splitlines()
+    first = next(i for i, line in enumerate(lines) if line.startswith("- "))
+    assert lines[first] == (
+        "- the mount the question names: tools-unraid-host /mnt/user/Media (E2): 92.0 % used, "
+        "3.77 TiB free of 46.73 TiB"
+    )
+    assert "- node-unraid-host /data (E1): 58.9 % used" in note  # shown, not the share
+    assert "never another node's /data" in note
+    # no mount named like the share: the note says so instead of guessing
+    plan = admin_checks.route("Wie voll ist die Freigabe Fotos auf unraid-host?", DISKS)
+    assert plan is not None
+    note = admin_checks.hub_note(plan, results)
+    assert "no mount is named like the share in the question" in note
+    assert "could not be read" in admin_checks.hub_note(plan, [(plan.calls[0], "", None)])
+
+
+def test_the_hub_reads_both_nodes_of_the_machine_before_the_model(
+    client: TestClient, connect
+) -> None:
+    _, model_node = tools_node(client, connect, "node-unraid-host", extra=("disk.usage",))
+    _, tool_node = tools_node(client, connect, "tools-unraid-host", extra=("disk.usage",))
+    model_node.capability_answers["disk.usage"] = {
+        "filesystems": [{"mount": "/data", "used_percent": 58.9, "avail_mb": 395483}]
+    }
+    tool_node.capability_answers["disk.usage"] = {
+        "filesystems": [{"mount": "/mnt/user/Media", "used_percent": 92.0, "avail_mb": 3952000}]
+    }
+    model = use(client, finish("Media is 92 % full, 3.77 TiB free."))
+    question = "Wie voll ist die Freigabe Media auf unraid-host?"
+    t = wait_for(client, start(client, question).json()["id"], "done")
+    assert len(model.calls) == 1
+    for node in (model_node, tool_node):
+        assert [c["capability"] for c in node.capability_calls] == ["disk.usage"]
+    sent = json.dumps(model.calls[0], ensure_ascii=False)
+    assert "the mount the question names: tools-unraid-host /mnt/user/Media" in sent
+    notes = [s["data"].get("text", "") for s in t["steps"] if s["kind"] == "note"]
+    assert any("Known shape 'share_fill'" in n for n in notes)

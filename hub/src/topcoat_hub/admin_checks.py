@@ -161,7 +161,11 @@ def route(prompt: str, tools: list[dict[str, Any]]) -> Plan | None:
         return transcode
     if _HOWTO.search(question):
         return None
-    return _containers(question, tools, follow_up) or _app_errors(question, tools, follow_up)
+    return (
+        _containers(question, tools, follow_up)
+        or _app_errors(question, tools, follow_up)
+        or _share_fill(question, tools, follow_up)
+    )
 
 
 def more_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
@@ -210,6 +214,103 @@ def _containers(question: str, tools: list[dict[str, Any]], follow_up: bool) -> 
         why,
         tuple(chosen),
     )
+
+
+# "how full is share X on Y" (U4): disk.usage of every node of the machine. A machine has a tool
+# node and a model node, and only the tool node sees the shares (Unraid: one mount per share under
+# /mnt/user); the model node's /data and / are its own disks (live U4: a model read the model
+# node's /data, 58.9 %, and called it the share, which was 92 % full)
+_FILL = re.compile(
+    r"\b(voll|voller|belegt\w*|belegung|f[üu]llstand|freie[nrs]?|frei|speicherplatz|platz|"
+    r"full|fill\w*|free|space|usage)\b",
+    re.I,
+)
+_STORAGE = re.compile(
+    r"\b(freigabe\w*|shares?|platte\w*|festplatte\w*|disks?|laufwerk\w*|array|pool\w*|"
+    r"volumes?|cache|speicherplatz|platz|space|datenträger\w*|ssd|hdd|nvme)\b|/mnt/",
+    re.I,
+)
+# memory and processors are other shapes; a change request is the loop's
+_NOT_STORAGE = re.compile(r"\b(ram|arbeitsspeicher|memory|cpu|gpu|vram|container\w*)\b", re.I)
+SHARE_FILL_INSTRUCTION = (
+    "Answer with how full it is in percent and the free space, both exactly as the line for the "
+    "asked share or disk gives them (keep the unit as written: TiB is not TB). Take the share "
+    "from the node that has it as its own mount, never another node's /data or /, and name the "
+    "node and the mount you took. Say plainly when no mount fits the share."
+)
+
+
+def _share_fill(question: str, tools: list[dict[str, Any]], follow_up: bool) -> Plan | None:
+    if not (_FILL.search(question) and _STORAGE.search(question)):
+        return None
+    if _NOT_STORAGE.search(question) or _CHANGE.search(question):
+        return None
+    nodes = sorted({str(t["node"]) for t in tools if t.get("capability") == "disk.usage"})
+    if not nodes:
+        return None
+    picked = _choose(question, nodes, follow_up)
+    if picked is None:
+        return None
+    chosen, why = picked
+    calls = tuple(
+        Call(n, "disk.usage", {}, "how full every data file system of this node is") for n in chosen
+    )
+    return Plan(
+        "share_fill",
+        calls,
+        SHARE_FILL_INSTRUCTION,
+        ("disk.usage", "files.list"),
+        why,
+        tuple(chosen),
+        question=question,
+    )
+
+
+def _size(mib: Any) -> str:
+    if not isinstance(mib, (int, float)) or isinstance(mib, bool):
+        return "?"
+    value, units = float(mib), ("MiB", "GiB", "TiB", "PiB")
+    unit = 0
+    while value >= 1024 and unit < len(units) - 1:
+        value, unit = value / 1024, unit + 1
+    return f"{value:.2f} {units[unit]}"
+
+
+def _fs_line(node: str, ref: str, fs: dict[str, Any]) -> str:
+    return (
+        f"{node} {fs.get('mount')} ({ref}): {fs.get('used_percent')} % used, "
+        f"{_size(fs.get('avail_mb'))} free of {_size(fs.get('total_mb'))}"
+    )
+
+
+def _share_fill_summary(plan: Plan, results: list[Result]) -> str:
+    asked: list[str] = []
+    others: list[str] = []
+    for call, ref, text in results:
+        out = _parse(text) if ref and text else None
+        rows = out.get("filesystems") if isinstance(out, dict) else None
+        if not isinstance(rows, list):
+            others.append(f"- {call.node}: disk.usage could not be read (see the failed call)")
+            continue
+        rows = [r for r in rows if isinstance(r, dict)]
+        named = [
+            r
+            for r in rows
+            if (last := _basename(str(r.get("mount") or "").rstrip("/")))
+            and len(last) >= 2
+            and re.search(rf"(?<![\w-]){re.escape(last)}(?![\w-])", plan.question, re.I)
+        ]
+        asked += [f"- the mount the question names: {_fs_line(call.node, ref, r)}" for r in named]
+        rest = [r for r in rows if r not in named][:3]  # fullest first, as the node sorts them
+        others += [f"- {_fs_line(call.node, ref, r)}" for r in rest]
+        if len(rows) > len(named) + len(rest):
+            others.append(f"  ({call.node}: {len(rows) - len(named) - len(rest)} more in {ref})")
+    if not asked:
+        asked.append(
+            "- no mount is named like the share in the question: say which mount you took and "
+            "why, or that the share was not found"
+        )
+    return "\n".join(asked + others)
 
 
 # "errors of Jellyfin today" (U5): the application writes its own log files into a folder that a
@@ -678,6 +779,8 @@ def summary(plan: Plan, results: list[Result]) -> str:
         return _app_errors_summary(plan, results)
     if plan.shape == "transcode":
         return _transcode_summary(results)
+    if plan.shape == "share_fill":
+        return _share_fill_summary(plan, results)
     return ""
 
 
