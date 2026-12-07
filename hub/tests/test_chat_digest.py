@@ -340,6 +340,34 @@ def test_a_summary_no_node_could_write_is_tried_again_not_given_up(
     assert ("node-a", "summary") in calls
 
 
+def test_a_model_that_never_fits_the_node_is_not_queued_again_at_once(
+    client: TestClient, world
+) -> None:
+    digester, _ = world
+    conv = two_questions(client)
+    cid = uuid.UUID(conv)
+    asked: list[str] = []
+
+    async def no_room(target: str, *_a: Any, **_k: Any) -> Any:
+        asked.append(target)
+        raise GatewayError(
+            503, "model_unavailable", "not enough free RAM", reason="insufficient_memory"
+        )
+
+    digester.gateway.call = no_room
+
+    async def go() -> None:
+        del digester.kick  # the real queue: the fixture only holds it for the other tests
+        digester.enqueue(A_ID, cid)
+        await asyncio.sleep(0.3)
+        digester.kick()  # a node freed a place (what the failed try itself does)
+        await asyncio.sleep(0.3)
+        assert len(asked) == 1  # one try, not a loop
+        assert cid not in digester._pending  # left to the next catch-up
+
+    client.portal.call(go)
+
+
 def test_the_summary_is_kept_current_after_every_answer(client: TestClient, world) -> None:
     digester, calls = world
     conv = two_questions(client)
