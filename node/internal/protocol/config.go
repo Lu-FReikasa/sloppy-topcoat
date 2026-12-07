@@ -472,8 +472,11 @@ type ToolsConfig struct {
 	// D137) with more folder or file names; it never shortens it.
 	ReleaseDeny []string `json:"release_deny,omitempty"`
 	// MediaDatabases are the SQLite databases of media servers that media.history reads with fixed
-	// queries (#400): "plex" and/or "jellyfin" to the database file, each inside a read root. The
-	// caller never names a path; without an entry media.history is not offered.
+	// queries (#400): "plex" and/or "jellyfin" to the database file. Each is an entry of its own,
+	// NOT a read root (#755): files.* never see it or its folder. The path is checked like a read
+	// root (absolute, no filesystem root, no UNC/device path, no . or ..) and holds no ?, # or %;
+	// the node refuses a link in it and opens the file read-only. The caller never names a path;
+	// without an entry media.history is not offered.
 	MediaDatabases map[string]string `json:"media_databases,omitempty"`
 	// LogSources are the sources logs.digest reads (D133 stage 1): a name, a kind from a fixed
 	// list and, for the file kinds, globs inside a read root. Missing = docker and the journal, as
@@ -1127,6 +1130,9 @@ func (c *NodeConfig) Validate() error {
 			}
 			if err := ValidReadRoot(p); err != nil {
 				return fmt.Errorf("config: tools.media_databases.%s: %w", k, err)
+			}
+			if !strings.HasPrefix(p, "/") {
+				return fmt.Errorf("config: tools.media_databases.%s: a POSIX path (media.history runs on Linux)", k)
 			}
 			if strings.ContainsAny(p, "?#%") {
 				return fmt.Errorf("config: tools.media_databases.%s: the path must not hold ?, # or %%", k)

@@ -606,7 +606,7 @@
             "plex": {"type": "string", "maxLength": 512, "pattern": "^/[^?#%]+$"},
             "jellyfin": {"type": "string", "maxLength": 512, "pattern": "^/[^?#%]+$"}
           },
-          "description": "the SQLite databases of media servers that media.history reads with fixed queries (#400): the database file of each, inside one of read_roots (com.plexapp.plugins.library.db, jellyfin.db). The caller never names a path; without an entry media.history is not offered"
+          "description": "the SQLite databases of media servers that media.history reads with fixed queries (#400): the database file of each (com.plexapp.plugins.library.db, jellyfin.db). An entry of its own, not a read root (#755): files.* never see it or its folder, and it need not lie inside read_roots. Checked like a read root (absolute POSIX path, no filesystem root, no . or ..) with no ?, # or %; the node refuses a link in the path and opens the file read-only. The caller never names a path; without an entry media.history is not offered"
         },
         "log_sources": {
           "type": "array",

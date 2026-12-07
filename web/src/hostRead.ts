@@ -118,3 +118,63 @@ export function windowsChecksOn(config: Config | null): boolean {
   const caps = strings(config?.capabilities);
   return WINDOWS_CAPABILITIES.every((c) => caps.includes(c));
 }
+
+/** The media servers whose database media.history reads (#400). */
+export const MEDIA_SOURCES = ["plex", "jellyfin"] as const;
+export type MediaSource = (typeof MEDIA_SOURCES)[number];
+const MEDIA_CAPABILITY = "media.history";
+
+type MediaDatabaseProblem = "notFile" | "unc" | "dots" | "tooLong" | "uriChars";
+
+/**
+ * Why a path cannot be a media database (#755; the node and the config schema refuse the same), or
+ * null. Checked like a read root, but a Linux path to a file: media.history runs on Linux.
+ */
+export function mediaDatabaseProblem(raw: string): MediaDatabaseProblem | null {
+  const p = raw.trim();
+  const root = readRootProblem(p);
+  if (root === "unc" || root === "dots" || root === "tooLong") return root;
+  if (root !== null || !p.startsWith("/")) return "notFile";
+  if (/[?#%]/.test(p)) return "uriChars";
+  return null;
+}
+
+/** The media databases of a node's config, "" where none is set. */
+export function mediaDatabasesOf(config: Config | null): Record<MediaSource, string> {
+  const tools = config?.tools;
+  const dbs =
+    tools !== null && typeof tools === "object" ? (tools as Config).media_databases : undefined;
+  const out: Record<MediaSource, string> = { plex: "", jellyfin: "" };
+  if (dbs !== null && typeof dbs === "object") {
+    for (const s of MEDIA_SOURCES) {
+      const v = (dbs as Config)[s];
+      if (typeof v === "string") out[s] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * The config with these media databases (#755). A database is an entry of its own, never a read
+ * root: saving one switches media.history on (and nothing of files.*); none switches it off.
+ */
+export function withMediaDatabases(config: Config, dbs: Record<MediaSource, string>): Config {
+  const tools: Config = { ...((config.tools as Config | undefined) ?? {}) };
+  const caps = strings(config.capabilities).filter((c) => c !== MEDIA_CAPABILITY);
+  const set: Config = {};
+  for (const s of MEDIA_SOURCES) {
+    const v = dbs[s].trim();
+    if (v !== "") set[s] = v;
+  }
+  if (Object.keys(set).length === 0) {
+    delete tools.media_databases;
+    return { ...config, tools, capabilities: caps };
+  }
+  tools.media_databases = set;
+  return {
+    ...config,
+    tools,
+    capabilities: [...caps, MEDIA_CAPABILITY],
+    allowed_actions: withInvoke(config),
+  };
+}

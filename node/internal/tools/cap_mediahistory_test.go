@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -235,12 +236,12 @@ func TestMediaHistoryRefusesWhatItCannotDo(t *testing.T) {
 			t.Errorf("%s: %v", in, err)
 		}
 	}
-	// a database outside the released folders is not read, even when the config names it
-	other := filepath.Join(t.TempDir(), "jellyfin.db")
-	makeDB(t, other, jellyfinFixture)
-	o.MediaDatabases["jellyfin"] = other
-	if _, err := invoke(t, o, "media.history", `{"source":"jellyfin","kind":"users"}`); err == nil || !strings.Contains(err.Error(), "configured jellyfin database") {
-		t.Fatalf("%v", err)
+	// a configured path that is not exact is refused (#755): relative, unclean, missing
+	for _, bad := range []string{"jellyfin.db", root + "/./jellyfin.db", root + "/nothing.db", root} {
+		o.MediaDatabases["jellyfin"] = bad
+		if _, err := invoke(t, o, "media.history", `{"source":"jellyfin","kind":"users"}`); err == nil || !strings.Contains(err.Error(), "configured jellyfin database") {
+			t.Fatalf("%s: %v", bad, err)
+		}
 	}
 	delete(o.MediaDatabases, "jellyfin")
 	if _, err := invoke(t, o, "media.history", `{"source":"jellyfin","kind":"users"}`); err == nil || !strings.Contains(err.Error(), "no jellyfin database is configured") {
@@ -267,6 +268,16 @@ func TestMediaHistoryIsOfferedOnlyWithADatabaseAndSQLite(t *testing.T) {
 	}
 	if _, ok := NewRegistry(Options{ReadRoots: []string{root}, MediaSQL: SQLite3{Path: "sqlite3"}, MediaDatabases: map[string]string{"plex": root + "/x.db"}}).Get("media.history"); !ok {
 		t.Error("not offered with a database and sqlite3")
+	}
+	// #755: the database is an entry of its own; no read root is needed, and none is opened
+	r := NewRegistry(Options{MediaSQL: SQLite3{Path: "sqlite3"}, MediaDatabases: map[string]string{"plex": root + "/x.db"}})
+	if _, ok := r.Get("media.history"); !ok {
+		t.Error("not offered without read roots")
+	}
+	for _, c := range []string{"files.list", "files.read", "files.search"} {
+		if _, ok := r.Get(c); ok {
+			t.Errorf("%s is offered by a media database alone", c)
+		}
 	}
 }
 
@@ -376,20 +387,56 @@ func TestMediaHistoryCreatesNoFileNextToAStoppedServersDatabase(t *testing.T) {
 	}
 }
 
-// A file name with URI characters (reached through a link inside the root) is still the file,
-// not a query string that adds open options.
+// A file name with URI characters is still the file, not a query string that adds open options.
+// (The config refuses ?, # and %; the node escapes them anyway.)
 func TestMediaHistoryEscapesTheDatabasePathInTheURI(t *testing.T) {
 	o, root := mediaHost(t)
 	odd := filepath.Join(root, "odd?immutable=0#x%41.db")
 	makeDB(t, odd, plexFixture)
-	link := filepath.Join(root, "plex.db")
-	if err := os.Symlink(odd, link); err != nil {
-		t.Skip("no symlinks here")
-	}
-	o.MediaDatabases["plex"] = link
+	o.MediaDatabases["plex"] = odd
 	out, err := invoke(t, o, "media.history", `{"source":"plex","kind":"devices"}`)
 	if err != nil || len(rowsOf(t, out)) != 2 {
 		t.Fatalf("%v %v", out, err)
+	}
+}
+
+// #755: the database is no read root, so its path must be exact: a link in it (to the file or
+// to a folder on the way) could point the fixed queries at another file.
+func TestMediaHistoryRefusesALinkInTheDatabasePath(t *testing.T) {
+	o, root := mediaHost(t)
+	link := filepath.Join(root, "plex.db")
+	if err := os.Symlink(filepath.Join(root, "com.plexapp.plugins.library.db"), link); err != nil {
+		t.Skip("no symlinks here")
+	}
+	dir := filepath.Join(t.TempDir(), "dir")
+	if err := os.Symlink(root, dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{link, filepath.Join(dir, "com.plexapp.plugins.library.db")} {
+		o.MediaDatabases["plex"] = p
+		if _, err := invoke(t, o, "media.history", `{"source":"plex","kind":"devices"}`); err == nil || !strings.Contains(err.Error(), "through a link") {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+}
+
+// #755: a database outside every read root is read (its folder is no read root), and files.*
+// still cannot see it.
+func TestMediaHistoryReadsADatabaseOutsideTheReadRoots(t *testing.T) {
+	o, _ := mediaHost(t)
+	dbDir := t.TempDir()
+	db := filepath.Join(dbDir, "com.plexapp.plugins.library.db")
+	makeDB(t, db, plexFixture)
+	o.MediaDatabases["plex"] = db
+	out, err := invoke(t, o, "media.history", `{"source":"plex","kind":"devices"}`)
+	if err != nil || len(rowsOf(t, out)) != 2 {
+		t.Fatalf("%v %v", out, err)
+	}
+	if _, err := invoke(t, o, "files.read", `{"path":`+strconv.Quote(db)+`}`); err == nil {
+		t.Error("files.read reads the media database")
+	}
+	if _, err := invoke(t, o, "files.list", `{"path":`+strconv.Quote(dbDir)+`}`); err == nil {
+		t.Error("files.list lists the media database's folder")
 	}
 }
 
