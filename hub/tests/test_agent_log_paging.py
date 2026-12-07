@@ -260,3 +260,23 @@ def test_the_next_part_of_a_log_search_goes_on_to_older_matches(
     assert "error number 59" in first and '"total_matches":100' in first
     numbers = [[int(x) for x in re.findall(r"error number (\d+)", o)] for o in (first, second)]
     assert numbers[1] and max(numbers[1]) < min(numbers[0])  # the next part: older matches
+
+
+@pytest.mark.parametrize(
+    ("claim", "digest_input", "flagged"),
+    [
+        ("The container log shows two restarts [E9].", {}, False),
+        ("The journal shows a failed mount [E9].", {"since": "24h"}, False),
+        ("The journal shows a failed mount [E9].", {"source": "journal"}, False),
+        ("The container log shows two restarts [E9].", {"source": "containers"}, False),
+        # a digest of another source (an app's own log files) is no read of the journal
+        ("The journal shows a failed mount [E9].", {"source": "plex"}, True),
+        ("The journal shows a failed mount [E9].", {"source": "containers"}, True),
+    ],
+)
+def test_a_log_digest_counts_as_a_read_of_the_sources_it_summed_up(
+    claim: str, digest_input: dict, flagged: bool
+) -> None:
+    # from the #641 review: an answer backed by a digest was sent back once as "another source"
+    reads = {**READS, "E9": ("logs.digest", digest_input)}
+    assert bool(agent_sources.mismatched(claim, [], reads)) is flagged
