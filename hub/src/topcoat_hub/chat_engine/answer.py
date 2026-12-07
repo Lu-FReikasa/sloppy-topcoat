@@ -58,6 +58,7 @@ from topcoat_hub import (
     wiki_tools,
 )
 from topcoat_hub.activity import CheckTrace, ThinkingTrace
+from topcoat_hub.agent_loop import admin_frame
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
@@ -2449,6 +2450,12 @@ async def _checked_answer(
         depth = research_profile.CHAT_DEPTH.get(quality.level_of(turn.quality), "default")
         limits = research_profile.limits_for(state.settings, depth, limits)
         task_text = research_profile.depth_line(depth) + "\n" + task_text
+    elif turn.application == "admin" and not fallback:
+        # Verwaltung reads logs, listings and media metadata: the chat's check gets the admin
+        # frame like an admin task (#568). Limits only: the run keeps no application, so its tool
+        # ceiling stays as it is. A slow stand-in keeps its small frame; the prompt is still
+        # fitted to the loaded model's slot (agent_loop._fit_to_context)
+        limits = admin_frame(limits, state.settings)
     yield _meta_event(
         turn,
         candidate.name,
