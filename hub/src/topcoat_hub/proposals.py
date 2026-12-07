@@ -21,25 +21,29 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import jsonschema
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import desktop_guide
+from topcoat_hub import desktop_guide, node_actions
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.config import Settings
 from topcoat_hub.devrepos import DevRepoStore
-from topcoat_hub.models import AgentEvidence, AgentProposal, User
+from topcoat_hub.live import ActionTimeout, NodeOffline, NodeReadOnly
+from topcoat_hub.models import AgentEvidence, AgentProposal, Node, User
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_mandates import active as mandate_active
 from topcoat_hub.project_store import ProjectError, ProjectStore
 from topcoat_hub.tools import Caller, ToolError, ToolService
+
+if TYPE_CHECKING:
+    from topcoat_hub.model_downloads import DownloadsService
 
 log = logging.getLogger(__name__)
 
@@ -294,6 +298,8 @@ def content_hash(p: AgentProposal) -> str:
     }
     if p.preview:  # only when set, so a proposal stored before the column keeps its hash
         body["preview"] = p.preview
+    if p.kind == node_actions.NODE_ACTION:  # only then, so every earlier proposal keeps its hash
+        body["kind"] = p.kind
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -325,6 +331,7 @@ def view(p: AgentProposal) -> dict[str, Any]:
         "id": str(p.id),
         "task_id": str(p.task_id) if p.task_id else None,
         "origin": p.origin,
+        "kind": p.kind or node_actions.CAPABILITY_KIND,
         "node": p.node_name,
         "capability": p.capability,
         "input": p.input,
@@ -374,6 +381,10 @@ class ProposalService:
         # the guides the hub follows for their cards, by proposal (held so the tasks are not
         # collected, and so Stop knows whether anyone will close the card)
         self._guides: dict[uuid.UUID, asyncio.Task[None]] = {}
+        # a node action's click (D134 S2): the hub's view of the nodes' downloads, for the re-check,
+        # and the node event log the action is written to like the admin's own click (main.py)
+        self.downloads: DownloadsService | None = None
+        self.record_event: Callable[..., Awaitable[bool]] | None = None
 
     @property
     def enabled(self) -> bool:
@@ -413,6 +424,8 @@ class ProposalService:
                 offered = {(str(t.get("node")), str(t.get("capability"))) for t in allowed}
                 proposable = [t for t in proposable if (t["node"], t["capability"]) in offered]
             async with self.sessionmaker() as db:
+                user = await db.get(User, caller.user_id)
+                language = user.language if user else None
                 evidence = {
                     e.ref: e
                     for e in await db.scalars(
@@ -434,7 +447,9 @@ class ProposalService:
                 )
                 made = 0
                 for item in raw[: self.settings.proposals_max_per_task]:
-                    p, why = self._check(caller, task_id, item, proposable, evidence, evidence_tags)
+                    p, why = self._check(
+                        caller, task_id, item, proposable, evidence, evidence_tags, language
+                    )
                     if p is None:
                         notes.append(f"a proposal was dropped: {why}")
                         continue
@@ -467,6 +482,7 @@ class ProposalService:
         proposable: list[dict[str, Any]],
         evidence: dict[str, AgentEvidence],
         tags: dict[str, str],
+        language: str | None = None,
     ) -> tuple[AgentProposal | None, str]:
         node_name, cap = _text(item.get("node")), _text(item.get("capability"))
         tool = next(
@@ -486,6 +502,10 @@ class ProposalService:
             jsonschema.Draft202012Validator(tool["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:
             return None, f"{cap}: the input does not fit ({exc.message[:120]})"
+        if tool.get("kind") == node_actions.NODE_ACTION:
+            return self._check_node_action(
+                caller, task_id, item, tool, tool_input, evidence, tags, language
+            )
         fields = {k: _text(item.get(k)) for k in ("reason", "effect", "who_notices", "way_back")}
         missing = [k for k, v in fields.items() if not v]
         if missing:
@@ -547,6 +567,68 @@ class ProposalService:
             status="pending",
             expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
             **fields,
+        )
+        p.content_hash = content_hash(p)
+        return p, ""
+
+    def _check_node_action(
+        self,
+        caller: Caller,
+        task_id: uuid.UUID,
+        item: dict[str, Any],
+        tool: dict[str, Any],
+        args: dict[str, Any],
+        evidence: dict[str, AgentEvidence],
+        tags: dict[str, str],
+        language: str | None,
+    ) -> tuple[AgentProposal | None, str]:
+        """A node action (D134 S2): admins only; what it acts on was shown by the read tool of
+        this run (``node_actions.ground``); the card's texts but the reason are the hub's."""
+        cap = tool["capability"]
+        if not caller.admin:
+            return None, f"{cap}: only an admin confirms a node action"
+        reason = _text(item.get("reason"))
+        if not reason:
+            return None, f"{cap}: missing reason"
+        cited = item.get("evidence")
+        refs_in: list[Any] = cited if isinstance(cited, list) else []
+        live = [
+            r
+            for r in dict.fromkeys(r for r in refs_in if isinstance(r, str))
+            if r in evidence and tags.get(r) == "live"
+        ]
+
+        def read(ref: str) -> bool:
+            return (evidence[ref].source or {}).get("capability") == node_actions.DOWNLOADS
+
+        if not any(read(r) for r in live):
+            # the record of the run shows the read: take its live results of the read tool when
+            # the model cited none of them (as for a file change)
+            live += [
+                ref for ref in evidence if tags.get(ref) == "live" and read(ref) and ref not in live
+            ]
+        why = node_actions.ground(
+            tool["node"],
+            args,
+            [(evidence[r].source or {}, evidence[r].excerpt or "") for r in live],
+        )
+        if why:
+            return None, f"{cap}: {why}"
+        p = AgentProposal(
+            id=uuid.uuid4(),
+            task_id=task_id,
+            user_id=caller.user_id,
+            node_id=uuid.UUID(tool["node_id"]),
+            node_name=tool["node"],
+            kind=node_actions.NODE_ACTION,
+            capability=cap,
+            input=args,
+            evidence=live,
+            preview="",
+            status="pending",
+            expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+            reason=reason,
+            **node_actions.texts(cap, tool["node"], args, language),
         )
         p.content_hash = content_hash(p)
         return p, ""
@@ -970,6 +1052,9 @@ class ProposalService:
             p = await self._get(db, caller.user_id, pid)
             if p.status != "pending":
                 raise ProposalError(409, "not_pending", f"this proposal is {p.status}")
+            if p.kind == node_actions.NODE_ACTION and not caller.admin:
+                # model actions act on the whole node (D134 8.1); the card stays for an admin
+                raise ProposalError(403, "admin_only", "only an admin confirms a node action")
             if content_hash(p) != p.content_hash or p.node_id is None:
                 await db.execute(
                     update(AgentProposal).where(AgentProposal.id == pid).values(status="refused")
@@ -993,7 +1078,7 @@ class ProposalService:
             if claimed.rowcount == 0:
                 raise ProposalError(409, "not_pending", "this proposal was already decided")
             node_id, cap, tool_input = p.node_id, p.capability, dict(p.input)
-            task_id, digest = p.task_id, p.content_hash
+            task_id, digest, kind = p.task_id, p.content_hash, p.kind
         self.publish(
             "agent_proposal",
             {
@@ -1007,9 +1092,12 @@ class ProposalService:
         status = "executed"
         call_id: int | None = None
         try:
-            run = await self.tools.execute_confirmed(
-                caller, node_id, cap, tool_input, pid, digest, task_id
-            )
+            if kind == node_actions.NODE_ACTION:
+                run = await self._node_action(caller, node_id, cap, tool_input)
+            else:
+                run = await self.tools.execute_confirmed(
+                    caller, node_id, cap, tool_input, pid, digest, task_id
+                )
             call_id = run.get("call_id")
             if run.get("ok"):
                 outcome = {"ok": True, "output": run.get("output"), "at": run.get("at")}
@@ -1042,6 +1130,66 @@ class ProposalService:
         if guide:
             self._follow(caller, pid, node_id, guide)
         return out
+
+    async def _node_action(
+        self, caller: Caller, node_id: uuid.UUID, action: str, args: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Send ONE confirmed node action (D134 S2), after :meth:`execute` checked owner, state,
+        expiry and hash and claimed the row. Checked again here: it is still on the list, the
+        node's whitelist allows it, and the hub's events still show the download running; the node
+        then checks it as for the admin's own click. Written to the node's event log as that click
+        is (``action``), with the proposal's owner as the one who clicked."""
+        if action not in node_actions.ACTIONS:
+            raise ToolError(403, "not_allowed", f"{action} is not an action a proposal may name")
+        try:
+            jsonschema.Draft202012Validator(node_actions.ACTIONS[action]["schema"]).validate(args)
+        except jsonschema.ValidationError as exc:
+            raise ToolError(
+                422, "invalid_input", f"the input does not fit ({exc.message[:120]})"
+            ) from exc
+        async with self.sessionmaker() as db:
+            node = await db.get(Node, node_id)
+            allowed = node.config.get("allowed_actions", []) if node is not None else []
+        if node is None:
+            raise ToolError(404, "not_found", "unknown node")
+        if action not in allowed:
+            raise ToolError(403, "not_allowed", f"{action} is not allowed on this node")
+        if action == node_actions.CANCEL and self.downloads is not None:
+            model, kind = str(args.get("model")), node_actions.kind_of(args)
+            if not await self.downloads.running(node_id, model, kind):
+                raise ToolError(
+                    409, "not_running", f"the download of {model} ({kind}) no longer runs"
+                )
+        sessions = self.tools.sessions
+        try:
+            result = await sessions.dispatch(
+                node_id, action, args, self.settings.action_timeout_seconds
+            )
+        except NodeOffline as exc:
+            raise ToolError(409, "node_offline", "node is not connected") from exc
+        except NodeReadOnly as exc:
+            raise ToolError(409, "upgrade_required", "node speaks an unsupported protocol") from exc
+        except ActionTimeout as exc:
+            raise ToolError(504, "timeout", "node did not answer in time") from exc
+        if self.record_event is not None:
+            try:
+                await self.record_event(
+                    node_id,
+                    "action",
+                    {
+                        "name": action,
+                        "args": args,
+                        "user_id": str(caller.user_id),
+                        "ok": result.get("ok"),
+                        "error": result.get("error"),
+                        "via": "proposal",
+                    },
+                )
+            except Exception:  # the action happened; a failing log must not turn it into "failed"
+                log.exception("proposal: could not record node action %s", action)
+        if result.get("ok"):
+            return {"ok": True, "output": result.get("result"), "at": utcnow().isoformat()}
+        return {"ok": False, "error": result.get("error")}
 
     # --- a started guide (D131, #318) -------------------------------------------------------
 

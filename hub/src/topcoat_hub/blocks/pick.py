@@ -12,11 +12,16 @@ never reaches for the gateway here. A pick is a small dict:
 ``suite``      the bench suite ``rated`` looks at (``bench.suites.SUITES``)
 ``node``       only candidates on this node
 ``min_tps``    drop models measured slower than this (unmeasured ones stay)
-``exclusive``  unload the other models of the node first (a small card holds one model at a time)
+``exclusive``  unload the other models of the node first (a small card holds one model at a time);
+               unless the pick names its node, the model goes first to a node that already holds
+               it, then to an empty node, and only then unloads (#571, :func:`place_exclusive`)
 ``other_than`` names of variables: avoid the models that wrote them (the engine makes ``avoid``)
+``worker``     ``true``: a worker node's model when one fits the rest of the pick (#354 step 6: a
+               cheap check lane on the small model a worker keeps, D117), else the pick as without
+               it; without ``worker`` a worker is a candidate only when nothing else is
 """
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Set
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -24,7 +29,18 @@ from topcoat_hub.bench.suites import SUITES
 from topcoat_hub.model_resolver import ModelFacts, best_model
 
 PICK_KEYS = frozenset(
-    {"fixed", "same_as", "kind", "rank", "node", "min_tps", "other_than", "exclusive", "suite"}
+    {
+        "fixed",
+        "same_as",
+        "kind",
+        "rank",
+        "node",
+        "min_tps",
+        "other_than",
+        "exclusive",
+        "suite",
+        "worker",
+    }
 )
 RANKS = ("best", "fastest", "largest", "loaded", "rated")
 
@@ -39,6 +55,9 @@ class Candidate:
     loaded: bool = False
     # bench suite -> score (0 to 1) of the newest version of the suite on this node
     ratings: Mapping[str, float] = field(default_factory=dict)
+    # a node the policy keeps for background work (``NodePolicy.workers`` with house models): its
+    # model is a candidate only for a ``worker`` pick, or when the pool has nothing else
+    worker: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,6 +67,8 @@ class Picked:
     reason: str
     note: str = ""  # something the person should know (a judge that is not independent)
     exclusive: bool = False
+    pinned: bool = False  # the pick named the node (``fixed`` with a node, or ``node``)
+    worker: bool = False  # the model of a worker node (a ``worker`` pick found one)
 
     @property
     def requested(self) -> str:
@@ -74,8 +95,9 @@ def check_spec(spec: Any, where: str) -> dict[str, Any]:
         or not all(isinstance(x, str) and x for x in spec["other_than"])
     ):
         raise PickError(f"{where}: other_than is a list of variable names")
-    if "exclusive" in spec and not isinstance(spec["exclusive"], bool):
-        raise PickError(f"{where}: exclusive is true or false")
+    for key in ("exclusive", "worker"):
+        if key in spec and not isinstance(spec[key], bool):
+            raise PickError(f"{where}: {key} is true or false")
     if "suite" in spec and spec["suite"] not in SUITES:
         raise PickError(f"{where}: suite is one of {', '.join(SUITES)}")
     tps = spec.get("min_tps")
@@ -98,8 +120,24 @@ def evaluate(
     avoid: Collection[str] = (),
     same_as: str | None = None,
 ) -> Picked | None:
-    """See :func:`_evaluate`; the pick's ``exclusive`` flag is carried to the result."""
-    found = _evaluate(spec, candidates, avoid=avoid, same_as=same_as)
+    """See :func:`_evaluate`; the pick's ``exclusive`` flag is carried to the result. A
+    ``worker`` pick looks at the workers' models first (#354 step 6); a worker that wrote an
+    input of the step (``avoid``) is no independent check, so the pick then looks further."""
+    found = None
+    staff = [c for c in candidates if not c.worker]
+    if spec.get("worker") and not spec.get("fixed") and not same_as:
+        workers = [c for c in candidates if c.worker]
+        found = _evaluate(spec, workers, avoid=avoid) if workers else None
+        if found is not None and found.note:  # only the author's model there: not independent
+            found = None
+        if found is not None:
+            found = replace(found, reason=f"{found.reason}, on a worker", worker=True)
+    if found is None:
+        # without ``worker`` (or none fits) a worker's model is a candidate only when the pool
+        # has nothing else, as before; a worker pick's ``min_tps`` is the workers' floor and
+        # does not follow it there (the lane then runs as without ``worker``)
+        rest = {k: v for k, v in spec.items() if k != "min_tps"} if spec.get("worker") else spec
+        found = _evaluate(rest, staff or candidates, avoid=avoid, same_as=same_as)
     if found is not None and spec.get("exclusive"):
         found = replace(found, exclusive=True)
     return found
@@ -119,7 +157,7 @@ def _evaluate(
     fixed = spec.get("fixed")
     if fixed:
         model, _, node = fixed.partition("@")
-        return Picked(model, node or None, "fixed")
+        return Picked(model, node or None, "fixed", pinned=bool(node))
     if same_as:
         model = same_as.partition("@")[0]
         return Picked(model, _node_of(model, candidates), "the same model as the author")
@@ -151,6 +189,7 @@ def _evaluate(
                 f"best rated for {suite} ({top.ratings[suite]:.0%})"
                 + (f" on {spec['node']}" if spec.get("node") else ""),
                 note,
+                pinned=bool(spec.get("node")),
             )
         rank = "best"
         note = note or f"no rating for {suite} yet: the best model of the pool by size and speed"
@@ -173,4 +212,49 @@ def _evaluate(
         top.node,
         f"{rank} of the pool" + (f" on {spec['node']}" if spec.get("node") else ""),
         note,
+        pinned=bool(spec.get("node")),
     )
+
+
+def same_side(picked: Picked, candidates: list[Candidate]) -> list[Candidate]:
+    """The candidates a picked step may move to (another node for #571, a retry after a cut
+    answer): a worker's pick stays on the workers, any other off them, unless the pool holds
+    only workers (every other node is gone): then the workers are what the pick came from."""
+    side = [c for c in candidates if c.worker == picked.worker]
+    if side or picked.worker:
+        return side
+    return list(candidates)
+
+
+def place_exclusive(
+    picked: Picked,
+    candidates: list[Candidate],
+    loaded: Mapping[str, Set[str]],
+    free: Mapping[str, int],
+) -> Picked:
+    """Where an ``exclusive`` pick runs (#571). The model stays what the pick chose (so
+    ``other_than`` still holds); only its node may change, so that a check round does not throw
+    the author's model out of a small card while another node could take the check as it is:
+
+    1. a node that already holds the model loaded and has a free place;
+    2. a node with nothing loaded and a free place (it loads the model and unloads nothing);
+    3. else the pick's own node, whose other models are unloaded first, as before.
+
+    In 1 and 2 the result is no longer ``exclusive``: nothing needs to go. ``loaded`` holds the
+    loaded models per node, ``free`` the places free now per node that can take work now (a node
+    missing there cannot). A pick that named its node, or has none, is left as it is."""
+    if not picked.exclusive or picked.pinned or not picked.node:
+        return picked
+    hosts = sorted(
+        (c for c in same_side(picked, candidates) if c.model == picked.model),
+        key=lambda c: (c.node != picked.node, -(c.tps or 0.0), c.node),
+    )
+    nodes = list(dict.fromkeys(c.node for c in hosts))
+    open_ = [n for n in nodes if free.get(n, 0) > 0]
+    for found, why in (
+        ([n for n in open_ if picked.model in loaded.get(n, set())], "already loaded there"),
+        ([n for n in open_ if not loaded.get(n)], "a free node, nothing unloaded"),
+    ):
+        if found:
+            return replace(picked, node=found[0], exclusive=False, reason=f"{picked.reason}; {why}")
+    return picked

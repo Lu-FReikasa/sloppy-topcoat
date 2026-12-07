@@ -93,6 +93,32 @@
     "title": "AddRepo",
     "type": "object"
    },
+   "AnswerSummary": {
+    "additionalProperties": false,
+    "description": "What answering a question did: the note that is right now, when there is one.",
+    "properties": {
+     "note_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note Id"
+     },
+     "question_id": {
+      "title": "Question Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "question_id"
+    ],
+    "title": "AnswerSummary",
+    "type": "object"
+   },
    "Answers": {
     "additionalProperties": false,
     "properties": {
@@ -157,6 +183,30 @@
      }
     },
     "title": "ApplyBody",
+    "type": "object"
+   },
+   "ArchiveRule": {
+    "additionalProperties": false,
+    "properties": {
+     "idle_days": {
+      "title": "Idle Days",
+      "type": "number"
+     },
+     "reliability": {
+      "title": "Reliability",
+      "type": "number"
+     },
+     "usefulness": {
+      "title": "Usefulness",
+      "type": "number"
+     }
+    },
+    "required": [
+     "usefulness",
+     "reliability",
+     "idle_days"
+    ],
+    "title": "ArchiveRule",
     "type": "object"
    },
    "AssetCreate": {
@@ -281,6 +331,75 @@
      }
     },
     "title": "BranchStep",
+    "type": "object"
+   },
+   "CareSettings": {
+    "additionalProperties": false,
+    "description": "The numbers the care works with (``care_settings``).",
+    "properties": {
+     "archive": {
+      "$ref": "#/components/schemas/ArchiveRule"
+     },
+     "check_threshold": {
+      "title": "Check Threshold",
+      "type": "number"
+     },
+     "halflife_days": {
+      "$ref": "#/components/schemas/HalflifeDays"
+     },
+     "hour": {
+      "title": "Hour",
+      "type": "integer"
+     },
+     "interval_seconds": {
+      "title": "Interval Seconds",
+      "type": "number"
+     },
+     "max_notes": {
+      "title": "Max Notes",
+      "type": "integer"
+     },
+     "volatile_ttl_hours": {
+      "title": "Volatile Ttl Hours",
+      "type": "number"
+     }
+    },
+    "required": [
+     "hour",
+     "interval_seconds",
+     "halflife_days",
+     "volatile_ttl_hours",
+     "check_threshold",
+     "archive",
+     "max_notes"
+    ],
+    "title": "CareSettings",
+    "type": "object"
+   },
+   "CareState": {
+    "additionalProperties": false,
+    "properties": {
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "runs": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryRunOut"
+      },
+      "title": "Runs",
+      "type": "array"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/CareSettings"
+     }
+    },
+    "required": [
+     "running",
+     "runs",
+     "settings"
+    ],
+    "title": "CareState",
     "type": "object"
    },
    "ChatPolicyUpdate": {
@@ -839,6 +958,40 @@
     "title": "DefaultBody",
     "type": "object"
    },
+   "DigestQueued": {
+    "additionalProperties": false,
+    "description": "How many chats were queued for the digest (a count, not a flag).",
+    "properties": {
+     "started": {
+      "title": "Started",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "started"
+    ],
+    "title": "DigestQueued",
+    "type": "object"
+   },
+   "DigestStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "running": {
+      "title": "Running",
+      "type": "integer"
+     },
+     "waiting": {
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "running",
+     "waiting"
+    ],
+    "title": "DigestStatus",
+    "type": "object"
+   },
    "DuplicateBody": {
     "additionalProperties": false,
     "properties": {
@@ -904,6 +1057,53 @@
      }
     },
     "title": "EditRepo",
+    "type": "object"
+   },
+   "EffectiveTag": {
+    "additionalProperties": false,
+    "description": "What a tag hands down after inheritance.",
+    "properties": {
+     "released": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Released",
+      "type": "array"
+     },
+     "responsible": {
+      "title": "Responsible",
+      "type": "string"
+     },
+     "sensitive": {
+      "title": "Sensitive",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "responsible",
+     "sensitive",
+     "released"
+    ],
+    "title": "EffectiveTag",
+    "type": "object"
+   },
+   "EmbedderInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "transitional": {
+      "title": "Transitional",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "transitional"
+    ],
+    "title": "EmbedderInfo",
     "type": "object"
    },
    "EnabledBody": {
@@ -1013,6 +1213,20 @@
      "new"
     ],
     "title": "FolderRename",
+    "type": "object"
+   },
+   "Forgotten": {
+    "additionalProperties": false,
+    "properties": {
+     "forgotten": {
+      "title": "Forgotten",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "forgotten"
+    ],
+    "title": "Forgotten",
     "type": "object"
    },
    "FromTemplate": {
@@ -1254,6 +1468,35 @@
      }
     },
     "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "HalflifeDays": {
+    "additionalProperties": false,
+    "properties": {
+     "operational": {
+      "title": "Operational",
+      "type": "number"
+     },
+     "person": {
+      "title": "Person",
+      "type": "number"
+     },
+     "preference": {
+      "title": "Preference",
+      "type": "number"
+     },
+     "volatile": {
+      "title": "Volatile",
+      "type": "number"
+     }
+    },
+    "required": [
+     "person",
+     "preference",
+     "operational",
+     "volatile"
+    ],
+    "title": "HalflifeDays",
     "type": "object"
    },
    "HouseUpdate": {
@@ -1703,6 +1946,1373 @@
     "title": "MaxLoadedUpdate",
     "type": "object"
    },
+   "MemoryItemOut": {
+    "additionalProperties": false,
+    "description": "One note (``item_view``).",
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "confidence": {
+      "title": "Confidence",
+      "type": "number"
+     },
+     "confirmed_count": {
+      "title": "Confirmed Count",
+      "type": "integer"
+     },
+     "core": {
+      "title": "Core",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "disputed_with": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disputed With"
+     },
+     "embedder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Embedder"
+     },
+     "evidence": {
+      "title": "Evidence",
+      "type": "string"
+     },
+     "example": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Example"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "feedback_negative": {
+      "title": "Feedback Negative",
+      "type": "integer"
+     },
+     "feedback_positive": {
+      "title": "Feedback Positive",
+      "type": "integer"
+     },
+     "halflife_days": {
+      "title": "Halflife Days",
+      "type": "number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_confirmed_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Confirmed At"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "last_verified_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Verified At"
+     },
+     "recalled_count": {
+      "title": "Recalled Count",
+      "type": "integer"
+     },
+     "reliability": {
+      "title": "Reliability",
+      "type": "number"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "source_ref": {
+      "additionalProperties": true,
+      "title": "Source Ref",
+      "type": "object"
+     },
+     "source_type": {
+      "title": "Source Type",
+      "type": "string"
+     },
+     "stage": {
+      "title": "Stage",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "superseded_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Superseded By"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "used_count": {
+      "title": "Used Count",
+      "type": "integer"
+     },
+     "usefulness": {
+      "title": "Usefulness",
+      "type": "number"
+     },
+     "verified_count": {
+      "title": "Verified Count",
+      "type": "integer"
+     },
+     "verify_with": {
+      "title": "Verify With"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
+     "weak": {
+      "title": "Weak",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "text",
+     "kind",
+     "stage",
+     "status",
+     "evidence",
+     "confidence",
+     "reliability",
+     "usefulness",
+     "halflife_days",
+     "last_verified_at",
+     "verified_count",
+     "expires_at",
+     "verify_with",
+     "recalled_count",
+     "used_count",
+     "last_used_at",
+     "feedback_positive",
+     "feedback_negative",
+     "core",
+     "scope",
+     "application",
+     "tags",
+     "example",
+     "weak",
+     "source_type",
+     "source_ref",
+     "version",
+     "confirmed_count",
+     "last_confirmed_at",
+     "disputed_with",
+     "superseded_by",
+     "embedder",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "MemoryItemOut",
+    "type": "object"
+   },
+   "MemoryItemUndone": {
+    "additionalProperties": false,
+    "description": "A taken-back note and the ids of the notes that are active again.",
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "confidence": {
+      "title": "Confidence",
+      "type": "number"
+     },
+     "confirmed_count": {
+      "title": "Confirmed Count",
+      "type": "integer"
+     },
+     "core": {
+      "title": "Core",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "disputed_with": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disputed With"
+     },
+     "embedder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Embedder"
+     },
+     "evidence": {
+      "title": "Evidence",
+      "type": "string"
+     },
+     "example": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Example"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "feedback_negative": {
+      "title": "Feedback Negative",
+      "type": "integer"
+     },
+     "feedback_positive": {
+      "title": "Feedback Positive",
+      "type": "integer"
+     },
+     "halflife_days": {
+      "title": "Halflife Days",
+      "type": "number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_confirmed_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Confirmed At"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "last_verified_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Verified At"
+     },
+     "recalled_count": {
+      "title": "Recalled Count",
+      "type": "integer"
+     },
+     "reliability": {
+      "title": "Reliability",
+      "type": "number"
+     },
+     "restored": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Restored",
+      "type": "array"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "source_ref": {
+      "additionalProperties": true,
+      "title": "Source Ref",
+      "type": "object"
+     },
+     "source_type": {
+      "title": "Source Type",
+      "type": "string"
+     },
+     "stage": {
+      "title": "Stage",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "superseded_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Superseded By"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "used_count": {
+      "title": "Used Count",
+      "type": "integer"
+     },
+     "usefulness": {
+      "title": "Usefulness",
+      "type": "number"
+     },
+     "verified_count": {
+      "title": "Verified Count",
+      "type": "integer"
+     },
+     "verify_with": {
+      "title": "Verify With"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
+     "weak": {
+      "title": "Weak",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "text",
+     "kind",
+     "stage",
+     "status",
+     "evidence",
+     "confidence",
+     "reliability",
+     "usefulness",
+     "halflife_days",
+     "last_verified_at",
+     "verified_count",
+     "expires_at",
+     "verify_with",
+     "recalled_count",
+     "used_count",
+     "last_used_at",
+     "feedback_positive",
+     "feedback_negative",
+     "core",
+     "scope",
+     "application",
+     "tags",
+     "example",
+     "weak",
+     "source_type",
+     "source_ref",
+     "version",
+     "confirmed_count",
+     "last_confirmed_at",
+     "disputed_with",
+     "superseded_by",
+     "embedder",
+     "created_at",
+     "updated_at",
+     "restored"
+    ],
+    "title": "MemoryItemUndone",
+    "type": "object"
+   },
+   "MemoryItemWithVersions": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "confidence": {
+      "title": "Confidence",
+      "type": "number"
+     },
+     "confirmed_count": {
+      "title": "Confirmed Count",
+      "type": "integer"
+     },
+     "core": {
+      "title": "Core",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "disputed_with": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disputed With"
+     },
+     "embedder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Embedder"
+     },
+     "evidence": {
+      "title": "Evidence",
+      "type": "string"
+     },
+     "example": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Example"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "feedback_negative": {
+      "title": "Feedback Negative",
+      "type": "integer"
+     },
+     "feedback_positive": {
+      "title": "Feedback Positive",
+      "type": "integer"
+     },
+     "halflife_days": {
+      "title": "Halflife Days",
+      "type": "number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_confirmed_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Confirmed At"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "last_verified_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Verified At"
+     },
+     "recalled_count": {
+      "title": "Recalled Count",
+      "type": "integer"
+     },
+     "reliability": {
+      "title": "Reliability",
+      "type": "number"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "source_ref": {
+      "additionalProperties": true,
+      "title": "Source Ref",
+      "type": "object"
+     },
+     "source_type": {
+      "title": "Source Type",
+      "type": "string"
+     },
+     "stage": {
+      "title": "Stage",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "superseded_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Superseded By"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "used_count": {
+      "title": "Used Count",
+      "type": "integer"
+     },
+     "usefulness": {
+      "title": "Usefulness",
+      "type": "number"
+     },
+     "verified_count": {
+      "title": "Verified Count",
+      "type": "integer"
+     },
+     "verify_with": {
+      "title": "Verify With"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
+     "versions": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryVersionOut"
+      },
+      "title": "Versions",
+      "type": "array"
+     },
+     "weak": {
+      "title": "Weak",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "text",
+     "kind",
+     "stage",
+     "status",
+     "evidence",
+     "confidence",
+     "reliability",
+     "usefulness",
+     "halflife_days",
+     "last_verified_at",
+     "verified_count",
+     "expires_at",
+     "verify_with",
+     "recalled_count",
+     "used_count",
+     "last_used_at",
+     "feedback_positive",
+     "feedback_negative",
+     "core",
+     "scope",
+     "application",
+     "tags",
+     "example",
+     "weak",
+     "source_type",
+     "source_ref",
+     "version",
+     "confirmed_count",
+     "last_confirmed_at",
+     "disputed_with",
+     "superseded_by",
+     "embedder",
+     "created_at",
+     "updated_at",
+     "versions"
+    ],
+    "title": "MemoryItemWithVersions",
+    "type": "object"
+   },
+   "MemoryPage": {
+    "additionalProperties": false,
+    "description": "``GET /api/memory``: the notes and everything the memory page shows beside them.",
+    "properties": {
+     "applications": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Applications",
+      "type": "object"
+     },
+     "blocked": {
+      "title": "Blocked",
+      "type": "integer"
+     },
+     "care": {
+      "$ref": "#/components/schemas/CareState"
+     },
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Counts",
+      "type": "object"
+     },
+     "digest": {
+      "$ref": "#/components/schemas/DigestStatus"
+     },
+     "embedder": {
+      "$ref": "#/components/schemas/EmbedderInfo"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryItemOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "kinds": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Kinds",
+      "type": "object"
+     },
+     "questions": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryQuestionOut"
+      },
+      "title": "Questions",
+      "type": "array"
+     },
+     "reviews": {
+      "$ref": "#/components/schemas/RunList"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "runs": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryRunOut"
+      },
+      "title": "Runs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items",
+     "applications",
+     "counts",
+     "blocked",
+     "enabled",
+     "embedder",
+     "questions",
+     "kinds",
+     "running",
+     "runs",
+     "reviews",
+     "digest",
+     "care"
+    ],
+    "title": "MemoryPage",
+    "type": "object"
+   },
+   "MemoryQuestionOut": {
+    "additionalProperties": false,
+    "description": "A clarification question; ``candidates``, ``question``, ``observed`` and ``program`` come\nfrom the stored context as it was written.",
+    "properties": {
+     "answered_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Answered At"
+     },
+     "candidates": {
+      "items": {},
+      "title": "Candidates",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "observed": {
+      "title": "Observed"
+     },
+     "origin": {
+      "title": "Origin",
+      "type": "string"
+     },
+     "program": {
+      "title": "Program"
+     },
+     "question": {
+      "title": "Question"
+     },
+     "resolution": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resolution"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "topic": {
+      "title": "Topic",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "topic",
+     "origin",
+     "status",
+     "candidates",
+     "question",
+     "observed",
+     "program",
+     "resolution",
+     "created_at",
+     "answered_at"
+    ],
+    "title": "MemoryQuestionOut",
+    "type": "object"
+   },
+   "MemoryReportOut": {
+    "additionalProperties": false,
+    "properties": {
+     "a": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ReportNote"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "b": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ReportNote"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "decided_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided At"
+     },
+     "decision": {
+      "additionalProperties": true,
+      "title": "Decision",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "recipient": {
+      "title": "Recipient",
+      "type": "string"
+     },
+     "sender": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sender"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "topic": {
+      "title": "Topic",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "recipient",
+     "sender",
+     "topic",
+     "status",
+     "reason",
+     "message",
+     "decision",
+     "created_at",
+     "decided_at",
+     "a",
+     "b"
+    ],
+    "title": "MemoryReportOut",
+    "type": "object"
+   },
+   "MemoryReports": {
+    "additionalProperties": false,
+    "properties": {
+     "reports": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryReportOut"
+      },
+      "title": "Reports",
+      "type": "array"
+     }
+    },
+    "required": [
+     "reports"
+    ],
+    "title": "MemoryReports",
+    "type": "object"
+   },
+   "MemoryRunOut": {
+    "additionalProperties": false,
+    "properties": {
+     "finished_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "stats": {
+      "additionalProperties": true,
+      "title": "Stats",
+      "type": "object"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "trigger": {
+      "title": "Trigger",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "trigger",
+     "status",
+     "stats",
+     "started_at",
+     "finished_at"
+    ],
+    "title": "MemoryRunOut",
+    "type": "object"
+   },
+   "MemoryTagOut": {
+    "additionalProperties": false,
+    "properties": {
+     "created_by": {
+      "title": "Created By",
+      "type": "string"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "effective": {
+      "$ref": "#/components/schemas/EffectiveTag"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "notes": {
+      "title": "Notes",
+      "type": "integer"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
+     },
+     "responsible": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Responsible"
+     },
+     "reviewed": {
+      "title": "Reviewed",
+      "type": "boolean"
+     },
+     "root": {
+      "title": "Root",
+      "type": "boolean"
+     },
+     "sensitive": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sensitive"
+     }
+    },
+    "required": [
+     "id",
+     "parent_id",
+     "name",
+     "description",
+     "responsible",
+     "sensitive",
+     "released",
+     "effective",
+     "created_by",
+     "reviewed",
+     "root",
+     "notes"
+    ],
+    "title": "MemoryTagOut",
+    "type": "object"
+   },
+   "MemoryTagTree": {
+    "additionalProperties": false,
+    "description": "The whole tag tree, flat (``tree_view``).",
+    "properties": {
+     "max_depth": {
+      "title": "Max Depth",
+      "type": "integer"
+     },
+     "programs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Programs",
+      "type": "array"
+     },
+     "responsible": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Responsible",
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryTagOut"
+      },
+      "title": "Tags",
+      "type": "array"
+     }
+    },
+    "required": [
+     "tags",
+     "programs",
+     "responsible",
+     "max_depth"
+    ],
+    "title": "MemoryTagTree",
+    "type": "object"
+   },
+   "MemoryVersionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "actor": {
+      "title": "Actor",
+      "type": "string"
+     },
+     "confidence": {
+      "title": "Confidence",
+      "type": "number"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "evidence": {
+      "title": "Evidence",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "source": {
+      "additionalProperties": true,
+      "title": "Source",
+      "type": "object"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "source",
+     "text",
+     "status",
+     "evidence",
+     "confidence",
+     "reason",
+     "actor",
+     "created_at"
+    ],
+    "title": "MemoryVersionOut",
+    "type": "object"
+   },
    "Message": {
     "additionalProperties": false,
     "properties": {
@@ -1805,6 +3415,20 @@
      "parent_id"
     ],
     "title": "MoveBody",
+    "type": "object"
+   },
+   "Moved": {
+    "additionalProperties": false,
+    "properties": {
+     "moved": {
+      "title": "Moved",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "moved"
+    ],
+    "title": "Moved",
     "type": "object"
    },
    "NewBranch": {
@@ -3058,6 +4682,20 @@
     "title": "PurgeBody",
     "type": "object"
    },
+   "Purged": {
+    "additionalProperties": false,
+    "properties": {
+     "purged": {
+      "title": "Purged",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "purged"
+    ],
+    "title": "Purged",
+    "type": "object"
+   },
    "PushRequest": {
     "additionalProperties": false,
     "properties": {
@@ -3200,6 +4838,61 @@
      "name"
     ],
     "title": "RenameRequest",
+    "type": "object"
+   },
+   "ReportNote": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "text",
+     "status",
+     "application"
+    ],
+    "title": "ReportNote",
+    "type": "object"
+   },
+   "ReportSeen": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "status"
+    ],
+    "title": "ReportSeen",
     "type": "object"
    },
    "RequirementsBody": {
@@ -3369,6 +5062,23 @@
      }
     },
     "title": "RolloutBody",
+    "type": "object"
+   },
+   "RunList": {
+    "additionalProperties": false,
+    "properties": {
+     "runs": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryRunOut"
+      },
+      "title": "Runs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "runs"
+    ],
+    "title": "RunList",
     "type": "object"
    },
    "RunScope": {
@@ -3823,6 +5533,64 @@
     "title": "SortItem",
     "type": "object"
    },
+   "SortSuggestion": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "suggested": {
+      "title": "Suggested",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "text",
+     "kind",
+     "current",
+     "suggested"
+    ],
+    "title": "SortSuggestion",
+    "type": "object"
+   },
+   "SortSuggestions": {
+    "additionalProperties": false,
+    "properties": {
+     "suggestions": {
+      "items": {
+       "$ref": "#/components/schemas/SortSuggestion"
+      },
+      "title": "Suggestions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "suggestions"
+    ],
+    "title": "SortSuggestions",
+    "type": "object"
+   },
    "SourceCreate": {
     "additionalProperties": false,
     "properties": {
@@ -3866,6 +5634,21 @@
      "name"
     ],
     "title": "SourceCreate",
+    "type": "object"
+   },
+   "Started": {
+    "additionalProperties": false,
+    "description": "A background run was started (202).",
+    "properties": {
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "started"
+    ],
+    "title": "Started",
     "type": "object"
    },
    "StatusBody": {
@@ -7725,7 +9508,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Conversation Memory Api Conversations  Conversation Id  Memory Get"
+         "items": {
+          "$ref": "#/components/schemas/MemoryItemOut"
+         },
+         "title": "Response Conversation Memory Api Conversations  Conversation Id  Memory Get",
+         "type": "array"
         }
        }
       },
@@ -11328,7 +13115,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response List Memory Api Memory Get"
+         "$ref": "#/components/schemas/MemoryPage"
         }
        }
       },
@@ -11357,7 +13144,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Care Now Api Memory Care Post"
+         "$ref": "#/components/schemas/Started"
         }
        }
       },
@@ -11376,7 +13163,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Consolidate Now Api Memory Consolidate Post"
+         "$ref": "#/components/schemas/Started"
         }
        }
       },
@@ -11395,7 +13182,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Crosscheck Now Api Memory Crosscheck Post"
+         "$ref": "#/components/schemas/Started"
         }
        }
       },
@@ -11414,7 +13201,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Digest Now Api Memory Digest Post"
+         "$ref": "#/components/schemas/DigestQueued"
         }
        }
       },
@@ -11433,7 +13220,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Forget All Api Memory Forget All Post"
+         "$ref": "#/components/schemas/Forgotten"
         }
        }
       },
@@ -11452,7 +13239,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Purge Deleted Api Memory Purge Deleted Post"
+         "$ref": "#/components/schemas/Purged"
         }
        }
       },
@@ -11471,7 +13258,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Open Questions Api Memory Questions Get"
+         "items": {
+          "$ref": "#/components/schemas/MemoryQuestionOut"
+         },
+         "title": "Response Open Questions Api Memory Questions Get",
+         "type": "array"
         }
        }
       },
@@ -11512,7 +13303,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Answer Question Api Memory Questions  Question Id  Answer Post"
+         "$ref": "#/components/schemas/AnswerSummary"
         }
        }
       },
@@ -11553,7 +13344,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Dismiss Question Api Memory Questions  Question Id  Dismiss Post"
+         "$ref": "#/components/schemas/MemoryQuestionOut"
         }
        }
       },
@@ -11596,7 +13387,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Memory Reports Api Memory Reports Get"
+         "$ref": "#/components/schemas/MemoryReports"
         }
        }
       },
@@ -11637,7 +13428,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Report Seen Api Memory Reports  Report Id  Seen Post"
+         "$ref": "#/components/schemas/ReportSeen"
         }
        }
       },
@@ -11666,7 +13457,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Sort Suggestions Api Memory Sort Get"
+         "$ref": "#/components/schemas/SortSuggestions"
         }
        }
       },
@@ -11693,7 +13484,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Apply Sort Api Memory Sort Post"
+         "$ref": "#/components/schemas/Moved"
         }
        }
       },
@@ -11721,7 +13512,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response List Tags Api Memory Tags Get"
+         "$ref": "#/components/schemas/MemoryTagTree"
         }
        }
       },
@@ -11747,7 +13538,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Create Tag Api Memory Tags Post"
+         "$ref": "#/components/schemas/MemoryTagTree"
         }
        }
       },
@@ -11788,7 +13579,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Delete Tag Api Memory Tags  Tag Id  Delete"
+         "$ref": "#/components/schemas/MemoryTagTree"
         }
        }
       },
@@ -11836,7 +13627,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Update Tag Api Memory Tags  Tag Id  Patch"
+         "$ref": "#/components/schemas/MemoryTagTree"
         }
        }
       },
@@ -11887,7 +13678,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Merge Tag Api Memory Tags  Tag Id  Merge Post"
+         "$ref": "#/components/schemas/MemoryTagTree"
         }
        }
       },
@@ -11928,7 +13719,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Delete Memory Item Api Memory  Item Id  Delete"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -11966,7 +13757,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Memory Item Api Memory  Item Id  Get"
+         "$ref": "#/components/schemas/MemoryItemWithVersions"
         }
        }
       },
@@ -12014,7 +13805,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Edit Memory Item Api Memory  Item Id  Patch"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -12055,7 +13846,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Archive Memory Item Api Memory  Item Id  Archive Post"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -12106,7 +13897,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Note Feedback Api Memory  Item Id  Feedback Post"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -12157,7 +13948,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Place Memory Item Api Memory  Item Id  Placement Patch"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -12208,7 +13999,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Resolve Dispute Api Memory  Item Id  Resolve Post"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -12248,7 +14039,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Restore Memory Item Api Memory  Item Id  Restore Post"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -12299,7 +14090,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Revert Memory Item Api Memory  Item Id  Revert Post"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -12340,7 +14131,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Undo Correction Api Memory  Item Id  Undo Post"
+         "$ref": "#/components/schemas/MemoryItemUndone"
         }
        }
       },

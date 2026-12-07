@@ -29,8 +29,9 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "topcoat",
         "Topcoat itself: what it can do, the user's own chats and settings, the connected "
-        "servers and nodes with their installed and loaded models",
-        ("topcoat.",),
+        "servers and nodes with their installed and loaded models and their model downloads "
+        "(admins)",
+        ("topcoat.", "models."),
     ),
     (
         "github",
@@ -81,7 +82,7 @@ WEB = "web"
 # nodes that are the hub's own view of something, not machines the user can pick; a choice of
 # servers never takes them away (the group switch and the incognito mode do; incognito takes every
 # tool away but the web)
-HUB_VIEWS = ("topcoat", "github", "knowledge", "trace", "messages", "wiki")
+HUB_VIEWS = ("topcoat", "github", "knowledge", "trace", "messages", "wiki", "models")
 SELECTABLE = tuple(k for k in KEYS if k != WEB)
 
 

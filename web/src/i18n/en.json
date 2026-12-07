@@ -1529,6 +1529,7 @@
       "refused": "Refused",
       "expired": "Expired"
     },
+    "nodeAction": "A node action (admins only): it is sent to the node the same way as your own click on the node's page, and the node checks it again.",
     "preview": "The change that will be committed"
   },
   "knowledge": {
@@ -3415,6 +3416,7 @@
     "programs": {
       "research_report": "Research report with revision",
       "research_team": "Research report by a team of researchers",
+      "research_team_workers": "Research report by a team, the form check on a worker",
       "theme_design": "Desktop theme from a prompt: research, draft, check, revision",
       "persona_design": "Persona from a prompt: text, lines per mood, check, revision, a sample answer",
       "two_node_check": "Two answers, a third model compares",

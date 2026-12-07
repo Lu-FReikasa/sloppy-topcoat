@@ -70,6 +70,16 @@ def test_loads_on_demand_once_for_concurrent_requests(client: TestClient, connec
     assert len([a for a in node.received if a["body"]["name"] == "models.load"]) == 1
 
 
+def test_a_load_counts_before_the_heartbeat_shows_it(client: TestClient, connect) -> None:
+    """#589: the next request after a load, before the node's heartbeat shows the model, does not
+    load it a second time."""
+    node = online_node(client, connect, "node-a")
+    node.heartbeat_after_load_delay = 3.0
+    assert _chat(client, CHAT).status_code == 200
+    assert _chat(client, CHAT).status_code == 200
+    assert len([a for a in node.received if a["body"]["name"] == "models.load"]) == 1
+
+
 def test_routes_around_busy_nodes_and_answers_503(client: TestClient, connect) -> None:
     gaming = online_node(client, connect, "node-a", loaded=["small"])
     gaming.state = "busy_gaming"

@@ -41,6 +41,7 @@ from topcoat_hub import (
     context_fill,
     machine_facts,
     message_tools,
+    node_actions,
     project_write_tools,
     recent_change,
     report,
@@ -68,6 +69,7 @@ from topcoat_hub.knowledge import KNOWLEDGE_NODE, READ_CAPABILITY, SEARCH_CAPABI
 from topcoat_hub.memory_scope import scope_for
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_tools import MESSAGES_NODE, REPORT_SECTION
+from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import AgentTask, DevRepo, User
 from topcoat_hub.project_tools import PROJECT_NODE, PROJECT_NODE_ID
 from topcoat_hub.report_doc import WRITE_UP_KEY
@@ -136,6 +138,7 @@ def _virtual(tool: dict[str, Any]) -> bool:
             GITHUB_NODE,
             PROJECT_NODE,
             MESSAGES_NODE,
+            MODELS_NODE,
         )
         or web_access.is_web(str(tool.get("capability")))
         or tool_groups.is_github(tool)
@@ -1428,7 +1431,8 @@ class AgentLoop:
             await self._tool(s, action, tools)
             new = [r for r in s.texts if r not in refs]
             ref = new[-1] if new else ""
-            results.append((c, ref, s.texts.get(ref) if ref else None))
+            # the hub's own reading of a result takes its JSON (a log search is shown as lines)
+            results.append((c, ref, (s.json_texts.get(ref) or s.texts.get(ref)) if ref else None))
 
     async def _plan(self, s: "_Run", tools: list[dict[str, Any]]) -> None:
         """One model call that splits the check into steps; a plan that cannot be used leaves the
@@ -1711,7 +1715,14 @@ class AgentLoop:
             return []
         found = tool_groups.apply_scope(found, scope)
         if origin == "chat":
-            return [t for t in found if t.get("capability") in agent_workshop.CHANGES]
+            # the file changes of the workshop, and the node actions (D134 S2: the report card
+            # under the answer stops a download on the admin's click)
+            return [
+                t
+                for t in found
+                if t.get("capability") in agent_workshop.CHANGES
+                or t.get("kind") == node_actions.NODE_ACTION
+            ]
         return found
 
     async def _more_calls(self, s: "_Run", c: Completion, tools: list[dict[str, Any]]) -> None:
@@ -2420,7 +2431,7 @@ class AgentLoop:
                     s.web.screen_read = True
         if writes(a.capability):
             s.wrote = True
-        full = prompts.output_text(prompts.readable_sizes(result.get("output")))
+        full = prompts.output_text(prompts.readable_sizes(result.get("output")), a.capability)
         window = (
             prompts.read_window(
                 result.get("output"),
@@ -2474,6 +2485,10 @@ class AgentLoop:
             )
         s.tags[ev.ref] = tag
         s.texts[ev.ref] = full[:KEPT_OUTPUT_CHARS]  # what a finding's quote is checked against
+        if a.capability == "logs.search":  # shown as lines (agent_prompts.search_text)
+            s.json_texts[ev.ref] = json.dumps(
+                result.get("output"), ensure_ascii=False, separators=(",", ":")
+            )
         # a result that brings nothing new (empty, or the same as an earlier one) is counted; after
         # a few in a row the model is told so (live 2026-11-09: the answer was in E2, the run went
         # on with eleven more variants of the same search until it was stopped for repeats)
@@ -2998,6 +3013,8 @@ class _Run:
     reshown: set[str] = field(default_factory=set)  # refs shown again after they left it
     digests: dict[str, str] = field(default_factory=dict)  # output hash -> first ref
     texts: dict[str, str] = field(default_factory=dict)  # ref -> its output (for quotes)
+    # ref -> the output as JSON where it is shown otherwise (a log search), for the hub's checks
+    json_texts: dict[str, str] = field(default_factory=dict)
     nothing_new: int = 0  # results in a row that were empty or the same as an earlier one
     # calls since the last new result that brought back what the run had (a result the same as
     # an earlier one, a result or part shown again, a refused repeat), each as a short text for
