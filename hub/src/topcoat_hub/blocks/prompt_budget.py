@@ -72,11 +72,13 @@ def trim_text(text: str, chars: int) -> str:
 
 def fit(messages: list[dict[str, str]], chars: int) -> tuple[list[dict[str, str]], int]:
     """The messages with their longest one cut so all of them fit ``chars``; also how many
-    characters were left out (0: they fit as they were)."""
+    characters were left out (0: they fit as they were). A system message (the step's rules) is
+    never cut."""
     total = message_chars(messages)
-    if total <= chars or not messages:
+    others = [i for i, m in enumerate(messages) if m.get("role") != "system"]
+    if total <= chars or not others:
         return messages, 0
-    longest = max(range(len(messages)), key=lambda i: len(messages[i].get("content") or ""))
+    longest = max(others, key=lambda i: len(messages[i].get("content") or ""))
     text = messages[longest].get("content") or ""
     room = max(chars - (total - len(text)), MIN_CHARS)
     cut = trim_text(text, room)

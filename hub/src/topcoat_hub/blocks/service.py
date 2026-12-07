@@ -255,7 +255,6 @@ class HubBlockPorts:
                     exc.message, pause,
                 )  # fmt: skip
                 await asyncio.sleep(pause)
-                placement = None  # after a wait for room the request routes afresh
 
     async def _call_once(
         self,
@@ -303,10 +302,24 @@ class HubBlockPorts:
             log.info("block step: no reservation for %s (%s)", requested, exc.message)
             return messages, None
         context = placement.context_length
+        # the model is loaded with less than the floor: reload it with the floor now, so the
+        # prompt is cut to what the node really has. The gateway may refuse (the node answers
+        # somebody, a reload failed a moment ago): then the request runs with the smaller context
+        # and the prompt must fit that one, not the floor.
+        if (
+            context
+            and min_context
+            and context < min_context
+            and await self.gateway.upsize(placement.cand, placement.model, min_context)
+        ):
+            try:
+                placement = await self.gateway.reserve(requested, min_context)
+                context = placement.context_length
+            except GatewayError as exc:  # keep the first node and its (smaller) context
+                log.info("block step: no reservation for %s (%s)", requested, exc.message)
         if not context:
             return messages, placement
-        # a floor the loaded model falls short of: the gateway loads it again with the floor
-        chars = prompt_budget.budget_chars(max(context, min_context), max_tokens)
+        chars = prompt_budget.budget_chars(context, max_tokens)
         fitted, left_out = prompt_budget.fit(messages, chars)
         if left_out:
             log.warning(
@@ -368,8 +381,12 @@ class HubBlockPorts:
                 raise BlockFailure(exc.message) from exc
             log.warning("block step: %s broke off (%s), once more on %s", requested, exc, again[0])
             requested, model = again
+            # the prompt was cut for the node that broke off: cut it again for the other one
+            payload["messages"], placement = await self._fit(
+                requested, messages, max_tokens, min_context
+            )
             try:
-                data = await self._call(requested, model, payload, min_context)
+                data = await self._call(requested, model, payload, min_context, placement)
             except GatewayError as exc2:
                 raise BlockFailure(
                     f"{exc.message}; once more on {requested}: {exc2.message}"

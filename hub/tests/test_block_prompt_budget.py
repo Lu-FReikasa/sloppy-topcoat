@@ -76,22 +76,41 @@ def test_fit_cuts_the_longest_message_and_leaves_the_system_prompt() -> None:
     assert user["content"] == findings(80)  # the caller's messages are not changed
 
 
+def test_a_long_system_prompt_is_never_cut() -> None:
+    system = {"role": "system", "content": "RULE: answer with JSON only.\n" + "x" * 20_000}
+    user = {"role": "user", "content": findings(80)}
+    fitted, _ = prompt_budget.fit([system, user], 10_000)
+    assert fitted[0] == system and fitted[1]["content"] != user["content"]
+    alone, left_out = prompt_budget.fit([system], 10_000)
+    assert alone == [system] and left_out == 0
+
+
 class Gateway:
     """Reserves a node with a small context and records what was sent."""
 
-    def __init__(self, context: int | None, refuse: bool = False) -> None:
+    def __init__(self, context: int | None, refuse: bool = False, reload: bool = True) -> None:
         self.policy = NodePolicy()
         self.resolver = ModelResolver(self)  # type: ignore[arg-type]
         self.context = context
         self.refuse = refuse
+        self.reload = reload  # what upsize does: reload with the floor, or refuse (node busy)
         self.reserved: list[tuple[str, int]] = []
+        self.upsized: list[int] = []
         self.sent: list[dict[str, Any]] = []
 
     async def reserve(self, requested: str, min_context: int = 0) -> SimpleNamespace:
         self.reserved.append((requested, min_context))
         if self.refuse:
             raise GatewayError(503, "busy", "the node is busy")
-        return SimpleNamespace(context_length=self.context, cand=SimpleNamespace(name="node-a"))
+        return SimpleNamespace(
+            context_length=self.context, cand=SimpleNamespace(name="node-a"), model="coder"
+        )
+
+    async def upsize(self, cand: Any, model: str, min_context: int, fill: bool = False) -> bool:
+        self.upsized.append(min_context)
+        if self.reload:
+            self.context = min_context
+        return self.reload
 
     async def call_streamed(
         self, requested, path, payload, label="", min_context=0, placement=None
@@ -127,12 +146,27 @@ async def test_the_planner_asks_for_its_context_and_is_budgeted_with_it() -> Non
     messages = [{"role": "user", "content": findings(80)}]
     p = ports(gw, block_planner_min_context=16384)
     await p.ask(messages, PICKED, 3500, 0.0, role="planner")  # type: ignore[arg-type]
-    assert gw.reserved == [("coder@node-a", 16384)]
+    # loaded with 8192: reloaded with the floor, then reserved again to learn the real context
+    assert gw.upsized == [16384]
+    assert gw.reserved == [("coder@node-a", 16384), ("coder@node-a", 16384)]
     sent = gw.sent[0]
     assert sent["min_context"] == 16384
-    # the gateway loads the model again with the floor: the budget is the floor's
     assert prompt_budget.message_chars(sent["messages"]) <= prompt_budget.budget_chars(16384, 3500)
     assert prompt_budget.message_chars(sent["messages"]) > prompt_budget.budget_chars(8192, 3500)
+
+
+@pytest.mark.asyncio
+async def test_a_planner_whose_node_is_not_reloaded_fits_the_context_it_has() -> None:
+    # the gateway refuses the reload (the node answers somebody, a reload failed a moment ago):
+    # the request runs with 8192 tokens, so the prompt must fit 8192, not the floor
+    gw = Gateway(context=8192, reload=False)
+    messages = [{"role": "user", "content": findings(80)}]
+    p = ports(gw, block_planner_min_context=16384)
+    await p.ask(messages, PICKED, 3500, 0.0, role="planner")  # type: ignore[arg-type]
+    assert gw.upsized == [16384] and gw.reserved == [("coder@node-a", 16384)]
+    assert prompt_budget.message_chars(gw.sent[0]["messages"]) <= prompt_budget.budget_chars(
+        8192, 3500
+    )
 
 
 @pytest.mark.asyncio
