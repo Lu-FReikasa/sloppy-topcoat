@@ -9,7 +9,7 @@ from typing import Any, ClassVar
 import pytest
 
 from topcoat_hub import output_schemas
-from topcoat_hub.blocks import builtin, pick, program
+from topcoat_hub.blocks import bindings, builtin, pick, program
 from topcoat_hub.blocks.engine import (
     TOOL_TEXT_LIMIT,
     AgentOutcome,
@@ -733,6 +733,120 @@ def test_the_engine_asks_the_port_where_an_exclusive_pick_runs() -> None:
     assert ports.nodes[-1] == "node-b"
     picks_seen = [s for s in result.steps if s.get("event") == "pick"]
     assert picks_seen[-1]["node"] == "node-b"  # the run view shows where it really ran
+
+
+# --- a check lane on a worker (#354 step 6) ---------------------------------------------------
+
+WITH_WORKER = [
+    pick.Candidate("big", "node-a", size_mb=20000, tps=30, loaded=True),
+    pick.Candidate("small", "node-b", size_mb=2000, tps=60, loaded=True),
+    pick.Candidate("tiny", "node-laptop", size_mb=800, tps=12, loaded=True, worker=True),
+]
+
+
+def test_a_worker_pick_takes_the_workers_model_and_others_never_do() -> None:
+    got = pick.evaluate({"worker": True, "min_tps": 8}, WITH_WORKER, avoid={"big"})
+    assert got and (got.model, got.node, got.worker) == ("tiny", "node-laptop", True)
+    assert "worker" in got.reason
+    for spec in ({}, {"rank": "fastest"}, {"rank": "largest"}, {"rank": "loaded"}):
+        found = pick.evaluate(spec, WITH_WORKER)
+        assert found and found.node != "node-laptop" and not found.worker
+    # a pool of workers only: a worker's model still beats no answer, as before
+    only = pick.evaluate({}, WITH_WORKER[2:])
+    assert only and only.model == "tiny"
+
+
+def test_a_worker_pick_falls_back_to_the_pool_when_no_worker_fits() -> None:
+    slow = pick.evaluate({"worker": True, "min_tps": 20}, WITH_WORKER, avoid={"big"})
+    assert slow and (slow.model, slow.worker) == ("small", False)  # the worker is too slow
+    # the floor is the workers': the fallback does not drop a slow measured pool model
+    slow_pool = [*WITH_WORKER[:2], pick.Candidate("crawl", "node-c", tps=3)]
+    fell = pick.evaluate({"worker": True, "min_tps": 20, "rank": "largest"}, slow_pool)
+    assert fell and fell.model == "big"
+    only_slow = pick.evaluate({"worker": True, "min_tps": 20}, slow_pool[2:])
+    assert only_slow and only_slow.model == "crawl"
+    none = pick.evaluate({"worker": True}, WITH_WORKER[:2], avoid={"big"})
+    assert none and none.model == "small"
+    # the worker wrote the text: it is no independent check, the pool's other model is
+    own = pick.evaluate({"worker": True}, WITH_WORKER, avoid={"tiny"})
+    assert own and own.model != "tiny" and not own.note
+    with pytest.raises(pick.PickError):
+        pick.check_spec({"worker": "yes"}, "x")
+
+
+def test_an_exclusive_pick_stays_on_its_side_of_the_workers() -> None:
+    pool = [
+        pick.Candidate("m", "node-a", tps=50),
+        pick.Candidate("m", "node-laptop", tps=10, loaded=True, worker=True),
+    ]
+    picked = pick.Picked("m", "node-a", "best of the pool", exclusive=True)
+    loaded = {"node-a": {"other"}, "node-laptop": {"m"}}
+    got = pick.place_exclusive(picked, pool, loaded, {"node-a": 1, "node-laptop": 1})
+    assert got == picked  # never onto the worker, although it holds the model
+
+    # every other node gone: the pool holds only workers, and a pick without ``worker`` that
+    # landed on one still moves to the worker that holds its model (#636 review)
+    workers = [
+        pick.Candidate("small", "lap", tps=20, worker=True),
+        pick.Candidate("small", "cpu", tps=10, loaded=True, worker=True),
+        pick.Candidate("other", "lap", tps=20, loaded=True, worker=True),
+    ]
+    on_lap = pick.Picked("small", "lap", "best of the pool", exclusive=True)
+    loaded = {"lap": {"other"}, "cpu": {"small"}}
+    got = pick.place_exclusive(on_lap, workers, loaded, {"lap": 1, "cpu": 1})
+    assert (got.node, got.exclusive) == ("cpu", False)
+
+
+def test_the_team_with_workers_differs_only_in_its_form_check() -> None:
+    team, workers = builtin.RESEARCH_TEAM, builtin.RESEARCH_TEAM_WORKERS
+    assert workers["inputs"] == team["inputs"] and workers["name"] == "research_team_workers"
+    program.validate(workers)
+    assert bindings.applications(workers) == bindings.applications(team)
+    bindings.check_fits("research_report", {**workers, "name": "my_copy"})
+
+    def checks(p: Any) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        todo = [p]
+        while todo:
+            n = todo.pop()
+            if isinstance(n, dict):
+                if n.get("b") == "check":
+                    out.append(n)
+                todo.extend(n.values())
+            elif isinstance(n, list):
+                todo.extend(n)
+        return out
+
+    found = checks(workers)
+    assert len(found) == len(checks(team)) == 6  # three lanes, before and in the revision loop
+    for c in found:
+        on_worker = c["out"] == "form"
+        assert bool(c["pick"].get("worker")) is on_worker
+        assert c["pick"]["other_than"] == ["draft", "intro"]
+    assert "worker" not in json.dumps(team)  # the shipped team is unchanged
+
+
+def test_a_step_a_worker_cannot_take_is_asked_again_off_the_workers() -> None:
+    def reply(model: str, msgs: list[dict[str, str]]) -> str:
+        if model == "tiny":
+            raise BlockFailure("context full")
+        return "text" if "Question" not in msgs[-1]["content"] else verdict_json(True)
+
+    ports = FakePorts(reply, pool=WITH_WORKER)
+    result = run(
+        ports,
+        prog(
+            {**ASK, "pick": {"fixed": "big@node-a"}},
+            {**CHECK, "pick": {"other_than": ["a"], "worker": True}},
+        ),
+    )
+    assert result.status == "ok", result.error
+    assert [m for m, _ in ports.asked] == ["big", "tiny", "small"]
+    assert any("worker could not take" in n for n in result.notes)
+    # a failure off the workers is not asked again
+    ports = FakePorts(reply, pool=WITH_WORKER)
+    failed = run(ports, prog({**ASK, "pick": {"fixed": "tiny@node-laptop"}}))
+    assert failed.status == "failed" and [m for m, _ in ports.asked] == ["tiny"]
 
 
 def test_exclusive_is_carried_by_a_pick() -> None:
