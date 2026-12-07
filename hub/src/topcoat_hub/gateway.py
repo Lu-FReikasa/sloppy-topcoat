@@ -338,10 +338,19 @@ class LoadDone:
     fill: bool = False  # asked as a fill load (D135)
 
 
-def load_done(args: Mapping[str, Any], min_context: int = 0) -> LoadDone:
+def load_done(
+    args: Mapping[str, Any], min_context: int = 0, answer: Mapping[str, Any] | None = None
+) -> LoadDone:
     """What a ``models.load`` with ``args`` for a use that needs ``min_context`` left on the node
-    once it answered ``ok``. An older node asked without a floor got none because its own config
-    gives at least that much (``Gateway._load_args``)."""
+    once it answered ``ok``. The node's answer names the load it runs (``result.loaded``: the
+    context it sized, whether it is a fill load); without one, the floor the load asked for. An
+    older node asked without a floor got none because its own config gives at least that much
+    (``Gateway._load_args``)."""
+    result = (answer or {}).get("result")
+    loaded = result.get("loaded") if isinstance(result, Mapping) else None
+    have = loaded.get("context_length") if isinstance(loaded, Mapping) else None
+    if isinstance(loaded, Mapping) and isinstance(have, int) and have > 0:
+        return LoadDone(time.monotonic(), utcnow(), have, bool(loaded.get("fill")))
     floor = max(
         int(args.get("context_length") or 0), int(args.get("min_context_length") or 0), min_context
     )
@@ -1020,7 +1029,7 @@ class Gateway:
                 key, future, tracked, err.get("code", "load_failed"), err.get("message", "")
             )
             return False
-        self._load_done[key] = load_done({"model": model})
+        self._load_done[key] = load_done({"model": model}, answer=result)
         self._end_load(key, future, tracked)
         log.info("resident %s loaded on %s (the node said it fits)", model, node)
         return True
@@ -1916,7 +1925,7 @@ class Gateway:
                 raise GatewayError(
                     503, err.get("code", "load_failed"), err.get("message", "load failed")
                 )
-            self._load_done[key] = load_done(args, min_context)
+            self._load_done[key] = load_done(args, min_context, result)
             future.set_result(None)
         except asyncio.CancelledError:
             future.cancel()

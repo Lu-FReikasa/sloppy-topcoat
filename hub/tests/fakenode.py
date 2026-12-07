@@ -474,7 +474,11 @@ class FakeNode:
                     **({"fill": True, "n_parallel": 1} if fill else {}),
                 }
             )
-        self.send(msg("action_result", {"ok": True, "result": {}}, re=action["id"]))
+        running = next(m for m in self.loaded if m["name"] == args["model"])
+        # the real node answers with the load it runs (agent.toProtoLoaded)
+        self.send(
+            msg("action_result", {"ok": True, "result": {"loaded": running}}, re=action["id"])
+        )
         if self.heartbeat_after_load_delay:
             time.sleep(self.heartbeat_after_load_delay)
         self.heartbeat()

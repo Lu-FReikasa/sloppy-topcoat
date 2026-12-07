@@ -139,3 +139,17 @@ def test_a_reload_that_cannot_be_done_is_not_tried_on_every_request(
         with contextlib.suppress(Exception):  # the failure of the request is not what is tested
             ask(client, "small", min_context=16384)
     assert node.unloaded == ["small"]
+
+
+def test_a_load_seen_before_its_heartbeat_keeps_the_context_the_node_sized(
+    client: TestClient, connect
+) -> None:
+    """#589 review: the node sized the load above the floor it was asked for (its answer says
+    so); a use that needs less than that is not a reason to reload it."""
+    node = online_node(client, connect, "node-a")
+    node.auto_context = 32768
+    node.heartbeat_after_load_delay = 3.0
+    assert ask(client, "small", min_context=4096) == "node-a"
+    assert ask(client, "small", min_context=16384) == "node-a"
+    assert node.unloaded == []
+    assert node.loads == 1
