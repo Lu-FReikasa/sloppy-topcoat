@@ -4,6 +4,7 @@
                      check is satisfied (or a round changes nothing), then filed in the Ablage
 ``research_team``    the same as a team (#354): sub-questions researched side by side, their
                      sources pooled, a gap round, a writer per part, three checks, one report
+``research_team_workers``  research_team with its form check on a worker node's small model
 ``two_node_check``   the same question answered on two nodes one after another (or side by side),
                      a third model compares the answers
 ``theme_design``     a desktop theme from a prompt: three inspirations from Research, the theme
@@ -328,6 +329,34 @@ RESEARCH_TEAM: dict[str, Any] = {
         },
         {"b": "file_report", "in": "draft", "title": "{{question}}", "sources": "pooled"},
     ],
+}
+
+# The team with its cheap check lane on a worker (#354 step 6, plan section 4): the "form" check
+# (headings, marks, tables: no facts) goes to the small model a worker node keeps (D117) when one
+# is in the pool and measured at least FORM_MIN_TPS (unmeasured ones count), so the GPU nodes are
+# free for the facts and coverage checks side by side; with no such worker, or when the worker
+# cannot take it (context, a stall), the lane runs as in research_team. Not the default: an admin
+# binds research_report to a saved copy (X3), and the A/B of #354 compares it with the others.
+FORM_MIN_TPS = (
+    8  # tokens per second the worker writes at least (a guess, UNVERIFIED on real hardware)
+)
+
+
+def _form_on_worker(node: Any) -> Any:
+    if isinstance(node, list):
+        return [_form_on_worker(x) for x in node]
+    if not isinstance(node, dict):
+        return node
+    out = {k: _form_on_worker(v) for k, v in node.items()}
+    if out.get("b") == "check" and out.get("out") == "form":
+        out["pick"] = {**out["pick"], "worker": True, "min_tps": FORM_MIN_TPS}
+    return out
+
+
+RESEARCH_TEAM_WORKERS: dict[str, Any] = {
+    **_form_on_worker(RESEARCH_TEAM),
+    "name": "research_team_workers",
+    "title": "Research report by a team, the form check on a worker",
 }
 
 
@@ -1648,6 +1677,7 @@ PROGRAMS: dict[str, dict[str, Any]] = {
     for p in (
         RESEARCH_REPORT,
         RESEARCH_TEAM,
+        RESEARCH_TEAM_WORKERS,
         THEME_DESIGN,
         PERSONA_DESIGN,
         TWO_NODE_CHECK,

@@ -365,7 +365,7 @@ func filesSearchCap(o Options) capability.Capability {
 				return nil, inputErr("name is not a valid glob: %v", err)
 			}
 			budget := o.searchTime
-			if budget <= 0 {
+			if budget == 0 {
 				budget = FilesSearchTime
 			}
 			// the time budget: the call answers with what it found before the hub gives up on it
@@ -573,7 +573,7 @@ func filesSearchCap(o Options) capability.Capability {
 				}
 				sf.done = !timeCut
 				if o.searchAfterFile != nil {
-					o.searchAfterFile()
+					o.searchAfterFile(cancel)
 				}
 				if timeCut {
 					break

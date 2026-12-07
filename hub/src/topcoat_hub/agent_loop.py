@@ -41,6 +41,7 @@ from topcoat_hub import (
     context_fill,
     machine_facts,
     message_tools,
+    node_actions,
     project_write_tools,
     recent_change,
     report,
@@ -68,6 +69,7 @@ from topcoat_hub.knowledge import KNOWLEDGE_NODE, READ_CAPABILITY, SEARCH_CAPABI
 from topcoat_hub.memory_scope import scope_for
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_tools import MESSAGES_NODE, REPORT_SECTION
+from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import AgentTask, DevRepo, User
 from topcoat_hub.project_tools import PROJECT_NODE, PROJECT_NODE_ID
 from topcoat_hub.report_doc import WRITE_UP_KEY
@@ -136,6 +138,7 @@ def _virtual(tool: dict[str, Any]) -> bool:
             GITHUB_NODE,
             PROJECT_NODE,
             MESSAGES_NODE,
+            MODELS_NODE,
         )
         or web_access.is_web(str(tool.get("capability")))
         or tool_groups.is_github(tool)
@@ -500,6 +503,11 @@ class KeptOutput:
     total: int
     pos: int = -1  # forward: next start; backward (a log): end of the part not yet shown
     parts: int = 0  # how many next parts were shown
+    # next parts shown since the first look or the last rewind, and the most there ever were: a
+    # part the model saw before the result left the prompt is no news when it is shown again
+    since_rewind: int = 0
+    furthest: int = 0
+    last_new: bool = True  # the part just shown was never shown before
 
     def left(self) -> int:
         """Characters not shown yet (the kept part that is still to come, and what was not kept)."""
@@ -520,6 +528,7 @@ class KeptOutput:
     def rewind(self) -> bool:
         """Start the parts again after the first one; whether there is a next part to ask for."""
         self.pos = -1
+        self.since_rewind = 0
         self.__post_init__()
         return self.pos > 0 if self.newest else self.pos < len(self.text)
 
@@ -527,6 +536,12 @@ class KeptOutput:
     def kept(cls, full: str, shown: str, newest: bool) -> "KeptOutput":
         text = full[-KEPT_OUTPUT_CHARS:] if newest else full[:KEPT_OUTPUT_CHARS]
         return cls(text, shown, newest, len(full))
+
+    def _count_part(self) -> None:
+        self.parts += 1
+        self.since_rewind += 1
+        self.last_new = self.since_rewind > self.furthest
+        self.furthest = max(self.furthest, self.since_rewind)
 
     def next_part(self, limit: int) -> tuple[str, str] | None:
         """The next part not yet shown and a note for its header, or ``None`` when all is shown."""
@@ -536,7 +551,7 @@ class KeptOutput:
                 return None
             start = max(0, self.pos - limit)
             part, self.pos = self.text[start : self.pos], start
-            self.parts += 1
+            self._count_part()
             more = (
                 f"\n[… earlier lines: about {-(-start // limit)} more part(s); ask the same again]"
                 if start > 0
@@ -547,7 +562,7 @@ class KeptOutput:
             return None
         part = self.text[self.pos : self.pos + limit]
         first, self.pos = self.pos + 1, self.pos + len(part)
-        self.parts += 1
+        self._count_part()
         if self.pos < len(self.text):
             part += "\n[… cut; ask the same again for the next part]"
         elif len(self.text) < self.total:
@@ -717,6 +732,10 @@ class Limits:
     # row (no new evidence) ends; 0 = off. The web budget can stop asking for an answer at the
     # first usable page (a server check) or let the run read on (research).
     max_stalled_turns: int = 0
+    # a server check: results in a row that were the same as an earlier one before the model is
+    # asked for its answer (``agent_same_results_stop``); 0 = off. Research, Development and
+    # Projects keep looking (a test run that fails the same way again is news there)
+    max_same_results: int = 0
     # hooks a block program may switch (agent_hooks.py): the rules on the answer before it is
     # delivered, and the second model that reads the draft against the tool results
     check_claims: bool = True
@@ -738,6 +757,7 @@ class Limits:
             min_context=s.agent_min_context,
             max_web_searches=s.agent_max_web_searches,
             max_web_fetches=s.agent_max_web_fetches,
+            max_same_results=s.agent_same_results_stop,
         )
 
 
@@ -1237,6 +1257,10 @@ class AgentLoop:
             if time.monotonic() > deadline:
                 await self._wrap_up(state, "time_budget", deadline)
                 return
+            if enough_seen(state):
+                # the last calls brought back what the run had: it answers with that now
+                await self._wrap_up(state, SAME_RESULTS, deadline)
+                return
             tools = await self._available(caller, scope) or tools
             offered = (
                 agent_stages.step_tools(state.stages, tools) if state.stages is not None else tools
@@ -1403,7 +1427,8 @@ class AgentLoop:
             await self._tool(s, action, tools)
             new = [r for r in s.texts if r not in refs]
             ref = new[-1] if new else ""
-            results.append((c, ref, s.texts.get(ref) if ref else None))
+            # the hub's own reading of a result takes its JSON (a log search is shown as lines)
+            results.append((c, ref, (s.json_texts.get(ref) or s.texts.get(ref)) if ref else None))
 
     async def _plan(self, s: "_Run", tools: list[dict[str, Any]]) -> None:
         """One model call that splits the check into steps; a plan that cannot be used leaves the
@@ -1686,7 +1711,14 @@ class AgentLoop:
             return []
         found = tool_groups.apply_scope(found, scope)
         if origin == "chat":
-            return [t for t in found if t.get("capability") in agent_workshop.CHANGES]
+            # the file changes of the workshop, and the node actions (D134 S2: the report card
+            # under the answer stops a download on the admin's click)
+            return [
+                t
+                for t in found
+                if t.get("capability") in agent_workshop.CHANGES
+                or t.get("kind") == node_actions.NODE_ACTION
+            ]
         return found
 
     async def _more_calls(self, s: "_Run", c: Completion, tools: list[dict[str, Any]]) -> None:
@@ -2102,6 +2134,7 @@ class AgentLoop:
             # the same call failed a moment ago; running it again gives the same error (live
             # 2026-11-08: twelve reads of one wrong path, each one a real call, until no_progress)
             s.repeats += 1
+            s.same_results.append("a repeat of a failed call")  # the run had that error
             await self._observe(
                 s,
                 "error",
@@ -2135,6 +2168,7 @@ class AgentLoop:
                 # no next page: a search finds what paging would look for (#530)
                 if key in s.log_capped:
                     s.repeats += 1  # asked again after being told: a real repeat
+                    s.same_results.append(f"a repeat of [{ref}]")
                 s.log_capped.add(key)
                 await self._observe(
                     s,
@@ -2151,8 +2185,13 @@ class AgentLoop:
                 if a.capability in PAGED_LOGS:
                     s.log_pages += 1
                 # reading on is progress (live 2026-11-17: three parts of a client list and one
-                # repeat ended the run as no_progress before the phone in part four was seen)
-                s.informative += 1
+                # repeat ended the run as no_progress before the phone in part four was seen);
+                # a part read before the result left the prompt is shown again, not news
+                if kept is not None and kept.last_new:
+                    s.informative += 1
+                    s.same_results.clear()
+                else:
+                    s.same_results.append(f"a part of [{ref}] again")
                 await self._observe(
                     s,
                     "tool",
@@ -2164,6 +2203,7 @@ class AgentLoop:
             if kept and ref in s.dropped and ref not in s.reshown:
                 # the result was dropped from the prompt to save room: show it once more
                 s.reshown.add(ref)
+                s.same_results.append(f"[{ref}] shown again")  # the run had it: no news
                 # its next parts can be asked for again: they left the prompt with it (live U1
                 # r15: the second part of a media.probe was read, dropped, and then refused as a
                 # repeat, so the subtitle tracks of the second file were out of reach)
@@ -2180,6 +2220,7 @@ class AgentLoop:
                 )
                 return
             s.repeats += 1
+            s.same_results.append(f"a repeat of [{s.seen[key]}]")
             await self._observe(
                 s,
                 "error",
@@ -2205,6 +2246,7 @@ class AgentLoop:
         ):
             s.repeats += 1
             refs = ", ".join(f"[{r}]" for r in s.file_reads[file_key])
+            s.same_results.append(f"another read of {refs}")
             await self._observe(
                 s,
                 "error",
@@ -2385,7 +2427,7 @@ class AgentLoop:
                     s.web.screen_read = True
         if writes(a.capability):
             s.wrote = True
-        full = prompts.output_text(prompts.readable_sizes(result.get("output")))
+        full = prompts.output_text(prompts.readable_sizes(result.get("output")), a.capability)
         window = (
             prompts.read_window(
                 result.get("output"),
@@ -2439,6 +2481,10 @@ class AgentLoop:
             )
         s.tags[ev.ref] = tag
         s.texts[ev.ref] = full[:KEPT_OUTPUT_CHARS]  # what a finding's quote is checked against
+        if a.capability == "logs.search":  # shown as lines (agent_prompts.search_text)
+            s.json_texts[ev.ref] = json.dumps(
+                result.get("output"), ensure_ascii=False, separators=(",", ":")
+            )
         # a result that brings nothing new (empty, or the same as an earlier one) is counted; after
         # a few in a row the model is told so (live 2026-11-09: the answer was in E2, the run went
         # on with eleven more variants of the same search until it was stopped for repeats)
@@ -2447,8 +2493,15 @@ class AgentLoop:
         s.digests.setdefault(digest, ev.ref)
         if same_as:
             notes.append(f"the same result as [{same_as}]")
-        nothing_new = bool(same_as) or says_nothing(result.get("output"))
+        empty = says_nothing(result.get("output"))
+        nothing_new = bool(same_as) or empty
         s.nothing_new = s.nothing_new + 1 if nothing_new else 0
+        if same_as and not empty:  # content the run already had: one more toward the wrap-up
+            s.same_results.append(f"[{ev.ref}] = [{same_as}]")
+        elif not nothing_new:  # something new: the count starts again
+            s.same_results.clear()
+        # an empty result is not news either, and it does not end the count (a search of another
+        # log that finds nothing is a look of its own, not a repeat)
         # only a result with something new is progress for the progress guard (live 2026-11-20:
         # a Development check searched 49 steps for function names that do not exist; each empty
         # search counted as progress, so the guard never ended it)
@@ -2787,6 +2840,24 @@ class AgentLoop:
                 "Your answer was delivered to the request; it cannot be sent again or changed. "
                 'Reply now with a "finish" action: the summary you sent, your findings and advice.'
             )
+        if reason == SAME_RESULTS:
+            refs = ", ".join(s.same_results)
+            ask = (
+                f"(hub) Your last {len(s.same_results)} calls brought back what you already "
+                f"had ({refs}). Another variant of the same look will not show more. Reply now "
+                'with a "finish" action from the results you have: summary, findings (tag what '
+                'you did not see as "assumption") and advice, and name plainly what is still '
+                "unknown and which different look would show it."
+            )
+            await self._step(
+                s.user_id,
+                s.task_id,
+                "note",
+                {
+                    "text": f"The hub asked for the answer: {len(s.same_results)} calls in a row "
+                    f"brought back what the run had ({refs})."
+                },
+            )
         if reason == "repeated_calls":
             ask += (
                 " You asked the same thing again, so do not ask it a third time: say what the "
@@ -2798,7 +2869,9 @@ class AgentLoop:
             # 2026-11-18: gpt-oss searched again at the stop, and the run ended without findings)
             completion = await self._ask(s, [], max(deadline, time.monotonic()), extra=ask)
         except ModelFailure as exc:
-            await self._model_failed(s, exc, stop_reason=reason)
+            # "same_results" is no stop code of the card (stop_reasons.py): the run had stalled
+            stop = "no_progress" if reason == SAME_RESULTS else reason
+            await self._model_failed(s, exc, stop_reason=stop)
             return
         await self._observe(s, "note", ask)
         try:
@@ -2811,7 +2884,8 @@ class AgentLoop:
         else:
             await self._assistant(s, completion, call, action)
         # an answer step that used its calls and a delivered answer are no early stop
-        quiet = reason in (STAGE_ANSWER, ANSWERED)
+        # nor is an answer the hub asked for after repeats: the run had what it found
+        quiet = reason in (STAGE_ANSWER, ANSWERED, SAME_RESULTS)
         if isinstance(action, prompts.Finish):
             await self._conclude(s, action, None if quiet else reason)
             return
@@ -2829,22 +2903,43 @@ class AgentLoop:
                     REPORT_SECTION: {"title": WRITE_UP_KEY, "text": written[:WRITE_UP_MAX_CHARS]},
                 },
             )
+        # no answer after the hub asked for one: that is a stall, and the card says so
+        early = "no_progress" if reason == SAME_RESULTS else reason
         fallback = prompts.Finish(
             "The answer was delivered to the request; the run wrote no closing summary of it."
             if reason == ANSWERED
-            else f"The run stopped ({reason}) before a diagnosis was written. The evidence "
+            else f"The run stopped ({early}) before a diagnosis was written. The evidence "
             "collected so far is listed with the task; Continue starts a new run with fresh "
             "limits.",
             [],
             "",
         )
-        await self._conclude(s, fallback, None if quiet else reason)
+        await self._conclude(s, fallback, None if reason in (STAGE_ANSWER, ANSWERED) else early)
 
 
 PLAN_TOKENS = 700  # the plan is a short JSON object
 TITLE_TOKENS = 1500  # a report title: a reasoning model thinks first (400 were used up live)
 STAGE_ANSWER = "stage_answer"  # the answer step of a check in steps used its calls (no stop)
 ANSWERED = "answered"  # the run's request got its answer (no stop)
+# a server check's last calls brought back what it had: it was asked for its answer (no stop)
+SAME_RESULTS = "same_results"
+
+
+def enough_seen(s: "_Run") -> bool:
+    """A server check whose last ``max_same_results`` calls (in a row; empty results neither count
+    nor break it) brought back what it had (a result the same as an earlier one, a result or part
+    shown again, a refused repeat): its looks are used up, its answer is due. Live: after the
+    hub's own search the model searched variants of it, each marked "the same result", until the
+    time budget ended the run; the answer was right, the time was lost."""
+    limit = s.limits.max_same_results
+    return bool(limit) and (
+        s.caller.application not in CHECKLESS_APPLICATIONS
+        and s.research_depth is None
+        and s.stages is None  # a check in steps has its own budget per step
+        and len(s.same_results) >= limit
+    )
+
+
 # the kinds of ``<app>.message.send`` that answer the request a run was started for; a
 # request, a changelog or a proposal is sent on the way and the run goes on
 ANSWER_KINDS = ("result", "failure", "clarification")
@@ -2914,7 +3009,13 @@ class _Run:
     reshown: set[str] = field(default_factory=set)  # refs shown again after they left it
     digests: dict[str, str] = field(default_factory=dict)  # output hash -> first ref
     texts: dict[str, str] = field(default_factory=dict)  # ref -> its output (for quotes)
+    # ref -> the output as JSON where it is shown otherwise (a log search), for the hub's checks
+    json_texts: dict[str, str] = field(default_factory=dict)
     nothing_new: int = 0  # results in a row that were empty or the same as an earlier one
+    # calls since the last new result that brought back what the run had (a result the same as
+    # an earlier one, a result or part shown again, a refused repeat), each as a short text for
+    # the ask; enough_seen() asks for the answer once there are enough
+    same_results: list[str] = field(default_factory=list)
     nudged: bool = False
     # capability -> why its change was refused; a change that went through later is removed
     refused_writes: dict[str, str] = field(default_factory=dict)

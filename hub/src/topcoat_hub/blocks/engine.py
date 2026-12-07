@@ -162,6 +162,8 @@ class Ports(Protocol):
     # (``for_each`` with ``max_parallel: places``, #354 step 5)
     # optional too: ``async pool_part_texts(pool) -> list[str]``, each part that found something
     # as its own writer reads it (``pool`` with ``parts``, #354 step 3)
+    # optional too: ``async place(picked) -> Picked``, the node an ``exclusive`` pick runs on:
+    # one that holds the model or an empty one before unloading anything (#571)
 
     async def tool(
         self, capability: str, tool_input: dict[str, Any], node: str | None, application: str
@@ -416,6 +418,9 @@ class BlockEngine:
         found = picks.evaluate(spec, await self.ports.candidates(), avoid=avoid, same_as=same_as)
         if found is None:
             raise BlockFailure("the pool has no model for this pick")
+        place = getattr(self.ports, "place", None)
+        if found.exclusive and place is not None:  # where it runs without unloading (#571)
+            found = await place(found)
         if found.note and found.note not in self.result.notes:
             self.result.notes.append(found.note)
         self._event(
@@ -430,6 +435,28 @@ class BlockEngine:
         schema: str | None = None,
     ) -> tuple[str, str]:  # fmt: skip
         picked = await self._picked(block, default_pick)
+        try:
+            return await self._ask_picked(
+                picked, system, user, block, max_tokens, temperature, schema
+            )
+        except BlockFailure as exc:
+            if picked is None or not picked.worker:
+                raise
+            # a worker's small model could not take the step (context, a stall, the node left):
+            # once more off the workers, so a cheap lane never costs the run (#354 step 6)
+            note = f"a worker could not take a step ({exc}); asked again off the workers"
+            self.result.notes.append(note)
+            spec = dict(block.get("pick") or default_pick or {})
+            spec.pop("worker", None)
+            again = await self._picked({**block, "pick": spec})
+            return await self._ask_picked(
+                again, system, user, block, max_tokens, temperature, schema
+            )
+
+    async def _ask_picked(
+        self, picked: picks.Picked | None, system: str, user: str, block: dict[str, Any],
+        max_tokens: int, temperature: float, schema: str | None,
+    ) -> tuple[str, str]:  # fmt: skip
         # the form the server enforces (output_schemas.py, 1.12); a port that was written before
         # it is called as before
         name = schema or block.get("schema") or ""

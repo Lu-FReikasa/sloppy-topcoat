@@ -255,3 +255,35 @@ func TestRateMeter(t *testing.T) {
 		t.Fatalf("got %d", got)
 	}
 }
+
+// A download frees only its own reservation: a release that comes after a new download of the
+// same name reserved it again must neither free nor cancel the new one (#523).
+func TestReleasingADownloadLeavesALaterOneOfTheSameNameAlone(t *testing.T) {
+	a := &Agent{downloads: map[string]*runningDownload{}, baseCtx: context.Background()}
+	ctx1, release1, ok := a.reserveDownload("m")
+	if !ok {
+		t.Fatal("first reserve refused")
+	}
+	if _, _, ok := a.reserveDownload("m"); ok {
+		t.Fatal("a second reserve of a running download must be refused")
+	}
+	release1()
+	if ctx1.Err() == nil {
+		t.Fatal("release must end the download's context")
+	}
+	ctx2, release2, ok := a.reserveDownload("m")
+	if !ok {
+		t.Fatal("the name must be free after the release")
+	}
+	release1() // late (second) release of the first download
+	if ctx2.Err() != nil {
+		t.Fatal("the first download's release cancelled the second one")
+	}
+	if _, _, ok := a.reserveDownload("m"); ok {
+		t.Fatal("the first download's release freed the second one's name")
+	}
+	release2()
+	if len(a.downloads) != 0 {
+		t.Fatalf("left: %v", a.downloads)
+	}
+}

@@ -75,6 +75,23 @@ describe("Proposals", () => {
     expect(screen.getByText("nothing to undo")).toBeTruthy();
   });
 
+  it("says a node action is one for admins, and only for that kind", () => {
+    setup({}, [
+      proposal({
+        id: "p2",
+        kind: "node_action",
+        capability: "models.cancel_download",
+        input: { model: "qwen3-14b-q4", kind: "model" },
+      }),
+      proposal(),
+    ]);
+    expect(screen.getAllByTestId("proposal-node-action")).toHaveLength(1);
+    expect(screen.getByTestId("proposal-node-action").textContent).toMatch(
+      /Admins/i,
+    );
+    expect(screen.getByText("models.cancel_download")).toBeTruthy();
+  });
+
   it("runs the one proposal on one click and nothing else", async () => {
     const { mock, onChanged } = setup(
       {

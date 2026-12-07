@@ -121,6 +121,11 @@ export function ProposalCard({
           {t(`proposal.status.${p.status}`)}
         </span>
       </div>
+      {p.kind === "node_action" && (
+        <p className="muted small" data-testid="proposal-node-action">
+          {t("proposal.nodeAction")}
+        </p>
+      )}
       {isGuide ? (
         <>
           <p className="muted small">{t("guide.intro")}</p>
@@ -181,7 +186,11 @@ export function ProposalCard({
         </p>
       )}
       {p.status === "executed" && isGuide && (
-        <GuideRun proposal={p} busy={busy} onControl={(what) => void control(what)} />
+        <GuideRun
+          proposal={p}
+          busy={busy}
+          onControl={(what) => void control(what)}
+        />
       )}
       {p.status === "executed" && !isGuide && (
         <>

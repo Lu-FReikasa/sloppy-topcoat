@@ -139,6 +139,50 @@ def test_an_exclusive_pick_unloads_the_other_models_of_the_node(
     assert loaded["small"] is False and loaded["big"] is True
 
 
+def test_an_exclusive_check_takes_an_empty_node_and_leaves_the_author_loaded(
+    client: TestClient, connect
+) -> None:
+    """#571: the author's model stays loaded on its node; the check goes to the node that can load
+    the check model without unloading anything (before, the pick's node lost the author)."""
+    free = online_node(client, connect, "node-a", loaded=[])
+    author = online_node(client, connect, "node-b", loaded=["small"])
+    asked: dict[str, list[str]] = {"node-a": [], "node-b": []}
+    for name, node in (("node-a", free), ("node-b", author)):
+
+        def answer(req: dict[str, Any], name: str = name) -> str:
+            asked[name].append(req.get("model", ""))
+            return json.dumps({"ok": True, "issues": []}) if "check" in str(req) else "a draft"
+
+        node.answer_fn = answer
+        node.stream_text_fn = answer
+    program = {
+        "name": "exclusive_check",
+        "inputs": {"question": "text"},
+        "stack": [
+            {"b": "ask", "prompt": "{{question}}", "pick": {"fixed": "small@node-b"}, "out": "d"},
+            {
+                "b": "check",
+                "in": "d",
+                "question": "question",
+                "pick": {"other_than": ["d"], "exclusive": True},
+                "out": "v",
+            },
+        ],
+    }
+    r = client.post(
+        "/api/blocks/runs", headers=AUTH, json={"program": program, "inputs": {"question": "q"}}
+    )
+    view = wait_done(client, r.json()["id"])
+    assert view["status"] == "ok", view
+    pick = [s for s in view["steps"] if s["event"] == "pick"][-1]
+    assert (pick["model"], pick["node"]) == ("big", "node-a"), pick
+    # the draft ran on node-b, the check on node-a only
+    assert set(asked["node-b"]) == {"small"} and set(asked["node-a"]) == {"big"}
+    nodes = client.get("/api/scheduling/pools", headers=AUTH).json()["nodes"]
+    on_b = next(n for n in nodes if n["node"] == "node-b")
+    assert {m["name"]: m["loaded"] for m in on_b["models"]}["small"] is True
+
+
 def test_programs_are_saved_listed_run_by_name_and_deleted(client: TestClient) -> None:
     copy = {**PROGRAM, "name": "my_copy", "title": "My copy"}
     r = client.put("/api/blocks/programs/my_copy", headers=AUTH, json={"program": copy})
