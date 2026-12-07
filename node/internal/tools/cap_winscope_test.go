@@ -116,3 +116,20 @@ func TestWindowsEventsTakesUntil(t *testing.T) {
 		}
 	}
 }
+
+// An answer that is not JSON (cut, or a script error text) was never counted: the scope must not
+// claim a window of 0 events.
+func TestWindowsEventsTextAnswerClaimsNoWindowCount(t *testing.T) {
+	ps := &fakePS{out: `not json`}
+	out, err := winCall(t, ps, "windows.events", `{"contains":"disk"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _ := out["scope"].(map[string]any)
+	if _, ok := sc["events_in_window_before_contains"]; ok || sc["contains"] != "disk" {
+		t.Errorf("scope: %v", sc)
+	}
+	if _, ok := out["note"]; ok {
+		t.Errorf("a note on an answer that was not read: %v", out["note"])
+	}
+}
