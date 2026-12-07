@@ -1382,7 +1382,8 @@ program or a host from the caller (every schema is `additionalProperties: false`
     `<hex>`, `#<hex>`, `<n>`. `key` is a hash of kind, component, level and template: the same line gives the same
     key on every call and node. `sample` is the newest masked line of the template (≤300 characters).
   - **Level filter:** `min_level` picks the templates (`warning` also keeps unmarked lines with an error word,
-    `info` keeps unmarked lines too); `totals` count every level regardless. Templates are sorted worst level
+    `info` keeps unmarked lines too); `totals` count every level regardless, except for a `journald` source, whose
+    read asks `journalctl -p` for that level and worse, so its totals hold only those. Templates are sorted worst level
     first, then by count.
   - **Events** instead of counts: a container that started in the window (`restarted` when Docker counted
     restarts; `restart_count` is Docker's total since the container was created), `exited` with a non-zero code,

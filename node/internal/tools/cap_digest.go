@@ -557,7 +557,7 @@ func (a *digestAcc) templates() []*digestTemplate {
 
 // newestEvents are at most digestEvents events, oldest first.
 func (a *digestAcc) newestEvents() []digestEvent {
-	ev := append([]digestEvent(nil), a.events...)
+	ev := append([]digestEvent{}, a.events...) // [] rather than null when there are none
 	sort.SliceStable(ev, func(i, j int) bool { return ev[i].at.Before(ev[j].at) })
 	if len(ev) > digestEvents {
 		ev = ev[len(ev)-digestEvents:]
@@ -765,6 +765,10 @@ func (o Options) readDockerSource(ctx context.Context, s digestSource, w digestW
 	})
 	read, cutLines := 0, []string{}
 	for i, c := range cs { // in name order, so the answer does not depend on timing
+		if ctx.Err() != nil { // masking many chatty containers must not overrun the budget either
+			res.cut = "time"
+			break
+		}
 		if errors.Is(all[i].err, errDigestTime) || (all[i].err != nil && ctx.Err() != nil) {
 			res.cut = "time"
 			continue
@@ -851,7 +855,11 @@ func (o Options) readJournalSource(ctx context.Context, s digestSource, w digest
 	if len(out) >= digestJournalBytes || len(lines) >= digestJournalLines {
 		res.cut = "lines" // -r: what was left out is the oldest part of the window
 	}
-	for _, line := range lines {
+	for i, line := range lines {
+		if i%2048 == 0 && ctx.Err() != nil {
+			res.cut = "time"
+			break
+		}
 		if l, _, ok := parseJournal(line); ok && w.in(l.at) {
 			acc.add(l, "")
 		}
