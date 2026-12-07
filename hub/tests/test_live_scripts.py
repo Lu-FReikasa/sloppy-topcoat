@@ -374,3 +374,12 @@ def test_a_seed_run_sets_the_hub_setting_and_puts_back_what_was_there(
     params.clear()  # a hub from before #570
     with pytest.raises(SystemExit, match="no measure_seed"):
         cases.set_seed(7)
+
+
+def test_a_step_check_keeps_its_tool_name_and_the_head_of_its_note() -> None:
+    """#626 review: a step_check step names its tool as a string and writes under ``note``."""
+    cases = load("live_cases")
+    row = {"task_id": "t1", "seq": 5, "kind": "step_check", "at": 112.0}
+    step = cases._step({**row, "data": {"tool": "docker.ps", "note": "z" * 400}}, 100.0)
+    assert step["tool"] == {"cap": "docker.ps"} and step["chars"] == 400
+    assert step["head"] == "z" * cases.HEAD

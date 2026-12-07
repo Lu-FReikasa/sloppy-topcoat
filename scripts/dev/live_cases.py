@@ -502,7 +502,8 @@ def _json_rows(sql: str) -> list[dict]:
 def _step(row: dict, t0: float) -> dict:
     """One step of a task, compact: when, what, how big; no answer text or tool output."""
     data = row.get("data") or {}
-    text = data.get("content") if row["kind"] == "assistant" else data.get("text")
+    # a ``step_check`` step keeps its text under ``note`` and names its tool as a plain string (#626 review)
+    text = data.get("content") if row["kind"] == "assistant" else data.get("text", data.get("note"))
     out: dict = {"seq": row["seq"], "at": round(row["at"] - t0, 1), "kind": row["kind"]}
     if row["kind"] == "observation" and data.get("kind"):
         out["sub"] = data["kind"]
@@ -516,7 +517,9 @@ def _step(row: dict, t0: float) -> dict:
             "cap": tool.get("capability"), "node": tool.get("node"), "ok": tool.get("ok"), "code": tool.get("code"),
             "input": json.dumps(tool["input"], ensure_ascii=False)[:HEAD] if tool.get("input") is not None else None,
         }.items() if v is not None}
-    elif isinstance(text, str) and row["kind"] != "assistant":
+    elif isinstance(tool, str):
+        out["tool"] = {"cap": tool}
+    if not isinstance(tool, dict) and isinstance(text, str) and row["kind"] != "assistant":
         out["head"] = text[:HEAD]  # a hub note, a send-back, a hint: short and written by the hub
     return out
 
@@ -567,7 +570,7 @@ def write_trace(rnd: str, turns: list[dict]) -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{rnd}_trace.json"
     body = json.dumps({"round": rnd, "turns": turns}, ensure_ascii=False, separators=(",", ":"))
-    path.write_text(body + "\n")
+    path.write_text(body + "\n", encoding="utf-8")
     size = len(body.encode())
     if size > NOTE_BYTES:
         print(f"{path}: {size // 1024} KB, more than one note holds ({NOTE_BYTES // 1024} KB); split it with --only", file=sys.stderr)
