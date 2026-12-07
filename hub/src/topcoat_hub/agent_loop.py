@@ -761,6 +761,16 @@ class Limits:
         )
 
 
+def admin_frame(limits: Limits, settings: Settings) -> Limits:
+    """Verwaltung's larger room for one output and the prompt (``admin_observation_chars``,
+    ``admin_context_chars``), never smaller than ``limits`` already has."""
+    return replace(
+        limits,
+        observation_chars=max(limits.observation_chars, settings.admin_observation_chars),
+        context_chars=max(limits.context_chars, settings.admin_context_chars),
+    )
+
+
 @dataclass
 class Completion:
     text: str
@@ -1014,13 +1024,7 @@ class AgentLoop:
                     lim = research_profile.limits_for(self.settings, research_depth, lim)
                     deadline = started + lim.time_budget_seconds
             elif task.application == "admin" and limits is None and self.settings is not None:
-                lim = replace(
-                    lim,
-                    observation_chars=max(
-                        lim.observation_chars, self.settings.admin_observation_chars
-                    ),
-                    context_chars=max(lim.context_chars, self.settings.admin_context_chars),
-                )
+                lim = admin_frame(lim, self.settings)
             if hooks:  # what a block program switched on top of the application's frame
                 lim = agent_hooks.apply(
                     lim, hooks, getattr(self.settings, "step_check_model", "") or ""
