@@ -182,6 +182,9 @@ class Settings(BaseSettings):
     # (0 = never on its own).
     retention_node_events_days: int = 90
     retention_tool_calls_days: int = 365
+    # node benchmark history (pp/tg per run): the newest one with a speed per node and model always
+    # stays, it is what the gateway estimates with (#607)
+    retention_node_benchmarks_days: int = 365
     retention_tick_seconds: float = 6 * 3600.0
     # The inventory of what runs on the nodes (E3-10): how often each connected node is read
     # (0 = only on demand), how long a container or service that vanished stays listed as gone.
