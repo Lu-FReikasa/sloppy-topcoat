@@ -178,6 +178,21 @@ def test_a_header_cut_short_asks_for_more_bytes_instead_of_guessing() -> None:
         + struct.pack("<Q", 1)
         + b"k"
         + struct.pack("<I", 99),  # unknown value type
+        # arrays nested 5000 deep (Python's recursion limit is 1000)
+        Builder(1).bytes()
+        + struct.pack("<Q", 1)
+        + b"k"
+        + struct.pack("<I", ARRAY)
+        + struct.pack("<IQ", ARRAY, 1) * 5000
+        + struct.pack("<IQ", U32, 0),
+        # a crafted layer count would make kv_cache_bytes loop for hours
+        Builder(3)
+        .kv_str("general.architecture", "llama")
+        .kv_u32("llama.embedding_length", 4096)
+        .bytes()
+        + struct.pack("<Q", len(b"llama.block_count"))
+        + b"llama.block_count"
+        + struct.pack("<IQ", 10, 1 << 40),
     ],
 )
 def test_what_is_not_a_usable_gguf_header_is_refused(data: bytes) -> None:

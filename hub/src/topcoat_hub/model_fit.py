@@ -38,6 +38,7 @@ Verdict = Literal["fits", "partial_offload", "does_not_fit"]
 _MAX_KV = 1 << 16
 _MAX_STRING = 1 << 24
 _MAX_LAYER_ARRAY = 1 << 12
+_MAX_ARRAY_DEPTH = 4  # llama.cpp reads no nested arrays; a deep nest is a crafted file
 
 # GGUF value types
 _U8, _I8, _U16, _I16, _U32, _I32, _F32, _BOOL, _STRING, _ARRAY, _U64, _I64, _F64 = range(13)
@@ -183,7 +184,9 @@ class _Reader:
             return None
         raise NotGGUF(f"gguf: unknown value type {typ}")
 
-    def skip_array(self) -> None:
+    def skip_array(self, depth: int = 0) -> None:
+        if depth >= _MAX_ARRAY_DEPTH:
+            raise NotGGUF("gguf: arrays nested too deep")
         typ = self.unpack("<I")
         n = self.unpack("<Q")
         if typ == _STRING:
@@ -195,7 +198,7 @@ class _Reader:
             return
         if typ == _ARRAY:
             for _ in range(n):
-                self.skip_array()
+                self.skip_array(depth + 1)
             return
         raise NotGGUF(f"gguf: unknown value type {typ}")
 
@@ -282,6 +285,9 @@ def read_header(data: bytes) -> GgufMeta:
     )
     if meta.block_count == 0 or meta.embedding_length == 0:
         raise NotGGUF(f"gguf: no block_count / embedding_length for architecture {arch.strip()!r}")
+    if not 0 < meta.block_count <= _MAX_LAYER_ARRAY:
+        # kv_cache_bytes walks the layers: a crafted count must not stall the hub
+        raise NotGGUF(f"gguf: {meta.block_count} layers")
     return meta
 
 
