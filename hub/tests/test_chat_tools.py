@@ -867,3 +867,21 @@ def test_a_verwaltung_chat_check_gets_the_admin_frame(
     assert events[-1][0] == "done" and len(tnode.capability_calls) == 1
     seen = next(str(c[-1]["content"]) for c in model.calls if "[E1]" in str(c[-1]))
     assert ("END-OF-OUTPUT" in seen) is whole
+
+
+def test_a_verwaltung_check_on_a_slow_stand_in_keeps_its_small_frame(
+    client: TestClient, world, connect
+) -> None:
+    # #568: the admin frame is not for a slow stand-in (SLOW_CHECK_LIMITS read less per output)
+    _, tnode, fast = world
+    online_node(client, connect, "node-b", loaded=["small"])
+    fast.state = "busy_gaming"
+    fast.heartbeat()
+    eventually(lambda: _node_state(client, "node-a") == "busy_gaming" or _fail())
+    tnode.capability_answers["system.info"] = {"blob": "x" * 5000 + "END-OF-OUTPUT"}
+    model = use(client, tool("vm-docker", "system.info"), finish("vm is fine.", FINDINGS))
+    conv = new_conv(client, application="admin")
+    _, events, _ = ask_with(client, conv, "Wie geht es vm-docker?", "on")
+    assert events[0][1]["fallback_from"] == "node-a" and events[-1][0] == "done"
+    seen = next(str(c[-1]["content"]) for c in model.calls if "[E1]" in str(c[-1]))
+    assert "END-OF-OUTPUT" not in seen
