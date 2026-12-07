@@ -20,7 +20,7 @@ Node.js ≥ 22.12, Docker (for the dev database), GNU make, golangci-lint v2 (on
 ## Check before you push
 
 `make check` (= `scripts/dev/local-ci.sh`) runs what CI runs, locally: node (vet, vet for
-Windows, `-race`, golangci-lint, cross-compile), web (lint, typecheck, vitest, build, the layout
+Windows, `-race`, golangci-lint, cross-compile), web (lint, Prettier check, typecheck, vitest, build, the layout
 checks incl. the desktop overlay), hub (ruff, mypy baseline, migrations up/down, pytest on 4
 parallel workers), the integration test, the desktop crates (cargo fmt, test, Windows clippy; each
 skipped with a line when cargo, the Windows target or the GTK packages are missing) and the
@@ -299,7 +299,7 @@ fail. Fix new code instead of adding to the list; after fixing listed errors, sh
 
 CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, mypy, migrations up/check/down, pytest
 against a `pgvector/pgvector:pg16` service), node (vet, `go test -race`, golangci-lint,
-cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, tsc,
+cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, Prettier, tsc,
 vitest, build, and the layout checks `shell-layout` and `sheets-layout` in Chromium, see "Layout
 checks in CI") and the integration test. A job of its own (`advisories`) checks the packages for known
 advisories (`npm audit --omit=dev --audit-level=high`, `pip-audit` on the exported hub lock, `govulncheck`), so a

@@ -1,5 +1,6 @@
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
+import eslintConfigPrettier from "eslint-config-prettier/flat";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -21,4 +22,6 @@ export default defineConfig(
     files: ["vite.config.ts", "eslint.config.js"],
     languageOptions: { globals: { ...globals.node } },
   },
+  // last: turns off the eslint rules that only argue about layout, which Prettier owns
+  eslintConfigPrettier,
 );

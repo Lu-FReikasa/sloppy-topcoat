@@ -1,0 +1,6 @@
+# Written by tools, not by hand
+package-lock.json
+dist/
+coverage/
+overlay-shots/
+*.tsbuildinfo

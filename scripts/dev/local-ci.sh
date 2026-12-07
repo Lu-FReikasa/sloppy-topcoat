@@ -119,6 +119,7 @@ for part in "${PARTS[@]}"; do
     web)
       [ -d "$ROOT/web/node_modules" ] || run "web: npm ci" web npm ci
       run "web: lint" web npm run lint
+      run "web: prettier --check" web npm run format:check
       run "web: typecheck" web npm run typecheck
       run "web: vitest" web npm test
       run "web: build" web npm run build
