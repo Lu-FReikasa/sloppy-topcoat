@@ -148,3 +148,28 @@ def test_a_block_makes_every_search_wait_and_each_block_in_a_row_longer() -> Non
 
     asyncio.run(two())
     assert calls2 == [0.0, 10.0, 10.0]
+
+
+def test_a_search_queued_behind_another_ones_cool_down_books_its_wait_too() -> None:
+    # review of #564: B waited on the lock while A slept through its cool-down and booked 0 s
+    class YieldingClock(Clock):
+        async def sleep(self, seconds: float) -> None:
+            await asyncio.sleep(0)  # the other search starts and queues on the lock meanwhile
+            await super().sleep(seconds)
+
+    clock, calls = YieldingClock(), []
+    a, b = uuid.uuid4(), uuid.uuid4()
+    g = gate(clock, min_interval=0, retry_waits=(30,))
+    first = sender([answer(1, ["google cse"]), answer(2)], calls, clock)
+    second = sender([answer(3)], calls, clock)
+
+    async def run(task: uuid.UUID, key: str, send: Any) -> None:
+        set_job_context(task_id=task)
+        await g.run(key, send)
+
+    async def main() -> None:
+        await asyncio.gather(run(a, "a", first), run(b, "b", second))
+
+    asyncio.run(main())
+    assert len(calls) == 3
+    assert search_gate.waited([str(a)]) == 30 and search_gate.waited([str(b)]) == 30

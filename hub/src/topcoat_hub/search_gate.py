@@ -183,13 +183,17 @@ class SearchGate:
         self._cool_until = max(self._cool_until, self.clock() + pause)
 
     async def _send_in_turn(self, send: Send) -> tuple[dict[str, Any], float]:
+        # the wait counts from before the lock: a search that queues behind another one's
+        # cool-down or spacing waits for the gate as much as the one that sleeps
+        started = self.clock()
         async with self._lock:
             gap = max(self._last + self.min_interval, self._cool_until) - self.clock()
             if gap > 0:
                 await self.sleep(gap)
-                _book(gap)
+            waited = max(0.0, self.clock() - started)
+            _book(waited)
             try:
-                return await send(), max(0.0, gap)
+                return await send(), waited
             finally:
                 self._last = self.clock()
 
