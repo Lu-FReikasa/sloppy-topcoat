@@ -420,6 +420,9 @@ class Settings(BaseSettings):
     # Prototype: what each quality level sends to a model family to set how long it thinks, e.g.
     # TOPCOAT_CHAT_EFFORT='{"qwen": {"fast": {"reasoning_effort": "low"}}}' (empty = nothing sent).
     chat_effort: dict[str, dict[str, dict[str, Any]]] = {}
+    # #570: a fixed sampling seed sent with chat answers and the agent's model calls, for a
+    # measurement run (scripts/dev/live_cases.py --seed); 0 = none, each node picks its own
+    measure_seed: int = 0
     # the project issues from the running system are filed in (project_issues.py), by its title
     issue_project: str = "Topcoat"
     # the directory the hub hands a fix to the host's roll-out (issue_fixes.py, D104); empty: none

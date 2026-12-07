@@ -168,6 +168,7 @@ class GatewayModel:
                 getattr(self.settings, "chat_effort", None),
             )
         )
+        payload.update(chat.seed_params(getattr(self.settings, "measure_seed", 0)))
         if tools:
             # native tool calls (llama-server --jinja). "required": the model must call a function
             # — a tool or finish — instead of talking about it (gpt-oss does not call tools

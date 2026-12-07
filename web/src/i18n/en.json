@@ -1279,6 +1279,7 @@
       "chat_default_context_tokens": "Context assumed when a node does not say.",
       "chat_sampling": "Sampling per model family: {family: {temperature, top_p, …}}.",
       "chat_effort": "Thinking effort per model family and quality level.",
+      "measure_seed": "Fixed sampling seed for a measurement run (0 = none); answers still differ between runs.",
       "segment_idle_seconds": "A pause this long starts a new segment of a conversation.",
       "review_enabled": "A second model reads finished answers.",
       "review_hours": "How old an answer may be to still be reviewed.",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The yardstick: fixed questions from real chats, asked in TEST chats, judged by rules, measured from the database.
 
-    live_cases.py ROUND MODEL@NODE[,MODEL@NODE...] [--only F1,F5] [--project TEST_PROJECT_ID] [--trace]
+    live_cases.py ROUND MODEL@NODE[,MODEL@NODE...] [--only F1,F5] [--project TEST_PROJECT_ID] [--trace] [--runs 3] [--seed N]
     live_cases.py compare ROUND [ROUND...]
     live_cases.py trace ROUND
 
@@ -9,6 +9,12 @@ Runs on the hub host next to hubapi.py (token from hub.env, never printed). Ever
 the other; the lanes run at the same time. Each case is a conversation of one application with one or more turns; every turn
 is judged by plain rules (no model as judge) and measured from the agent tasks behind its answers: stop reason, model calls,
 tool calls and how many failed, prompt tokens per call (mean, max), total prompt tokens, seconds.
+
+Since #570 every turn also records where its model requests ran (``model@node`` and how the node was chosen, from
+``job_records``) and the cached share of their prompts, the slots and context the lane's model had on its node, which
+guards fired (tool codes the hub answered itself, drafts sent back, remarks in the diagnosis) and the prompt parts of
+the first request. ``--runs N`` runs every case N times (judge a case by at least 3: llama.cpp is not bit-exact across
+batch sizes with ``cache_prompt``); ``--seed N`` sets the hub's ``measure_seed`` for the run and puts it back after.
 
 Nothing stays changed: chats are titled ``TEST yard …``; a theme is only checked (``/api/ui/themes/check``), never stored;
 F7 works in the TEST project only and every pending change of that project made by this run is refused at the end.
@@ -400,14 +406,16 @@ CASES = [
 ]
 
 
-def metrics(conversation: str, after_id: int) -> dict:
-    """Numbers of the agent tasks behind the answers after message ``after_id`` (children included)."""
+def metrics(conversation: str, after_id: int, since: str | None = None) -> dict:
+    """Numbers of the agent tasks behind the answers after message ``after_id`` (children included); with ``since``
+    (the turn's start) the model requests also count the chat's own requests of the turn, which carry no task."""
     tasks = [r[0] for r in psql(
         "select distinct agent_task_id from messages where conversation_id='%s' and id > %d and agent_task_id is not null"
         % (conversation, after_id)
     )]
+    chat = f"(conversation_id='{conversation}' and created_at >= '{since}')" if since else "false"
     if not tasks:
-        return {"runs": 0}
+        return {"runs": 0, **placement(_placed(chat))} if since else {"runs": 0}
     ids = ",".join(f"'{t}'" for t in tasks)
     scope = f"(task_id in ({ids}) or task_id in (select id from agent_tasks where parent_id in ({ids})))"
     row = psql(
@@ -427,12 +435,59 @@ def metrics(conversation: str, after_id: int) -> dict:
         "select data->'tool'->>'capability', count(*), count(*) filter (where (data->'tool'->>'ok')='false') "
         f"from agent_steps where kind='observation' and jsonb_typeof(data->'tool')='object' and {scope} group by 1 order by 1"
     )
+    placed = _placed(f"{scope} or {chat}")
+    # #570: which guards fired: a tool call the hub refused or answered itself (its code); an error shown to the
+    # model that was no tool call (a draft sent back, an action it could not read); a remark in the diagnosis
+    fired = psql(
+        "select 'code:' || (data->'tool'->>'code'), count(*) from agent_steps where kind='observation' "
+        f"and data->'tool'->>'code' is not null and {scope} group by 1 "
+        "union all select 'sent_back', count(*) from agent_steps where kind='observation' and data->>'kind'='error' "
+        f"and jsonb_typeof(data->'tool') is distinct from 'object' and {scope} "
+        "union all select 'notes', coalesce(sum(jsonb_array_length(diagnosis->'notes')),0) from agent_tasks "
+        f"where jsonb_typeof(diagnosis->'notes')='array' and (id in ({ids}) or parent_id in ({ids}))"
+    )
+    parts = psql(f"select diagnosis->'prompt_parts' from agent_tasks where id in ({ids}) and diagnosis ? 'prompt_parts' limit 1")
     return {
         "runs": len(tasks), "calls": int(row[0]), "prompt_mean": int(float(row[1])), "prompt_max": int(row[2]),
         "prompt_total": int(row[3]), "tool_calls": int(obs[0]), "tool_failed": int(obs[1]),
         "fetch_ok": int(obs[2]), "fetch_failed": int(obs[3]), "stops": [s[0] for s in stops],
         "tools_used": {u[0]: [int(u[1]), int(u[2])] for u in used if u[0]},
+        **placement(placed), "guards": guards(fired),
+        **({"prompt_parts": json.loads(parts[0][0])} if parts and parts[0][0] else {}),
     }
+
+
+def _placed(where: str) -> list[list[str]]:
+    """#570: where each model request ran and how much of its prompt came from the cache (job_records)."""
+    return psql(
+        "select chosen_model, chosen_node, source, count(*), coalesce(sum(prompt_tokens),0), coalesce(sum(cached_tokens),0) "
+        f"from job_records where ({where}) group by 1, 2, 3 order by 4 desc"
+    )
+
+
+def placement(rows: list[list[str]]) -> dict:
+    """Model requests by ``model@node`` (and how the node was chosen) and the cached share of their prompts (#570)."""
+    where: dict[str, int] = {}
+    sources: dict[str, int] = {}
+    prompt = cached = 0
+    for model, node, source, n, p, c in rows:
+        key = f"{model}@{node}" if node else (model or "?")
+        where[key] = where.get(key, 0) + int(n)
+        sources[source] = sources.get(source, 0) + int(n)
+        prompt, cached = prompt + int(p), cached + int(c)
+    return {
+        "requests": sum(where.values()), "placed": where, "sources": sources, "prompt_tokens": prompt,
+        "cached_tokens": cached, "cached_share": round(cached / prompt, 2) if prompt else None,
+    }
+
+
+def guards(rows: list[list[str]]) -> dict[str, int]:
+    """Guard name -> how often it fired; the ones that did not fire are left out (#570)."""
+    out: dict[str, int] = {}
+    for name, n in rows:
+        if name and int(n):
+            out[name] = out.get(name, 0) + int(n)
+    return out
 
 
 # --- trace export (#582): a round's steps, sizes and timings as one file to attach to a note ---------------------------
@@ -605,11 +660,13 @@ def isolate(lanes: list[str]) -> dict:
     return original
 
 
-def run_case(case, lane: str, project: str | None, rnd: str, traces: list | None = None) -> list[dict]:
+def run_case(
+    case, lane: str, project: str | None, rnd: str, traces: list | None = None, seed: int = 0, run: int = 0
+) -> list[dict]:
     name, app, turns = case
     model, node = lane.split("@", 1)
     conv = json.loads(api("POST", "/api/conversations", {
-        "title": f"TEST yard {rnd} {name} {node}", "application": app, "model": lane,
+        "title": f"TEST yard {rnd} {name}{f' #{run}' if run else ''} {node}", "application": app, "model": lane,
         # a research question at the default quality starts a report in the background (minutes);
         # the yardstick asks for the quick answer, which searches and reads in the chat itself
         **({"quality": "fast"} if app == "research" else {}),
@@ -620,6 +677,7 @@ def run_case(case, lane: str, project: str | None, rnd: str, traces: list | None
     for i, (text, judge) in enumerate(turns, 1):
         unloaded = clear(node, model)
         before = last_id(cid)
+        since = psql("select now()")[0][0]
         t0 = time.time()
         err = None
         try:
@@ -630,7 +688,7 @@ def run_case(case, lane: str, project: str | None, rnd: str, traces: list | None
         detail = json.loads(api("GET", f"/api/conversations/{cid}"))
         answer = next((m for m in reversed(detail.get("messages", [])) if m.get("role") == "assistant" and m.get("kind", "say") == "say"), {})
         body = answer.get("content") or ""
-        m = metrics(cid, before)
+        m = metrics(cid, before, since)
         problems = ([f"request failed: {err}"] if err else []) + ([] if answer.get("status") == "complete" else [f"answer {answer.get('status')}"])
         problems += [f"run ended {s}" for s in m.get("stops", [])]
         if judge is not None:
@@ -638,17 +696,24 @@ def run_case(case, lane: str, project: str | None, rnd: str, traces: list | None
         if OFFERS.search(body):
             problems.append("offers to look instead of looking")
         during = foreign(node, model)
+        try:  # #570: the slots and context the lane's model had on its node at the end of the turn
+            slot = next((x for x in node_record(node).get("loaded", []) if x.get("name") == model), None)
+        except Exception:  # noqa: BLE001
+            slot = None
         if traces is not None:
             try:
                 tasks = trace(cid, before)
             except Exception as exc:  # noqa: BLE001  (a trace never fails the case)
                 tasks = [{"error": f"trace failed: {exc}"}]
             traces.append({"case": name if len(turns) == 1 else f"{name}.{i}", "lane": lane, "conversation": cid,
-                           "seconds": secs, "pass": not problems, "tasks": tasks})
+                           **({"run": run} if run else {}), "seconds": secs, "pass": not problems, "tasks": tasks})
         out.append({
             "case": name if len(turns) == 1 else f"{name}.{i}", "lane": lane, "seconds": secs, "pass": not problems,
             "problems": problems, "metrics": m, "answer_node": answer.get("node"), "conversation": cid,
             "answer": body[:4000],
+            "loaded": {k: slot.get(k) for k in ("n_parallel", "context_length", "fill")} if slot else None,
+            **({"seed": seed} if seed else {}),
+            **({"run": run} if run else {}),
             **({"others_unloaded": unloaded} if unloaded else {}),
             **({"others_during": during} if during else {}),
         })
@@ -661,31 +726,80 @@ def run_case(case, lane: str, project: str | None, rnd: str, traces: list | None
     return out
 
 
-def run_lane(lane: str, cases, project, rnd, results: dict, traces: list | None = None) -> None:
+def set_seed(seed: int) -> dict:
+    """Set the hub's ``measure_seed`` for the run; returns what to put back (a hub without it refuses, #570)."""
+    params = json.loads(api("GET", "/api/admin/params"))["params"]
+    before = next((p for p in params if p["key"] == "measure_seed"), None)
+    if before is None:
+        sys.exit("this hub has no measure_seed setting (#570); run without --seed")
+    api("PUT", "/api/admin/params/measure_seed", {"value": seed})
+    return before
+
+
+def put_back_seed(before: dict) -> None:
+    if before.get("overridden"):
+        api("PUT", "/api/admin/params/measure_seed", {"value": before["value"]})
+    else:
+        api("DELETE", "/api/admin/params/measure_seed")
+
+
+def run_lane(
+    lane: str, cases, project, rnd, results: dict, traces: list | None = None, seed: int = 0, runs: int = 1
+) -> None:
     rows: list[dict] = []
-    for case in cases:
+    # #570: a case is judged by several runs (sampling and batching make two runs differ); run k of every case
+    # before run k+1 of any, so a slow drift of the node does not land on one case
+    for case, run in [(c, k) for k in range(1, runs + 1) for c in cases]:
         try:
-            rows += run_case(case, lane, project, rnd, traces)
+            rows += run_case(case, lane, project, rnd, traces, seed, run if runs > 1 else 0)
         except Exception as exc:  # noqa: BLE001
-            rows.append({"case": case[0], "lane": lane, "pass": False, "problems": [f"crashed: {exc}"], "metrics": {}})
+            rows.append({"case": case[0], "lane": lane, "pass": False, "problems": [f"crashed: {exc}"], "metrics": {},
+                         **({"run": run} if runs > 1 else {})})
         OUT.mkdir(parents=True, exist_ok=True)
         (OUT / f"{rnd}_{lane.replace('@', '_')}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
         print(f"[{lane}] {case[0]} done", flush=True)
     results[lane] = rows
 
 
+def share(x: float | None) -> str:
+    return "" if x is None else f"{round(x * 100)} %"
+
+
+def where(m: dict, lane: str) -> str:
+    """The requests that ran elsewhere than the lane's model and node, with their count (#570); empty = all at home."""
+    return ", ".join(f"{k} {n}" for k, n in (m.get("placed") or {}).items() if k != lane)
+
+
+def fired(m: dict) -> str:
+    return ", ".join(f"{k.removeprefix('code:')} {n}" for k, n in sorted((m.get("guards") or {}).items()))
+
+
+def per_case(rows: list[dict]) -> str:
+    """Passes per case over the runs of a round, e.g. ``U3 2/3`` (#570: a case is judged by several runs)."""
+    seen: dict[str, list[bool]] = {}
+    for r in rows:
+        seen.setdefault(r["case"], []).append(bool(r["pass"]))
+    return ", ".join(f"{c} {sum(v)}/{len(v)}" for c, v in seen.items())
+
+
 def table(results: dict) -> str:
-    lines = ["| lane | case | pass | s | runs | calls | prompt mean/max | tools (failed) | stops | problems |", "|---|---|---|---|---|---|---|---|---|---|"]
+    lines = [
+        "| lane | case | run | pass | s | runs | calls | prompt mean/max | cached | elsewhere | tools (failed) | guards | stops | problems |",
+        "|" + "---|" * 14,
+    ]
     for lane, rows in results.items():
         for r in rows:
             m = r.get("metrics") or {}
             lines.append(
-                f"| {lane} | {r['case']} | {'ok' if r['pass'] else 'FAIL'} | {r.get('seconds', '')} | {m.get('runs', '')} | {m.get('calls', '')} | "
-                f"{m.get('prompt_mean', '')}/{m.get('prompt_max', '')} | {m.get('tool_calls', '')} ({m.get('tool_failed', '')}) | "
-                f"{','.join(m.get('stops') or [])} | {'; '.join(r['problems'])[:160]} |"
+                f"| {lane} | {r['case']} | {r.get('run', '')} | {'ok' if r['pass'] else 'FAIL'} | {r.get('seconds', '')} | "
+                f"{m.get('runs', '')} | {m.get('calls', '')} | {m.get('prompt_mean', '')}/{m.get('prompt_max', '')} | "
+                f"{share(m.get('cached_share'))} | {where(m, lane)} | {m.get('tool_calls', '')} ({m.get('tool_failed', '')}) | "
+                f"{fired(m)} | {','.join(m.get('stops') or [])} | {'; '.join(r['problems'])[:160]} |"
             )
         ok = sum(1 for r in rows if r["pass"])
-        lines.append(f"| {lane} | **total** | **{ok}/{len(rows)}** | | | | | | | |")
+        lines.append(f"| {lane} | **total** | | **{ok}/{len(rows)}** | | | | | | | | | | |")
+        if any(r.get("run") for r in rows):
+            lines.append(f"| {lane} | **per case** | | | | | | | | | | | | {per_case(rows)} |")
     return "\n".join(lines)
 
 
@@ -696,7 +810,11 @@ def main() -> int:
     ap.add_argument("--only", default="")
     ap.add_argument("--project", default=None)
     ap.add_argument("--trace", action="store_true", help="also write ROUND_trace.json: steps, sizes and timings per turn")
+    ap.add_argument("--seed", type=int, default=0, help="fixed sampling seed for the run (hub setting measure_seed, #570)")
+    ap.add_argument("--runs", type=int, default=1, help="runs of every case (judge a case by at least 3, #570)")
     args = ap.parse_args()
+    if args.runs < 1 or args.seed < 0:
+        sys.exit("--runs must be at least 1 and --seed not negative")
     only = {x.strip() for x in args.only.split(",") if x.strip()}
     cases = [c for c in CASES if not only or c[0] in only or any(o in c[0] for o in only)]
     results: dict = {}
@@ -710,8 +828,11 @@ def main() -> int:
     api("POST", "/api/scheduling/pause", {"minutes": 180})
     original = isolate(lanes)
     traces: list | None = [] if args.trace else None
+    seed_before = set_seed(args.seed) if args.seed else None
     threads = [
-        threading.Thread(target=run_lane, args=(lane, cases, args.project, args.round, results, traces))
+        threading.Thread(
+            target=run_lane, args=(lane, cases, args.project, args.round, results, traces, args.seed, args.runs)
+        )
         for lane in args.lanes.split(",")
     ]
     for t in threads:
@@ -735,6 +856,8 @@ def main() -> int:
             except Exception:  # noqa: BLE001
                 pass
         api("POST", "/api/scheduling/pause", {"minutes": 0})
+        if seed_before is not None:
+            put_back_seed(seed_before)
         if traces is not None:
             print(f"trace: {write_trace(args.round, traces)}", flush=True)
     text = table(results)
@@ -744,9 +867,12 @@ def main() -> int:
 
 
 def summary(rows: list[dict]) -> dict:
-    """The numbers of one lane of one round: passes, abnormal runs, prompt sizes, failed tools, time."""
+    """The numbers of one lane of one round: passes, abnormal runs, prompt sizes, cached share, requests that ran
+    elsewhere than the lane, failed tools, guards that fired, time."""
     ms = [r.get("metrics") or {} for r in rows]
     calls = [m for m in ms if m.get("calls")]
+    prompt = sum(m.get("prompt_tokens") or 0 for m in ms)  # of the model requests (job_records, #570)
+    cached = sum(m.get("cached_tokens") or 0 for m in ms)
     return {
         "pass": f"{sum(1 for r in rows if r['pass'])}/{len(rows)}",
         "runs": sum(m.get("runs") or 0 for m in ms),
@@ -758,13 +884,19 @@ def summary(rows: list[dict]) -> dict:
         "tools": sum(m.get("tool_calls") or 0 for m in ms),
         "tools_failed": sum(m.get("tool_failed") or 0 for m in ms),
         "seconds": round(sum(r.get("seconds") or 0 for r in rows)),
+        "cached_share": round(cached / prompt, 2) if prompt else None,
+        "elsewhere": sum(n for r in rows for k, n in ((r.get("metrics") or {}).get("placed") or {}).items() if k != r["lane"]),
+        "guards": sum(n for m in ms for n in (m.get("guards") or {}).values()),
     }
 
 
 def compare(rounds: list[str]) -> str:
     """One line per round and lane, from the stored results."""
-    head = "| round | lane | pass | runs | abnormal | calls | prompt mean | prompt max | prompt total | tools (failed) | s |"
-    lines = [head, "|" + "---|" * 11]
+    head = (
+        "| round | lane | pass | runs | abnormal | calls | prompt mean | prompt max | prompt total | cached | elsewhere "
+        "| tools (failed) | guards | s |"
+    )
+    lines = [head, "|" + "---|" * 14]
     for rnd in rounds:
         for f in sorted(OUT.glob(f"{rnd}_*.json")):
             if f.name == f"{rnd}_trace.json":  # the trace file (#582) is no lane's results
@@ -773,7 +905,8 @@ def compare(rounds: list[str]) -> str:
             lane = f.stem[len(rnd) + 1 :]
             lines.append(
                 f"| {rnd} | {lane} | {s['pass']} | {s['runs']} | {s['abnormal']} | {s['calls']} | {s['prompt_mean']} | "
-                f"{s['prompt_max']} | {s['prompt_total']} | {s['tools']} ({s['tools_failed']}) | {s['seconds']} |"
+                f"{s['prompt_max']} | {s['prompt_total']} | {share(s['cached_share'])} | {s['elsewhere']} | "
+                f"{s['tools']} ({s['tools_failed']}) | {s['guards']} | {s['seconds']} |"
             )
     return "\n".join(lines)
 

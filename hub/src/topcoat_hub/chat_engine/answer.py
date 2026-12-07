@@ -2342,6 +2342,7 @@ async def _local_answer(
     if turn.temperature is not None:
         payload["temperature"] = turn.temperature
     payload.update(chat.sampling_params(turn.model, state.settings.chat_sampling))
+    payload.update(chat.seed_params(state.settings.measure_seed))
     payload.update(chat.effort_params(turn.model, turn.quality, state.settings.chat_effort))
     closing = await _new_message(request, user, turn, "", status="running")
     turn.message_id = closing.id
@@ -2654,6 +2655,7 @@ async def _checked_answer(
         if turn.temperature is not None:
             payload["temperature"] = turn.temperature
         payload.update(chat.sampling_params(turn.model, state.settings.chat_sampling))
+        payload.update(chat.seed_params(state.settings.measure_seed))
         payload.update(chat.effort_params(turn.model, turn.quality, state.settings.chat_effort))
         try:
             upstream = await state.gateway.forward(
