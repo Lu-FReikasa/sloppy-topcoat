@@ -333,15 +333,17 @@ def test_a_read_without_a_time_range_gets_the_moment_the_question_names(
         finish(),
         max_same_results=0,
     )
+    # the person's own wall clock: the node reads a time without a zone as UTC
+    client.put("/api/me/timezone", headers=AUTH, json={"timezone": "Europe/Berlin"})
     prompt = "Wieso hat sich der Rechner pc am 6.12.2026 um 14:47 aufgehängt?"
     t = wait_for(client, start(client, prompt).json()["id"], "done")
     calls = [c["input"] for c in node.capability_calls if c["capability"] == "windows.events"]
     assert calls == [
-        {"preset": "system_crash", "since": "2026-12-06T13:47:00"},
+        {"preset": "system_crash", "since": "2026-12-06T13:47:00+01:00"},
         {"preset": "app_crash", "since": "3d"},  # the model's own range wins
     ]
     obs = " ".join(s["data"]["text"] for s in t["steps"] if s["kind"] == "observation")
-    assert "added since=2026-12-06T13:47:00: the question names 2026-12-06 14:47" in obs
+    assert "added since=2026-12-06T13:47:00+01:00: the question names 2026-12-06 14:47" in obs
 
 
 def test_an_optional_text_that_says_nothing_is_left_out_of_the_call(client: TestClient, vm) -> None:

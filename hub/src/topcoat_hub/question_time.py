@@ -4,12 +4,13 @@
 Live U12 2026-12-07: the question named the crash time, the read tools default to the last 24 hours,
 and a run a day later found nothing and said so. Which window to search must not depend on the
 model choosing one: the hub fills it where a call leaves it out (``tool_inputs.time_window``) and
-the known-shape checks use it. The times stay without a zone: the person and the node read them in
-their local time, as the node reads time stamps without a zone."""
+the known-shape checks use it. The person names their own wall clock: the agent loop passes their
+zone (their own, else the hub's), and the window then carries its offset, because most node reads
+take a time without a zone as UTC (only files.search reads it in the node's zone)."""
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 
 _MONTHS = {
     "jan": 1, "januar": 1, "january": 1, "jänner": 1,
@@ -25,7 +26,8 @@ _MONTHS = {
     "nov": 11, "november": 11,
     "dez": 12, "dec": 12, "dezember": 12, "december": 12,
 }  # fmt: skip
-_MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
+# a month word ends there: "3 junk files", "10 Mails" and "2 decoders" name no month
+_MONTH = "(?:" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")(?![^\W\d_])"
 _YEAR = r"(?:,?\s*(\d{4}))?"
 _DATES = (
     # 2026-12-06
@@ -40,9 +42,13 @@ _DATES = (
     # December 6, 2026; Dec 6th
     (re.compile(rf"\b({_MONTH})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b{_YEAR}", re.I), ("M", "d", "y")),
 )
-# 14:47, 14.47 Uhr, 2:47 pm, 14 Uhr
+# 14:47, 14.47 Uhr, 2:47 pm, 14 Uhr (with a dot only before "Uhr": "Kernel 6.12" is no time)
 _CLOCK = re.compile(
-    r"(?<![\d:.])(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|am|pm|a\.m\.|p\.m\.)?(?![\d.:])", re.I
+    r"(?<![\d:.])(\d{1,2})(?:([:.])(\d{2}))?\s*(uhr|am|pm|a\.m\.|p\.m\.)?(?![\d.:])", re.I
+)
+# a number after these words is a version, not a date ("Kernel 6.12.", "Treiber 5.10.")
+_VERSION_BEFORE = re.compile(
+    r"\b(?:v|version|kernel|release|driver|treiber|firmware|bios|update|build)\s*$", re.I
 )
 
 BEFORE = timedelta(hours=1)  # a named moment: from an hour before it
@@ -54,6 +60,8 @@ class Window:
     since: datetime
     until: datetime
     named: str  # what the question named, for the note ("2026-12-06 14:47", "2026-12-06")
+    # since and until carry the person's zone when the caller knows it, so the node reads them
+    # right: most node reads take a time without a zone as UTC (tools/input.go parseWhen)
 
     def since_text(self) -> str:
         return self.since.isoformat(timespec="seconds")
@@ -62,22 +70,27 @@ class Window:
         return self.until.isoformat(timespec="seconds")
 
 
-def named_window(question: str, today: date | None = None) -> Window | None:
+def named_window(
+    question: str, today: date | None = None, zone: tzinfo | None = None
+) -> Window | None:
     """The window around the date (and time) the question names; ``None`` without a date. A date
-    without a year is the last one up to today; a date alone is that whole day."""
-    today = today or date.today()
+    without a year is the last one up to today; a date alone is that whole day. The person means
+    their own wall clock: with ``zone`` the window carries it (an offset in the texts)."""
+    today = today or (datetime.now(zone).date() if zone else date.today())
     for pattern, order in _DATES:
         for m in pattern.finditer(question):
             day = _date(m, order, today)
-            if day is None:
+            if day is None or _VERSION_BEFORE.search(question[: m.start()]):
                 continue
+            if order[0] == "M" and m.group(1) == "may":
+                continue  # "it may 3 times fail": the verb, a month is written "May 3"
             clock = _clock(question[m.end() : m.end() + 40]) or _clock(
                 question[max(0, m.start() - 25) : m.start()]
             )
             if clock is None:
-                start = datetime(day.year, day.month, day.day)
+                start = datetime(day.year, day.month, day.day, tzinfo=zone)
                 return Window(start, start + timedelta(days=1), day.isoformat())
-            at = datetime(day.year, day.month, day.day, *clock)
+            at = datetime(day.year, day.month, day.day, *clock, tzinfo=zone)
             return Window(at - BEFORE, at + AFTER, at.strftime("%Y-%m-%d %H:%M"))
     return None
 
@@ -97,9 +110,11 @@ def _date(m: re.Match[str], order: tuple[str, ...], today: date) -> date | None:
 
 def _clock(text: str) -> tuple[int, int] | None:
     for m in _CLOCK.finditer(text):
-        hour, minute, mark = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "").lower()
-        if not m.group(2) and not mark:
+        hour, minute, mark = int(m.group(1)), int(m.group(3) or 0), (m.group(4) or "").lower()
+        if not m.group(3) and not mark:
             continue  # a bare number is no time ("6", "2026")
+        if m.group(2) == "." and mark != "uhr":
+            continue  # "6.12" without "Uhr" is a version or a date, not a time
         if mark.startswith("p") and hour < 12:
             hour += 12
         elif mark.startswith("a") and hour == 12:

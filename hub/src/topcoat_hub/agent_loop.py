@@ -22,7 +22,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any, Protocol
 
 from sqlalchemy import select
@@ -58,6 +58,7 @@ from topcoat_hub import (
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
+from topcoat_hub import clock as hub_clock
 from topcoat_hub.agent_events import task_event
 from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
@@ -74,6 +75,7 @@ from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_tools import MESSAGES_NODE, REPORT_SECTION
 from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import AgentTask, DevRepo, User
+from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_tools import PROJECT_NODE, PROJECT_NODE_ID
 from topcoat_hub.report_doc import WRITE_UP_KEY
 from topcoat_hub.steering import SteeringBoard
@@ -1164,6 +1166,10 @@ class AgentLoop:
         if any(str(t["capability"]).startswith("repo.") for t in tools):
             state.repos = await self._repos(user_id)
         state.name_notes = await self._name_notes(user_id, application, prompt)
+        # a date or moment in the question is on the person's wall clock (question_time)
+        state.zone = hub_clock.zone(
+            await user_zone(self.sessionmaker, user_id, getattr(self.settings, "hub_timezone", ""))
+        )
         if research_depth is not None and user is not None and user.role == "admin":
             # the same reach as topcoat.state: every machine's hardware only for an admin
             state.machine_facts = await self._machine_facts()
@@ -1402,7 +1408,7 @@ class AgentLoop:
         it, each like a call of the model (stored, audited, evidence), and tells the model what
         stands out and what to say. Returns whether it did. The model then has one short turn
         with the shape's tools; if it looks further, the run goes on as the full loop."""
-        plan = admin_checks.route(s.prompt, tools)
+        plan = admin_checks.route(s.prompt, tools, s.zone)
         if plan is None:
             return False
         await self._step(
@@ -2067,7 +2073,8 @@ class AgentLoop:
         """The date or moment the person's question names, once per run (``None`` for none)."""
         if s.window is False:
             question = admin_checks.question_of(s.task_prompt or s.prompt)
-            s.window = question_time.named_window(question, s.clock.date())
+            today = s.clock.astimezone(s.zone).date() if s.zone else s.clock.date()
+            s.window = question_time.named_window(question, today, s.zone)
         return s.window if isinstance(s.window, question_time.Window) else None
 
     # --- a tool call -----------------------------------------------------------------------
@@ -3115,6 +3122,7 @@ class _Run:
     window: Any = (
         False  # the time the question names (question_time.Window), None, False = not read
     )
+    zone: tzinfo | None = None  # the person's time zone (their own, else the hub's)
     stage_refs: int = 0  # how many evidence marks there were when the current step began
     stage_shown: set[str] = field(default_factory=set)  # earlier steps' results shown again
     chars_per_token: float = CHARS_PER_TOKEN  # measured from the model's own count, see _fit
