@@ -50,6 +50,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: ruff format --check for the Python outside hub/ (settings in /ruff.toml)
+        run: uv run ruff format --check ../scripts ../node/scripts
       - name: mypy (only errors beyond hub/mypy-baseline.txt fail)
         run: uv run python scripts/mypy_baseline.py
       - name: migrations up/down and models in sync

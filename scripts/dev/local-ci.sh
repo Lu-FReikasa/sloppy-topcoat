@@ -135,6 +135,7 @@ for part in "${PARTS[@]}"; do
       run "hub: uv sync" hub uv sync --frozen
       run "hub: ruff check" hub uv run ruff check .
       run "hub: ruff format --check" hub uv run ruff format --check .
+      run "scripts: ruff format --check" hub uv run ruff format --check ../scripts ../node/scripts
       run "hub: mypy (baseline)" hub uv run python scripts/mypy_baseline.py
       if [ $FAST -eq 1 ]; then
         SUMMARY+=("skip  -     hub: pytest/migrations (--fast)")
