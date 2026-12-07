@@ -2250,12 +2250,26 @@ def _order_of(turn: Turn, arguments: str) -> tuple[check_order.Order | None, str
     return resolved, focus
 
 
-async def _lab_digest_text(state: Any, user: CurrentUser, args: dict[str, Any]) -> str:
-    """The person's newest lab digests as lines (D133 stage 2)."""
+async def _lab_digest_text(
+    state: Any,
+    user: CurrentUser,
+    args: dict[str, Any],
+    available: tuple[dict[str, Any], ...] | None = None,
+) -> str:
+    """The person's newest lab digests as lines (D133 stage 2); ``available`` is the chat's scope
+    (``turn.decide_available``): a machine or tool group the chat leaves out is not shown."""
     machine, since, kind = local_tools.digest_args(args)
+    scope = None
+    if available is not None:
+        scope = set()
+        for t in available:
+            try:
+                scope.add((uuid.UUID(str(t.get("node_id"))), str(t.get("capability"))))
+            except ValueError:
+                continue
     async with state.sessionmaker() as db:
         digests = LabDigestStore(db, user.uuid, admin=user.is_admin and not user.via_key)
-        rows = await digests.newest(node=machine or None, since=since)
+        rows = await digests.newest(node=machine or None, since=since, scope=scope)
     return local_tools.digest_text(rows, kind)
 
 
@@ -2281,7 +2295,7 @@ async def _local_result(
             card, str(args.get("ref") or ""), str(args.get("section") or "")
         )
     if name == local_tools.LAB_DIGEST:  # the person's own digests, grants checked again (D133)
-        return await _lab_digest_text(state, user, args)
+        return await _lab_digest_text(state, user, args, turn.decide_available)
     caller = replace(Caller.of(user, "agent"), application=turn.application, scope=turn.scope)
     try:
         if name == local_tools.NODE_STATE:

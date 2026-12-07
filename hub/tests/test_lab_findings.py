@@ -231,9 +231,9 @@ def test_the_chat_read_lists_findings_and_filters_by_kind(client: TestClient) ->
     _run(client, lambda: _service(client, FakeTools(client.app.state.sessionmaker)).run(NOW))
     rows = _digests(client)
     text = local_tools.digest_text(rows)
-    assert "finding (new) restart: app restarted" in text
-    only = local_tools.digest_text(rows, "monitor_down")
-    assert only.startswith("node-a 2026-12-07 12:00Z: monitor_down: web")
+    assert 'finding (new) restart: "app restarted"' in text
+    only = local_tools.digest_text(rows, "monitor_down").splitlines()
+    assert only[1].startswith('node-a 2026-12-07 12:00Z: monitor_down: "web"')
     assert local_tools.digest_text(rows, "disk") == "no finding of kind disk"
 
 
@@ -243,3 +243,28 @@ def test_the_inbox_lists_a_lab_finding_with_the_errors(client: TestClient) -> No
     items = client.get("/api/inbox", headers=AUTH).json()["items"]
     (lab,) = [i for i in items if i["kind"] == KIND_FINDING]
     assert lab["group"] == "errors" and lab["application"] == "admin"
+
+
+def test_a_finding_is_shown_only_with_the_section_it_rests_on(client: TestClient) -> None:
+    from topcoat_hub.lab_digest import LabDigestStore
+    from topcoat_hub.models import CapabilityGrant
+
+    node_id, users = _world(client, {"bob": ["*", "logs.digest"]})
+    sm = client.app.state.sessionmaker
+    _run(client, lambda: _service(client, FakeTools(sm)).run(NOW))
+
+    async def read() -> list[Any]:
+        async with sm() as db:
+            return await LabDigestStore(db, users["bob"]).newest()
+
+    (row,) = _run(client, read)
+    assert {f["kind"] for f in row.findings} == {"restart", "unhealthy", "monitor_down"}
+
+    async def revoke() -> None:
+        async with sm() as db:
+            await db.delete(await db.get(CapabilityGrant, (users["bob"], node_id, "logs.digest")))
+            await db.commit()
+
+    _run(client, revoke)
+    (row,) = _run(client, read)
+    assert {f["kind"] for f in row.findings} == {"unhealthy", "monitor_down"}
