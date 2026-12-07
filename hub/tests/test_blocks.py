@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, ClassVar
 
 import pytest
@@ -643,6 +644,95 @@ def test_events_say_which_block_picks_calls_and_what_the_agent_does() -> None:
     pick_event = next(d for d in by_name("pick") if d["path"] == "stack[1]")
     assert pick_event["model"] == "big"
     assert all(isinstance(d["at"], float) for _, d in events)  # the hub's clock on every event
+
+
+# --- where an exclusive pick runs (#571) ----------------------------------------------------------
+
+TWO_NODES = [
+    pick.Candidate("author", "node-a", tps=50, loaded=True),
+    pick.Candidate("checker", "node-a", tps=90),
+    pick.Candidate("checker", "node-b", tps=40, loaded=True),
+    pick.Candidate("author", "node-b", tps=30),
+]
+CHECKER_ON_A = pick.Picked("checker", "node-a", "best of the pool", exclusive=True)
+
+
+def test_an_exclusive_pick_goes_where_its_model_is_loaded_and_unloads_nothing() -> None:
+    loaded = {"node-a": {"author"}, "node-b": {"checker"}}
+    got = pick.place_exclusive(CHECKER_ON_A, TWO_NODES, loaded, {"node-a": 1, "node-b": 1})
+    assert (got.model, got.node, got.exclusive) == ("checker", "node-b", False)
+    assert "already loaded" in got.reason
+
+
+def test_an_exclusive_pick_takes_an_empty_node_before_unloading() -> None:
+    loaded = {"node-a": {"author"}, "node-b": set()}
+    got = pick.place_exclusive(CHECKER_ON_A, TWO_NODES, loaded, {"node-a": 1, "node-b": 1})
+    assert (got.node, got.exclusive) == ("node-b", False)
+
+
+def test_an_exclusive_pick_unloads_on_its_node_when_no_other_node_can_take_it() -> None:
+    # node-b holds the checker but has no free place now; node-c cannot take work at all
+    loaded = {"node-a": {"author"}, "node-b": {"checker"}}
+    got = pick.place_exclusive(CHECKER_ON_A, TWO_NODES, loaded, {"node-a": 1, "node-b": 0})
+    assert got == CHECKER_ON_A
+    # the other node is not in ``free`` (offline, gaming, kept free): as today
+    assert pick.place_exclusive(CHECKER_ON_A, TWO_NODES, loaded, {"node-a": 1}) == CHECKER_ON_A
+    # a node that does not hold the model is never chosen, however empty
+    others = [*TWO_NODES, pick.Candidate("author", "node-c")]
+    free = {"node-a": 1, "node-b": 0, "node-c": 1}
+    assert pick.place_exclusive(CHECKER_ON_A, others, {**loaded, "node-c": set()}, free).node == (
+        "node-a"
+    )
+
+
+def test_an_exclusive_pick_keeps_its_own_node_when_the_model_is_loaded_there() -> None:
+    picked = pick.Picked("checker", "node-b", "best of the pool", exclusive=True)
+    loaded = {"node-a": set(), "node-b": {"checker", "author"}}
+    got = pick.place_exclusive(picked, TWO_NODES, loaded, {"node-a": 1, "node-b": 1})
+    assert (got.node, got.exclusive) == ("node-b", False)  # loaded already: the author stays
+
+
+def test_a_placed_check_still_avoids_the_author_and_a_named_node_is_kept() -> None:
+    picked = pick.evaluate({"other_than": ["d"], "exclusive": True}, TWO_NODES, avoid={"author"})
+    assert picked and picked.model == "checker" and not picked.pinned
+    loaded = {"node-a": {"author"}, "node-b": {"author"}}  # nobody holds the checker
+    got = pick.place_exclusive(picked, TWO_NODES, loaded, {"node-a": 1, "node-b": 1})
+    assert got.model == "checker" and got.exclusive  # never the author's model, unloads as today
+    fixed = pick.evaluate({"fixed": "checker@node-a", "exclusive": True}, TWO_NODES)
+    named = pick.evaluate({"node": "node-a", "exclusive": True}, TWO_NODES)
+    for p in (fixed, named):
+        assert p and p.pinned
+        free = {"node-a": 1, "node-b": 1}
+        assert pick.place_exclusive(p, TWO_NODES, {"node-b": {p.model}}, free) == p
+
+
+def test_the_engine_asks_the_port_where_an_exclusive_pick_runs() -> None:
+    class PlacingPorts(FakePorts):
+        def __init__(self, reply: Callable[[str, list[dict[str, str]]], str]) -> None:
+            super().__init__(reply)
+            self.placed: list[pick.Picked] = []
+            self.nodes: list[str | None] = []
+
+        async def place(self, picked: pick.Picked) -> pick.Picked:
+            self.placed.append(picked)
+            return replace(picked, node="node-b", exclusive=False)
+
+        async def ask(self, messages, picked, max_tokens, temperature, think=None, schema=None):  # type: ignore[no-untyped-def]
+            self.nodes.append(picked.node if picked else None)
+            return await super().ask(messages, picked, max_tokens, temperature, think, schema)
+
+    ports = PlacingPorts(lambda m, msgs: "text")
+    result = run(
+        ports,
+        prog(
+            {**ASK, "pick": {"rank": "largest"}}, {**ASK, "pick": {"exclusive": True}, "out": "b"}
+        ),
+    )
+    assert result.status == "ok"
+    assert len(ports.placed) == 1  # only the exclusive pick is placed
+    assert ports.nodes[-1] == "node-b"
+    picks_seen = [s for s in result.steps if s.get("event") == "pick"]
+    assert picks_seen[-1]["node"] == "node-b"  # the run view shows where it really ran
 
 
 def test_exclusive_is_carried_by_a_pick() -> None:
