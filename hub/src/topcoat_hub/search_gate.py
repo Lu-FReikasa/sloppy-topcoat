@@ -12,7 +12,8 @@ of one run came back from the weak engines only. The gate therefore
   good one), so a blocked engine is not hammered; after its last attempt a search gives the best
   answer it got, with a note;
 * books every second a run waited for the gate under its agent task, so that the run's time budget
-  does not pay for it (:func:`waited`, :func:`take_waited`).
+  does not pay for it (:func:`waited`, :func:`take_waited`). Parts of one run that wait at the same
+  time count that time once for the run (:func:`waited` takes the union of their waits).
 
 Only successful, non-degraded answers are cached.
 """
@@ -35,26 +36,43 @@ _FINAL_CODES = frozenset({"invalid_input", "private_data", "not_granted", "not_a
 _MAX_CACHE = 2000
 _MAX_TASKS = 5000
 
-# seconds each agent task waited for the gate, and how much of it the agent loop already took
+# seconds each agent task waited for the gate, how much of it the agent loop already took, and
+# the spans (start, end on the gate's clock) of those waits
 _waited: dict[str, float] = {}
 _taken: dict[str, float] = {}
+_spans: dict[str, list[tuple[float, float]]] = {}
 
 
-def _book(seconds: float) -> None:
+def _book(start: float, end: float) -> None:
     task = job_context().task_id
-    if task is None or seconds <= 0:
+    if task is None or end <= start:
         return
     key = str(task)
     if key not in _waited and len(_waited) >= _MAX_TASKS:
         oldest = next(iter(_waited))
         _waited.pop(oldest, None)
         _taken.pop(oldest, None)
-    _waited[key] = _waited.get(key, 0.0) + seconds
+        _spans.pop(oldest, None)
+    _waited[key] = _waited.get(key, 0.0) + (end - start)
+    _spans.setdefault(key, []).append((start, end))
 
 
 def waited(task_ids: Sequence[str]) -> float:
-    """Seconds the given agent tasks waited for the gate in all."""
-    return sum(_waited.get(str(t), 0.0) for t in task_ids)
+    """Seconds during which at least one of the given agent tasks waited for the gate: parts of a
+    run that wait side by side (queued behind the same cool-down) count that time once, so a
+    run's time budget is not credited more than the time that passed."""
+    spans = sorted(s for t in task_ids for s in _spans.get(str(t), ()))
+    total, cur_start, cur_end = 0.0, 0.0, None
+    for start, end in spans:
+        if cur_end is None or start > cur_end:
+            if cur_end is not None:
+                total += cur_end - cur_start
+            cur_start, cur_end = start, end
+        else:
+            cur_end = max(cur_end, end)
+    if cur_end is not None:
+        total += cur_end - cur_start
+    return total
 
 
 def take_waited(task_id: Any) -> float:
@@ -190,8 +208,9 @@ class SearchGate:
             gap = max(self._last + self.min_interval, self._cool_until) - self.clock()
             if gap > 0:
                 await self.sleep(gap)
-            waited = max(0.0, self.clock() - started)
-            _book(waited)
+            now = self.clock()
+            waited = max(0.0, now - started)
+            _book(started, now)
             try:
                 return await send(), waited
             finally:

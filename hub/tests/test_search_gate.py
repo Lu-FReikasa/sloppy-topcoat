@@ -173,3 +173,21 @@ def test_a_search_queued_behind_another_ones_cool_down_books_its_wait_too() -> N
     asyncio.run(main())
     assert len(calls) == 3
     assert search_gate.waited([str(a)]) == 30 and search_gate.waited([str(b)]) == 30
+    # a run of both parts waited 30 s of wall time, not 60 (its time budget takes the union)
+    assert search_gate.waited([str(a), str(b)]) == 30
+    assert search_gate.take_waited(a) == 30 and search_gate.take_waited(b) == 30
+
+
+def test_a_run_is_credited_its_parts_waits_one_after_another_in_full() -> None:
+    clock, calls = Clock(), []
+    a, b = uuid.uuid4(), uuid.uuid4()
+    g = gate(clock, min_interval=0, retry_waits=(10,))
+
+    async def run(task: uuid.UUID, key: str, answers: list[dict[str, Any]]) -> None:
+        set_job_context(task_id=task)
+        await g.run(key, sender(answers, calls, clock))
+
+    asyncio.run(run(a, "a", [answer(1, ["google cse"]), answer(2)]))
+    clock.now += 100  # the part works on
+    asyncio.run(run(b, "b", [answer(1, ["google cse"]), answer(2)]))
+    assert search_gate.waited([str(a), str(b)]) == 10 + 10
