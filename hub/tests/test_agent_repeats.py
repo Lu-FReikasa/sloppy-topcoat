@@ -191,6 +191,28 @@ def test_a_line_search_over_a_growing_log_is_the_same_result() -> None:
     assert result_digest("files.list", a, "x") != result_digest("files.list", b, "y")
 
 
+def test_windows_events_with_a_moving_window_is_the_same_result() -> None:
+    # #753: every windows.events answer echoes its resolved window; "since 24h" is another time
+    # stamp on each call, so the echo must not make the same events a new result
+    from topcoat_hub.agent_loop import result_digest
+
+    def events(since: str, data: list) -> dict:
+        return {
+            "query": "windows.events",
+            "masked": 0,
+            "data": data,
+            "scope": {"log": "System", "since": since, "since_default": "24h", "until": "now"},
+        }
+
+    ev = [
+        {"time": "2026-12-06T03:41:11Z", "Id": 41, "ProviderName": "Microsoft-Windows-Kernel-Power"}
+    ]
+    a, b = events("2026-12-06T12:00:00Z", ev), events("2026-12-06T12:00:07Z", ev)
+    assert result_digest("windows.events", a, "a") == result_digest("windows.events", b, "b")
+    other = events("2026-12-06T12:00:07Z", [{**ev[0], "Id": 6008}])
+    assert result_digest("windows.events", a, "a") != result_digest("windows.events", other, "c")
+
+
 def test_a_shown_again_output_pages_from_its_second_part_again() -> None:
     # live U1 r15: part two was read, the result left the prompt and was shown again from part one;
     # asking for the rest was then refused as a repeat

@@ -387,7 +387,7 @@ var winCaps = []winCap{
 			}
 			levels := map[string]string{"critical": "1", "error": "1,2", "warning": "1,2,3", "information": "1,2,3,4"}[level]
 			scope := &eventScope{log: log, level: level, preset: in.Preset, since: t, sinceDefault: sinceDefault,
-				groups: preset.groups, provider: in.Provider, ids: in.IDs, contains: in.Contains, limit: in.Limit}
+				groups: preset.groups, provider: in.Provider, ids: in.IDs, contains: in.Contains, limit: in.Limit, inWindow: -1}
 			// The text is passed only as an environment variable, never inside the script text.
 			return map[string]string{"TC_LOG": log, "TC_SINCE": t.UTC().Format("2006-01-02T15:04:05Z"), "TC_LEVELS": levels,
 				"TC_PROVIDER": in.Provider, "TC_GROUPS": groupsEnv(preset.groups), "TC_IDS": strings.Join(idList, ","),
