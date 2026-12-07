@@ -1064,6 +1064,26 @@ export type ProposalStatus =
   | "refused"
   | "expired";
 
+/** A folder the person released by a click for one task of a conversation (D137): read-only,
+ *  ended by expiry, by the end of its task, or by the person. */
+export interface FolderRelease {
+  id: string;
+  node_id: string;
+  node: string;
+  path: string;
+  reason: string;
+  /** null until the first task of the conversation reads inside it */
+  task_id: string | null;
+  conversation_id: string | null;
+  max_reads: number;
+  max_bytes: number;
+  uses: number;
+  expires_at: string;
+  ended_at: string | null;
+  end_reason: string | null;
+  created_at: string | null;
+}
+
 /** A change the agent proposes (E3-01b): exactly what would run, and why. */
 export interface AgentProposal {
   id: string;
@@ -1072,7 +1092,7 @@ export interface AgentProposal {
   origin?: "agent" | "manual";
   /** what `capability` names: a capability of a tool node, or one of the node's own
    *  whitelisted actions (D134 S2: `models.cancel_download`, admins only) */
-  kind?: "capability" | "node_action";
+  kind?: "capability" | "node_action" | "folder_release";
   node: string;
   capability: string;
   input: Record<string, unknown>;

@@ -117,6 +117,7 @@ import type {
   AgentSettings,
   AgentTask,
   AgentProposal,
+  FolderRelease,
   AgentTaskDetail,
   AddDevRepo,
   EditDevRepo,
@@ -2620,6 +2621,22 @@ export class ApiClient {
   }
 
   /** The one click (E3-01b): runs this proposal, once. Never an API key's job. */
+  /** The person's folder releases (D137): the live ones, or with `all` the last 100. */
+  listFolderReleases(all = false): Promise<{ releases: FolderRelease[] }> {
+    return this.request<{ releases: FolderRelease[] }>(
+      "GET",
+      `/api/folder-releases${all ? "?all=true" : ""}`,
+    );
+  }
+
+  /** Ends a folder release before it expires (D137); it only takes something away. */
+  revokeFolderRelease(id: string): Promise<FolderRelease> {
+    return this.request<FolderRelease>(
+      "POST",
+      `/api/folder-releases/${encodeURIComponent(id)}/revoke`,
+    );
+  }
+
   async executeProposal(id: string): Promise<AgentProposal> {
     return this.request<AgentProposal>(
       "POST",
