@@ -88,7 +88,14 @@ def test_the_run_caps_log_pages_over_all_its_log_calls(client: TestClient, vm) -
     b = tool("vm-docker", "docker.logs", container="proxy", lines=499)
     c = tool("vm-docker", "docker.logs", container="proxy", lines=498)
     model = use(
-        client, a, a, a, a, b, b, b, b, c, c, finish("Only access lines."), observation_chars=500
+        client,
+        *[a] * 4,
+        *[b] * 4,
+        c,
+        c,
+        finish("Only access lines."),
+        observation_chars=500,
+        max_same_results=0,  # the fake answers every range with the same log
     )
     tid = start(client).json()["id"]
     wait_for(client, tid, "done")
