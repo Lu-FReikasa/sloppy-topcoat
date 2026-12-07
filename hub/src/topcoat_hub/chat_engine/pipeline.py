@@ -86,7 +86,12 @@ async def reserve(state: Any, turn: Turn) -> Any:
             exc.message,
             choice.requested,
         )
-        why = "kept_free" if exc.code == "node_kept_free" else "offline"
+        # the states node_chain gives a passed-over first entry, which the GUI knows ("paused" =
+        # kept for other use)
+        if exc.code == "node_kept_free":
+            why = "paused"
+        else:
+            why = "busy_gaming" if "busy" in exc.message else "offline"
         turn.chain_from, turn.chain_state = away or turn.requested, why
         turn.requested, turn.model = choice.requested, choice.model
         return placement

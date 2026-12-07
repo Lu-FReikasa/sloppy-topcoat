@@ -46,7 +46,6 @@ def test_a_served_request_leaves_one_record(client: TestClient, connect, migrate
     assert row["created_at"] <= row["finished_at"]
 
 
-
 def test_the_record_says_whether_the_node_was_named(
     client: TestClient, connect, migrated_db: str
 ) -> None:
@@ -61,6 +60,7 @@ def test_the_record_says_whether_the_node_was_named(
     first, second = _rows(migrated_db)
     assert (first["requested"], first["source"]) == ("small@node-a", "pinned")
     assert (second["requested"], second["source"]) == ("small", "picked")
+
 
 def test_the_record_names_a_request_that_loaded_the_model(
     client: TestClient, connect, migrated_db: str

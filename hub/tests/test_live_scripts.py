@@ -350,6 +350,18 @@ def test_a_turn_that_ran_off_its_lane_says_so() -> None:
     assert "no request ran on m@node-a (g@node-b x4)" in why
 
 
+def test_the_fallback_state_comes_from_the_meta_event_of_the_answer() -> None:
+    """The stored message keeps ``fallback_from`` but not ``fallback_state``: the off-lane reason
+    is read from the answer's stream (CRLF frames too)."""
+    cases = load("live_cases")
+    meta = '{"node":"node-b","fallback_from":"node-a","fallback_state":"paused"}'
+    for nl in ("\n", "\r\n"):
+        stream = f"event: meta{nl}data: {meta}{nl}{nl}event: delta{nl}data: {{}}{nl}{nl}"
+        assert cases.meta_event(stream.encode())["fallback_state"] == "paused"
+    assert cases.meta_event(b"event: delta\ndata: {}\n\n") == {}
+    assert cases.meta_event(b'{"error": "x"}') == {}
+
+
 def test_placement_counts_requests_per_model_and_node_and_the_cached_share() -> None:
     cases = load("live_cases")
     rows = [
