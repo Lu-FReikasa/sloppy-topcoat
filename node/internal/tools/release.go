@@ -2,7 +2,10 @@ package tools
 
 import (
 	"context"
+	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +39,7 @@ var releaseDenyDirs = []string{
 	"credentials", "vault", "protect", "crypto", "systemcertificates", ".ssh", ".gnupg", "gnupg",
 	"keepass", "keepassxc", "1password", "bitwarden", "dashlane", "enpass", "lastpass", "keeper",
 	"thunderbird", "outlook", "wallets", "electrum", "exodus", "gh",
+	"windows.old", "$recycle.bin", "system volume information",
 }
 
 var releaseDenyGlobs = []string{
@@ -219,6 +223,12 @@ func (o Options) forCall(ctx context.Context) (Options, error) {
 func (o Options) releaseRootRefused(root string) error {
 	win := o.filesWin()
 	refuse := inputErr("this folder cannot be released: a drive root, the system folder, the profiles folder, a whole profile, a network or removable drive, or a folder of the deny list")
+	if linkInPath(root) {
+		// Since Go 1.23 EvalSymlinks does not follow junctions or mount points on Windows, so the
+		// resolved form below would still be the link's own name while os.OpenRoot follows it: a
+		// released folder must be reached without any link, junction or mounted volume.
+		return refuse
+	}
 	for _, p := range []string{root, o.resolvedOr(root)} {
 		segs := splitPath(p, win)
 		if len(segs) < 1 || (win && len(segs) < 2) {
@@ -228,6 +238,9 @@ func (o Options) releaseRootRefused(root string) error {
 			if SecretName(s) || releaseDenied(s, o.ReleaseDeny) {
 				return refuse
 			}
+		}
+		if o.belowNodeDir(p) {
+			return refuse
 		}
 		if win {
 			if !o.fixedVolume(p) {
@@ -258,15 +271,50 @@ func (o Options) releaseRootRefused(root string) error {
 	return nil
 }
 
+// linkInPath reports whether p or a folder above it is a symlink, a junction or another reparse
+// point (a mounted volume). A part that does not exist is no link.
+func linkInPath(p string) bool {
+	for {
+		if st, err := os.Lstat(p); err == nil && st.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+			return true
+		}
+		parent := filepath.Dir(p)
+		if parent == p || parent == "." {
+			return false
+		}
+		p = parent
+	}
+}
+
 // releaseSegmentsRefused checks the whole resolved path of a file or folder (the released folder's
 // own segments included) against the deny list of a release.
 func (o Options) releaseSegmentsRefused(real string) bool {
 	if o.release == nil {
 		return false
 	}
+	if o.belowNodeDir(real) {
+		return true
+	}
 	for _, s := range splitPath(real, o.filesWin()) {
 		if releaseDenied(s, o.ReleaseDeny) {
 			return true
+		}
+	}
+	return false
+}
+
+// belowNodeDir reports whether p is one of the node's own folders or files or lies below one,
+// compared with each as configured and as resolved.
+func (o Options) belowNodeDir(p string) bool {
+	win := o.filesWin()
+	for _, d := range o.NodeDirs {
+		if d == "" {
+			continue
+		}
+		for _, f := range []string{d, o.resolvedOr(d)} {
+			if _, below := segmentsBelow(p, f, win); below {
+				return true
+			}
 		}
 	}
 	return false

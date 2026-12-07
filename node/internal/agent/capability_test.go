@@ -508,7 +508,11 @@ func TestOnlyTheHubCanVouchForAWebURLAndOnlyForTheURLCapabilities(t *testing.T) 
 // TestCapabilityInvokeUnderAFolderRelease: the hub names a one-off folder release (D137) and the
 // task that calls; the node checks both against config.tools.temp_read_roots.
 func TestCapabilityInvokeUnderAFolderRelease(t *testing.T) {
-	dir := t.TempDir()
+	// resolved: a Windows runner's temporary folder holds an 8.3 name, which files.* refuse
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "crash.log"), []byte("boom\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +521,9 @@ func TestCapabilityInvokeUnderAFolderRelease(t *testing.T) {
 	_, hc, inv := toolsSetup(t, toolsConfig(caps, `"capability.invoke","capability.execute"`), func(o *Options) {
 		o.Releases = tools.NewReleaseLedger(nil)
 		o.NewCapabilities = func(*protocol.ToolsConfig) *capability.Registry {
-			reg := tools.NewRegistry(tools.Options{ReleasesOn: true})
+			// a Windows and profiles folder elsewhere: a Windows runner's temporary folder lies in a profile
+			reg := tools.NewRegistry(tools.Options{ReleasesOn: true, FixedVolume: func(string) bool { return true },
+				SystemRoot: `Q:\Windows`, ProfilesDir: func() string { return `Q:\Users` }})
 			ps, _ := fake.NewToolsRegistry().Get("docker.ps")
 			_ = reg.Register(ps)
 			return reg

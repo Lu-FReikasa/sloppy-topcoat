@@ -52,6 +52,9 @@ type Options struct {
 	// (proto/files/release-deny.json).
 	ReleasesOn  bool
 	ReleaseDeny []string
+	// NodeDirs are the node's own folders and files (data folder, install folder, connectors file):
+	// no release reads in or below them, whatever the card says (D137 build checklist).
+	NodeDirs []string
 	// FixedVolume, SystemRoot and ProfilesDir answer what Windows says (tests set them); nil/"" =
 	// ask the system. evalRoot resolves a released folder in tests.
 	FixedVolume func(string) bool
