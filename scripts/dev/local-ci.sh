@@ -164,6 +164,7 @@ for part in "${PARTS[@]}"; do
       fi
       run "desktop helper: cargo fmt --check" desktop/helper cargo fmt --check
       run "desktop helper: cargo test" desktop/helper cargo test --locked
+      run "desktop client: cargo fmt --check" desktop/src-tauri cargo fmt --check
       if [ $FAST -eq 1 ]; then
         SUMMARY+=("skip  -     desktop: windows clippy, client tests (--fast)")
         continue
