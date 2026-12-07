@@ -6,7 +6,8 @@ no model, and files a digest per person whose grants cover them.
   reader's grants; every other person whose grant covers it at run time gets their own copy of the
   ``tool_calls`` row (``via = "digest"``), so a person's ``tool_call_ids`` point only at their own
   rows (D20). A person whose grant does not cover a section does not get that section.
-* **The window** of a node starts where its previous run ended, at most :data:`MAX_WINDOW` back.
+* **The window** of a node starts where its previous run that read it ended (an offline or failed
+  run does not move it), at most :data:`MAX_WINDOW` back.
 * **Offline nodes** are listed as ``offline``; the run does not wait for them.
 * **Reading.** :class:`LabDigestStore` reads one person's rows and checks the grants again on every
   read: a section of a node the person may no longer read is not shown.
@@ -24,7 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.background import current
@@ -44,6 +45,8 @@ SECTIONS: dict[str, str] = {
     "monitors": "kuma.monitors",
 }
 MAX_WINDOW = timedelta(hours=24)
+# the sections that read a window of time (monitors are the state now)
+WINDOWED = ("logs", "health")
 
 
 def utcnow() -> datetime:
@@ -182,12 +185,15 @@ class LabDigests:
                         )
                     )
                 ).all()
+                # only a run that read the node moves the window on: an offline or failed run
+                # leaves its time to the next run (the logs of an outage are the interesting ones)
+                read = or_(*(LabDigest.sections[s]["status"].astext == "ok" for s in WINDOWED))
                 ends = dict(
                     (
                         await db.execute(
-                            select(LabDigest.node_id, func.max(LabDigest.window_end)).group_by(
-                                LabDigest.node_id
-                            )
+                            select(LabDigest.node_id, func.max(LabDigest.window_end))
+                            .where(read)
+                            .group_by(LabDigest.node_id)
                         )
                     ).all()
                 )
@@ -343,10 +349,16 @@ class LabDigestStore:
         return Reader(self.user_id, self.admin, grants)
 
     async def newest(
-        self, node: str | None = None, since: datetime | None = None, limit: int = 20
+        self,
+        node: str | None = None,
+        since: datetime | None = None,
+        limit: int = 20,
+        scope: set[tuple[uuid.UUID, str]] | None = None,
     ) -> list[LabDigest]:
         """The newest digest per node (or every run of one node since ``since``), newest first,
-        with the sections the person may still read; a row with none left is not shown."""
+        with the sections the person may still read; a row with none left is not shown.
+        ``scope``: a chat's (node, capability) pairs; a section outside them is not shown either
+        (the person narrowed the chat to some machines or tool groups)."""
         q = select(LabDigest).where(LabDigest.user_id == self.user_id)
         if node:
             q = q.where(LabDigest.node == node)
@@ -369,7 +381,9 @@ class LabDigestStore:
             keep = {
                 k: v
                 for k, v in (row.sections or {}).items()
-                if k in SECTIONS and reader.may(row.node_id, SECTIONS[k])
+                if k in SECTIONS
+                and reader.may(row.node_id, SECTIONS[k])
+                and (scope is None or (row.node_id, SECTIONS[k]) in scope)
             }
             if not keep:
                 continue
