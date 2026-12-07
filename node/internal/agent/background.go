@@ -417,6 +417,10 @@ func (a *Agent) actNodeBenchmark(ctx context.Context, args map[string]json.RawMe
 	}
 
 	a.mu.Lock()
+	if len(a.gaming) > 0 || a.cooling { // a game that started since the check above
+		a.mu.Unlock()
+		return nil, errorf(protocol.ErrBusy, "node is busy gaming; no benchmark now"), nil
+	}
 	if a.bench != nil {
 		a.mu.Unlock()
 		return nil, errorf(protocol.ErrBusy, "benchmark %s is still running", a.bench.id), nil
