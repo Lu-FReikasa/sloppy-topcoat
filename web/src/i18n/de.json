@@ -3478,6 +3478,8 @@
     "houseFirst": "Zuerst",
     "houseFirstLabel": "Hausmodell von {{node}} zuerst nehmen",
     "houseHint": "Eine Node mit Hausmodell hält es geladen und erledigt damit alle Textarbeit; Anwendungen wählen dann nur noch die Node. Eine Worker-Node übernimmt Hintergrundarbeit (Zusammenfassungen, Notizen) zuerst, mit einem kleinen Modell.",
+    "onDemand": "Hausmodell nur bei Bedarf laden",
+    "onDemandHint": "(nicht dauerhaft geladen, bei Leerlauf entladen – für einen PC, den du auch selbst nutzt)",
     "worker": "Worker für Hintergrundarbeit",
     "tagFilter": "Nach Tags filtern"
   },

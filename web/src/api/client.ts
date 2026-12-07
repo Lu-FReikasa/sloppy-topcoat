@@ -2344,8 +2344,18 @@ export class ApiClient {
   }
 
   /** Admin: the house model of each node (left out = none) and the background workers. */
-  putHouse(house: Record<string, string>, workers: string[], order?: string[]): Promise<PoolsView> {
-    const body = order ? { house, workers, order } : { house, workers };
+  putHouse(
+    house: Record<string, string>,
+    workers: string[],
+    order?: string[],
+    onDemand?: string[],
+  ): Promise<PoolsView> {
+    const body = {
+      house,
+      workers,
+      ...(order ? { order } : {}),
+      ...(onDemand ? { on_demand: onDemand } : {}),
+    };
     return this.request<PoolsView>("PUT", "/api/scheduling/house", body);
   }
 

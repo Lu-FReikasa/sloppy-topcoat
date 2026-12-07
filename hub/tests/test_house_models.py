@@ -55,6 +55,11 @@ def test_the_policy_keeps_house_and_workers() -> None:
         parse_policy({"house": {"node-amd": "a@b"}})
     with pytest.raises(PolicyError):
         parse_policy({"house": ["gemma"]})
+    on_demand = parse_policy({**raw, "on_demand": ["node-amd"]})
+    assert on_demand.on_demand == ("node-amd",) and parse_policy(on_demand.to_json()) == on_demand
+    assert not on_demand.keeps_house_loaded("node-amd") and policy.keeps_house_loaded("node-amd")
+    with pytest.raises(PolicyError):
+        parse_policy({**raw, "on_demand": ["node-laptop"]})  # a worker without a house model
 
 
 def _jsonb(value: object) -> object:

@@ -83,6 +83,9 @@ class HouseUpdate(BaseModel):
     # the house order (the first node's house model serves work no row steers); left out: the
     # nodes keep the order they had, new ones follow
     order: list[str] | None = None
+    # house nodes that load their house model on demand instead of keeping it loaded; left out:
+    # as before (a node that lost its house model drops out)
+    on_demand: list[str] | None = None
 
 
 class KindsUpdate(BaseModel):
@@ -347,6 +350,8 @@ async def _pools_view(request: Request) -> dict[str, Any]:
                     list(policy.house).index(view.name) + 1 if view.name in policy.house else None
                 ),
                 "worker": view.name in policy.workers,
+                # the house model is loaded when work comes, not kept loaded
+                "on_demand": view.name in policy.on_demand,
                 "models": [
                     {
                         "name": name,
@@ -433,28 +438,52 @@ async def put_house(
         if order is None:
             order = [n for n in current.house if n in body.house]
             order += [n for n in body.house if n not in order]
-        parsed = parse_policy({"house": body.house, "house_order": order, "workers": body.workers})
-        policy = replace(current, house=parsed.house, workers=parsed.workers)
+        on_demand = body.on_demand
+        if on_demand is None:
+            on_demand = [n for n in current.on_demand if n in body.house]
+        parsed = parse_policy(
+            {
+                "house": body.house,
+                "house_order": order,
+                "workers": body.workers,
+                "on_demand": on_demand,
+            }
+        )
+        policy = replace(
+            current, house=parsed.house, workers=parsed.workers, on_demand=parsed.on_demand
+        )
         check_nodes(policy, await _known_nodes(db))
     except PolicyError as exc:
         return _error(400, "invalid_house", str(exc))
-    log.info("house models changed by %s: %s, workers %s", user.name, policy.house, policy.workers)
+    log.info(
+        "house models changed by %s: %s, workers %s, on demand %s",
+        user.name,
+        policy.house,
+        policy.workers,
+        policy.on_demand,
+    )
     services(request).scheduling_log.add(
         "house",
         user.name,
         ", ".join(f"{n}={m}" for n, m in policy.house.items()) or "none",
     )
     await _store(request, db, policy)
-    await _sync_house_residents(request, db, current.house, policy.house)
+    await _sync_house_residents(request, db, current, policy)
     return await _pools_view(request)
 
 
 async def _sync_house_residents(
-    request: Request, db: AsyncSession, before: dict[str, str], after: dict[str, str]
+    request: Request, db: AsyncSession, old: NodePolicy, new: NodePolicy
 ) -> None:
     """Each changed house model becomes the node's auto-reloading resident; the one it replaced
-    stops being one (house_residents, plan step 1.6)."""
-    changed = {n for n in set(before) | set(after) if before.get(n) != after.get(n)}
+    stops being one (house_residents, plan step 1.6). A node switched to or from on demand drops
+    or regains its resident."""
+    before, after = old.house, new.house
+    changed = {
+        n
+        for n in set(before) | set(after)
+        if before.get(n) != after.get(n) or old.keeps_house_loaded(n) != new.keeps_house_loaded(n)
+    }
     if not changed:
         return
     rows = await db.execute(select(Node.name, Node.id).where(Node.name.in_(changed)))
@@ -470,7 +499,8 @@ async def _sync_house_residents(
                 state.schemas,
                 node_id,
                 after.get(name),
-                before.get(name),
+                before.get(name) if before.get(name) != after.get(name) else None,
+                keep=new.keeps_house_loaded(name),
                 source="house",
             )
         except (LookupError, ProtocolError) as exc:
