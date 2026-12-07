@@ -32,7 +32,7 @@ const STACK_KEYS = ["then", "else", "stack"] as const;
 
 /** The block kinds and the fields of each, as the hub's catalogue lists them. */
 export const KINDS: Record<string, { required: string[]; optional: string[] }> = {
-  ask: { required: ["prompt", "out"], optional: ["system", "pick", "max_tokens", "temperature"] },
+  ask: { required: ["prompt", "out"], optional: ["system", "pick", "max_tokens", "temperature", "as"] },
   agent: { required: ["prompt", "out"], optional: ["app", "depth", "report", "pick", "hooks"] },
   check: { required: ["in", "out"], optional: ["question", "pick"] },
   revise: { required: ["draft", "out"], optional: ["issues", "instruction", "pick"] },
@@ -132,6 +132,20 @@ export function written(stack: Block[]): string[] {
   return out;
 }
 
+/** The item names (`as`) of the for_each loops in a stack, nested stacks included (#688). */
+export function loopNames(stack: Block[]): string[] {
+  const out: string[] = [];
+  const walk = (blocks: Block[]) => {
+    for (const b of blocks) {
+      if (b.b === "for_each" && typeof b.as === "string" && !out.includes(b.as)) out.push(b.as);
+      for (const key of STACK_KEYS) if (Array.isArray(b[key])) walk(b[key] as Block[]);
+      if (Array.isArray(b.lanes)) for (const lane of b.lanes as Block[][]) walk(lane);
+    }
+  };
+  walk(stack);
+  return out;
+}
+
 class Checker {
   issues: Issue[] = [];
   constructor(private probe?: Probe) {}
@@ -163,7 +177,8 @@ class Checker {
       this.want(env, pick.same_as, ["text", "verdict", "compare"], `${path}.pick.same_as`);
     }
     for (const v of (pick.other_than as unknown[]) ?? []) {
-      this.want(env, v, ["text", "verdict", "compare"], `${path}.pick.other_than`);
+      // a list's author is the model that wrote it, as on the hub
+      this.want(env, v, ["text", "texts", "verdict", "compare"], `${path}.pick.other_than`);
     }
   }
 
@@ -173,10 +188,13 @@ class Checker {
     if (text.startsWith("not ")) text = text.slice(4).trim();
     const [variable, field = ""] = text.split(".");
     const have = env[variable ?? ""];
-    if (!have || !["bool", "verdict", "compare"].includes(have)) {
-      return this.bad(path, `${variable} is not a bool, verdict or compare defined before this block`);
+    // a list is true when it has items ("not files": the task named none), as on the hub
+    if (!have || !["bool", "verdict", "compare", "texts"].includes(have)) {
+      return this.bad(path, `${variable} is not a bool, verdict, compare or texts defined before this block`);
     }
-    const wanted = { bool: "", verdict: "ok", compare: "agree" }[have as "bool" | "verdict" | "compare"];
+    const wanted = { bool: "", texts: "", verdict: "ok", compare: "agree" }[
+      have as "bool" | "texts" | "verdict" | "compare"
+    ];
     if (field !== wanted) this.bad(path, `use ${variable}${wanted ? "." + wanted : ""} here`);
   }
 
@@ -217,7 +235,11 @@ class Checker {
         this.template(envIn, b.prompt, `${path}.prompt`);
         if ("system" in b) this.template(envIn, b.system, `${path}.system`);
         this.pick(envIn, b, path);
-        out();
+        // an ask that answers with a JSON list writes texts, as on the hub (#689)
+        if ("as" in b && b.as !== "text" && b.as !== "texts") this.bad(`${path}.as`, "one of text, texts");
+        // the hub keeps a list's first items only for a list
+        if ("max_items" in b && b.as !== "texts") this.bad(`${path}.max_items`, "only for as: texts");
+        setOut(b.as === "texts" ? "texts" : "text");
         break;
       case "agent":
         this.template(envIn, b.prompt, `${path}.prompt`);
@@ -268,7 +290,10 @@ class Checker {
         const seen = new Map<string, number>();
         lanes.forEach((lane, li) => {
           const laneEnv = this.stack(lane, envIn, [...at, index, "lanes", li], `${path}.lanes[${li}]`);
-          for (const v of written(lane)) {
+          // a loop's item name counts too: the lanes share the run's names, as in the hub (#688)
+          const names = written(lane);
+          for (const n of loopNames(lane)) if (!names.includes(n)) names.push(n);
+          for (const v of names) {
             if (seen.has(v)) this.bad(path, `lanes ${seen.get(v)} and ${li} both write ${v}`);
             seen.set(v, li);
             const type = laneEnv[v];
