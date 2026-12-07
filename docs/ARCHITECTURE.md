@@ -237,7 +237,8 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D32](decisions/D32.md) | Connectors | Current |
 | [D35](decisions/D35.md) | Web access is a read-only capability of a tool node | Current |
 | [D36](decisions/D36.md) | The internet is a switch of its own in the chat, not one of the tool groups | Current |
-| [D89](decisions/D89.md) | The agent may read the host thoroughly, and reads files only from folders named per node | Current |
+| [D89](decisions/D89.md) | The agent may read the host thoroughly, and reads files only from folders named per node | Current; amendment drafted (D137) |
+| [D137](decisions/D137.md) | A folder of the person's profile can be released for a short time, by a click, and is read by the desktop helper | Draft |
 | [D132](decisions/D132.md) | Topcoat reads an Unraid host through containers and a cleaned snapshot | Draft (#393) |
 | [D25](decisions/D25.md) | A durable, per-user queue for deep tasks | Replaced |
 
@@ -281,7 +282,7 @@ How the GUI is drawn: the desktop, the desktop client and themes as data.
 | [D113](decisions/D113.md) | Theme v2: a theme arranges registered views with an engine | Decided, schema built |
 | [D114](decisions/D114.md) | Images of themes and personas are hub files | Current |
 | [D128](decisions/D128.md) | Development makes personas and themes from a prompt; the person installs them | Theme base built (#43) |
-| [D131](decisions/D131.md) | The agent sees and works with the person's windows | Decided; reading built (#315–#317), guidance being built (#318) |
+| [D131](decisions/D131.md) | The agent sees and works with the person's windows | Decided; reading built (#315–#317), guidance being built (#318); amendment drafted (D137) |
 
 ### Images, vision and voice
 
