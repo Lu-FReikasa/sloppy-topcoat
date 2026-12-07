@@ -90,6 +90,22 @@ def test_a_loaded_model_with_too_little_context_is_loaded_again_when_the_node_is
     assert node.unloaded == ["small"]
 
 
+def test_a_load_seen_before_its_heartbeat_with_too_little_context_is_loaded_again(
+    client: TestClient, connect
+) -> None:
+    """#589: a model loaded for less context a moment ago (the heartbeat that shows it has not
+    come yet) is reloaded for a use that needs more, not used as it is."""
+    node = online_node(client, connect, "node-a")
+    node.auto_context = 4096
+    node.heartbeat_after_load_delay = 3.0
+    assert ask(client, "small", min_context=4096) == "node-a"
+    assert loaded_context(client, node, "small") is None  # the view does not show it yet
+    assert ask(client, "small", min_context=16384) == "node-a"
+    assert node.unloaded == ["small"]
+    assert node.load_args[-1]["min_context_length"] == 16384
+    eventually(lambda: _assert_context(client, node, "small", 16384))
+
+
 def test_a_node_that_is_working_keeps_its_small_context(client: TestClient, connect) -> None:
     node = online_node(client, connect, "node-a", loaded=["small"], context_length=4096)
     gateway: Gateway = client.app.state.gateway
