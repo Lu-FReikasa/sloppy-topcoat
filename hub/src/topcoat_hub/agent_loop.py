@@ -41,6 +41,7 @@ from topcoat_hub import (
     context_fill,
     machine_facts,
     message_tools,
+    node_actions,
     project_write_tools,
     recent_change,
     report,
@@ -68,6 +69,7 @@ from topcoat_hub.knowledge import KNOWLEDGE_NODE, READ_CAPABILITY, SEARCH_CAPABI
 from topcoat_hub.memory_scope import scope_for
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_tools import MESSAGES_NODE, REPORT_SECTION
+from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import AgentTask, DevRepo, User
 from topcoat_hub.project_tools import PROJECT_NODE, PROJECT_NODE_ID
 from topcoat_hub.report_doc import WRITE_UP_KEY
@@ -136,6 +138,7 @@ def _virtual(tool: dict[str, Any]) -> bool:
             GITHUB_NODE,
             PROJECT_NODE,
             MESSAGES_NODE,
+            MODELS_NODE,
         )
         or web_access.is_web(str(tool.get("capability")))
         or tool_groups.is_github(tool)
@@ -1708,7 +1711,14 @@ class AgentLoop:
             return []
         found = tool_groups.apply_scope(found, scope)
         if origin == "chat":
-            return [t for t in found if t.get("capability") in agent_workshop.CHANGES]
+            # the file changes of the workshop, and the node actions (D134 S2: the report card
+            # under the answer stops a download on the admin's click)
+            return [
+                t
+                for t in found
+                if t.get("capability") in agent_workshop.CHANGES
+                or t.get("kind") == node_actions.NODE_ACTION
+            ]
         return found
 
     async def _more_calls(self, s: "_Run", c: Completion, tools: list[dict[str, Any]]) -> None:

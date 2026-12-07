@@ -128,6 +128,7 @@ class FakeNode:
         self.proxy_requests: list[dict[str, Any]] = []
         self.cancels: list[str] = []
         self.loads = 0
+        self.cancelled: list[dict[str, Any]] = []  # models.cancel_download (D134 S2)
         self.load_args: list[dict[str, Any]] = []  # the arguments of every models.load
         self.legacy = False  # True: refuses min_context_length like a node from before step 2
         self.auto_context = 0  # what the node picks for min_context_length (at least the minimum)
@@ -437,6 +438,12 @@ class FakeNode:
                 )
             )
             self.heartbeat()
+            return
+        if name == "models.cancel_download":  # D134 S2: what a node does, minus the download
+            self.cancelled.append(args)
+            kind = args.get("kind") or "model"
+            result = {"cancelled": True, "model": args.get("model"), "kind": kind}
+            self.send(msg("action_result", {"ok": True, "result": result}, re=action["id"]))
             return
         if name != "models.load":
             err = {"code": "not_allowed", "message": name}
