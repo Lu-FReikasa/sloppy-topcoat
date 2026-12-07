@@ -59,7 +59,10 @@ containers; the volume `topcoat-tools-data` keeps the node's identity.
 **Play history (`media.history`, #400).** Mount the media server's database folder read-only and name the
 file in the node's config, for example
 `"media_databases": {"plex": "/mnt/user/appdata/plex/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db"}`
-(Jellyfin: `.../data/jellyfin.db`), and add `media.history` to its capabilities. The folder must also be in
+(Jellyfin: `.../data/jellyfin.db`), and add `media.history` to its capabilities (the node page's file reading
+section does both). Do **not** add the folder to `read_roots`: since #755 `media.history` reads the named file
+without it, and a read root would also open the folder's other databases and backups to `files.*`. The path may
+hold no link. Update the node first: a node from before #755 refuses a config whose database lies outside
 `read_roots`. The node reads it with fixed
 queries only (never passwords or tokens) while the server runs: SQLite reads the server's write-ahead log
 through the `-shm` file the server keeps next to it, so recent plays are included. Mount the whole folder,

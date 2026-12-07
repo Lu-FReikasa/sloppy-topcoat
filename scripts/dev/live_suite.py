@@ -37,7 +37,9 @@ def api(method: str, path: str, body: object | None = None) -> object:
 
 
 def run_script(name: str, *args: str) -> tuple[bool, str]:
-    proc = subprocess.run([sys.executable, str(HERE / name), *args], capture_output=True, text=True, check=False)  # noqa: S603
+    proc = subprocess.run(
+        [sys.executable, str(HERE / name), *args], capture_output=True, text=True, check=False
+    )  # noqa: S603
     tail = "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-6:])
     return proc.returncode == 0, tail
 
@@ -60,13 +62,20 @@ def block_program(model: str, node: str) -> dict:
 
 
 def run_blocks(model: str, node: str, minutes: int) -> tuple[bool, str]:
-    started = api("POST", "/api/blocks/runs", {"program": block_program(model, node), "inputs": {"question": QUESTION}})
+    started = api(
+        "POST",
+        "/api/blocks/runs",
+        {"program": block_program(model, node), "inputs": {"question": QUESTION}},
+    )
     end = time.time() + minutes * 60
     while time.time() < end:
         view = api("GET", f"/api/blocks/runs/{started['id']}")
         if view["status"] != "running":
             problems = live_judge.judge_blocks(view)
-            return not problems, f"status={view['status']} filed={view['filed']} notes={view['notes']} problems={problems}"
+            return (
+                not problems,
+                f"status={view['status']} filed={view['filed']} notes={view['notes']} problems={problems}",
+            )
         time.sleep(15)
     api("POST", f"/api/blocks/runs/{started['id']}/stop")
     return False, "timeout: the run was stopped"
@@ -80,7 +89,11 @@ def unload_all(node: str) -> None:
     for m in api("GET", "/api/scheduling/pools")["nodes"]:
         if m["node"] == node:
             for model in (x["name"] for x in m["models"] if x["loaded"]):
-                api("POST", f"/api/nodes/{found['id']}/actions", {"name": "models.unload", "args": {"model": model}})
+                api(
+                    "POST",
+                    f"/api/nodes/{found['id']}/actions",
+                    {"name": "models.unload", "args": {"model": model}},
+                )
 
 
 def main(argv: list[str]) -> int:

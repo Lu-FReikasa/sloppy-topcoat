@@ -53,7 +53,11 @@ def call(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
 
 
 def step(node_id: str, capability: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
-    res = call("POST", f"/api/nodes/{node_id}/capabilities/{capability}", {"input": {"repo": REPO, **(extra or {})}})
+    res = call(
+        "POST",
+        f"/api/nodes/{node_id}/capabilities/{capability}",
+        {"input": {"repo": REPO, **(extra or {})}},
+    )
     if not res.get("ok"):
         sys.exit(f"{capability} failed: {json.dumps(res.get('error'))}")
     return res["output"]
@@ -66,7 +70,9 @@ def dev_nodes() -> list[dict[str, Any]]:
     return [
         n
         for n in nodes
-        if n.get("connected") and "repo.start" in (n.get("capabilities") or []) and (not wanted or n["name"] == wanted)
+        if n.get("connected")
+        and "repo.start" in (n.get("capabilities") or [])
+        and (not wanted or n["name"] == wanted)
     ]
 
 
@@ -83,7 +89,9 @@ def main() -> int:
     step(node_id, "repo.sync")
     step(node_id, "repo.start", {"topic": "live"})
     status = step(node_id, "repo.status")
-    print(f"workshop {REPO}: {status.get('branch')} at {status.get('head')} (clean={status.get('clean')})")
+    print(
+        f"workshop {REPO}: {status.get('branch')} at {status.get('head')} (clean={status.get('clean')})"
+    )
     return 0
 
 

@@ -389,6 +389,23 @@
       "tooLong": "The path is too long (at most 512 characters).",
       "duplicate": "That folder is already in the list."
     },
+    "media": {
+      "heading": "Play history of media servers",
+      "hint": "The database file of Plex or Jellyfin that media.history reads with fixed queries: who played what on which device, and the playback settings. Passwords and tokens are never read. The file is not a released folder: the file tools see neither it nor the files next to it. Mount the database's folder read-only into the node and name the file here.",
+      "plexLabel": "Plex database file",
+      "jellyfinLabel": "Jellyfin database file",
+      "plexPlaceholder": "/…/Plug-in Support/Databases/com.plexapp.plugins.library.db",
+      "jellyfinPlaceholder": "/…/data/jellyfin.db",
+      "save": "Save databases",
+      "saveNote": "Saving a file switches media.history on for this node and also allows capability calls (capability.invoke), which it needs. Empty both fields to switch it off.",
+      "problem": {
+        "notFile": "Use the absolute Linux path of the database file, starting with /.",
+        "unc": "Network (UNC) and device paths are not accepted.",
+        "dots": "A path with . or .. segments is not accepted.",
+        "tooLong": "The path is too long (at most 512 characters).",
+        "uriChars": "The path must not hold ?, # or %."
+      }
+    },
     "windowsHeading": "Windows checks",
     "windowsHint": "Event log, services, drivers, disks, network, startup items and more: fixed read-only scripts of the node. Nobody can pass it a command. Off until you switch them on.",
     "windowsToggle": "Switch on the Windows read checks (windows.*) for this node"

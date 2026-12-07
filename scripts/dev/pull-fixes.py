@@ -35,7 +35,9 @@ def hosts() -> dict[str, str]:
 
 
 def git(*args: str, **kw: object) -> str:
-    return subprocess.run(["git", "-C", str(ROOT), *args], check=True, capture_output=True, text=True, **kw).stdout  # type: ignore[call-overload]
+    return subprocess.run(
+        ["git", "-C", str(ROOT), *args], check=True, capture_output=True, text=True, **kw
+    ).stdout  # type: ignore[call-overload]
 
 
 def main(argv: list[str]) -> int:
@@ -59,7 +61,9 @@ def main(argv: list[str]) -> int:
         issue = f.get("issue") or {}
         mark = f"Topcoat-Fix: {label}"
         state = "here" if label and mark in have.splitlines() else "missing"
-        print(f"{label or '?':<20} {issue.get('number', '?'):<10} {state:<8} {f.get('summary', '')[:70]}")
+        print(
+            f"{label or '?':<20} {issue.get('number', '?'):<10} {state:<8} {f.get('summary', '')[:70]}"
+        )
         if state == "missing" and label and f.get("diff"):
             todo.append(f)
     if "--list" in argv or not todo:
@@ -69,7 +73,9 @@ def main(argv: list[str]) -> int:
     for f in todo:
         label = f["rollout"]["label"]
         issue = f.get("issue") or {}
-        with tempfile.NamedTemporaryFile("w", suffix=".patch", delete=False, encoding="utf-8") as tmp:
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".patch", delete=False, encoding="utf-8"
+        ) as tmp:
             tmp.write(f["diff"] if f["diff"].endswith("\n") else f["diff"] + "\n")
         try:
             git("apply", "--3way", tmp.name)

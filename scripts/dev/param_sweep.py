@@ -143,7 +143,9 @@ def load_plan(path: Path) -> dict[str, Any]:
     return plan
 
 
-def run_plan(plan: dict[str, Any], ask: Ask, pause: float = 0.0, log: Callable[[str], None] = print) -> dict[str, Any]:
+def run_plan(
+    plan: dict[str, Any], ask: Ask, pause: float = 0.0, log: Callable[[str], None] = print
+) -> dict[str, Any]:
     base_params = {
         "temperature": plan.get("temperature", 0.2),
         "max_tokens": plan.get("max_tokens", 1200),
@@ -154,9 +156,11 @@ def run_plan(plan: dict[str, Any], ask: Ask, pause: float = 0.0, log: Callable[[
         for variant in plan["variants"]:
             for case in plan["_cases"]:
                 for rep in range(int(plan.get("repeats", 1))):
-                    messages = ([{"role": "system", "content": case["system"]}] if case.get("system") else []) + [
-                        {"role": "user", "content": case["question"]}
-                    ]
+                    messages = (
+                        [{"role": "system", "content": case["system"]}]
+                        if case.get("system")
+                        else []
+                    ) + [{"role": "user", "content": case["question"]}]
                     row: dict[str, Any] = {
                         "model": model,
                         "variant": variant["name"],
@@ -187,7 +191,9 @@ def run_plan(plan: dict[str, Any], ask: Ask, pause: float = 0.0, log: Callable[[
                             failed=["error"],
                         )
                     rows.append(row)
-                    log(f"{model} {variant['name']} {case['id']}#{rep} {'ok' if row['passed'] else 'FAIL'} {row['seconds']}s")
+                    log(
+                        f"{model} {variant['name']} {case['id']}#{rep} {'ok' if row['passed'] else 'FAIL'} {row['seconds']}s"
+                    )
                     if pause:
                         time.sleep(pause)
     return {
@@ -229,7 +235,10 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def compare(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     """Lines that say what changed between two result files (same plan or not: keys that match)."""
-    lines = [f"old: {old.get('label')} ({old.get('timestamp')})", f"new: {new.get('label')} ({new.get('timestamp')})"]
+    lines = [
+        f"old: {old.get('label')} ({old.get('timestamp')})",
+        f"new: {new.get('label')} ({new.get('timestamp')})",
+    ]
     keys = sorted(set(old["summary"]) | set(new["summary"]))
     for key in keys:
         a, b = old["summary"].get(key), new["summary"].get(key)
@@ -237,7 +246,14 @@ def compare(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
             lines.append(f"{key}: only in {'new' if a is None else 'old'}")
             continue
         parts = []
-        for field in ("pass_rate", "median_seconds", "mean_tps", "mean_tokens", "errors", "cut_off"):
+        for field in (
+            "pass_rate",
+            "median_seconds",
+            "mean_tps",
+            "mean_tokens",
+            "errors",
+            "cut_off",
+        ):
             if a.get(field) != b.get(field):
                 parts.append(f"{field} {a.get(field)} -> {b.get(field)}")
         lines.append(f"{key}: " + ("; ".join(parts) if parts else "no change"))
@@ -245,7 +261,9 @@ def compare(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     flips = [
         f"  regression: {k[0]} | {k[1]} | {k[2]}#{k[3]}"
         for r in new["rows"]
-        if (k := (r["model"], r["variant"], r["case"], r["rep"])) in old_rows and old_rows[k] and not r["passed"]
+        if (k := (r["model"], r["variant"], r["case"], r["rep"])) in old_rows
+        and old_rows[k]
+        and not r["passed"]
     ]
     return lines + (["single cases that passed before and fail now:", *flips] if flips else [])
 
@@ -258,8 +276,17 @@ def selftest() -> int:
     slower, an error row, compare."""
     cases = {
         "cases": [
-            {"id": "yes", "question": "Is 2+2=4? say yes or no", "checks": {"must": [["yes", "ja"]]}, "tags": ["math"]},
-            {"id": "json", "question": "Reply with JSON {\"a\":1}", "checks": {"json": {"keys": ["a"]}}},
+            {
+                "id": "yes",
+                "question": "Is 2+2=4? say yes or no",
+                "checks": {"must": [["yes", "ja"]]},
+                "tags": ["math"],
+            },
+            {
+                "id": "json",
+                "question": 'Reply with JSON {"a":1}',
+                "checks": {"json": {"keys": ["a"]}},
+            },
         ]
     }
 
@@ -272,8 +299,15 @@ def selftest() -> int:
                 self.send_response(500)
                 self.end_headers()
                 return
-            text = ("Yes." if "2+2" in q else '{"a": 1}') if not think else ("hmm" if "2+2" in q else "{}")
-            payload = {"choices": [{"message": {"content": text}, "finish_reason": "stop"}], "usage": {"completion_tokens": 10 if not think else 100}}
+            text = (
+                ("Yes." if "2+2" in q else '{"a": 1}')
+                if not think
+                else ("hmm" if "2+2" in q else "{}")
+            )
+            payload = {
+                "choices": [{"message": {"content": text}, "finish_reason": "stop"}],
+                "usage": {"completion_tokens": 10 if not think else 100},
+            }
             data = json.dumps(payload).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(data)))
@@ -289,7 +323,10 @@ def selftest() -> int:
     plan = {
         "label": "selftest",
         "models": ["m", "gone"],
-        "variants": [{"name": "think", "extra": {}}, {"name": "nothink", "extra": {"chat_template_kwargs": {"enable_thinking": False}}}],
+        "variants": [
+            {"name": "think", "extra": {}},
+            {"name": "nothink", "extra": {"chat_template_kwargs": {"enable_thinking": False}}},
+        ],
         "_cases": cases["cases"],
         "repeats": 1,
     }
@@ -317,7 +354,9 @@ def selftest() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run")
     run.add_argument("--base-url", required=True)
@@ -325,7 +364,11 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--insecure", action="store_true")
     run.add_argument("--plan", required=True)
     run.add_argument("--out", required=True)
-    run.add_argument("--label", default=None, help="replaces the label of the plan (write the server arguments into it)")
+    run.add_argument(
+        "--label",
+        default=None,
+        help="replaces the label of the plan (write the server arguments into it)",
+    )
     run.add_argument("--timeout", type=float, default=900)
     run.add_argument("--pause", type=float, default=0.0)
     cmp_ = sub.add_parser("compare")

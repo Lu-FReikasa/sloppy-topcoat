@@ -49,7 +49,10 @@ def main(argv: list[str]) -> int:
         started = api(
             "POST",
             "/api/blocks/runs",
-            {"program": program, "inputs": {"question": "What does the command ls do on Linux? Two sentences."}},
+            {
+                "program": program,
+                "inputs": {"question": "What does the command ls do on Linux? Two sentences."},
+            },
         )
         end = time.time() + minutes * 60
         view = started

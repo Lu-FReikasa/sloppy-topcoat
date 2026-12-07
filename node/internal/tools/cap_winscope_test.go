@@ -87,6 +87,44 @@ func TestWindowsEventsBareListStillReads(t *testing.T) {
 	}
 }
 
+// #754: windows.events takes until like the other time-filtered reads.
+func TestWindowsEventsTakesUntil(t *testing.T) {
+	ps := &fakePS{out: `{"window":0,"missing":[],"events":[]}`}
+	out, err := winCall(t, ps, "windows.events", `{"log":"System","level":"error","since":"2026-10-03T00:00:00Z","until":"2026-10-04T00:00:00Z"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps.env["TC_SINCE"] != "2026-10-03T00:00:00Z" || ps.env["TC_UNTIL"] != "2026-10-04T00:00:00Z" {
+		t.Errorf("env: %v", ps.env)
+	}
+	if !strings.Contains(ps.script, "$b.EndTime=") {
+		t.Error("the script does not bound the end time")
+	}
+	sc, _ := out["scope"].(map[string]any)
+	if sc["until"] != "2026-10-04T00:00:00Z" {
+		t.Errorf("scope: %v", sc)
+	}
+	if note, _ := out["note"].(string); !strings.Contains(note, "from 2026-10-03T00:00:00Z to 2026-10-04T00:00:00Z") {
+		t.Errorf("note: %s", note)
+	}
+	if _, err := winCall(t, ps, "windows.events", `{}`); err != nil || ps.env["TC_UNTIL"] != "" {
+		t.Errorf("without until the range ends now: %v %v", ps.env, err)
+	}
+	// until alone: the default window is the 24 hours before it, not a refusal for a since nobody gave
+	out, err = winCall(t, ps, "windows.events", `{"until":"2026-10-04T00:00:00Z"}`)
+	if err != nil || ps.env["TC_SINCE"] != "2026-10-03T00:00:00Z" || ps.env["TC_UNTIL"] != "2026-10-04T00:00:00Z" {
+		t.Errorf("until alone: %v %v", ps.env, err)
+	}
+	if note, _ := out["note"].(string); !strings.Contains(note, "24 hours before until") {
+		t.Errorf("note: %s", note)
+	}
+	for _, in := range []string{`{"since":"2026-10-04","until":"2026-10-03"}`, `{"until":"when i say"}`, `{"since":"1h","until":"2h"}`} {
+		if _, err := winCall(t, ps, "windows.events", in); err == nil {
+			t.Errorf("%s: want an input error", in)
+		}
+	}
+}
+
 // An answer that is not JSON (cut, or a script error text) was never counted: the scope must not
 // claim a window of 0 events.
 func TestWindowsEventsTextAnswerClaimsNoWindowCount(t *testing.T) {

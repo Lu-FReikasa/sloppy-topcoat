@@ -68,12 +68,20 @@ def wait(task_id: str, minutes: int) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 4 or argv[1] not in ("fresh", "revise") or (argv[1] == "revise" and len(argv) < 5):
+    if (
+        len(argv) < 4
+        or argv[1] not in ("fresh", "revise")
+        or (argv[1] == "revise" and len(argv) < 5)
+    ):
         print(__doc__)
         return 2
     mode, model, nodes = argv[1], argv[2], argv[3]
     report_id = argv[4] if mode == "revise" else None
-    minutes = int(argv[5 if mode == "revise" else 4]) if len(argv) > (5 if mode == "revise" else 4) else 25
+    minutes = (
+        int(argv[5 if mode == "revise" else 4])
+        if len(argv) > (5 if mode == "revise" else 4)
+        else 25
+    )
     LIVE.mkdir(parents=True, exist_ok=True)
     rows = api("GET", "/api/scheduling/applications")["rows"]
     backup = LIVE / "research_row_backup.json"
@@ -100,7 +108,9 @@ def main(argv: list[str]) -> int:
                 },
             )["id"]
         else:
-            task_id = api("POST", f"/api/reports/{report_id}/revise", {"note": "live test"})["task_id"]
+            task_id = api("POST", f"/api/reports/{report_id}/revise", {"note": "live test"})[
+                "task_id"
+            ]
         print("task", task_id, flush=True)
         task = wait(task_id, minutes)
         print(
@@ -118,8 +128,24 @@ def main(argv: list[str]) -> int:
             print("report", rid, "chars", len(body), "->", out)
             if mode == "fresh":
                 problems = live_judge.judge_research(task, meta, body)
-                shown_meta = {k: meta.get(k) for k in ("chapters", "searches", "pages", "sources", "hosts", "claims_total", "claims_backed")}
-                print("numbers", json.dumps({k: (len(v) if isinstance(v, list) else v) for k, v in shown_meta.items()}))
+                shown_meta = {
+                    k: meta.get(k)
+                    for k in (
+                        "chapters",
+                        "searches",
+                        "pages",
+                        "sources",
+                        "hosts",
+                        "claims_total",
+                        "claims_backed",
+                    )
+                }
+                print(
+                    "numbers",
+                    json.dumps(
+                        {k: (len(v) if isinstance(v, list) else v) for k, v in shown_meta.items()}
+                    ),
+                )
                 for p in problems:
                     print("problem:", p)
                 code = 0 if not problems else 1

@@ -48,14 +48,32 @@ def main() -> int:
     ap.add_argument("--model", default=None)
     ap.add_argument("--tools", default="off", choices=["auto", "on", "off"])
     ap.add_argument("--title", default="TEST night check")
-    ap.add_argument("--application", default=None, help="workspace of the chat (default: chat, with its tool ceiling)")
-    ap.add_argument("--conversation", default=None, help="go on in this conversation instead of a new one")
+    ap.add_argument(
+        "--application",
+        default=None,
+        help="workspace of the chat (default: chat, with its tool ceiling)",
+    )
+    ap.add_argument(
+        "--conversation", default=None, help="go on in this conversation instead of a new one"
+    )
     args = ap.parse_args()
     t0 = time.time()
-    body = {"title": args.title, "model": args.model, **({"application": args.application} if args.application else {})}
+    body = {
+        "title": args.title,
+        "model": args.model,
+        **({"application": args.application} if args.application else {}),
+    }
     cid = args.conversation or json.loads(call("POST", "/api/conversations", body))["id"]
-    raw = call("POST", f"/api/conversations/{cid}/messages", {"content": args.question, "tools": args.tools})
-    events = [line[7:] for line in raw.decode("utf-8", "replace").splitlines() if line.startswith("event: ")]
+    raw = call(
+        "POST",
+        f"/api/conversations/{cid}/messages",
+        {"content": args.question, "tools": args.tools},
+    )
+    events = [
+        line[7:]
+        for line in raw.decode("utf-8", "replace").splitlines()
+        if line.startswith("event: ")
+    ]
     detail = json.loads(call("GET", f"/api/conversations/{cid}"))
     msgs = detail.get("messages", [])
     answer = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})

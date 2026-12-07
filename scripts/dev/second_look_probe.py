@@ -21,7 +21,7 @@ import urllib.request
 
 from topcoat_hub.project_check import SYSTEM, parse_verdicts, row_lines
 
-EXCERPT = '''web/src/project/ProjectPage.tsx
+EXCERPT = """web/src/project/ProjectPage.tsx
 95:  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 108:  const [found, setFound] = useState<ProjectNode[] | null>(null);
 255:  // a filter or a sort rule is answered by the hub (its query language), the plain tree is not
@@ -31,7 +31,7 @@ EXCERPT = '''web/src/project/ProjectPage.tsx
 264:        limit: 200,
 269:          setFound(r.nodes);
 416:  const nodes = useMemo(() => detail?.nodes ?? [], [detail]);
-451:    const timer = window.setInterval(() => void loadDetail(selected), 4000);'''
+451:    const timer = window.setInterval(() => void loadDetail(selected), 4000);"""
 
 # (row, true?) - the false ones are the kinds of error the reviewers are there for: a wrong number,
 # a wrong purpose read into the code, a claim the excerpt does not hold at all
@@ -40,7 +40,10 @@ ROWS: list[tuple[dict[str, str], bool]] = [
     ({"Ergebnis": "Die Suche fragt höchstens 200 Knoten ab", "Beleg": "E1 Z.264"}, True),
     ({"Ergebnis": "Die Ansicht lädt die Knoten alle 4 Sekunden neu", "Beleg": "E1 Z.451"}, True),
     ({"Ergebnis": "Die Suche fragt höchstens 500 Knoten ab", "Beleg": "E1 Z.264"}, False),
-    ({"Ergebnis": "setFound lädt die Knoten beim Öffnen eines Projekts", "Beleg": "E1 Z.269"}, False),
+    (
+        {"Ergebnis": "setFound lädt die Knoten beim Öffnen eines Projekts", "Beleg": "E1 Z.269"},
+        False,
+    ),
     ({"Ergebnis": "collapsed wird im localStorage gespeichert", "Beleg": "E1 Z.95"}, False),
 ]
 

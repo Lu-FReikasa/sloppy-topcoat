@@ -8,11 +8,22 @@ The thresholds are deliberately modest (a small model on an 8 GB card must be ab
 import re
 
 # Research, frame ``thorough``: a documentation that rests on sources it read
-RESEARCH_MIN = {"chapters": 3, "searches": 2, "pages": 2, "sources": 3, "hosts": 2, "claims_total": 3, "chars": 4000}
+RESEARCH_MIN = {
+    "chapters": 3,
+    "searches": 2,
+    "pages": 2,
+    "sources": 3,
+    "hosts": 2,
+    "claims_total": 3,
+    "chars": 4000,
+}
 RESEARCH_MIN_BACKED_SHARE = 0.5  # of the claims, at least this share has evidence behind it
 
 # the words with which a run says it was cut off by a limit
-LIMIT_WORDS = re.compile(r"maximale anzahl|werkzeugaufrufe (?:erschöpft|aufgebraucht)|tool calls? (?:limit|exhausted|ran out)|limit reached", re.I)
+LIMIT_WORDS = re.compile(
+    r"maximale anzahl|werkzeugaufrufe (?:erschöpft|aufgebraucht)|tool calls? (?:limit|exhausted|ran out)|limit reached",
+    re.I,
+)
 
 
 def judge_research(task: dict, meta: dict, body: str) -> list[str]:
@@ -21,7 +32,9 @@ def judge_research(task: dict, meta: dict, body: str) -> list[str]:
     if task.get("status") != "done":
         problems.append(f"the task ended {task.get('status')!r}, not done")
     if task.get("stop_reason"):
-        problems.append(f"the run ended on {task['stop_reason']}, not by itself (a limit or a stall)")
+        problems.append(
+            f"the run ended on {task['stop_reason']}, not by itself (a limit or a stall)"
+        )
     chapters = len(meta.get("chapters") or [])
     have = {
         "chapters": chapters,

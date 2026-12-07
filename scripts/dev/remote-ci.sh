@@ -104,10 +104,7 @@ case "$mode" in
     while IFS= read -r f; do
       case "$f" in
         hub/tests/test_*.py) [ -e "$f" ] && sel="$sel ${f#hub/}" ;;
-        hub/src/topcoat_hub/*.py)
-          stem="$(basename "$f" .py)"
-          for t in hub/tests/test_${stem}*.py; do [ -e "$t" ] && sel="$sel ${t#hub/}"; done ;;
-        hub/src/topcoat_hub/*/*.py)
+        hub/src/topcoat_hub/*.py) # a case pattern's * matches / too: this covers the subpackages
           stem="$(basename "$f" .py)"
           for t in hub/tests/test_${stem}*.py; do [ -e "$t" ] && sel="$sel ${t#hub/}"; done ;;
       esac

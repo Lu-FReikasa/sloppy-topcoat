@@ -36,8 +36,12 @@ def _token() -> str:
 
 def ask(model: str, prompt: str, max_tokens: int) -> tuple[float, dict]:
     body = json.dumps(
-        {"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens,
-         "temperature": 0.2}
+        {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": max_tokens,
+            "temperature": 0.2,
+        }
     ).encode()
     req = urllib.request.Request(URL, data=body, method="POST")
     req.add_header("Authorization", f"Bearer {_token()}")
@@ -59,7 +63,10 @@ def main(argv: list[str]) -> int:
     t_load, _ = ask(target, "Say OK.", 4)
     t_pre, first = ask(target, filler + "\n\nHow many items are listed? Answer with one number.", 8)
     t_gen, second = ask(target, "Write about 300 words on why the sky is blue.", 300)
-    prompt_tokens, new_tokens = first["usage"]["prompt_tokens"], second["usage"]["completion_tokens"]
+    prompt_tokens, new_tokens = (
+        first["usage"]["prompt_tokens"],
+        second["usage"]["completion_tokens"],
+    )
     print(
         f"{target} load+first={t_load:.0f}s prefill={prompt_tokens}tok/{t_pre:.1f}s="
         f"{prompt_tokens / max(t_pre, 0.1):.0f}tok/s gen={new_tokens}tok/{t_gen:.1f}s="
