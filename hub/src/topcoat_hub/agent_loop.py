@@ -2123,6 +2123,7 @@ class AgentLoop:
             # the same call failed a moment ago; running it again gives the same error (live
             # 2026-11-08: twelve reads of one wrong path, each one a real call, until no_progress)
             s.repeats += 1
+            s.same_results.append("a repeat of a failed call")  # the run had that error
             await self._observe(
                 s,
                 "error",
@@ -2156,6 +2157,7 @@ class AgentLoop:
                 # no next page: a search finds what paging would look for (#530)
                 if key in s.log_capped:
                     s.repeats += 1  # asked again after being told: a real repeat
+                    s.same_results.append(f"a repeat of [{ref}]")
                 s.log_capped.add(key)
                 await self._observe(
                     s,
@@ -2852,7 +2854,9 @@ class AgentLoop:
             # 2026-11-18: gpt-oss searched again at the stop, and the run ended without findings)
             completion = await self._ask(s, [], max(deadline, time.monotonic()), extra=ask)
         except ModelFailure as exc:
-            await self._model_failed(s, exc, stop_reason=reason)
+            # "same_results" is no stop code of the card (stop_reasons.py): the run had stalled
+            stop = "no_progress" if reason == SAME_RESULTS else reason
+            await self._model_failed(s, exc, stop_reason=stop)
             return
         await self._observe(s, "note", ask)
         try:
@@ -2884,17 +2888,17 @@ class AgentLoop:
                     REPORT_SECTION: {"title": WRITE_UP_KEY, "text": written[:WRITE_UP_MAX_CHARS]},
                 },
             )
+        # no answer after the hub asked for one: that is a stall, and the card says so
+        early = "no_progress" if reason == SAME_RESULTS else reason
         fallback = prompts.Finish(
             "The answer was delivered to the request; the run wrote no closing summary of it."
             if reason == ANSWERED
-            else f"The run stopped ({reason}) before a diagnosis was written. The evidence "
+            else f"The run stopped ({early}) before a diagnosis was written. The evidence "
             "collected so far is listed with the task; Continue starts a new run with fresh "
             "limits.",
             [],
             "",
         )
-        # no answer after the hub asked for one: that is a stall, and the card says so
-        early = "no_progress" if reason == SAME_RESULTS else reason
         await self._conclude(s, fallback, None if reason in (STAGE_ANSWER, ANSWERED) else early)
 
 

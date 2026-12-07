@@ -342,6 +342,7 @@ def test_no_answer_after_the_ask_is_a_stall(client: TestClient, vm) -> None:  # 
     )
     t = wait_for(client, start(client).json()["id"], "done")
     assert t["stop_reason"] == "no_progress"
+    assert "same_results" not in t["diagnosis"]["summary"]  # an inner code, not for the card
 
 
 def test_only_a_server_check_is_asked_for_its_answer_after_repeats() -> None:
@@ -392,4 +393,28 @@ def test_a_refused_repeat_counts_toward_the_answer(client: TestClient, vm) -> No
     assert len(node.capability_calls) == 2
     ask = next(str(c[-1]["content"]) for c in model.calls if "brought back" in str(c[-1]))
     assert "([E2] = [E1], a repeat of [E2])" in ask
+    assert t["stop_reason"] in (None, "")
+
+
+def test_a_failed_call_asked_again_counts_toward_the_answer(
+    client: TestClient,
+    vm,  # noqa: F811
+) -> None:
+    # review of #574: a refused repeat of a failed call is a look the run already had
+    _, node = vm
+    node.capability_answers["docker.logs"] = {
+        "error": {"code": "invalid_args", "message": "no container named ghost"}
+    }
+    model = use(
+        client,
+        tool("vm-docker", "docker.logs", container="ghost", lines=5),
+        tool("vm-docker", "docker.logs", container="ghost", lines=5),  # refused: 1
+        tool("vm-docker", "docker.logs", container="ghost", lines=5),  # refused: 2, enough
+        finish("The container does not exist."),
+        max_same_results=2,
+    )
+    t = wait_for(client, start(client).json()["id"], "done")
+    assert len(node.capability_calls) == 1
+    ask = next(str(c[-1]["content"]) for c in model.calls if "brought back" in str(c[-1]))
+    assert "a repeat of a failed call, a repeat of a failed call" in ask
     assert t["stop_reason"] in (None, "")
