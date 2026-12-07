@@ -383,3 +383,44 @@ def test_a_step_check_keeps_its_tool_name_and_the_head_of_its_note() -> None:
     step = cases._step({**row, "data": {"tool": "docker.ps", "note": "z" * 400}}, 100.0)
     assert step["tool"] == {"cap": "docker.ps"} and step["chars"] == 400
     assert step["head"] == "z" * cases.HEAD
+
+
+def test_a_seed_the_hub_does_not_know_stops_the_run_before_anything_is_changed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#635 review: --seed on a hub from before #570 must not leave pools moved or work paused."""
+    cases = load("live_cases")
+    sent: list[tuple[str, str]] = []
+
+    def fake_api(method: str, path: str, body: object = None, timeout: int = 0) -> bytes:
+        sent.append((method, path))
+        return cases.json.dumps({"params": []}).encode()
+
+    monkeypatch.setattr(cases, "api", fake_api)
+    monkeypatch.setattr(cases.sys, "argv", ["live_cases.py", "r1", "m@n", "--seed", "7"])
+    with pytest.raises(SystemExit, match="no measure_seed"):
+        cases.main()
+    assert sent == [("GET", "/api/admin/params")]
+
+
+def test_the_seed_goes_back_when_the_run_is_refused_after_it_was_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = load("live_cases")
+    sent: list[tuple[str, str]] = []
+    params = [{"key": "measure_seed", "value": 0, "overridden": False}]
+
+    def fake_api(method: str, path: str, body: object = None, timeout: int = 0) -> bytes:
+        sent.append((method, path))
+        return cases.json.dumps({"params": params}).encode()
+
+    def refuse(nodes: list[str], lanes: list[str]) -> None:
+        raise SystemExit("row x would have no node left")
+
+    monkeypatch.setattr(cases, "api", fake_api)
+    monkeypatch.setattr(cases, "keep_free", refuse)
+    monkeypatch.setattr(cases.sys, "argv", ["live_cases.py", "r1", "m@n", "--seed", "7"])
+    with pytest.raises(SystemExit, match="no node left"):
+        cases.main()
+    assert sent[-1] == ("DELETE", "/api/admin/params/measure_seed")
+    assert ("POST", "/api/scheduling/pause") not in sent

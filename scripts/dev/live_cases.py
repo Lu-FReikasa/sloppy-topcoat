@@ -825,13 +825,19 @@ def main() -> int:
     if any(lane.split("@", 1)[1] in EXCLUDE for lane in lanes):
         sys.exit("a lane runs on an excluded node")
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
-    table_before = keep_free(EXCLUDE, lanes)
+    # first: a hub without measure_seed refuses here, before anything else is changed (#635 review)
+    seed_before = set_seed(args.seed) if args.seed else None
+    try:
+        table_before = keep_free(EXCLUDE, lanes)
+    except BaseException:  # keep_free refuses with sys.exit: the seed goes back too
+        if seed_before is not None:
+            put_back_seed(seed_before)
+        raise
     # background work (chat summaries, the second look) would load its own models on a lane's node
     # in the middle of a measurement (2026-12-04: a 30B model pushed the measured one off the card)
     api("POST", "/api/scheduling/pause", {"minutes": 180})
     original = isolate(lanes)
     traces: list | None = [] if args.trace else None
-    seed_before = set_seed(args.seed) if args.seed else None
     threads = [
         threading.Thread(
             target=run_lane, args=(lane, cases, args.project, args.round, results, traces, args.seed, args.runs)
