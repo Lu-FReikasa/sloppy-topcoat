@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
@@ -162,10 +163,31 @@ class HubBlockPorts:
                         rated.get((name, view.name), {}),
                     )
                 )
-        if policy.house and any(c.node not in policy.workers for c in out):
-            # a worker keeps its small model for background work, as in the resolver
-            out = [c for c in out if c.node not in policy.workers]
+        if policy.house:
+            # a worker keeps its small model for background work, as in the resolver: a pick
+            # takes it only when it asks for a worker or the pool has nothing else (pick.py)
+            out = [replace(c, worker=True) if c.node in policy.workers else c for c in out]
         return out
+
+    async def place(self, picked: picks.Picked) -> picks.Picked:
+        """The node an ``exclusive`` pick runs on (#571, :func:`picks.place_exclusive`): a node
+        that already holds the model, then an empty one, before the pick's own node unloads its
+        other models. What is loaded comes from every model of a node, not only its pool."""
+        if not picked.exclusive or picked.pinned or not picked.node:
+            return picked
+        try:
+            candidates = await self.candidates()
+            chain = [(c.node, c.model) for c in candidates if c.model == picked.model]
+            loaded = {
+                v.name: {m for m, on in v.models.items() if on}
+                for v in await self.gateway.node_views(all_models=True)
+                if v.connected
+            }
+            free = await node_chain.free_places(self.gateway, chain)
+        except (GatewayError, SQLAlchemyError) as exc:  # no better place known: as before
+            log.warning("block step: no placement for %s (%s)", picked.requested, exc)
+            return picked
+        return picks.place_exclusive(picked, candidates, loaded, free)
 
     async def _house_target(self, without: str = "") -> tuple[str, str] | None:
         """``(model@node, model)`` for a step no pick decides, from the house models of the nodes
@@ -195,7 +217,9 @@ class HubBlockPorts:
             return requested, model
         if picked is None:
             return await self._house_target(without=node)
-        for c in await self.candidates():
+        found = await self.candidates()
+        side = picks.same_side(picked, found) if isinstance(picked, picks.Picked) else found
+        for c in side:
             if c.model == model and c.node != node:
                 return f"{c.model}@{c.node}", c.model
         return None

@@ -120,7 +120,12 @@ export type DialogueState = "off" | "loading" | "warm" | "talking";
 
 /** inventory.voice: the voice models of a node and what runs now (D127). */
 export interface VoiceInfo {
-  transcribe?: { engine?: string; backend?: string; installed: boolean; models: string[] };
+  transcribe?: {
+    engine?: string;
+    backend?: string;
+    installed: boolean;
+    models: string[];
+  };
   speak?: { installed: boolean; voices: string[] };
   dialogue?: {
     installed: boolean;
@@ -357,7 +362,14 @@ export interface WorkCard {
   employee: string;
   employee_title: string;
   topic: string;
-  status: "sent" | "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
+  status:
+    | "sent"
+    | "queued"
+    | "running"
+    | "waiting"
+    | "done"
+    | "failed"
+    | "stopped";
   report_when_done: boolean;
   created_at: string | null;
   /** The secretary's message that said it was handed on; the card stands under it. */
@@ -402,7 +414,13 @@ export interface ChatMessage {
   feedback?: "helped" | "unfit" | null;
   /** E3-07 D3: a chat bubble (default), the line that shows which tool runs, or the report card
    *  the hub built from a server check (`report` holds its structure). */
-  kind?: "say" | "progress" | "report" | "handoff" | "reaction" | "handover_dossier";
+  kind?:
+    | "say"
+    | "progress"
+    | "report"
+    | "handoff"
+    | "reaction"
+    | "handover_dossier";
   /** D131, #440: written by a run that read the person's screen (or from a conversation that
    *  did): this conversation makes no web call any more. */
   screen_read?: boolean;
@@ -1052,6 +1070,9 @@ export interface AgentProposal {
   /** null for a proposal the person made themselves in the inventory */
   task_id: string | null;
   origin?: "agent" | "manual";
+  /** what `capability` names: a capability of a tool node, or one of the node's own
+   *  whitelisted actions (D134 S2: `models.cancel_download`, admins only) */
+  kind?: "capability" | "node_action";
   node: string;
   capability: string;
   input: Record<string, unknown>;
@@ -1091,11 +1112,16 @@ export interface GuideTarget {
 }
 
 export interface GuideStep {
-  open?: { kind: "settings"; page: string } | { kind: "explorer_select"; path: string };
+  open?:
+    | { kind: "settings"; page: string }
+    | { kind: "explorer_select"; path: string };
   target: GuideTarget;
   say: string;
   expect:
-    | { kind: "gone" | "selected" | "expanded" | "focused"; target?: GuideTarget }
+    | {
+        kind: "gone" | "selected" | "expanded" | "focused";
+        target?: GuideTarget;
+      }
     | { kind: "appears"; target: GuideTarget }
     | { kind: "toggled"; state: "on" | "off"; target?: GuideTarget }
     | { kind: "window"; window: GuideWindow };
@@ -1107,7 +1133,13 @@ export interface GuidePlan {
   steps: GuideStep[];
 }
 
-export type GuideState = "active" | "done" | "timeout" | "lost" | "skipped" | "stopped";
+export type GuideState =
+  | "active"
+  | "done"
+  | "timeout"
+  | "lost"
+  | "skipped"
+  | "stopped";
 
 export interface GuideEvent {
   n: number;
@@ -1522,7 +1554,14 @@ export interface ReportMeta {
   claims_total?: number;
   claims_backed?: number;
   limits?: string[];
-  models?: { model: string; node: string; work: string; calls: number; ms: number; tokens: number | null }[];
+  models?: {
+    model: string;
+    node: string;
+    work: string;
+    calls: number;
+    ms: number;
+    tokens: number | null;
+  }[];
   build?: string;
 }
 
@@ -1953,7 +1992,6 @@ export interface ConversationThread {
   more: boolean;
 }
 
-
 // --- the inbox (docs/PLATFORM.md, 3.7) ------------------------------------------------------------
 
 /** Where an item stands in the list (D111): it waits for a decision, something went wrong, or it
@@ -2228,7 +2266,13 @@ export interface BenchRun {
   started_at: string;
   finished_at: string | null;
   progress: { suite?: string; case?: number; of?: number };
-  results: { suite: string; score: number; passed: number; total: number; tps: number | null }[];
+  results: {
+    suite: string;
+    score: number;
+    passed: number;
+    total: number;
+    tps: number | null;
+  }[];
   error: string | null;
 }
 
