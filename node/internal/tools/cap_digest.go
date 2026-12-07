@@ -146,8 +146,8 @@ func (o Options) digestFilesRefused(files []string) string {
 				return "a file path must not hold . or .. parts"
 			}
 		}
-		if o.formRefused(dir) != nil {
-			return "a file path has a form that is not read (a device, UNC or stream path)"
+		if err := o.formRefused(dir); err != nil {
+			return "a file path is not read: " + err.Error()
 		}
 		inside := false
 		for _, r := range o.ReadRoots {

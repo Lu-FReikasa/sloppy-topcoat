@@ -22,7 +22,7 @@ var digestNow = mustTime("2026-12-07T12:00:00Z")
 // reads them as configured sources.
 func digestFiles(t *testing.T, sources ...LogSource) (Options, string) {
 	t.Helper()
-	root := t.TempDir()
+	root := longTempDir(t)
 	for _, name := range []string{"jellyfin.log", "plex.log"} {
 		b, err := os.ReadFile(filepath.Join("testdata", "digest", name))
 		if err != nil {
@@ -40,6 +40,17 @@ func digestFiles(t *testing.T, sources ...LogSource) (Options, string) {
 		}
 	}
 	return Options{ReadRoots: []string{root}, LogSources: sources, NoSystemd: true, Now: func() time.Time { return digestNow }}, root
+}
+
+// longTempDir is a temp folder by its long name: Windows hands out C:\Users\RUNNER~1\…, and a short
+// (8.3) name is a form the file checks refuse.
+func longTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // writeLog writes a log file whose modification time is the tests' "now" (logs.digest skips files
@@ -360,7 +371,7 @@ func TestLogsDigestReadsTheJournalWithFixedArguments(t *testing.T) {
 }
 
 func TestLogSourcesAreCheckedOneByOne(t *testing.T) {
-	outside := t.TempDir()
+	outside := longTempDir(t)
 	o, root := digestFiles(t,
 		LogSource{Name: "jellyfin", Kind: "jellyfin", Files: []string{"jellyfin/log_*.log"}},
 		LogSource{Name: "outside", Kind: "plex"},
