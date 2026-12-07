@@ -448,6 +448,8 @@ def test_the_model_is_offered_the_function_and_answers_directly_when_it_needs_no
     assert "Docker containers" in fn["description"] and "host health" in fn["description"]
     system = req["messages"][0]["content"]
     assert "look_at_my_systems" in system and "Never say you have no access" in system
+    # the turn that may look is told to look, never to offer a look (u-d07d, F11)
+    assert "do not offer to look" in system and "ask the user to confirm" not in system
 
 
 def test_when_the_model_calls_the_function_the_answer_becomes_a_check(
@@ -577,6 +579,29 @@ def test_a_report_card_the_model_wrote_itself_is_cut_from_the_answer() -> None:
 def test_a_chat_without_a_check_is_told_not_to_announce_a_search() -> None:
     caps = chat.Capabilities(tools=("shell.read",))
     assert "cannot run anything" in chat.system_prompt(caps=caps)
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_a_model_that_may_look_itself_is_told_to_look_not_to_offer(compact: bool) -> None:
+    """Live u-d07d (F11): follow-up turns of a Development chat ended on "Soll ich nachsehen?";
+    the decider's prompt also said "you cannot run anything ... ask the user to confirm"."""
+    caps = chat.Capabilities(tools=("repository",), decider=True)
+    prompt = chat.system_prompt(caps=caps, compact=compact)
+    assert "cannot run anything" not in prompt and "ask the user to confirm" not in prompt
+    assert "never offer to look" in prompt.lower() or "do not offer to look" in prompt
+    assert prompt.count(chat.DECIDER_FUNCTION) >= 2  # the capability line and this rule
+    # a check's own reply and a reply under a report card keep their rules
+    assert "do not offer to look" not in chat.system_prompt(caps=caps, check=True)
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_a_model_that_may_look_still_proposes_changes_for_a_click(compact: bool) -> None:
+    """The look rule covers looking only: a change keeps its click (D15, D83), and the short
+    prompt still forbids a self-written report card (the rule it replaced said so)."""
+    caps = chat.Capabilities(tools=("repository",), decider=True, actions=("restart a container",))
+    prompt = chat.system_prompt(caps=caps, compact=compact)
+    assert ("the user clicks to run each" if compact else "after the user's click") in prompt
+    assert "report card" in prompt
 
 
 def test_the_check_has_room_for_a_code_search() -> None:

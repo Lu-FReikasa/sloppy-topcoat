@@ -2006,7 +2006,8 @@ export interface InboxItem {
   kind: string;
   title: string;
   summary: string;
-  ref: { module?: string; props?: Record<string, string> };
+  /** ``task_id``: the task a lab digest item's "Look into it" started (D133). */
+  ref: { module?: string; props?: Record<string, string>; task_id?: string };
   urgent: boolean;
   /** Urgent and not yet settled: reading it does not put it away. */
   unresolved: boolean;

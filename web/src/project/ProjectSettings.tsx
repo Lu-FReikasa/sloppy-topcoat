@@ -41,6 +41,8 @@ export function ProjectSettings({
   const [prefs, setPrefs] = useState<ProjectNotificationSettings | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // the person's own lab digest (D133): items in the inbox, held back in the quiet hours too
+  const [lab, setLab] = useState<{ on: boolean; hub_on: boolean } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -52,6 +54,25 @@ export function ProjectSettings({
       live = false;
     };
   }, [api, onError]);
+
+  useEffect(() => {
+    let live = true;
+    api.labDigestSettings().then(
+      (l) => live && setLab(l),
+      () => live && setLab(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  const switchLab = async (on: boolean) => {
+    try {
+      setLab(await api.putLabDigestSettings(on));
+    } catch (err) {
+      onError(err);
+    }
+  };
 
   const saveZone = async (e: FormEvent) => {
     e.preventDefault();
@@ -163,6 +184,23 @@ export function ProjectSettings({
           )}
           {saved && <p role="status">{saved}</p>}
         </form>
+      )}
+      {lab && (
+        <div className="project-form" data-testid="lab-digest-switch">
+          <label>
+            <input
+              type="checkbox"
+              checked={lab.on}
+              onChange={(e) => void switchLab(e.target.checked)}
+            />{" "}
+            {t("project.labDigest")}
+          </label>
+          <p className="project-muted">
+            {lab.hub_on
+              ? t("project.labDigestHelp")
+              : t("project.labDigestHubOff")}
+          </p>
+        </div>
       )}
     </section>
   );

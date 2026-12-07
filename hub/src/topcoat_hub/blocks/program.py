@@ -410,7 +410,10 @@ class _Walker:
                         "each lane writes its own"
                     )
                 seen[var] = i
-                merged[var] = lane_env[var]
+                # a name written only inside a loop or in one branch of the lane is no variable
+                # after it (#665); it still counts above, as the lanes share the run's names
+                if var in lane_env:
+                    merged[var] = lane_env[var]
         env.update(merged)
         return env
 

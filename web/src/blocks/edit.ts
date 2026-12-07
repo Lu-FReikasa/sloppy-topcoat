@@ -122,6 +122,8 @@ export function written(stack: Block[]): string[] {
   const walk = (blocks: Block[]) => {
     for (const b of blocks) {
       if (typeof b.out === "string" && !out.includes(b.out)) out.push(b.out);
+      // what a for_each gathers exists after it, as in the hub's `written` (#665)
+      if (b.b === "for_each" && typeof b.into === "string" && !out.includes(b.into)) out.push(b.into);
       for (const key of STACK_KEYS) if (Array.isArray(b[key])) walk(b[key] as Block[]);
       if (Array.isArray(b.lanes)) for (const lane of b.lanes as Block[][]) walk(lane);
     }

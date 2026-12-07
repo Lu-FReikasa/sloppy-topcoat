@@ -287,6 +287,8 @@ describe("Sheets", () => {
     expect(within(sheet).queryByTestId("sheet-transposed")).toBeNull();
     await waitFor(() => expect(saves()).toHaveLength(3));
     expect(saves()[2]).toEqual(["PATCH", { view_transpose: 0 }]);
+    // the tab row has a name of its own (#602)
+    expect(within(sheet).getByRole("tablist", { name: /^(Views of the sheet|Ansichten des Blatts)$/ })).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("tab", { name: /Sources|Quellen/ }));
     fireEvent.click(within(sheet).getAllByRole("button", { name: /Compare|Vergleichen/ })[1]!);
     const cmp = await screen.findByTestId("sheet-compare");
