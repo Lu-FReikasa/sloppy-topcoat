@@ -666,6 +666,13 @@ backups. Fix each: `chmod o-r FILE` or put the directory in `HIDE_PATHS`. The no
 masks most credentials in the output as well, but it is the second line of defence. Processes
 and their command lines are visible (`ps`), the journal too (group `systemd-journal`).
 
+**Local sockets.** The unit allows Unix sockets (the shell talks to the node through one, and tools
+like `systemctl status` need D-Bus), so the read user can connect to every socket file it may write
+and to every abstract socket (`@name`, no file permissions). A program behind such a socket acts for
+whoever connects. The `audit` run lists both: check that each listed service only answers questions
+or checks who asks. Otherwise remove the write permission for others (`chmod o-w`, or the service's
+own socket settings) or put the socket in `HIDE_PATHS`.
+
 **Switch it on (GUI, node page → config; or `PUT /api/nodes/{id}/config`):** in `tools` add
 `"shell_socket": "/run/topcoat-readshell.sock"`, and add `"shell.read"` to the node's
 `capabilities`. Admins may use it then; every other user needs a grant that **names** it

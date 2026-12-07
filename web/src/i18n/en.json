@@ -1279,6 +1279,7 @@
       "chat_default_context_tokens": "Context assumed when a node does not say.",
       "chat_sampling": "Sampling per model family: {family: {temperature, top_p, …}}.",
       "chat_effort": "Thinking effort per model family and quality level.",
+      "measure_seed": "Fixed sampling seed for a measurement run (0 = none); answers still differ between runs.",
       "segment_idle_seconds": "A pause this long starts a new segment of a conversation.",
       "review_enabled": "A second model reads finished answers.",
       "review_hours": "How old an answer may be to still be reviewed.",
@@ -1529,6 +1530,7 @@
       "refused": "Refused",
       "expired": "Expired"
     },
+    "nodeAction": "A node action (admins only): it is sent to the node the same way as your own click on the node's page, and the node checks it again.",
     "preview": "The change that will be committed"
   },
   "knowledge": {
@@ -3393,6 +3395,9 @@
       "mode": "Mode",
       "rule": "Rule",
       "as": "Each item is called",
+      "collect": "Gathers after each round",
+      "into": "Into the list",
+      "append": "Adds to the list it has",
       "title": "Title",
       "reason": "Reason",
       "rank": "Rank",
@@ -3415,6 +3420,7 @@
     "programs": {
       "research_report": "Research report with revision",
       "research_team": "Research report by a team of researchers",
+      "research_team_workers": "Research report by a team, the form check on a worker",
       "theme_design": "Desktop theme from a prompt: research, draft, check, revision",
       "persona_design": "Persona from a prompt: text, lines per mood, check, revision, a sample answer",
       "two_node_check": "Two answers, a third model compares",
@@ -3565,7 +3571,7 @@
   },
   "plugins": {
     "title": "Plug-ins",
-    "hint": "Applications as data (manifests): install, update, roll back, switch off or remove one while the hub runs. Every version is kept. A plug-in can narrow the tools of its program, never widen them. Built-in programs are registered here and cannot be removed.",
+    "hint": "Applications as data (manifests): install, update, roll back, switch off or remove one while the hub runs. Every version is kept. A plug-in can narrow the tools of its program, never widen them; switched off or removed, it narrows nothing and the program has all of its own tools again. Built-in programs are registered here and cannot be removed.",
     "name": "Plug-in",
     "version": "Version",
     "state": "State",

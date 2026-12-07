@@ -612,17 +612,18 @@ class ChatReviewer:
         return True
 
     async def _eligible(self, row: Any) -> bool:
-        """The same conditions as :meth:`candidates`, for one answer that is not reviewed yet."""
+        """The conditions of :meth:`candidates`, for one answer that is not reviewed yet, but
+        without the memory setting: the check right after an answer reads only the answer and its
+        tool results (#609)."""
         async with self.sessionmaker() as db:
             found = await db.scalar(
                 text(
                     "SELECT m.id FROM messages m "
-                    "LEFT JOIN user_settings s ON s.user_id = m.user_id "
                     "LEFT JOIN chat_reviews r ON r.message_id = m.id "
                     "WHERE m.id = :id AND m.user_id = :u AND m.role = 'assistant' "
                     "AND m.kind = 'say' AND m.status = 'complete' "
                     "AND r.id IS NULL AND m.verification IS NULL "
-                    "AND length(m.content) >= :minc AND COALESCE(s.memory_enabled, true)"
+                    "AND length(m.content) >= :minc"
                 ),
                 {"id": row.id, "u": row.uid, "minc": MIN_ANSWER_CHARS},
             )

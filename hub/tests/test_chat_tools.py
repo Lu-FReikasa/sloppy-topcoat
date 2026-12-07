@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import eventually, online_node
-from tests.test_agent import ScriptedModel, finish, use
+from tests.test_agent import ScriptedModel, finish, tool, use
 from tests.test_chat import (
     answer_text,
     new_conv,
@@ -851,3 +851,75 @@ def test_a_node_name_with_tools_in_it_is_no_question_about_abilities() -> None:
     assert chat_tools.names_a_node("Wie geht es alpha?", {"tools-alpha"} | {"x"})
     assert not chat_tools.names_a_node("Welche Tools hast du?", {"tools-alpha"})
     assert chat_tools.check_need(q, {"tools-alpha"}, admin=True) == "check"
+
+
+def test_a_chat_check_whose_calls_bring_back_what_it_had_is_asked_for_its_answer(
+    client: TestClient, world
+) -> None:
+    # the check limits are a table of their own: the setting must reach the chat's server check
+    _, tnode, _ = world
+    look = tool("vm-docker", "docker.logs", container="web", lines=50)
+    again = tool("vm-docker", "docker.logs", container="web", lines=60)  # the same log again
+    model = use(client, look, again, again, finish("web ran out of memory.", FINDINGS))
+    conv = new_conv(client)
+    _, events, _ = ask_with(client, conv, "Was ist mit web los?", "on")
+    assert events[-1][0] == "done"
+    # the first look, the same result, a refused repeat: the answer is asked for without tools
+    assert len(tnode.capability_calls) == 2
+    assert any("brought back what you already had" in str(c[-1]) for c in model.calls)
+
+
+@pytest.mark.parametrize(
+    ("application", "workshop", "stop"),
+    [
+        (None, False, 2),
+        ("admin", False, 2),
+        ("dev", False, 0),
+        ("project", False, 0),
+        ("research", False, 0),
+        (None, True, 0),
+    ],
+)
+def test_only_a_chat_server_check_gets_the_same_results_wrap_up(
+    application, workshop, stop
+) -> None:
+    from types import SimpleNamespace
+
+    from topcoat_hub.chat_engine.answer import same_results_stop
+
+    settings = SimpleNamespace(agent_same_results_stop=2)
+    assert same_results_stop(application, workshop, settings) == stop
+
+
+@pytest.mark.parametrize(("application", "whole"), [("admin", True), (None, False)])
+def test_a_verwaltung_chat_check_gets_the_admin_frame(
+    client: TestClient, world, application, whole
+) -> None:
+    # #568: the admin frame reached admin tasks but not the chat's check, so a medium output
+    # (a two-file media.probe, a search) was cut into parts and paged, shown again, repeated
+    _, tnode, _ = world
+    tnode.capability_answers["system.info"] = {"blob": "x" * 5000 + "END-OF-OUTPUT"}
+    model = use(client, tool("vm-docker", "system.info"), finish("vm is fine.", FINDINGS))
+    conv = new_conv(client, **({"application": application} if application else {}))
+    _, events, _ = ask_with(client, conv, "Wie geht es vm-docker?", "on")
+    assert events[-1][0] == "done" and len(tnode.capability_calls) == 1
+    seen = next(str(c[-1]["content"]) for c in model.calls if "[E1]" in str(c[-1]))
+    assert ("END-OF-OUTPUT" in seen) is whole
+
+
+def test_a_verwaltung_check_on_a_slow_stand_in_keeps_its_small_frame(
+    client: TestClient, world, connect
+) -> None:
+    # #568: the admin frame is not for a slow stand-in (SLOW_CHECK_LIMITS read less per output)
+    _, tnode, fast = world
+    online_node(client, connect, "node-b", loaded=["small"])
+    fast.state = "busy_gaming"
+    fast.heartbeat()
+    eventually(lambda: _node_state(client, "node-a") == "busy_gaming" or _fail())
+    tnode.capability_answers["system.info"] = {"blob": "x" * 5000 + "END-OF-OUTPUT"}
+    model = use(client, tool("vm-docker", "system.info"), finish("vm is fine.", FINDINGS))
+    conv = new_conv(client, application="admin")
+    _, events, _ = ask_with(client, conv, "Wie geht es vm-docker?", "on")
+    assert events[0][1]["fallback_from"] == "node-a" and events[-1][0] == "done"
+    seen = next(str(c[-1]["content"]) for c in model.calls if "[E1]" in str(c[-1]))
+    assert "END-OF-OUTPUT" not in seen

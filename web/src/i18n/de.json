@@ -1279,6 +1279,7 @@
       "chat_default_context_tokens": "Angenommener Kontext, wenn ein Node ihn nicht nennt.",
       "chat_sampling": "Sampling je Modellfamilie: {Familie: {temperature, top_p, …}}.",
       "chat_effort": "Denkaufwand je Modellfamilie und Qualitätsstufe.",
+      "measure_seed": "Fester Sampling-Seed für einen Messlauf (0 = keiner); Antworten unterscheiden sich trotzdem zwischen Läufen.",
       "segment_idle_seconds": "Eine so lange Pause beginnt einen neuen Abschnitt des Chats.",
       "review_enabled": "Ein zweites Modell liest fertige Antworten gegen.",
       "review_hours": "Wie alt eine Antwort für die Gegenprüfung höchstens sein darf.",
@@ -1529,6 +1530,7 @@
       "refused": "Abgelehnt",
       "expired": "Abgelaufen"
     },
+    "nodeAction": "Eine Node-Aktion (nur für Admins): Sie geht so an den Node wie dein eigener Klick auf der Seite des Nodes, und der Node prüft sie noch einmal.",
     "preview": "Die Änderung, die committet wird"
   },
   "knowledge": {
@@ -3393,6 +3395,9 @@
       "mode": "Art",
       "rule": "Regel",
       "as": "Jedes Element heißt",
+      "collect": "Sammelt nach jeder Runde",
+      "into": "In die Liste",
+      "append": "Hängt an die vorhandene Liste an",
       "title": "Titel",
       "reason": "Grund",
       "rank": "Rang",
@@ -3415,6 +3420,7 @@
     "programs": {
       "research_report": "Recherchebericht mit Überarbeitung",
       "research_team": "Recherchebericht von einem Team aus Recherchierenden",
+      "research_team_workers": "Recherchebericht von einem Team, die Formprüfung auf einem Worker",
       "theme_design": "Desktop-Theme aus einem Prompt: Recherche, Entwurf, Prüfung, Überarbeitung",
       "persona_design": "Persona aus einer Beschreibung: Text, Sätze je Stimmung, Prüfung, Überarbeitung, Probeantwort",
       "two_node_check": "Zwei Antworten, ein drittes Modell vergleicht",
@@ -3565,7 +3571,7 @@
   },
   "plugins": {
     "title": "Plug-ins",
-    "hint": "Anwendungen als Daten (Manifeste): installieren, aktualisieren, zurückrollen, abschalten oder entfernen, während der Hub läuft. Jede Version bleibt erhalten. Ein Plug-in kann die Werkzeuge seines Programms einschränken, nie erweitern. Eingebaute Programme sind hier eingetragen und lassen sich nicht entfernen.",
+    "hint": "Anwendungen als Daten (Manifeste): installieren, aktualisieren, zurückrollen, abschalten oder entfernen, während der Hub läuft. Jede Version bleibt erhalten. Ein Plug-in kann die Werkzeuge seines Programms einschränken, nie erweitern; abgeschaltet oder entfernt schränkt es nichts mehr ein, und das Programm hat wieder alle seine eigenen Werkzeuge. Eingebaute Programme sind hier eingetragen und lassen sich nicht entfernen.",
     "name": "Plug-in",
     "version": "Version",
     "state": "Zustand",

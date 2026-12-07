@@ -69,7 +69,6 @@ class _Utterance:
     id: str
     rate: int
     language: str
-    incognito: bool
     pcm: bytearray = field(default_factory=bytearray)
     too_long: bool = False
 
@@ -79,7 +78,6 @@ class _Speech:
     id: str
     text: str
     conversation_id: uuid.UUID | None
-    incognito: bool
 
 
 class VoiceSession:
@@ -236,7 +234,8 @@ class VoiceSession:
         if not isinstance(language, str) or not LANGUAGE.match(language):
             return await self.error(rid, "invalid_input", "the language is auto or a code")
         # a new recording replaces one that was never ended (the key was let go elsewhere)
-        self.utterance = _Utterance(rid, rate, language, msg.get("incognito") is True)
+        # an incognito recording is read like any other: its audit row never holds what was said
+        self.utterance = _Utterance(rid, rate, language)
 
     async def _end(self, rid: str | None) -> None:
         u = self.utterance
@@ -258,9 +257,7 @@ class VoiceSession:
 
     async def _transcribe(self, u: _Utterance) -> None:
         try:
-            out = await self.service.transcribe(
-                self.caller, bytes(u.pcm), u.rate, u.language, u.incognito
-            )
+            out = await self.service.transcribe(self.caller, bytes(u.pcm), u.rate, u.language)
         except VoiceError as exc:
             await self.error(u.id, exc.code, exc.message)
             return
@@ -286,7 +283,7 @@ class VoiceSession:
                 return await self.error(rid, "invalid_input", "conversation_id is not an id")
         if len(self.queue) >= MAX_QUEUED:
             return await self.error(rid, "busy", "too much is waiting to be spoken")
-        self.queue.append(_Speech(rid, text, conversation_id, msg.get("incognito") is True))
+        self.queue.append(_Speech(rid, text, conversation_id))
         self.wake.set()
 
     async def _cancel(self, rid: str | None) -> None:
@@ -453,7 +450,7 @@ class VoiceSession:
         parts = pieces(speech.text)
         try:
             for seq, part in enumerate(parts):
-                audio = await self.service.speak(self.caller, part, voice, speech.incognito)
+                audio = await self.service.speak(self.caller, part, voice)
                 await self.send(
                     {
                         "type": "audio",

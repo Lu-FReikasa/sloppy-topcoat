@@ -455,6 +455,14 @@ PARAMS: tuple[Param, ...] = (
     ),
     _p("chat_effort", "chat", "json", "Thinking effort per model family and quality level."),
     _p(
+        "measure_seed",
+        "chat",
+        "int",
+        "Fixed sampling seed for a measurement run (0 = none); answers still differ between runs.",
+        low=0,
+        high=2**31 - 1,
+    ),
+    _p(
         "issue_project",
         "chat",
         "str",

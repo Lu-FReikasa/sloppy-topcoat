@@ -555,6 +555,11 @@ class ChatDigester:
                 )
             except GatewayError as exc:
                 log.info("chat summary not written by %s: %s", target, exc.message)
+                if exc.reason in ("insufficient_memory", "insufficient_disk"):
+                    # The model never fits this node. "busy" would queue the chat again at once:
+                    # the failed try frees the node's place, which kicks the queue (a load
+                    # attempt every few seconds). The chat waits for the next catch-up instead.
+                    return None
                 refused += 1
                 continue
             answer = _answer_text(data)[0]

@@ -483,3 +483,60 @@ func TestOutputsAreNotHTMLEscaped(t *testing.T) {
 		t.Fatalf("%s", raw)
 	}
 }
+
+const searxSpreadBody = `{"results":[
+ {"title":"A1","url":"https://a.example.org/1","content":"x","engine":"google cse","engines":["google cse","yandex"],"publishedDate":"2026-11-03T00:00:00"},
+ {"title":"A2","url":"https://www.a.example.org/2","content":"x","engine":"fynd"},
+ {"title":"GH search","url":"https://github.com/org/repo/issues?search=crash","content":"x","engine":"fynd"},
+ {"title":"Site search","url":"https://b.example.org/search?q=crash","content":"x","engine":"fynd"},
+ {"title":"B","url":"https://b.example.org/answer","content":"x","engine":"seznam"},
+ {"title":"B dup","url":"https://b.example.org/answer#top","content":"x","engine":"yandex"}],
+ "unresponsive_engines":[["google cse","Suspended: too many requests"]]}`
+
+func TestWebSearchSpreadsHostsDropsSearchPagesAndNamesOutages(t *testing.T) {
+	var seen []string
+	srv := searxServer(t, 200, searxSpreadBody, &seen)
+	out, err := invoke(t, Options{Web: WebOptions{SearxngURL: srv.URL}}, "web.search", `{"query":"crash","limit":5}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var urls []string
+	for _, r := range out["results"].([]any) {
+		urls = append(urls, r.(map[string]any)["url"].(string))
+	}
+	want := []string{"https://a.example.org/1", "https://b.example.org/answer", "https://www.a.example.org/2"}
+	if strings.Join(urls, " ") != strings.Join(want, " ") {
+		t.Fatalf("one hit per host first, no search pages, no duplicate: %v", urls)
+	}
+	first := out["results"].([]any)[0].(map[string]any)
+	if first["published"] != "2026-11-03" || len(first["engines"].([]any)) != 2 {
+		t.Fatalf("engines and date of a hit: %v", first)
+	}
+	un := out["unresponsive"].([]any)
+	if len(un) != 1 || un[0].(map[string]any)["engine"] != "google cse" {
+		t.Fatalf("the blocked engine is named: %v", out["unresponsive"])
+	}
+	if _, ok := out["hint"]; ok {
+		t.Fatalf("a short query gets no hint: %v", out)
+	}
+}
+
+func TestWebSearchTopicAsksTheSpecialistSourceToo(t *testing.T) {
+	var seen []string
+	srv := searxServer(t, 200, searxSpreadBody, &seen)
+	q := `{"query":"one two three four five six seven eight nine ten","limit":10,"topic":"windows"}`
+	out, err := invoke(t, Options{Web: WebOptions{SearxngURL: srv.URL}}, "web.search", q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 2 || strings.Contains(seen[0], "engines=") || !strings.Contains(seen[1], "engines=microsoft+learn") {
+		t.Fatalf("a general request, then one to the specialist: %v", seen)
+	}
+	if h, _ := out["hint"].(string); !strings.Contains(h, "10 words") {
+		t.Fatalf("a long query that found little gets a hint: %v", out)
+	}
+	var ie *InputError
+	if _, err := invoke(t, Options{Web: WebOptions{SearxngURL: srv.URL}}, "web.search", `{"query":"x","topic":"cooking"}`); !errors.As(err, &ie) {
+		t.Fatalf("unknown topic: %v", err)
+	}
+}

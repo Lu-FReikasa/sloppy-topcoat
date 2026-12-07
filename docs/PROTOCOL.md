@@ -970,7 +970,7 @@ target or awaited window of a program of deny.json `processes` or `own`, or of `
 `browser_target` (a program of deny.json `browsers`), each with the index of the first step that breaks a rule.
 The hub also refuses a plan larger than 64 KiB as compact UTF-8 JSON (`too_large`): the schema alone allows more
 than the helper's request line holds.
-On screen the helper checks every target against the reading rules again when its step starts and while it draws. The target search uses the guide's own rules (the helper's plus the request's `deny`), and the frame stays hidden while any window the rules withhold (an elevated one included) meets the area it may draw on, wherever that window is in the z-order.
+On screen the helper checks every target against the reading rules again when its step starts and while it draws. The target search uses the guide's own rules (the helper's plus the request's `deny`), and the frame stays hidden while a window the rules withhold (an elevated one included) can be seen where it may draw: one in front of the target window wherever it meets that area, one behind it only where the area leaves the target window. This check looks at every window shown, owned, untitled and tool windows included, not only those `windows` lists. The path's parts need not be direct children: together they may reach 8 levels per part below the window, and panes or groups without a name do not count as a level. A step that opens a place counts its expected change only once the open took effect: the expected element was missing once or is another element (a new page), or 5 s passed.
 
 Wire (additive ops, version 1 stays; an older helper answers `error` for an unknown op and the node says the helper is
 too old; a request line may now be up to 1 MiB, the largest plan's size):
@@ -1255,10 +1255,23 @@ which groups it reads ("configured by hand"). `keycloak.user` is the authoritati
 
 ### Web capabilities (E3-04, ARCHITECTURE D35)
 Two read-only capabilities of a tool node, offered only where configured (`config.tools`):
-**`web.search`** (`searxng_url` set) `{query (1–200 chars), limit 1–10 (5), time_range?, language?}`
-→ `{query, count, results[{title, url, snippet (≤300), engine}], note}` from the maintainer's
+**`web.search`** (`searxng_url` set) `{query (1–200 chars), limit 1–10 (5), time_range?, language?,
+topic? windows|containers|code}`
+→ `{query, count, results[{title, url, snippet (≤300), engine, engines?, published? (YYYY-MM-DD)}],
+unresponsive?[{engine, reason}], hint?, note}` from the maintainer's
 SearXNG (`/search?format=json&safesearch=1`; no redirects; ≤2 MiB; hits without an http(s) URL are
-dropped, user names and fragments removed from URLs), and **`web.fetch`** (`web_fetch: true`)
+dropped, user names and fragments removed from URLs; search pages an engine made up
+(`github.com/…?search=`, a site's `/search?q=`) and repeated URLs are dropped; each host has one hit
+before any host has a second). `topic` asks a specialist engine as well (windows: `microsoft learn`,
+containers: `docker hub`, code: `github`) and interleaves its hits. `unresponsive` lists the engines
+that failed for this query; `hint` asks for a shorter query when one of more than 8 words found
+less than `limit`. The hub sends every `web.search` through its search gate (`search_gate.py`):
+one at a time (`search_min_interval_seconds`), the same query from a cache
+(`search_cache_seconds`), and a failed search or one whose main engine (`search_main_engines`) was
+unresponsive is asked again after the waits of `search_retry_waits` instead of being dropped (the
+answer then carries `retried`, or `gate_note` after the last wait; a cached one `cached`). A run's
+time budget does not count those waits. All additions are optional fields: no protocol version bump.
+**`web.fetch`** (`web_fetch: true`)
 `{url, max_chars, format text|html}` → `{url (after redirects), status, content_type, title, text,
 chars, truncated, note}`; `max_chars` 500–20000 (8000) for text, up to 600000 (300000) for `format: html`,
 which returns the markup as it came for a parser of the hub (Sheets reads chord pages that way; the agent

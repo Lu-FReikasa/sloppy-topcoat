@@ -276,7 +276,9 @@ func (w *Workshop) capList() capability.Capability {
 				if err != nil {
 					return nil, err
 				}
-				args = append(args, "--", p)
+				// literal, as in repo.outline and treeBlobs: a path is a name, never a pattern or
+				// other pathspec magic (`*`, `:(glob)`, `:!`)
+				args = append(args, "--", ":(literal)"+p)
 			}
 			out, err := w.git(ctx, dir, nil, "", args...)
 			if err != nil {

@@ -11,8 +11,9 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from topcoat_hub.models import AgentEvidence, AgentStep, AgentTask
 
@@ -140,12 +141,23 @@ class AgentStore:
         return rows.all()
 
     async def add_step(self, task: AgentTask, kind: str, data: dict[str, Any]) -> AgentStep:
-        """Append to the transcript (``task`` must be this user's; the seq is the next number)."""
+        """Append to the transcript (``task`` must be this user's; the seq is the next number).
+
+        The number comes from the database, not from ``task`` in memory: a cancel writes its note
+        step through its own session while the running agent writes its own (#588). The update
+        locks the task row until the commit, so a second writer waits and gets the next number."""
         self._own(task)
-        task.step_count += 1
-        step = AgentStep(
-            task_id=task.id, user_id=self.user_id, seq=task.step_count, kind=kind, data=data
+        seq = await self.db.scalar(
+            update(AgentTask)
+            .where(AgentTask.id == task.id, AgentTask.user_id == self.user_id)
+            .values(step_count=AgentTask.step_count + 1)
+            .returning(AgentTask.step_count)
+            .execution_options(synchronize_session=False)
         )
+        if seq is None:
+            raise LookupError(f"agent task {task.id} is gone")
+        set_committed_value(task, "step_count", seq)
+        step = AgentStep(task_id=task.id, user_id=self.user_id, seq=seq, kind=kind, data=data)
         self.db.add(step)
         await self.db.commit()
         return step

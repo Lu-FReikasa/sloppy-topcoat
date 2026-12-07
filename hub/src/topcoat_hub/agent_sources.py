@@ -25,6 +25,17 @@ def _where(read: Read, *places: str) -> bool:
     return str(read[1].get("where") or "all") in places
 
 
+def _digest_of(read: Read, kind: str) -> bool:
+    """A ``logs.digest`` read that summarised this kind of log: without ``source`` it read every
+    configured source, and a node's default ones are ``journal`` and ``containers`` (PROTOCOL,
+    ``config.tools.log_sources``); with one, a source of that name. Unlike a search, a digest's
+    answer is the source itself, summed up (totals by level, templates, events)."""
+    if read[0] != "logs.digest":
+        return False
+    source = read[1].get("source")
+    return not source or (isinstance(source, str) and kind in source.lower())
+
+
 @dataclass(frozen=True)
 class Source:
     """A source a claim can name in words, and which reads show it."""
@@ -47,6 +58,7 @@ SOURCES = (
         lambda r: (
             r[0] == "journal.logs"
             or (r[0] == "logs.search" and (_where(r, "journal") or bool(r[1].get("unit"))))
+            or _digest_of(r, "journal")
         ),
         "journal.logs (or logs.search with where=journal)",
     ),
@@ -56,6 +68,8 @@ SOURCES = (
         lambda r: (
             r[0] in ("docker.logs", "compose.logs")
             or (r[0] == "logs.search" and (_where(r, "containers") or bool(r[1].get("container"))))
+            or _digest_of(r, "container")
+            or _digest_of(r, "docker")
         ),
         "docker.logs (or logs.search with where=containers)",
     ),

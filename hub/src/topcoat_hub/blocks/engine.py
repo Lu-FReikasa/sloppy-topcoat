@@ -36,7 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from topcoat_hub import output_schemas, templating
+from topcoat_hub import output_schemas, search_gate, templating
 from topcoat_hub.blocks import pick as picks
 from topcoat_hub.blocks import program as prog
 
@@ -162,6 +162,8 @@ class Ports(Protocol):
     # (``for_each`` with ``max_parallel: places``, #354 step 5)
     # optional too: ``async pool_part_texts(pool) -> list[str]``, each part that found something
     # as its own writer reads it (``pool`` with ``parts``, #354 step 3)
+    # optional too: ``async place(picked) -> Picked``, the node an ``exclusive`` pick runs on:
+    # one that holds the model or an empty one before unloading anything (#571)
 
     async def tool(
         self, capability: str, tool_input: dict[str, Any], node: str | None, application: str
@@ -192,6 +194,26 @@ class RunResult:
     pools: dict[str, Any] = field(default_factory=dict)
     started: float = field(default_factory=time.time)
     finished: float | None = None
+
+
+def _file_blocks(stack: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The file_report blocks of a stack, nested ones included, last first (the last one files
+    the finished report; an earlier one may file a part)."""
+    found: list[dict[str, Any]] = []
+
+    def walk(blocks: list[dict[str, Any]]) -> None:
+        for b in blocks:
+            if b.get("b") == "file_report":
+                found.append(b)
+            for key in ("stack", "then", "else"):
+                if isinstance(b.get(key), list):
+                    walk(b[key])
+            for lane in b.get("lanes") or []:
+                if isinstance(lane, list):
+                    walk(lane)
+
+    walk(stack)
+    return list(reversed(found))
 
 
 def _preview(value: Any) -> str:
@@ -300,6 +322,8 @@ class BlockEngine:
         self.rng = random.Random(seed)  # noqa: S311 - order of candidates, not security
         self.result = RunResult()
         self.emit: Emit = lambda event, data: None
+        self._budget_hit = False  # the time budget ended the run
+        self._finishing = False  # filing what there is after that: no budget check
 
     # --- entry ------------------------------------------------------------------------------
 
@@ -322,6 +346,8 @@ class BlockEngine:
             self.result.status, self.result.reason = "ok", stop.reason
         except BlockFailure as exc:
             self.result.status, self.result.error = "failed", str(exc)
+            if self._budget_hit:
+                await self._file_on_budget(checked["stack"])
         except asyncio.CancelledError:
             self.result.status = "stopped"
             self.result.finished = time.time()
@@ -330,6 +356,37 @@ class BlockEngine:
         self.result.finished = time.time()
         self._event("run", {"status": self.result.status, "error": self.result.error})
         return self.result
+
+    async def _file_on_budget(self, stack: list[dict[str, Any]]) -> None:
+        """The time budget ended a run that files a report: file its latest draft as it is, so
+        the work of the run is not lost (live 2026-12-06: a team run had its draft after 2025 s,
+        the budget ended during the check, and nothing was filed). The run then counts as done,
+        its reason says that the draft was not finished."""
+        if self.result.filed:
+            return
+        self._finishing = True
+        try:
+            for block in _file_blocks(stack):
+                if not templating.as_text(self._var(block["in"])).strip():
+                    continue
+                try:
+                    await self._b_file_report(block, "budget")
+                except BlockFailure:
+                    continue
+                if self.result.filed:
+                    self.result.status = "ok"
+                    self.result.reason = (
+                        f"{self.result.error}; the latest draft was filed as it was"
+                    )
+                    self.result.error = ""
+                    self.result.notes.append(
+                        "The time budget ended before the report was finished: the latest "
+                        "draft was filed as it was."
+                    )
+                    self._event("budget_filed", {"report": self.result.filed[-1]})
+                    return
+        finally:
+            self._finishing = False
 
     # where the engine is now: the path and kind of the block that runs (for the events of its
     # picks and calls); set by _stack before each block, so a call is attributed to its block
@@ -356,8 +413,10 @@ class BlockEngine:
             where = f"{path}[{i}]"
             kind = block["b"]
             _WHERE.set((id(self), where, kind))
-            used = time.time() - self.result.started
-            if self.budget_seconds and used > self.budget_seconds:
+            # the waits of its agents for the search gate are not the run's work (search_gate.py)
+            used = time.time() - self.result.started - search_gate.waited(self.result.agent_tasks)
+            if self.budget_seconds and used > self.budget_seconds and not self._finishing:
+                self._budget_hit = True
                 self._event("budget_end", {"path": where, "b": kind, "seconds": round(used)})
                 raise BlockFailure(
                     f"time_budget: the run used its {int(self.budget_seconds)} s and ended "
@@ -416,6 +475,9 @@ class BlockEngine:
         found = picks.evaluate(spec, await self.ports.candidates(), avoid=avoid, same_as=same_as)
         if found is None:
             raise BlockFailure("the pool has no model for this pick")
+        place = getattr(self.ports, "place", None)
+        if found.exclusive and place is not None:  # where it runs without unloading (#571)
+            found = await place(found)
         if found.note and found.note not in self.result.notes:
             self.result.notes.append(found.note)
         self._event(
@@ -430,6 +492,28 @@ class BlockEngine:
         schema: str | None = None,
     ) -> tuple[str, str]:  # fmt: skip
         picked = await self._picked(block, default_pick)
+        try:
+            return await self._ask_picked(
+                picked, system, user, block, max_tokens, temperature, schema
+            )
+        except BlockFailure as exc:
+            if picked is None or not picked.worker:
+                raise
+            # a worker's small model could not take the step (context, a stall, the node left):
+            # once more off the workers, so a cheap lane never costs the run (#354 step 6)
+            note = f"a worker could not take a step ({exc}); asked again off the workers"
+            self.result.notes.append(note)
+            spec = dict(block.get("pick") or default_pick or {})
+            spec.pop("worker", None)
+            again = await self._picked({**block, "pick": spec})
+            return await self._ask_picked(
+                again, system, user, block, max_tokens, temperature, schema
+            )
+
+    async def _ask_picked(
+        self, picked: picks.Picked | None, system: str, user: str, block: dict[str, Any],
+        max_tokens: int, temperature: float, schema: str | None,
+    ) -> tuple[str, str]:  # fmt: skip
         # the form the server enforces (output_schemas.py, 1.12); a port that was written before
         # it is called as before
         name = schema or block.get("schema") or ""

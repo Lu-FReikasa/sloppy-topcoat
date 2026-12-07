@@ -210,6 +210,27 @@ func TestReadListAndSearchHideSecrets(t *testing.T) {
 		}
 	}
 
+	// the path is a name, not a pattern (#645): `app/*`, `:(glob)app/**` and `*.py` list nothing
+	listed := func(path string) []string {
+		v := f.must(t, "repo.list", repoIn{"repo": "demo", "path": path})["files"]
+		if v == nil { // an empty list
+			return nil
+		}
+		return toStrings(v)
+	}
+	for _, pattern := range []string{"app/*", ":(glob)app/**", "*.py"} {
+		if got := listed(pattern); len(got) != 0 {
+			t.Fatalf("path %q is a pattern: %v", pattern, got)
+		}
+	}
+	if runtime.GOOS != "windows" { // no `*` in a file name there
+		dir, _ := f.w.clone("demo")
+		write(t, dir, "app/*/star.py", "x = 1\n")
+		if got := listed("app/*"); len(got) != 1 || got[0] != "app/*/star.py" {
+			t.Fatalf("literal app/*: %v", got)
+		}
+	}
+
 	read := f.must(t, "repo.read", repoIn{"repo": "demo", "path": "config.py"})
 	if strings.Contains(read["text"].(string), "hunter2") || read["masked"].(float64) < 1 {
 		t.Fatalf("password not masked: %v", read)
