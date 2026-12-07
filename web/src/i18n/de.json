@@ -397,7 +397,7 @@
       "plexPlaceholder": "/…/Plug-in Support/Databases/com.plexapp.plugins.library.db",
       "jellyfinPlaceholder": "/…/data/jellyfin.db",
       "save": "Datenbanken speichern",
-      "saveNote": "Mit einer gespeicherten Datei ist media.history für diesen Node eingeschaltet; leeren Sie beide Felder, um es auszuschalten.",
+      "saveNote": "Das Speichern einer Datei schaltet media.history für diesen Node ein und erlaubt auch Capability-Aufrufe (capability.invoke), die es braucht. Leeren Sie beide Felder, um es auszuschalten.",
       "problem": {
         "notFile": "Verwenden Sie den absoluten Linux-Pfad der Datenbankdatei, beginnend mit /.",
         "unc": "Netzwerkpfade (UNC) und Gerätepfade werden nicht angenommen.",

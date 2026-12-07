@@ -397,7 +397,7 @@
       "plexPlaceholder": "/…/Plug-in Support/Databases/com.plexapp.plugins.library.db",
       "jellyfinPlaceholder": "/…/data/jellyfin.db",
       "save": "Save databases",
-      "saveNote": "Saving a file switches media.history on for this node; empty both fields to switch it off.",
+      "saveNote": "Saving a file switches media.history on for this node and also allows capability calls (capability.invoke), which it needs. Empty both fields to switch it off.",
       "problem": {
         "notFile": "Use the absolute Linux path of the database file, starting with /.",
         "unc": "Network (UNC) and device paths are not accepted.",

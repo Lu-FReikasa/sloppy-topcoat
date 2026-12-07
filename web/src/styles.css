@@ -4752,3 +4752,8 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
 .host-roots code {
   overflow-wrap: anywhere;
 }
+
+/* media database fields (#755): a little air between one field and the next label */
+.media-databases > div + div {
+  margin-top: 0.5rem;
+}

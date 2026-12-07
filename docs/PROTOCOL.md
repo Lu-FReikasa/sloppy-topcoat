@@ -1044,7 +1044,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 - **`config.tools.media_databases`** (#400; additive, protocol version unchanged): `{plex?: path, jellyfin?: path}`,
   the SQLite database file of each media server (`com.plexapp.plugins.library.db`, `jellyfin.db`). **An entry of its
   own, not a read root** (#755): `files.*` never see the file or its folder, and it need not lie inside `read_roots`
-  (a config from before #755 that has it inside a root keeps working). Only `media.history` reads them, with fixed
+  (a config from before #755 that has it inside a root keeps working; the other way round, a node from before #755 refuses the whole config when the file lies outside `read_roots` and keeps its last config, so update the node first). Only `media.history` reads them, with fixed
   queries; the caller never names a path. Checked like a read root: absolute POSIX path, no filesystem root, no `.`
   or `..`, no `?`, `#` or `%`; the node refuses a link anywhere in the path and opens the file read-only (`mode=ro`,
   `-readonly -nofollow`). Missing = `media.history` is not offered. **Mount for a consistent read** of a WAL database

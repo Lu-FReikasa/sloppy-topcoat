@@ -62,7 +62,8 @@ file in the node's config, for example
 (Jellyfin: `.../data/jellyfin.db`), and add `media.history` to its capabilities (the node page's file reading
 section does both). Do **not** add the folder to `read_roots`: since #755 `media.history` reads the named file
 without it, and a read root would also open the folder's other databases and backups to `files.*`. The path may
-hold no link. The node reads it with fixed
+hold no link. Update the node first: a node from before #755 refuses a config whose database lies outside
+`read_roots`. The node reads it with fixed
 queries only (never passwords or tokens) while the server runs: SQLite reads the server's write-ahead log
 through the `-shm` file the server keeps next to it, so recent plays are included. Mount the whole folder,
 not the single file. UNVERIFIED on real hardware.
