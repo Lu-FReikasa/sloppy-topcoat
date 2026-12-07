@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { ActivityPanel, useActivity } from "./ActivityPanel";
@@ -7,6 +7,7 @@ import { MachineTable, WaitingWork, rowsOf, type NodeFilter } from "./MachineTab
 import { MachinesEditor } from "./MachinesEditor";
 import { isComputeNode } from "./ModelCatalogue";
 import type { MachinesView, NodeMetricPoint, NodeSummary } from "../types";
+import { usePoll } from "../data/usePoll";
 
 interface Props {
   nodes: NodeSummary[];
@@ -41,22 +42,22 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
     };
   }, [api, nodes.length]);
 
-  useEffect(() => {
+  const alive = useRef(true);
+  const pull = useCallback(() => {
     if (!api) return;
-    let alive = true;
-    const pull = () => {
-      api
-        .nodeMetrics()
-        .then((m) => alive && setMetrics(m.nodes))
-        .catch(() => undefined);
-    };
-    pull();
-    const id = setInterval(pull, METRICS_POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
+    api
+      .nodeMetrics()
+      .then((m) => alive.current && setMetrics(m.nodes))
+      .catch(() => undefined);
   }, [api]);
+  useEffect(() => {
+    alive.current = true;
+    pull();
+    return () => {
+      alive.current = false;
+    };
+  }, [pull]);
+  usePoll(pull, METRICS_POLL_MS, !!api);
 
   const compute = nodes.filter(isComputeNode);
   const tools = nodes.filter((n) => !isComputeNode(n));
