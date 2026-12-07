@@ -594,6 +594,16 @@ def test_a_model_that_may_look_itself_is_told_to_look_not_to_offer(compact: bool
     assert "do not offer to look" not in chat.system_prompt(caps=caps, check=True)
 
 
+@pytest.mark.parametrize("compact", [False, True])
+def test_a_model_that_may_look_still_proposes_changes_for_a_click(compact: bool) -> None:
+    """The look rule covers looking only: a change keeps its click (D15, D83), and the short
+    prompt still forbids a self-written report card (the rule it replaced said so)."""
+    caps = chat.Capabilities(tools=("repository",), decider=True, actions=("restart a container",))
+    prompt = chat.system_prompt(caps=caps, compact=compact)
+    assert ("the user clicks to run each" if compact else "after the user's click") in prompt
+    assert "report card" in prompt
+
+
 def test_the_check_has_room_for_a_code_search() -> None:
     assert chat_tools.CHECK_LIMITS.max_tool_calls >= 12
 

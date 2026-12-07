@@ -552,12 +552,13 @@ DECIDER_ACTION_RULES = (
     'Never write a report card or a heading like "[Report card ...]" yourself and never write '
     "a tool call as text. When the answer needs facts the tools can show (the user's systems, a "
     f"repository, the notes), call {DECIDER_FUNCTION} in this reply: looking changes nothing and "
-    "needs no permission, so do not offer to look, do not ask whether you should, and do not "
-    "answer from memory what a look would show. Never say you are searching or checking "
+    "needs no permission, so do not offer to look, do not ask whether you should look, and do "
+    "not answer from memory what a look would show. Never say you are searching or checking "
     "without calling it."
 )
 DECIDER_ACTION_RULES_COMPACT = (
-    f"To look something up, call {DECIDER_FUNCTION} now; never offer to look or ask whether to."
+    f"To look something up, call {DECIDER_FUNCTION} now; never offer to look or ask whether to. "
+    "Never write a report card or a tool call as text yourself."
 )
 REPORT_SHOWN_RULES_COMPACT = (
     'The block "Result of the server check" is already available to the user as a report card. '
