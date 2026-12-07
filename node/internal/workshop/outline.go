@@ -680,7 +680,9 @@ func (w *Workshop) capOutline() capability.Capability {
 			} else {
 				args := []string{"ls-files", "-z", "--cached", "--others", "--exclude-standard"}
 				if prefix != "" {
-					args = append(args, "--", prefix)
+					// literal, as in treeBlobs: a path from a call is a name, never a pattern or
+					// other pathspec magic (`*`, `:(glob)`, `:!`)
+					args = append(args, "--", ":(literal)"+prefix)
 				}
 				out, err := w.git(ctx, dir, nil, "", args...)
 				if err != nil {
