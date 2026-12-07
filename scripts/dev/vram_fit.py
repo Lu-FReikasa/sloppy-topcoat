@@ -129,7 +129,7 @@ def measure(node: str, model: str, ctx: int, slots: int = 1) -> dict:
     row["fits"] = bool(row["vram_mb"] and size and row["vram_mb"] * 2**20 >= 0.9 * size and row["card_free_mb"] >= 300)
     pin = f"{model}@{node}"
     ask(pin, "Sag Hallo.", 8)  # warm up
-    secs, ptok, _ = ask(pin, FILLER + "\nWie viele Wörter hat der erste Satz? Nur die Zahl.", 1)
+    secs, ptok, _ = ask(pin, FILLER + "\nWie viele Wörter hat der erste Satz? Nur die Zahl.", 1, row)
     row["prefill_tps"] = round(ptok / secs, 1) if secs and ptok else None
     secs, _, ctok = ask(pin, STORY, 200, row)
     row["gen_tps"] = round(ctok / secs, 1) if secs and ctok else None
