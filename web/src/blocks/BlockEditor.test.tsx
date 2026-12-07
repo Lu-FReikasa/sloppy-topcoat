@@ -55,4 +55,25 @@ describe("gathering in a for_each", () => {
     fireEvent.click(fields.getByLabelText("Hängt an die vorhandene Liste an"));
     expect((onFields.mock.calls.at(-1)?.[0] as { stack: Record<string, unknown>[] }).stack[0]?.append).toBe(true);
   });
+
+  it("offers only the texts the loop writes to collect, not a verdict", () => {
+    const program = {
+      inputs: { questions: "texts" },
+      stack: [
+        {
+          b: "for_each",
+          in: "questions",
+          as: "q",
+          stack: [
+            { b: "set", value: "{{q}}", out: "a" },
+            { b: "check", in: "a", out: "v" },
+          ],
+        },
+      ],
+    } as unknown as Program;
+    render(<BlockEditor program={program} catalogue={null} onStructure={() => true} onFields={() => {}} onRefuse={() => {}} />);
+    fireEvent.click(screen.getByTestId("block-for_each"));
+    const collect = within(screen.getByTestId("block-fields")).getByLabelText("Sammelt nach jeder Runde") as HTMLSelectElement;
+    expect([...collect.options].map((o) => o.value)).toEqual(["", "a"]);
+  });
 });

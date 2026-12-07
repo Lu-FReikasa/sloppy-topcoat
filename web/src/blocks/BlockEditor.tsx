@@ -370,9 +370,10 @@ function FieldEditor({
         } else if (field === "depth") {
           control = select(field, catalogue?.depths ?? [], value, true);
         } else if (field === "collect" && block.b === "for_each") {
-          // the text a round leaves: one the loop's own stack writes
+          // the text a round leaves: one the loop's own stack writes (a verdict or list is no text)
           const stack = Array.isArray(block.stack) ? (block.stack as Block[]) : [];
-          control = select(field, written(stack), value, true);
+          const end = variablesAt(program, [...sel.path, sel.index, "stack"], stack.length);
+          control = select(field, written(stack).filter((name) => end[name] === "text"), value, true);
         } else if (field === "append" && block.b === "for_each") {
           // add to the list `into` instead of starting it new (kept off unless switched on)
           control = (
