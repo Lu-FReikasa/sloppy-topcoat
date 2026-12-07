@@ -19,7 +19,8 @@ pub enum Route {
 pub fn is_program_key(k: &str) -> bool {
     !k.is_empty()
         && k.len() <= 40
-        && k.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && k.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// Where `to` belongs when the window of program `own` on the hub `hub` goes there.
@@ -60,7 +61,10 @@ pub struct SignIn {
 
 impl SignIn {
     pub const fn new() -> Self {
-        Self { armed_at: None, issuer: None }
+        Self {
+            armed_at: None,
+            issuer: None,
+        }
     }
 
     /// `Some(true)`: the address belongs to the sign-in and stays in the window; `None`: the
@@ -81,7 +85,10 @@ impl SignIn {
             return Some(true);
         }
         match armed_at {
-            Some(at) if now.saturating_sub(at) <= SIGN_IN_ARMED_SECS && is_authorization_request(hub, to) => {
+            Some(at)
+                if now.saturating_sub(at) <= SIGN_IN_ARMED_SECS
+                    && is_authorization_request(hub, to) =>
+            {
                 self.issuer = Some(to.origin());
                 Some(true)
             }
@@ -143,7 +150,11 @@ pub fn screen_id(name: Option<&str>, index: usize) -> String {
         .map(|c| c.to_ascii_lowercase())
         .take(32)
         .collect();
-    if id.is_empty() { format!("screen{index}") } else { id }
+    if id.is_empty() {
+        format!("screen{index}")
+    } else {
+        id
+    }
 }
 
 /// The screen that holds the point (the mouse), else the nearest one; None without screens.
@@ -202,14 +213,19 @@ pub enum ClientCmd {
     /// A global key of the client: the one that shows the overlay on the screen of the mouse
     /// (`ctrl+alt+Space`), the one that shows it on every screen (`ctrl+alt+KeyF`, AltGr+F) or the
     /// one that attaches Clipper to the window in front (`ctrl+alt+KeyC`, AltGr+C).
-    SetKey { slot: KeySlot, key: String },
+    SetKey {
+        slot: KeySlot,
+        key: String,
+    },
     /// The herald (a small window at the screen's corner) shows itself or goes.
     HeraldShow,
     HeraldHide,
     /// The overlay opens a task (the herald's message was clicked): only an id.
     OpenTask(String),
     /// How the overlay looks: its backdrop.
-    SetLook { effect: Effect },
+    SetLook {
+        effect: Effect,
+    },
     /// A program goes to the overlay of the next screen, on this view (a module of the hub, e.g.
     /// `page.chat`): that page opens it, this one has closed it already.
     Send(String),
@@ -237,7 +253,11 @@ impl KeySlot {
 pub fn task_id_ok(id: &str) -> bool {
     id.len() == 36
         && id.chars().enumerate().all(|(i, c)| {
-            if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() }
+            if [8, 13, 18, 23].contains(&i) {
+                c == '-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
         })
 }
 
@@ -269,7 +289,8 @@ impl Effect {
 pub fn module_ok(m: &str) -> bool {
     !m.is_empty()
         && m.len() <= 60
-        && m.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_'))
+        && m.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_'))
 }
 
 /// A key the page may set: modifiers and one key, `+` between them, at least one of ctrl, alt or
@@ -280,10 +301,14 @@ pub fn key_ok(key: &str) -> bool {
         return false;
     }
     let parts: Vec<&str> = key.split('+').collect();
-    let Some((last, mods)) = parts.split_last() else { return false };
+    let Some((last, mods)) = parts.split_last() else {
+        return false;
+    };
     let lower = |p: &str| p.to_ascii_lowercase();
     let is_mod = |p: &str| matches!(lower(p).as_str(), "ctrl" | "alt" | "shift" | "super");
-    let strong = mods.iter().any(|m| matches!(lower(m).as_str(), "ctrl" | "alt" | "super"));
+    let strong = mods
+        .iter()
+        .any(|m| matches!(lower(m).as_str(), "ctrl" | "alt" | "super"));
     !last.is_empty()
         && !is_mod(last)
         && last.chars().all(|c| c.is_ascii_alphanumeric())
@@ -293,17 +318,25 @@ pub fn key_ok(key: &str) -> bool {
 
 /// The client's part of an address of the hub (`?client=...`), if it is one the client knows.
 pub fn client_cmd(to: &Url) -> Option<ClientCmd> {
-    let get = |name: &str| to.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned());
+    let get = |name: &str| {
+        to.query_pairs()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.into_owned())
+    };
     match get("client")?.as_str() {
         "hide" => Some(ClientCmd::Hide),
         "set-key" => {
             let slot = KeySlot::parse(&get("slot").unwrap_or_else(|| "overlay".into()))?;
-            get("key").filter(|k| key_ok(k)).map(|key| ClientCmd::SetKey { slot, key })
+            get("key")
+                .filter(|k| key_ok(k))
+                .map(|key| ClientCmd::SetKey { slot, key })
         }
         "herald-show" => Some(ClientCmd::HeraldShow),
         "herald-hide" => Some(ClientCmd::HeraldHide),
         "open-task" => get("id").filter(|i| task_id_ok(i)).map(ClientCmd::OpenTask),
-        "set-look" => get("effect").and_then(|e| Effect::parse(&e)).map(|effect| ClientCmd::SetLook { effect }),
+        "set-look" => get("effect")
+            .and_then(|e| Effect::parse(&e))
+            .map(|effect| ClientCmd::SetLook { effect }),
         "send" => get("module").filter(|m| module_ok(m)).map(ClientCmd::Send),
         _ => None,
     }
@@ -313,19 +346,30 @@ pub fn client_cmd(to: &Url) -> Option<ClientCmd> {
 /// 120 x 80 or larger than 16384 is not one.
 pub fn pin_rect(to: &Url) -> Option<Rect> {
     let (_, raw) = to.query_pairs().find(|(k, _)| k == "pin")?;
-    let n: Vec<i64> = raw.split(',').map(|p| p.trim().parse().ok()).collect::<Option<_>>()?;
+    let n: Vec<i64> = raw
+        .split(',')
+        .map(|p| p.trim().parse().ok())
+        .collect::<Option<_>>()?;
     let [x, y, w, h] = n[..] else { return None };
     let ok = |v: i64, lo: i64| (lo..=16384).contains(&v);
     if !(ok(w, 120) && ok(h, 80) && ok(x, -16384) && ok(y, -16384)) {
         return None;
     }
-    Some(Rect { x: x as i32, y: y as i32, w: w as u32, h: h as u32 })
+    Some(Rect {
+        x: x as i32,
+        y: y as i32,
+        w: w as u32,
+        h: h as u32,
+    })
 }
 
 /// Where `to` belongs when the overlay's desktop goes there.
 pub fn overlay_route(hub: &Url, to: &Url) -> OverlayRoute {
     let route = route(hub, "", to);
-    if route != Route::Outside && route != Route::Block && to.query_pairs().any(|(k, _)| k == "client") {
+    if route != Route::Outside
+        && route != Route::Block
+        && to.query_pairs().any(|(k, _)| k == "client")
+    {
         // a request to the client never loads a page, also one the client does not know
         return client_cmd(to).map_or(OverlayRoute::Block, OverlayRoute::Client);
     }
@@ -351,8 +395,14 @@ mod tests {
     #[test]
     fn the_own_program_and_the_sign_in_stay_in_the_window() {
         let hub = u("https://hub.example.lan/");
-        assert_eq!(route(&hub, "dev", &u("https://hub.example.lan/?solo=dev#/w/dev")), Route::Stay);
-        assert_eq!(route(&hub, "dev", &u("https://hub.example.lan/login")), Route::Stay);
+        assert_eq!(
+            route(&hub, "dev", &u("https://hub.example.lan/?solo=dev#/w/dev")),
+            Route::Stay
+        );
+        assert_eq!(
+            route(&hub, "dev", &u("https://hub.example.lan/login")),
+            Route::Stay
+        );
         assert_eq!(route(&hub, "dev", &u("about:blank")), Route::Stay);
     }
 
@@ -366,16 +416,28 @@ mod tests {
     #[test]
     fn a_key_the_hub_would_not_write_stays() {
         let hub = u("https://hub.example.lan/");
-        assert_eq!(route(&hub, "chat", &u("https://hub.example.lan/?solo=../x")), Route::Stay);
-        assert_eq!(route(&hub, "chat", &u("https://hub.example.lan/?solo=Dev")), Route::Stay);
+        assert_eq!(
+            route(&hub, "chat", &u("https://hub.example.lan/?solo=../x")),
+            Route::Stay
+        );
+        assert_eq!(
+            route(&hub, "chat", &u("https://hub.example.lan/?solo=Dev")),
+            Route::Stay
+        );
     }
 
     #[test]
     fn other_sites_go_to_the_browser_and_other_schemes_nowhere() {
         let hub = u("https://hub.example.lan:8443/");
-        assert_eq!(route(&hub, "chat", &u("https://example.org/a")), Route::Outside);
+        assert_eq!(
+            route(&hub, "chat", &u("https://example.org/a")),
+            Route::Outside
+        );
         // the same host on another port is another site
-        assert_eq!(route(&hub, "chat", &u("https://hub.example.lan/?solo=dev")), Route::Outside);
+        assert_eq!(
+            route(&hub, "chat", &u("https://hub.example.lan/?solo=dev")),
+            Route::Outside
+        );
         assert_eq!(route(&hub, "chat", &u("file:///C:/x.txt")), Route::Block);
     }
 
@@ -386,14 +448,38 @@ mod tests {
         let mut sign_in = SignIn::new();
         // before any sign-in the issuer is just another site
         assert_eq!(sign_in.route(&hub, &issuer, 100), None);
-        assert_eq!(sign_in.route(&hub, &u("https://hub.example.lan/api/auth/login?next=%2F"), 100), None);
+        assert_eq!(
+            sign_in.route(
+                &hub,
+                &u("https://hub.example.lan/api/auth/login?next=%2F"),
+                100
+            ),
+            None
+        );
         // the hub's redirect: that origin is the issuer from now on, its later pages stay too
         assert_eq!(sign_in.route(&hub, &issuer, 101), Some(true));
-        assert_eq!(sign_in.route(&hub, &u("https://auth.example.lan/realms/topcoat/login-actions/x"), 150), Some(true));
-        assert_eq!(sign_in.route(&hub, &u("https://hub.example.lan/api/auth/callback?code=c"), 151), None);
+        assert_eq!(
+            sign_in.route(
+                &hub,
+                &u("https://auth.example.lan/realms/topcoat/login-actions/x"),
+                150
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            sign_in.route(
+                &hub,
+                &u("https://hub.example.lan/api/auth/callback?code=c"),
+                151
+            ),
+            None
+        );
         // but not another site, and not plain http
         assert_eq!(sign_in.route(&hub, &u("https://example.org/a"), 152), None);
-        assert_eq!(sign_in.route(&hub, &u("http://auth.example.lan/realms/topcoat"), 152), None);
+        assert_eq!(
+            sign_in.route(&hub, &u("http://auth.example.lan/realms/topcoat"), 152),
+            None
+        );
     }
 
     /// The hub's authorization request as oidc.py builds it (placeholders only).
@@ -404,7 +490,10 @@ mod tests {
         let hub = u("https://hub.example.lan/");
         let mut sign_in = SignIn::new();
         sign_in.route(&hub, &u("https://hub.example.lan/api/auth/login"), 100);
-        assert_eq!(sign_in.route(&hub, &u(AUTH), 100 + SIGN_IN_ARMED_SECS + 1), None);
+        assert_eq!(
+            sign_in.route(&hub, &u(AUTH), 100 + SIGN_IN_ARMED_SECS + 1),
+            None
+        );
         // the arming is spent: a later outside page is not the issuer either
         assert_eq!(sign_in.route(&hub, &u(AUTH), 200), None);
     }
@@ -416,7 +505,10 @@ mod tests {
         let mut sign_in = SignIn::new();
         // the login ends on the hub (OIDC off, an error page): the arming is spent
         sign_in.route(&hub, &login, 100);
-        assert_eq!(sign_in.route(&hub, &u("https://hub.example.lan/?signin_error=busy"), 100), None);
+        assert_eq!(
+            sign_in.route(&hub, &u("https://hub.example.lan/?signin_error=busy"), 100),
+            None
+        );
         assert_eq!(sign_in.route(&hub, &u(AUTH), 101), None);
         // an outside page that is not the hub's authorization request: not learned, arming spent
         for other in [
@@ -432,7 +524,10 @@ mod tests {
         }
         // a plain-http page in between spends it too
         sign_in.route(&hub, &login, 103);
-        assert_eq!(sign_in.route(&hub, &u("http://auth.example.lan/x"), 103), None);
+        assert_eq!(
+            sign_in.route(&hub, &u("http://auth.example.lan/x"), 103),
+            None
+        );
         assert_eq!(sign_in.route(&hub, &u(AUTH), 103), None);
         // the real thing
         sign_in.route(&hub, &login, 104);
@@ -451,7 +546,10 @@ mod tests {
     #[test]
     fn the_overlay_shows_the_whole_desktop_and_keeps_every_program() {
         let hub = u("https://hub.example.lan:8443/");
-        assert_eq!(overlay_url(&hub, "", false, false).as_str(), "https://hub.example.lan:8443/?overlay=1");
+        assert_eq!(
+            overlay_url(&hub, "", false, false).as_str(),
+            "https://hub.example.lan:8443/?overlay=1"
+        );
         assert_eq!(
             overlay_url(&hub, "display1", false, false).as_str(),
             "https://hub.example.lan:8443/?overlay=1&screen=display1"
@@ -460,11 +558,20 @@ mod tests {
             overlay_url(&hub, "display2", true, false).as_str(),
             "https://hub.example.lan:8443/?overlay=1&screen=display2&own=1"
         );
-        assert_eq!(overlay_url(&hub, "", false, true).as_str(), "https://hub.example.lan:8443/?overlay=1&fps=1");
+        assert_eq!(
+            overlay_url(&hub, "", false, true).as_str(),
+            "https://hub.example.lan:8443/?overlay=1&fps=1"
+        );
         let solo = u("https://hub.example.lan:8443/?solo=research#/w/research");
         assert_eq!(overlay_route(&hub, &solo), OverlayRoute::Stay);
-        assert_eq!(overlay_route(&hub, &u("https://example.org/a")), OverlayRoute::Outside);
-        assert_eq!(overlay_route(&hub, &u("file:///C:/x.txt")), OverlayRoute::Block);
+        assert_eq!(
+            overlay_route(&hub, &u("https://example.org/a")),
+            OverlayRoute::Outside
+        );
+        assert_eq!(
+            overlay_route(&hub, &u("file:///C:/x.txt")),
+            OverlayRoute::Block
+        );
     }
 
     #[test]
@@ -490,12 +597,29 @@ mod tests {
     #[test]
     fn a_pin_opens_the_program_natively_at_its_place() {
         let hub = u("https://hub.example.lan:8443/");
-        let to = u("https://hub.example.lan:8443/?solo=wiki&view=%7B%7D&pin=10,-20,600,400#/w/wiki");
-        let rect = Rect { x: 10, y: -20, w: 600, h: 400 };
-        assert_eq!(overlay_route(&hub, &to), OverlayRoute::Pin("wiki".into(), rect));
+        let to =
+            u("https://hub.example.lan:8443/?solo=wiki&view=%7B%7D&pin=10,-20,600,400#/w/wiki");
+        let rect = Rect {
+            x: 10,
+            y: -20,
+            w: 600,
+            h: 400,
+        };
+        assert_eq!(
+            overlay_route(&hub, &to),
+            OverlayRoute::Pin("wiki".into(), rect)
+        );
         // a pin the web desktop would not write is no pin
-        for bad in ["1,2,3", "a,b,c,d", "0,0,50,400", "0,0,600,99999", "0,0,600,400,1"] {
-            let to = u(&format!("https://hub.example.lan:8443/?solo=wiki&pin={bad}"));
+        for bad in [
+            "1,2,3",
+            "a,b,c,d",
+            "0,0,50,400",
+            "0,0,600,99999",
+            "0,0,600,400,1",
+        ] {
+            let to = u(&format!(
+                "https://hub.example.lan:8443/?solo=wiki&pin={bad}"
+            ));
             assert_eq!(overlay_route(&hub, &to), OverlayRoute::Stay, "{bad}");
         }
         // on another site a pin is just an outside page
@@ -510,14 +634,28 @@ mod tests {
         assert_eq!(at("client=hide"), OverlayRoute::Client(ClientCmd::Hide));
         assert_eq!(
             at("client=set-key&key=ctrl%2Balt%2BKeyC"),
-            OverlayRoute::Client(ClientCmd::SetKey { slot: KeySlot::Overlay, key: "ctrl+alt+KeyC".into() })
+            OverlayRoute::Client(ClientCmd::SetKey {
+                slot: KeySlot::Overlay,
+                key: "ctrl+alt+KeyC".into()
+            })
         );
-        assert_eq!(at("client=set-look&effect=none"), OverlayRoute::Client(ClientCmd::SetLook { effect: Effect::None }));
+        assert_eq!(
+            at("client=set-look&effect=none"),
+            OverlayRoute::Client(ClientCmd::SetLook {
+                effect: Effect::None
+            })
+        );
         assert_eq!(
             at("client=set-key&slot=all&key=ctrl%2Balt%2BKeyF"),
-            OverlayRoute::Client(ClientCmd::SetKey { slot: KeySlot::All, key: "ctrl+alt+KeyF".into() })
+            OverlayRoute::Client(ClientCmd::SetKey {
+                slot: KeySlot::All,
+                key: "ctrl+alt+KeyF".into()
+            })
         );
-        assert_eq!(at("client=send&module=page.chat"), OverlayRoute::Client(ClientCmd::Send("page.chat".into())));
+        assert_eq!(
+            at("client=send&module=page.chat"),
+            OverlayRoute::Client(ClientCmd::Send("page.chat".into()))
+        );
         // what the client does not know loads nothing either (the screens are no setting any more)
         for bad in [
             "client=shell&cmd=x",
@@ -537,10 +675,25 @@ mod tests {
 
     #[test]
     fn a_key_needs_ctrl_alt_or_super_and_one_plain_key() {
-        for good in ["ctrl+alt+Space", "ctrl+alt+KeyC", "super+shift+F5", "alt+Digit1", "CTRL+ALT+space"] {
+        for good in [
+            "ctrl+alt+Space",
+            "ctrl+alt+KeyC",
+            "super+shift+F5",
+            "alt+Digit1",
+            "CTRL+ALT+space",
+        ] {
             assert!(key_ok(good), "{good}");
         }
-        for bad in ["KeyC", "shift+KeyC", "ctrl+alt", "ctrl+alt+", "ctrl+alt+Key-C", "ctrl++Space", "meta+KeyC", ""] {
+        for bad in [
+            "KeyC",
+            "shift+KeyC",
+            "ctrl+alt",
+            "ctrl+alt+",
+            "ctrl+alt+Key-C",
+            "ctrl++Space",
+            "meta+KeyC",
+            "",
+        ] {
             assert!(!key_ok(bad), "{bad}");
         }
     }
@@ -551,14 +704,33 @@ mod tests {
         let at = |q: &str| overlay_route(&hub, &u(&format!("https://hub.example.lan:8443/?{q}")));
         assert_eq!(
             at("client=set-key&slot=clipper&key=ctrl%2Balt%2BKeyC"),
-            OverlayRoute::Client(ClientCmd::SetKey { slot: KeySlot::Clipper, key: "ctrl+alt+KeyC".into() })
+            OverlayRoute::Client(ClientCmd::SetKey {
+                slot: KeySlot::Clipper,
+                key: "ctrl+alt+KeyC".into()
+            })
         );
-        assert_eq!(at("client=set-key&slot=boss&key=ctrl%2Balt%2BKeyC"), OverlayRoute::Block);
-        assert_eq!(at("client=herald-show"), OverlayRoute::Client(ClientCmd::HeraldShow));
-        assert_eq!(at("client=herald-hide"), OverlayRoute::Client(ClientCmd::HeraldHide));
+        assert_eq!(
+            at("client=set-key&slot=boss&key=ctrl%2Balt%2BKeyC"),
+            OverlayRoute::Block
+        );
+        assert_eq!(
+            at("client=herald-show"),
+            OverlayRoute::Client(ClientCmd::HeraldShow)
+        );
+        assert_eq!(
+            at("client=herald-hide"),
+            OverlayRoute::Client(ClientCmd::HeraldHide)
+        );
         let id = "7df190c2-0748-4384-9044-5918a00a525b";
-        assert_eq!(at(&format!("client=open-task&id={id}")), OverlayRoute::Client(ClientCmd::OpenTask(id.into())));
-        for bad in ["client=open-task&id=../x", "client=open-task&id=7df190c2-0748-4384-9044-5918a00a525", "client=open-task"] {
+        assert_eq!(
+            at(&format!("client=open-task&id={id}")),
+            OverlayRoute::Client(ClientCmd::OpenTask(id.into()))
+        );
+        for bad in [
+            "client=open-task&id=../x",
+            "client=open-task&id=7df190c2-0748-4384-9044-5918a00a525",
+            "client=open-task",
+        ] {
             assert_eq!(at(bad), OverlayRoute::Block, "{bad}");
         }
     }
