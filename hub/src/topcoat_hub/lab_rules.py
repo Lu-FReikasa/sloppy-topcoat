@@ -184,14 +184,12 @@ def seen(
             continue
         kind, subject = found
         source = "journal" if kind == "restart" else "health"
-        add(
-            kind,
-            source,
-            subject,
-            {"section": "health", "problem": line[:200]},
-            line,
-            {"problem": line[:200]},
-        )
+        # a failed unit is a restart finding: the inbox writes those from component and event
+        params: dict[str, Any] = {"problem": line[:200]}
+        if kind == "restart":
+            unit, _, event = subject.rpartition("|")
+            params = {"component": unit[:160], "event": event}
+        add(kind, source, subject, {"section": "health", "problem": line[:200]}, line, params)
 
     monitors = _ok(sections, "monitors") or {}
     for m in _list(monitors.get("monitors")):

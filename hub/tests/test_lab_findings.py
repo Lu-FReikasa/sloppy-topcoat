@@ -94,6 +94,13 @@ def test_restarts_health_monitors_and_two_offline_runs() -> None:
         ("unhealthy", "RAM"),
         ("unhealthy", "container app"),
     ]
+    # every restart finding carries the parts the inbox writes its line from (#695)
+    restarts = [f for f in found if f["kind"] == "restart"]
+    params = {f["fingerprint"].split("|", 3)[3]: f["params"] for f in restarts}
+    assert params == {
+        "app|restarted": {"component": "app", "event": "restarted"},
+        "backup.service|unit_failed": {"component": "backup.service", "event": "unit_failed"},
+    }
     offline = {s: {"status": "offline"} for s in ("logs", "health")}
     assert lab_rules.seen("n", "d", offline, [], None) == []  # once is not yet a finding
     assert _kinds(lab_rules.seen("n", "d", offline, [offline], offline)) == [("node_offline", "n")]
