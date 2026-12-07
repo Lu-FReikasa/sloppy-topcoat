@@ -413,7 +413,10 @@ type CapabilityInfo struct {
 	Manage bool `json:"manage,omitempty"`
 	// URLOrigin marks web.fetch / web.image of a node that reads only its own hits or URLs the hub
 	// vouches for with url_origin "person" (finding 03).
-	URLOrigin   bool            `json:"url_origin,omitempty"`
+	URLOrigin bool `json:"url_origin,omitempty"`
+	// Release marks files.* of a node that reads under a one-off folder release (D137): the hub
+	// may name one with the capability.invoke argument release.
+	Release     bool            `json:"release,omitempty"`
 	InputSchema json.RawMessage `json:"input_schema"`
 }
 

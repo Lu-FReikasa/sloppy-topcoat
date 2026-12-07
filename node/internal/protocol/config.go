@@ -182,6 +182,56 @@ func ValidReadRoot(r string) error {
 	return nil
 }
 
+// Limits of a one-off folder release (D137).
+const (
+	MaxReleaseSeconds = 2 * 60 * 60
+	MaxReleaseReads   = 200
+	MaxReleaseBytes   = 20 << 20
+	MaxTempReadRoots  = 20
+)
+
+// TempReadRoot is one folder release of D137, created only by the person's click on the hub.
+type TempReadRoot struct {
+	// ID names the release; capability.invoke carries it with the task it was made for.
+	ID string `json:"id"`
+	// Path is the released folder, resolved on the hub's card (no variable, no short name).
+	Path string `json:"path"`
+	// Account is the Windows account (SID) of a folder inside a user profile; those are read by
+	// the desktop helper (D137 step 4). Empty for a folder outside the profiles.
+	Account string `json:"account,omitempty"`
+	// Task is the agent task the release was made for; another task cannot read under it.
+	Task string `json:"task"`
+	// ExpiresAt is the hub's expiry; the node also ends it MaxReleaseSeconds after it saw it.
+	ExpiresAt time.Time `json:"expires_at"`
+	// MaxReads and MaxBytes are the caps the card showed, counted on the node.
+	MaxReads int   `json:"max_reads"`
+	MaxBytes int64 `json:"max_bytes"`
+}
+
+var (
+	releaseDenyRe = regexp.MustCompile(`^[^/\\:\x00-\x1f]{1,96}$`)
+	sidRe         = regexp.MustCompile(`^S-1-[0-9]+(-[0-9]+){1,14}$`)
+)
+
+func validTempReadRoot(r TempReadRoot) error {
+	if !IsUUID(r.ID) || !IsUUID(r.Task) {
+		return fmt.Errorf("id and task must be UUIDs")
+	}
+	if err := ValidReadRoot(r.Path); err != nil {
+		return err
+	}
+	if r.Account != "" && !sidRe.MatchString(r.Account) {
+		return fmt.Errorf("account must be a Windows SID")
+	}
+	if r.ExpiresAt.IsZero() {
+		return fmt.Errorf("expires_at is required")
+	}
+	if r.MaxReads < 1 || r.MaxReads > MaxReleaseReads || r.MaxBytes < 1 || r.MaxBytes > MaxReleaseBytes {
+		return fmt.Errorf("max_reads must be 1..%d and max_bytes 1..%d", MaxReleaseReads, MaxReleaseBytes)
+	}
+	return nil
+}
+
 // JinjaFor reports whether a load of model runs llama-server with --jinja: the per-model setting,
 // else the node default, else yes.
 func (c *NodeConfig) JinjaFor(model string) bool {
@@ -412,6 +462,15 @@ type ToolsConfig struct {
 	// person names them per node on the hub. Empty or missing releases none and the two
 	// capabilities are not offered. A root is never a filesystem root, a UNC or a device path.
 	ReadRoots []string `json:"read_roots,omitempty"`
+	// TempReadRoots are the one-off folder releases of D137: a folder the person released by a click
+	// for one task, read-only, until it expires. The node keeps the expiry by its own clock (never
+	// later than MaxReleaseSeconds after it first saw the release), counts the caps itself and
+	// checks proto/files/release-deny.json on every read. They do not count as a change of the
+	// tools config (Equal leaves them out), so pushing one does not rebuild the capabilities.
+	TempReadRoots []TempReadRoot `json:"temp_read_roots,omitempty"`
+	// ReleaseDeny lengthens the fixed deny list of a folder release (proto/files/release-deny.json,
+	// D137) with more folder or file names; it never shortens it.
+	ReleaseDeny []string `json:"release_deny,omitempty"`
 	// MediaDatabases are the SQLite databases of media servers that media.history reads with fixed
 	// queries (#400): "plex" and/or "jellyfin" to the database file. Each is an entry of its own,
 	// NOT a read root (#755): files.* never see it or its folder. The path is checked like a read
@@ -636,7 +695,7 @@ func (t *ToolsConfig) Equal(o *ToolsConfig) bool {
 		a.SearxngURL != b.SearxngURL || a.WebFetch != b.WebFetch || !sameStrings(a.PrivateNames, b.PrivateNames) ||
 		!sameStrings(a.ComposeRoots, b.ComposeRoots) || !sameStrings(a.DocsRoots, b.DocsRoots) ||
 		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
-		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) || !reflect.DeepEqual(a.LogSources, b.LogSources) ||
+		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !sameStrings(a.ReleaseDeny, b.ReleaseDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) || !reflect.DeepEqual(a.LogSources, b.LogSources) ||
 		!sameStrings(a.CertTargets, b.CertTargets) || !sameNetTargets(a.NetTargets, b.NetTargets) ||
 		!reflect.DeepEqual(a.Workshop, b.Workshop) || !reflect.DeepEqual(a.Voice, b.Voice) {
 		return false
@@ -1077,6 +1136,27 @@ func (c *NodeConfig) Validate() error {
 			}
 			if strings.ContainsAny(p, "?#%") {
 				return fmt.Errorf("config: tools.media_databases.%s: the path must not hold ?, # or %%", k)
+			}
+		}
+		if len(c.Tools.TempReadRoots) > MaxTempReadRoots {
+			return fmt.Errorf("config: tools.temp_read_roots has at most %d entries", MaxTempReadRoots)
+		}
+		seenRelease := map[string]bool{}
+		for i, r := range c.Tools.TempReadRoots {
+			if err := validTempReadRoot(r); err != nil {
+				return fmt.Errorf("config: tools.temp_read_roots[%d]: %w", i, err)
+			}
+			if seenRelease[r.ID] {
+				return fmt.Errorf("config: tools.temp_read_roots: id %s twice", r.ID)
+			}
+			seenRelease[r.ID] = true
+		}
+		if len(c.Tools.ReleaseDeny) > 100 {
+			return fmt.Errorf("config: tools.release_deny has at most 100 entries")
+		}
+		for _, n := range c.Tools.ReleaseDeny {
+			if !releaseDenyRe.MatchString(n) {
+				return fmt.Errorf("config: tools.release_deny: %q is not a file or folder name", n)
 			}
 		}
 		if len(c.Tools.DesktopDeny) > 50 {
