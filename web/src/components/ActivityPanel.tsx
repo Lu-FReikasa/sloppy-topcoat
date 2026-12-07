@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { schedulingHref } from "../route";
 import type { ActivityView } from "../types";
+import { usePoll } from "../data/usePoll";
 
 const POLL_MS = 4000;
 
@@ -22,27 +23,28 @@ export function useActivity(api: ApiClient | undefined): {
   const [view, setView] = useState<ActivityView | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const alive = useRef(true);
+  const load = useCallback(() => {
     if (!api) return;
-    let alive = true;
-    const load = () =>
-      api.getActivity().then(
-        (v) => {
-          if (!alive) return;
-          setView(v);
-          setFailed(false);
-        },
-        () => {
-          if (alive) setFailed(true);
-        },
-      );
-    void load();
-    const timer = setInterval(load, POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
+    api.getActivity().then(
+      (v) => {
+        if (!alive.current) return;
+        setView(v);
+        setFailed(false);
+      },
+      () => {
+        if (alive.current) setFailed(true);
+      },
+    );
   }, [api]);
+  useEffect(() => {
+    alive.current = true;
+    load();
+    return () => {
+      alive.current = false;
+    };
+  }, [load]);
+  usePoll(load, POLL_MS, !!api);
 
   return { view, failed };
 }

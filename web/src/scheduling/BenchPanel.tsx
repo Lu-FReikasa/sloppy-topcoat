@@ -10,6 +10,7 @@ import type {
   BenchVariant,
   PoolsView,
 } from "../types";
+import { usePoll } from "../data/usePoll";
 
 const POLL_MS = 3000;
 
@@ -54,11 +55,7 @@ export function BenchPanel({ api }: { api: ApiClient }) {
   }, [api, fail, refresh]);
 
   const running = runs.some((r) => r.status === "running");
-  useEffect(() => {
-    if (!running) return undefined;
-    const id = window.setInterval(refresh, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [running, refresh]);
+  usePoll(refresh, POLL_MS, running);
 
   const nodes = (pools?.nodes ?? []).filter(
     (n) => n.connected && n.models.some((m) => m.available),

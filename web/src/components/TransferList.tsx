@@ -4,6 +4,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatBytes, percent } from "../format";
 import type { ModelTransfer, NodeEvent } from "../types";
+import { usePoll } from "../data/usePoll";
 
 const POLL_MS = 3000;
 const SHOWN = 8;
@@ -94,11 +95,7 @@ export function TransferList({
   }, [eventId, load]);
 
   const active = transfers.some(isActiveTransfer);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
-  }, [active, load]);
+  usePoll(load, POLL_MS, active);
 
   async function cancel(id: string) {
     setCanceling(id);

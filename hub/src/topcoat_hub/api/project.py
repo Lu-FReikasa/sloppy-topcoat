@@ -17,6 +17,27 @@ from pydantic import BaseModel, ConfigDict, Field
 from topcoat_hub import card_nonce
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.api.agent import task_view as agent_task_view
+from topcoat_hub.api.project_answers import (
+    LabelList,
+    LabelOut,
+    NodeAt,
+    NodeCompleted,
+    NodeDiff,
+    NodeHistory,
+    NodeOut,
+    NodeSearch,
+    NotificationSettings,
+    ProjectList,
+    ProjectOut,
+    ProjectTree,
+    RelationEnded,
+    RelationList,
+    ReminderList,
+    ReminderOut,
+    Trash,
+    ViewList,
+    ViewOut,
+)
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_base import user_zone
@@ -198,13 +219,13 @@ def _refused(exc: ProjectError) -> HTTPException:
     return HTTPException(422, detail={"code": "invalid", "message": str(exc)})
 
 
-@router.get("/projects")
+@router.get("/projects", response_model=ProjectList)
 async def list_projects(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     projects = await _store(request).list_projects(user.uuid)
     return {"projects": [project_view(p) for p in projects]}
 
 
-@router.post("/projects", status_code=201)
+@router.post("/projects", status_code=201, response_model=ProjectOut)
 async def create_project(
     body: ProjectCreate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -223,7 +244,7 @@ async def create_project(
     return project_view(project)
 
 
-@router.get("/projects/{project_id}")
+@router.get("/projects/{project_id}", response_model=ProjectTree, response_model_exclude_unset=True)
 async def read_project(
     project_id: uuid.UUID,
     request: Request,
@@ -285,7 +306,7 @@ async def verify_timeline(
     return {"ok": not problems, "problems": problems[:20]}
 
 
-@router.patch("/projects/{project_id}")
+@router.patch("/projects/{project_id}", response_model=ProjectOut)
 async def update_project(
     project_id: uuid.UUID,
     body: ProjectPatch,
@@ -306,7 +327,7 @@ async def update_project(
     return project_view(project)
 
 
-@router.put("/projects/{project_id}/scope")
+@router.put("/projects/{project_id}/scope", response_model=ProjectOut)
 async def set_scope(
     project_id: uuid.UUID,
     body: ScopeBody,
@@ -322,7 +343,12 @@ async def set_scope(
     return project_view(project)
 
 
-@router.post("/projects/{project_id}/nodes", status_code=201)
+@router.post(
+    "/projects/{project_id}/nodes",
+    status_code=201,
+    response_model=NodeOut,
+    response_model_exclude_unset=True,
+)
 async def create_node(
     project_id: uuid.UUID,
     body: NodeCreate,
@@ -348,7 +374,7 @@ async def create_node(
     return node_view(node, project.title)
 
 
-@router.patch("/nodes/{node_id}")
+@router.patch("/nodes/{node_id}", response_model=NodeOut, response_model_exclude_unset=True)
 async def update_node(
     node_id: uuid.UUID,
     body: NodePatch,
@@ -379,7 +405,9 @@ class CompleteBody(BaseModel):
     revision: int
 
 
-@router.post("/nodes/{node_id}/complete")
+@router.post(
+    "/nodes/{node_id}/complete", response_model=NodeCompleted, response_model_exclude_unset=True
+)
 async def complete_node(
     node_id: uuid.UUID,
     body: CompleteBody,
@@ -449,7 +477,9 @@ class RequirementsBody(BaseModel):
     items: list[str | dict[str, Any]] = Field(default_factory=list, max_length=60)
 
 
-@router.put("/nodes/{node_id}/requirements")
+@router.put(
+    "/nodes/{node_id}/requirements", response_model=NodeOut, response_model_exclude_unset=True
+)
 async def put_requirements(
     node_id: uuid.UUID,
     body: RequirementsBody,
@@ -734,7 +764,7 @@ async def stop_batch(
     return batch_view(batch)
 
 
-@router.post("/nodes/{node_id}/move")
+@router.post("/nodes/{node_id}/move", response_model=NodeOut, response_model_exclude_unset=True)
 async def move_node(
     node_id: uuid.UUID,
     body: MoveBody,
@@ -752,7 +782,7 @@ async def move_node(
     return node_view(node, project.title)
 
 
-@router.post("/nodes/{node_id}/answer")
+@router.post("/nodes/{node_id}/answer", response_model=NodeOut, response_model_exclude_unset=True)
 async def answer_question(
     node_id: uuid.UUID,
     body: AnswerBody,
@@ -768,7 +798,7 @@ async def answer_question(
     return node_view(node, project.title)
 
 
-@router.post("/nodes/{node_id}/decide")
+@router.post("/nodes/{node_id}/decide", response_model=NodeOut, response_model_exclude_unset=True)
 async def decide_request(
     node_id: uuid.UUID,
     body: DecideBody,
@@ -892,7 +922,7 @@ async def start_run(
     return agent_task_view(task)
 
 
-@router.get("/nodes/{node_id}/history")
+@router.get("/nodes/{node_id}/history", response_model=NodeHistory)
 async def node_history(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -904,7 +934,7 @@ async def node_history(
     return {"versions": [version_view(v, at) for v, at in rows]}
 
 
-@router.get("/nodes/{node_id}/at")
+@router.get("/nodes/{node_id}/at", response_model=NodeAt)
 async def node_at(
     node_id: uuid.UUID,
     request: Request,
@@ -925,7 +955,7 @@ class RevertBody(BaseModel):
     to_rev: int = Field(ge=1)  # the revision whose title and body come back
 
 
-@router.post("/nodes/{node_id}/revert")
+@router.post("/nodes/{node_id}/revert", response_model=NodeOut, response_model_exclude_unset=True)
 async def revert_node(
     node_id: uuid.UUID,
     body: RevertBody,
@@ -948,7 +978,7 @@ async def revert_node(
     return node_view(node, project.title)
 
 
-@router.get("/nodes/{node_id}/diff")
+@router.get("/nodes/{node_id}/diff", response_model=NodeDiff)
 async def node_diff(
     node_id: uuid.UUID,
     request: Request,
@@ -1001,13 +1031,13 @@ class NodeLabelsBody(BaseModel):
     remove: list[uuid.UUID] = Field(default_factory=list, max_length=20)
 
 
-@router.get("/labels")
+@router.get("/labels", response_model=LabelList)
 async def list_labels(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     labels = await _store(request).list_labels(user.uuid)
     return {"labels": [label_view(label) for label in labels]}
 
 
-@router.post("/labels", status_code=201)
+@router.post("/labels", status_code=201, response_model=LabelOut)
 async def create_label(
     body: LabelBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1020,7 +1050,7 @@ async def create_label(
     return label_view(label)
 
 
-@router.patch("/labels/{label_id}")
+@router.patch("/labels/{label_id}", response_model=LabelOut)
 async def update_label(
     label_id: uuid.UUID,
     body: LabelPatch,
@@ -1046,7 +1076,7 @@ async def delete_label(
         raise _refused(exc) from exc
 
 
-@router.put("/nodes/{node_id}/labels")
+@router.put("/nodes/{node_id}/labels", response_model=LabelList)
 async def set_node_labels(
     node_id: uuid.UUID,
     body: NodeLabelsBody,
@@ -1084,7 +1114,7 @@ async def _relation_views(
     return out
 
 
-@router.get("/nodes/{node_id}/relations")
+@router.get("/nodes/{node_id}/relations", response_model=RelationList)
 async def read_relations(
     node_id: uuid.UUID,
     request: Request,
@@ -1098,7 +1128,7 @@ async def read_relations(
         raise _refused(exc) from exc
 
 
-@router.post("/nodes/{node_id}/relations", status_code=201)
+@router.post("/nodes/{node_id}/relations", status_code=201, response_model=RelationList)
 async def add_relation(
     node_id: uuid.UUID,
     body: RelationBody,
@@ -1113,7 +1143,7 @@ async def add_relation(
         raise _refused(exc) from exc
 
 
-@router.post("/relations/{relation_id}/end")
+@router.post("/relations/{relation_id}/end", response_model=RelationEnded)
 async def end_relation(
     relation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1138,7 +1168,7 @@ class ReminderBody(BaseModel):
     offset_seconds: int | None = None
 
 
-@router.get("/nodes/{node_id}/reminders")
+@router.get("/nodes/{node_id}/reminders", response_model=ReminderList)
 async def read_reminders(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1149,7 +1179,7 @@ async def read_reminders(
     return {"reminders": [reminder_view(r) for r in rows]}
 
 
-@router.post("/nodes/{node_id}/reminders", status_code=201)
+@router.post("/nodes/{node_id}/reminders", status_code=201, response_model=ReminderOut)
 async def add_reminder(
     node_id: uuid.UUID,
     body: ReminderBody,
@@ -1192,14 +1222,14 @@ class NotificationPrefs(BaseModel):
     digest_hour: int | None = Field(default=None, ge=0, le=23)
 
 
-@router.get("/notification-settings")
+@router.get("/notification-settings", response_model=NotificationSettings)
 async def read_notification_settings(
     request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     return await read_prefs(services(request).sessionmaker, user.uuid)
 
 
-@router.put("/notification-settings")
+@router.put("/notification-settings", response_model=NotificationSettings)
 async def put_notification_settings(
     body: NotificationPrefs, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1226,7 +1256,9 @@ class SupersedeBody(BaseModel):
     by_id: uuid.UUID
 
 
-@router.post("/nodes/{node_id}/supersede")
+@router.post(
+    "/nodes/{node_id}/supersede", response_model=NodeOut, response_model_exclude_unset=True
+)
 async def supersede_report(
     node_id: uuid.UUID,
     body: SupersedeBody,
@@ -1265,7 +1297,7 @@ def _only_the_person(user: CurrentUser) -> None:
         )
 
 
-@router.get("/trash")
+@router.get("/trash", response_model=Trash, response_model_exclude_unset=True)
 async def read_trash(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     projects, nodes = await _store(request).list_trash(user.uuid)
     return {
@@ -1274,7 +1306,7 @@ async def read_trash(request: Request, user: CurrentUser = Depends(api_user)) ->
     }
 
 
-@router.post("/projects/{project_id}/trash")
+@router.post("/projects/{project_id}/trash", response_model=ProjectOut)
 async def trash_project(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1284,7 +1316,7 @@ async def trash_project(
         raise _refused(exc) from exc
 
 
-@router.post("/projects/{project_id}/restore")
+@router.post("/projects/{project_id}/restore", response_model=ProjectOut)
 async def restore_project(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1311,7 +1343,7 @@ async def purge_project(
         raise _refused(exc) from exc
 
 
-@router.post("/nodes/{node_id}/trash")
+@router.post("/nodes/{node_id}/trash", response_model=NodeOut, response_model_exclude_unset=True)
 async def trash_node(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1324,7 +1356,7 @@ async def trash_node(
     return node_view(node, project.title)
 
 
-@router.post("/nodes/{node_id}/restore")
+@router.post("/nodes/{node_id}/restore", response_model=NodeOut, response_model_exclude_unset=True)
 async def restore_node(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1363,7 +1395,7 @@ def _zone_of(request: Request) -> Any:
     return services(request).settings.hub_timezone
 
 
-@router.get("/nodes")
+@router.get("/nodes", response_model=NodeSearch, response_model_exclude_unset=True)
 async def search_nodes(
     request: Request,
     filter_text: str = Query("", alias="filter", max_length=1000),
@@ -1459,7 +1491,7 @@ def _view_out(v: Any) -> dict[str, Any]:
     }
 
 
-@router.get("/views")
+@router.get("/views", response_model=ViewList)
 async def list_views(
     request: Request, project: uuid.UUID | None = None, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1470,7 +1502,7 @@ async def list_views(
     return {"views": [_view_out(v) for v in views]}
 
 
-@router.post("/views", status_code=201)
+@router.post("/views", status_code=201, response_model=ViewOut)
 async def create_view(
     body: ViewBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1481,7 +1513,7 @@ async def create_view(
     return _view_out(view)
 
 
-@router.patch("/views/{view_id}")
+@router.patch("/views/{view_id}", response_model=ViewOut)
 async def update_view(
     view_id: uuid.UUID, body: ViewPatch, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:

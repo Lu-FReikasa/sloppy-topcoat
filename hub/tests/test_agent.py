@@ -297,6 +297,55 @@ def test_a_windows_events_preset_with_the_fields_it_sets_itself_still_runs(
     assert "left out the provider: it is no event source name" in obs
 
 
+def test_a_read_without_a_time_range_gets_the_moment_the_question_names(
+    client: TestClient, connect
+) -> None:
+    # live U12: the question dated the crash, the call left since out and read the last 24 hours
+    node_id, key = pair(client, "pc", role="tools")
+    node = connect(node_id, key)
+    node.inventory = tools_inventory()
+    node.inventory["capabilities"].append(
+        {
+            "name": "windows.events",
+            "description": "windows.events (test)",
+            "read_only": True,
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {"preset": {"type": "string"}, "since": {"type": "string"}},
+            },
+        }
+    )
+    node.handshake()
+    node.serve()
+
+    def stored() -> None:
+        offered = client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+        assert "windows.events" in json.dumps(offered)
+
+    eventually(stored)
+    node.capability_answers["windows.events"] = {"data": []}
+    set_config(client, node_id, lambda c: c["capabilities"].append("windows.events"))
+    use(
+        client,
+        tool("pc", "windows.events", preset="system_crash"),
+        tool("pc", "windows.events", preset="app_crash", since="3d"),
+        finish(),
+        max_same_results=0,
+    )
+    # the person's own wall clock: the node reads a time without a zone as UTC
+    client.put("/api/me/timezone", headers=AUTH, json={"timezone": "Europe/Berlin"})
+    prompt = "Wieso hat sich der Rechner pc am 6.12.2026 um 14:47 aufgehängt?"
+    t = wait_for(client, start(client, prompt).json()["id"], "done")
+    calls = [c["input"] for c in node.capability_calls if c["capability"] == "windows.events"]
+    assert calls == [
+        {"preset": "system_crash", "since": "2026-12-06T13:47:00+01:00"},
+        {"preset": "app_crash", "since": "3d"},  # the model's own range wins
+    ]
+    obs = " ".join(s["data"]["text"] for s in t["steps"] if s["kind"] == "observation")
+    assert "added since=2026-12-06T13:47:00+01:00: the question names 2026-12-06 14:47" in obs
+
+
 def test_an_optional_text_that_says_nothing_is_left_out_of_the_call(client: TestClient, vm) -> None:
     _, node = vm
     use(client, tool("vm-docker", "docker.ps", name="null"), finish())

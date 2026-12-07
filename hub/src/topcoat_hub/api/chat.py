@@ -25,21 +25,36 @@ from topcoat_hub import (
     chat,
     chat_images,
     conversation_context,
-    research_chat,
     screen_reads,
     secretary,
     tool_groups,
 )
+from topcoat_hub.api.answers import EventStream
+from topcoat_hub.api.chat_answers import (
+    ChatModel,
+    ChatSettings,
+    ConversationDetail,
+    ConversationOut,
+    DirectTalk,
+    ListedConversation,
+    MessageOut,
+    Paused,
+    PromptSnapshot,
+    SectionStarted,
+    SegmentBreak,
+    Segments,
+    Steered,
+    Stopped,
+    Thread,
+    ToolsOverview,
+    WorkCard,
+)
+from topcoat_hub.api.research import may_research
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.blocks.service import BlockError
 from topcoat_hub.chat_engine import pipeline
 from topcoat_hub.chat_engine import turn as turn_prep
-from topcoat_hub.chat_engine.answer import (
-    _RESEARCH_LINE,
-    _WATCHERS,
-    _launch,
-    _research_watch,
-)
+from topcoat_hub.chat_engine.answer import _launch, start_research_job
 from topcoat_hub.chat_engine.common import (
     _chain_ids,
     _defaults,
@@ -270,7 +285,9 @@ def conversation_view(c: Conversation, message_count: int | None = None) -> dict
 # --- conversations ----------------------------------------------------------------------------
 
 
-@router.get("/conversations")
+@router.get(
+    "/conversations", response_model=list[ListedConversation], response_model_exclude_unset=True
+)
 async def list_conversations(
     request: Request,
     q: str | None = Query(None, max_length=200),
@@ -284,7 +301,12 @@ async def list_conversations(
     return [{**conversation_view(c, n), "running": c.id in running} for c, n in rows]
 
 
-@router.post("/conversations", status_code=201)
+@router.post(
+    "/conversations",
+    status_code=201,
+    response_model=ConversationOut,
+    response_model_exclude_unset=True,
+)
 async def create_conversation(
     body: ConversationCreate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -316,7 +338,11 @@ async def create_conversation(
         return conversation_view(conv, 0)
 
 
-@router.get("/conversations/{conversation_id}")
+@router.get(
+    "/conversations/{conversation_id}",
+    response_model=ConversationDetail,
+    response_model_exclude_unset=True,
+)
 async def get_conversation(
     conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -363,7 +389,7 @@ async def _card_language(request: Request, user: CurrentUser, language: str | No
         return (row.language if row else None) or "en"
 
 
-@router.get("/conversations/{conversation_id}/orders")
+@router.get("/conversations/{conversation_id}/orders", response_model=list[WorkCard])
 async def conversation_orders(
     conversation_id: uuid.UUID,
     request: Request,
@@ -379,7 +405,7 @@ async def conversation_orders(
     return await secretary.cards(services(request).sessionmaker, user.uuid, conversation_id, lang)
 
 
-@router.post("/orders/{order_id}/direct")
+@router.post("/orders/{order_id}/direct", response_model=DirectTalk)
 async def talk_to_employee_directly(
     order_id: uuid.UUID,
     request: Request,
@@ -397,7 +423,11 @@ async def talk_to_employee_directly(
     return {"conversation_id": str(conversation_id), "application": application}
 
 
-@router.get("/chat/images/{image_id}")
+@router.get(
+    "/chat/images/{image_id}",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}, "description": "the picture"}},
+)
 async def get_chat_image(
     image_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Response:
@@ -412,7 +442,11 @@ async def get_chat_image(
     )
 
 
-@router.patch("/conversations/{conversation_id}")
+@router.patch(
+    "/conversations/{conversation_id}",
+    response_model=ConversationOut,
+    response_model_exclude_unset=True,
+)
 async def update_conversation(
     conversation_id: uuid.UUID,
     body: ConversationUpdate,
@@ -474,7 +508,7 @@ async def conversation_background(
     return {"state": services(request).digester.work_state(conversation_id)}
 
 
-@router.get("/conversations/{conversation_id}/segments")
+@router.get("/conversations/{conversation_id}/segments", response_model=Segments)
 async def conversation_segments(
     conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -521,7 +555,11 @@ class SectionBody(BaseModel):
     force: bool = False  # "new section" asked by the user, whatever the idle time
 
 
-@router.post("/conversations/{conversation_id}/section")
+@router.post(
+    "/conversations/{conversation_id}/section",
+    response_model=SectionStarted,
+    response_model_exclude_unset=True,
+)
 async def next_section(
     conversation_id: uuid.UUID,
     body: SectionBody,
@@ -564,7 +602,7 @@ async def next_section(
 THREAD_SECTIONS = 8  # sections of the continuous conversation shown above the current one
 
 
-@router.get("/conversations/{conversation_id}/thread")
+@router.get("/conversations/{conversation_id}/thread", response_model=Thread)
 async def conversation_thread(
     conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -616,7 +654,11 @@ async def conversation_thread(
     }
 
 
-@router.post("/conversations/{conversation_id}/segments/break")
+@router.post(
+    "/conversations/{conversation_id}/segments/break",
+    response_model=SegmentBreak,
+    response_model_exclude_unset=True,
+)
 async def new_segment(
     conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -642,7 +684,11 @@ async def new_segment(
     return {"created": True, "enabled": services(request).settings.main_thread_enabled}
 
 
-@router.post("/conversations/{conversation_id}/messages/{message_id}/feedback")
+@router.post(
+    "/conversations/{conversation_id}/messages/{message_id}/feedback",
+    response_model=MessageOut,
+    response_model_exclude_unset=True,
+)
 async def message_feedback(
     conversation_id: uuid.UUID,
     message_id: int,
@@ -660,7 +706,7 @@ async def message_feedback(
         return message_view(msg)
 
 
-@router.get("/chat/prompt-snapshots/{digest}")
+@router.get("/chat/prompt-snapshots/{digest}", response_model=PromptSnapshot)
 async def get_prompt_snapshot(
     digest: str, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -703,13 +749,13 @@ async def delete_conversation(
 # --- models and settings ------------------------------------------------------------------
 
 
-@router.get("/chat/models")
+@router.get("/chat/models", response_model=list[ChatModel])
 async def chat_models(request: Request, _user: CurrentUser = Depends(api_user)) -> list[Any]:
     """Models the picker offers: those on connected nodes that allow gateway requests."""
     return await services(request).gateway.list_models()
 
 
-@router.get("/chat/tools")
+@router.get("/chat/tools", response_model=ToolsOverview)
 async def chat_tools_overview(
     request: Request,
     application: str | None = Query(None, max_length=40),
@@ -786,13 +832,13 @@ async def chat_tools_overview(
     }
 
 
-@router.get("/chat/settings")
+@router.get("/chat/settings", response_model=ChatSettings)
 async def get_chat_settings(request: Request, user: CurrentUser = Depends(api_user)) -> Any:
     async with services(request).sessionmaker() as db:
         return await _defaults(db, request, ChatStore(db, user.uuid))
 
 
-@router.put("/chat/settings")
+@router.put("/chat/settings", response_model=ChatSettings)
 async def put_chat_settings(
     body: ChatSettingsUpdate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -908,7 +954,7 @@ def _sse_response(body: AsyncIterator[str]) -> StreamingResponse:
     return StreamingResponse(body, media_type="text/event-stream", headers=SSE_HEADERS)
 
 
-@router.post("/conversations/{conversation_id}/messages")
+@router.post("/conversations/{conversation_id}/messages", response_class=EventStream)
 async def send_message(
     conversation_id: uuid.UUID,
     body: MessageCreate,
@@ -929,7 +975,7 @@ async def send_message(
     )
 
 
-@router.post("/conversations/{conversation_id}/regenerate")
+@router.post("/conversations/{conversation_id}/regenerate", response_class=EventStream)
 async def regenerate(
     conversation_id: uuid.UUID,
     request: Request,
@@ -940,7 +986,7 @@ async def regenerate(
     return await _stream_turn(request, user, conversation_id, None, tools=tools)
 
 
-@router.post("/conversations/{conversation_id}/continue")
+@router.post("/conversations/{conversation_id}/continue", response_class=EventStream)
 async def continue_answer(
     conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -952,7 +998,7 @@ async def continue_answer(
 # --- answers that outlive the connection (E3-07) -------------------------------------------
 
 
-@router.get("/chat/messages/{message_id}/stream")
+@router.get("/chat/messages/{message_id}/stream", response_class=EventStream)
 async def attach_to_answer(
     message_id: int,
     request: Request,
@@ -980,7 +1026,9 @@ async def attach_to_answer(
     return _sse_response(snapshot())
 
 
-@router.post("/chat/messages/{message_id}/stop")
+@router.post(
+    "/chat/messages/{message_id}/stop", response_model=MessageOut, response_model_exclude_unset=True
+)
 async def stop_answer(
     message_id: int, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1020,7 +1068,7 @@ def _steerable(request: Request, user: CurrentUser, message_id: int) -> AnswerRu
     return run
 
 
-@router.post("/chat/messages/{message_id}/steer")
+@router.post("/chat/messages/{message_id}/steer", response_model=Steered)
 async def steer_check(
     message_id: int, body: SteerBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1038,7 +1086,7 @@ async def steer_check(
     return {"queued": True, "text": note}
 
 
-@router.post("/chat/messages/{message_id}/pause")
+@router.post("/chat/messages/{message_id}/pause", response_model=Paused)
 async def pause_check(
     message_id: int, body: PauseBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1059,7 +1107,7 @@ async def pause_check(
     return {"paused": body.paused}
 
 
-@router.post("/conversations/{conversation_id}/stop")
+@router.post("/conversations/{conversation_id}/stop", response_model=Stopped)
 async def stop_conversation_answer(
     conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1112,7 +1160,12 @@ async def _open_offer(
     return None, "offer_taken" if taken else "no_offer"
 
 
-@router.post("/conversations/{conversation_id}/research", status_code=202)
+@router.post(
+    "/conversations/{conversation_id}/research",
+    status_code=202,
+    response_model=MessageOut,
+    response_model_exclude_unset=True,
+)
 async def start_research_in_chat(
     conversation_id: uuid.UUID,
     body: ResearchInChat,
@@ -1122,10 +1175,8 @@ async def start_research_in_chat(
     """The person clicked "Als Recherche starten": the research runs as a job of its own, its
     progress is written into a message of this conversation and its end brings the chat's summary
     (the same as a thorough research the chat starts itself, ``_research_start_events``)."""
-    from topcoat_hub.api.research import _may_research
-
     state = services(request)
-    await _may_research(request, user)
+    await may_research(request, user)
     async with state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         if await store.get_conversation(conversation_id) is None:
@@ -1141,8 +1192,6 @@ async def start_research_in_chat(
         # a question the live voice heard is not what the person wrote (D127): no URL of it is
         # fetched without a search hit
         spoken = {"spoken": True} if stored.get("spoken") else {}
-        # a conversation that read the screen sends nothing of it to the internet: the research
-        # runs marked, without the web (D131, maintainer on the #462 review)
         marked = await screen_reads.conversation_marked(db, user.uuid, conversation_id)
         # claimed before the run starts, so a second click gets 409 instead of a second run
         await store.update_message(
@@ -1151,15 +1200,27 @@ async def start_research_in_chat(
             report={"research_offer": {"question": question, **spoken, "started": "starting"}},
         )
         await db.commit()
-    language = hub_language("", question)
+
+    async def store_line(text: str) -> dict[str, Any]:
+        async with state.sessionmaker() as db:
+            msg = await ChatStore(db, user.uuid).add_message(
+                conversation_id, "assistant", text, status="running"
+            )
+            await db.commit()
+            await db.refresh(msg)
+            return message_view(msg)
+
     try:
-        run = await state.blocks.start_function(
+        run_id, view = await start_research_job(
+            request.app,
             user,
-            research_chat.PROGRAM,
-            {"question": question},
+            conversation_id,
+            question,
             # the person's own words, as the hub stored them
             person_text="" if spoken else question,
             screen_read=marked,
+            language=hub_language("", question),
+            store_line=store_line,
         )
     except BlockError as exc:
         async with state.sessionmaker() as db:  # the offer stays open for another click
@@ -1171,25 +1232,10 @@ async def start_research_in_chat(
             await db.commit()
         return _error(exc.status, exc.code, exc.message)
     async with state.sessionmaker() as db:
-        store = ChatStore(db, user.uuid)
-        await store.update_message(
+        await ChatStore(db, user.uuid).update_message(
             conversation_id,
             offer.id,
-            report={"research_offer": {"question": question, **spoken, "started": str(run.run_id)}},
-        )
-        msg = await store.add_message(
-            conversation_id, "assistant", _RESEARCH_LINE[language], status="running"
+            report={"research_offer": {"question": question, **spoken, "started": str(run_id)}},
         )
         await db.commit()
-        await db.refresh(msg)
-        view = message_view(msg)
-    watch = asyncio.ensure_future(
-        _research_watch(request.app, user, conversation_id, msg.id, run.run_id, language, question)
-    )
-    _WATCHERS.add(watch)
-    watch.add_done_callback(_WATCHERS.discard)
-    state.bus.publish(
-        "chat_message",
-        {"conversation_id": str(conversation_id), "message_id": msg.id, "_user": str(user.uuid)},
-    )
     return view
