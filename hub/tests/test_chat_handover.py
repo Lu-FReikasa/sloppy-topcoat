@@ -136,6 +136,17 @@ def test_only_a_project_question_without_project_tools_is_redirected() -> None:
     assert project_owner(turn("Welche Aufgaben hat das Projekt X?", ["project", "notes"])) is None
     assert project_owner(turn("Welche Aufgaben hat das Projekt X?", None)) is None
     assert project_owner(turn("Wie spät ist es in Tokio?", ["notes"])) is None
+    # Development: "the project" is the repository; the project system's own words still redirect
+    dev = ["workshop", "notes"]
+    question = "Look into the repository and tell me the main language of the project."
+    assert project_owner(turn(question, dev)) is None
+    assert project_owner(turn("Welche Aufgaben hat das Projekt X?", dev)) == "project"
+    assert project_owner(turn("Which projects are active?", dev)) == "project"
+    assert project_owner(turn("What are the open tasks of project X?", dev)) == "project"
+    # ... but a theme or a CI task is work on the repository
+    assert project_owner(turn("Make a dark theme for the desktop.", dev)) is None
+    assert project_owner(turn("Bau ein Thema mit Sternen", dev)) is None
+    assert project_owner(turn("Which tasks fail in CI?", dev)) is None
 
 
 def test_a_check_the_hub_would_start_for_a_project_question_becomes_a_hand_over(

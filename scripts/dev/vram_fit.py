@@ -69,7 +69,8 @@ def action(node_id: str, name: str, args: dict, timeout: int = 600) -> dict:
     return api("POST", f"/api/nodes/{node_id}/actions", {"name": name, "args": args}, timeout)
 
 
-def ask(pin: str, prompt: str, max_tokens: int) -> tuple[float, int, int]:
+def ask(pin: str, prompt: str, max_tokens: int, row: dict | None = None) -> tuple[float, int, int]:
+    """One request; a failed one (no ``usage``) counts as no tokens and leaves its error in ``row``."""
     t0 = time.time()
     r = api("POST", "/v1/chat/completions", {
         "model": pin, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens,
@@ -77,6 +78,8 @@ def ask(pin: str, prompt: str, max_tokens: int) -> tuple[float, int, int]:
         "chat_template_kwargs": {"enable_thinking": False},
     }, timeout=600)
     usage = r.get("usage") or {}
+    if not usage and row is not None:
+        row.setdefault("request_error", json.dumps(r)[:300])
     return time.time() - t0, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
 
 
@@ -128,7 +131,7 @@ def measure(node: str, model: str, ctx: int, slots: int = 1) -> dict:
     ask(pin, "Sag Hallo.", 8)  # warm up
     secs, ptok, _ = ask(pin, FILLER + "\nWie viele Wörter hat der erste Satz? Nur die Zahl.", 1)
     row["prefill_tps"] = round(ptok / secs, 1) if secs and ptok else None
-    secs, _, ctok = ask(pin, STORY, 200)
+    secs, _, ctok = ask(pin, STORY, 200, row)
     row["gen_tps"] = round(ctok / secs, 1) if secs and ctok else None
     if slots > 1:
         row["agg_tps"], row["per_req_tps"] = side_by_side(pin, slots)
