@@ -22,7 +22,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/providers/runner/llamaserver.go` | process start, health and stop of the pinned llama-server; `--fit` and the fill sizing against real VRAM; the memory estimate; the vision projector (D125); the embedding model on the pinned build; `--n-cpu-moe` expert offload; the proxy target | load and unload a chat, a vision and an embedding model; a fill load with `nvidia-smi` beside it; an expert-offload load of a MoE model; one chat through the gateway |
 | `node/internal/providers/runner/repack.go` | the buffer names and the "model buffer size" line of a CPU load | one CPU load; compare the read sizes with the llama-server log |
 | `node/internal/bench/bench.go` | `llama-bench -fitt` without `-ngl` | a benchmark from the GUI |
-| `node/internal/protocol/config.go` | `no_host` and `n_cpu_moe` model options | covered by the llama-server loads above |
+| `node/internal/protocol/config.go` | `no_host` and `n_cpu_moe` model options | `n_cpu_moe`: covered by the llama-server loads above; `no_host` is an iGPU experiment: one load with it on the iGPU node of section 2 |
 | `node/internal/agent/pressure.go` | the reload question to the hub in hub mode (D129) | free memory on the node and watch the resident come back |
 | `hub/tests/test_gateway_leases.py` | run leases on a node with real slots (fakes only) | two runs on a two-slot node |
 | `hub/tests/test_resident_keeper.py` | a pinned run waiting for room, `auto_reload` (fakes only) | a pinned run while the resident holds the GPU |
@@ -105,6 +105,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `deploy/node-tools/README.md` | the node tools container on its first run | the steps of the README once |
 | `hub/src/topcoat_hub/message_check.py` | how the workshop reports a Development result | one Development run to its result |
 | `scripts/dev/research_ab.py` | node use read from the run's steps | one A/B run with both variants |
+| `hub/src/topcoat_hub/blocks/builtin.py` | `FORM_MIN_TPS`, the speed a worker must reach before the form check goes to it (a guess) | one `research_team_workers` run with a CPU worker in the pool; compare its measured tokens per second |
 
 ## 6. Voice (resting until the node build with the faster-whisper worker)
 
