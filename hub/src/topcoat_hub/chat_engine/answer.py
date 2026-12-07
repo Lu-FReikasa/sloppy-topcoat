@@ -1156,48 +1156,52 @@ async def _write_events(
         if lang == "de"
         else f"Writing the tasks {', '.join(wanted)} …"
     )
-    progress = await _new_message(request, user, turn, line, kind="progress", status="running")
-    yield chat.sse("progress", {"message_id": progress.id, "text": line})
-    by_number = {str(n.number): n for n in nodes}
-    tasks = [by_number[w] for w in wanted]
-    others = [n for n in nodes if n.kind == "task" and str(n.number) not in wanted][:40]
-    messages = project_write.writer_messages(
-        chat_tools.conversation_for_task(turn.task_history),
-        tasks,
-        turn.last_user_text,
-        others,
-    )
-    payload = {
-        "model": turn.requested,
-        "messages": messages,
-        "stream": False,
-        "temperature": 0.4,
-        "max_tokens": WRITE_OUTPUT_TOKENS_ONE_CALL,
-    }
-    draft_id = uuid.uuid4()  # the change set's task id: the card reads the set by it
-    plan = project_write.Plan()
-    error = ""
+    progress = await _new_progress(request, user, turn, line)
     try:
-        data = await state.gateway.call(
-            turn.requested, "/v1/chat/completions", payload, label="chat"
+        yield chat.sse("progress", {"message_id": progress.id, "text": line})
+        by_number = {str(n.number): n for n in nodes}
+        tasks = [by_number[w] for w in wanted]
+        others = [n for n in nodes if n.kind == "task" and str(n.number) not in wanted][:40]
+        messages = project_write.writer_messages(
+            chat_tools.conversation_for_task(turn.task_history),
+            tasks,
+            turn.last_user_text,
+            others,
         )
-        written = memory_answer_text(data)[0]
-        plan = project_write.build(project_write.parse_sections(written), nodes, wanted)
-        if plan.operations:
-            await ChangeSetStore(state.sessionmaker, state.settings.hub_timezone).propose(
-                user.uuid,
-                project.id,
-                plan.operations,
-                title=f"Aufgaben neu geschrieben: {', '.join(plan.touched)}"[:200],
-                summary=turn.last_user_text[:500],
-                task_id=draft_id,
-                agent_plan=True,
+        payload = {
+            "model": turn.requested,
+            "messages": messages,
+            "stream": False,
+            "temperature": 0.4,
+            "max_tokens": WRITE_OUTPUT_TOKENS_ONE_CALL,
+        }
+        draft_id = uuid.uuid4()  # the change set's task id: the card reads the set by it
+        plan = project_write.Plan()
+        error = ""
+        try:
+            data = await state.gateway.call(
+                turn.requested, "/v1/chat/completions", payload, label="chat"
             )
-    except GatewayError as exc:
-        error = exc.message
-    except SetError as exc:
-        error = str(exc)
-        plan.operations = []
+            written = memory_answer_text(data)[0]
+            plan = project_write.build(project_write.parse_sections(written), nodes, wanted)
+            if plan.operations:
+                await ChangeSetStore(state.sessionmaker, state.settings.hub_timezone).propose(
+                    user.uuid,
+                    project.id,
+                    plan.operations,
+                    title=f"Aufgaben neu geschrieben: {', '.join(plan.touched)}"[:200],
+                    summary=turn.last_user_text[:500],
+                    task_id=draft_id,
+                    agent_plan=True,
+                )
+        except GatewayError as exc:
+            error = exc.message
+        except SetError as exc:
+            error = str(exc)
+            plan.operations = []
+    except BaseException:  # a stop while it writes: the line goes, nothing shows it running
+        await asyncio.shield(_drop_message(request, user, turn, progress.id))
+        raise
     await _drop_message(request, user, turn, progress.id)
     yield chat.sse("progress_done", {"message_id": progress.id})
     if error:
@@ -2154,6 +2158,20 @@ async def _new_message(
         return msg
 
 
+async def _new_progress(request: Request, user: CurrentUser, turn: Turn, content: str) -> Message:
+    """A running progress line. A stop can land after the row is committed but before its id is
+    back with the caller, who then cannot drop it, and the chat would show a tool running that
+    no longer is: the row is written to the end, dropped again, and the stop goes on (#586)."""
+    creating = spawn(_new_message(request, user, turn, content, kind="progress", status="running"))
+    try:
+        return await asyncio.shield(creating)
+    except asyncio.CancelledError:
+        with contextlib.suppress(Exception):
+            row = await creating
+            await _drop_message(request, user, turn, row.id)
+        raise
+
+
 async def _drop_message(request: Request, user: CurrentUser, turn: Turn, message_id: int) -> None:
     try:
         async with services(request).sessionmaker() as db:
@@ -2578,9 +2596,7 @@ async def _checked_answer(
                 if event == "tools_start":
                     line = _RESEARCH_LINE[chat.hub_language(turn.language, turn.last_user_text)]
                     text = line if research else ""
-                    progress = await _new_message(
-                        request, user, turn, text, kind="progress", status="running"
-                    )
+                    progress = await _new_progress(request, user, turn, text)
                     progress_id = progress.id
                     state.runs.alias(turn.run_key, progress_id)  # a reload sees it "running"
                     yield chat.sse("progress", {"message_id": progress_id, "text": text})

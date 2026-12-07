@@ -194,3 +194,56 @@ def test_asking_to_apply_a_waiting_set_points_to_its_button_and_starts_no_run(
     assert status == 200 and kinds[-1] == "done", kinds
     assert "tools_start" not in kinds and "report" not in kinds  # no new run
     assert hints and "Angehakte anwenden" in hints[0] and "1.1: body, title «" in hints[0]
+
+
+def test_a_stop_while_the_tasks_are_written_takes_the_progress_line_away(
+    client: TestClient, connect
+) -> None:
+    """A stop during the writer's model call left 'Writing the tasks …' running in the chat for
+    good (no cleanup ran on a cancel; #586)."""
+    import threading
+
+    from tests.fakenode import eventually
+
+    fake = online_node(client, connect, "node-a", loaded=["small"])
+    use_model(client)
+    store = ProjectStore(client.app.state.sessionmaker)
+
+    async def setup() -> None:
+        project = await store.create_project(DEV_ADMIN_ID, title="Topcoat")
+        topic = await store.create_node(DEV_ADMIN_ID, project.id, kind="topic", title="Themes")
+        await store.create_node(
+            DEV_ADMIN_ID, project.id, kind="task", title="Recherche", parent_id=topic.id
+        )
+
+    client.portal.call(setup)
+    writing = threading.Event()
+    release = threading.Event()
+
+    def answer(req: dict) -> str | None:
+        if req["messages"][0]["content"].startswith("You write tasks"):
+            writing.set()
+            release.wait(15)  # the stop comes while the model writes
+            return "### 1.1 Recherche\n- [ ] lesen"
+        return None
+
+    fake.answer_fn = answer
+    conv = new_conv(client, application="project")
+    t = threading.Thread(
+        target=lambda: ask_with(client, conv, "Bitte arbeite 1.1 in Topcoat genauer aus"),
+        daemon=True,
+    )
+    t.start()
+    assert writing.wait(10)
+
+    def kinds() -> list[str]:
+        messages = client.get(f"/api/conversations/{conv}", headers=AUTH).json()["messages"]
+        return [m["kind"] for m in messages]
+
+    assert "progress" in kinds()
+    stopped = client.post(f"/api/conversations/{conv}/stop", headers=AUTH)
+    release.set()
+    t.join(timeout=15)
+    assert stopped.status_code == 200
+    eventually(lambda: "progress" not in kinds())
+    assert "progress" not in kinds()
