@@ -6,6 +6,7 @@ import { requestOpen } from "../layout/intent";
 import { INBOX_GROUPS, type InboxCounts, type InboxItem } from "../types";
 import { APPLICATIONS, AppTag } from "./AppTag";
 import type { Translate } from "../i18n/translate";
+import { usePoll } from "../data/usePoll";
 
 const POLL_MS = 30_000;
 
@@ -87,9 +88,9 @@ export function InboxPage({ api, tick }: Props) {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
   }, [load, tick]);
+  // the stream's inbox events bump `tick`; the poll only covers what a reconnect lost
+  usePoll(load, POLL_MS);
 
   async function read(item: InboxItem) {
     try {
