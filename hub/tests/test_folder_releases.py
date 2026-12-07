@@ -76,6 +76,18 @@ def test_the_sent_config_carries_the_releases_and_the_stored_one_never() -> None
     assert fr.config_refused({"tools": {"read_roots": []}}) == ""
 
 
+def test_a_release_in_the_stored_config_is_never_sent(client: TestClient, windows) -> None:
+    """Without a live release the stored config goes out as it is, unless it carries releases
+    itself (written by some other path): those are dropped, not sent."""
+    node_id, _ = windows
+    nodes = client.app.state.nodes
+    stored = {"tools": {"read_roots": ["/srv/logs"], "temp_read_roots": [{"id": "forged"}]}}
+    sent, hash_ = call(client, nodes.sent_config, uuid.UUID(node_id), stored, frozenset())
+    assert sent["tools"] == {"read_roots": ["/srv/logs"]} and hash_ is not None
+    plain = {"tools": {"read_roots": ["/srv/logs"]}}
+    assert call(client, nodes.sent_config, uuid.UUID(node_id), plain, frozenset()) == (plain, None)
+
+
 def test_the_card_speaks_the_hubs_words_in_the_persons_language() -> None:
     en = fr.texts("node-amd", FOLDER, "en")
     de = fr.texts("node-amd", FOLDER, "de")
