@@ -10,7 +10,7 @@ nothing about those."""
 
 import re
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from topcoat_hub.question_time import Window
@@ -43,6 +43,12 @@ _DURATION = re.compile(r"^(\d+)\s*([mhdw])$", re.I)
 _UNITS = {"m": "minutes", "h": "hours", "d": "days", "w": "weeks"}
 
 
+def _utc(at: datetime) -> datetime:
+    """A time without a zone, in UTC: the node reads a since/until without a zone as UTC, and the
+    question's window carries the person's offset (question_time)."""
+    return at.astimezone(UTC).replace(tzinfo=None) if at.tzinfo is not None else at
+
+
 def _when(text: Any, now: datetime) -> datetime | None:
     """A since/until as the tools read it; ``None`` when the hub cannot tell."""
     if not isinstance(text, str) or not text.strip():
@@ -59,7 +65,7 @@ def _when(text: Any, now: datetime) -> datetime | None:
         at = datetime.fromisoformat(t.upper().replace("Z", "+00:00"))
     except ValueError:
         return None
-    return at.replace(tzinfo=None)
+    return _utc(at)
 
 
 def searched(
@@ -110,10 +116,11 @@ def missed_range(
         ranges = {r: rg for r, rg in read.items() if rg is not None}
         if len(ranges) < len(read):
             continue  # a range the hub cannot read: it does not judge it
-        if any(s < window.until and e > window.since for s, e in ranges.values()):
+        since, until = _utc(window.since), _utc(window.until)
+        if any(s < until and e > since for s, e in ranges.values()):
             continue  # one of them looked at the named time
         looked = "; ".join(
-            f"[{r}] {timed[r][0]} {rg[0]:%Y-%m-%d %H:%M} to {rg[1]:%Y-%m-%d %H:%M}"
+            f"[{r}] {timed[r][0]} {rg[0]:%Y-%m-%d %H:%M} to {rg[1]:%Y-%m-%d %H:%M} UTC"
             for r, rg in ranges.items()
         )
         return (

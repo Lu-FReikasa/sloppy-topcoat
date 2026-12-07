@@ -3,6 +3,7 @@ the loop's other U12 gaps: empty results are no repeat of each other, a repeat r
 tool's own inputs, and "looked" means a result came back (gaps 3, 7)."""
 
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
@@ -69,6 +70,24 @@ def test_a_read_without_since_that_reads_lines_of_any_age_is_not_judged() -> Non
 def test_a_no_that_answers_the_question_is_no_claim_of_absence() -> None:
     text = "No, the crash came from the power supply: errors at 14:48 [E1]."
     assert missed_range(text, [], CRASH, WINDOW, NOW) == ""
+
+
+def test_a_window_in_the_persons_zone_is_compared_in_utc() -> None:
+    """The window carries the person's offset; a since/until without a zone is UTC on the node."""
+    berlin = named_window(
+        "am 6. Dezember 2026 gegen 14:47", date(2026, 12, 7), ZoneInfo("Europe/Berlin")
+    )
+    assert berlin is not None  # 13:47-15:47 Berlin = 12:47-14:47 UTC
+    utc_read = {
+        "E1": ("windows.events", {"since": "2026-12-06T12:00:00", "until": "2026-12-06T13:00:00"})
+    }
+    assert missed_range("No crash events were found [E1].", [], utc_read, berlin, NOW) == ""
+    late = {
+        "E1": ("windows.events", {"since": "2026-12-06T15:00:00", "until": "2026-12-06T16:00:00"})
+    }
+    assert "UTC" in missed_range("No crash events were found [E1].", [], late, berlin, NOW)
+    zoned = {"E1": ("windows.events", {"since": "2026-12-06T13:00:00+01:00"})}
+    assert missed_range("No crash events were found [E1].", [], zoned, berlin, NOW) == ""
 
 
 # --- in a run -----------------------------------------------------------------------------------
