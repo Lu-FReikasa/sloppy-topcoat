@@ -74,6 +74,15 @@ pub struct Window {
     pub app_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub private_check: String,
+    /// The program of the window's owner (`GW_OWNER`, followed to the root owner) when it is
+    /// owned: an extension popup or a dialog belongs to its owner (#563). Only for the guide's
+    /// frame check; never sent or read.
+    #[serde(skip)]
+    pub owner_process: String,
+    /// The window has an owner (`owner_process` is empty when that owner's program cannot be
+    /// named).
+    #[serde(skip)]
+    pub owned: bool,
 }
 
 /// One element of the focus chain. There is no value: version 1 reads none. The top-level window

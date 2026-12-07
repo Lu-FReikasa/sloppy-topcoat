@@ -1,6 +1,7 @@
 """A finished thorough research becomes a report in the Ablage (D102).
 
-The agent loop calls :func:`file_for_task` when a task of the program Research ends ``done``. It
+The agent loop calls :func:`file_for_task` when a task of the program Research ends ``done``; for
+the agent task of a block program the program calls it itself (#610, ``blocks/service.py``). It
 reads what the run left behind (the diagnosis, the evidence, the sections the model wrote, the
 record of its model requests), lets :mod:`topcoat_hub.report_doc` assemble the document and
 stores it as version 1 (a task that is continued makes the next version). The frames ``default``

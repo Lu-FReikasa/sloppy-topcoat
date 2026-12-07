@@ -31,7 +31,7 @@ class StartBody(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
 
 
-async def _may_research(request: Request, user: CurrentUser) -> None:
+async def may_research(request: Request, user: CurrentUser) -> None:
     """The person has the Research application (its template is visible to them)."""
     async with services(request).sessionmaker() as db:
         access = await resolve_access(db, user.uuid, user.role)
@@ -83,7 +83,7 @@ def _view(run: LiveBlockRun, language: str = "") -> dict[str, Any]:
 
 @router.post("/runs", status_code=202)
 async def start(body: StartBody, request: Request, user: CurrentUser = Depends(api_user)) -> Any:
-    await _may_research(request, user)
+    await may_research(request, user)
     try:
         run = await _service(request).start_function(
             user,

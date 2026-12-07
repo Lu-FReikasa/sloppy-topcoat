@@ -1999,6 +1999,16 @@ export interface ConversationThread {
 export const INBOX_GROUPS = ["decide", "errors", "results"] as const;
 export type InboxGroup = (typeof INBOX_GROUPS)[number];
 
+/** One finding of a lab digest item (D133). ``text`` is the hub's English line; ``params`` its
+ *  parts (names and counts the machines reported), from which the inbox writes the line. */
+export interface LabFindingRef {
+  kind?: string;
+  node?: string;
+  source?: string;
+  text?: string;
+  params?: Record<string, string | number>;
+}
+
 /** Something that happened and wants to be read. `ref` says which window shows the matter. */
 export interface InboxItem {
   id: string;
@@ -2006,8 +2016,15 @@ export interface InboxItem {
   kind: string;
   title: string;
   summary: string;
-  /** ``task_id``: the task a lab digest item's "Look into it" started (D133). */
-  ref: { module?: string; props?: Record<string, string>; task_id?: string };
+  /** ``task_id``: the task a lab digest item's "Look into it" started (D133); ``findings`` and
+   *  ``total``: what a lab digest item found, which the inbox writes in the person's language. */
+  ref: {
+    module?: string;
+    props?: Record<string, string>;
+    task_id?: string;
+    findings?: LabFindingRef[];
+    total?: number;
+  };
   urgent: boolean;
   /** Urgent and not yet settled: reading it does not put it away. */
   unresolved: boolean;
