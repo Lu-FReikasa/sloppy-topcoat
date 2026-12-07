@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -94,7 +95,7 @@ func sqliteURIPath(p string) string {
 // the node's account, which can keep the server from opening its own database later) when the
 // folder is writable, or fail when it is not. Such a database is opened as unchanging instead.
 func walWithoutShm(db string) bool {
-	f, err := os.Open(db) //nolint:gosec // the path passed resolveRead
+	f, err := os.Open(db) //nolint:gosec // the path passed mediaDBFile
 	if err != nil {
 		return false
 	}
@@ -208,6 +209,28 @@ func plainText(field, s string) error {
 
 func (o Options) mediaRunner() SQLiteRunner { return o.MediaSQL }
 
+// mediaDBFile checks the configured database file (#755). It is an entry of its own, not a read
+// root: files.* never see it or its folder, and media.history reads only this one file with its
+// fixed queries. So the path itself must be exact: absolute and clean, no link anywhere in it (a
+// link could point the fixed queries at another file), a regular file. sqlite3 opens it read-only
+// with -nofollow, which also refuses a link swapped in after this check.
+func mediaDBFile(path string) (string, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return "", errors.New("the path must be absolute and clean")
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("it cannot be read: %s", fsReason(err))
+	}
+	if real != path {
+		return "", errors.New("the path goes through a link; name the file itself")
+	}
+	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() {
+		return "", errors.New("it is not a regular file")
+	}
+	return path, nil
+}
+
 func mediaHistoryCap(o Options) capability.Capability {
 	var sources []string
 	for k := range o.MediaDatabases {
@@ -278,16 +301,11 @@ func mediaHistoryCap(o Options) capability.Capability {
 			if hasSince && k.when == "" {
 				return nil, inputErr("since is not a filter of %s %s", in.Source, in.Kind)
 			}
-			// the database file is checked like any file a person released: inside a read root,
-			// not a link out of it, no secret name; sqlite3 gets the resolved path
-			r, err := o.resolveRead(path)
+			db, err := mediaDBFile(path)
 			if err != nil {
 				return nil, fmt.Errorf("the configured %s database: %w", in.Source, err)
 			}
-			if st, err := os.Lstat(r.real); err != nil || !st.Mode().IsRegular() {
-				return nil, fmt.Errorf("the configured %s database is not a regular file", in.Source)
-			}
-			return o.mediaQuery(ctx, r.real, in.Source, in.Kind, k, mediaFilter{title: in.Title, account: in.Account, since: since, hasSince: hasSince, limit: limit})
+			return o.mediaQuery(ctx, db, in.Source, in.Kind, k, mediaFilter{title: in.Title, account: in.Account, since: since, hasSince: hasSince, limit: limit})
 		},
 	}
 }

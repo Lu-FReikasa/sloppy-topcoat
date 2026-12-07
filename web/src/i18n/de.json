@@ -389,6 +389,23 @@
       "tooLong": "Der Pfad ist zu lang (höchstens 512 Zeichen).",
       "duplicate": "Dieser Ordner steht schon in der Liste."
     },
+    "media": {
+      "heading": "Wiedergabeverlauf von Medienservern",
+      "hint": "Die Datenbankdatei von Plex oder Jellyfin, die media.history mit festen Abfragen liest: wer was auf welchem Gerät abgespielt hat, und die Wiedergabeeinstellungen. Passwörter und Tokens werden nie gelesen. Die Datei ist kein freigegebener Ordner: Die Dateiwerkzeuge sehen weder sie noch die Dateien daneben. Binden Sie den Ordner der Datenbank schreibgeschützt in den Node ein und nennen Sie hier die Datei.",
+      "plexLabel": "Plex-Datenbankdatei",
+      "jellyfinLabel": "Jellyfin-Datenbankdatei",
+      "plexPlaceholder": "/…/Plug-in Support/Databases/com.plexapp.plugins.library.db",
+      "jellyfinPlaceholder": "/…/data/jellyfin.db",
+      "save": "Datenbanken speichern",
+      "saveNote": "Mit einer gespeicherten Datei ist media.history für diesen Node eingeschaltet; leeren Sie beide Felder, um es auszuschalten.",
+      "problem": {
+        "notFile": "Verwenden Sie den absoluten Linux-Pfad der Datenbankdatei, beginnend mit /.",
+        "unc": "Netzwerkpfade (UNC) und Gerätepfade werden nicht angenommen.",
+        "dots": "Ein Pfad mit .- oder ..-Segmenten wird nicht angenommen.",
+        "tooLong": "Der Pfad ist zu lang (höchstens 512 Zeichen).",
+        "uriChars": "Der Pfad darf kein ?, # oder % enthalten."
+      }
+    },
     "windowsHeading": "Windows-Prüfungen",
     "windowsHint": "Ereignisprotokoll, Dienste, Treiber, Datenträger, Netzwerk, Autostart und mehr: feste Nur-Lese-Skripte des Node. Niemand kann ihm einen Befehl mitgeben. Aus, bis Sie sie einschalten.",
     "windowsToggle": "Windows-Lesechecks (windows.*) für diesen Node einschalten"

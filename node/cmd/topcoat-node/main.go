@@ -688,11 +688,12 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 				if p, err := exec.LookPath("ffprobe"); err == nil {
 					o.Media = tools.FFprobe{Path: p}
 				}
-				// media.history needs sqlite3 (in the tools image) and a configured database (#400)
-				if len(c.MediaDatabases) > 0 {
-					if p, err := exec.LookPath("sqlite3"); err == nil {
-						o.MediaDatabases, o.MediaSQL = c.MediaDatabases, tools.SQLite3{Path: p}
-					}
+			}
+			// media.history needs sqlite3 (in the tools image) and a configured database (#400);
+			// the database is an entry of its own, no read root needed (#755)
+			if runtime.GOOS == "linux" && len(c.MediaDatabases) > 0 {
+				if p, err := exec.LookPath("sqlite3"); err == nil {
+					o.MediaDatabases, o.MediaSQL = c.MediaDatabases, tools.SQLite3{Path: p}
 				}
 			}
 			o.DesktopDeny = c.DesktopDeny

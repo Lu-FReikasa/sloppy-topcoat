@@ -56,9 +56,10 @@ type Options struct {
 	// Media reads the metadata of media files with ffprobe (media.probe); nil = not offered. It
 	// works only inside ReadRoots, like files.read.
 	Media MediaProber
-	// MediaDatabases are the media servers' SQLite databases ("plex", "jellyfin" -> file inside a
-	// read root) that media.history reads with fixed queries through MediaSQL (sqlite3 in the tools
-	// image); without either media.history is not offered (#400).
+	// MediaDatabases are the media servers' SQLite database files ("plex", "jellyfin" -> path) that
+	// media.history reads with fixed queries through MediaSQL (sqlite3 in the tools image). They are
+	// entries of their own, not read roots: files.* never see them (#755). Without either
+	// media.history is not offered (#400).
 	MediaDatabases map[string]string
 	MediaSQL       SQLiteRunner
 	// winRules applies the Windows path rules; set by NewRegistry on Windows and by tests.
@@ -198,9 +199,10 @@ func NewRegistry(o Options) *capability.Registry {
 		if o.Media != nil {
 			mustRegister(r, mediaProbeCap(o))
 		}
-		if o.MediaSQL != nil && len(o.MediaDatabases) > 0 {
-			mustRegister(r, mediaHistoryCap(o))
-		}
+	}
+	// media.history reads its own configured database files, not the read roots (#755)
+	if o.MediaSQL != nil && len(o.MediaDatabases) > 0 {
+		mustRegister(r, mediaHistoryCap(o))
 	}
 	if o.Web.SearxngURL != "" {
 		mustRegister(r, webSearch(o))

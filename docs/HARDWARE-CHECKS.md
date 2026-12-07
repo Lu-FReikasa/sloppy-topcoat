@@ -94,7 +94,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | File | Unverified | Live check |
 |---|---|---|
 | `node/internal/tools/cap_media.go` | `media.probe` beyond one Unraid host | `media.probe` on files of another host |
-| `node/internal/tools/cap_mediahistory.go` | the table and column names of the media servers | `media.history` against Plex and Jellyfin |
+| `node/internal/tools/cap_mediahistory.go` | the table and column names of the media servers; the read of a running server's WAL database through a read-only folder mount that is no read root (#755) | `media.history` against Plex and Jellyfin, with the Databases folder mounted `:ro` and not in `read_roots`; `files.list` on that folder is refused |
 | `node/internal/tools/cap_keycloak.go` | the admin API of a real Keycloak | `keycloak.snapshot`, `keycloak.user` |
 | `node/internal/tools/cap_kuma.go` | a running Uptime Kuma | `kuma.monitors` |
 | `node/internal/tools/cap_omada.go` | the Omada firmware's logs and events | `omada.events`, `omada.alerts`, `omada.audit_logs` |

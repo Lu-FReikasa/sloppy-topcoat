@@ -74,7 +74,7 @@
     {"name": "files.read", "group": "files", "roles": [], "note": "offered only where a person released folders (tools.read_roots)"},
     {"name": "files.search", "group": "files", "roles": [], "note": "offered only where a person released folders (tools.read_roots)"},
     {"name": "media.probe", "group": "files", "roles": [], "note": "offered only where a person released folders (tools.read_roots) and ffprobe is installed (Linux, the tools image)"},
-    {"name": "media.history", "group": "files", "roles": [], "note": "offered only where tools.media_databases names a Plex or Jellyfin database inside tools.read_roots and sqlite3 is installed (Linux, the tools image)"},
+    {"name": "media.history", "group": "files", "roles": [], "note": "offered only where tools.media_databases names a Plex or Jellyfin database (its own entry, not a read root: #755) and sqlite3 is installed (Linux, the tools image)"},
     {"name": "shell.read", "group": "shell", "roles": [], "note": "offered only where tools.shell_socket is set (default off)"},
     {"name": "docker.restart", "group": "docker", "roles": [], "note": "state-changing; offered only with tools.docker_write_host and restart_containers"},
     {"name": "compose.restart", "group": "docker", "roles": [], "note": "state-changing; offered only with tools.docker_write_host and restart_containers"},
