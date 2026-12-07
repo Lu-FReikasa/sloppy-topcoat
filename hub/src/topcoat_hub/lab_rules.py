@@ -4,7 +4,8 @@ rules, no model, pure functions (the run in :mod:`topcoat_hub.lab_digest` hands 
 A finding has a ``kind``, the ``node``, the ``source`` (a log source, ``health`` or ``monitors``), a
 ``fingerprint`` (what makes it the same finding in the next run), ``evidence`` (the digest id, the
 section and the template key or event), ``first_seen`` and ``new``. A fingerprint that was open in
-the person's previous digest of the node is not new again; it closes when a run no longer sees it.
+the person's newest earlier digest of the node that read its section is not new again; it closes
+when a run that reads the section no longer sees it (an offline run closes nothing).
 
 Kinds for V1: ``new_error_template``, ``error_burst``, ``restart``, ``unhealthy``, ``disk``,
 ``monitor_down``, ``node_offline``. ``notified`` says whether an inbox item has told the person;
@@ -111,14 +112,18 @@ def seen(
     for old in history[:BURST_RUNS]:
         for k, n in template_counts(old).items():
             runs.setdefault(k, []).append(n)
+    known: set[str] = set()  # the log sources an earlier digest has read
     for old in history:
         seen_keys |= set(template_counts(old))
+        known |= {str(s.get("name")) for s in _sources(old)}
 
     for src in _sources(sections):
         name = str(src.get("name"))
         for t in _list(src.get("templates")):
-            if not history:
-                break  # a person's first digest of a node is the baseline, not news
+            if name not in known:
+                # the first digest that reads a source is its baseline, not news: a person's
+                # first digest of a node, a new source, a new logs grant, a week of failed reads
+                break
             if not isinstance(t, dict) or t.get("level") != "error" or not t.get("key"):
                 continue
             key = str(t["key"])
@@ -170,6 +175,27 @@ def seen(
     for f in out:
         unique.setdefault(f["fingerprint"], f)
     return list(unique.values())
+
+
+def open_before(earlier: list[tuple[dict[str, Any], list[Any]]]) -> list[dict[str, Any]]:
+    """The findings still open before a new digest. ``earlier``: (sections, findings) of the
+    person's earlier digests of the node, newest first. A finding comes from the newest digest that
+    read its section: a run that could not (the node offline, a read that failed) does not close it,
+    or every open finding would be told again after each offline run."""
+    out: list[dict[str, Any]] = []
+    for section in SECTIONS:
+        for secs, findings in earlier:
+            if _ok(secs, section) is None:
+                continue
+            out += [
+                f
+                for f in findings
+                if isinstance(f, dict) and (f.get("evidence") or {}).get("section") == section
+            ]
+            break
+    if earlier:
+        out += [f for f in earlier[0][1] if isinstance(f, dict) and f.get("kind") == "node_offline"]
+    return out
 
 
 def carry(

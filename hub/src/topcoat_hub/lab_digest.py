@@ -28,6 +28,7 @@ from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import load_only
 
 from topcoat_hub import clock, lab_rules
 from topcoat_hub.background import current
@@ -265,7 +266,8 @@ class LabDigests:
             return written
 
     async def _findings(self, db: AsyncSession, row: LabDigest) -> list[dict[str, Any]]:
-        """The rules over one new digest and this person's earlier ones of the node (D133 §4)."""
+        """The rules over one new digest and this person's earlier ones of the node (D133 §4); an
+        open finding is carried from the newest digest that read its section."""
         earlier = list(
             await db.scalars(
                 select(LabDigest)
@@ -286,7 +288,10 @@ class LabDigests:
             [r.sections or {} for r in earlier],
             previous.sections if previous is not None else None,
         )
-        return lab_rules.carry(found, list(previous.findings or []) if previous else [], row.run_at)
+        before = lab_rules.open_before(
+            [(r.sections or {}, list(r.findings or [])) for r in earlier]
+        )
+        return lab_rules.carry(found, before, row.run_at)
 
     async def notify(self, user_id: uuid.UUID, now: datetime) -> InboxItem | None:
         """One inbox item for every finding not told yet (D133 §4), unless the person is in their
@@ -310,6 +315,8 @@ class LabDigests:
                 await db.scalars(
                     select(LabDigest)
                     .where(LabDigest.user_id == user_id, LabDigest.run_at >= now - HISTORY)
+                    # the findings only: a week of every node's sections is large and not read here
+                    .options(load_only(LabDigest.id, LabDigest.run_at, LabDigest.findings))
                     .order_by(LabDigest.run_at.desc())
                 )
             )

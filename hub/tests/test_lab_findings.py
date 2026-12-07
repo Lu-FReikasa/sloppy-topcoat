@@ -268,3 +268,33 @@ def test_a_finding_is_shown_only_with_the_section_it_rests_on(client: TestClient
     _run(client, revoke)
     (row,) = _run(client, read)
     assert {f["kind"] for f in row.findings} == {"unhealthy", "monitor_down"}
+
+
+def test_a_source_no_earlier_digest_read_is_a_baseline_too() -> None:
+    # the week before only had failed log reads (or no logs grant): its templates are not "new"
+    failed = {"logs": {"status": "error"}, "health": {"status": "ok", "data": {"problems": []}}}
+    assert lab_rules.seen("n", "d", _logs(("k1", 3, "error")), [failed], failed) == []
+    # once a digest has read the source, a template it never saw is new
+    hist = [_logs(("k1", 3, "error")), failed]
+    found = lab_rules.seen("n", "d", _logs(("k2", 1, "error")), hist, hist[0])
+    assert _kinds(found) == [("new_error_template", "k2")]
+
+
+def test_a_run_that_could_not_read_a_section_does_not_close_its_findings() -> None:
+    disk = {
+        "kind": "disk",
+        "fingerprint": "disk|n|health|disk /",
+        "evidence": {"digest": "d1", "section": "health"},
+        "text": "x",
+    }
+    told = lab_rules.carry([disk], [], NOW)
+    told = [{**told[0], "notified": True}]
+    ok = {"health": {"status": "ok", "data": {"problems": ["disk /: 95% used"]}}}
+    offline = {"health": {"status": "offline"}}
+    # newest first: one offline run after the run that told it
+    before = lab_rules.open_before([(offline, []), (ok, told)])
+    again = lab_rules.carry([disk], before, NOW + timedelta(hours=2))
+    assert again[0]["new"] is False and again[0]["notified"] is True
+    assert again[0]["first_seen"] == NOW.isoformat()
+    # a run that read the section and no longer saw it closed it
+    assert lab_rules.open_before([(ok, []), (ok, told)]) == []
