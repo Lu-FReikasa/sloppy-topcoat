@@ -81,3 +81,12 @@ def test_a_long_answer_full_of_offer_words_is_read_in_bounded_time() -> None:
         )
         is not None
     )
+
+
+def test_the_offer_tail_does_not_start_inside_a_word_or_count_trailing_space() -> None:
+    """#591 review: a cut through "Marshall I" must not leave a "shall I" offer, and trailing
+    whitespace must not push a real offer out of the searched tail."""
+    cut = "Marshall I" + " b" * 196 + "?"  # the tail starts right after "Mar"
+    assert len(cut) - chat_loop.OFFER_TAIL == 3
+    assert not chat_loop.ends_with_offer(cut)
+    assert chat_loop.ends_with_offer("x " * 300 + "Shall I check it?" + " \n" * 300)

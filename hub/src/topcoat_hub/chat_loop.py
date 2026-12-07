@@ -42,8 +42,11 @@ def last_sentence(text: str) -> str:
 
 def ends_with_offer(text: str) -> bool:
     """Does ``text`` end with an offer? Only its last ``OFFER_TAIL`` characters are searched, so
-    the time stays bounded however long the text is."""
-    return OFFER.search(text[-OFFER_TAIL:]) is not None
+    the time stays bounded however long the text is. Trailing space does not count, and the search
+    starts at a position rather than on a slice, so ``\b`` still sees the character before the
+    cut ("Marshall I …?" cut after "Mar" is no "shall I …?")."""
+    text = text.rstrip()
+    return OFFER.search(text, max(0, len(text) - OFFER_TAIL)) is not None
 
 
 def closing_offer(text: str) -> str:
