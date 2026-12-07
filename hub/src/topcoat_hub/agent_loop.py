@@ -33,6 +33,7 @@ from topcoat_hub import (
     agent_done,
     agent_hits,
     agent_hooks,
+    agent_scope,
     agent_sources,
     agent_stages,
     agent_tests,
@@ -273,15 +274,25 @@ WORKSHOP_CHANGES = frozenset(
 )
 
 
-def _repeat_hint(capability: str) -> str:
-    """What the agent may do instead of repeating a call: only what this capability offers."""
+REPEAT_HINT_INPUTS = 8  # the inputs a repeat refusal names
+
+
+def _repeat_hint(capability: str, schema: Any = None) -> str:
+    """What the agent may do instead of repeating a call: only what this capability offers, by
+    the inputs its schema names (live U12: a filtered event read was told to change start_line,
+    an input it does not have)."""
     if capability == READ_CAPABILITY:
         return "Read the next piece with its next_offset, or finish."
     if capability == SEARCH_CAPABILITY:
         return "Ask a different question, or read a document by its path, or finish."
-    return (
-        "Make a different call (a long file: other start_line/end_line, or find=<text>) or finish."
-    )
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if isinstance(props, dict) and props:
+        names = list(props)[:REPEAT_HINT_INPUTS]
+        return (
+            f"Make a different call: change what {capability} is asked "
+            f"({', '.join(names)}), or finish."
+        )
+    return "Make a different call or finish."
 
 
 def refusal_reason(
@@ -1359,17 +1370,27 @@ class AgentLoop:
                 await self._end_stage(state, action)  # a step's result, not the answer yet
                 continue
             if isinstance(action, prompts.Finish):
-                if not state.tags and not state.nudged and state.calls == 0:
-                    # a diagnosis nobody looked for: send the model to look first, once
+                if not state.tags and not state.nudged and not state.refused_writes:
+                    # (a refused proposal has its own, more exact note in _sent_back)
+                    # a diagnosis nobody looked for: send the model to look first, once. "Looked"
+                    # is a result, not an attempt (live U12: the only call was refused for an
+                    # input, and the answer said nothing was found)
                     state.nudged = True
                     await self._observe(
                         state,
                         "error",
-                        "You finished without looking at anything, so nothing you say can be "
-                        "tagged live. Look first: make at least one tool call that can show "
-                        "whether your suspicion is true. Finish without looking only if no "
-                        "available tool could possibly help, and then tag every claim "
-                        '"assumption".',
+                        (
+                            "None of your calls brought back a result (each was refused or "
+                            "failed: see the errors), so nothing you say can be tagged live and "
+                            "nothing was shown to be absent. Make the call again with the fix "
+                            "the error names, or another call that can show it. "
+                            if state.calls
+                            else "You finished without looking at anything, so nothing you say "
+                            "can be tagged live. Look first: make at least one tool call that "
+                            "can show whether your suspicion is true. "
+                        )
+                        + "Finish without looking only if no available tool could possibly "
+                        'help, and then tag every claim "assumption".',
                     )
                     continue
                 if await self._sent_back(state, action):
@@ -1556,6 +1577,19 @@ class AgentLoop:
                     await self._observe(s, "error", problem)
                     return True
                 s.hints.append("a claim cites a read of another source than the one it names")
+            # "nothing was found" from reads of another time than the question names (U12)
+            problem = agent_scope.missed_range(
+                f.summary, f.findings, reads, self._named_window(s), s.clock.replace(tzinfo=None)
+            )
+            if problem:
+                if not s.scope_nudged:
+                    s.scope_nudged = True
+                    await self._observe(s, "error", problem)
+                    return True
+                s.hints.append(
+                    "a claim that something was not there rests on reads of another time range "
+                    "than the question names"
+                )
         problem = prompts.blanket_evidence(f)
         if problem and not s.blanket_nudged:
             s.blanket_nudged = True  # once: a second draft like it is delivered (and checked)
@@ -2174,7 +2208,8 @@ class AgentLoop:
                 s,
                 "error",
                 f"This exact call failed a moment ago ({s.failed_keys[key]}). The same call "
-                f"gives the same answer: change the input or finish. {_repeat_hint(a.capability)}",
+                "gives the same answer: change the input or finish. "
+                + _repeat_hint(a.capability, match.get("input_schema")),
                 tool={**info, "ok": False, "code": "repeat"},
             )
             return
@@ -2260,7 +2295,7 @@ class AgentLoop:
                 s,
                 "error",
                 f"You already made this call: see [{s.seen[key]}]. A call that asks the same "
-                f"counts as this one. {_repeat_hint(a.capability)}"
+                f"counts as this one. {_repeat_hint(a.capability, match.get('input_schema'))}"
                 + _asked_before(s.seen, a.node, a.capability),
                 tool={**info, "ok": False, "code": "repeat"},
             )
@@ -2525,12 +2560,16 @@ class AgentLoop:
         # a result that brings nothing new (empty, or the same as an earlier one) is counted; after
         # a few in a row the model is told so (live 2026-11-09: the answer was in E2, the run went
         # on with eleven more variants of the same search until it was stopped for repeats)
+        empty = says_nothing(result.get("output"))
+        # two calls that both find nothing are no repeat of each other: they asked different
+        # things (live U12: two event reads with other filters, both empty, were called "the
+        # same result as [E1]")
         digest = result_digest(a.capability, result.get("output"), full)
-        same_as = s.digests.get(digest)
-        s.digests.setdefault(digest, ev.ref)
+        same_as = None if empty else s.digests.get(digest)
+        if not empty:
+            s.digests.setdefault(digest, ev.ref)
         if same_as:
             notes.append(f"the same result as [{same_as}]")
-        empty = says_nothing(result.get("output"))
         nothing_new = bool(same_as) or empty
         s.nothing_new = s.nothing_new + 1 if nothing_new else 0
         if same_as and not empty:  # content the run already had: one more toward the wrap-up
@@ -3104,6 +3143,7 @@ class _Run:
     log_pages: int = 0  # next parts of logs shown in this run (LOG_PAGES_PER_RUN)
     log_capped: set[str] = field(default_factory=set)  # log calls told to search instead
     source_nudged: bool = False  # a draft citing a read of another source was sent back once
+    scope_nudged: bool = False  # a "nothing found" from another time range was sent back once
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
     prechecked: bool = False

