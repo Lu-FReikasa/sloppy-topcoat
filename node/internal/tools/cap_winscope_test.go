@@ -110,6 +110,14 @@ func TestWindowsEventsTakesUntil(t *testing.T) {
 	if _, err := winCall(t, ps, "windows.events", `{}`); err != nil || ps.env["TC_UNTIL"] != "" {
 		t.Errorf("without until the range ends now: %v %v", ps.env, err)
 	}
+	// until alone: the default window is the 24 hours before it, not a refusal for a since nobody gave
+	out, err = winCall(t, ps, "windows.events", `{"until":"2026-10-04T00:00:00Z"}`)
+	if err != nil || ps.env["TC_SINCE"] != "2026-10-03T00:00:00Z" || ps.env["TC_UNTIL"] != "2026-10-04T00:00:00Z" {
+		t.Errorf("until alone: %v %v", ps.env, err)
+	}
+	if note, _ := out["note"].(string); !strings.Contains(note, "24 hours before until") {
+		t.Errorf("note: %s", note)
+	}
 	for _, in := range []string{`{"since":"2026-10-04","until":"2026-10-03"}`, `{"until":"when i say"}`, `{"since":"1h","until":"2h"}`} {
 		if _, err := winCall(t, ps, "windows.events", in); err == nil {
 			t.Errorf("%s: want an input error", in)

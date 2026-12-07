@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"topcoat/node/internal/providers/capability"
@@ -366,6 +367,11 @@ var winCaps = []winCap{
 				}
 				idList = append(idList, fmt.Sprint(id))
 			}
+			// until (#754): files.search, logs.search and the other time-filtered reads take it too
+			until, hasUntil, err := parseWhen(in.Until, o.now())
+			if err != nil {
+				return nil, nil, err
+			}
 			since, sinceDefault := in.Since, in.Since == ""
 			if sinceDefault {
 				since = "24h"
@@ -374,10 +380,10 @@ var winCaps = []winCap{
 			if err != nil {
 				return nil, nil, err
 			}
-			// until (#754): files.search, logs.search and the other time-filtered reads take it too
-			until, hasUntil, err := parseWhen(in.Until, o.now())
-			if err != nil {
-				return nil, nil, err
+			if sinceDefault && hasUntil {
+				// the default window is the 24 hours before until, not before now: an until
+				// further back than a day would otherwise be refused for a since nobody gave
+				t = until.Add(-24 * time.Hour)
 			}
 			untilEnv := ""
 			if hasUntil {

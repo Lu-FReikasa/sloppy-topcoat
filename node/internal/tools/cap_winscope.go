@@ -141,7 +141,11 @@ func (s *eventScope) emptyNote() string {
 		b.WriteString(" contains searches the message text, not the source name: for a source use provider or a preset.")
 	}
 	if s.sinceDefault {
-		b.WriteString(" since was not given, so the window is the last 24 hours: give since (and until) for the time asked about.")
+		if s.hasUntil {
+			b.WriteString(" since was not given, so the window is the 24 hours before until: give since for the time asked about.")
+		} else {
+			b.WriteString(" since was not given, so the window is the last 24 hours: give since (and until) for the time asked about.")
+		}
 	}
 	return b.String()
 }

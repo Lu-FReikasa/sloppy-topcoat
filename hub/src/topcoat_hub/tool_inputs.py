@@ -170,8 +170,10 @@ def until_fix(
     until = out.pop("until")
     if until in (None, ""):
         return out, []
+    # the model's own text: cut like the node's 40-character until, never echoed at length
+    shown = until[:40] if isinstance(until, str) else "(not a time)"
     return out, [
-        f"left out until {until!r}: {capability} on this node takes since but no until, so it "
+        f"left out until {shown!r}: {capability} on this node takes since but no until, so it "
         "read from since to now; entries after that time can be in the answer, check their times"
     ]
 

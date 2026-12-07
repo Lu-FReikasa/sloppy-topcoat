@@ -182,3 +182,8 @@ def test_an_until_the_tool_does_not_take_is_left_out_with_a_note() -> None:
     assert until_fix("docker.ps", call, {"properties": {"all": {}}}) == (call, [])
     assert until_fix("windows.events", {"since": "1d"}, old) == ({"since": "1d"}, [])
     assert until_fix("windows.events", call, None) == (call, [])
+    # a model's reasoning written into until is not echoed back at length
+    out, notes = until_fix("windows.events", {"until": "x" * 5000}, old)
+    assert out == {} and "x" * 41 not in notes[0]
+    out, notes = until_fix("media.history", {"until": ["2026-12-07"]}, old)
+    assert out == {} and "not a time" in notes[0]
