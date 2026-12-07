@@ -31,6 +31,7 @@ import (
 	"topcoat/node/internal/providers/sysinfo"
 	"topcoat/node/internal/providers/watcher"
 	"topcoat/node/internal/store"
+	"topcoat/node/internal/tools"
 	"topcoat/node/internal/yield"
 )
 
@@ -51,6 +52,10 @@ type Options struct {
 	// NewCapabilities builds the capability registry of a tool node from config.tools (E2-04);
 	// nil = this node offers none.
 	NewCapabilities func(*protocol.ToolsConfig) *capability.Registry
+	// Releases is the node's account of the one-off folder releases (D137): config.tools.
+	// temp_read_roots goes in on every config, capability.invoke's release argument is checked
+	// against it. nil = this node takes no releases (the argument is refused).
+	Releases *tools.ReleaseLedger
 	// VoiceModels downloads voice models (models.download with target_kind stt or tts, #109);
 	// nil = this node cannot.
 	VoiceModels VoiceModelDownloader
@@ -361,6 +366,13 @@ func (a *Agent) applyConfig(cfg protocol.NodeConfig, hash string) {
 	dedicated := a.hasDedicatedGPU()
 	a.press.SetConfig(cfg.EffectivePressureFor(dedicated), cfg.Residents)
 	proc.SetLowPriority(cfg.EffectiveYieldFor(dedicated).LowPriority)
+	if a.opts.Releases != nil {
+		var rs []protocol.TempReadRoot
+		if cfg.Tools != nil {
+			rs = cfg.Tools.TempReadRoots
+		}
+		a.opts.Releases.Apply(rs)
+	}
 	a.mu.Lock()
 	var oldCaps *capability.Registry
 	if a.opts.NewCapabilities != nil && (a.caps == nil || !a.toolsCfg.Equal(cfg.Tools)) {

@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -500,4 +502,65 @@ func TestOnlyTheHubCanVouchForAWebURLAndOnlyForTheURLCapabilities(t *testing.T) 
 	if res.OK || res.Error.Code != protocol.ErrInvalidArgs {
 		t.Fatalf("%+v", res)
 	}
+}
+
+// TestCapabilityInvokeUnderAFolderRelease: the hub names a one-off folder release (D137) and the
+// task that calls; the node checks both against config.tools.temp_read_roots.
+func TestCapabilityInvokeUnderAFolderRelease(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "crash.log"), []byte("boom\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const id, task, other = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	caps := `"files.read","docker.ps"`
+	_, hc, inv := toolsSetup(t, toolsConfig(caps, `"capability.invoke","capability.execute"`), func(o *Options) {
+		o.Releases = tools.NewReleaseLedger(nil)
+		o.NewCapabilities = func(*protocol.ToolsConfig) *capability.Registry {
+			reg := tools.NewRegistry(tools.Options{ReleasesOn: true})
+			ps, _ := fake.NewToolsRegistry().Get("docker.ps")
+			_ = reg.Register(ps)
+			return reg
+		}
+	})
+	for _, c := range inv.Capabilities {
+		if c.Release != tools.ReleaseCapabilities[c.Name] {
+			t.Errorf("%s announces release %v", c.Name, c.Release)
+		}
+	}
+	exp := time.Now().Add(30 * time.Minute).UTC().Format(time.RFC3339)
+	rel, _ := json.Marshal(dir)
+	cfg := strings.Replace(toolsConfig(caps, `"capability.invoke","capability.execute"`), `"capabilities":`,
+		`"tools":{"temp_read_roots":[{"id":"`+id+`","path":`+string(rel)+`,"task":"`+task+`","expires_at":"`+exp+`","max_reads":5,"max_bytes":1000}]},"capabilities":`, 1)
+	hc.send(t, protocol.TypeConfig, configBody(t, cfg))
+	read := `{"capability":"files.read","input":{"path":` + mustQuote(filepath.Join(dir, "crash.log")) + `}`
+	res := hc.action(t, "capability.invoke", read+`,"release":{"id":"`+id+`","task":"`+task+`"}}`)
+	if !res.OK {
+		t.Fatalf("%+v", res.Error)
+	}
+	for args, want := range map[string]string{
+		read + `,"release":{"id":"` + id + `","task":"` + other + `"}}`:                             "another task",
+		read + `,"release":{"id":"` + other + `","task":"` + task + `"}}`:                           "ended",
+		`{"capability":"docker.ps","input":{},"release":{"id":"` + id + `","task":"` + task + `"}}`: "takes no release",
+		read + `,"release":{"id":"` + id + `"}}`:                                                    "release must hold",
+		read + `,"release":{"id":"` + id + `","task":"` + task + `","path":"/"}}`:                   "release must hold",
+	} {
+		res := hc.action(t, "capability.invoke", args)
+		if res.OK || !strings.Contains(res.Error.Message, want) {
+			t.Fatalf("%s: %+v", args, res)
+		}
+	}
+	// without a release, files.read reads nothing: there is no lasting root
+	if res := hc.action(t, "capability.invoke", read+`}`); res.OK {
+		t.Fatalf("read without a release: %+v", res)
+	}
+	// no other action takes it
+	res = hc.action(t, "capability.execute", `{"capability":"files.read","input":{},"proposal":"`+testProposal+`","hash":"`+testHash+`","release":{"id":"`+id+`","task":"`+task+`"}}`)
+	if res.OK || res.Error.Code != protocol.ErrInvalidArgs {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func mustQuote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }

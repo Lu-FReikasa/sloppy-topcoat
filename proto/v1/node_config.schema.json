@@ -567,6 +567,32 @@
           "uniqueItems": true,
           "description": "the only directories files.list and files.read look into (HOST-01, D89); empty or missing releases none and the capabilities are not offered (default deny). Not a filesystem root, no UNC or device path. Files whose names mark them as secrets are refused even inside a root"
         },
+        "temp_read_roots": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "path", "task", "expires_at", "max_reads", "max_bytes"],
+            "properties": {
+              "id": {"type": "string", "format": "uuid"},
+              "path": {"type": "string", "maxLength": 512, "pattern": "^(/|[A-Za-z]:[\\\\/]).+"},
+              "account": {"type": "string", "pattern": "^S-1-[0-9]+(-[0-9]+){1,14}$"},
+              "task": {"type": "string", "format": "uuid"},
+              "expires_at": {"type": "string", "format": "date-time"},
+              "max_reads": {"type": "integer", "minimum": 1, "maximum": 200},
+              "max_bytes": {"type": "integer", "minimum": 1, "maximum": 20971520}
+            }
+          },
+          "description": "one-off folder releases (D137), each created by the person's click on a card for one agent task, read-only: files.list / files.read / files.search read under one only when capability.invoke names it with the task. The node ends a release at expires_at or 2 h after it first saw it (its own clock), when the config no longer names it, and every release of the first config after a start; it counts max_reads and max_bytes itself and checks proto/files/release-deny.json on every read. Not a change of the tools config (no rebuild). Windows nodes first"
+        },
+        "release_deny": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {"type": "string", "pattern": "^[^/\\\\:\\x00-\\x1f]{1,96}$"},
+          "uniqueItems": true,
+          "description": "folder or file names (globs) added to the fixed deny list of folder releases (proto/files/release-deny.json, D137); it only lengthens that list"
+        },
         "media_databases": {
           "type": "object",
           "additionalProperties": false,

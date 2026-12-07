@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,7 +34,7 @@ func (a *Agent) capabilityInfos() []protocol.CapabilityInfo {
 	for _, n := range reg.Names() {
 		c, _ := reg.Get(n)
 		info := capability.InfoOf(c)
-		out = append(out, protocol.CapabilityInfo{Name: n, Description: info.Description, ReadOnly: info.ReadOnly, Scratch: info.Scratch, Manage: info.Manage, URLOrigin: info.URLOrigin, InputSchema: c.InputSchema()})
+		out = append(out, protocol.CapabilityInfo{Name: n, Description: info.Description, ReadOnly: info.ReadOnly, Scratch: info.Scratch, Manage: info.Manage, URLOrigin: info.URLOrigin, Release: info.Release, InputSchema: c.InputSchema()})
 	}
 	return out
 }
@@ -42,7 +43,7 @@ func (a *Agent) capabilityInfos() []protocol.CapabilityInfo {
 // capability must be switched on in config.capabilities and read-only — a capability that changes
 // something is never run by this action (D15: it needs a confirmation of that single action).
 func (a *Agent) actCapabilityInvoke(ctx context.Context, args map[string]json.RawMessage) (any, *protocol.Error, func()) {
-	if perr := onlyKeys(args, "capability", "input", "repo", "url_origin"); perr != nil {
+	if perr := onlyKeys(args, "capability", "input", "repo", "url_origin", "release"); perr != nil {
 		return nil, perr, nil
 	}
 	return a.runCapability(ctx, args, runInvoke)
@@ -181,6 +182,29 @@ func (a *Agent) runCapability(ctx context.Context, args map[string]json.RawMessa
 			return nil, errorf(protocol.ErrInvalidArgs, "capability %s takes no url_origin", name), nil
 		}
 		ctx = tools.WithPersonURL(ctx)
+	}
+	// a one-off folder release (D137): the hub names the release and the task that calls; the
+	// node checks both against what it was given and keeps expiry and caps itself. Only
+	// capability.invoke takes it (the other actions refuse the key above).
+	if raw, has := args["release"]; has {
+		var rel struct {
+			ID   string `json:"id"`
+			Task string `json:"task"`
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&rel); err != nil || !protocol.IsUUID(rel.ID) || !protocol.IsUUID(rel.Task) {
+			return nil, errorf(protocol.ErrInvalidArgs, "release must hold the release id and the task id"), nil
+		}
+		if !tools.ReleaseCapabilities[name] || a.opts.Releases == nil {
+			return nil, errorf(protocol.ErrInvalidArgs, "capability %s takes no release on this node", name), nil
+		}
+		r, err := a.opts.Releases.Begin(rel.ID, rel.Task)
+		if err != nil {
+			return nil, errorf(protocol.ErrNotAllowed, "%s", err.Error()), nil
+		}
+		a.log.Info("reading under a folder release", "capability", name, "release", rel.ID, "task", rel.Task)
+		ctx = tools.WithRelease(ctx, a.opts.Releases, r)
 	}
 	select {
 	case a.capSem <- struct{}{}:

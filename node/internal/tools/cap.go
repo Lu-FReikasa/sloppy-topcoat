@@ -47,6 +47,20 @@ type Options struct {
 	// ReadRoots are the only directories files.list and files.read look into (HOST-01); empty means
 	// none: the capabilities are not offered at all.
 	ReadRoots []string
+	// ReleasesOn lets files.* read under a one-off folder release (D137, config.tools.temp_read_roots)
+	// named by capability.invoke; set on Windows nodes. ReleaseDeny lengthens the fixed deny list
+	// (proto/files/release-deny.json).
+	ReleasesOn  bool
+	ReleaseDeny []string
+	// FixedVolume, SystemRoot and ProfilesDir answer what Windows says (tests set them); nil/"" =
+	// ask the system. evalRoot resolves a released folder in tests.
+	FixedVolume func(string) bool
+	SystemRoot  string
+	ProfilesDir func() string
+	evalRoot    func(string) string
+	// release is the release a call reads under (set by forCall, never configured).
+	release        *activeRelease
+	releasePerOpen int64
 	// NoSystemd marks a host without systemd (Unraid, a container): journal.logs and service.* are
 	// not offered, and inventory, health.check and logs.search say so instead of failing.
 	NoSystemd bool
@@ -105,12 +119,16 @@ func (o Options) now() time.Time {
 // fn is a capability made of a function.
 type fn struct {
 	name, desc, schema string
-	run                func(ctx context.Context, in json.RawMessage) (any, error)
+	// release: the capability reads under a one-off folder release (D137) when the call names one
+	release bool
+	run     func(ctx context.Context, in json.RawMessage) (any, error)
 }
 
 func (f fn) Name() string                 { return f.name }
 func (f fn) InputSchema() json.RawMessage { return json.RawMessage(f.schema) }
-func (f fn) Info() capability.Info        { return capability.Info{Description: f.desc, ReadOnly: true} }
+func (f fn) Info() capability.Info {
+	return capability.Info{Description: f.desc, ReadOnly: true, Release: f.release}
+}
 
 func (f fn) Invoke(ctx context.Context, in json.RawMessage) (json.RawMessage, error) {
 	v, err := f.run(ctx, in)
@@ -182,10 +200,13 @@ func NewRegistry(o Options) *capability.Registry {
 		mustRegister(r, docsReadCap(o))
 	}
 	// Reading files of the host exists only where a person released folders (default deny)
-	if len(o.ReadRoots) > 0 {
+	// (or, on a node that takes folder releases, D137, for reads under a release only)
+	if len(o.ReadRoots) > 0 || o.ReleasesOn {
 		mustRegister(r, filesListCap(o))
 		mustRegister(r, filesReadCap(o))
 		mustRegister(r, filesSearchCap(o))
+	}
+	if len(o.ReadRoots) > 0 {
 		if o.Media != nil {
 			mustRegister(r, mediaProbeCap(o))
 		}

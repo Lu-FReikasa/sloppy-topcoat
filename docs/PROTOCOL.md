@@ -106,7 +106,7 @@ using the machine, E2-05 B) · `offline` (hub-side only). Precedence when severa
 | `models.download` | `source` = `{"type": "huggingface", "repo", "file", optional "revision"}`, optional `target_name`, optional `target_kind` (`model` default, `stt`, `tts`; #109; `dialogue`, #250) | start download in the background, progress via `download_progress` events |
 | `models.delete` | `model` | delete local files (requires `confirm: true`) |
 | `models.cancel_download` | `model`, optional `kind` (`model` default, `stt`, `tts`, `dialogue`) | stop a running `models.download`; the `.part` file stays for a later resume (#424) |
-| `capability.invoke` | `capability`, `input`, `url_origin`? (`"person"`, only for a capability whose inventory entry has `url_origin: true`) | run one read-only capability of a tool node (E2-04, see "Tool nodes"; `url_origin`: see "Web capabilities") |
+| `capability.invoke` | `capability`, `input`, `url_origin`? (`"person"`, only for a capability whose inventory entry has `url_origin: true`), `release`? (`{id, task}`, only for a capability whose inventory entry has `release: true`) | run one read-only capability of a tool node (E2-04, see "Tool nodes"; `url_origin`: see "Web capabilities"; `release`: see `config.tools.temp_read_roots`) |
 | `capability.execute` | `capability`, `input`, `proposal` (uuid), `hash` (SHA-256 hex) | run one **state-changing** capability the user confirmed (E3-01b, see "Proposals and confirmed execution"); the mirror of `capability.invoke` |
 | `build.manage` | `capability`, `input` | run one step of the build service (NS-01, D80; see "Build service"): only a capability named `build.*` with `manage: true`; the hub starts it only on a signed-in admin's click on the Releases page; the build service never signs |
 | `hub.manage` | `capability`, `input` | run the roll-out of the hub on the production host (NS-01, phase 5): only the capability `hub.update` (`image`, `digest`, optional `dry_run`), which checks that the image on the host has the digest that was built and tested and then runs `deploy/update-hub.sh` (revision check, dump, health check, automatic way back); the hub sends it only on the admin's own click |
@@ -1042,6 +1042,26 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 - **`config.tools.desktop_deny`** (D131; additive, protocol version unchanged): at most 50 program file names
   (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
   `proto/desktop/deny.json`. It can only lengthen that list.
+- **`config.tools.temp_read_roots`** (D137; additive, protocol version unchanged; Windows nodes first): at most 20
+  one-off folder releases, each `{id, path, account?, task, expires_at, max_reads (1–200), max_bytes (1–20 MiB)}`,
+  created only by the person's click on the hub's card for one agent task. `files.list`, `files.read` and
+  `files.search` read under a release only when `capability.invoke` carries `release: {id, task}` (set by the hub
+  outside the input, never by a model) and the task is the one the release was made for; such a call reads only the
+  released folder, never `read_roots`. The node keeps its own account: it ends a release at `expires_at` or 2 hours
+  after it first saw it, whichever comes first (its own clock), when a config no longer names it, and every release
+  of the first config after a start (it cannot account for earlier reads); a later push cannot widen a release it
+  knows. It counts every opened folder or file as a read and charges each file's size (at most what one call reads
+  of it: 256 KiB for `files.read`, 64 MiB for `files.search`) against `max_bytes` before reading. Refused under a
+  release, on every call and on the path actually opened: a drive or filesystem root, the Windows folder, the
+  profiles folder (as Windows names it) and everything in it (read by the desktop helper, D137 step 4, not built), a
+  drive that is not a local fixed disk, on Linux the folders of `never_linux`, every name of
+  `proto/files/release-deny.json` plus `release_deny` plus the node's own secret names, and a file with more than one
+  hard link. A node that takes releases says so with `release: true` on its `files.*` inventory entries and offers
+  `files.*` (switched on by `config.capabilities` as always) also without `read_roots`; the hub sends `release` only
+  to such a node (an older node would refuse the key). The field is not a change of the tools config: pushing a
+  release does not rebuild the capabilities.
+- **`config.tools.release_deny`** (D137; additive): at most 100 folder or file names (globs, case-insensitive) added
+  to the fixed deny list of folder releases. It can only lengthen that list.
 - **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
   `topcoat-node docker-read-proxy`, which forwards only the four reads below and drops the
   container's environment from the inspect answer; default `unix:///var/run/docker.sock`, the

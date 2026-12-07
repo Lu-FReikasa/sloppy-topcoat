@@ -416,6 +416,11 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer) int {
 		opts.Watcher = watcher.NewSystem()
 		opts.NewRunner = realRunner(d.Path, opts.GPU, opts.SysInfo, logger)
 		opts.NewCapabilities = realCapabilities(logger, d.Path, opts.GPU)
+		// one-off folder releases (D137) come to Windows nodes first; the ledger outlives the
+		// capability registry, which is rebuilt when config.tools changes
+		if runtime.GOOS == "windows" {
+			opts.Releases = tools.NewReleaseLedger(nil)
+		}
 		opts.NewImageRunner = realImageRunner(d.Path, opts.GPU, logger)
 		// UNVERIFIED on real hardware: voice model downloads against the real huggingface.co
 		opts.VoiceModels = &voice.Downloader{DataDir: d.Path, HF: &hf.Client{Token: os.Getenv("HF_TOKEN")}}
@@ -695,6 +700,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 				}
 			}
 			o.DesktopDeny = c.DesktopDeny
+			o.ReleaseDeny = c.ReleaseDeny
 			o.RestartContainers, o.RestartUnits = c.RestartContainers, c.RestartUnits
 			if c.ShellSocket != "" {
 				o.Shell = tools.SocketShell{Path: c.ShellSocket}
@@ -711,6 +717,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 			o.Windows = tools.PowerShell{}
 			o.Desktop = deskhelper.Client{} // desktop.* asks the helper in the person's session (D131)
 			o.Registry = winreg.Local{}     // windows.registry reads HKLM itself, HKCU through the helper (#317)
+			o.ReleasesOn = true             // files.* read under a one-off folder release (D137)
 		}
 		// the credentials of the connector capabilities (Uptime Kuma, Omada) are in a file that is
 		// only read here; without it, or with a section missing, those capabilities are not offered
