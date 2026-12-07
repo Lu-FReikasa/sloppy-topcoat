@@ -158,6 +158,12 @@ def test_a_read_is_new_only_where_it_asks_for_lines_not_shown_yet() -> None:
     assert not new({"start_line": 1000}, shown, None)  # no line numbers: the count alone decides
     assert not new({"start_line": "x"}, shown, 2796)
     assert not new({"start_line": True}, shown, 2796)
+    # the window starts at start_line: creeping the start a line at a time shows nothing new
+    windows = [(1, 250), (251, 500), (501, 750), (751, 1000)]
+    assert not new({"start_line": 2}, windows, 2796)
+    assert not new({"start_line": 600, "end_line": 2796}, windows, 2796)
+    assert new({"start_line": 900}, windows, 2796)  # its window reaches past line 1000
+    assert new({"start_line": 1001}, windows, 2796)
 
 
 def _file(call_input: dict[str, Any], total: int = 1000) -> dict[str, Any]:

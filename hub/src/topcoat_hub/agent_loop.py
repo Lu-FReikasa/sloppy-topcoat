@@ -709,17 +709,23 @@ def unread_parts(shown: list[tuple[int, int]], total: int) -> list[tuple[int, in
 def reads_unread_lines(
     call_input: dict[str, Any], shown: list[tuple[int, int]], total: int | None
 ) -> bool:
-    """Whether a file read asks for lines the run has not seen yet. A read that moves on into the
-    unread part of a long file is no search (live 2026-12-07: a 2796-line file, read in four
-    windows, was refused at line 1000 and the answer said the rest was "not read")."""
-    if total is None:
+    """Whether a file read would show lines the run has not seen yet. A read that moves on into
+    the unread part of a long file is no search (live 2026-12-07: a 2796-line file, read in four
+    windows, was refused at line 1000 and the answer said the rest was "not read").
+
+    The read shows one window from ``start_line`` (``end_line`` alone does not move it), so the
+    unread line must lie within a window's reach of the start, else a model that moves the start
+    by a line at a time (2, 3, 4, ...) would read shown lines again past the budget. A window is
+    taken to be as long as the longest one the run has seen of this file."""
+    if total is None or not shown:
         return False
     start, end = call_input.get("start_line", 1), call_input.get("end_line")
     if not isinstance(start, int) or isinstance(start, bool) or start < 1:
         return False
     if not isinstance(end, int) or isinstance(end, bool) or end > total:
         end = total
-    return first_unread(shown, start) <= end
+    reach = max(last - first + 1 for first, last in shown)
+    return first_unread(shown, start) <= min(end, start + reach - 1)
 
 
 def window_lines(output: Any, nxt: int | None) -> tuple[tuple[int, int], int] | None:
@@ -2315,7 +2321,8 @@ class AgentLoop:
             if unread:  # the lines asked for were shown; others were not
                 read_hint = (
                     "Lines "
-                    + ", ".join(f"{a_}-{b_}" if a_ != b_ else str(a_) for a_, b_ in unread)
+                    + ", ".join(f"{a_}-{b_}" if a_ != b_ else str(a_) for a_, b_ in unread[:5])
+                    + (" and more" if len(unread) > 5 else "")
                     + f' are not read yet: read on with "start_line": {unread[0][0]}, or work '
                     "with what you have and finish."
                 )
@@ -2600,6 +2607,7 @@ class AgentLoop:
             reads = json.dumps([a.node, "repo.read"])[:-1]
             s.file_reads = {k: v for k, v in s.file_reads.items() if not k.startswith(reads)}
             s.file_shown = {k: v for k, v in s.file_shown.items() if not k.startswith(reads)}
+            s.file_total = {k: v for k, v in s.file_total.items() if not k.startswith(reads)}
         s.seen[key] = ev.ref
         s.outputs[key] = KeptOutput.kept(full, shown, a.capability in LOG_CAPABILITIES)
         if file_key:
