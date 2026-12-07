@@ -997,6 +997,9 @@ class AgentProposal(Base):
         UUID(as_uuid=True), ForeignKey("nodes.id", ondelete="SET NULL")
     )
     node_name: Mapped[str] = mapped_column(String(63))
+    # what ``capability`` names: "capability" (a capability of a tool node, run by
+    # capability.execute) or "node_action" (one of the node's own whitelisted actions, D134 S2)
+    kind: Mapped[str] = mapped_column(String(20), default="capability", server_default="capability")
     capability: Mapped[str] = mapped_column(String(100))
     input: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     reason: Mapped[str] = mapped_column(Text)

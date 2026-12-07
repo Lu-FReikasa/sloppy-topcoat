@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"topcoat/node/internal/diskfree"
 	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/providers/fake"
+	"topcoat/node/internal/providers/watcher"
 )
 
 const (
@@ -333,5 +335,24 @@ func TestInventoryReportsAddresses(t *testing.T) {
 	inv := n.hc.waitType(t, protocol.TypeInventory)
 	if !strings.Contains(string(inv.Body), `"addresses":["127.0.0.1"]`) {
 		t.Fatalf("%s", inv.Body)
+	}
+}
+
+// A transfer that passed busyForTransfer before a game started is refused when it claims its
+// slot: the game start sets the gaming set first and aborts transfers after it, under the
+// same lock the claim takes (ledger #586).
+func TestATransferIsNotClaimedOnceAGameStarted(t *testing.T) {
+	a := &Agent{gaming: map[string]watcher.Event{"game.exe": {Process: "game.exe", Started: true}}, baseCtx: context.Background()}
+	if run, _, perr := a.claimTransfer("t1", "send"); perr == nil || perr.Code != protocol.ErrBusy || run != nil || a.xfer != nil {
+		t.Fatalf("claimed while gaming: %+v %+v", run, perr)
+	}
+	a.gaming = map[string]watcher.Event{}
+	a.cooling = true
+	if _, _, perr := a.claimTransfer("t1", "send"); perr == nil || perr.Code != protocol.ErrBusy {
+		t.Fatalf("claimed during the cooldown: %+v", perr)
+	}
+	a.cooling = false
+	if _, _, perr := a.claimTransfer("t1", "send"); perr != nil {
+		t.Fatalf("refused after the game: %+v", perr)
 	}
 }

@@ -21,9 +21,10 @@ def test_0086_drops_the_old_columns_and_a_downgrade_restores_them(migrated_db: s
             conn.execute(
                 text(
                     "INSERT INTO projects (id, user_id, application, title, scope)"
-                    " VALUES (:id, :u, 'project', 'Req', '{}')"
+                    " VALUES (:id, :u, 'project', :t, '{}')"
                 ),
-                {"id": project, "u": DEV_ADMIN_ID},
+                # unique: titles are unique per person and other tests leave their projects
+                {"id": project, "u": DEV_ADMIN_ID, "t": f"Req {project.hex[:8]}"},
             )
             for nid, number, state in ((node, "1", "awaiting_click"), (other, "2", "stopped")):
                 conn.execute(

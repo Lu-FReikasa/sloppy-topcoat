@@ -84,10 +84,14 @@ func (a *Agent) busyForTransfer() *protocol.Error {
 	return nil
 }
 
-// claimTransfer registers the transfer; nil if another one is open.
+// claimTransfer registers the transfer; nil if another one is open or a game started since
+// busyForTransfer (checked under the same lock a game start takes before it aborts transfers).
 func (a *Agent) claimTransfer(id, role string) (*transferRun, context.Context, *protocol.Error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if len(a.gaming) > 0 || a.cooling {
+		return nil, nil, errorf(protocol.ErrBusy, "node is busy gaming; no model transfer now")
+	}
 	if a.xfer != nil {
 		return nil, nil, errorf(protocol.ErrBusy, "transfer %s is still open on this node", a.xfer.id)
 	}

@@ -240,7 +240,7 @@ def _view(name: str, models: dict[str, bool]) -> SimpleNamespace:
 
 
 @pytest.mark.asyncio
-async def test_block_picks_see_only_house_models_and_no_worker(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+async def test_block_picks_see_only_house_models_and_a_worker_only_when_asked(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     from topcoat_hub.blocks import service
 
     async def no_ratings(_sessionmaker):  # type: ignore[no-untyped-def]
@@ -262,9 +262,17 @@ async def test_block_picks_see_only_house_models_and_no_worker(monkeypatch) -> N
     house = NodePolicy(
         house={"node-nvidia": "coder", "node-laptop": "qwen-4b"}, workers=("node-laptop",)
     )
-    assert [(c.node, c.model) for c in await ports(house).candidates()] == [
-        ("node-nvidia", "coder")
+    found = await ports(house).candidates()
+    # the worker's model is marked: a pick takes it only when it asks for a worker (#354 step 6)
+    assert [(c.node, c.model, c.worker) for c in found] == [
+        ("node-nvidia", "coder", False),
+        ("node-laptop", "qwen-4b", True),
     ]
+    from topcoat_hub.blocks import pick
+
+    assert pick.evaluate({}, found).node == "node-nvidia"  # type: ignore[union-attr]
+    on = pick.evaluate({"worker": True}, found)
+    assert on and (on.node, on.worker) == ("node-laptop", True)
     # without house models every pool model is a candidate, as before
     assert len(await ports(NodePolicy()).candidates()) == 3
 

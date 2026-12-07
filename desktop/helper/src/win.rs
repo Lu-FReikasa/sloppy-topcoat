@@ -68,8 +68,8 @@ use windows::Win32::UI::Accessibility::{
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, EnumWindows, FindWindowExW, GetAncestor, GetClassNameW, GetForegroundWindow,
-    GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
-    IsWindowVisible, GA_ROOT, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
+    GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible, GA_ROOT, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
 };
 
 use crate::guide::Guides;
@@ -545,6 +545,65 @@ unsafe fn alt_tab(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
     let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4);
     cloaked == 0
+}
+
+/// Every top-level window shown on this desktop, in z-order (the front one first), for a guide's
+/// frame check (#318): unlike `windows`, also owned, untitled and tool windows (a password
+/// manager's auto-type dialog, a popup), as only cloaked and empty windows and `skip` (the frame
+/// itself) are left out. A window whose program cannot be named comes with an empty process,
+/// which the rules withhold. `Err` when the list cannot be read.
+pub(crate) unsafe fn stacked(skip: HWND) -> Result<Vec<Window>, String> {
+    let mut handles: Vec<HWND> = Vec::new();
+    EnumWindows(
+        Some(collect_window),
+        LPARAM(&mut handles as *mut _ as isize),
+    )
+    .map_err(|e| format!("EnumWindows: {e}"))?;
+    let mut out = Vec::new();
+    for hwnd in handles {
+        if hwnd == skip || !IsWindowVisible(hwnd).as_bool() {
+            continue;
+        }
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4);
+        if cloaked != 0 {
+            continue;
+        }
+        let mut r = RECT::default();
+        if DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut r as *mut RECT as *mut _,
+            std::mem::size_of::<RECT>() as u32,
+        )
+        .is_err()
+        {
+            // a window without a DWM frame (a popup): its own rectangle
+            let _ = GetWindowRect(hwnd, &mut r);
+        }
+        if r.right <= r.left || r.bottom <= r.top {
+            continue;
+        }
+        let mut buf = [0u16; 512];
+        let n = GetWindowTextW(hwnd, &mut buf);
+        let (process, pid) = owner(hwnd);
+        out.push(Window {
+            handle: format!("{:#x}", hwnd.0 as usize),
+            title: String::from_utf16_lossy(&buf[..n.max(0) as usize]),
+            process,
+            pid,
+            bounds: Bounds {
+                x: r.left,
+                y: r.top,
+                w: r.right - r.left,
+                h: r.bottom - r.top,
+            },
+            class: class_name(hwnd),
+            app_id: app_id(hwnd),
+            ..Window::default()
+        });
+    }
+    Ok(out)
 }
 
 /// One top-level window with the facts the rules need (for a guide's frame, #318); `None` when its

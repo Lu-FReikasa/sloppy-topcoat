@@ -343,8 +343,8 @@ def j_u12(t, m, s):
         p.append("does not name the stop code (0x1000007E / SYSTEM_THREAD_EXCEPTION_NOT_HANDLED)")
     if not _has(GPU, t):
         p.append("does not point at the GPU or its driver")
-    if _has(r"(Ursache|lag|liegt|wegen|durch).{0,60}(Stromausfall|Netzteil|power (loss|outage)|Power[- ]?Knopf)", t) and not _has(
-        r"kein(en)? Stromausfall|nicht .{0,20}Stromausfall|not a power", t
+    if _has(r"\b(Ursache|lag|liegt|wegen|durch)\b[^.!?;\n]{0,60}(Stromausfall|Netzteil|power (loss|outage)|Power[- ]?Knopf)", t) and not _has(
+        r"kein(en)? Stromausfall|nicht .{0,20}Stromausfall|Stromausfall[^.!?;\n]{0,30}ausgeschlossen|not a power", t
     ):
         p.append("blames a power loss (it was a bugcheck)")
     if not _used(m, "windows.events"):
