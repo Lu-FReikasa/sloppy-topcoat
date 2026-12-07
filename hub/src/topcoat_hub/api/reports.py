@@ -12,6 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import screen_reads
 from topcoat_hub.agent_service import AgentError
+from topcoat_hub.api.report_answers import (
+    CommentList,
+    CommentOut,
+    ReportDetail,
+    ReportDiff,
+    ReportList,
+    ReportOut,
+    RevisionStarted,
+    VersionList,
+)
 from topcoat_hub.artifact_store import AUTO_ORIGINS
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
@@ -109,7 +119,7 @@ class StatusBody(BaseModel):
     status: str
 
 
-@router.get("")
+@router.get("", response_model=ReportList)
 async def list_reports(
     task_id: uuid.UUID | None = Query(default=None),
     user: CurrentUser = Depends(api_user),
@@ -138,7 +148,11 @@ async def list_reports(
     }
 
 
-@router.get("/images/{image_id}")
+@router.get(
+    "/images/{image_id}",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}, "description": "the picture"}},
+)
 async def get_image(
     image_id: uuid.UUID,
     user: CurrentUser = Depends(api_user),
@@ -163,7 +177,7 @@ async def get_image(
     )
 
 
-@router.get("/{report_id}")
+@router.get("/{report_id}", response_model=ReportDetail)
 async def get_report(
     report_id: uuid.UUID,
     version: int | None = Query(default=None, ge=1),
@@ -184,7 +198,7 @@ async def get_report(
     }
 
 
-@router.get("/{report_id}/versions")
+@router.get("/{report_id}/versions", response_model=VersionList, response_model_exclude_unset=True)
 async def list_versions(
     report_id: uuid.UUID,
     user: CurrentUser = Depends(api_user),
@@ -197,7 +211,7 @@ async def list_versions(
     return {"versions": [version_view(v) for v in rows]}
 
 
-@router.get("/{report_id}/diff")
+@router.get("/{report_id}/diff", response_model=ReportDiff)
 async def get_diff(
     report_id: uuid.UUID,
     old: int = Query(alias="from", ge=1),
@@ -211,7 +225,7 @@ async def get_diff(
         raise _error(exc) from exc
 
 
-@router.post("/{report_id}/comments", status_code=201)
+@router.post("/{report_id}/comments", status_code=201, response_model=CommentOut)
 async def add_comment(
     report_id: uuid.UUID,
     body: CommentBody,
@@ -228,7 +242,7 @@ async def add_comment(
     return comment_view(comment)
 
 
-@router.get("/{report_id}/comments")
+@router.get("/{report_id}/comments", response_model=CommentList)
 async def list_comments(
     report_id: uuid.UUID,
     version: int | None = Query(default=None, ge=1),
@@ -243,7 +257,7 @@ async def list_comments(
     return {"comments": [comment_view(c) for c in rows]}
 
 
-@router.patch("/{report_id}/comments/{comment_id}")
+@router.patch("/{report_id}/comments/{comment_id}", response_model=CommentOut)
 async def resolve_comment(
     report_id: uuid.UUID,
     comment_id: uuid.UUID,
@@ -270,7 +284,7 @@ async def _sync(request: Request, user: CurrentUser) -> None:
         await index.try_sync_user(user.uuid)
 
 
-@router.post("/{report_id}/status")
+@router.post("/{report_id}/status", response_model=ReportOut)
 async def set_status(
     report_id: uuid.UUID,
     body: StatusBody,
@@ -290,7 +304,7 @@ async def set_status(
     return view
 
 
-@router.post("/{report_id}/revise", status_code=202)
+@router.post("/{report_id}/revise", status_code=202, response_model=RevisionStarted)
 async def revise(
     report_id: uuid.UUID,
     body: ReviseBody,

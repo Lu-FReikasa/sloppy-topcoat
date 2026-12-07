@@ -15,6 +15,14 @@ from topcoat_hub import card_nonce, research_profile
 from topcoat_hub.agent_prompts import TOOL_MODES
 from topcoat_hub.agent_service import TOOL_MODES_KEY, AgentError, AgentService
 from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.api.agent_answers import (
+    Task,
+    TaskDetail,
+    ToolModesView,
+)
+from topcoat_hub.api.proposal_answers import (
+    Proposal,
+)
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
 from topcoat_hub.db import get_db
@@ -126,7 +134,7 @@ def _refused(exc: AgentError) -> HTTPException:
     return _error(exc.status, exc.code, exc.message)
 
 
-@router.post("/tasks", status_code=201)
+@router.post("/tasks", status_code=201, response_model=Task)
 async def start_task(
     body: StartRequest,
     request: Request,
@@ -154,7 +162,7 @@ async def start_task(
     return task_view(task)
 
 
-@router.get("/tasks")
+@router.get("/tasks", response_model=list[Task])
 async def list_tasks(
     limit: int = Query(100, ge=1, le=500),
     include_chat: bool = Query(False, description="also the checks that chat answers started"),
@@ -165,7 +173,7 @@ async def list_tasks(
     return [task_view(t) for t in await AgentStore(db, user.uuid).list(limit, origin)]
 
 
-@router.get("/tasks/{task_id}")
+@router.get("/tasks/{task_id}", response_model=TaskDetail, response_model_exclude_unset=True)
 async def get_task(
     task_id: uuid.UUID,
     request: Request,
@@ -185,7 +193,7 @@ async def get_task(
     }
 
 
-@router.post("/tasks/{task_id}/cancel")
+@router.post("/tasks/{task_id}/cancel", response_model=Task)
 async def cancel_task(
     task_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -195,7 +203,7 @@ async def cancel_task(
     return task_view(task)
 
 
-@router.post("/tasks/{task_id}/continue")
+@router.post("/tasks/{task_id}/continue", response_model=Task)
 async def continue_task(
     task_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -218,7 +226,7 @@ def _signed_in(user: CurrentUser) -> None:
         raise _error(403, "gui_only", "only the signed-in user confirms or refuses a proposal")
 
 
-@router.get("/proposals/pending")
+@router.get("/proposals/pending", response_model=list[Proposal], response_model_exclude_unset=True)
 async def pending_proposals(
     request: Request, user: CurrentUser = Depends(api_user)
 ) -> list[dict[str, Any]]:
@@ -226,7 +234,9 @@ async def pending_proposals(
     return await _proposals(request).pending(user.uuid)
 
 
-@router.get("/tasks/{task_id}/proposals")
+@router.get(
+    "/tasks/{task_id}/proposals", response_model=list[Proposal], response_model_exclude_unset=True
+)
 async def task_proposals(
     task_id: uuid.UUID,
     request: Request,
@@ -238,7 +248,7 @@ async def task_proposals(
     return await _proposals(request).for_task(user.uuid, task_id)
 
 
-@router.post("/proposals/manual")
+@router.post("/proposals/manual", response_model=Proposal, response_model_exclude_unset=True)
 async def manual_proposal(
     body: ManualProposalRequest, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -253,7 +263,7 @@ async def manual_proposal(
         raise _error(exc.status, exc.code, exc.message) from exc
 
 
-@router.get("/proposals/{proposal_id}")
+@router.get("/proposals/{proposal_id}", response_model=Proposal, response_model_exclude_unset=True)
 async def get_proposal(
     proposal_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -263,7 +273,9 @@ async def get_proposal(
         raise _error(exc.status, exc.code, exc.message) from exc
 
 
-@router.post("/proposals/{proposal_id}/execute")
+@router.post(
+    "/proposals/{proposal_id}/execute", response_model=Proposal, response_model_exclude_unset=True
+)
 async def execute_proposal(
     proposal_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -275,7 +287,9 @@ async def execute_proposal(
         raise _error(exc.status, exc.code, exc.message) from exc
 
 
-@router.post("/proposals/{proposal_id}/refuse")
+@router.post(
+    "/proposals/{proposal_id}/refuse", response_model=Proposal, response_model_exclude_unset=True
+)
 async def refuse_proposal(
     proposal_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -339,7 +353,7 @@ async def _tool_modes(request: Request, db: AsyncSession) -> dict[str, Any]:
     }
 
 
-@router.get("/settings")
+@router.get("/settings", response_model=ToolModesView)
 async def get_settings(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -350,7 +364,7 @@ async def get_settings(
     return await _tool_modes(request, db)
 
 
-@router.put("/settings")
+@router.put("/settings", response_model=ToolModesView)
 async def put_settings(
     body: ToolModes,
     request: Request,
