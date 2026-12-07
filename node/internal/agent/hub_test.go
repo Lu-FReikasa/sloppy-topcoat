@@ -346,6 +346,9 @@ func newHarness(t *testing.T, hubURL, dirPath string, profile fake.Profile, mods
 	h := &harness{world: world, watcher: fake.NewWatcher(), dir: d, logs: &syncBuffer{}, sleeps: make(chan time.Duration, 1024)}
 	var out io.Writer = h.logs
 	fr := world.Runner()
+	// HandshakeTimeout is the production one: a test stalled for a few seconds on a busy (Windows)
+	// runner before it sends the config must not make the node reconnect behind its back
+	// (ledger #586). Tests of the timeout itself set a short one.
 	opts := Options{
 		Identity:          store.Identity{HubURL: hubURL, NodeID: testNodeID, InsecureHTTP: true},
 		Key:               testKey,
@@ -360,7 +363,7 @@ func newHarness(t *testing.T, hubURL, dirPath string, profile fake.Profile, mods
 		AgentVersion:      "0.1.0-test",
 		Logger:            slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Backoff:           &backoff.Backoff{Min: 10 * time.Millisecond, Max: 80 * time.Millisecond},
-		HandshakeTimeout:  3 * time.Second,
+		HandshakeTimeout:  30 * time.Second,
 		HeartbeatInterval: time.Hour,
 		IdleCheckInterval: time.Hour,
 	}
