@@ -421,6 +421,9 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
     ]
     # the placeholder the loop writes when a run ended without a diagnosis is no text of the model
     summary = "" if data.summary.startswith("The run stopped (") else data.summary.strip()
+    # the chapters the model wrote are checked below; a list made from the key claims is not
+    # (the table of key claims checks those already, with their quotes)
+    written = [_without_source_list(text) for _, text in chapters]
     incomplete = bool(data.stop_reason) or not (chapters or summary or data.claims)
     why = _why(data, t) if incomplete else ""
     if not chapters:
@@ -460,13 +463,15 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
 
     # the chapters get the same mechanical check as a chat answer (citation_check.py, #609): a
     # sentence that cites E2 while nothing literal of it stands in E2. A mark the run does not
-    # have is listed below already (cites.unknown); pooled S marks are not checked here
+    # have is listed below already (cites.unknown); pooled S marks are not checked here. The box
+    # shows the marks as the numbers of the sources list, like the chapters do
     excerpts = {ref: row.excerpt or "" for ref, row in rows.items()}
     not_in_source: list[str] = []
-    for _, written in [("", foreword), *chapters]:
-        for finding in citation_check.unbacked(written, excerpts):
-            if finding["rule"] == "not_in_result" and finding["claim"] not in not_in_source:
-                not_in_source.append(finding["claim"])
+    for text in [_without_source_list(foreword), *written]:
+        for finding in citation_check.unbacked(text, excerpts):
+            claim = cites.convert(finding["claim"].lstrip("-*+ ").strip())
+            if finding["rule"] == "not_in_result" and claim not in not_in_source:
+                not_in_source.append(claim)
 
     # the box: what the run could not do. Written by the code, the model cannot reword it.
     limits: list[str] = []

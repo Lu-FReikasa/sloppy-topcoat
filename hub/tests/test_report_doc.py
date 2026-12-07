@@ -433,7 +433,8 @@ def test_a_chapter_sentence_whose_literal_parts_are_not_in_its_source_is_named()
         )
     )
     box = body[body.index("### Grenzen dieser Recherche") : body.index("## 1. Geschichte")]
-    assert "Nicht in der zitierten Quelle: systemd startete 2014 [E2]." in box
+    # the mark reads as the number of the sources list, as in the chapter
+    assert "Nicht in der zitierten Quelle: systemd startete 2014 [1]." in box
     assert "2010" not in box  # the sentence its source carries stays out of the box
     assert meta["citations_not_in_source"] == 1
 
@@ -449,3 +450,32 @@ def test_a_report_whose_chapters_stand_in_their_sources_names_nothing() -> None:
         )
     )
     assert any(line.startswith("Not in the cited source: ") for line in english["limits"])
+
+
+def test_the_check_skips_what_the_document_drops_or_the_key_claims_check_already() -> None:
+    # a list of sources the model wrote is dropped from the chapter, so it is not checked either
+    _, meta = build_document(
+        data(
+            failed=[],
+            stop_reason=None,
+            claims=[],
+            sections=[
+                ("Vorwort", "x"),
+                (
+                    "Geschichte",
+                    "systemd startete 2010 [E2].\n\n### Quellen\n- Wikipedia, 2025 [E2]",
+                ),
+            ],
+        )
+    )
+    assert meta["citations_not_in_source"] == 0
+    # without chapters the document lists the key claims; their table checks them with quotes
+    _, meta = build_document(
+        data(
+            failed=[],
+            stop_reason=None,
+            sections=[],
+            claims=[{"claim": "systemd startete 2014", "evidence": ["E2"]}],
+        )
+    )
+    assert meta["citations_not_in_source"] == 0
