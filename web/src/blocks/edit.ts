@@ -132,6 +132,20 @@ export function written(stack: Block[]): string[] {
   return out;
 }
 
+/** The item names (`as`) of the for_each loops in a stack, nested stacks included (#688). */
+export function loopNames(stack: Block[]): string[] {
+  const out: string[] = [];
+  const walk = (blocks: Block[]) => {
+    for (const b of blocks) {
+      if (b.b === "for_each" && typeof b.as === "string" && !out.includes(b.as)) out.push(b.as);
+      for (const key of STACK_KEYS) if (Array.isArray(b[key])) walk(b[key] as Block[]);
+      if (Array.isArray(b.lanes)) for (const lane of b.lanes as Block[][]) walk(lane);
+    }
+  };
+  walk(stack);
+  return out;
+}
+
 class Checker {
   issues: Issue[] = [];
   constructor(private probe?: Probe) {}
@@ -268,7 +282,10 @@ class Checker {
         const seen = new Map<string, number>();
         lanes.forEach((lane, li) => {
           const laneEnv = this.stack(lane, envIn, [...at, index, "lanes", li], `${path}.lanes[${li}]`);
-          for (const v of written(lane)) {
+          // a loop's item name counts too: the lanes share the run's names, as in the hub (#688)
+          const names = written(lane);
+          for (const n of loopNames(lane)) if (!names.includes(n)) names.push(n);
+          for (const v of names) {
             if (seen.has(v)) this.bad(path, `lanes ${seen.get(v)} and ${li} both write ${v}`);
             seen.set(v, li);
             const type = laneEnv[v];
