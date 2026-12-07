@@ -501,6 +501,7 @@ def test_digest_now_arms_the_unfinished_chats_and_refuses_when_off(
     r = client.post("/api/memory/digest", headers=AUTH)
     assert r.status_code == 202, r.text
     assert r.json() == {"started": 1}
+    assert type(r.json()["started"]) is int  # a count the page shows, not a flag (True == 1)
     digester.stop()
     digester.settings.chat_digest_enabled = False
     r = client.post("/api/memory/digest", headers=AUTH)
