@@ -79,7 +79,6 @@ export const PAPER_CSS = `
 }
 `;
 
-
 interface BodyProps {
   text: string;
   /** Loads the hub's pictures (the app; the export has none). */
@@ -175,6 +174,9 @@ export function exportHtml(title: string, text: string, language: string): strin
 
 /** A file name for a download: the title without what a file system dislikes. */
 export function fileName(title: string, extension: string): string {
-  const base = title.replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80);
+  const base = title
+    .replace(/[\\/:*?"<>|\s]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80);
   return `${base || "report"}.${extension}`;
 }

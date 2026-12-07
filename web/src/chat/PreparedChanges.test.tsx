@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import type { ProjectChange } from "../project/types";
@@ -123,25 +117,15 @@ describe("PreparedChanges", () => {
   it("applies one change with its button and shows the new state", async () => {
     const mock = setup([change()]);
     fireEvent.click(await screen.findByRole("button", { name: "Übernehmen" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("change-status").textContent).toBe(
-        "übernommen",
-      ),
-    );
-    expect(
-      mock.calls.some(
-        (c) => c.method === "POST" && c.url.endsWith("/c1/apply"),
-      ),
-    ).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("change-status").textContent).toBe("übernommen"));
+    expect(mock.calls.some((c) => c.method === "POST" && c.url.endsWith("/c1/apply"))).toBe(true);
     expect(screen.queryByRole("button", { name: "Übernehmen" })).toBeNull();
   });
 
   it("discards a change without applying it", async () => {
     const mock = setup([change()]);
     fireEvent.click(await screen.findByRole("button", { name: "Verwerfen" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("change-status").textContent).toBe("verworfen"),
-    );
+    await waitFor(() => expect(screen.getByTestId("change-status").textContent).toBe("verworfen"));
     expect(mock.calls.some((c) => c.url.endsWith("/apply"))).toBe(false);
   });
 
@@ -161,9 +145,7 @@ describe("PreparedChanges", () => {
 
   it("shows nothing when the check prepared nothing", async () => {
     setup([]);
-    await waitFor(() =>
-      expect(screen.queryByTestId("prepared-changes")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("prepared-changes")).toBeNull());
   });
 
   // live 2026-11-17: three cards of "Art task, Titel …, Darunter 44c2095b-…"
@@ -184,12 +166,15 @@ describe("PreparedChanges", () => {
           },
         },
       });
-    const mock = setup([
-      create("c1", "Recherche: Bildverständnis", "Zielanwendung: dev\n- [ ] Code lesen"),
-      create("c2", "Dev: Bildverständnis"),
-    ], {
-      "POST /api/project/changesets/c2/apply": jsonResponse(setOfChange(change({ id: "c2", status: "applied" }))),
-    });
+    const mock = setup(
+      [
+        create("c1", "Recherche: Bildverständnis", "Zielanwendung: dev\n- [ ] Code lesen"),
+        create("c2", "Dev: Bildverständnis"),
+      ],
+      {
+        "POST /api/project/changesets/c2/apply": jsonResponse(setOfChange(change({ id: "c2", status: "applied" }))),
+      },
+    );
     const group = await screen.findByTestId("change-group");
     expect(group.textContent).toContain("Neu unter Topcoat 3.1 · Imagetools im Chat");
     expect(screen.getAllByTestId("change-title").map((x) => x.textContent)).toEqual([

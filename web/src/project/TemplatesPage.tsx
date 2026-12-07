@@ -69,9 +69,7 @@ export function TemplatesPage({
   return (
     <section className="project-templates" aria-label={t("project.templates")}>
       <h2>{t("project.templates")}</h2>
-      {templates !== null && templates.length === 0 && (
-        <p className="project-muted">{t("project.templatesEmpty")}</p>
-      )}
+      {templates !== null && templates.length === 0 && <p className="project-muted">{t("project.templatesEmpty")}</p>}
       <ul className="project-list">
         {(templates ?? []).map((tpl) => (
           <li key={tpl.id}>
@@ -92,29 +90,16 @@ export function TemplatesPage({
                 {t("project.deleteTemplate")}: {tpl.name}
               </button>
             </div>
-            {tpl.description && (
-              <p className="project-muted">{tpl.description}</p>
-            )}
+            {tpl.description && <p className="project-muted">{tpl.description}</p>}
             {using === tpl.id && (
-              <form
-                className="project-form"
-                onSubmit={(e) => void create(e, tpl)}
-              >
+              <form className="project-form" onSubmit={(e) => void create(e, tpl)}>
                 <label>
                   {t("project.newProjectTitle")}
-                  <input
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    maxLength={200}
-                  />
+                  <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
                 </label>
                 <label>
                   {t("project.startAt")}
-                  <input
-                    type="datetime-local"
-                    value={start}
-                    onChange={(e) => setStart(e.target.value)}
-                  />
+                  <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
                 </label>
                 <p className="project-muted">{t("project.startHelp")}</p>
                 <button type="submit" disabled={!title.trim()}>

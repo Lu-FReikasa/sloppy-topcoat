@@ -100,7 +100,12 @@ export function ChatPolicyPanel({ api }: { api: ApiClient }) {
     }
   }
 
-  if (!form) return state !== "idle" ? <p className="bad" role="alert">{state}</p> : null;
+  if (!form)
+    return state !== "idle" ? (
+      <p className="bad" role="alert">
+        {state}
+      </p>
+    ) : null;
   const label = (l: Level) => t(`chatPolicy.level.${l}`);
   const option = (v: Tri) => t(v === "" ? "chatPolicy.hubRule" : v === "true" ? "chatPolicy.on" : "chatPolicy.off");
   const triSelect = (value: Tri, onChange: (v: Tri) => void, name: string) => (

@@ -52,7 +52,10 @@ function setup({
   const mic = new FakeMicrophone();
   const mock = mockFetch({
     "GET /api/conversations?channel=voice": list,
-    "GET /api/conversations/v1": { ...VOICE, messages: [msg(1, "user", "Was steht heute an?"), msg(2, "assistant", "Zwei Termine.")] },
+    "GET /api/conversations/v1": {
+      ...VOICE,
+      messages: [msg(1, "user", "Was steht heute an?"), msg(2, "assistant", "Zwei Termine.")],
+    },
     "GET /api/conversations/v2": { ...VOICE, id: "v2", title: "", messages: [] },
     "POST /api/conversations": { ...VOICE, id: "v2", title: "" },
     "GET /api/personas": PERSONAS,
@@ -135,7 +138,9 @@ describe("Voice page (D127 V5)", () => {
     fireEvent.click(await talkKey());
     await waitFor(() => expect(admin.link.lives).toHaveLength(1));
     act(() => admin.link.diag({ event: "utterance", dialogue: "ab12cd34", n: 1, route: "agent", held_ms: 420 }));
-    await waitFor(() => expect(document.querySelector(".voice-diag")?.textContent).toBe("utterance  n=1  route=agent  held_ms=420"));
+    await waitFor(() =>
+      expect(document.querySelector(".voice-diag")?.textContent).toBe("utterance  n=1  route=agent  held_ms=420"),
+    );
   });
 
   it("has no details for a person who is not an admin, and says when no machine holds live talks", async () => {
@@ -164,7 +169,13 @@ describe("Voice page (D127 V5)", () => {
     let top = 800;
     Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => 1000 });
     Object.defineProperty(log, "clientHeight", { configurable: true, get: () => 200 });
-    Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+    Object.defineProperty(log, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (v: number) => {
+        top = v;
+      },
+    });
     const details = document.querySelector(".voice-details") as HTMLDetailsElement;
     // at the end: the details open and take room, the transcript follows to its end
     top = 790;

@@ -59,9 +59,7 @@ describe("DownloadDialog", () => {
     fill(/^Datei/, "model.bin");
     expect(screen.getByText("Format: Besitzer/Repository")).toBeTruthy();
     expect(screen.getByText("Die Datei muss auf „.gguf“ enden.")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Herunterladen" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Herunterladen" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows the node's error and stays open", async () => {
@@ -152,17 +150,14 @@ describe("DownloadList", () => {
   });
 
   it("offers no cancel where the node does not allow it", () => {
-    render(
-      <DownloadList events={[ev(1, { model: "a", status: "running", downloaded_bytes: 1, total_bytes: 2 })]} />,
-    );
+    render(<DownloadList events={[ev(1, { model: "a", status: "running", downloaded_bytes: 1, total_bytes: 2 })]} />);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("keeps the cancel button disabled after a sent cancel until the download ends", async () => {
     const mock = mockFetch({ "POST /api/nodes/n1/actions": { ok: true, result: { cancelled: true } } });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-    const running = (id: number) =>
-      ev(id, { model: "a", status: "running", downloaded_bytes: id, total_bytes: 100 });
+    const running = (id: number) => ev(id, { model: "a", status: "running", downloaded_bytes: id, total_bytes: 100 });
     const list = (events: NodeEvent[]) => <DownloadList api={api} nodeId="n1" canCancel events={events} />;
     const { rerender } = render(list([running(1)]));
     const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Download von a abbrechen" });

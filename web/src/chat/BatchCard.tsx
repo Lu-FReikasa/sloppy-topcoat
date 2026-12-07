@@ -77,10 +77,7 @@ export function BatchCard({
             {names.map((name, i) => (
               <li key={name}>
                 {name}
-                <AppBadge
-                  application={apps[i]?.application}
-                  mode={apps[i]?.mode}
-                />
+                <AppBadge application={apps[i]?.application} mode={apps[i]?.mode} />
                 {(waits[i]?.length ?? 0) > 0 && (
                   <p className="muted small">
                     {t("changes.batch.waitsFor", {
@@ -98,18 +95,10 @@ export function BatchCard({
             })}
           </p>
           <div className="row">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onDecide(true)}
-            >
+            <button type="button" disabled={busy} onClick={() => onDecide(true)}>
               {t("changes.batch.start")}
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onDecide(false)}
-            >
+            <button type="button" disabled={busy} onClick={() => onDecide(false)}>
               {t("changes.refuse")}
             </button>
           </div>
@@ -117,9 +106,7 @@ export function BatchCard({
       )}
 
       {change.status !== "pending" && batchId && !state && (
-        <p className="muted small">
-          {failed ? t("changes.batch.loadFailed") : t("changes.batch.loading")}
-        </p>
+        <p className="muted small">{failed ? t("changes.batch.loadFailed") : t("changes.batch.loading")}</p>
       )}
 
       {state && (
@@ -129,9 +116,7 @@ export function BatchCard({
             {t("changes.batch.runs", { runs: state.runs, max: state.max_runs })}
           </p>
           {state.stop_reason && (
-            <p className="notice-line small">
-              {t("changes.batch.stopReason", { reason: state.stop_reason })}
-            </p>
+            <p className="notice-line small">{t("changes.batch.stopReason", { reason: state.stop_reason })}</p>
           )}
           <ol className="batch-tasks" data-testid="batch-tasks">
             {state.tasks.map((task) => (
@@ -158,9 +143,7 @@ export function BatchCard({
                   </p>
                 )}
                 {task.reason && (
-                  <p className="notice-line small">
-                    {t("changes.batch.reason", { reason: task.reason })}
-                  </p>
+                  <p className="notice-line small">{t("changes.batch.reason", { reason: task.reason })}</p>
                 )}
               </li>
             ))}

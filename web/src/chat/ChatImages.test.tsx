@@ -136,13 +136,9 @@ describe("images in the chat (D125)", () => {
     await waitFor(() => expect(send.disabled).toBe(false));
     fireEvent.click(send);
     await waitFor(() =>
-      expect(
-        mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages"),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")).toBe(true),
     );
-    const posted = mock.calls.find(
-      (c) => c.method === "POST" && c.url === "/api/conversations/c1/messages",
-    )!;
+    const posted = mock.calls.find((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")!;
     expect(posted.body).toEqual({
       content: "",
       tools: "auto",
@@ -173,8 +169,7 @@ describe("images in the chat (D125)", () => {
         ],
       },
       {
-        "GET /api/chat/images/abc": () =>
-          new Response(PNG, { status: OK, headers: { "Content-Type": "image/jpeg" } }),
+        "GET /api/chat/images/abc": () => new Response(PNG, { status: OK, headers: { "Content-Type": "image/jpeg" } }),
       },
     );
     const open = await screen.findByRole("button", { name: "Bild ganz zeigen" });
@@ -209,9 +204,7 @@ describe("images in the chat (D125)", () => {
         }),
       ],
     });
-    expect((await screen.findByTestId("vision-blind")).textContent).toContain(
-      "kann keine Bilder sehen",
-    );
+    expect((await screen.findByTestId("vision-blind")).textContent).toContain("kann keine Bilder sehen");
   });
 });
 
@@ -255,9 +248,7 @@ describe("images in incognito", () => {
     fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     expect(await screen.findByText("Ich sehe nichts.")).toBeTruthy();
     expect(sent).toEqual({ content: "Was ist das?", images: [PNG_BASE64] });
-    expect(screen.getByTestId("message-images").querySelector("img")?.getAttribute("src")).toMatch(
-      PNG_DATA_URL,
-    );
+    expect(screen.getByTestId("message-images").querySelector("img")?.getAttribute("src")).toMatch(PNG_DATA_URL);
     expect(screen.getByRole("status").textContent).toContain("kann keine Bilder sehen");
   });
 });

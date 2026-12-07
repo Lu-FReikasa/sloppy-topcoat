@@ -40,7 +40,16 @@ describe("Setlists", () => {
       }),
     } as unknown as ApiClient;
     window.localStorage.setItem("topcoat.sheets.setlist", "L1");
-    render(<Setlists api={api} list={list} onOpen={() => undefined} onPlay={() => undefined} onPrint={() => undefined} onError={() => undefined} />);
+    render(
+      <Setlists
+        api={api}
+        list={list}
+        onOpen={() => undefined}
+        onPlay={() => undefined}
+        onPrint={() => undefined}
+        onError={() => undefined}
+      />,
+    );
     const items = await screen.findByTestId("setlist-items");
     const down = () => within(items).getAllByRole("button", { name: /^(Move down|Nach unten)$/ });
     fireEvent.click(down()[0]!); // a b c -> b a c
@@ -77,7 +86,16 @@ describe("Setlists", () => {
       ),
     } as unknown as ApiClient;
     window.localStorage.setItem("topcoat.sheets.setlist", "L1");
-    render(<Setlists api={api} list={list} onOpen={() => undefined} onPlay={() => undefined} onPrint={() => undefined} onError={onError} />);
+    render(
+      <Setlists
+        api={api}
+        list={list}
+        onOpen={() => undefined}
+        onPlay={() => undefined}
+        onPrint={() => undefined}
+        onError={onError}
+      />,
+    );
     const items = await screen.findByTestId("setlist-items");
     const down = () => within(items).getAllByRole("button", { name: /^(Move down|Nach unten)$/ });
     fireEvent.click(down()[0]!);
@@ -94,7 +112,11 @@ describe("Setlists", () => {
 
   it("a sorted or searched view keeps the stored order and plays from the song's own position", async () => {
     // the evening's order: 1 Zebra (Alpha Band), 2 Moon (Beta Band), 3 Apple (Beta Band)
-    const list = [sheet("z", "Zebra Song", "Alpha Band"), sheet("m", "Moon Song", "Beta Band"), sheet("p", "Apple Song", "Beta Band")];
+    const list = [
+      sheet("z", "Zebra Song", "Alpha Band"),
+      sheet("m", "Moon Song", "Beta Band"),
+      sheet("p", "Apple Song", "Beta Band"),
+    ];
     const gig: Setlist = {
       id: "L2",
       name: "Gig",
@@ -102,12 +124,23 @@ describe("Setlists", () => {
       updated_at: null,
       created_at: null,
     };
-    const setlistUpdate = vi.fn((_id: string, patch: { items?: SetlistItem[] }) => Promise.resolve({ ...gig, ...patch }));
+    const setlistUpdate = vi.fn((_id: string, patch: { items?: SetlistItem[] }) =>
+      Promise.resolve({ ...gig, ...patch }),
+    );
     const api = { setlists: () => Promise.resolve({ setlists: [gig] }), setlistUpdate } as unknown as ApiClient;
     const onPlay = vi.fn();
     window.localStorage.setItem("topcoat.sheets.setlist", "L2");
     window.localStorage.removeItem("topcoat.sheets.setlistView");
-    const { unmount } = render(<Setlists api={api} list={list} onOpen={() => undefined} onPlay={onPlay} onPrint={() => undefined} onError={() => undefined} />);
+    const { unmount } = render(
+      <Setlists
+        api={api}
+        list={list}
+        onOpen={() => undefined}
+        onPlay={onPlay}
+        onPrint={() => undefined}
+        onError={() => undefined}
+      />,
+    );
     const items = await screen.findByTestId("setlist-items");
     const rows = () =>
       within(items)
@@ -124,7 +157,11 @@ describe("Setlists", () => {
     // Alt+arrow does nothing here: no PATCH, the stored order stays
     fireEvent.keyDown(within(items).getAllByRole("listitem")[0]!, { key: "ArrowUp", altKey: true });
     // playing from "Apple Song" starts at its place in the setlist, not at the top of the view
-    fireEvent.click(within(within(items).getAllByRole("listitem")[0]!).getByRole("button", { name: /^(Play on stage from this song|Ab diesem Lied auf der Bühne spielen)$/ }));
+    fireEvent.click(
+      within(within(items).getAllByRole("listitem")[0]!).getByRole("button", {
+        name: /^(Play on stage from this song|Ab diesem Lied auf der Bühne spielen)$/,
+      }),
+    );
     expect(onPlay).toHaveBeenCalledWith(gig, 2);
 
     fireEvent.change(screen.getByTestId("setlist-view"), { target: { value: "artist" } });
@@ -136,27 +173,55 @@ describe("Setlists", () => {
     expect(rows()).toEqual(["2 Moon Song", "3 Apple Song"]);
     expect(moves()).toHaveLength(0);
     // removing a song from a searched view drops just that song from the stored order
-    fireEvent.click(within(within(items).getAllByRole("listitem")[0]!).getByRole("button", { name: /^(Remove from the setlist|Aus der Setliste entfernen)$/ }));
+    fireEvent.click(
+      within(within(items).getAllByRole("listitem")[0]!).getByRole("button", {
+        name: /^(Remove from the setlist|Aus der Setliste entfernen)$/,
+      }),
+    );
     await waitFor(() => expect(setlistUpdate).toHaveBeenCalledTimes(1));
     expect(setlistUpdate.mock.calls[0]![1].items!.map((i) => i.sheet_id)).toEqual(["z", "p"]);
 
     // the view is remembered per setlist; the search is not
     fireEvent.change(screen.getByTestId("setlist-view"), { target: { value: "title" } });
     unmount();
-    render(<Setlists api={api} list={list} onOpen={() => undefined} onPlay={onPlay} onPrint={() => undefined} onError={() => undefined} />);
+    render(
+      <Setlists
+        api={api}
+        list={list}
+        onOpen={() => undefined}
+        onPlay={onPlay}
+        onPrint={() => undefined}
+        onError={() => undefined}
+      />,
+    );
     expect(((await screen.findByTestId("setlist-view")) as HTMLSelectElement).value).toBe("title");
     expect((screen.getByTestId("setlist-search") as HTMLInputElement).value).toBe("");
   });
   it("forgets the view chosen for a setlist once it is deleted (#598)", async () => {
     const list = [sheet("a", "Song A")];
-    const gig: Setlist = { id: "L1", name: "Gig", items: [{ sheet_id: "a", newest: false }], updated_at: null, created_at: null };
+    const gig: Setlist = {
+      id: "L1",
+      name: "Gig",
+      items: [{ sheet_id: "a", newest: false }],
+      updated_at: null,
+      created_at: null,
+    };
     const other: Setlist = { ...gig, id: "L9", name: "Other" };
     const setlistDelete = vi.fn(() => Promise.resolve());
     const api = { setlists: () => Promise.resolve({ setlists: [gig, other] }), setlistDelete } as unknown as ApiClient;
     window.localStorage.setItem("topcoat.sheets.setlist", "L1");
     window.localStorage.setItem("topcoat.sheets.setlistView", JSON.stringify({ L1: "title", L9: "artist" }));
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    render(<Setlists api={api} list={list} onOpen={() => undefined} onPlay={() => undefined} onPrint={() => undefined} onError={() => undefined} />);
+    render(
+      <Setlists
+        api={api}
+        list={list}
+        onOpen={() => undefined}
+        onPlay={() => undefined}
+        onPrint={() => undefined}
+        onError={() => undefined}
+      />,
+    );
     await screen.findByTestId("setlist-items");
     fireEvent.click(screen.getByRole("button", { name: /^(Delete setlist|Setliste löschen)$/ }));
     await waitFor(() => expect(setlistDelete).toHaveBeenCalledWith("L1"));

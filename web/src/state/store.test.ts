@@ -48,9 +48,7 @@ describe("actionFromStreamEvent", () => {
 
   it("leaves node_event to the open node's page (useNode)", () => {
     const event = { id: 5, kind: "paired", data: {}, ts: "t", received_at: "t" };
-    expect(
-      actionFromStreamEvent({ event: "node_event", data: JSON.stringify({ node_id: "n1", event }) }),
-    ).toBeNull();
+    expect(actionFromStreamEvent({ event: "node_event", data: JSON.stringify({ node_id: "n1", event }) })).toBeNull();
   });
 
   it("ignores malformed or unknown events", () => {

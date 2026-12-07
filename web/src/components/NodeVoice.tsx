@@ -9,17 +9,11 @@ import type { GpuProblem, VoiceInfo } from "../types";
  */
 
 /** A red line when the node cannot use a GPU it should have; nothing otherwise. */
-export function GpuProblemLine({
-  problem,
-}: {
-  problem: GpuProblem | null | undefined;
-}) {
+export function GpuProblemLine({ problem }: { problem: GpuProblem | null | undefined }) {
   const { t } = useTranslation();
   if (!problem) return null;
   const text =
-    problem.code === "no_gpu_for_backend"
-      ? t("nodeVoice.gpuNoneForBackend")
-      : t("nodeVoice.gpuDetectionFailed");
+    problem.code === "no_gpu_for_backend" ? t("nodeVoice.gpuNoneForBackend") : t("nodeVoice.gpuDetectionFailed");
   return (
     <p className="error" role="alert" data-testid="node-gpu-problem">
       {text} <span className="small">({problem.message})</span>
@@ -41,11 +35,7 @@ function Names({ names, empty }: { names: readonly string[]; empty: string }) {
 }
 
 /** What runs now: the dialogue worker's state in one sentence. */
-function dialogueNow(
-  d: NonNullable<VoiceInfo["dialogue"]>,
-  t: TFunction,
-  locale: string,
-): string {
+function dialogueNow(d: NonNullable<VoiceInfo["dialogue"]>, t: TFunction, locale: string): string {
   const since = formatDateTime(d.since ?? null, locale) ?? "";
   const until = formatDateTime(d.warm_until ?? null, locale) ?? "";
   const voice = d.voice ?? t("nodeVoice.modelsOwnVoice");
@@ -66,11 +56,7 @@ function dialogueNow(
 }
 
 /** The voice models of the node and what runs now; nothing when voice is off there. */
-export function VoiceSection({
-  voice,
-}: {
-  voice: VoiceInfo | null | undefined;
-}) {
+export function VoiceSection({ voice }: { voice: VoiceInfo | null | undefined }) {
   const { t, i18n } = useTranslation();
   if (!voice) return null;
   const none = t("nodeVoice.none");
@@ -80,10 +66,7 @@ export function VoiceSection({
     <section data-testid="node-voice">
       <h2>{t("nodeVoice.heading")}</h2>
       {dialogue && (
-        <p
-          className={dialogue.state === "off" ? "muted" : undefined}
-          data-testid="node-voice-now"
-        >
+        <p className={dialogue.state === "off" ? "muted" : undefined} data-testid="node-voice-now">
           {dialogueNow(dialogue, t, i18n.language)}
         </p>
       )}
@@ -93,12 +76,8 @@ export function VoiceSection({
             <dt>{t("nodeVoice.transcribe")}</dt>
             <dd>
               <Names names={transcribe.models} empty={none} />
-              {!transcribe.installed && (
-                <span className="warn-text"> {notInstalled}</span>
-              )}
-              {transcribe.backend && (
-                <span className="muted small"> ({transcribe.backend})</span>
-              )}
+              {!transcribe.installed && <span className="warn-text"> {notInstalled}</span>}
+              {transcribe.backend && <span className="muted small"> ({transcribe.backend})</span>}
             </dd>
           </>
         )}
@@ -107,9 +86,7 @@ export function VoiceSection({
             <dt>{t("nodeVoice.speak")}</dt>
             <dd>
               <Names names={speak.voices} empty={none} />
-              {!speak.installed && (
-                <span className="warn-text"> {notInstalled}</span>
-              )}
+              {!speak.installed && <span className="warn-text"> {notInstalled}</span>}
             </dd>
           </>
         )}
@@ -118,17 +95,12 @@ export function VoiceSection({
             <dt>{t("nodeVoice.dialogue")}</dt>
             <dd>
               <Names names={dialogue.models} empty={none} />
-              {!dialogue.installed && (
-                <span className="warn-text"> {notInstalled}</span>
-              )}
+              {!dialogue.installed && <span className="warn-text"> {notInstalled}</span>}
               {dialogue.backend && (
                 <span className="muted small">
                   {" "}
                   ({dialogue.backend}
-                  {dialogue.device && dialogue.device !== "auto"
-                    ? `, ${dialogue.device}`
-                    : ""}
-                  )
+                  {dialogue.device && dialogue.device !== "auto" ? `, ${dialogue.device}` : ""})
                 </span>
               )}
             </dd>

@@ -27,7 +27,9 @@ function loadPlaywright() {
       /* try the next place */
     }
   }
-  console.error("shell-check needs the `playwright` package (`npm ci` installs it) and a Chromium (`npx playwright install chromium`).");
+  console.error(
+    "shell-check needs the `playwright` package (`npm ci` installs it) and a Chromium (`npx playwright install chromium`).",
+  );
   process.exit(2);
 }
 const { chromium } = loadPlaywright();
@@ -71,7 +73,8 @@ function measure() {
   };
   for (const el of document.querySelectorAll(".ws-top, .ws-top *")) {
     const r = el.getBoundingClientRect();
-    if (r.width === 0 || getComputedStyle(el).visibility === "hidden" || shortened(el) || screenReaderOnly(el)) continue;
+    if (r.width === 0 || getComputedStyle(el).visibility === "hidden" || shortened(el) || screenReaderOnly(el))
+      continue;
     if (r.right > window.innerWidth + 0.5 || r.left < -0.5) cut.push(`${el.className || el.tagName} leaves the window`);
     // text that shortens with an ellipsis is meant to; anything else wider than its box is cut
     if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== "ellipsis" && el.clientWidth > 0)
@@ -104,121 +107,139 @@ function measureMenu() {
     vw: window.innerWidth,
     vh: window.innerHeight,
     menu: { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
-    outside: items.filter((i) => i.top < r.top - 0.5 || i.bottom > r.bottom + 0.5 || i.left < r.left - 0.5 || i.right > r.right + 0.5).length,
+    outside: items.filter(
+      (i) => i.top < r.top - 0.5 || i.bottom > r.bottom + 0.5 || i.left < r.left - 0.5 || i.right > r.right + 0.5,
+    ).length,
     // what a person sees in the middle of the menu is the menu, not the page under it
     hitsMenu: menu.contains(document.elementFromPoint((r.left + r.right) / 2, r.bottom - 3)),
   };
 }
 
 /** Clicks like a person; false when something else covers it (that is the finding). */
-const tap = (page, sel) => page.click(sel, { timeout: 2000 }).then(() => true, () => false);
+const tap = (page, sel) =>
+  page.click(sel, { timeout: 2000 }).then(
+    () => true,
+    () => false,
+  );
 const focusOn = (page, sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? undefined, args: ["--no-sandbox"] });
 const server = await serve(dist);
 const base = `http://127.0.0.1:${server.address().port}/`;
 try {
-  for (const look of LOOKS) for (const lang of LANGS) {
-    for (const [w, h] of SIZES) {
-      const where = `${w}x${h} ${lang} ${look}`;
-      const narrow = w < NARROW_PX;
-      const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: lang });
-      await ctx.addInitScript(() => {
-        localStorage.setItem("topcoat.devToken", "t");
-        localStorage.setItem("topcoat.shell", "nav");
-      });
-      const page = await ctx.newPage();
-      watchCsp(page, (m) => problems.push(`content security policy: ${m}`));
-      await page.route("**/api/**", (route) => {
-        const path = new URL(route.request().url()).pathname;
-        if (path === "/api/stream") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
-        let body = JSON_ROUTES[path];
-        if (path === "/api/me") body = { ...body, name: NAME, language: lang };
-        if (path === "/api/ui/bootstrap") body = { ...body, prefs: { ...body.prefs, look } };
-        return route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
-      });
-      await page.goto(`${base}#/w/dev`);
-      await page.waitForSelector(".ws-body", { timeout: 10000 }).catch(() => undefined);
-      await page.waitForTimeout(250);
-      const shot = async (name) => SHOTS && page.screenshot({ path: join(SHOTS, `${w}x${h}-${lang}-${look}-${name}.png`) });
-      await shot("shell");
+  for (const look of LOOKS)
+    for (const lang of LANGS) {
+      for (const [w, h] of SIZES) {
+        const where = `${w}x${h} ${lang} ${look}`;
+        const narrow = w < NARROW_PX;
+        const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: lang });
+        await ctx.addInitScript(() => {
+          localStorage.setItem("topcoat.devToken", "t");
+          localStorage.setItem("topcoat.shell", "nav");
+        });
+        const page = await ctx.newPage();
+        watchCsp(page, (m) => problems.push(`content security policy: ${m}`));
+        await page.route("**/api/**", (route) => {
+          const path = new URL(route.request().url()).pathname;
+          if (path === "/api/stream") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
+          let body = JSON_ROUTES[path];
+          if (path === "/api/me") body = { ...body, name: NAME, language: lang };
+          if (path === "/api/ui/bootstrap") body = { ...body, prefs: { ...body.prefs, look } };
+          return route.fulfill({
+            status: body === undefined ? 404 : 200,
+            contentType: "application/json",
+            body: JSON.stringify(body ?? {}),
+          });
+        });
+        await page.goto(`${base}#/w/dev`);
+        await page.waitForSelector(".ws-body", { timeout: 10000 }).catch(() => undefined);
+        await page.waitForTimeout(250);
+        const shot = async (name) =>
+          SHOTS && page.screenshot({ path: join(SHOTS, `${w}x${h}-${lang}-${look}-${name}.png`) });
+        await shot("shell");
 
-      // the frame: full height, no sideways scroll, nothing cut in the header
-      const m = await page.evaluate(measure);
-      runs++;
-      if (!m.body) {
-        fail(where, "no navigation shell drawn");
-        await ctx.close();
-        continue;
-      }
-      if (Math.abs(m.body.bottom - m.vh) > 1) fail(where, `.ws-body ends at ${m.body.bottom.toFixed(0)}, the window at ${m.vh}`);
-      if (m.pageScrollX > 0) fail(where, `the page scrolls ${m.pageScrollX} px sideways`);
-      if (m.pageScrollY > 0) fail(where, `the page scrolls ${m.pageScrollY} px down (the shell scrolls inside)`);
-      for (const c of m.cut) fail(where, c);
-
-      // a chat: the view fills the space below the crumb, the message box stays in the window
-      await page.goto(`${base}#/w/chat`);
-      await page.waitForSelector(".talk-composer", { timeout: 10000 }).catch(() => undefined);
-      await page.waitForTimeout(250);
-      const c = await page.evaluate(measure);
-      await shot("chat");
-      runs++;
-      if (!c.composer) fail(`${where} chat`, "no message box");
-      else if (c.composer.bottom > c.vh + 0.5) fail(`${where} chat`, `the message box ends at ${c.composer.bottom.toFixed(0)}, below the window (${c.vh})`);
-      if (c.main && c.main.overflow > 0) fail(`${where} chat`, `the view overflows the shell's main area by ${c.main.overflow} px`);
-      await page.goto(`${base}#/w/dev`);
-      await page.waitForSelector(".ws-body", { timeout: 10000 }).catch(() => undefined);
-      await page.waitForTimeout(150);
-
-      if (narrow) {
-        // the drawer: below the header, closes on Escape and on a tap outside, focus back on ☰
-        await tap(page, ".ws-burger");
-        await page.waitForTimeout(50);
-        const open = await page.evaluate(measure);
-        await shot("drawer");
+        // the frame: full height, no sideways scroll, nothing cut in the header
+        const m = await page.evaluate(measure);
         runs++;
-        if (!open.sideShown) fail(`${where} drawer`, "does not open");
-        else if (open.side.top < open.top.bottom - 0.5) fail(`${where} drawer`, "covers the header (and the menu button)");
-        if (!open.backdrop) fail(`${where} drawer`, "has no backdrop to tap");
+        if (!m.body) {
+          fail(where, "no navigation shell drawn");
+          await ctx.close();
+          continue;
+        }
+        if (Math.abs(m.body.bottom - m.vh) > 1)
+          fail(where, `.ws-body ends at ${m.body.bottom.toFixed(0)}, the window at ${m.vh}`);
+        if (m.pageScrollX > 0) fail(where, `the page scrolls ${m.pageScrollX} px sideways`);
+        if (m.pageScrollY > 0) fail(where, `the page scrolls ${m.pageScrollY} px down (the shell scrolls inside)`);
+        for (const c of m.cut) fail(where, c);
+
+        // a chat: the view fills the space below the crumb, the message box stays in the window
+        await page.goto(`${base}#/w/chat`);
+        await page.waitForSelector(".talk-composer", { timeout: 10000 }).catch(() => undefined);
+        await page.waitForTimeout(250);
+        const c = await page.evaluate(measure);
+        await shot("chat");
+        runs++;
+        if (!c.composer) fail(`${where} chat`, "no message box");
+        else if (c.composer.bottom > c.vh + 0.5)
+          fail(`${where} chat`, `the message box ends at ${c.composer.bottom.toFixed(0)}, below the window (${c.vh})`);
+        if (c.main && c.main.overflow > 0)
+          fail(`${where} chat`, `the view overflows the shell's main area by ${c.main.overflow} px`);
+        await page.goto(`${base}#/w/dev`);
+        await page.waitForSelector(".ws-body", { timeout: 10000 }).catch(() => undefined);
+        await page.waitForTimeout(150);
+
+        if (narrow) {
+          // the drawer: below the header, closes on Escape and on a tap outside, focus back on ☰
+          await tap(page, ".ws-burger");
+          await page.waitForTimeout(50);
+          const open = await page.evaluate(measure);
+          await shot("drawer");
+          runs++;
+          if (!open.sideShown) fail(`${where} drawer`, "does not open");
+          else if (open.side.top < open.top.bottom - 0.5)
+            fail(`${where} drawer`, "covers the header (and the menu button)");
+          if (!open.backdrop) fail(`${where} drawer`, "has no backdrop to tap");
+          await page.keyboard.press("Escape");
+          await page.waitForTimeout(50);
+          if ((await page.evaluate(measure)).sideShown) fail(`${where} drawer`, "stays open on Escape");
+          if (!(await focusOn(page, ".ws-burger"))) fail(`${where} drawer`, "Escape does not return the focus to ☰");
+          if (!(await tap(page, ".ws-burger"))) fail(`${where} drawer`, "☰ cannot be tapped");
+          await page.waitForTimeout(50);
+          await page.mouse.click(w - 10, h - 10); // on the backdrop, beside the drawer
+          await page.waitForTimeout(50);
+          if ((await page.evaluate(measure)).sideShown) fail(`${where} drawer`, "stays open on a tap outside");
+          if (!(await focusOn(page, ".ws-burger")))
+            fail(`${where} drawer`, "a tap outside does not return the focus to ☰");
+          runs++;
+        }
+
+        // the user menu: its own surface around its items, inside the window, Escape and outside click
+        if (!(await tap(page, ".ws-me > button"))) fail(`${where} menu`, "its button cannot be clicked");
+        await page.waitForTimeout(50);
+        const mm = await page.evaluate(measureMenu);
+        await shot("menu");
+        runs++;
+        if (!mm) fail(`${where} menu`, "does not open");
+        else {
+          if (mm.outside) fail(`${where} menu`, `${mm.outside} item(s) hang outside its surface`);
+          if (!mm.hitsMenu) fail(`${where} menu`, "the page shows through the menu");
+          if (mm.menu.left < -0.5 || mm.menu.right > mm.vw + 0.5 || mm.menu.bottom > mm.vh + 0.5)
+            fail(`${where} menu`, "leaves the window");
+        }
         await page.keyboard.press("Escape");
         await page.waitForTimeout(50);
-        if ((await page.evaluate(measure)).sideShown) fail(`${where} drawer`, "stays open on Escape");
-        if (!(await focusOn(page, ".ws-burger"))) fail(`${where} drawer`, "Escape does not return the focus to ☰");
-        if (!(await tap(page, ".ws-burger"))) fail(`${where} drawer`, "☰ cannot be tapped");
+        if (await page.evaluate(measureMenu)) fail(`${where} menu`, "stays open on Escape");
+        if (!(await focusOn(page, ".ws-me > button")))
+          fail(`${where} menu`, "Escape does not return the focus to its button");
+        await tap(page, ".ws-me > button");
         await page.waitForTimeout(50);
-        await page.mouse.click(w - 10, h - 10); // on the backdrop, beside the drawer
+        await page.mouse.click(Math.round(w / 2), h - 10); // the page below
         await page.waitForTimeout(50);
-        if ((await page.evaluate(measure)).sideShown) fail(`${where} drawer`, "stays open on a tap outside");
-        if (!(await focusOn(page, ".ws-burger"))) fail(`${where} drawer`, "a tap outside does not return the focus to ☰");
+        if (await page.evaluate(measureMenu)) fail(`${where} menu`, "stays open on a click outside");
         runs++;
+        await ctx.close();
       }
-
-      // the user menu: its own surface around its items, inside the window, Escape and outside click
-      if (!(await tap(page, ".ws-me > button"))) fail(`${where} menu`, "its button cannot be clicked");
-      await page.waitForTimeout(50);
-      const mm = await page.evaluate(measureMenu);
-      await shot("menu");
-      runs++;
-      if (!mm) fail(`${where} menu`, "does not open");
-      else {
-        if (mm.outside) fail(`${where} menu`, `${mm.outside} item(s) hang outside its surface`);
-        if (!mm.hitsMenu) fail(`${where} menu`, "the page shows through the menu");
-        if (mm.menu.left < -0.5 || mm.menu.right > mm.vw + 0.5 || mm.menu.bottom > mm.vh + 0.5)
-          fail(`${where} menu`, "leaves the window");
-      }
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(50);
-      if (await page.evaluate(measureMenu)) fail(`${where} menu`, "stays open on Escape");
-      if (!(await focusOn(page, ".ws-me > button"))) fail(`${where} menu`, "Escape does not return the focus to its button");
-      await tap(page, ".ws-me > button");
-      await page.waitForTimeout(50);
-      await page.mouse.click(Math.round(w / 2), h - 10); // the page below
-      await page.waitForTimeout(50);
-      if (await page.evaluate(measureMenu)) fail(`${where} menu`, "stays open on a click outside");
-      runs++;
-      await ctx.close();
     }
-  }
 } finally {
   await browser.close();
   server.close();
@@ -229,4 +250,6 @@ if (problems.length) {
   for (const p of problems) console.error(" - " + p);
   process.exit(1);
 }
-console.log(`shell layout ok: ${runs} checks, ${SIZES.map((s) => s.join("x")).join(" ")}, ${LANGS.join("/")}, ${LOOKS.join("/")}`);
+console.log(
+  `shell layout ok: ${runs} checks, ${SIZES.map((s) => s.join("x")).join(" ")}, ${LANGS.join("/")}, ${LOOKS.join("/")}`,
+);

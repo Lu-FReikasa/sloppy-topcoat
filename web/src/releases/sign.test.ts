@@ -12,10 +12,8 @@ import {
   signManifest,
 } from "./sign";
 
-const hex = (s: string) =>
-  Uint8Array.from(s.match(/../g)!.map((h) => parseInt(h, 16)));
-const toHex = (b: Uint8Array) =>
-  Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const hex = (s: string) => Uint8Array.from(s.match(/../g)!.map((h) => parseInt(h, 16)));
+const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 
 // RFC 8032, section 7.1, test 1 (public test data, not a secret)
@@ -40,9 +38,7 @@ describe("signing in the browser", () => {
     const id = await keyIdOf(hex(PUB));
     expect(id).toMatch(/^[0-9a-f]{16}$/);
     const { createHash } = await import("node:crypto");
-    expect(id).toBe(
-      createHash("sha256").update(hex(PUB)).digest("hex").slice(0, 16),
-    );
+    expect(id).toBe(createHash("sha256").update(hex(PUB)).digest("hex").slice(0, 16));
   });
 
   it("writes a signature line over the prefixed manifest that verifies", async () => {
@@ -52,40 +48,18 @@ describe("signing in the browser", () => {
     const [scheme, id, sig] = line.split(" ");
     expect(scheme).toBe("topcoat-sig-v1");
     expect(id).toBe(signing.keyId);
-    const spki = Buffer.concat([
-      Buffer.from("302a300506032b6570032100", "hex"),
-      Buffer.from(signing.publicKey),
-    ]);
+    const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(signing.publicKey)]);
     const publicKey = createPublicKey({
       key: spki,
       format: "der",
       type: "spki",
     });
-    expect(
-      verify(
-        null,
-        Buffer.from(SIGNED_PREFIX + manifest),
-        publicKey,
-        Buffer.from(sig!, "base64"),
-      ),
-    ).toBe(true);
+    expect(verify(null, Buffer.from(SIGNED_PREFIX + manifest), publicKey, Buffer.from(sig!, "base64"))).toBe(true);
     // not the manifest alone, and not another manifest
-    expect(
-      verify(
-        null,
-        Buffer.from(manifest),
-        publicKey,
-        Buffer.from(sig!, "base64"),
-      ),
-    ).toBe(false);
-    expect(
-      verify(
-        null,
-        Buffer.from(SIGNED_PREFIX + manifest + " "),
-        publicKey,
-        Buffer.from(sig!, "base64"),
-      ),
-    ).toBe(false);
+    expect(verify(null, Buffer.from(manifest), publicKey, Buffer.from(sig!, "base64"))).toBe(false);
+    expect(verify(null, Buffer.from(SIGNED_PREFIX + manifest + " "), publicKey, Buffer.from(sig!, "base64"))).toBe(
+      false,
+    );
   });
 
   it("refuses what is not a key file", () => {

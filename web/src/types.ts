@@ -4,13 +4,7 @@
  * "yielded": models were unloaded because other programs needed the memory (E1-06).
  * "paused": the node froze its models for the person using the machine (E2-05 B).
  */
-export type NodeState =
-  | "available"
-  | "busy_gaming"
-  | "degraded"
-  | "yielded"
-  | "paused"
-  | "offline";
+export type NodeState = "available" | "busy_gaming" | "degraded" | "yielded" | "paused" | "offline";
 
 /** llama.cpp backend of a node-managed build. */
 export type Backend = "cuda" | "vulkan" | "cpu";
@@ -181,14 +175,7 @@ export interface NodeSummary {
   update?: NodeUpdate;
 }
 
-export type ModelTransferStatus =
-  | "pending"
-  | "preparing"
-  | "ready"
-  | "transferring"
-  | "done"
-  | "failed"
-  | "canceled";
+export type ModelTransferStatus = "pending" | "preparing" | "ready" | "transferring" | "done" | "failed" | "canceled";
 
 /** A model copy or move between two nodes (brief E2-07-model-distribution). */
 export interface ModelTransfer {
@@ -362,14 +349,7 @@ export interface WorkCard {
   employee: string;
   employee_title: string;
   topic: string;
-  status:
-    | "sent"
-    | "queued"
-    | "running"
-    | "waiting"
-    | "done"
-    | "failed"
-    | "stopped";
+  status: "sent" | "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
   report_when_done: boolean;
   created_at: string | null;
   /** The secretary's message that said it was handed on; the card stands under it. */
@@ -388,13 +368,7 @@ export interface ChatMessage {
   model: string | null;
   node: string | null;
   fallback_from: string | null;
-  status:
-    | "complete"
-    | "stopped"
-    | "error"
-    | "truncated"
-    | "running"
-    | "interrupted";
+  status: "complete" | "stopped" | "error" | "truncated" | "running" | "interrupted";
   error: string | null;
   prompt_tokens: number | null;
   completion_tokens: number | null;
@@ -414,13 +388,7 @@ export interface ChatMessage {
   feedback?: "helped" | "unfit" | null;
   /** E3-07 D3: a chat bubble (default), the line that shows which tool runs, or the report card
    *  the hub built from a server check (`report` holds its structure). */
-  kind?:
-    | "say"
-    | "progress"
-    | "report"
-    | "handoff"
-    | "reaction"
-    | "handover_dossier";
+  kind?: "say" | "progress" | "report" | "handoff" | "reaction" | "handover_dossier";
   /** D131, #440: written by a run that read the person's screen (or from a conversation that
    *  did): this conversation makes no web call any more. */
   screen_read?: boolean;
@@ -454,16 +422,7 @@ export interface VisionOutcome {
 
 /** One thing the hub did for an answer (`activity.py`): plain data, the browser words it. */
 export type ActivityKind =
-  | "thinking"
-  | "lead_in"
-  | "plan"
-  | "tool"
-  | "check"
-  | "retry"
-  | "steer"
-  | "note"
-  | "announce"
-  | "step_check";
+  "thinking" | "lead_in" | "plan" | "tool" | "check" | "retry" | "steer" | "note" | "announce" | "step_check";
 export type ActivityStatus = "running" | "ok" | "failed" | "info" | "stopped";
 export interface ActivityItem {
   id: number;
@@ -607,12 +566,7 @@ export interface MemoryRef {
   kind?: MemoryKind;
 }
 
-export type MemoryStatus =
-  | "active"
-  | "superseded"
-  | "disputed"
-  | "deleted"
-  | "archived";
+export type MemoryStatus = "active" | "superseded" | "disputed" | "deleted" | "archived";
 export type MemoryEvidence = "live" | "doc" | "assumption";
 /** What a note is about: the person, their preferences, their infrastructure (E3-05). */
 export type MemoryKind = "person" | "preference" | "operational";
@@ -717,10 +671,7 @@ export interface MemoryQuestion {
 }
 
 /** How a question is answered: one of its notes, none of them, or what is true. */
-export type QuestionAnswer =
-  | { note_id: string }
-  | { none: true }
-  | { text: string };
+export type QuestionAnswer = { note_id: string } | { none: true } | { text: string };
 
 export interface MemoryRun {
   id: string;
@@ -734,13 +685,7 @@ export interface MemoryRun {
 
 /** One line of a care run's report: what was done to a note, why, and what undoes it. */
 export interface CareChange {
-  action:
-    | "verified"
-    | "changed"
-    | "asked"
-    | "unverifiable"
-    | "expired"
-    | "archived";
+  action: "verified" | "changed" | "asked" | "unverifiable" | "expired" | "archived";
   item_id: string;
   text: string;
   kind: MemoryKind;
@@ -1056,13 +1001,7 @@ export interface AgentChild {
   tool_calls: number;
 }
 
-export type ProposalStatus =
-  | "pending"
-  | "running"
-  | "executed"
-  | "failed"
-  | "refused"
-  | "expired";
+export type ProposalStatus = "pending" | "running" | "executed" | "failed" | "refused" | "expired";
 
 /** A change the agent proposes (E3-01b): exactly what would run, and why. */
 export interface AgentProposal {
@@ -1112,9 +1051,7 @@ export interface GuideTarget {
 }
 
 export interface GuideStep {
-  open?:
-    | { kind: "settings"; page: string }
-    | { kind: "explorer_select"; path: string };
+  open?: { kind: "settings"; page: string } | { kind: "explorer_select"; path: string };
   target: GuideTarget;
   say: string;
   expect:
@@ -1133,13 +1070,7 @@ export interface GuidePlan {
   steps: GuideStep[];
 }
 
-export type GuideState =
-  | "active"
-  | "done"
-  | "timeout"
-  | "lost"
-  | "skipped"
-  | "stopped";
+export type GuideState = "active" | "done" | "timeout" | "lost" | "skipped" | "stopped";
 
 export interface GuideEvent {
   n: number;
@@ -1219,13 +1150,7 @@ export interface CoreBudgetPart {
   used: number;
 }
 
-export type CorePartName =
-  | "system"
-  | "persona"
-  | "rules"
-  | "profile"
-  | "household"
-  | "recent";
+export type CorePartName = "system" | "persona" | "rules" | "profile" | "household" | "recent";
 
 export interface CoreRecentChat {
   id: string;
@@ -2130,12 +2055,7 @@ export interface HandoverDossier {
   withheld: string[];
 }
 
-export type HandoverStatus =
-  | "proposed"
-  | "sent"
-  | "done"
-  | "failed"
-  | "cancelled";
+export type HandoverStatus = "proposed" | "sent" | "done" | "failed" | "cancelled";
 
 export interface Handover {
   id: string;

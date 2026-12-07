@@ -1,12 +1,7 @@
 // What each view draws (docs/DESKTOP.md): the page component is mounted inside a program and gets
 // what `App` gives it (the API client, the person, the nodes, the agent tick). The metadata (titles,
 // who may use it) is in `meta.ts`.
-import {
-  useEffect,
-  useState,
-  type Dispatch,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type Dispatch, type ReactNode } from "react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { applicationAccent } from "../../chat/applications";
@@ -93,21 +88,12 @@ export interface WindowCtx {
 
 type Props = Record<string, PropValue>;
 
-const str = (v: PropValue | undefined): string | undefined =>
-  typeof v === "string" && v ? v : undefined;
+const str = (v: PropValue | undefined): string | undefined => (typeof v === "string" && v ? v : undefined);
 
 /** The conversation of a program (docs/DESKTOP.md): a conversation started here begins with what
  *  the program and the person's profile allow and belongs to the program (the application). One
  *  history, no pickers, no timings; a link to one conversation opens that one. */
-function ChatWindow({
-  api,
-  workspace,
-  id,
-}: {
-  api: ApiClient;
-  workspace: string;
-  id?: string;
-}) {
+function ChatWindow({ api, workspace, id }: { api: ApiClient; workspace: string; id?: string }) {
   const { t } = useTranslation();
   // undefined until the hub has said what the workspace allows: nothing is started without it
   const [scope, setScope] = useState<ToolScope | null | undefined>(undefined);
@@ -154,22 +140,17 @@ function ChatWindow({
 
 /** The tabs of a view the person may use (a page whose module is not allowed is left out). */
 function offered(win: WindowCtx, tabs: TabSpec[]): TabSpec[] {
-  const allowed = new Map(
-    (win.boot?.modules ?? []).map((m) => [m.id, m.allowed]),
-  );
+  const allowed = new Map((win.boot?.modules ?? []).map((m) => [m.id, m.allowed]));
   return tabs.filter((x) => allowed.get(x.module) ?? true);
 }
 
-export function renderModule(
-  id: string,
-  ctx: ModuleCtx,
-  props: Props,
-  win: WindowCtx,
-): ReactNode {
+export function renderModule(id: string, ctx: ModuleCtx, props: Props, win: WindowCtx): ReactNode {
   const { api, me, nodes } = ctx;
   switch (id) {
     case "page.home":
-      return <HomePage workspaces={win.boot?.workspaces ?? []} modules={win.boot?.modules ?? []} self={win.workspace} />;
+      return (
+        <HomePage workspaces={win.boot?.workspaces ?? []} modules={win.boot?.modules ?? []} self={win.workspace} />
+      );
     case "page.inbox":
       return <InboxPage api={api} tick={ctx.inboxTick} />;
     case "page.incognito":
@@ -234,9 +215,7 @@ export function renderModule(
         />
       );
     case "page.chat":
-      return (
-        <ChatWindow api={api} workspace={win.workspace} id={str(props.id)} />
-      );
+      return <ChatWindow api={api} workspace={win.workspace} id={str(props.id)} />;
     case "page.chat.research":
       return <ChatWindow api={api} workspace="research" id={str(props.id)} />;
     case "page.chat.dev":
@@ -248,13 +227,7 @@ export function renderModule(
     case "page.tasks":
       return <TasksPage api={api} taskId={str(props.id)} tick={ctx.tick} />;
     case "page.library":
-      return (
-        <ShelfPage
-          api={api}
-          tick={ctx.tick}
-          application={win.workspace}
-        />
-      );
+      return <ShelfPage api={api} tick={ctx.tick} application={win.workspace} />;
     case "page.archive":
       return <ArchivePage api={api} application={win.workspace} />;
     case "page.document":

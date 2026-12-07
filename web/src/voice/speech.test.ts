@@ -5,13 +5,9 @@ describe("SentenceCutter", () => {
   it("hands out each complete sentence once while the answer grows", () => {
     const cut = new SentenceCutter();
     expect(cut.take("Der Container läu")).toEqual([]);
-    expect(cut.take("Der Container läuft seit gestern. Er hat")).toEqual([
-      "Der Container läuft seit gestern.",
-    ]);
+    expect(cut.take("Der Container läuft seit gestern. Er hat")).toEqual(["Der Container läuft seit gestern."]);
     expect(cut.take("Der Container läuft seit gestern. Er hat 3.5 GB")).toEqual([]);
-    expect(cut.take("Der Container läuft seit gestern. Er hat 3.5 GB belegt", true)).toEqual([
-      "Er hat 3.5 GB belegt",
-    ]);
+    expect(cut.take("Der Container läuft seit gestern. Er hat 3.5 GB belegt", true)).toEqual(["Er hat 3.5 GB belegt"]);
   });
 
   it("keeps short pieces together and skips what has no words", () => {

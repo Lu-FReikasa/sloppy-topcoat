@@ -8,9 +8,7 @@ export type MemoryMode = "refuse" | "warn" | "off";
 export type LayersMode = "fit" | "all" | "fixed";
 
 /** Context lengths the slider steps through (powers of two, the node's own range). */
-export const CONTEXT_STEPS = [
-  512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576,
-];
+export const CONTEXT_STEPS = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576];
 
 /** GPU layers "all" (llama-server -ngl 999, as the node's own benchmark uses). */
 export const ALL_LAYERS = 999;
@@ -65,9 +63,7 @@ export interface NodeForm {
 type Json = Record<string, unknown>;
 
 function obj(value: unknown): Json {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Json)
-    : {};
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {};
 }
 
 function num(value: unknown): number | null {
@@ -101,14 +97,10 @@ export function formFromConfig(config: Json | null): NodeForm {
     backends: Object.entries(obj(runner.model_backends)).map(([model, value]) => {
       const entry = obj(value);
       const layers = num(entry.gpu_layers);
-      const layersMode: LayersMode =
-        layers === null ? "fit" : layers >= ALL_LAYERS ? "all" : "fixed";
+      const layersMode: LayersMode = layers === null ? "fit" : layers >= ALL_LAYERS ? "all" : "fixed";
       return {
         model,
-        backend:
-          entry.backend === "cuda" || entry.backend === "vulkan" || entry.backend === "cpu"
-            ? entry.backend
-            : "",
+        backend: entry.backend === "cuda" || entry.backend === "vulkan" || entry.backend === "cpu" ? entry.backend : "",
         layersMode,
         layers: layers ?? 0,
         moeLayers: num(entry.n_cpu_moe),

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { balanceColumns, chooseFit, packColumns, maxColumns, MAX_FONT, MIN_FONT, neighbour, positionOf, sortGroups, visibleGroups } from "./fit";
+import {
+  balanceColumns,
+  chooseFit,
+  packColumns,
+  maxColumns,
+  MAX_FONT,
+  MIN_FONT,
+  neighbour,
+  positionOf,
+  sortGroups,
+  visibleGroups,
+} from "./fit";
 import { groupSheets } from "./group";
 import type { SheetSummary } from "./types";
 
@@ -45,8 +56,19 @@ describe("chooseFit", () => {
 });
 
 const sheet = (id: string, title: string, artist: string, created: string): SheetSummary => ({
-  id, title, artist, instrument: "guitar", key: null, capo: 0, capo_view: false, view_transpose: 0, version_note: "",
-  sources: 0, report_id: null, updated_at: null, created_at: created,
+  id,
+  title,
+  artist,
+  instrument: "guitar",
+  key: null,
+  capo: 0,
+  capo_view: false,
+  view_transpose: 0,
+  version_note: "",
+  sources: 0,
+  report_id: null,
+  updated_at: null,
+  created_at: created,
 });
 const LIST = [
   sheet("a", "Banana", "Zed", "2026-01-01"),
@@ -80,17 +102,23 @@ describe("sorting and paging", () => {
   });
 });
 
-
 describe("packColumns", () => {
   it("fills each column before the next and never breaks a part", () => {
-    expect(packColumns([3, 3, 3, 3], 2, 7)).toEqual([[0, 1], [2, 3]]);
+    expect(packColumns([3, 3, 3, 3], 2, 7)).toEqual([
+      [0, 1],
+      [2, 3],
+    ]);
     expect(packColumns([3, 3, 3, 3], 2, 5)).toBeNull();
     expect(packColumns([8], 3, 7)).toBeNull();
     expect(packColumns([1, 1], 3, 10)).toEqual([[0, 1]]);
   });
 
   it("balances a song that does not fit over the columns", () => {
-    expect(balanceColumns([4, 4, 4, 4, 4, 4], 3)).toEqual([[0, 1], [2, 3], [4, 5]]);
+    expect(balanceColumns([4, 4, 4, 4, 4, 4], 3)).toEqual([
+      [0, 1],
+      [2, 3],
+      [4, 5],
+    ]);
     expect(balanceColumns([10, 1, 1], 2)).toHaveLength(2);
   });
 

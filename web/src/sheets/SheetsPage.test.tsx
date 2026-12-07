@@ -54,15 +54,33 @@ function detail(capoView: boolean, chords: [string, string]): SheetDetail {
           kind: "verse",
           label: "Verse 1",
           repeat_of: null,
-          lines: [{ segments: [{ chord: chords[0], text: "Walking down the " }, { chord: chords[1], text: "road" }] }],
+          lines: [
+            {
+              segments: [
+                { chord: chords[0], text: "Walking down the " },
+                { chord: chords[1], text: "road" },
+              ],
+            },
+          ],
         },
-        { index: 1, kind: "chorus", label: "Chorus", repeat_of: null, lines: [{ segments: [{ chord: "C", text: "" }] }] },
+        {
+          index: 1,
+          kind: "chorus",
+          label: "Chorus",
+          repeat_of: null,
+          lines: [{ segments: [{ chord: "C", text: "" }] }],
+        },
         { index: 2, kind: "chorus", label: "Chorus", repeat_of: 1, lines: [] },
       ],
       chordpro: "{title: Example Song}\n",
     },
     source_list: [
-      { url: "https://tabs.ultimate-guitar.com/tab/x/y-chords-1", title: "Example Song", version: "studio", note: null },
+      {
+        url: "https://tabs.ultimate-guitar.com/tab/x/y-chords-1",
+        title: "Example Song",
+        version: "studio",
+        note: null,
+      },
       { url: "https://www.guitartabs.cc/tabs/x.html", title: "Example Song chords", version: "", note: null },
     ],
   };
@@ -108,7 +126,11 @@ describe("Sheets", () => {
 
   it("groups the versions of a song and lists the artists once", () => {
     const v = (id: string, title: string, artist: string, created: string): SheetSummary => ({
-      ...SUMMARY, id, title, artist, created_at: created,
+      ...SUMMARY,
+      id,
+      title,
+      artist,
+      created_at: created,
     });
     const groups = groupSheets([
       v("b", "Let It Be", "The Beatles", "2026-11-20T11:20:00Z"),
@@ -123,8 +145,23 @@ describe("Sheets", () => {
   });
 
   it("shows the library full width: search first, one row per song, unfinished researches", async () => {
-    const failed: SheetResearchJob = { ...JOB, id: "j2", song: "Lost Song", status: "failed", error: "no web", sheet_id: null };
-    const zebra = { ...SUMMARY, id: "s9", title: "Zebra Song", artist: "Other Band", key: "E", capo: 0, created_at: "2026-11-19T12:00:00Z" };
+    const failed: SheetResearchJob = {
+      ...JOB,
+      id: "j2",
+      song: "Lost Song",
+      status: "failed",
+      error: "no web",
+      sheet_id: null,
+    };
+    const zebra = {
+      ...SUMMARY,
+      id: "s9",
+      title: "Zebra Song",
+      artist: "Other Band",
+      key: "E",
+      capo: 0,
+      created_at: "2026-11-19T12:00:00Z",
+    };
     const { api } = client({
       "GET /api/sheets": {
         sheets: [
@@ -142,11 +179,16 @@ describe("Sheets", () => {
     const table = await screen.findByTestId("sheets-list");
     expect(screen.queryByTestId("sheet")).toBeNull();
     // search comes before sort and artist
-    const fields = [...screen.getByTestId("sheets").querySelectorAll(".sheets-filter > *")].map((el) => el.getAttribute("aria-label"));
+    const fields = [...screen.getByTestId("sheets").querySelectorAll(".sheets-filter > *")].map((el) =>
+      el.getAttribute("aria-label"),
+    );
     expect(fields[0]).toMatch(/Search songs|Songs suchen/);
     // one row per song; the title opens the version in use (the newest), no version links (#159)
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((r) => r.querySelector(".sheets-col-title a")?.textContent)).toEqual(["Example Song", "Zebra Song"]);
+    expect(rows.map((r) => r.querySelector(".sheets-col-title a")?.textContent)).toEqual([
+      "Example Song",
+      "Zebra Song",
+    ]);
     expect(rows[0]!.querySelector(".sheets-col-title a")?.getAttribute("href")).toBe("#/sheets/s3");
     expect(rows[0]!.querySelector(".sheets-col-key")?.textContent).toBe("C");
     expect(within(table).getAllByRole("columnheader")).toHaveLength(3);
@@ -174,7 +216,9 @@ describe("Sheets", () => {
   it("shows a sheet over the whole width with its flow, switches the capo and goes back with Esc", async () => {
     let capoView = true;
     const { api, calls } = client({
-      "GET /api/sheets": { sheets: [SUMMARY, { ...SUMMARY, id: "s3", title: "Example Song", created_at: "2026-11-20T12:00:00Z" }] },
+      "GET /api/sheets": {
+        sheets: [SUMMARY, { ...SUMMARY, id: "s3", title: "Example Song", created_at: "2026-11-20T12:00:00Z" }],
+      },
       "GET /api/sheets/research": { jobs: [] },
       "GET /api/sheets/setlists": { setlists: [] },
       "GET /api/sheets/s1": () =>
@@ -206,12 +250,18 @@ describe("Sheets", () => {
     expect(sheet.querySelector("#sheet-part-2")).toBeTruthy(); // the flow still finds the merged part
     fireEvent.click(toggle);
     const flow = screen.getByTestId("sheet-flow");
-    expect(within(flow).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["V1", "C", "C"]);
+    expect(
+      within(flow)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["V1", "C", "C"]);
     expect(within(flow).getAllByRole("listitem")[1]?.className).toContain("sheet-kind-chorus");
     // the stored choice: capo shapes off
     fireEvent.click(within(sheet).getByRole("button", { name: /Show sounding chords|Klingende Akkorde zeigen/ }));
     await waitFor(() => expect(chordsOf(sheet)).toEqual(["A", "E", "C"]));
-    expect(calls.some((c) => c.method === "PATCH" && (c.body as { capo_view: boolean }).capo_view === false)).toBe(true);
+    expect(calls.some((c) => c.method === "PATCH" && (c.body as { capo_view: boolean }).capo_view === false)).toBe(
+      true,
+    );
     // Esc while typing does nothing; Esc on the page goes back to the library
     const field = document.createElement("input");
     document.body.appendChild(field);
@@ -262,7 +312,9 @@ describe("Sheets", () => {
         capo_b: 0,
         lyrics_similarity: 1,
         chords_similarity: 0.9,
-        differences: [{ kind: "chord_detail", where: "Chorus, line 1", a: "C D", b: "C D7", note: "second adds detail" }],
+        differences: [
+          { kind: "chord_detail", where: "Chorus, line 1", a: "C D", b: "C D7", note: "second adds detail" },
+        ],
         counts: { chord_detail: 1 },
       },
     });
@@ -279,7 +331,12 @@ describe("Sheets", () => {
     await waitFor(() => expect(chordsOf(sheet)).toEqual(["A", "E", "C"]));
     expect(within(sheet).getByTestId("sheet-transposed").textContent).toMatch(/\+2 (from|von) G/);
     const saves = () => calls.filter((c) => c.method !== "GET").map((c) => [c.method, c.body]);
-    await waitFor(() => expect(saves()).toEqual([["PATCH", { view_transpose: 1 }], ["PATCH", { view_transpose: 2 }]]));
+    await waitFor(() =>
+      expect(saves()).toEqual([
+        ["PATCH", { view_transpose: 1 }],
+        ["PATCH", { view_transpose: 2 }],
+      ]),
+    );
     // the way back: the original key, asked for as 0 (not left out, which is the remembered one)
     expect(reset.disabled).toBe(false);
     fireEvent.click(reset);
@@ -392,7 +449,10 @@ describe("Sheets", () => {
       "GET /api/sheets/research": { jobs: [] },
       "GET /api/sheets/setlists": { setlists: [] },
       "POST /api/sheets/research": () =>
-        new Response(JSON.stringify({ detail: "no node can research" }), { status: 409, headers: { "Content-Type": "application/json" } }),
+        new Response(JSON.stringify({ detail: "no node can research" }), {
+          status: 409,
+          headers: { "Content-Type": "application/json" },
+        }),
     });
     render(<SheetsPage api={api} />);
     fireEvent.click(await screen.findByTestId("sheets-new"));
@@ -415,7 +475,11 @@ describe("Sheets", () => {
       "GET /api/sheets": { sheets: [SUMMARY, other] },
       "GET /api/sheets/research": { jobs: [] },
       "GET /api/sheets/s1": detail(true, ["G", "D"]),
-      "GET /api/sheets/s9": { ...detail(true, ["G", "D"]), id: "s9", view: { ...detail(true, ["G", "D"]).view, title: "Zebra Song" } },
+      "GET /api/sheets/s9": {
+        ...detail(true, ["G", "D"]),
+        id: "s9",
+        view: { ...detail(true, ["G", "D"]).view, title: "Zebra Song" },
+      },
     });
     window.location.hash = "#/sheets/s1";
     render(<SheetsPage api={api} id="s1" />);
@@ -448,7 +512,11 @@ describe("Sheets", () => {
       "GET /api/sheets/research": { jobs: [] },
       "GET /api/sheets/s1": transposed(2, ["A", "E"], "A"),
       "GET /api/sheets/s1?transpose=3": transposed(3, ["A#", "F"], "A#"),
-      "GET /api/sheets/s9": { ...detail(true, ["G", "D"]), id: "s9", view: { ...detail(true, ["G", "D"]).view, title: "Zebra Song" } },
+      "GET /api/sheets/s9": {
+        ...detail(true, ["G", "D"]),
+        id: "s9",
+        view: { ...detail(true, ["G", "D"]).view, title: "Zebra Song" },
+      },
       "PATCH /api/sheets/s1": SUMMARY,
     });
     window.location.hash = "#/sheets/s1";
@@ -460,7 +528,11 @@ describe("Sheets", () => {
     expect(within(stage).getByTestId("sheet-stage-key").textContent).toMatch(/A \(\+2 (from|von) G\)/);
     fireEvent.click(within(stage).getByRole("button", { name: /semitone up|Halbton höher/i }));
     await waitFor(() => expect(chordsOf(stage)).toEqual(["A#", "F", "C"]));
-    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH").map((c) => [c.url, c.body])).toEqual([["/api/sheets/s1", { view_transpose: 3 }]]));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "PATCH").map((c) => [c.url, c.body])).toEqual([
+        ["/api/sheets/s1", { view_transpose: 3 }],
+      ]),
+    );
     // the next song opens in its own remembered key, not in this one's
     fireEvent.keyDown(window, { key: "PageDown" });
     await waitFor(() => expect(within(screen.getByTestId("sheet-stage")).queryByText("Zebra Song")).not.toBeNull());
@@ -478,7 +550,11 @@ describe("Sheets", () => {
       "GET /api/sheets/research": { jobs: [] },
       // the hub answers with what is stored at the moment of the read
       "GET /api/sheets/s1": () =>
-        Promise.resolve(new Response(JSON.stringify(stored === 3 ? transposed(3, ["A#", "F"], "A#") : transposed(2, ["A", "E"], "A")))),
+        Promise.resolve(
+          new Response(
+            JSON.stringify(stored === 3 ? transposed(3, ["A#", "F"], "A#") : transposed(2, ["A", "E"], "A")),
+          ),
+        ),
       "GET /api/sheets/s1?transpose=3": transposed(3, ["A#", "F"], "A#"),
       // a slow save: it lands only when the test says so
       "PATCH /api/sheets/s1": () =>
@@ -539,19 +615,22 @@ describe("Sheets", () => {
     render(<SheetsPage api={api} />);
     const panel = await screen.findByTestId("setlists");
     const items = await within(panel).findByTestId("setlist-items");
-    expect(within(items).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual([
-      "Zebra Song",
-      "Example Song",
-      "Zebra Song",
-    ]);
+    expect(
+      within(items)
+        .getAllByRole("listitem")
+        .map((li) => li.getAttribute("aria-label")),
+    ).toEqual(["Zebra Song", "Example Song", "Zebra Song"]);
     // no version is named: each item plays the version in use of its song (#159)
     expect(items.textContent).not.toMatch(/\bv\d\b|newest|neueste/);
     expect(within(items).getByRole("link", { name: "Example Song" }).getAttribute("href")).toBe("#/sheets/s2");
     fireEvent.click(within(panel).getByTestId("setlist-play"));
     // paging happens inside the stage: the address stays until the stage is left
     const at = async (n: number) =>
-      waitFor(() => expect(screen.getByTestId("sheet-stage-set").textContent).toMatch(new RegExp(`Gig · ${n} (of|von) 3`)));
-    const asked = () => calls.filter((c) => c.method === "GET" && /\/api\/sheets\/s\d$/.test(c.url)).map((c) => c.url.slice(-2));
+      waitFor(() =>
+        expect(screen.getByTestId("sheet-stage-set").textContent).toMatch(new RegExp(`Gig · ${n} (of|von) 3`)),
+      );
+    const asked = () =>
+      calls.filter((c) => c.method === "GET" && /\/api\/sheets\/s\d$/.test(c.url)).map((c) => c.url.slice(-2));
     await at(1);
     fireEvent.keyDown(window, { key: "PageDown" });
     await at(2);
@@ -580,7 +659,16 @@ describe("Sheets", () => {
 
   it("keeps the stage's Esc from the desktop shell, and a played setlist's stage ends with the page", async () => {
     const zebra = { ...SUMMARY, id: "s9", title: "Zebra Song" };
-    const gig: Setlist = { id: "L1", name: "Gig", items: [{ sheet_id: "s9", newest: false }, { sheet_id: "s1", newest: false }], updated_at: null, created_at: null };
+    const gig: Setlist = {
+      id: "L1",
+      name: "Gig",
+      items: [
+        { sheet_id: "s9", newest: false },
+        { sheet_id: "s1", newest: false },
+      ],
+      updated_at: null,
+      created_at: null,
+    };
     const { api } = client({
       "GET /api/sheets": { sheets: [SUMMARY, zebra] },
       "GET /api/sheets/research": { jobs: [] },
@@ -660,7 +748,16 @@ describe("Sheets", () => {
 
   it("plays in setlist order on the stage, from a song picked in the title view", async () => {
     const zebra = { ...SUMMARY, id: "s9", title: "Zebra Song" };
-    const gig: Setlist = { id: "L1", name: "Gig", items: [{ sheet_id: "s9", newest: false }, { sheet_id: "s1", newest: false }], updated_at: null, created_at: null };
+    const gig: Setlist = {
+      id: "L1",
+      name: "Gig",
+      items: [
+        { sheet_id: "s9", newest: false },
+        { sheet_id: "s1", newest: false },
+      ],
+      updated_at: null,
+      created_at: null,
+    };
     const { api, calls } = client({
       "GET /api/sheets": { sheets: [SUMMARY, zebra] },
       "GET /api/sheets/research": { jobs: [] },
@@ -677,16 +774,23 @@ describe("Sheets", () => {
     const items = await within(panel).findByTestId("setlist-items");
     const rows = within(items).getAllByRole("listitem");
     expect(rows.map((li) => li.getAttribute("aria-label"))).toEqual(["Example Song", "Zebra Song"]);
-    fireEvent.click(within(rows[0]!).getByRole("button", { name: /^(Play on stage from this song|Ab diesem Lied auf der Bühne spielen)$/ }));
+    fireEvent.click(
+      within(rows[0]!).getByRole("button", {
+        name: /^(Play on stage from this song|Ab diesem Lied auf der Bühne spielen)$/,
+      }),
+    );
     const at = async (n: number) =>
-      waitFor(() => expect(screen.getByTestId("sheet-stage-set").textContent).toMatch(new RegExp(`Gig · ${n} (of|von) 2`)));
+      waitFor(() =>
+        expect(screen.getByTestId("sheet-stage-set").textContent).toMatch(new RegExp(`Gig · ${n} (of|von) 2`)),
+      );
     // "Example Song" is second in the setlist: the stage starts there and pages in setlist order
     await at(2);
     fireEvent.keyDown(window, { key: "PageDown" });
     await at(2);
     fireEvent.keyDown(window, { key: "PageUp" });
     await at(1);
-    const asked = () => calls.filter((c) => c.method === "GET" && /\/api\/sheets\/s\d$/.test(c.url)).map((c) => c.url.slice(-2));
+    const asked = () =>
+      calls.filter((c) => c.method === "GET" && /\/api\/sheets\/s\d$/.test(c.url)).map((c) => c.url.slice(-2));
     await waitFor(() => expect(asked()).toEqual(["s1", "s9"]));
     expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
     window.localStorage.removeItem("topcoat.sheets.setlistView");
@@ -694,7 +798,13 @@ describe("Sheets", () => {
 
   it("adds the open sheet to a setlist and reorders with Alt+arrow keys", async () => {
     const zebra = { ...SUMMARY, id: "s9", title: "Zebra Song" };
-    const gig: Setlist = { id: "L1", name: "Gig", items: [{ sheet_id: "s9", newest: false }], updated_at: null, created_at: null };
+    const gig: Setlist = {
+      id: "L1",
+      name: "Gig",
+      items: [{ sheet_id: "s9", newest: false }],
+      updated_at: null,
+      created_at: null,
+    };
     const { api, calls } = client({
       "GET /api/sheets": { sheets: [SUMMARY, zebra] },
       "GET /api/sheets/research": { jobs: [] },
@@ -739,7 +849,16 @@ describe("Sheets", () => {
 
   it("keeps the setlist beside a song opened from it, and not beside one opened from the library", async () => {
     const zebra = { ...SUMMARY, id: "s9", title: "Zebra Song" };
-    const gig: Setlist = { id: "L1", name: "Gig", items: [{ sheet_id: "s9", newest: false }, { sheet_id: "s1", newest: false }], updated_at: null, created_at: null };
+    const gig: Setlist = {
+      id: "L1",
+      name: "Gig",
+      items: [
+        { sheet_id: "s9", newest: false },
+        { sheet_id: "s1", newest: false },
+      ],
+      updated_at: null,
+      created_at: null,
+    };
     const { api } = client({
       "GET /api/sheets": { sheets: [SUMMARY, zebra] },
       "GET /api/sheets/research": { jobs: [] },
@@ -778,8 +897,9 @@ describe("Sheets", () => {
 
 describe("Sheets German wording", () => {
   // the library had "Künstler" (column), "Interpret" (filter) and "Nach Artist" (sort) side by side (#168)
-  it("calls an artist \"Interpret\" everywhere", () => {
-    const texts = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(texts) : []);
+  it('calls an artist "Interpret" everywhere', () => {
+    const texts = (o: unknown): string[] =>
+      typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(texts) : [];
     const all = texts(de.sheets);
     expect(all.filter((s) => /Künstler|\bArtist/.test(s))).toEqual([]);
     expect(all.filter((s) => /Interpret/.test(s)).length).toBeGreaterThan(2);

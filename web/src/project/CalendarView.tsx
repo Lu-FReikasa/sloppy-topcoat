@@ -56,8 +56,7 @@ export function CalendarView({
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
-  const rows: Day[][] =
-    mode === "month" ? monthGrid(cursor.y, cursor.m) : [weekOf(cursor)];
+  const rows: Day[][] = mode === "month" ? monthGrid(cursor.y, cursor.m) : [weekOf(cursor)];
   const byDay = new Map<string, ProjectNode[]>();
   const starts = new Map<string, ProjectNode[]>();
   const undated: ProjectNode[] = [];
@@ -69,12 +68,10 @@ export function CalendarView({
     }
     byDay.set(dayKey(main), [...(byDay.get(dayKey(main)) ?? []), task]);
     const start = dayOf(task.start_at, zone);
-    if (start && !sameDay(start, main))
-      starts.set(dayKey(start), [...(starts.get(dayKey(start)) ?? []), task]);
+    if (start && !sameDay(start, main)) starts.set(dayKey(start), [...(starts.get(dayKey(start)) ?? []), task]);
   }
 
-  const step = (n: number) =>
-    setCursor((c) => (mode === "month" ? addMonths(c, n) : addDays(c, 7 * n)));
+  const step = (n: number) => setCursor((c) => (mode === "month" ? addMonths(c, n) : addDays(c, 7 * n)));
   const title =
     mode === "month"
       ? new Intl.DateTimeFormat(i18n.language, {
@@ -102,10 +99,7 @@ export function CalendarView({
   const move = (e: PointerEvent<HTMLElement>) => {
     const p = press.current;
     if (!p) return;
-    if (
-      !p.dragging &&
-      Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_DISTANCE
-    ) {
+    if (!p.dragging && Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_DISTANCE) {
       p.dragging = true;
       setDragId(p.id);
     }
@@ -130,9 +124,7 @@ export function CalendarView({
   };
   const key = (task: ProjectNode, e: KeyboardEvent<HTMLElement>) => {
     if (!e.altKey) return;
-    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[
-      e.key
-    ];
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     if (by === undefined) return;
     e.preventDefault();
     const main = mainDay(task, zone) ?? today;
@@ -167,41 +159,22 @@ export function CalendarView({
   );
 
   return (
-    <section
-      className="project-calendar"
-      aria-label={t("project.viewCalendar")}
-    >
+    <section className="project-calendar" aria-label={t("project.viewCalendar")}>
       <div className="project-bar">
-        <button
-          type="button"
-          onClick={() => step(-1)}
-          aria-label={t("project.calPrev")}
-        >
+        <button type="button" onClick={() => step(-1)} aria-label={t("project.calPrev")}>
           ◀
         </button>
         <strong aria-live="polite">{title}</strong>
-        <button
-          type="button"
-          onClick={() => step(1)}
-          aria-label={t("project.calNext")}
-        >
+        <button type="button" onClick={() => step(1)} aria-label={t("project.calNext")}>
           ▶
         </button>
         <button type="button" onClick={() => setCursor(today)}>
           {t("project.calToday")}
         </button>
-        <button
-          type="button"
-          aria-pressed={mode === "month"}
-          onClick={() => setMode("month")}
-        >
+        <button type="button" aria-pressed={mode === "month"} onClick={() => setMode("month")}>
           {t("project.calMonth")}
         </button>
-        <button
-          type="button"
-          aria-pressed={mode === "week"}
-          onClick={() => setMode("week")}
-        >
+        <button type="button" aria-pressed={mode === "week"} onClick={() => setMode("week")}>
           {t("project.calWeek")}
         </button>
       </div>
@@ -242,9 +215,7 @@ export function CalendarView({
       {undated.length > 0 && (
         <section aria-label={t("project.calUndated")}>
           <h3>{t("project.calUndated")}</h3>
-          <ul className="project-calundated">
-            {undated.map((task) => chip(task))}
-          </ul>
+          <ul className="project-calundated">{undated.map((task) => chip(task))}</ul>
         </section>
       )}
     </section>

@@ -29,7 +29,7 @@ export function RenameNode({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!valid || !await askConfirm(t("rename.confirm", { from: name, to: wanted }))) return;
+    if (!valid || !(await askConfirm(t("rename.confirm", { from: name, to: wanted })))) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -58,17 +58,10 @@ export function RenameNode({
         <form onSubmit={submit}>
           <label>
             {t("rename.label")}
-            <input
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-            />
+            <input value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false} />
           </label>
           <p className="muted small">{t("rename.hint")}</p>
-          {wanted && !NAME.test(wanted) && (
-            <p className="warn-text">{t("rename.invalid")}</p>
-          )}
+          {wanted && !NAME.test(wanted) && <p className="warn-text">{t("rename.invalid")}</p>}
           <div className="power-actions">
             <button type="submit" disabled={!valid || busy}>
               {t("rename.submit")}

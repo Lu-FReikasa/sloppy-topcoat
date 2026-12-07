@@ -13,9 +13,7 @@ export function useRamText(node: Pick<NodeSummary, "ram_used_mb" | "ram_total_mb
 }
 
 /** "412 GB frei von 954 GB" for the model drive, or null when the node did not report it. */
-export function useDiskText(
-  node: Pick<NodeSummary, "disk_total_mb" | "disk_free_mb">,
-): string | null {
+export function useDiskText(node: Pick<NodeSummary, "disk_total_mb" | "disk_free_mb">): string | null {
   const { t, i18n } = useTranslation();
   if (node.disk_total_mb == null || node.disk_free_mb == null) return null;
   const locale = i18n.language;

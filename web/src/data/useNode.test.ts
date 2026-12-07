@@ -151,9 +151,7 @@ describe("useNode", () => {
   });
 
   it("shows nothing of the old node for a new id and does not reload for its marks", async () => {
-    const { api, calls, hook } = await setup(
-      makeDetail({ events: [event(5, "config_changed")] }),
-    );
+    const { api, calls, hook } = await setup(makeDetail({ events: [event(5, "config_changed")] }));
     hook.rerender({ id: "n2" });
     expect(hook.result.current.data).toBeUndefined();
     await answer(calls, 1, makeDetail({ id: "n2", events: [event(9, "config_changed")] }));

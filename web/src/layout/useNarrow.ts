@@ -11,7 +11,9 @@ function subscribe(cb: () => void): () => void {
 }
 
 function snapshot(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(`(max-width: ${NARROW_PX - 1}px)`).matches;
+  return (
+    typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(`(max-width: ${NARROW_PX - 1}px)`).matches
+  );
 }
 
 export function useNarrow(): boolean {

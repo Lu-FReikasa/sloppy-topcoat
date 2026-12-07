@@ -1,11 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type {
-  AgentProposal,
-  GuideEvent,
-  GuidePlan,
-  GuideStep,
-  GuideTarget,
-} from "../types";
+import type { AgentProposal, GuideEvent, GuidePlan, GuideStep, GuideTarget } from "../types";
 
 /** Characters that turn or hide text, the set a step's line refuses (C0/C1 controls, line and
  *  paragraph separators, Unicode 15.1 category Cf): a name copied from another program shows
@@ -69,10 +63,7 @@ function Expect({ step }: { step: GuideStep }) {
         {t("guide.expect.appears")} <Target target={e.target} />
       </>
     );
-  const text =
-    e.kind === "toggled"
-      ? t(`guide.expect.toggled_${e.state}`)
-      : t(`guide.expect.${e.kind}`);
+  const text = e.kind === "toggled" ? t(`guide.expect.toggled_${e.state}`) : t(`guide.expect.${e.kind}`);
   return (
     <>
       {text}
@@ -107,23 +98,15 @@ export function GuideSteps({ proposal: p }: { proposal: AgentProposal }) {
           return (
             <li
               key={i}
-              className={
-                ev ? `guide-step guide-step-${ev.state}` : "guide-step"
-              }
+              className={ev ? `guide-step guide-step-${ev.state}` : "guide-step"}
               aria-current={ev?.state === "active" ? "step" : undefined}
             >
               <div className="guide-say">
                 <strong>{step.say.replace(HIDDEN, "")}</strong>
-                {ev && (
-                  <span className={`badge badge-guide-${ev.state}`}>
-                    {t(`guide.state.${ev.state}`)}
-                  </span>
-                )}
+                {ev && <span className={`badge badge-guide-${ev.state}`}>{t(`guide.state.${ev.state}`)}</span>}
               </div>
               <ul className="muted small guide-facts">
-                {step.open?.kind === "settings" && (
-                  <li>{t("guide.openSettings", { page: step.open.page })}</li>
-                )}
+                {step.open?.kind === "settings" && <li>{t("guide.openSettings", { page: step.open.page })}</li>}
                 {step.open?.kind === "explorer_select" && (
                   <li>
                     {t("guide.openExplorer", {
@@ -137,12 +120,8 @@ export function GuideSteps({ proposal: p }: { proposal: AgentProposal }) {
                 <li>
                   {t("guide.next")} <Expect step={step} />
                 </li>
-                {ev?.offscreen && ev.state === "active" && (
-                  <li>{t("guide.offscreen")}</li>
-                )}
-                {ev?.reason && (
-                  <li>{t(`guide.reason.${ev.reason}`, ev.reason)}</li>
-                )}
+                {ev?.offscreen && ev.state === "active" && <li>{t("guide.offscreen")}</li>}
+                {ev?.reason && <li>{t(`guide.reason.${ev.reason}`, ev.reason)}</li>}
               </ul>
             </li>
           );

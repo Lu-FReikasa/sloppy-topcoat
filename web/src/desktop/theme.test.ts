@@ -76,7 +76,14 @@ describe("the layout engines", () => {
 
 describe("themes", () => {
   it("come with five built-in ones that pass their own check", () => {
-    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single"]);
+    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual([
+      "terminal",
+      "leitstand",
+      "schreibtisch",
+      "terminal-nest",
+      "dashboard",
+      "terminal-single",
+    ]);
     for (const t of BUILTIN_THEMES) expect(themeProblems(t), t.key).toEqual([]);
   });
 
@@ -89,7 +96,9 @@ describe("themes", () => {
     // scoped to its own root like a custom theme's
     expect(safeCss(nest)).toContain(".dt-theme-terminal-nest:is(.dt-root, #dt-theme) {");
     // a built-in theme is not a base: a custom theme cannot start from it
-    expect(themeProblems({ ...nest, key: "mine", base: "terminal-nest" })).toEqual(["base: one of terminal, leitstand, schreibtisch"]);
+    expect(themeProblems({ ...nest, key: "mine", base: "terminal-nest" })).toEqual([
+      "base: one of terminal, leitstand, schreibtisch",
+    ]);
   });
 
   it("include Terminal Single: a version 2 theme on the single engine with a sidebar", () => {
@@ -283,7 +292,9 @@ describe("leaveMs", () => {
 
   it("takes the new fields in the check and refuses an unknown one", () => {
     expect(themeProblems({ ...base, motion: { ...base.motion, close: "zoom", overlay: "fade" } })).toEqual([]);
-    expect(themeProblems({ ...base, motion: { ...base.motion, close: "spin" as never } }).join()).toContain("motion.close");
+    expect(themeProblems({ ...base, motion: { ...base.motion, close: "spin" as never } }).join()).toContain(
+      "motion.close",
+    );
   });
 });
 
@@ -295,7 +306,10 @@ describe("Theme v2 (D113)", () => {
     version: 2 as const,
     engine: "dashboard" as const,
     regions: { areas: ["inbox main", "inbox side"], columns: "minmax(16rem, 1fr) 2fr" },
-    views: { "*": { inbox: ["chat:page.inbox"], main: ["research:page.research"] }, dev: { main: ["dev:page.workshop"] } },
+    views: {
+      "*": { inbox: ["chat:page.inbox"], main: ["research:page.research"] },
+      dev: { main: ["dev:page.workshop"] },
+    },
     assets: ["asset:bg-1"],
   };
 
@@ -313,10 +327,13 @@ describe("Theme v2 (D113)", () => {
   });
 
   it("refuses more programs and regions in views than the schema allows (maxProperties 50 and 24)", () => {
-    const many = (n: number, of: (i: number) => [string, unknown]) => Object.fromEntries(Array.from({ length: n }, (_, i) => of(i)));
+    const many = (n: number, of: (i: number) => [string, unknown]) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => of(i)));
     const programs = many(51, (i) => [`p-${i}`, { main: ["dev:page.workshop"] }]);
     expect(themeProblems({ ...board, views: programs }).join()).toContain("views: at most 50 programs");
-    expect(themeProblems({ ...board, views: many(50, (i) => [`p-${i}`, { main: ["dev:page.workshop"] }]) })).toEqual([]);
+    expect(themeProblems({ ...board, views: many(50, (i) => [`p-${i}`, { main: ["dev:page.workshop"] }]) })).toEqual(
+      [],
+    );
     const regions = many(25, (i) => [`r${String.fromCharCode(97 + i)}`, ["dev:page.workshop"]]);
     expect(themeProblems({ ...board, views: { "*": regions } }).join()).toContain("views.*: at most 24 regions");
   });
@@ -330,8 +347,12 @@ describe("Theme v2 (D113)", () => {
     );
     expect(themeProblems({ ...board, regions: { areas: ["a b", "a"] }, views: {} }).join()).toContain("same number");
     expect(gridProblems(["a a", "b ."])).toEqual([]);
-    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "minmax(calc(2 * 4rem + 1px), 1fr)" } })).toEqual([]);
-    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "calc(1fr /* x */)" } }).join()).toContain("regions.rows");
+    expect(
+      themeProblems({ ...board, regions: { ...board.regions, rows: "minmax(calc(2 * 4rem + 1px), 1fr)" } }),
+    ).toEqual([]);
+    expect(themeProblems({ ...board, regions: { ...board.regions, rows: "calc(1fr /* x */)" } }).join()).toContain(
+      "regions.rows",
+    );
   });
 
   it("refuses a track list that calls anything but the grid's functions, and views outside the grid", () => {
@@ -344,7 +365,9 @@ describe("Theme v2 (D113)", () => {
     expect(themeProblems({ ...board, views: { "*": { nowhere: ["chat:page.inbox"] } } }).join()).toContain(
       "no region 'nowhere'",
     );
-    expect(themeProblems({ ...board, views: { "*": { main: ["page.inbox"] } } }).join()).toContain("<plug-in>:<view id>");
+    expect(themeProblems({ ...board, views: { "*": { main: ["page.inbox"] } } }).join()).toContain(
+      "<plug-in>:<view id>",
+    );
     expect(themeProblems({ ...board, assets: ["https://example.invalid/a.png"] }).join()).toContain("assets");
   });
 });

@@ -25,8 +25,7 @@ export function ToolModes({ api }: Props) {
         setModes(s.tool_modes);
       },
       (err: unknown) => {
-        if (!(err instanceof UnauthorizedError))
-          setError(describeError(toActionError(err), t, i18n));
+        if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
       },
     );
   }, [api, t, i18n]);
@@ -50,8 +49,7 @@ export function ToolModes({ api }: Props) {
       setModes(s.tool_modes);
       setSaved(true);
     } catch (err) {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     }
   }
 
@@ -112,11 +110,7 @@ export function ToolModes({ api }: Props) {
           value={model}
           onChange={(e) => setModel(e.target.value)}
         />
-        <select
-          aria-label={t("agent.toolModes.modeLabel")}
-          value={mode}
-          onChange={(e) => setMode(e.target.value)}
-        >
+        <select aria-label={t("agent.toolModes.modeLabel")} value={mode} onChange={(e) => setMode(e.target.value)}>
           {choices.map((c) => (
             <option key={c} value={c}>
               {t(`agent.toolModes.mode.${c}`)}
@@ -134,17 +128,10 @@ export function ToolModes({ api }: Props) {
         >
           {t("agent.toolModes.add")}
         </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={!dirty}
-          onClick={() => void save()}
-        >
+        <button type="button" className="primary" disabled={!dirty} onClick={() => void save()}>
           {t("agent.toolModes.save")}
         </button>
-        {saved && (
-          <span className="muted small">{t("agent.toolModes.saved")}</span>
-        )}
+        {saved && <span className="muted small">{t("agent.toolModes.saved")}</span>}
       </div>
       {error && (
         <p className="error" role="alert">

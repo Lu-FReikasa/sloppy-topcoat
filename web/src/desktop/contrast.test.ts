@@ -58,9 +58,14 @@ function parseCss(text: string): Rule[] {
 }
 
 const SHEETS = Object.fromEntries(
-  ["styles.css", "inbox/inbox.css", "chat-layout.css", "desktop/desktop.css", "desktop/leitstand.css", "desktop/schreibtisch.css"].map(
-    (f) => [f, parse(f)],
-  ),
+  [
+    "styles.css",
+    "inbox/inbox.css",
+    "chat-layout.css",
+    "desktop/desktop.css",
+    "desktop/leitstand.css",
+    "desktop/schreibtisch.css",
+  ].map((f) => [f, parse(f)]),
 );
 
 /** The declarations of the top-level rules of `file` with exactly this selector, later ones winning. */
@@ -176,12 +181,12 @@ const ACCENT_FILL = "var(--accent)";
  *  measured without being listed here; its text is its own colour or the one `.badge` gives. */
 function badges(fills: string[]): Badge[] {
   const base = decls("styles.css", ".badge").color!;
-  return SHEETS["styles.css"]!
-    .filter((r) => r.within === "" && r.selector.includes("badge") && fills.includes(r.decls.background ?? ""))
-    .map((r) => {
-      const d = decls("styles.css", r.selector);
-      return { name: r.selector, fill: d.background!, text: d.color ?? base };
-    });
+  return SHEETS["styles.css"]!.filter(
+    (r) => r.within === "" && r.selector.includes("badge") && fills.includes(r.decls.background ?? ""),
+  ).map((r) => {
+    const d = decls("styles.css", r.selector);
+    return { name: r.selector, fill: d.background!, text: d.color ?? base };
+  });
 }
 const SIGNAL_BADGES = badges(SIGNAL_FILLS);
 const BADGES = [...SIGNAL_BADGES, ...badges([ACCENT_FILL])];
@@ -218,7 +223,9 @@ describe.each(["terminal", "leitstand", "schreibtisch"] as const)("the %s look o
   });
 
   it("writes the names and signs in a program's hue readable on the dark grounds, whatever the hue", () => {
-    const inks = [".chat-origin-app", ".open-chats-app", ".home-icon"].map((sel) => [sel, decls("styles.css", sel).color!] as const);
+    const inks = [".chat-origin-app", ".open-chats-app", ".home-icon"].map(
+      (sel) => [sel, decls("styles.css", sel).color!] as const,
+    );
     const pairs = ALL_HUES.flatMap((hue) => {
       const vars = { ...looksVars(look, ANY_HUE), "--pg-hue": String(hue) };
       return inks.flatMap(([sel, ink]) =>
@@ -260,13 +267,30 @@ function writeBadges(vars: Vars, what: string) {
 describe("the status badges", () => {
   it("are found by their fill, the unread count among them", () => {
     expect(BADGES.map((b) => b.name)).toEqual(
-      expect.arrayContaining([".badge-available", ".badge-degraded", ".badge-offline", ".badge-busy_gaming", ".nav-badge"]),
+      expect.arrayContaining([
+        ".badge-available",
+        ".badge-degraded",
+        ".badge-offline",
+        ".badge-busy_gaming",
+        ".nav-badge",
+      ]),
     );
   });
 
   it("give every state of an issue fix a fill (P4 finding 2: white on paper before)", () => {
     const names = BADGES.map((b) => b.name).join(", ");
-    for (const state of ["draft", "applying", "testing", "passed", "failed", "queued", "live", "rolled_back", "refused", "discarded"]) {
+    for (const state of [
+      "draft",
+      "applying",
+      "testing",
+      "passed",
+      "failed",
+      "queued",
+      "live",
+      "rolled_back",
+      "refused",
+      "discarded",
+    ]) {
       expect(names, state).toContain(`.badge.fix-${state}`);
     }
   });
@@ -323,7 +347,11 @@ describe("the desk's paper", () => {
   });
 
   it("puts readable text on every status badge", () => {
-    const pairs = [...BADGES, urgentCount()].map((b) => ({ what: b.name, fg: colour(b.text, vars), bg: colour(b.fill, vars) }));
+    const pairs = [...BADGES, urgentCount()].map((b) => ({
+      what: b.name,
+      fg: colour(b.text, vars),
+      bg: colour(b.fill, vars),
+    }));
     expect(worst(pairs)).toEqual([]);
   });
 
@@ -339,7 +367,10 @@ describe("the desk's paper", () => {
   });
 
   it("writes the link in a chat window's bar in the look's ink, readable on every paper", () => {
-    const link = colour(decls(sheet, ".dt-look-schreibtisch .dt-program .chat-window[data-app] .talk-head-actions .linklike").color!, vars);
+    const link = colour(
+      decls(sheet, ".dt-look-schreibtisch .dt-program .chat-window[data-app] .talk-head-actions .linklike").color!,
+      vars,
+    );
     const pairs = papers.map(([name, paper]) => ({ what: `link on ${name}`, fg: link, bg: paper }));
     expect(worst(pairs)).toEqual([]);
   });

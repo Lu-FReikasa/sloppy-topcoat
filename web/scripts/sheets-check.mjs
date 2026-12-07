@@ -31,7 +31,9 @@ function loadPlaywright() {
       /* try the next place */
     }
   }
-  console.error("sheets-check needs the `playwright` package (`npm ci` installs it) and a Chromium (`npx playwright install chromium`).");
+  console.error(
+    "sheets-check needs the `playwright` package (`npm ci` installs it) and a Chromium (`npx playwright install chromium`).",
+  );
   process.exit(2);
 }
 const { chromium } = loadPlaywright();
@@ -46,27 +48,65 @@ const LOOKS = (process.env.LOOKS ?? "terminal").split(",");
 const SHOTS = process.env.SHOTS;
 const NARROW_PX = 760; // touch.css, layout/useNarrow.ts
 // what the desktop client puts into the page before it starts (overlay-check.mjs, overlay.rs)
-const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 2 };
+const CLIENT = {
+  version: "0.2.0",
+  key: "ctrl+alt+Space",
+  allKey: "AltGr+F",
+  clipperKey: "ctrl+alt+C",
+  effect: "blur",
+  screens: 2,
+};
 
 // synthetic songs: a long title, a long artist, a capo key and a song with two versions
 const summary = (id, title, artist, key, capo, created) => ({
-  id, title, artist, instrument: "guitar", key, capo, capo_view: true, view_transpose: 0, version_note: "", sources: 1,
-  report_id: null, updated_at: null, created_at: created,
+  id,
+  title,
+  artist,
+  instrument: "guitar",
+  key,
+  capo,
+  capo_view: true,
+  view_transpose: 0,
+  version_note: "",
+  sources: 1,
+  report_id: null,
+  updated_at: null,
+  created_at: created,
 });
 const SHEETS = [
-  summary("s1", "A Rather Long Song Title For Measuring Narrow Columns", "Example Band H", "C", 0, "2026-11-20T10:00:00Z"),
+  summary(
+    "s1",
+    "A Rather Long Song Title For Measuring Narrow Columns",
+    "Example Band H",
+    "C",
+    0,
+    "2026-11-20T10:00:00Z",
+  ),
   summary("s2", "Copper Lights", "Example Band B", "B", 2, "2026-11-20T10:00:00Z"),
   summary("s3", "Copper Lights", "Example Band B", "E", 0, "2026-11-21T10:00:00Z"),
   summary("s4", "Distant Tide", "Examplebandwithaverylongname", "F#m", 7, "2026-11-20T10:00:00Z"),
   summary("s5", "Grüße über die Brücke", "Example Band C", "Bb", 0, "2026-11-20T10:00:00Z"),
 ];
-const line = (a, b) => ({ segments: [{ chord: a, text: "Walking down the " }, { chord: b, text: "road tonight" }] });
+const line = (a, b) => ({
+  segments: [
+    { chord: a, text: "Walking down the " },
+    { chord: b, text: "road tonight" },
+  ],
+});
 const DETAIL = {
   ...SHEETS[0],
   view_transpose: 2,
   view: {
-    title: SHEETS[0].title, artist: SHEETS[0].artist, instrument: "guitar", key: "D", key_estimated: false, shown_key: "D",
-    capo: 0, capo_view: true, transpose: 2, original_key: "C",
+    title: SHEETS[0].title,
+    artist: SHEETS[0].artist,
+    instrument: "guitar",
+    key: "D",
+    key_estimated: false,
+    shown_key: "D",
+    capo: 0,
+    capo_view: true,
+    transpose: 2,
+    original_key: "C",
     flow: [
       { index: 0, kind: "verse", label: "Verse 1", repeat_of: null },
       { index: 1, kind: "chorus", label: "Chorus", repeat_of: null },
@@ -94,7 +134,10 @@ const withSheets = (b, look) => ({
   // the windows shell keeps its windows on the hub: Sheets is open and in front
   prefs: { ...b.prefs, look, desktop: { ...b.prefs.desktop, open: ["sheets"], focus: "sheets" } },
   modules: [...b.modules, { id: "page.sheets", kind: "page", admin: false, needs: null, allowed: true }],
-  workspaces: [...b.workspaces, { ...b.workspaces[0], key: "sheets", title: "Sheets", modules: ["page.sheets"], position: 28 }],
+  workspaces: [
+    ...b.workspaces,
+    { ...b.workspaces[0], key: "sheets", title: "Sheets", modules: ["page.sheets"], position: 28 },
+  ],
 });
 
 const problems = [];
@@ -117,8 +160,13 @@ function measureLibrary() {
     pageScrollX: document.documentElement.scrollWidth - window.innerWidth,
     tableRight: table.getBoundingClientRect().right,
     wrapRight: Math.min(wrap.right, window.innerWidth),
-    heads: [...table.querySelectorAll("th")].filter(shown).filter((th) => lines(th) > 1).map((th) => th.textContent.trim()),
-    keys: [...table.querySelectorAll(".sheets-col-key")].filter((td) => lines(td) > 1).map((td) => td.textContent.trim()),
+    heads: [...table.querySelectorAll("th")]
+      .filter(shown)
+      .filter((th) => lines(th) > 1)
+      .map((th) => th.textContent.trim()),
+    keys: [...table.querySelectorAll(".sheets-col-key")]
+      .filter((td) => lines(td) > 1)
+      .map((td) => td.textContent.trim()),
     // one row per song, its title the only link (#159)
     rows: table.querySelectorAll("tbody tr").length,
     links: [...table.querySelectorAll("tbody tr")].filter((tr) => tr.querySelectorAll("a").length !== 1).length,
@@ -134,12 +182,17 @@ function measureStage() {
     opacity: Number(getComputedStyle(tools).opacity),
     // two tools on top of each other (a narrow stage puts them on two or three rows)
     overlaps: (() => {
-      const bs = [...tools.querySelectorAll("button")].map((b) => ({ text: b.textContent.trim(), r: b.getBoundingClientRect() }));
+      const bs = [...tools.querySelectorAll("button")].map((b) => ({
+        text: b.textContent.trim(),
+        r: b.getBoundingClientRect(),
+      }));
       const hits = [];
       for (let i = 0; i < bs.length; i++)
         for (let j = i + 1; j < bs.length; j++) {
-          const a = bs[i].r, b = bs[j].r;
-          if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) hits.push(`"${bs[i].text}" and "${bs[j].text}"`);
+          const a = bs[i].r,
+            b = bs[j].r;
+          if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)
+            hits.push(`"${bs[i].text}" and "${bs[j].text}"`);
         }
       return hits;
     })(),
@@ -168,81 +221,108 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? 
 const server = await serve(dist);
 const base = `http://127.0.0.1:${server.address().port}/`;
 try {
-  for (const look of LOOKS) for (const shell of SHELLS) for (const lang of LANGS) {
-    for (const [w, h] of SIZES) {
-      // the overlay is the desktop client's: a PC screen, no phone
-      if (shell === "overlay" && w < 1024) continue;
-      const where = `${w}x${h} ${lang} ${shell} ${look}`;
-      const touch = w < NARROW_PX;
-      const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: lang, hasTouch: touch, isMobile: touch, reducedMotion: "reduce" });
-      await ctx.addInitScript(([s, client]) => {
-        localStorage.setItem("topcoat.devToken", "t");
-        localStorage.setItem("topcoat.shell", s === "overlay" ? "windows" : s);
-        if (s === "overlay") window.topcoatClient = Object.assign(window.topcoatClient || {}, { config: client });
-      }, [shell, CLIENT]);
-      const page = await ctx.newPage();
-      watchCsp(page, (m) => problems.push(`content security policy: ${m}`));
-      let prefs = withSheets(JSON_ROUTES["/api/ui/bootstrap"], look).prefs;
-      await page.route("**/api/**", (route) => {
-        const path = new URL(route.request().url()).pathname;
-        // the windows shell saves where its windows are (and what they show) on the hub and reads it back
-        if (path === "/api/ui/prefs" && route.request().method() === "PUT") {
-          prefs = { ...prefs, ...route.request().postDataJSON() };
-          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(prefs) });
-        }
-        if (path === "/api/stream") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
-        let body = SHEET_ROUTES[path] ?? JSON_ROUTES[path];
-        if (path === "/api/me") body = { ...body, language: lang };
-        if (path === "/api/ui/workspaces/sheets/agent") body = JSON_ROUTES["/api/ui/workspaces/chat/agent"];
-        if (path === "/api/ui/bootstrap") body = { ...withSheets(body, look), prefs };
-        return route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
-      });
-      const shot = async (name) => SHOTS && page.screenshot({ path: join(SHOTS, `${w}x${h}-${lang}-${shell}-${look}-${name}.png`) });
-      // a full load lands on the start page in some shells: load "/", then set the address (deep links)
-      await page.goto(shell === "overlay" ? `${base}?overlay=1&screen=s1` : base);
-      await page.waitForTimeout(600);
-      await page.keyboard.press("Escape");
-      await page.evaluate(() => (location.hash = "#/sheets"));
-      await page.waitForSelector("[data-testid=sheets-list]", { timeout: 10000 }).catch(() => undefined);
-      await page.waitForTimeout(250);
-      await shot("library");
-      const lib = await page.evaluate(measureLibrary);
-      runs++;
-      if (!lib) fail(where, "no library table");
-      else {
-        if (lib.pageScrollX > 0) fail(`${where} library`, `the page scrolls ${lib.pageScrollX} px sideways`);
-        if (lib.tableRight > lib.wrapRight + 0.5) fail(`${where} library`, `the table ends at ${Math.round(lib.tableRight)}, its column at ${Math.round(lib.wrapRight)}`);
-        for (const th of lib.heads) fail(`${where} library`, `the column title "${th}" breaks`);
-        for (const k of lib.keys) fail(`${where} library`, `the key "${k}" breaks`);
-        if (lib.rows !== 4) fail(`${where} library`, `${lib.rows} rows for 4 songs`);
-        if (lib.links) fail(`${where} library`, `${lib.links} row(s) with more links than the title`);
-      }
+  for (const look of LOOKS)
+    for (const shell of SHELLS)
+      for (const lang of LANGS) {
+        for (const [w, h] of SIZES) {
+          // the overlay is the desktop client's: a PC screen, no phone
+          if (shell === "overlay" && w < 1024) continue;
+          const where = `${w}x${h} ${lang} ${shell} ${look}`;
+          const touch = w < NARROW_PX;
+          const ctx = await browser.newContext({
+            viewport: { width: w, height: h },
+            locale: lang,
+            hasTouch: touch,
+            isMobile: touch,
+            reducedMotion: "reduce",
+          });
+          await ctx.addInitScript(
+            ([s, client]) => {
+              localStorage.setItem("topcoat.devToken", "t");
+              localStorage.setItem("topcoat.shell", s === "overlay" ? "windows" : s);
+              if (s === "overlay") window.topcoatClient = Object.assign(window.topcoatClient || {}, { config: client });
+            },
+            [shell, CLIENT],
+          );
+          const page = await ctx.newPage();
+          watchCsp(page, (m) => problems.push(`content security policy: ${m}`));
+          let prefs = withSheets(JSON_ROUTES["/api/ui/bootstrap"], look).prefs;
+          await page.route("**/api/**", (route) => {
+            const path = new URL(route.request().url()).pathname;
+            // the windows shell saves where its windows are (and what they show) on the hub and reads it back
+            if (path === "/api/ui/prefs" && route.request().method() === "PUT") {
+              prefs = { ...prefs, ...route.request().postDataJSON() };
+              return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(prefs) });
+            }
+            if (path === "/api/stream")
+              return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
+            let body = SHEET_ROUTES[path] ?? JSON_ROUTES[path];
+            if (path === "/api/me") body = { ...body, language: lang };
+            if (path === "/api/ui/workspaces/sheets/agent") body = JSON_ROUTES["/api/ui/workspaces/chat/agent"];
+            if (path === "/api/ui/bootstrap") body = { ...withSheets(body, look), prefs };
+            return route.fulfill({
+              status: body === undefined ? 404 : 200,
+              contentType: "application/json",
+              body: JSON.stringify(body ?? {}),
+            });
+          });
+          const shot = async (name) =>
+            SHOTS && page.screenshot({ path: join(SHOTS, `${w}x${h}-${lang}-${shell}-${look}-${name}.png`) });
+          // a full load lands on the start page in some shells: load "/", then set the address (deep links)
+          await page.goto(shell === "overlay" ? `${base}?overlay=1&screen=s1` : base);
+          await page.waitForTimeout(600);
+          await page.keyboard.press("Escape");
+          await page.evaluate(() => (location.hash = "#/sheets"));
+          await page.waitForSelector("[data-testid=sheets-list]", { timeout: 10000 }).catch(() => undefined);
+          await page.waitForTimeout(250);
+          await shot("library");
+          const lib = await page.evaluate(measureLibrary);
+          runs++;
+          if (!lib) fail(where, "no library table");
+          else {
+            if (lib.pageScrollX > 0) fail(`${where} library`, `the page scrolls ${lib.pageScrollX} px sideways`);
+            if (lib.tableRight > lib.wrapRight + 0.5)
+              fail(
+                `${where} library`,
+                `the table ends at ${Math.round(lib.tableRight)}, its column at ${Math.round(lib.wrapRight)}`,
+              );
+            for (const th of lib.heads) fail(`${where} library`, `the column title "${th}" breaks`);
+            for (const k of lib.keys) fail(`${where} library`, `the key "${k}" breaks`);
+            if (lib.rows !== 4) fail(`${where} library`, `${lib.rows} rows for 4 songs`);
+            if (lib.links) fail(`${where} library`, `${lib.links} row(s) with more links than the title`);
+          }
 
-      // open the song like a person does: its title in the library
-      await page.click(".sheets-col-title a[href='#/sheets/s1']", { timeout: 2000 }).catch(() => undefined);
-      await page.waitForSelector("[data-testid=sheet-stage-open]", { timeout: 10000 }).catch(() => undefined);
-      await page.waitForTimeout(250);
-      await shot("sheet");
-      if (!(await page.click("[data-testid=sheet-stage-open]", { timeout: 2000 }).then(() => true, () => false))) {
-        fail(where, "the stage cannot be opened");
-        await ctx.close();
-        continue;
+          // open the song like a person does: its title in the library
+          await page.click(".sheets-col-title a[href='#/sheets/s1']", { timeout: 2000 }).catch(() => undefined);
+          await page.waitForSelector("[data-testid=sheet-stage-open]", { timeout: 10000 }).catch(() => undefined);
+          await page.waitForTimeout(250);
+          await shot("sheet");
+          if (
+            !(await page.click("[data-testid=sheet-stage-open]", { timeout: 2000 }).then(
+              () => true,
+              () => false,
+            ))
+          ) {
+            fail(where, "the stage cannot be opened");
+            await ctx.close();
+            continue;
+          }
+          await page.waitForTimeout(400);
+          await shot("stage");
+          const st = await page.evaluate(measureStage);
+          runs++;
+          if (!st) fail(`${where} stage`, "no tools");
+          else {
+            for (const o of st.out) fail(`${where} stage`, `${o}, the window at ${st.vw}`);
+            for (const c of st.covered) fail(`${where} stage`, `"${c}" is covered by another element`);
+            for (const o of st.overlaps) fail(`${where} stage`, `${o} overlap`);
+            for (const sm of st.small) fail(`${where} stage`, `${sm}, under 44 px`);
+            if (touch && st.opacity < 1)
+              fail(`${where} stage`, `the tools are dimmed (${st.opacity}) on a touch screen`);
+          }
+          await ctx.close();
+        }
       }
-      await page.waitForTimeout(400);
-      await shot("stage");
-      const st = await page.evaluate(measureStage);
-      runs++;
-      if (!st) fail(`${where} stage`, "no tools");
-      else {
-        for (const o of st.out) fail(`${where} stage`, `${o}, the window at ${st.vw}`);
-        for (const c of st.covered) fail(`${where} stage`, `"${c}" is covered by another element`);
-        for (const o of st.overlaps) fail(`${where} stage`, `${o} overlap`);
-        for (const sm of st.small) fail(`${where} stage`, `${sm}, under 44 px`);
-        if (touch && st.opacity < 1) fail(`${where} stage`, `the tools are dimmed (${st.opacity}) on a touch screen`);
-      }
-      await ctx.close();
-    }
-  }
 } finally {
   await browser.close();
   server.close();

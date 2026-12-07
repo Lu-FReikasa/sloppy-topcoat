@@ -54,16 +54,14 @@ describe("ModelCatalogue", () => {
   it("shows one row per model with stored/loaded counts and links to the detail page", () => {
     const tool = makeNode({ id: "d", name: "node-tools", models: [], allowed_actions: ["tools.run"] });
     render(<ModelCatalogue api={api} nodes={[amd, nvidia, laptop, tool]} loaded error={null} />);
-    expect(screen.getByTestId("catalogue-summary").textContent).toBe(
-      "2 Modelle auf 3 Nodes, davon 2 geladen",
-    );
+    expect(screen.getByTestId("catalogue-summary").textContent).toBe("2 Modelle auf 3 Nodes, davon 2 geladen");
     const qwen = screen.getByTestId("catalogue-row-qwen-7b");
     // the tool-only node does not count: 3 nodes can hold models
     expect(within(qwen).getByTestId("catalogue-stored").textContent).toBe("3 von 3 Nodes");
     expect(within(qwen).getByTestId("catalogue-loaded").textContent).toBe("1 von 3 Nodes");
-    expect(
-      within(qwen).getByRole("link", { name: "Seite von qwen-7b öffnen" }).getAttribute("href"),
-    ).toBe("#/admin/models/qwen-7b");
+    expect(within(qwen).getByRole("link", { name: "Seite von qwen-7b öffnen" }).getAttribute("href")).toBe(
+      "#/admin/models/qwen-7b",
+    );
     const llama = screen.getByTestId("catalogue-row-llama-8b");
     expect(within(llama).getByTestId("catalogue-stored").textContent).toBe("1 von 3 Nodes");
     expect(within(llama).getByTestId("catalogue-loaded").textContent).toBe("1 von 3 Nodes");
@@ -73,9 +71,7 @@ describe("ModelCatalogue", () => {
     const gpu = makeNode({ id: "g", name: "node-gpu", roles: ["gpu"], models: [amd.models[0]!] });
     const tools = makeNode({ id: "t", name: "node-tools", roles: ["tools"], models: [amd.models[0]!] });
     render(<ModelCatalogue api={api} nodes={[gpu, tools]} loaded error={null} />);
-    expect(screen.getByTestId("catalogue-summary").textContent).toBe(
-      "1 Modelle auf 1 Nodes, davon 1 geladen",
-    );
+    expect(screen.getByTestId("catalogue-summary").textContent).toBe("1 Modelle auf 1 Nodes, davon 1 geladen");
     expect(screen.getByTestId("catalogue-row-qwen-7b").textContent).toContain("1 von 1 Nodes");
   });
 

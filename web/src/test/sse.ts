@@ -30,18 +30,14 @@ export function sseResponse(
     start(controller) {
       events.forEach(([e, d], i) =>
         controller.enqueue(
-          encoder.encode(
-            sseText([[e, d]], opts.firstId === undefined ? undefined : opts.firstId + i),
-          ),
+          encoder.encode(sseText([[e, d]], opts.firstId === undefined ? undefined : opts.firstId + i)),
         ),
       );
       if (!opts.hold) {
         controller.close();
         return;
       }
-      opts.signal?.addEventListener("abort", () =>
-        controller.error(new DOMException("aborted", "AbortError")),
-      );
+      opts.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
     },
   });
   return new Response(stream, {

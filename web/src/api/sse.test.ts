@@ -38,9 +38,7 @@ describe("SseParser", () => {
   it("ignores comment lines used as keepalive", () => {
     const p = new SseParser();
     expect(p.feed(": keepalive\n\n")).toEqual([]);
-    expect(p.feed(":ping\nevent: a\n: inner comment\ndata: x\n\n")).toEqual([
-      { event: "a", data: "x" },
-    ]);
+    expect(p.feed(":ping\nevent: a\n: inner comment\ndata: x\n\n")).toEqual([{ event: "a", data: "x" }]);
   });
 
   it("joins multi-line data and supports CRLF split across chunks", () => {
@@ -74,16 +72,14 @@ function streamResponse(chunks: string[], status = 200): Response {
 
 describe("connectStream", () => {
   it("computes exponential backoff with a cap", () => {
-    expect([0, 1, 2, 3, 10].map((a) => backoffDelay(a, 1000, 30000))).toEqual([
-      1000, 2000, 4000, 8000, 30000,
-    ]);
+    expect([0, 1, 2, 3, 10].map((a) => backoffDelay(a, 1000, 30000))).toEqual([1000, 2000, 4000, 8000, 30000]);
   });
 
   it("delivers events, reconnects with backoff and calls onOpen each time", async () => {
     const responses = [
-      () => streamResponse(["event: node_updated\ndata: {\"id\":", "\"n1\"}\n\n: ka\n"]),
+      () => streamResponse(['event: node_updated\ndata: {"id":', '"n1"}\n\n: ka\n']),
       () => Promise.reject(new TypeError("network down")),
-      () => streamResponse(["event: node_updated\ndata: {\"id\":\"n2\"}\n\n"]),
+      () => streamResponse(['event: node_updated\ndata: {"id":"n2"}\n\n']),
     ];
     let call = 0;
     const fetchImpl = vi.fn((_url: string, _init?: RequestInit) => {

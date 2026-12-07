@@ -96,7 +96,11 @@ export function BlockEditor({ program, catalogue, onStructure, onFields, onRefus
 
   // The actions take the block they act on (the keys name it; the buttons use the selection).
   const move = (delta: number, at: Selection | null = sel) =>
-    at && run(() => moveWithin(program, at.path, at.index, delta), () => setSel({ ...at, index: at.index + delta }));
+    at &&
+    run(
+      () => moveWithin(program, at.path, at.index, delta),
+      () => setSel({ ...at, index: at.index + delta }),
+    );
   const nest = (at: Selection | null = sel) =>
     at &&
     run(
@@ -121,9 +125,17 @@ export function BlockEditor({ program, catalogue, onStructure, onFields, onRefus
       },
     );
   const copy = (at: Selection | null = sel) =>
-    at && run(() => duplicateBlock(program, at.path, at.index), () => setSel({ ...at, index: at.index + 1 }));
+    at &&
+    run(
+      () => duplicateBlock(program, at.path, at.index),
+      () => setSel({ ...at, index: at.index + 1 }),
+    );
   const remove = (at: Selection | null = sel) =>
-    at && run(() => removeBlock(program, at.path, at.index), () => setSel(null));
+    at &&
+    run(
+      () => removeBlock(program, at.path, at.index),
+      () => setSel(null),
+    );
 
   function key(e: KeyboardEvent, at: Selection) {
     if (e.target !== e.currentTarget) return; // keys typed in a field are the field's
@@ -195,8 +207,7 @@ export function BlockEditor({ program, catalogue, onStructure, onFields, onRefus
                   e.dataTransfer.setData("text/plain", `move:${JSON.stringify(here)}`);
                 }}
               >
-                <span className="block-kind">{block.b}</span>{" "}
-                <span className="muted small">{summaryOf(block)}</span>
+                <span className="block-kind">{block.b}</span> <span className="muted small">{summaryOf(block)}</span>
                 {childPaths(block, path, i).map((child) => (
                   <div key={child.join("/")} className="block-child">
                     <span className="muted small">{stackLabel(child)}</span>
@@ -377,7 +388,12 @@ function FieldEditor({
           // the text a round leaves: one the loop's own stack writes (a verdict or list is no text)
           const stack = Array.isArray(block.stack) ? (block.stack as Block[]) : [];
           const end = variablesAt(program, [...sel.path, sel.index, "stack"], stack.length);
-          control = select(field, written(stack).filter((name) => end[name] === "text"), value, true);
+          control = select(
+            field,
+            written(stack).filter((name) => end[name] === "text"),
+            value,
+            true,
+          );
         } else if (field === "as" && block.b === "ask") {
           // its answer as one text, or as a JSON list of texts (a planner's sub-questions)
           control = select(field, ["text", "texts"], value, true);

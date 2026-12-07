@@ -43,11 +43,7 @@ function node(id: string, version = 1, name = `name-${id}`): Node {
 }
 
 /** Answers the call with index `i` and lets React settle. */
-async function answer(
-  calls: ReturnType<typeof fakeClient>["calls"],
-  i: number,
-  value: Node | Error,
-): Promise<void> {
+async function answer(calls: ReturnType<typeof fakeClient>["calls"], i: number, value: Node | Error): Promise<void> {
   await act(async () => {
     const call = calls[i];
     if (!call) throw new Error(`no call #${i}`);
@@ -226,10 +222,9 @@ describe("useResource", () => {
     it("reloads when apply says RELOAD, and on every listed event without apply", async () => {
       const { api, calls } = fakeClient();
       const events = createHubEvents();
-      const { result, rerender } = renderHook(
-        ({ live }) => useNodeResource(api, "n1", events, live),
-        { initialProps: { live: nodeUpdated } },
-      );
+      const { result, rerender } = renderHook(({ live }) => useNodeResource(api, "n1", events, live), {
+        initialProps: { live: nodeUpdated },
+      });
       await answer(calls, 0, node("n1"));
 
       act(() => events.publish({ event: "node_benchmark", data: "{}" }));
@@ -295,10 +290,9 @@ describe("useResource", () => {
       const { api, calls } = fakeClient();
       const events = createHubEvents();
       const wrapper = ({ children }: { children: ReactNode }) => createElement(StrictMode, null, children);
-      const { result } = renderHook(
-        () => useNodeResource(api, "n1", events, { events: ["node_benchmark"] }),
-        { wrapper },
-      );
+      const { result } = renderHook(() => useNodeResource(api, "n1", events, { events: ["node_benchmark"] }), {
+        wrapper,
+      });
       const first = calls.length;
       await answer(calls, first - 1, node("n1", 2));
       if (first > 1) await answer(calls, 0, node("n1", 1));

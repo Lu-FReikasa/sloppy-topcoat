@@ -10,11 +10,7 @@ interface MenuItem {
 
 /** Where the focus goes in a menu of `count` entries for `key`, from entry `at`; null when the key
  *  does not move it. Arrows wrap around, Home and End go to the ends. */
-export function menuFocus(
-  at: number,
-  key: string,
-  count: number,
-): number | null {
+export function menuFocus(at: number, key: string, count: number): number | null {
   if (count === 0) return null;
   const moves: Record<string, () => number> = {
     ArrowDown: () => (at + 1) % count,
@@ -30,13 +26,7 @@ export function menuFocus(
  *  button (and is kept from the desktop, which would minimise the window, and from the overlay's
  *  client, which would hide the overlay); Tab and a click outside
  *  close it. */
-export function ProjectMenu({
-  label,
-  items,
-}: {
-  label: string;
-  items: MenuItem[];
-}) {
+export function ProjectMenu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -107,9 +97,7 @@ export function ProjectMenu({
                 entries.current[i] = el;
               }}
               type="button"
-              role={
-                item.checked === undefined ? "menuitem" : "menuitemcheckbox"
-              }
+              role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
               aria-checked={item.checked}
               tabIndex={-1}
               onClick={() => {

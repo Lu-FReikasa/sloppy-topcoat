@@ -21,7 +21,15 @@ const DATA: ProjectIterations = {
   iterating: false,
   iterations: [
     { id: "v1", number: "1.8.2.1", iteration: 1, based_on: null, feedback: null, theme: true, created_at: null },
-    { id: "v3", number: "1.8.2.3", iteration: 3, based_on: "1.8.2.2", feedback: "kein Wackeln", theme: true, created_at: null },
+    {
+      id: "v3",
+      number: "1.8.2.3",
+      iteration: 3,
+      based_on: "1.8.2.2",
+      feedback: "kein Wackeln",
+      theme: true,
+      created_at: null,
+    },
   ],
 };
 
@@ -74,7 +82,12 @@ describe("iterations of a task", () => {
     expect(down.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: /Nächste Iteration aus dieser Fassung/ }));
     await waitFor(() =>
-      expect(api.iterateProjectNode).toHaveBeenCalledWith("t1", { based_on: "v3", feedback: "", keep: false, rating: "down" }),
+      expect(api.iterateProjectNode).toHaveBeenCalledWith("t1", {
+        based_on: "v3",
+        feedback: "",
+        keep: false,
+        rating: "down",
+      }),
     );
   });
 

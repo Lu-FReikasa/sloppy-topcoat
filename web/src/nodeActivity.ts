@@ -122,10 +122,7 @@ export function benchmarkFromEvents(events: NodeEvent[], now?: number): Benchmar
 /** Id of the newest benchmark_result/benchmark_finished event (triggers a refetch). */
 export function latestBenchmarkEventId(events: NodeEvent[]): number | null {
   const e = events.find(
-    (ev) =>
-      ev.kind === "benchmark_result" ||
-      ev.kind === "benchmark_error" ||
-      ev.kind === "benchmark_finished",
+    (ev) => ev.kind === "benchmark_result" || ev.kind === "benchmark_error" || ev.kind === "benchmark_finished",
   );
   return e ? e.id : null;
 }
@@ -158,8 +155,7 @@ export function eventDetailKey(e: NodeEvent): string | null {
  */
 export function loadEventText(e: NodeEvent): string | null {
   const model = str(e.data.model);
-  const withModel = (text: string | undefined): string | null =>
-    text ? (model ? `${model}: ${text}` : text) : null;
+  const withModel = (text: string | undefined): string | null => (text ? (model ? `${model}: ${text}` : text) : null);
   switch (e.kind) {
     case "model_load_failed":
       return withModel(str(e.data.message));
@@ -217,10 +213,7 @@ export interface RefusedLoad {
  * insufficient_memory and the figures) and that are not loaded now. The node reports such a
  * refusal once per verdict, so the newest one is the state until a model_loaded follows.
  */
-export function refusedLoads(
-  events: readonly NodeEvent[],
-  loaded: ReadonlySet<string>,
-): RefusedLoad[] {
+export function refusedLoads(events: readonly NodeEvent[], loaded: ReadonlySet<string>): RefusedLoad[] {
   const newest = new Map<string, NodeEvent>();
   for (const e of events) {
     if (e.kind !== "model_loaded" && e.kind !== "model_load_failed") continue;

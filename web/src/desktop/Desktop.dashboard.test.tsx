@@ -65,7 +65,16 @@ function show(boot: UiBootstrap) {
     inboxTick: 0,
     dispatch: () => undefined,
   };
-  render(<Desktop api={api} ctx={ctx} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />);
+  render(
+    <Desktop
+      api={api}
+      ctx={ctx}
+      uiTick={0}
+      status="live"
+      onSaveLanguage={() => undefined}
+      onLogout={() => undefined}
+    />,
+  );
   return { prefs: () => prefs };
 }
 
@@ -138,7 +147,13 @@ describe("the dashboard engine", () => {
       "100%",
     ]);
     // the overlay's windows float over it, all of them, and it stays usable around them
-    await waitFor(() => expect(windows().map((w) => w.dataset.program).sort()).toEqual(["archive", "settings"]));
+    await waitFor(() =>
+      expect(
+        windows()
+          .map((w) => w.dataset.program)
+          .sort(),
+      ).toEqual(["archive", "settings"]),
+    );
     expect(board()!.hasAttribute("inert")).toBe(false);
   });
 

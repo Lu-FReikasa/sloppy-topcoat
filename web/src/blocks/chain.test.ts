@@ -8,7 +8,14 @@ describe("liveByPath", () => {
   it("shows the block that runs now, with its node and model and what the agent does", () => {
     const steps: BlockRunStep[] = [
       step({ event: "step", seq: 0, at: 10, path: "stack[0]", b: "agent", state: "start" }),
-      step({ event: "activity", seq: 1, at: 11, path: "stack[0]", what: "tool_step", data: { kind: "plan", capability: "web.search", node: "node-nvidia", text: "suche Quellen" } }),
+      step({
+        event: "activity",
+        seq: 1,
+        at: 11,
+        path: "stack[0]",
+        what: "tool_step",
+        data: { kind: "plan", capability: "web.search", node: "node-nvidia", text: "suche Quellen" },
+      }),
       step({ event: "call", seq: 2, path: "stack[1]", b: "check", model: "qwen", node: "node-laptop" }),
     ];
     const live = liveByPath(steps, false);
@@ -48,30 +55,26 @@ describe("liveByPath", () => {
 describe("childGroups", () => {
   it("gives the paths the engine uses for nested blocks", () => {
     const repeat: Block = { b: "repeat_until", stack: [{ b: "revise" }, { b: "check" }] };
-    expect(childGroups("stack[2]", repeat)).toEqual([
-      { label: "do", base: "stack[2].stack", blocks: repeat.stack },
-    ]);
+    expect(childGroups("stack[2]", repeat)).toEqual([{ label: "do", base: "stack[2].stack", blocks: repeat.stack }]);
     const branch: Block = { b: "if", then: [{ b: "ask" }], else: [{ b: "stop" }] };
-    expect(childGroups("stack[0]", branch).map((g) => g.base)).toEqual([
-      "stack[0].then",
-      "stack[0].else",
-    ]);
+    expect(childGroups("stack[0]", branch).map((g) => g.base)).toEqual(["stack[0].then", "stack[0].else"]);
     const par: Block = { b: "parallel", lanes: [[{ b: "ask" }], [{ b: "ask" }]] };
-    expect(childGroups("stack[1]", par).map((g) => g.base)).toEqual([
-      "stack[1].lanes[0]",
-      "stack[1].lanes[1]",
-    ]);
+    expect(childGroups("stack[1]", par).map((g) => g.base)).toEqual(["stack[1].lanes[0]", "stack[1].lanes[1]"]);
   });
 });
 
 describe("activity and progress", () => {
   it("says what an agent event means in one line", () => {
     expect(describeActivity(step({ event: "activity", seq: 0, what: "tools_wait" }))?.key).toBe("waiting");
-    expect(describeActivity(step({ event: "activity", seq: 0, what: "tool_step", data: { kind: "note", text: "x" } }))).toEqual({
+    expect(
+      describeActivity(step({ event: "activity", seq: 0, what: "tool_step", data: { kind: "note", text: "x" } })),
+    ).toEqual({
       key: "note",
       values: { text: "x" },
     });
-    expect(describeActivity(step({ event: "activity", seq: 0, what: "tool_step", data: { kind: "other" } }))).toBeNull();
+    expect(
+      describeActivity(step({ event: "activity", seq: 0, what: "tool_step", data: { kind: "other" } })),
+    ).toBeNull();
   });
 
   it("says that a part of a research moved off a node that became busy", () => {

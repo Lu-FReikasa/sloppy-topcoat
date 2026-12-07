@@ -15,13 +15,7 @@ const conv = (id: string, application?: string): Conversation =>
   }) as Conversation;
 
 describe("applications of the chat list", () => {
-  const all = [
-    conv("a", "research"),
-    conv("b"),
-    conv("c", "project"),
-    conv("d", "research"),
-    conv("e", "chat"),
-  ];
+  const all = [conv("a", "research"), conv("b"), conv("c", "project"), conv("d", "research"), conv("e", "chat")];
 
   it("counts the conversations per application in the navigation's order", () => {
     expect(applicationCounts(all)).toEqual([

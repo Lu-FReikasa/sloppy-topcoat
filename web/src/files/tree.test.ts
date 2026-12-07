@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildTree, findNode, parentsOf, visibleRows } from "./tree";
 
-const FILES = [
-  "README.md",
-  "hub/src/a.py",
-  "hub/src/b.py",
-  "hub/tests/t.py",
-  "web/App.tsx",
-];
+const FILES = ["README.md", "hub/src/a.py", "hub/src/b.py", "hub/tests/t.py", "web/App.tsx"];
 
 describe("the folder tree", () => {
   it("puts folders before files and sorts both by name", () => {
@@ -17,11 +11,7 @@ describe("the folder tree", () => {
 
   it("shows the children of open folders only", () => {
     const root = buildTree(FILES);
-    expect(visibleRows(root, new Set()).map((r) => r.node.path)).toEqual([
-      "hub",
-      "web",
-      "README.md",
-    ]);
+    expect(visibleRows(root, new Set()).map((r) => r.node.path)).toEqual(["hub", "web", "README.md"]);
     const rows = visibleRows(root, new Set(["hub", "hub/src"]));
     expect(rows.map((r) => [r.node.path, r.depth])).toEqual([
       ["hub", 0],
@@ -37,11 +27,7 @@ describe("the folder tree", () => {
   it("filters by path and opens the folders on the way", () => {
     const root = buildTree(FILES);
     const rows = visibleRows(root, new Set(), "tests");
-    expect(rows.map((r) => r.node.path)).toEqual([
-      "hub",
-      "hub/tests",
-      "hub/tests/t.py",
-    ]);
+    expect(rows.map((r) => r.node.path)).toEqual(["hub", "hub/tests", "hub/tests/t.py"]);
   });
 
   it("names the folders a file needs open, and finds nodes by path", () => {

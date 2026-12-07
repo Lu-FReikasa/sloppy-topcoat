@@ -182,7 +182,9 @@ function TransferItem({
   }
 
   return (
-    <li className={`download download-${tr.status === "done" ? "done" : tr.status === "failed" ? "failed" : "running"}`}>
+    <li
+      className={`download download-${tr.status === "done" ? "done" : tr.status === "failed" ? "failed" : "running"}`}
+    >
       <span className="model-name">{label}</span>
       {tr.move && <span className="muted small">{t("transfer.moveTag")}</span>}
       <span className="download-status">{t(`transfer.status.${tr.status}`)}</span>
@@ -196,7 +198,10 @@ function TransferItem({
         </span>
       )}
       {problem && (
-        <span className={tr.status === "done" ? "warn-text" : "error"} role={tr.status === "done" ? undefined : "alert"}>
+        <span
+          className={tr.status === "done" ? "warn-text" : "error"}
+          role={tr.status === "done" ? undefined : "alert"}
+        >
           {problem}
         </span>
       )}

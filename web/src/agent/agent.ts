@@ -23,11 +23,7 @@ export function said(step: AgentStep): Said {
       const o: unknown = JSON.parse(text.slice(start, end + 1));
       if (o && typeof o === "object") {
         const a = o as Record<string, unknown>;
-        if (
-          a.action === "tool" &&
-          typeof a.node === "string" &&
-          typeof a.capability === "string"
-        ) {
+        if (a.action === "tool" && typeof a.node === "string" && typeof a.capability === "string") {
           return {
             kind: "tool",
             node: a.node,
@@ -46,15 +42,8 @@ export function said(step: AgentStep): Said {
 }
 
 /** Can "Continue" be offered? A stopped or failed task, or one cut short by a limit. */
-export function canContinue(
-  status: AgentStatus,
-  stopReason: string | null,
-): boolean {
-  return (
-    status === "canceled" ||
-    status === "failed" ||
-    (status === "done" && !!stopReason)
-  );
+export function canContinue(status: AgentStatus, stopReason: string | null): boolean {
+  return status === "canceled" || status === "failed" || (status === "done" && !!stopReason);
 }
 
 /** The anchor of an evidence item on the task page. */

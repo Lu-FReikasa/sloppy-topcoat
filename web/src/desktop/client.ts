@@ -118,7 +118,9 @@ function plainKey(code: string): boolean {
 /** A key press as the client's global key (`ctrl+alt+KeyC`), or null when it is not one: a lone
  *  modifier, or no ctrl, alt or super (a plain letter would be taken from every program). AltGr
  *  arrives on Windows as ctrl+alt. */
-export function accelerator(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">): string | null {
+export function accelerator(
+  e: Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">,
+): string | null {
   if (!plainKey(e.code)) return null;
   if (!e.ctrlKey && !e.altKey && !e.metaKey) return null;
   const mods = [e.ctrlKey && "ctrl", e.altKey && "alt", e.shiftKey && "shift", e.metaKey && "super"].filter(Boolean);
@@ -184,7 +186,10 @@ export function installOverlayMotion(
   };
 }
 
-export function installClientHandlers(attach: () => void, open: (o: { module: string; props: Record<string, string> }) => void): () => void {
+export function installClientHandlers(
+  attach: () => void,
+  open: (o: { module: string; props: Record<string, string> }) => void,
+): () => void {
   const c = global();
   if (!c) return () => undefined;
   c.attachClipper = attach;

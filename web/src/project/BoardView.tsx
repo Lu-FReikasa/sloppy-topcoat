@@ -4,13 +4,7 @@ import { DueText, LabelChips, PriorityMark } from "./parts";
 import type { ProjectNode, ProjectTaskStatus } from "./types";
 
 /** The columns of the board, in the order of the workflow. Dropped tasks are archived: no column. */
-const COLUMNS: readonly ProjectTaskStatus[] = [
-  "todo",
-  "in_progress",
-  "in_review",
-  "blocked",
-  "done",
-];
+const COLUMNS: readonly ProjectTaskStatus[] = ["todo", "in_progress", "in_review", "blocked", "done"];
 
 const DRAG_DISTANCE = 6; // px before a press counts as a drag and not as a click
 
@@ -55,11 +49,7 @@ export function BoardView({
   const [over, setOver] = useState<ProjectTaskStatus | null>(null);
 
   const down = (task: ProjectNode, e: PointerEvent<HTMLElement>) => {
-    if (
-      e.button !== 0 ||
-      (e.target as HTMLElement).closest("select,button,input")
-    )
-      return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest("select,button,input")) return;
     press.current = {
       id: task.id,
       x: e.clientX,
@@ -71,10 +61,7 @@ export function BoardView({
   const move = (e: PointerEvent<HTMLElement>) => {
     const p = press.current;
     if (!p) return;
-    if (
-      !p.dragging &&
-      Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_DISTANCE
-    ) {
+    if (!p.dragging && Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_DISTANCE) {
       p.dragging = true;
       setDragId(p.id);
     }
@@ -108,8 +95,7 @@ export function BoardView({
             >
               <header>
                 <h3>
-                  {t(`project.taskStatuses.${status}`)}{" "}
-                  <span className="project-muted">({cards.length})</span>
+                  {t(`project.taskStatuses.${status}`)} <span className="project-muted">({cards.length})</span>
                 </h3>
                 <label className="project-wip">
                   <span className="project-muted">{t("project.wipLimit")}</span>
@@ -119,12 +105,7 @@ export function BoardView({
                     max={99}
                     aria-label={`${t(`project.taskStatuses.${status}`)}: ${t("project.wipLimit")}`}
                     value={limit ?? ""}
-                    onChange={(e) =>
-                      onLimit(
-                        status,
-                        e.target.value ? Number(e.target.value) : null,
-                      )
-                    }
+                    onChange={(e) => onLimit(status, e.target.value ? Number(e.target.value) : null)}
                   />
                 </label>
                 {full && (
@@ -133,9 +114,7 @@ export function BoardView({
                   </span>
                 )}
               </header>
-              {cards.length === 0 && (
-                <p className="project-muted">{t("project.boardEmpty")}</p>
-              )}
+              {cards.length === 0 && <p className="project-muted">{t("project.boardEmpty")}</p>}
               <ul>
                 {cards.map((task) => (
                   <li
@@ -150,13 +129,8 @@ export function BoardView({
                       setOver(null);
                     }}
                   >
-                    <button
-                      type="button"
-                      className="project-open"
-                      onClick={() => onOpen(task.id)}
-                    >
-                      <span className="project-number">{task.number}</span>{" "}
-                      {task.title}
+                    <button type="button" className="project-open" onClick={() => onOpen(task.id)}>
+                      <span className="project-number">{task.number}</span> {task.title}
                     </button>
                     <div className="project-cardmeta">
                       <PriorityMark priority={task.priority} />
@@ -166,9 +140,7 @@ export function BoardView({
                     <select
                       aria-label={t("project.moveToColumn", { ref: task.ref })}
                       value={task.status ?? ""}
-                      onChange={(e) =>
-                        onMove(task, e.target.value as ProjectTaskStatus)
-                      }
+                      onChange={(e) => onMove(task, e.target.value as ProjectTaskStatus)}
                     >
                       {COLUMNS.map((c) => (
                         <option key={c} value={c}>

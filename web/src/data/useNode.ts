@@ -46,9 +46,7 @@ function eventFor(id: string, ev: SseEvent): NodeEvent | undefined {
   const p = parse(ev.data) as { node_id?: unknown; event?: unknown } | undefined;
   if (!p || typeof p !== "object" || p.node_id !== id) return undefined;
   const event = p.event as Partial<NodeEvent> | undefined;
-  return event && typeof event === "object" && typeof event.id === "number"
-    ? (event as NodeEvent)
-    : undefined;
+  return event && typeof event === "object" && typeof event.id === "number" ? (event as NodeEvent) : undefined;
 }
 
 /** How the stream changes the detail of node `id`. */
@@ -78,11 +76,7 @@ function marks(detail: NodeDetail): string {
   return `${latestBenchmarkEventId(detail.events)}/${latestConfigEventId(detail.events)}`;
 }
 
-export function useNode(
-  api: Pick<ApiClient, "getNode">,
-  id: string,
-  options: NodeOptions = {},
-): Resource<NodeDetail> {
+export function useNode(api: Pick<ApiClient, "getNode">, id: string, options: NodeOptions = {}): Resource<NodeDetail> {
   const onLoad = useRef(options.onLoad);
   useEffect(() => {
     onLoad.current = options.onLoad;

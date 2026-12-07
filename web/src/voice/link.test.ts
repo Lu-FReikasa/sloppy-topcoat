@@ -61,9 +61,7 @@ describe("WsVoiceLink", () => {
   it("gives each WAV to its speech in order and settles when it is spoken", async () => {
     const { link, sockets } = linked();
     const got: [number, number][] = [];
-    const speech = link.speak("Eins. Zwei.", { conversationId: "c1" }, (wav, seq) =>
-      got.push([seq, wav.byteLength]),
-    );
+    const speech = link.speak("Eins. Zwei.", { conversationId: "c1" }, (wav, seq) => got.push([seq, wav.byteLength]));
     const s = sockets[0]!;
     s.opened();
     s.hub({ type: "ready", transcribe: true, speak: true });
@@ -122,7 +120,14 @@ describe("WsVoiceLink", () => {
     const s = sockets[0]!;
     s.opened();
     s.hub({ type: "ready", transcribe: true, speak: true, dialogue: true });
-    expect(s.json()[1]).toEqual({ type: "live", id: call.id, rate: 16000, language: "de", conversation_id: "c1", incognito: false });
+    expect(s.json()[1]).toEqual({
+      type: "live",
+      id: call.id,
+      rate: 16000,
+      language: "de",
+      conversation_id: "c1",
+      incognito: false,
+    });
     s.hub({ type: "live_ready", id: call.id, rate: 16000 });
     call.send(new ArrayBuffer(4));
     expect(s.sent.at(-1)).toBeInstanceOf(ArrayBuffer);

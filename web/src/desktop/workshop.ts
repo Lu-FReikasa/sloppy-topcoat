@@ -66,10 +66,13 @@ export function playOn(el: HTMLElement | null, what: "open" | "close" | "focus",
   const cls = what === "close" ? "dt-closing" : "dt-focused";
   if (what === "close") {
     el.classList.add(cls);
-    window.setTimeout(() => {
-      el.classList.remove(cls);
-      playOn(el, "open", ms);
-    }, Math.max(ms, 50) + 150);
+    window.setTimeout(
+      () => {
+        el.classList.remove(cls);
+        playOn(el, "open", ms);
+      },
+      Math.max(ms, 50) + 150,
+    );
   } else {
     el.classList.remove(cls);
     void el.offsetWidth;

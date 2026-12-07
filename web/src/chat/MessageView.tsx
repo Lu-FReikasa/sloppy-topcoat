@@ -42,26 +42,16 @@ interface Props {
 export function ProgressLine({ text }: { text: string }) {
   const { t } = useTranslation();
   return (
-    <p
-      className="progress-line notice-line"
-      role="status"
-      data-testid="progress-line"
-    >
+    <p className="progress-line notice-line" role="status" data-testid="progress-line">
       <span className="running-dot" aria-hidden="true" />
-      <span>
-        {text ? t("chat.progress", { what: text }) : t("chat.progressWaiting")}
-      </span>
+      <span>{text ? t("chat.progress", { what: text }) : t("chat.progressWaiting")}</span>
     </p>
   );
 }
 
 /** What the check has done so far, one line per finished tool call (a tick, or a cross when the
  *  tool failed); the line that runs now is the progress line below it. */
-export function DoneSteps({
-  steps,
-}: {
-  steps: { capability?: string; node?: string; ok?: boolean }[];
-}) {
+export function DoneSteps({ steps }: { steps: { capability?: string; node?: string; ok?: boolean }[] }) {
   if (steps.length === 0) return null;
   return (
     <ul className="done-steps muted small" data-testid="done-steps">
@@ -81,11 +71,7 @@ export function MessageTime({ at }: { at: string | null | undefined }) {
   const clock = formatClock(at, i18n.language);
   if (!at || !clock) return null;
   return (
-    <time
-      className="message-time"
-      dateTime={at}
-      title={formatFull(at, i18n.language) ?? undefined}
-    >
+    <time className="message-time" dateTime={at} title={formatFull(at, i18n.language) ?? undefined}>
       {clock}
     </time>
   );
@@ -99,9 +85,7 @@ function MessageMeta({ message }: { message: ChatMessage }) {
   if (message.node) parts.push(message.node);
   if (message.model) parts.push(message.model);
   if (message.completion_tokens !== null) {
-    parts.push(
-      t("chat.tokens", { value: formatInt(message.completion_tokens, locale) }),
-    );
+    parts.push(t("chat.tokens", { value: formatInt(message.completion_tokens, locale) }));
   }
   if (message.duration_ms !== null) {
     parts.push(
@@ -128,9 +112,7 @@ export function MessageView({
 }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
-  const [verdict, setVerdict] = useState<"helped" | "unfit" | null>(
-    message.feedback ?? null,
-  );
+  const [verdict, setVerdict] = useState<"helped" | "unfit" | null>(message.feedback ?? null);
   const [verdictFailed, setVerdictFailed] = useState(false);
 
   async function judge(next: "helped" | "unfit") {
@@ -147,10 +129,7 @@ export function MessageView({
   const isUser = message.role === "user";
   if (message.kind === "progress") {
     return (
-      <article
-        className="message message-assistant message-progress"
-        data-testid="message-progress"
-      >
+      <article className="message message-assistant message-progress" data-testid="message-progress">
         <ProgressLine text={message.content} />
       </article>
     );
@@ -172,10 +151,7 @@ export function MessageView({
   }
   if (message.kind === "report" && message.report) {
     return (
-      <article
-        className="message message-assistant message-report"
-        data-testid="message-report"
-      >
+      <article className="message message-assistant message-report" data-testid="message-report">
         <ReportCardView card={message.report} api={api} folded={folded} />
         <footer className="message-foot muted small">
           <MessageTime at={message.created_at} />
@@ -184,15 +160,9 @@ export function MessageView({
     );
   }
   return (
-    <article
-      className={`message message-${message.role}`}
-      data-testid={`message-${message.role}`}
-    >
+    <article className={`message message-${message.role}`} data-testid={`message-${message.role}`}>
       {!isUser && message.activity && message.activity.length > 0 && (
-        <ActivityTimeline
-          items={message.activity}
-          live={message.status === "running"}
-        />
+        <ActivityTimeline items={message.activity} live={message.status === "running"} />
       )}
       <div className="message-body">
         {isUser ? (
@@ -202,9 +172,7 @@ export function MessageView({
             <Markdown text={message.content} />
           </ThemeCardContext.Provider>
         ) : null}
-        {message.status === "stopped" && (
-          <p className="muted small">{t("chat.stopped")}</p>
-        )}
+        {message.status === "stopped" && <p className="muted small">{t("chat.stopped")}</p>}
         {message.status === "running" && (
           <p className="notice-line" data-testid="running-note">
             {t("chat.runningBackground")}
@@ -227,11 +195,7 @@ export function MessageView({
         )}
       </div>
       {!isUser && message.agent_task_id && api && !checkInCard && (
-        <StoredCheck
-          api={api}
-          taskId={message.agent_task_id}
-          snapshot={check}
-        />
+        <StoredCheck api={api} taskId={message.agent_task_id} snapshot={check} />
       )}
       {!isUser && message.verification && (
         <div
@@ -243,9 +207,7 @@ export function MessageView({
               ? t("quality.verified", { model: message.verification.model })
               : t("quality.notVerified", { model: message.verification.model })}
           </p>
-          {message.verification.same_model && (
-            <p className="muted small">{t("quality.sameModel")}</p>
-          )}
+          {message.verification.same_model && <p className="muted small">{t("quality.sameModel")}</p>}
           {message.verification.issues.length > 0 && (
             <ul className="small">
               {message.verification.issues.map((i, n) => (
@@ -258,9 +220,7 @@ export function MessageView({
       {!isUser && message.memory_refs && message.memory_refs.length > 0 && (
         <MemoryUsed refs={message.memory_refs} api={api} />
       )}
-      {!isUser && notes && onUndoNote && (
-        <RememberedNotes notes={notes} onUndo={onUndoNote} />
-      )}
+      {!isUser && notes && onUndoNote && <RememberedNotes notes={notes} onUndo={onUndoNote} />}
       {!isUser && message.fallback_from && message.node && (
         <p className="notice-line" data-testid="fallback-note">
           {t("chat.fallbackStored", {
@@ -285,45 +245,26 @@ export function MessageView({
         >
           {copied ? t("chat.copied") : t("chat.copy")}
         </button>
-        {api &&
-          conversationId &&
-          !isUser &&
-          message.id > 0 &&
-          message.persona_ref && (
-            <span className="answer-verdict" data-testid="answer-verdict">
-              <button
-                type="button"
-                aria-pressed={verdict === "helped"}
-                onClick={() => void judge("helped")}
-              >
-                {t("persona.verdict.helped")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={verdict === "unfit"}
-                onClick={() => void judge("unfit")}
-              >
-                {t("persona.verdict.unfit")}
-              </button>
-              {verdictFailed && (
-                <span className="error small" role="alert">
-                  {t("memory.feedback.failed")}
-                </span>
-              )}
-            </span>
-          )}
-        {onContinue &&
-          (message.status === "truncated" ||
-            message.status === "interrupted") && (
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={onContinue}
-            >
-              {t("chat.continue")}
+        {api && conversationId && !isUser && message.id > 0 && message.persona_ref && (
+          <span className="answer-verdict" data-testid="answer-verdict">
+            <button type="button" aria-pressed={verdict === "helped"} onClick={() => void judge("helped")}>
+              {t("persona.verdict.helped")}
             </button>
-          )}
+            <button type="button" aria-pressed={verdict === "unfit"} onClick={() => void judge("unfit")}>
+              {t("persona.verdict.unfit")}
+            </button>
+            {verdictFailed && (
+              <span className="error small" role="alert">
+                {t("memory.feedback.failed")}
+              </span>
+            )}
+          </span>
+        )}
+        {onContinue && (message.status === "truncated" || message.status === "interrupted") && (
+          <button type="button" className="primary" disabled={busy} onClick={onContinue}>
+            {t("chat.continue")}
+          </button>
+        )}
         {onRegenerate && (
           <button type="button" disabled={busy} onClick={onRegenerate}>
             {t("chat.regenerate")}

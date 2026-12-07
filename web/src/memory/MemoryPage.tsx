@@ -94,8 +94,7 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
 
   // A running consolidation or care run is followed until it ends.
   const digesting = (overview?.digest?.running ?? 0) + (overview?.digest?.waiting ?? 0) > 0;
-  const running =
-    overview?.running === true || overview?.care?.running === true || digesting;
+  const running = overview?.running === true || overview?.care?.running === true || digesting;
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(reload, 3000);
@@ -256,84 +255,73 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
         <TagTree api={api} />
       ) : (
         <>
-      <div
-        className="memory-filters"
-        role="tabpanel"
-        id="memory-panel"
-        aria-labelledby={`memory-tab-${tab}`}
-      >
-        <input
-          type="search"
-          aria-label={t("memory.search")}
-          placeholder={t("memory.search")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {tab !== "archive" && (
-          <label>
-            <span className="fact-label">{t("memory.filterStatus")}</span>
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">{t("memory.allExceptDeleted")}</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {t(`memory.status.${s}`)} ({overview.counts[s]})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label>
-          <span className="fact-label">{t("memory.filterTag")}</span>
-          <select value={tag} onChange={(e) => setTag(e.target.value)} data-testid="tag-filter">
-            <option value="">{t("memory.allTags")}</option>
-            {tags.map((x) => (
-              <option key={x.id} value={x.name}>
-                {tagLabel(x, t)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="fact-label">{t("memory.filterEvidence")}</span>
-          <select value={evidence} onChange={(e) => setEvidence(e.target.value)}>
-            <option value="">{t("memory.allEvidence")}</option>
-            {EVIDENCE.map((e) => (
-              <option key={e} value={e}>
-                [{e}]
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      {visible.length === 0 ? (
-        <p className="muted">
-          {query || status || evidence || tag
-            ? t("memory.noMatches")
-            : t(
-                tab === "archive"
-                  ? "memory.emptyArchive"
-                  : tab === "own"
-                    ? "memory.emptyApp"
-                    : "memory.empty",
-              )}
-        </p>
-      ) : (
-        <ul className="memory-list">
-          {visible.map((item) => (
-            <MemoryCard
-              key={item.id}
-              api={api}
-              item={item}
-              tags={tags}
-              partner={item.disputed_with ? byId.get(item.disputed_with) : undefined}
-              locale={i18n.language}
-              act={act}
-              onError={fail}
+          <div className="memory-filters" role="tabpanel" id="memory-panel" aria-labelledby={`memory-tab-${tab}`}>
+            <input
+              type="search"
+              aria-label={t("memory.search")}
+              placeholder={t("memory.search")}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
-          ))}
-        </ul>
-      )}
+            {tab !== "archive" && (
+              <label>
+                <span className="fact-label">{t("memory.filterStatus")}</span>
+                <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                  <option value="">{t("memory.allExceptDeleted")}</option>
+                  {STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`memory.status.${s}`)} ({overview.counts[s]})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              <span className="fact-label">{t("memory.filterTag")}</span>
+              <select value={tag} onChange={(e) => setTag(e.target.value)} data-testid="tag-filter">
+                <option value="">{t("memory.allTags")}</option>
+                {tags.map((x) => (
+                  <option key={x.id} value={x.name}>
+                    {tagLabel(x, t)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="fact-label">{t("memory.filterEvidence")}</span>
+              <select value={evidence} onChange={(e) => setEvidence(e.target.value)}>
+                <option value="">{t("memory.allEvidence")}</option>
+                {EVIDENCE.map((e) => (
+                  <option key={e} value={e}>
+                    [{e}]
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {visible.length === 0 ? (
+            <p className="muted">
+              {query || status || evidence || tag
+                ? t("memory.noMatches")
+                : t(tab === "archive" ? "memory.emptyArchive" : tab === "own" ? "memory.emptyApp" : "memory.empty")}
+            </p>
+          ) : (
+            <ul className="memory-list">
+              {visible.map((item) => (
+                <MemoryCard
+                  key={item.id}
+                  api={api}
+                  item={item}
+                  tags={tags}
+                  partner={item.disputed_with ? byId.get(item.disputed_with) : undefined}
+                  locale={i18n.language}
+                  act={act}
+                  onError={fail}
+                />
+              ))}
+            </ul>
+          )}
 
           {tab !== "archive" && <Reports api={api} recipient={program ?? "person"} />}
         </>
@@ -470,12 +458,9 @@ function MemoryCard({ api, item, tags, partner, locale, act, onError }: CardProp
       )}
       <p className="muted small memory-meta">
         <span className={`tag tag-${item.evidence}`}>[{item.evidence}]</span>{" "}
-        <span className={`badge badge-memory-${item.status}`}>
-          {t(`memory.status.${item.status}`)}
-        </span>{" "}
+        <span className={`badge badge-memory-${item.status}`}>{t(`memory.status.${item.status}`)}</span>{" "}
         {t("memory.confidence", { value: Math.round(item.confidence * 100) })} ·{" "}
-        {t("memory.version", { value: item.version })} ·{" "}
-        {formatDateTime(item.updated_at, locale) ?? "–"}
+        {t("memory.version", { value: item.version })} · {formatDateTime(item.updated_at, locale) ?? "–"}
         {item.confirmed_count > 0 && (
           <span data-testid="confirmed">
             {" · "}
@@ -496,11 +481,7 @@ function MemoryCard({ api, item, tags, partner, locale, act, onError }: CardProp
       {item.status !== "archived" && <Placement api={api} item={item} tags={tags} act={act} />}
       {item.status === "disputed" && (
         <div className="notice-line" data-testid="dispute">
-          {partner ? (
-            <p>{t("memory.contradicts", { text: partner.text })}</p>
-          ) : (
-            <p>{t("memory.contradictsHidden")}</p>
-          )}
+          {partner ? <p>{t("memory.contradicts", { text: partner.text })}</p> : <p>{t("memory.contradictsHidden")}</p>}
           {suggested === "this" && (
             <p className="small" data-testid="suggested-newer">
               {t("memory.newerSuggested")}
@@ -555,11 +536,7 @@ function MemoryCard({ api, item, tags, partner, locale, act, onError }: CardProp
                 {t("instructions.pin")}
               </label>
             )}
-            <button
-              type="button"
-              className="danger"
-              onClick={() => void act(() => api.deleteMemory(item.id))}
-            >
+            <button type="button" className="danger" onClick={() => void act(() => api.deleteMemory(item.id))}>
               {t("memory.delete")}
             </button>
           </>

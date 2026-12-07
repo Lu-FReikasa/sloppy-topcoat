@@ -1,11 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import type { Report, ReportDetail } from "../types";
@@ -75,8 +68,24 @@ function api(over: Partial<Record<keyof ApiClient, unknown>> = {}) {
     report: vi.fn().mockImplementation((_id: string, v?: number) => Promise.resolve(detail({}, v ?? 2))),
     reportVersions: vi.fn().mockResolvedValue({
       versions: [
-        { version: 1, parent_version: null, kind: "agent", note: "", content_hash: "a", meta: {}, created_at: "2026-11-04T05:00:00Z" },
-        { version: 2, parent_version: 1, kind: "revision", note: "kürzer", content_hash: "b", meta: {}, created_at: "2026-11-04T05:10:00Z" },
+        {
+          version: 1,
+          parent_version: null,
+          kind: "agent",
+          note: "",
+          content_hash: "a",
+          meta: {},
+          created_at: "2026-11-04T05:00:00Z",
+        },
+        {
+          version: 2,
+          parent_version: 1,
+          kind: "revision",
+          note: "kürzer",
+          content_hash: "b",
+          meta: {},
+          created_at: "2026-11-04T05:10:00Z",
+        },
       ],
     }),
     reportDiff: vi.fn().mockResolvedValue({ from: 1, to: 2, added: 1, removed: 1, diff: "--- v1\n+++ v2\n-alt\n+neu" }),
@@ -186,7 +195,7 @@ describe("the open report", () => {
     fireEvent.click(screen.getByRole("button", { name: "Markdown exportieren" }));
     expect(click).toHaveBeenCalledTimes(2);
     expect(blobs[0]!.type).toContain("text/html");
-    expect(await blobs[0]!.text()).toContain("<h2 id=\"vorwort\">Vorwort</h2>");
+    expect(await blobs[0]!.text()).toContain('<h2 id="vorwort">Vorwort</h2>');
     expect(await blobs[1]!.text()).toBe(BODY);
     click.mockRestore();
   });
@@ -220,7 +229,15 @@ describe("comments", () => {
   it("are written at a chapter of the shown version and can be marked as done", async () => {
     const withComment = detail({
       comments: [
-        { id: "k1", version: 2, anchor: "vorwort", text: "Quelle fehlt", author: "person", resolved: false, created_at: "2026-11-04T06:00:00Z" },
+        {
+          id: "k1",
+          version: 2,
+          anchor: "vorwort",
+          text: "Quelle fehlt",
+          author: "person",
+          resolved: false,
+          created_at: "2026-11-04T06:00:00Z",
+        },
       ],
     });
     const a = api({ report: vi.fn().mockResolvedValue(withComment) });
@@ -262,8 +279,16 @@ describe("the document window's wiki button", () => {
   it("shows where the document would go, and takes it over only on the card's click", async () => {
     const a = api({
       wikiAblagePreview: vi.fn().mockResolvedValue({
-        kind: "report", id: "r1", section: "Recherche", title: "Systemd", path: "Recherche/Systemd",
-        page_id: null, new_page: true, version: 1, unchanged: false, chars: 120,
+        kind: "report",
+        id: "r1",
+        section: "Recherche",
+        title: "Systemd",
+        path: "Recherche/Systemd",
+        page_id: null,
+        new_page: true,
+        version: 1,
+        unchanged: false,
+        chars: 120,
       }),
       wikiAblageTakeOver: vi.fn().mockResolvedValue({ id: "w1", version: 1 }),
     });

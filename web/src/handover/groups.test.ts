@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Handover, HandoverStatus } from "../types";
 import { groupHandovers } from "./groups";
 
-const h = (id: string, status: string) =>
-  ({ id, status: status as HandoverStatus }) as Handover;
+const h = (id: string, status: string) => ({ id, status: status as HandoverStatus }) as Handover;
 const ids = (list: Handover[]) => list.map((x) => x.id);
 
 describe("groupHandovers", () => {

@@ -55,9 +55,7 @@ function QuestionCard({ api, question, onDone }: Props) {
         <p>{t(question.origin === "care" ? "memory.question.careIntro" : "memory.question.intro")}</p>
       )}
       {question.origin === "care" && question.observed && (
-        <p data-testid="care-observed">
-          {t("memory.question.observed", { text: question.observed })}
-        </p>
+        <p data-testid="care-observed">{t("memory.question.observed", { text: question.observed })}</p>
       )}
       <ul className="question-candidates">
         {question.candidates.map((c) => (
@@ -100,11 +98,7 @@ function QuestionCard({ api, question, onDone }: Props) {
         <button type="button" disabled={busy} onClick={() => answer({ none: true })}>
           {t("memory.question.none")}
         </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void send(() => api.dismissQuestion(question.id))}
-        >
+        <button type="button" disabled={busy} onClick={() => void send(() => api.dismissQuestion(question.id))}>
           {t("memory.question.later")}
         </button>
       </div>

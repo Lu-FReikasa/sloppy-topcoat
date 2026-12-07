@@ -12,28 +12,18 @@ export interface Meters {
   vram: { name: string; usedMb: number | null; totalMb: number }[];
 }
 
-const RANK = (n: NodeSummary) =>
-  isComputeNode(n) ? 0 : n.roles?.includes("dev") ? 1 : 2;
+const RANK = (n: NodeSummary) => (isComputeNode(n) ? 0 : n.roles?.includes("dev") ? 1 : 2);
 
 /** The readings of a group of nodes (offline nodes have none). */
-export function metersOf(
-  nodes: NodeSummary[],
-  metrics: Record<string, NodeMetricPoint[]>,
-): Meters {
-  const live = nodes
-    .filter((n) => n.state !== "offline")
-    .sort((a, b) => RANK(a) - RANK(b));
+export function metersOf(nodes: NodeSummary[], metrics: Record<string, NodeMetricPoint[]>): Meters {
+  const live = nodes.filter((n) => n.state !== "offline").sort((a, b) => RANK(a) - RANK(b));
   const series = (pick: (p: NodeMetricPoint) => number | null | undefined) =>
-    live
-      .map((n) => (metrics[n.id] ?? []).map((p) => pick(p) ?? null))
-      .find((s) => s.some((v) => v !== null)) ?? [];
+    live.map((n) => (metrics[n.id] ?? []).map((p) => pick(p) ?? null)).find((s) => s.some((v) => v !== null)) ?? [];
   const withRam = live.find((n) => n.ram_total_mb);
   return {
     cpu: series((p) => p.cpu_util),
     gpu: series((p) => p.gpu_util),
-    ram: withRam
-      ? { usedMb: withRam.ram_used_mb, totalMb: withRam.ram_total_mb as number }
-      : null,
+    ram: withRam ? { usedMb: withRam.ram_used_mb, totalMb: withRam.ram_total_mb as number } : null,
     vram: live.flatMap((n) =>
       n.gpus.map((g) => ({
         name: g.name,

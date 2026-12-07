@@ -86,9 +86,7 @@ describe("InstructionsPage", () => {
     );
     await screen.findByTestId("budget-total");
     fireEvent.change(screen.getByLabelText("Kontext des Modells"), { target: { value: "4096" } });
-    await waitFor(() =>
-      expect(screen.getByTestId("budget-total").textContent).toContain("von 500"),
-    );
+    await waitFor(() => expect(screen.getByTestId("budget-total").textContent).toContain("von 500"));
     expect(screen.getByTestId("budget-total").textContent).toContain("kleiner Kern");
     expect(mock.calls.some((c) => c.url === "/api/core?context=4096")).toBe(true);
   });
@@ -123,9 +121,7 @@ describe("InstructionsPage", () => {
     });
     fireEvent.click(within(household).getByRole("button", { name: "Hinzufügen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.method === "POST" && c.url.endsWith("/household/items"))?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.method === "POST" && c.url.endsWith("/household/items"))?.body).toEqual({
         text: "Der Keller ist trocken.",
       }),
     );
@@ -146,9 +142,7 @@ describe("InstructionsPage", () => {
     });
     fireEvent.click(within(system).getByRole("button", { name: "Speichern" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.method === "PUT" && c.url === "/api/core/system/en")?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.method === "PUT" && c.url === "/api/core/system/en")?.body).toEqual({
         text: "Always evidence.",
       }),
     );
@@ -170,9 +164,7 @@ describe("InstructionsPage", () => {
     });
     fireEvent.click(within(rules).getByRole("button", { name: "Hinzufügen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.method === "POST" && c.url === "/api/core/items")?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.method === "POST" && c.url === "/api/core/items")?.body).toEqual({
         kind: "style",
         text: "Antworte knapp.",
         example: "Läuft. CPU hoch.",
@@ -185,9 +177,7 @@ describe("InstructionsPage", () => {
     });
     fireEvent.click(within(rules).getByRole("button", { name: "Speichern" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.method === "PATCH" && c.url === "/api/core/items/r1")?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.method === "PATCH" && c.url === "/api/core/items/r1")?.body).toEqual({
         text: "Nenne zuerst das Ergebnis.",
       }),
     );
@@ -196,9 +186,7 @@ describe("InstructionsPage", () => {
     fireEvent.click(within(profile).getByLabelText("Im Kern festhalten"));
     await waitFor(() =>
       expect(
-        mock.calls
-          .filter((c) => c.method === "PATCH" && c.url === "/api/core/items/p1")
-          .map((c) => c.body),
+        mock.calls.filter((c) => c.method === "PATCH" && c.url === "/api/core/items/p1").map((c) => c.body),
       ).toEqual([{ core: true }]),
     );
   });
@@ -246,9 +234,7 @@ describe("InstructionsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Entfernen" }));
     const removed = await screen.findByTestId("core-item-removed");
     fireEvent.click(within(removed).getByRole("button", { name: "Rückgängig" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/r1/restore")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/r1/restore")).toBe(true));
   });
 
   it("works through the proposals: accept, edit and accept, reject", async () => {
@@ -278,11 +264,7 @@ describe("InstructionsPage", () => {
     expect(cards[0]!.textContent).toContain("antworte bitte immer knapp");
     expect(within(cards[1]!).getByTestId("proposal-example").textContent).toContain("Läuft.");
     fireEvent.click(within(cards[0]!).getByRole("button", { name: "Annehmen" }));
-    await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.url === "/api/core/proposals/a/accept")?.body,
-      ).toBeUndefined(),
-    );
+    await waitFor(() => expect(mock.calls.find((c) => c.url === "/api/core/proposals/a/accept")?.body).toBeUndefined());
     fireEvent.click(within(cards[1]!).getByRole("button", { name: "Erst bearbeiten" }));
     fireEvent.change(within(cards[1]!).getAllByLabelText("Text")[0]!, {
       target: { value: "Kurz, trocken." },
@@ -295,9 +277,7 @@ describe("InstructionsPage", () => {
       }),
     );
     fireEvent.click(within(cards[2]!).getByRole("button", { name: "Ablehnen" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/core/proposals/c/reject")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/core/proposals/c/reject")).toBe(true));
   });
 
   it("offers Markdown to copy for a proposal about a note file and writes nothing itself", async () => {
@@ -326,13 +306,9 @@ describe("InstructionsPage", () => {
     );
     const card = await screen.findByTestId("proposal");
     expect(card.textContent).toContain("Notiz-Datei evtl. veraltet");
-    expect(within(card).getByTestId("proposal-markdown").textContent).toContain(
-      "steckbriefe/node-amd.md",
-    );
+    expect(within(card).getByTestId("proposal-markdown").textContent).toContain("steckbriefe/node-amd.md");
     fireEvent.click(within(card).getByRole("button", { name: "Markdown kopieren" }));
-    await waitFor(() =>
-      expect(write).toHaveBeenCalledWith(expect.stringContaining("llama-server is stopped")),
-    );
+    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining("llama-server is stopped")));
     expect(within(card).queryByRole("button", { name: "Erst bearbeiten" })).toBeNull();
     expect(mock.calls.filter((c) => c.method === "PUT")).toEqual([]);
   });
@@ -365,9 +341,7 @@ describe("InstructionsPage", () => {
     await screen.findByText("Stimme (Persona)");
     const section = screen.getByRole("region", { name: "Stimme (Persona)" });
     expect(within(section).getAllByTestId("persona-card")).toHaveLength(3);
-    expect(within(section).getByTestId("persona-default").closest("li")?.textContent).toContain(
-      "Eigener Text",
-    );
+    expect(within(section).getByTestId("persona-default").closest("li")?.textContent).toContain("Eigener Text");
     expect(within(section).getByTestId("persona-truncated").textContent).toContain("400");
     await waitFor(() =>
       expect(within(section).getByTestId("persona-stat").textContent).toContain(
@@ -378,9 +352,7 @@ describe("InstructionsPage", () => {
       target: { value: "t-butler" },
     });
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.method === "PUT" && c.url === "/api/personas/default")?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.method === "PUT" && c.url === "/api/personas/default")?.body).toEqual({
         persona_id: "t-butler",
       }),
     );
@@ -389,9 +361,7 @@ describe("InstructionsPage", () => {
     expect(within(cards[0]!).queryByRole("button", { name: "Bearbeiten" })).toBeNull();
     fireEvent.click(within(cards[2]!).getByRole("button", { name: "Bearbeiten" }));
     expect(screen.getByRole("form", { name: "Persona bearbeiten" })).toBeTruthy();
-    expect(
-      within(section).queryByRole("button", { name: "Neue Vorlage (alle Nutzer)" }),
-    ).toBeNull();
+    expect(within(section).queryByRole("button", { name: "Neue Vorlage (alle Nutzer)" })).toBeNull();
   });
 
   it("builds a personal persona from blocks", async () => {
@@ -431,9 +401,7 @@ describe("InstructionsPage", () => {
     });
     fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.method === "POST" && c.url === "/api/personas")?.body,
-      ).toMatchObject({
+      expect(mock.calls.find((c) => c.method === "POST" && c.url === "/api/personas")?.body).toMatchObject({
         scope: "household",
       }),
     );
@@ -441,10 +409,7 @@ describe("InstructionsPage", () => {
 
   it("shows an error from the hub", async () => {
     setup(core(), {
-      "POST /api/core/items": jsonResponse(
-        { detail: { code: "secret_blocked", message: "looks like a secret" } },
-        422,
-      ),
+      "POST /api/core/items": jsonResponse({ detail: { code: "secret_blocked", message: "looks like a secret" } }, 422),
     });
     await screen.findByText("Nenne immer zuerst das Ergebnis.");
     const rules = screen.getByRole("region", { name: "Deine Regeln und Stile" });

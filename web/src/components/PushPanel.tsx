@@ -23,8 +23,7 @@ export function PushPanel({ api, repo }: { api: ApiClient; repo: DevRepo }) {
       setProposal(await api.proposeDevPush(repo.id, message.trim()));
       setMessage("");
     } catch (err) {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     } finally {
       setBusy(false);
     }
@@ -49,11 +48,7 @@ export function PushPanel({ api, repo }: { api: ApiClient; repo: DevRepo }) {
           />
         </label>
         <p className="muted small">{t("repos.pushHint")}</p>
-        <button
-          type="submit"
-          className="primary"
-          disabled={busy || message.trim().length < 3}
-        >
+        <button type="submit" className="primary" disabled={busy || message.trim().length < 3}>
           {t("repos.pushShow")}
         </button>
       </form>
@@ -62,9 +57,7 @@ export function PushPanel({ api, repo }: { api: ApiClient; repo: DevRepo }) {
           {error}
         </p>
       )}
-      {proposal && (
-        <ProposalCard api={api} proposal={proposal} onChanged={reload} />
-      )}
+      {proposal && <ProposalCard api={api} proposal={proposal} onChanged={reload} />}
     </div>
   );
 }

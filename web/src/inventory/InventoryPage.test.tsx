@@ -5,7 +5,14 @@ import { mockFetch } from "../test/mockFetch";
 import type { InventoryNode } from "../types";
 import { InventoryPage } from "./InventoryPage";
 
-const OK = { state: "ok", error: null, read_at: "2026-10-03T10:00:00Z", age_seconds: 20, truncated: false, current: true } as const;
+const OK = {
+  state: "ok",
+  error: null,
+  read_at: "2026-10-03T10:00:00Z",
+  age_seconds: 20,
+  truncated: false,
+  current: true,
+} as const;
 
 function node(over: Partial<InventoryNode> = {}): InventoryNode {
   return {
@@ -21,11 +28,27 @@ function node(over: Partial<InventoryNode> = {}): InventoryNode {
     sections: { host: OK, containers: OK, services: OK },
     host: { os: "Ubuntu 24.04" },
     containers: [
-      { kind: "container", name: "plex", state: "running", detail: { image: "plexinc/pms", compose_project: "media" }, gone: false },
+      {
+        kind: "container",
+        name: "plex",
+        state: "running",
+        detail: { image: "plexinc/pms", compose_project: "media" },
+        gone: false,
+      },
       { kind: "container", name: "old", state: "running", gone: true, gone_at: "2026-10-03T09:00:00Z" },
     ],
-    services: [{ kind: "service", name: "docker.service", state: "active", detail: { description: "Docker Engine" }, gone: false }],
-    compose: [{ kind: "compose", name: "media", state: "running", services: 1, running: 1, containers: ["plex"], gone: false }],
+    services: [
+      {
+        kind: "service",
+        name: "docker.service",
+        state: "active",
+        detail: { description: "Docker Engine" },
+        gone: false,
+      },
+    ],
+    compose: [
+      { kind: "compose", name: "media", state: "running", services: 1, running: 1, containers: ["plex"], gone: false },
+    ],
     ...over,
   };
 }
@@ -78,7 +101,11 @@ describe("InventoryPage", () => {
       node({
         status: "partial",
         current: false,
-        sections: { host: OK, containers: { ...OK, state: "failed", error: "Docker API answered 500", current: false }, services: OK },
+        sections: {
+          host: OK,
+          containers: { ...OK, state: "failed", error: "Docker API answered 500", current: false },
+          services: OK,
+        },
       }),
     ]);
     const note = await screen.findByTestId("inventory-failed-section");
@@ -88,7 +115,18 @@ describe("InventoryPage", () => {
   });
 
   it("explains a node that does not offer the inventory", async () => {
-    show([node({ status: "unavailable", error: "inventory.snapshot is not switched on for this node", collected_at: null, age_seconds: null, current: false, containers: [], services: [], compose: [] })]);
+    show([
+      node({
+        status: "unavailable",
+        error: "inventory.snapshot is not switched on for this node",
+        collected_at: null,
+        age_seconds: null,
+        current: false,
+        containers: [],
+        services: [],
+        compose: [],
+      }),
+    ]);
     expect((await screen.findByTestId("inventory-unavailable")).textContent).toContain("not switched on");
     expect(screen.getByTestId("inventory-verdict").textContent).toBe("Nicht angeboten");
   });
@@ -101,7 +139,11 @@ describe("InventoryPage", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Jetzt lesen" }));
     await waitFor(() => expect(screen.getByTestId("inventory-container").textContent).toContain("fresh"));
-    expect(mock.calls.some((c: { method: string; url: string }) => c.method === "POST" && c.url === "/api/inventory/nodes/n1/refresh")).toBe(true);
+    expect(
+      mock.calls.some(
+        (c: { method: string; url: string }) => c.method === "POST" && c.url === "/api/inventory/nodes/n1/refresh",
+      ),
+    ).toBe(true);
   });
 
   it("tells a user without access that nothing is shared yet", async () => {
@@ -136,7 +178,8 @@ describe("InventoryPage", () => {
       const cards = await screen.findAllByTestId("inventory-node");
       expect(within(cards[0]!).queryByRole("button", { name: "Logs" })).toBeNull();
       expect(within(cards[0]!).queryByRole("button", { name: /Neu starten/ })).toBeNull();
-      for (const b of within(cards[1]!).getAllByRole("button", { name: "Logs" })) expect(b.hasAttribute("disabled")).toBe(true);
+      for (const b of within(cards[1]!).getAllByRole("button", { name: "Logs" }))
+        expect(b.hasAttribute("disabled")).toBe(true);
     });
 
     it("reads the logs of a container through docker.logs", async () => {
@@ -167,14 +210,19 @@ describe("InventoryPage", () => {
       expect(screen.getByTestId("log-meta").textContent).toContain("Gekürzt");
       fireEvent.change(screen.getByPlaceholderText("z. B. error"), { target: { value: "error" } });
       fireEvent.click(screen.getByRole("button", { name: "Neu lesen" }));
-      await waitFor(() => expect(mock.calls.filter((c: { url: string }) => c.url.endsWith("/compose.logs")).length).toBe(2));
+      await waitFor(() =>
+        expect(mock.calls.filter((c: { url: string }) => c.url.endsWith("/compose.logs")).length).toBe(2),
+      );
       const last = mock.calls.filter((c: { url: string }) => c.url.endsWith("/compose.logs")).pop();
       expect(last?.body).toEqual({ input: { project: "media", lines: 100, contains: "error" } });
     });
 
     it("says why the logs could not be read", async () => {
       show([node({ can })], {
-        "POST /api/nodes/n1/capabilities/docker.logs": { ok: false, error: { code: "x", message: "no such container" } },
+        "POST /api/nodes/n1/capabilities/docker.logs": {
+          ok: false,
+          error: { code: "x", message: "no such container" },
+        },
       });
       fireEvent.click(within(await screen.findByTestId("inventory-container")).getByRole("button", { name: "Logs" }));
       expect((await screen.findByRole("alert")).textContent).toContain("no such container");
@@ -183,8 +231,16 @@ describe("InventoryPage", () => {
     it("asks for a restart only after it showed exactly what it does, and runs it on the second click", async () => {
       const mock = show([node({ can })], {
         "POST /api/agent/proposals/manual": pending,
-        "POST /api/agent/proposals/p1/execute": { ...pending, status: "executed", result: { ok: true, output: { restarted: true } } },
-        "GET /api/agent/proposals/p1": { ...pending, status: "executed", result: { ok: true, output: { restarted: true } } },
+        "POST /api/agent/proposals/p1/execute": {
+          ...pending,
+          status: "executed",
+          result: { ok: true, output: { restarted: true } },
+        },
+        "GET /api/agent/proposals/p1": {
+          ...pending,
+          status: "executed",
+          result: { ok: true, output: { restarted: true } },
+        },
         "POST /api/inventory/nodes/n1/refresh": node({ can }),
       });
       const containers = await screen.findByTestId("inventory-container");
@@ -213,7 +269,9 @@ describe("InventoryPage", () => {
       ]);
       const stacks = await screen.findByTestId("inventory-compose");
       expect(within(stacks).getByRole("button", { name: /Stack neu starten/ })).toBeTruthy();
-      expect(within(screen.getByTestId("inventory-container")).queryByRole("button", { name: /Neu starten/ })).toBeNull();
+      expect(
+        within(screen.getByTestId("inventory-container")).queryByRole("button", { name: /Neu starten/ }),
+      ).toBeNull();
     });
   });
 });

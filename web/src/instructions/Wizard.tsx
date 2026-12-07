@@ -184,12 +184,7 @@ export function Wizard({ api, onClose, onDone }: Props) {
             </button>
           )}
           {onPreview && (
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || !preview}
-              onClick={() => void confirm()}
-            >
+            <button type="button" className="primary" disabled={busy || !preview} onClick={() => void confirm()}>
               {t("persona.wizard.confirm")}
             </button>
           )}

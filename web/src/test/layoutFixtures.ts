@@ -38,7 +38,13 @@ export function bootstrap(workspaces: Workspace[], over: Partial<UiBootstrap> = 
     prefs: {
       hue: 140,
       look: "terminal",
-      desktop: { open: workspaces.slice(0, 1).map((w) => w.key), minimised: [], focus: workspaces[0]?.key ?? null, maximised: null, views: {} },
+      desktop: {
+        open: workspaces.slice(0, 1).map((w) => w.key),
+        minimised: [],
+        focus: workspaces[0]?.key ?? null,
+        maximised: null,
+        views: {},
+      },
     },
     modules: [...ids].map((id) => moduleInfo(id)),
     workspaces,

@@ -85,36 +85,39 @@ export function Taskbar({
         title={start ? t("desktop.startHint") : t("desktop.paletteHint")}
         aria-label={start ? t("desktop.start") : t("desktop.palette")}
       >
-        <span aria-hidden="true">tc</span> <span className="dt-label">{start ? t("desktop.start") : t("desktop.palette")}</span>
+        <span aria-hidden="true">tc</span>{" "}
+        <span className="dt-label">{start ? t("desktop.start") : t("desktop.palette")}</span>
       </button>
     ),
     programs: (
       <nav className="dt-tasks" aria-label={t("desktop.programs")}>
-        {programs.filter((p) => p.key !== start?.key).map((p, i) => {
-          const open = state.open.includes(p.key);
-          const minimised = state.minimised.includes(p.key);
-          const front = open && !minimised && state.focus === p.key;
-          const signal = signals[p.key];
-          return (
-            <button
-              key={p.key}
-              type="button"
-              className={`dt-task${open ? " dt-open" : ""}${minimised ? " dt-min" : ""}${front ? " dt-front" : ""}${signal ? ` dt-signal-${signal}` : ""}`}
-              style={{ ["--pg-hue" as string]: String(programHue(p.key)) }}
-              aria-pressed={nav ? undefined : front}
-              aria-current={nav && front ? "page" : undefined}
-              aria-label={programTitle(p, t)}
-              title={i < 9 ? `${programTitle(p, t)} (${t("desktop.altKey", { n: i + 1 })})` : programTitle(p, t)}
-              onClick={() => onProgram(p.key)}
-            >
-              <span className="dt-icon" aria-hidden="true">
-                {p.icon}
-              </span>{" "}
-              <span className="dt-label">{programTitle(p, t)}</span>
-              {signal && <span className="dt-signal" aria-label={t(`desktop.signal.${signal}`)} />}
-            </button>
-          );
-        })}
+        {programs
+          .filter((p) => p.key !== start?.key)
+          .map((p, i) => {
+            const open = state.open.includes(p.key);
+            const minimised = state.minimised.includes(p.key);
+            const front = open && !minimised && state.focus === p.key;
+            const signal = signals[p.key];
+            return (
+              <button
+                key={p.key}
+                type="button"
+                className={`dt-task${open ? " dt-open" : ""}${minimised ? " dt-min" : ""}${front ? " dt-front" : ""}${signal ? ` dt-signal-${signal}` : ""}`}
+                style={{ ["--pg-hue" as string]: String(programHue(p.key)) }}
+                aria-pressed={nav ? undefined : front}
+                aria-current={nav && front ? "page" : undefined}
+                aria-label={programTitle(p, t)}
+                title={i < 9 ? `${programTitle(p, t)} (${t("desktop.altKey", { n: i + 1 })})` : programTitle(p, t)}
+                onClick={() => onProgram(p.key)}
+              >
+                <span className="dt-icon" aria-hidden="true">
+                  {p.icon}
+                </span>{" "}
+                <span className="dt-label">{programTitle(p, t)}</span>
+                {signal && <span className="dt-signal" aria-label={t(`desktop.signal.${signal}`)} />}
+              </button>
+            );
+          })}
       </nav>
     ),
     clock: <MissionClock zone={me?.effective_timezone} />,
@@ -154,7 +157,11 @@ export function Taskbar({
   };
 
   const items = barItems(theme).map((item) => <Fragment key={item}>{part[item]}</Fragment>);
-  return nav ? <div className="dt-taskbar dt-single-nav">{items}</div> : <footer className="dt-taskbar">{items}</footer>;
+  return nav ? (
+    <div className="dt-taskbar dt-single-nav">{items}</div>
+  ) : (
+    <footer className="dt-taskbar">{items}</footer>
+  );
 }
 
 /** The clock of the taskbar, to the second, in the person's time zone (their own, else the hub's;
@@ -177,7 +184,13 @@ const DEFAULT_ZONE = "Europe/Berlin";
 /** hh:mm:ss in `zone` (a wrong zone name falls back to Berlin). */
 export function clockText(now: Date, zone: string): string {
   const fmt = (z: string) =>
-    new Intl.DateTimeFormat("de-DE", { timeZone: z, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(now);
+    new Intl.DateTimeFormat("de-DE", {
+      timeZone: z,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(now);
   try {
     return fmt(zone);
   } catch {

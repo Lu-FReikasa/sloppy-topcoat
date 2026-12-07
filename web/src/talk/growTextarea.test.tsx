@@ -8,7 +8,12 @@ const LINE = 20;
 const PAD = 16;
 const BORDER = 2;
 const box = (lines: number): number => lines * LINE + PAD + BORDER;
-const measured = (lines: number) => ({ scrollHeight: lines * LINE + PAD, lineHeight: LINE, padding: PAD, border: BORDER });
+const measured = (lines: number) => ({
+  scrollHeight: lines * LINE + PAD,
+  lineHeight: LINE,
+  padding: PAD,
+  border: BORDER,
+});
 
 // lines of text typed -> lines the box shows, and whether it scrolls inside
 const CASES: ReadonlyArray<readonly [typed: number, shown: number, scrolls: boolean]> = [
@@ -57,10 +62,19 @@ describe("useGrowingTextarea", () => {
   it("sizes the box to its text while typing, from 3 to 10 lines, then scrolls inside", () => {
     // jsdom has no layout: the box reports one line per line of text, plus its padding.
     // The split accepts LF and CRLF ("a\nb" and "a\r\nb" are two lines each).
-    vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLTextAreaElement) {
+    vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(function (
+      this: HTMLTextAreaElement,
+    ) {
       return this.value.split(/\r?\n/).length * LINE + PAD;
     });
-    const style = { lineHeight: `${LINE}px`, fontSize: "16px", paddingTop: "8px", paddingBottom: "8px", borderTopWidth: "1px", borderBottomWidth: "1px" };
+    const style = {
+      lineHeight: `${LINE}px`,
+      fontSize: "16px",
+      paddingTop: "8px",
+      paddingBottom: "8px",
+      borderTopWidth: "1px",
+      borderBottomWidth: "1px",
+    };
     const real = window.getComputedStyle;
     vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
       el instanceof HTMLTextAreaElement ? ({ ...real(el, pseudo), ...style } as CSSStyleDeclaration) : real(el, pseudo),

@@ -1,14 +1,7 @@
 // What the full chat view proved and the calm view must keep proving: the answer streams in and is
 // kept, the person sends with Enter, Stop is a call of its own, the offer to check an answer, the
 // note that an announcement was not done, and the honest lines about what the memory did.
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch, type Handler } from "../test/mockFetch";
@@ -27,11 +20,7 @@ const CONV: Conversation = {
   message_count: 2,
 };
 
-function msg(
-  id: number,
-  role: "user" | "assistant",
-  content: string,
-): ChatMessage {
+function msg(id: number, role: "user" | "assistant", content: string): ChatMessage {
   return {
     id,
     role,
@@ -80,12 +69,8 @@ function setup(extra: Record<string, Handler | unknown> = {}) {
 }
 
 /** The messages that were sent (the page also asks the hub whether a new section begins). */
-function sent(mock: {
-  calls: { method: string; url: string; body?: unknown }[];
-}) {
-  return mock.calls.filter(
-    (c) => c.method === "POST" && c.url.endsWith("/messages"),
-  );
+function sent(mock: { calls: { method: string; url: string; body?: unknown }[] }) {
+  return mock.calls.filter((c) => c.method === "POST" && c.url.endsWith("/messages"));
 }
 
 async function type(text: string) {
@@ -129,8 +114,7 @@ describe("the answer", () => {
             "error",
             {
               code: "wake_timeout",
-              message:
-                "node-amd did not wake within 240 s to serve 'qwen-7b' (Wake-on-LAN sent; …)",
+              message: "node-amd did not wake within 240 s to serve 'qwen-7b' (Wake-on-LAN sent; …)",
               retry: true,
             },
           ],
@@ -170,8 +154,7 @@ describe("the answer", () => {
 
   it("is sent with Enter but not with Shift+Enter", async () => {
     const { mock } = setup({
-      "POST /api/conversations/c1/messages": () =>
-        sseResponse([["done", { message: msg(4, "assistant", "ok") }]]),
+      "POST /api/conversations/c1/messages": () => sseResponse([["done", { message: msg(4, "assistant", "ok") }]]),
     });
     await screen.findByText("there");
     const box = await screen.findByLabelText("Schreib mir …");
@@ -207,16 +190,9 @@ describe("the answer", () => {
     live.push("delta", { text: "Partial" }, 1);
     expect(await screen.findByText("Partial")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stopp" }));
-    await waitFor(
-      () => expect(screen.queryByRole("button", { name: "Stopp" })).toBeNull(),
-      { timeout: 4000 },
-    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stopp" })).toBeNull(), { timeout: 4000 });
     expect(screen.getByText("Partial")).toBeTruthy();
-    expect(
-      mock.calls.some(
-        (c) => c.method === "POST" && c.url === "/api/chat/messages/77/stop",
-      ),
-    ).toBe(true);
+    expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/chat/messages/77/stop")).toBe(true);
     expect(aborted).toBe(false); // closing the connection is not what stops the answer
   });
 });
@@ -228,19 +204,14 @@ describe("the offer to check an answer", () => {
         sseResponse([
           ["meta", { ...META, check_offer: true }],
           ["delta", { text: "A container is a process." }],
-          [
-            "done",
-            { message: msg(4, "assistant", "A container is a process.") },
-          ],
+          ["done", { message: msg(4, "assistant", "A container is a process.") }],
         ]),
     });
     await type("Warum startet der Container neu?");
     await screen.findByText("A container is a process.");
     const offer = await screen.findByTestId("check-offer");
     expect(offer.textContent).toContain("allgemeinem Wissen");
-    fireEvent.click(
-      within(offer).getByRole("button", { name: "Auf meinen Servern prüfen" }),
-    );
+    fireEvent.click(within(offer).getByRole("button", { name: "Auf meinen Servern prüfen" }));
     await waitFor(() => expect(sent(mock)).toHaveLength(2));
     expect(sent(mock)[1]?.body).toEqual({
       content: "Prüfe das bitte auf meinen Servern.",
@@ -254,10 +225,7 @@ describe("the offer to check an answer", () => {
       "POST /api/conversations/c1/messages": () =>
         sseResponse([
           ["meta", META],
-          [
-            "done",
-            { message: msg(4, "assistant", "A container is a process.") },
-          ],
+          ["done", { message: msg(4, "assistant", "A container is a process.") }],
         ]),
     });
     await type("Was ist ein Docker-Container?");
@@ -278,9 +246,7 @@ describe("what the memory did", () => {
             "memory",
             {
               message_id: 4,
-              remembered: [
-                { id: "n1", text: "Has a dog called Bello", evidence: "doc" },
-              ],
+              remembered: [{ id: "n1", text: "Has a dog called Bello", evidence: "doc" }],
               confirmed: [],
               blocked: 1,
             },
@@ -291,18 +257,10 @@ describe("what the memory did", () => {
     await type("My dog is called Bello");
     const notes = await screen.findByTestId("memory-notes");
     expect(notes.textContent).toContain("Gemerkt: Has a dog called Bello");
-    expect(screen.getByTestId("memory-blocked").textContent).toContain(
-      "1 Eintrag",
-    );
+    expect(screen.getByTestId("memory-blocked").textContent).toContain("1 Eintrag");
     fireEvent.click(within(notes).getByRole("button", { name: "Rückgängig" }));
-    await waitFor(() =>
-      expect(screen.queryByText(/Has a dog called Bello/)).toBeNull(),
-    );
-    expect(
-      mock.calls.some(
-        (c) => c.method === "DELETE" && c.url === "/api/memory/n1",
-      ),
-    ).toBe(true);
+    await waitFor(() => expect(screen.queryByText(/Has a dog called Bello/)).toBeNull());
+    expect(mock.calls.some((c) => c.method === "DELETE" && c.url === "/api/memory/n1")).toBe(true);
   });
 
   it("says why nothing was noted when the person asked for it", async () => {
@@ -326,9 +284,7 @@ describe("what the memory did", () => {
     });
     await type("Das WLAN-Passwort ist geheim123, notiere das");
     const line = await screen.findByTestId("memory-not-noted");
-    expect(line.textContent).toBe(
-      "Nicht gemerkt, weil es wie ein Geheimnis aussah (Passwort, Schlüssel …).",
-    );
+    expect(line.textContent).toBe("Nicht gemerkt, weil es wie ein Geheimnis aussah (Passwort, Schlüssel …).");
     expect(screen.queryByTestId("memory-blocked")).toBeNull(); // the reason is said once
   });
 });
@@ -352,18 +308,13 @@ describe("an answer that announced something it did not do", () => {
           ["meta", META],
           ["activity", { op: "add", item }],
           ["delta", { text: said }],
-          [
-            "done",
-            { message: { ...msg(4, "assistant", said), activity: [item] } },
-          ],
+          ["done", { message: { ...msg(4, "assistant", said), activity: [item] } }],
         ]),
     });
     await type("Wie voll ist die Platte?");
     const note = await screen.findByTestId("announce-note");
     expect(note.textContent).toContain("nichts geschehen");
-    fireEvent.click(
-      within(note).getByRole("button", { name: "Jetzt ausführen" }),
-    );
+    fireEvent.click(within(note).getByRole("button", { name: "Jetzt ausführen" }));
     await waitFor(() => expect(sent(mock)).toHaveLength(2));
     expect(sent(mock)[1]?.body).toMatchObject({
       content: "Bitte führe das jetzt aus.",

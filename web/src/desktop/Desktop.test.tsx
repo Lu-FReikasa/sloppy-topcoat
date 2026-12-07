@@ -17,7 +17,11 @@ import { viewFor } from "./state";
 import type { ThemeManifest } from "./theme";
 
 /** A hub that keeps the person's preferences like the real one (no clamping needed here). */
-function hub(boot: UiBootstrap, counts = { unread: 0, urgent: 0, applications: {} }, extra: Record<string, unknown> = {}) {
+function hub(
+  boot: UiBootstrap,
+  counts = { unread: 0, urgent: 0, applications: {} },
+  extra: Record<string, unknown> = {},
+) {
   let prefs = boot.prefs;
   const mock = mockFetch({
     "GET /api/inbox/counts": () => jsonResponse(counts),
@@ -68,7 +72,11 @@ function desk(open: string[], extra: Partial<DesktopPrefs> = {}): UiBootstrap {
   };
 }
 
-function show(boot: UiBootstrap, admin = true, counts?: { unread: number; urgent: number; applications: Record<string, number> }) {
+function show(
+  boot: UiBootstrap,
+  admin = true,
+  counts?: { unread: number; urgent: number; applications: Record<string, number> },
+) {
   const h = hub(boot, counts);
   render(
     <Desktop
@@ -95,9 +103,18 @@ describe("Desktop", () => {
       workspace("research", ["page.library", "page.program"], { icon: "~", title: "Research" }),
       ...PROGRAMS,
     ]);
-    const h = show({ ...b, prefs: { hue: 140, look: "terminal", desktop: { open: ["research", "archive"], minimised: [], focus: "archive", maximised: null, views: {} } } });
+    const h = show({
+      ...b,
+      prefs: {
+        hue: 140,
+        look: "terminal",
+        desktop: { open: ["research", "archive"], minimised: [], focus: "archive", maximised: null, views: {} },
+      },
+    });
     const research = await screen.findByRole("region", { name: "Research" });
-    expect(within(screen.getByRole("region", { name: "Archive" })).queryByRole("button", { name: /Einstellungen von/ })).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "Archive" })).queryByRole("button", { name: /Einstellungen von/ }),
+    ).toBeNull();
     fireEvent.click(within(research).getByRole("button", { name: "Einstellungen von Research" }));
     await waitFor(() => expect(h.prefs().desktop.views.research?.module).toBe("page.program"));
   });
@@ -113,7 +130,14 @@ describe("Desktop", () => {
         ]),
     });
     render(
-      <Desktop api={h.api} ctx={ctx(h.api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+      <Desktop
+        api={h.api}
+        ctx={ctx(h.api)}
+        uiTick={0}
+        status="live"
+        onSaveLanguage={() => undefined}
+        onLogout={() => undefined}
+      />,
     );
     await screen.findByRole("region", { name: "Archive" });
     fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true, altKey: true });
@@ -134,7 +158,14 @@ describe("Desktop", () => {
   it("without an assistant plug-in shows no figure, and AltGr+C says that none is installed", async () => {
     const h = hub(desk(["settings", "archive"]), undefined, { "GET /api/ui/plugins": { plugins: [] } });
     render(
-      <Desktop api={h.api} ctx={ctx(h.api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+      <Desktop
+        api={h.api}
+        ctx={ctx(h.api)}
+        uiTick={0}
+        status="live"
+        onSaveLanguage={() => undefined}
+        onLogout={() => undefined}
+      />,
     );
     await screen.findByRole("region", { name: "Archive" });
     await waitFor(() => expect(h.mock.calls.some((c) => c.url === "/api/ui/plugins")).toBe(true));
@@ -149,9 +180,18 @@ describe("Desktop", () => {
 
   it("follows the registry live: disabled he leaves the window, enabled or rolled back he comes back", async () => {
     let offered: unknown[] = [CLIPPER_MANIFEST];
-    const h = hub(desk(["settings", "archive"]), undefined, { "GET /api/ui/plugins": () => jsonResponse({ plugins: offered }) });
+    const h = hub(desk(["settings", "archive"]), undefined, {
+      "GET /api/ui/plugins": () => jsonResponse({ plugins: offered }),
+    });
     render(
-      <Desktop api={h.api} ctx={ctx(h.api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+      <Desktop
+        api={h.api}
+        ctx={ctx(h.api)}
+        uiTick={0}
+        status="live"
+        onSaveLanguage={() => undefined}
+        onLogout={() => undefined}
+      />,
     );
     await screen.findByRole("region", { name: "Archive" });
     fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true, altKey: true });
@@ -180,7 +220,14 @@ describe("Desktop", () => {
     });
     seen.observe(document.body, { childList: true, subtree: true });
     render(
-      <Desktop api={h.api} ctx={ctx(h.api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+      <Desktop
+        api={h.api}
+        ctx={ctx(h.api)}
+        uiTick={0}
+        status="live"
+        onSaveLanguage={() => undefined}
+        onLogout={() => undefined}
+      />,
     );
     try {
       await waitFor(() => expect(pressed).toBe(true));
@@ -197,10 +244,11 @@ describe("Desktop", () => {
     expect(settings.style.width).toBe("50%");
     expect(archive.style.left).toBe("50%");
     const bar = screen.getByRole("navigation", { name: "Anwendungen" });
-    expect(within(bar).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual([
-      ":: Settings",
-      "# Archive",
-    ]);
+    expect(
+      within(bar)
+        .getAllByRole("button")
+        .map((b) => b.textContent?.trim()),
+    ).toEqual([":: Settings", "# Archive"]);
   });
 
   it("minimises, brings back and closes, and stores it for the person", async () => {
@@ -214,7 +262,9 @@ describe("Desktop", () => {
     const bar = screen.getByRole("navigation", { name: "Anwendungen" });
     fireEvent.click(within(bar).getByRole("button", { name: "Archive" }));
     expect(await screen.findByRole("region", { name: "Archive" })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("region", { name: "Archive" })).getByRole("button", { name: "Archive schließen" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Archive" })).getByRole("button", { name: "Archive schließen" }),
+    );
     await waitFor(() => expect(h.prefs().desktop.open).toEqual(["settings"]));
   });
 
@@ -325,7 +375,14 @@ describe("Desktop", () => {
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Optik" } });
     // the themes (hint "Optik"); the option of Settings by that name is found too
     const looks = (await screen.findAllByRole("option")).filter((o) => /\sOptik$/.test(o.textContent ?? ""));
-    expect(looks.map((o) => o.textContent?.replace(/\s*Optik$/, ""))).toEqual(["Terminal", "Leitstand", "Schreibtisch", "Terminal Nest", "Dashboard", "Terminal Single"]);
+    expect(looks.map((o) => o.textContent?.replace(/\s*Optik$/, ""))).toEqual([
+      "Terminal",
+      "Leitstand",
+      "Schreibtisch",
+      "Terminal Nest",
+      "Dashboard",
+      "Terminal Single",
+    ]);
     fireEvent.click(looks[2]!);
     await waitFor(() => expect(h.prefs().look).toBe("schreibtisch"));
     expect(document.querySelector(".dt-root")?.classList.contains("dt-look-schreibtisch")).toBe(true);
@@ -371,10 +428,7 @@ describe("Desktop", () => {
       const buttons = within(screen.getByRole("region", { name: "Settings" }))
         .getAllByRole("button")
         .filter((b) => b.closest(".dt-titlebar-buttons"));
-      expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
-        "Settings schließen",
-        "Settings minimieren",
-      ]);
+      expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Settings schließen", "Settings minimieren"]);
       expect(screen.getByTestId("theme-css").textContent).toContain(".dt-theme-wall:is(.dt-root, #dt-theme) {");
     });
 
@@ -420,15 +474,23 @@ describe("Desktop", () => {
   });
 
   it("lights the inbox amber for unread items and red for urgent ones", async () => {
-    const programs = bootstrap([
-      workspace("inbox", ["page.board"], { icon: "@", title: "Inbox" }),
-      ...PROGRAMS,
-    ]);
-    show({ ...programs, prefs: { hue: 140, look: "terminal", desktop: { open: ["settings"], minimised: [], focus: "settings", maximised: null, views: {} } } }, true, {
-      unread: 2,
-      urgent: 1,
-      applications: {},
-    });
+    const programs = bootstrap([workspace("inbox", ["page.board"], { icon: "@", title: "Inbox" }), ...PROGRAMS]);
+    show(
+      {
+        ...programs,
+        prefs: {
+          hue: 140,
+          look: "terminal",
+          desktop: { open: ["settings"], minimised: [], focus: "settings", maximised: null, views: {} },
+        },
+      },
+      true,
+      {
+        unread: 2,
+        urgent: 1,
+        applications: {},
+      },
+    );
     const bar = await screen.findByRole("navigation", { name: "Anwendungen" });
     await waitFor(() =>
       expect(within(bar).getByRole("button", { name: "Inbox" }).className).toContain("dt-signal-red"),
@@ -448,7 +510,10 @@ describe("a load with nothing in front", () => {
   const START = workspace("chat", ["page.library"], { icon: ">", title: "Start", position: 50 });
   function start(open: string[], focus: string | null = open[open.length - 1] ?? null, routeKey?: string) {
     const b = bootstrap([...PROGRAMS, START]);
-    const h = hub({ ...b, prefs: { hue: 140, look: "terminal", desktop: { open, minimised: [], focus, maximised: null, views: {} } } });
+    const h = hub({
+      ...b,
+      prefs: { hue: 140, look: "terminal", desktop: { open, minimised: [], focus, maximised: null, views: {} } },
+    });
     render(
       <Desktop
         api={h.api}
@@ -547,7 +612,14 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
       "GET /api/personas": library({ templates: [clipper], default_id: "p-clip" }),
     });
     const { container } = render(
-      <Desktop api={h.api} ctx={ctx(h.api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+      <Desktop
+        api={h.api}
+        ctx={ctx(h.api)}
+        uiTick={0}
+        status="live"
+        onSaveLanguage={() => undefined}
+        onLogout={() => undefined}
+      />,
     );
     await screen.findByRole("region", { name: "Settings" });
     expect(container.querySelector(".dt-root")?.classList.contains("dt-overlay")).toBe(true);
@@ -577,9 +649,17 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     setNarrow(false);
     window.localStorage.clear();
     window.history.replaceState(null, "", "/?overlay=1#/w");
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
-      { x: 0, y: 0, left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, toJSON: () => ({}) } as DOMRect,
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 500,
+      right: 1000,
+      bottom: 500,
+      toJSON: () => ({}),
+    } as DOMRect);
     show(desk(["settings", "archive"]));
     const settings = await screen.findByRole("region", { name: "Settings" });
     // both float, none is tiled away
@@ -595,7 +675,10 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     fireEvent.pointerMove(window, { clientX: -100, clientY: 0 });
     fireEvent.pointerUp(window);
     await waitFor(() => expect(parseFloat(settings.style.width)).toBeCloseTo(width - 10, 1));
-    const kept = JSON.parse(window.localStorage.getItem("topcoat.overlay.boxes") ?? "{}") as Record<string, { x: number }>;
+    const kept = JSON.parse(window.localStorage.getItem("topcoat.overlay.boxes") ?? "{}") as Record<
+      string,
+      { x: number }
+    >;
     expect(kept.settings?.x).toBeCloseTo((left + 10) / 100, 3);
   });
 
@@ -603,9 +686,17 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     setNarrow(false);
     window.localStorage.clear();
     window.history.replaceState(null, "", "/?overlay=1#/w");
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
-      { x: 0, y: 0, left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, toJSON: () => ({}) } as DOMRect,
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 500,
+      right: 1000,
+      bottom: 500,
+      toJSON: () => ({}),
+    } as DOMRect);
     show(desk(["settings"]));
     const settings = await screen.findByRole("region", { name: "Settings" });
     fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true, altKey: true });
@@ -629,9 +720,17 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     setNarrow(false);
     window.localStorage.clear();
     window.history.replaceState(null, "", "/?overlay=1#/w");
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
-      { x: 0, y: 0, left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, toJSON: () => ({}) } as DOMRect,
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 500,
+      right: 1000,
+      bottom: 500,
+      toJSON: () => ({}),
+    } as DOMRect);
     show(desk(["settings"]));
     const settings = await screen.findByRole("region", { name: "Settings" });
     const title = settings.querySelector(".dt-titlebar") as HTMLElement;
@@ -709,7 +808,9 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
       expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
       fireEvent.click(within(archive).getByRole("button", { name: "Archive auf den nächsten Bildschirm" }));
       await waitFor(() => expect(screen.queryByRole("region", { name: "Archive" })).toBeNull());
-      const kept = JSON.parse(window.localStorage.getItem("topcoat.overlay.desk.display2") ?? "{}") as { open: string[] };
+      const kept = JSON.parse(window.localStorage.getItem("topcoat.overlay.desk.display2") ?? "{}") as {
+        open: string[];
+      };
       expect(kept.open).toEqual([]);
       // the person's desktop on the hub is not this screen's
       expect(h.prefs().desktop.open).toEqual(["settings"]);
@@ -740,15 +841,38 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
   it("keeps Start's open conversations out of its row of views, so the row stays one line high (#77)", async () => {
     const b = bootstrap([workspace("chat", ["page.library", "page.chat"], { icon: "tc", title: "Start" })]);
     const h = hub(
-      { ...b, prefs: { hue: 140, look: "terminal", desktop: { open: ["chat"], minimised: [], focus: "chat", maximised: null, views: {} } } },
+      {
+        ...b,
+        prefs: {
+          hue: 140,
+          look: "terminal",
+          desktop: { open: ["chat"], minimised: [], focus: "chat", maximised: null, views: {} },
+        },
+      },
       undefined,
       {
         "GET /api/conversations": [
-          { id: "c1", title: "Why does the container restart at night?", application: "chat", open: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+          {
+            id: "c1",
+            title: "Why does the container restart at night?",
+            application: "chat",
+            open: true,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
         ],
       },
     );
-    render(<Desktop api={h.api} ctx={ctx(h.api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />);
+    render(
+      <Desktop
+        api={h.api}
+        ctx={ctx(h.api)}
+        uiTick={0}
+        status="live"
+        onSaveLanguage={() => undefined}
+        onLogout={() => undefined}
+      />,
+    );
     const start = await screen.findByRole("region", { name: "Start" });
     await within(start).findByRole("button", { name: "Why does the container restart at night?" });
     const open = within(start).getByRole("group", { name: "Offen" });
@@ -756,6 +880,10 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     // the views are buttons of their own row; the list is a row (or the rail's lower part) of its own
     expect(views.contains(open)).toBe(false);
     expect(open.parentElement).toBe(views.parentElement);
-    expect(within(views).getAllByRole("button").map((x) => x.textContent)).toHaveLength(2);
+    expect(
+      within(views)
+        .getAllByRole("button")
+        .map((x) => x.textContent),
+    ).toHaveLength(2);
   });
 });

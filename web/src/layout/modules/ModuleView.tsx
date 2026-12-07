@@ -69,4 +69,3 @@ export function ModuleView({ win, ctx, winCtx, info }: Props) {
     </Boundary>
   );
 }
-

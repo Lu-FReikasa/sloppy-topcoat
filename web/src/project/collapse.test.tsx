@@ -60,15 +60,7 @@ describe("visibleNodes collapse logic", () => {
     kind: "task",
   } as unknown as ProjectNode;
 
-  const nodes: ProjectNode[] = [
-    parent,
-    child1,
-    child2,
-    child3,
-    child4,
-    child5,
-    leaf,
-  ];
+  const nodes: ProjectNode[] = [parent, child1, child2, child3, child4, child5, leaf];
 
   it("shows correct childCount and hasChildren when nothing is collapsed", () => {
     const rows = visibleNodes(nodes, new Set<string>());

@@ -165,7 +165,11 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError }
     <section className="sheets-setlists" aria-label={t("sheets.setlists.title")} data-testid="setlists">
       <h2>{t("sheets.setlists.title")}</h2>
       <div className="sheets-row">
-        <select value={current ? current.id : ""} onChange={(e) => setSelected(e.target.value)} aria-label={t("sheets.setlists.choose")}>
+        <select
+          value={current ? current.id : ""}
+          onChange={(e) => setSelected(e.target.value)}
+          aria-label={t("sheets.setlists.choose")}
+        >
           <option value="">{t("sheets.setlists.choose")}</option>
           {(setlists ?? []).map((s) => (
             <option key={s.id} value={s.id}>
@@ -179,12 +183,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError }
           </button>
         )}
       </div>
-      {creating && (
-        <NewSetlist
-          onCancel={() => setCreating(false)}
-          onCreate={(name) => void create(name)}
-        />
-      )}
+      {creating && <NewSetlist onCancel={() => setCreating(false)} onCreate={(name) => void create(name)} />}
       {current && (
         <SetlistEditor
           key={current.id}
@@ -211,7 +210,14 @@ function NewSetlist({ onCreate, onCancel }: { onCreate: (name: string) => void; 
   };
   return (
     <form className="sheets-form" onSubmit={submit} aria-label={t("sheets.setlists.new")}>
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("sheets.setlists.name")} aria-label={t("sheets.setlists.name")} maxLength={200} autoFocus />
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder={t("sheets.setlists.name")}
+        aria-label={t("sheets.setlists.name")}
+        maxLength={200}
+        autoFocus
+      />
       <div className="sheets-row">
         <button type="submit" disabled={!name.trim()}>
           {t("sheets.setlists.create")}
@@ -321,7 +327,12 @@ function SetlistEditor({
               aria-label={t("sheets.setlists.search")}
               data-testid="setlist-search"
             />
-            <select value={view} onChange={(e) => setView(e.target.value as SetlistView)} aria-label={t("sheets.setlists.view")} data-testid="setlist-view">
+            <select
+              value={view}
+              onChange={(e) => setView(e.target.value as SetlistView)}
+              aria-label={t("sheets.setlists.view")}
+              data-testid="setlist-view"
+            >
               {SETLIST_VIEWS.map((v) => (
                 <option key={v} value={v}>
                   {t(`sheets.setlists.views.${v}`)}
@@ -335,66 +346,99 @@ function SetlistEditor({
             {shown.map((i) => {
               const e = entries[i]!;
               return (
-              <li
-                key={`${i}-${e.item.sheet_id}`}
-                ref={(el) => {
-                  rows.current[i] = el;
-                }}
-                className={`setlist-item${dragFrom === i ? " is-dragged" : ""}${reorder ? "" : " is-fixed"}`}
-                tabIndex={0}
-                draggable={reorder}
-                aria-label={e.sheet ? e.sheet.title : t("sheets.setlists.missing")}
-                onDragStart={(ev) => {
-                  if (!reorder) return;
-                  setDragFrom(i);
-                  ev.dataTransfer.setData("text/plain", String(i));
-                }}
-                onDragOver={(ev) => ev.preventDefault()}
-                onDrop={(ev) => {
-                  ev.preventDefault();
-                  const from = dragFrom ?? Number(ev.dataTransfer.getData("text/plain"));
-                  setDragFrom(null);
-                  if (Number.isInteger(from)) move(from, i);
-                }}
-                onDragEnd={() => setDragFrom(null)}
-                onKeyDown={(ev) => {
-                  if (ev.target !== ev.currentTarget || !ev.altKey) return;
-                  if (ev.key === "ArrowUp") move(i, i - 1, true);
-                  else if (ev.key === "ArrowDown") move(i, i + 1, true);
-                  else return;
-                  ev.preventDefault();
-                }}
-              >
-                <span className="setlist-n">{i + 1}</span>
-                <span className="setlist-song">
-                  {e.sheet ? (
-                    <a className="setlist-title" href={sheetsHref(e.sheet.id)} onClick={onOpen} aria-current={e.sheet.id === openId ? "page" : undefined}>
-                      {e.sheet.title}
-                    </a>
-                  ) : (
-                    <span className="muted">{t("sheets.setlists.missing")}</span>
-                  )}
-                  {view === "artist" && e.sheet?.artist && <span className="muted small setlist-artist">{e.sheet.artist}</span>}
-                </span>
-                <span className="setlist-tools">
-                  <button type="button" onClick={() => onPlay(i)} disabled={!e.sheet} aria-label={t("sheets.setlists.playFrom")} title={t("sheets.setlists.playFrom")}>
-                    ▶
-                  </button>
-                  {reorder && (
-                    <>
-                      <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} className="setlist-edit" aria-label={t("sheets.setlists.up")} title={t("sheets.setlists.up")}>
-                        ↑
-                      </button>
-                      <button type="button" onClick={() => move(i, i + 1)} disabled={i === items.length - 1} className="setlist-edit" aria-label={t("sheets.setlists.down")} title={t("sheets.setlists.down")}>
-                        ↓
-                      </button>
-                    </>
-                  )}
-                  <button type="button" onClick={() => onChange({ items: drop(i) })} className="setlist-edit" aria-label={t("sheets.setlists.remove")} title={t("sheets.setlists.remove")}>
-                    ×
-                  </button>
-                </span>
-              </li>
+                <li
+                  key={`${i}-${e.item.sheet_id}`}
+                  ref={(el) => {
+                    rows.current[i] = el;
+                  }}
+                  className={`setlist-item${dragFrom === i ? " is-dragged" : ""}${reorder ? "" : " is-fixed"}`}
+                  tabIndex={0}
+                  draggable={reorder}
+                  aria-label={e.sheet ? e.sheet.title : t("sheets.setlists.missing")}
+                  onDragStart={(ev) => {
+                    if (!reorder) return;
+                    setDragFrom(i);
+                    ev.dataTransfer.setData("text/plain", String(i));
+                  }}
+                  onDragOver={(ev) => ev.preventDefault()}
+                  onDrop={(ev) => {
+                    ev.preventDefault();
+                    const from = dragFrom ?? Number(ev.dataTransfer.getData("text/plain"));
+                    setDragFrom(null);
+                    if (Number.isInteger(from)) move(from, i);
+                  }}
+                  onDragEnd={() => setDragFrom(null)}
+                  onKeyDown={(ev) => {
+                    if (ev.target !== ev.currentTarget || !ev.altKey) return;
+                    if (ev.key === "ArrowUp") move(i, i - 1, true);
+                    else if (ev.key === "ArrowDown") move(i, i + 1, true);
+                    else return;
+                    ev.preventDefault();
+                  }}
+                >
+                  <span className="setlist-n">{i + 1}</span>
+                  <span className="setlist-song">
+                    {e.sheet ? (
+                      <a
+                        className="setlist-title"
+                        href={sheetsHref(e.sheet.id)}
+                        onClick={onOpen}
+                        aria-current={e.sheet.id === openId ? "page" : undefined}
+                      >
+                        {e.sheet.title}
+                      </a>
+                    ) : (
+                      <span className="muted">{t("sheets.setlists.missing")}</span>
+                    )}
+                    {view === "artist" && e.sheet?.artist && (
+                      <span className="muted small setlist-artist">{e.sheet.artist}</span>
+                    )}
+                  </span>
+                  <span className="setlist-tools">
+                    <button
+                      type="button"
+                      onClick={() => onPlay(i)}
+                      disabled={!e.sheet}
+                      aria-label={t("sheets.setlists.playFrom")}
+                      title={t("sheets.setlists.playFrom")}
+                    >
+                      ▶
+                    </button>
+                    {reorder && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => move(i, i - 1)}
+                          disabled={i === 0}
+                          className="setlist-edit"
+                          aria-label={t("sheets.setlists.up")}
+                          title={t("sheets.setlists.up")}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => move(i, i + 1)}
+                          disabled={i === items.length - 1}
+                          className="setlist-edit"
+                          aria-label={t("sheets.setlists.down")}
+                          title={t("sheets.setlists.down")}
+                        >
+                          ↓
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onChange({ items: drop(i) })}
+                      className="setlist-edit"
+                      aria-label={t("sheets.setlists.remove")}
+                      title={t("sheets.setlists.remove")}
+                    >
+                      ×
+                    </button>
+                  </span>
+                </li>
               );
             })}
           </ol>
@@ -403,7 +447,11 @@ function SetlistEditor({
       {open ? (
         <div className="sheets-form setlist-add">
           {/* newest: true keeps the stored item honest for a hub or an older page that still reads it */}
-          <button type="button" onClick={() => onChange({ items: [...items, { sheet_id: open.id, newest: true }] })} data-testid="setlist-add">
+          <button
+            type="button"
+            onClick={() => onChange({ items: [...items, { sheet_id: open.id, newest: true }] })}
+            data-testid="setlist-add"
+          >
             {t("sheets.setlists.add", { title: open.title })}
           </button>
         </div>

@@ -144,21 +144,14 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
             </Field>
             <Field label={t("nodeConfig.jinja.label")} info={t("nodeConfig.jinja.info")}>
               <label>
-                <input
-                  type="checkbox"
-                  checked={form.jinja}
-                  onChange={(e) => update({ jinja: e.target.checked })}
-                />{" "}
+                <input type="checkbox" checked={form.jinja} onChange={(e) => update({ jinja: e.target.checked })} />{" "}
                 {t("nodeConfig.jinja.on")}
               </label>
             </Field>
           </Section>
 
           <Section title={t("nodeConfig.section.context")}>
-            <Field
-              label={t("nodeConfig.defaultContext.label")}
-              info={t("nodeConfig.defaultContext.info")}
-            >
+            <Field label={t("nodeConfig.defaultContext.label")} info={t("nodeConfig.defaultContext.info")}>
               <StepSlider
                 label={t("nodeConfig.defaultContext.label")}
                 value={form.defaultContext}
@@ -295,9 +288,7 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
                     <select
                       aria-label={t("nodeConfig.rules.kind")}
                       value={item.kind}
-                      onChange={(e) =>
-                        set({ ...item, kind: e.target.value as "process" | "path" })
-                      }
+                      onChange={(e) => set({ ...item, kind: e.target.value as "process" | "path" })}
                     >
                       <option value="process">{t("nodeConfig.rules.process")}</option>
                       <option value="path">{t("nodeConfig.rules.path")}</option>
@@ -306,9 +297,7 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
                       aria-label={t("nodeConfig.rules.value")}
                       type="text"
                       value={item.value}
-                      placeholder={
-                        item.kind === "process" ? "spiel.exe" : "D:\\SteamLibrary\\steamapps\\common\\"
-                      }
+                      placeholder={item.kind === "process" ? "spiel.exe" : "D:\\SteamLibrary\\steamapps\\common\\"}
                       onChange={(e) => set({ ...item, value: e.target.value })}
                     />
                   </>
@@ -410,11 +399,7 @@ function BackendRow({ item, set }: { item: BackendEntry; set: (next: BackendEntr
         />
       )}
       <label>
-        <input
-          type="checkbox"
-          checked={item.noHost}
-          onChange={(e) => set({ ...item, noHost: e.target.checked })}
-        />{" "}
+        <input type="checkbox" checked={item.noHost} onChange={(e) => set({ ...item, noHost: e.target.checked })} />{" "}
         {t("nodeConfig.backends.noHost")}
       </label>
     </>
@@ -461,11 +446,7 @@ function AutoSlider({
   return (
     <span>
       <label>
-        <input
-          type="checkbox"
-          checked={value === null}
-          onChange={(e) => onChange(e.target.checked ? null : min)}
-        />{" "}
+        <input type="checkbox" checked={value === null} onChange={(e) => onChange(e.target.checked ? null : min)} />{" "}
         {autoLabel}
       </label>
       {value !== null && (
@@ -505,7 +486,7 @@ function StepSlider({
         <input
           type="checkbox"
           checked={value === null}
-          onChange={(e) => onChange(e.target.checked ? null : CONTEXT_STEPS[4] ?? 8192)}
+          onChange={(e) => onChange(e.target.checked ? null : (CONTEXT_STEPS[4] ?? 8192))}
         />{" "}
         {autoLabel}
       </label>

@@ -56,9 +56,7 @@ export function Login({ onLogin, invalid = false, oidc = false, signInError = nu
         )}
         {signInError && (
           <p className="error" role="alert">
-            {signInError === "no_role"
-              ? t("login.noRole")
-              : t("login.signInFailed", { code: signInError })}
+            {signInError === "no_role" ? t("login.noRole") : t("login.signInFailed", { code: signInError })}
           </p>
         )}
         {oidc ? (

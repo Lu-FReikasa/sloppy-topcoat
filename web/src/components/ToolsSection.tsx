@@ -7,14 +7,7 @@ import { dockerHostOf, readsTheDaemonSocket } from "../dockerHost";
 import { capabilityDescription } from "../i18n/shipped";
 import { oneLine } from "../summaries";
 import { capabilityStatus, inputTemplate, outputText, parseInput, toggleGrant } from "../tools";
-import type {
-  GrantRow,
-  NodeCapabilities,
-  NodeDetail,
-  ToolCallRow,
-  ToolResult,
-  UserRow,
-} from "../types";
+import type { GrantRow, NodeCapabilities, NodeDetail, ToolCallRow, ToolResult, UserRow } from "../types";
 
 interface Props {
   api: ApiClient;
@@ -92,7 +85,9 @@ export function ToolsSection({ api, node }: Props) {
                   <td className="capability-description">
                     <OneLine text={capabilityDescription(c, t)} />
                   </td>
-                  <td className="capability-state">{t(`tools.status.${capabilityStatus(c, caps.enabled, caps.usable)}`)}</td>
+                  <td className="capability-state">
+                    {t(`tools.status.${capabilityStatus(c, caps.enabled, caps.usable)}`)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -195,12 +190,7 @@ function RunForm({
       )}
       {offline && <p className="muted">{t("tools.offlineHint")}</p>}
       <div className="dialog-actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={busy || offline}
-          onClick={() => void run()}
-        >
+        <button type="button" className="primary" disabled={busy || offline} onClick={() => void run()}>
           {t("tools.run")}
         </button>
       </div>
@@ -237,9 +227,7 @@ function RecentCalls({ calls, locale }: { calls: ToolCallRow[]; locale: string }
       <ol className="events tool-calls">
         {calls.map((c) => (
           <li key={c.id}>
-            {c.created_at && (
-              <time dateTime={c.created_at}>{formatDateTime(c.created_at, locale)}</time>
-            )}
+            {c.created_at && <time dateTime={c.created_at}>{formatDateTime(c.created_at, locale)}</time>}
             <span className="event-kind">{c.capability}</span>
             <span className={c.ok ? "event-detail" : "event-detail error"}>
               {c.ok

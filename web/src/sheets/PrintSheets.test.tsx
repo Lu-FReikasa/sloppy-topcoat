@@ -214,10 +214,11 @@ describe("Sheets page printing", () => {
     render(<SheetsPage api={api} />);
     fireEvent.click(await screen.findByTestId("sheets-print-list"));
     const songs = within(screen.getByTestId("sheet-print-dialog")).getByRole("list");
-    expect(within(songs).getAllByRole("checkbox").map((c) => c.closest("label")?.textContent)).toEqual([
-      "Another Song · Example Band",
-      "Wonderwall · Example Band",
-    ]);
+    expect(
+      within(songs)
+        .getAllByRole("checkbox")
+        .map((c) => c.closest("label")?.textContent),
+    ).toEqual(["Another Song · Example Band", "Wonderwall · Example Band"]);
   });
 
   it("prints the open sheet as it is shown: instrument and transposition", async () => {
@@ -240,7 +241,12 @@ describe("Sheets page printing", () => {
     fireEvent.click(within(sheet).getByTestId("sheet-print-open"));
     fireEvent.click(screen.getByTestId("sheet-print-start"));
     await waitFor(() => expect(screen.queryByTestId("sheet-print-dialog")).toBeNull());
-    expect(calls.slice(before).filter((c) => c.method === "GET").map((c) => c.url)).toEqual(["/api/sheets/s1?transpose=2"]);
+    expect(
+      calls
+        .slice(before)
+        .filter((c) => c.method === "GET")
+        .map((c) => c.url),
+    ).toEqual(["/api/sheets/s1?transpose=2"]);
   });
 });
 

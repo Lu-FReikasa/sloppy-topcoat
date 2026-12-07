@@ -1,7 +1,15 @@
 import type { CSSProperties, ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import "./clipper.css";
-import { labelOf, lineOf, queueLineOf, type FigureData, type FigureLayer, type FigureSprite, type Mood } from "./figures";
+import {
+  labelOf,
+  lineOf,
+  queueLineOf,
+  type FigureData,
+  type FigureLayer,
+  type FigureSprite,
+  type Mood,
+} from "./figures";
 
 export { moodOf, ticketNumber } from "./figures";
 
@@ -85,7 +93,10 @@ export function Figure({
   const { t, i18n } = useTranslation();
   const lang = i18n.language ?? "en";
   const line = queue ? queueLineOf(figure, seed, queue.number, lang) : lineOf(figure, mood, seed, lang);
-  const style = typeof burn === "number" ? ({ ["--burn" as string]: String(Math.min(1, Math.max(0, burn))) } as CSSProperties) : undefined;
+  const style =
+    typeof burn === "number"
+      ? ({ ["--burn" as string]: String(Math.min(1, Math.max(0, burn))) } as CSSProperties)
+      : undefined;
   const prop = app ? (figure.props[app] ?? figure.props.chat) : undefined;
   return (
     <figure

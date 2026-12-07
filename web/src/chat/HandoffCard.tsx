@@ -29,26 +29,17 @@ export function HandoffCard({ message, api }: Props) {
   }, [api, taskId]);
 
   return (
-    <article
-      className="message message-assistant message-handoff"
-      data-testid="message-handoff"
-    >
+    <article className="message message-assistant message-handoff" data-testid="message-handoff">
       <div className="message-body">
         <p>{message.content}</p>
-        {task?.status === "running" && (
-          <p className="muted small">{t("handoff.running")}</p>
-        )}
+        {task?.status === "running" && <p className="muted small">{t("handoff.running")}</p>}
         {task?.status === "done" && (
           <p className="muted small">
             {t("handoff.done")} <a href={libraryHref()}>{t("header.library")}</a>
           </p>
         )}
-        {task?.status === "failed" && (
-          <p className="muted small">{t("handoff.failed")}</p>
-        )}
-        <p className="actions">
-          {taskId && <a href={tasksHref(taskId)}>{t("handoff.open")}</a>}
-        </p>
+        {task?.status === "failed" && <p className="muted small">{t("handoff.failed")}</p>}
+        <p className="actions">{taskId && <a href={tasksHref(taskId)}>{t("handoff.open")}</a>}</p>
       </div>
     </article>
   );

@@ -39,11 +39,7 @@ export function MeasurementsPanel({ api }: { api: ApiClient }) {
       <p className="muted small">{t("measurements.hint")}</p>
       <label>
         {t("measurements.period")}{" "}
-        <select
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-          aria-label={t("measurements.period")}
-        >
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label={t("measurements.period")}>
           {DAYS.map((d) => (
             <option key={d} value={d}>
               {t("measurements.days", { count: d })}

@@ -22,7 +22,9 @@ export function ProfileEditor({ profile, workspaces, busy, onSave, onCancel }: P
   const [name, setName] = useState(profile?.name ?? "");
   const [description, setDescription] = useState(profile?.description ?? "");
   const [isDefault, setIsDefault] = useState(profile?.default ?? false);
-  const [ws, setWs] = useState<Record<string, Choice>>(() => Object.fromEntries(workspaces.map((w) => [w.key, have("workspace", w.key)])));
+  const [ws, setWs] = useState<Record<string, Choice>>(() =>
+    Object.fromEntries(workspaces.map((w) => [w.key, have("workspace", w.key)])),
+  );
   const [denied, setDenied] = useState<ReadonlySet<string>>(
     new Set(profile?.grants.filter((g) => g.kind === "tool" && g.effect === "deny").map((g) => g.key) ?? []),
   );
@@ -30,7 +32,11 @@ export function ProfileEditor({ profile, workspaces, busy, onSave, onCancel }: P
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const grants: UiGrant[] = [
-      ...workspaces.flatMap((w): UiGrant[] => (ws[w.key] && ws[w.key] !== "none" ? [{ kind: "workspace", key: w.key, effect: ws[w.key] as "allow" | "deny" }] : [])),
+      ...workspaces.flatMap((w): UiGrant[] =>
+        ws[w.key] && ws[w.key] !== "none"
+          ? [{ kind: "workspace", key: w.key, effect: ws[w.key] as "allow" | "deny" }]
+          : [],
+      ),
       ...TOOL_GROUPS.filter((g) => denied.has(g)).map((g): UiGrant => ({ kind: "tool", key: g, effect: "deny" })),
       ...(denied.has("web") ? [{ kind: "tool", key: "web", effect: "deny" } as UiGrant] : []),
     ];
@@ -38,12 +44,22 @@ export function ProfileEditor({ profile, workspaces, busy, onSave, onCancel }: P
   };
 
   return (
-    <form className="ws-edit card" onSubmit={submit} aria-label={t(profile ? "layout.admin.editProfile" : "layout.admin.newProfile")}>
+    <form
+      className="ws-edit card"
+      onSubmit={submit}
+      aria-label={t(profile ? "layout.admin.editProfile" : "layout.admin.newProfile")}
+    >
       <h3>{t(profile ? "layout.admin.editProfile" : "layout.admin.newProfile")}</h3>
       <div className="ws-edit-row">
         <label>
           {t("layout.admin.profileName")}
-          <input value={name} disabled={profile !== null} required maxLength={60} onChange={(e) => setName(e.target.value)} />
+          <input
+            value={name}
+            disabled={profile !== null}
+            required
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+          />
         </label>
         <label>
           {t("layout.admin.description")}
@@ -52,7 +68,8 @@ export function ProfileEditor({ profile, workspaces, busy, onSave, onCancel }: P
       </div>
       <div className="ws-edit-row">
         <label className="check">
-          <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} /> {t("layout.admin.defaultProfile")}
+          <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />{" "}
+          {t("layout.admin.defaultProfile")}
         </label>
       </div>
       <fieldset>

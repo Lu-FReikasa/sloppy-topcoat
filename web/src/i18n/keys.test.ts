@@ -22,9 +22,7 @@ function sourceFiles(dir: string): string[] {
 
 function flatKeys(obj: Record<string, unknown>, prefix = ""): string[] {
   return Object.entries(obj).flatMap(([k, v]) =>
-    v && typeof v === "object"
-      ? flatKeys(v as Record<string, unknown>, `${prefix}${k}.`)
-      : [prefix + k],
+    v && typeof v === "object" ? flatKeys(v as Record<string, unknown>, `${prefix}${k}.`) : [prefix + k],
   );
 }
 
@@ -50,8 +48,7 @@ describe("i18n catalogue", () => {
   it("keeps placeholders identical in both languages", () => {
     const vars = (s: string) => [...s.matchAll(/{{(\w+)}}/g)].map((m) => m[1]).sort();
     const mismatched = flatKeys(en).filter((k) => {
-      const get = (o: unknown) =>
-        k.split(".").reduce<unknown>((c, p) => (c as Record<string, unknown>)[p], o);
+      const get = (o: unknown) => k.split(".").reduce<unknown>((c, p) => (c as Record<string, unknown>)[p], o);
       return JSON.stringify(vars(String(get(en)))) !== JSON.stringify(vars(String(get(de))));
     });
     expect(mismatched).toEqual([]);
@@ -121,14 +118,9 @@ describe("i18n catalogue", () => {
       ...["input", "cpu_load", "battery"].map((r) => `pauseReason.${r}`),
       ...["unload", "unload_all", "pause_timeout"].map((r) => `cancelReason.${r}`),
       ...["low_free", "demotion", "unmet_demand"].map((s) => `eventSignal.${s}`),
-      ...[
-        "residentOn",
-        "residentOff",
-        "manual_unload",
-        "manual_load",
-        "benchmark",
-        "migration",
-      ].map((s) => `configSource.${s}`),
+      ...["residentOn", "residentOff", "manual_unload", "manual_load", "benchmark", "migration"].map(
+        (s) => `configSource.${s}`,
+      ),
       ...[
         "unload_below_free_mb",
         "margin_mb",
@@ -151,21 +143,14 @@ describe("i18n catalogue", () => {
         "unload_after_pause_seconds",
         "poll_seconds",
       ].map((f) => `yield.${f}`),
-      ...["performance", "balanced", "saver"].flatMap((p) => [
-        `power.profiles.${p}`,
-        `power.summary.${p}`,
-      ]),
+      ...["performance", "balanced", "saver"].flatMap((p) => [`power.profiles.${p}`, `power.summary.${p}`]),
       ...["cuda", "vulkan", "cpu"].map((b) => `backend.${b}`),
-      ...["remembered", "confirmed", "corrected", "retracted", "withdrawnNote", "replaces"].map(
-        (k) => `memory.${k}`,
-      ),
+      ...["remembered", "confirmed", "corrected", "retracted", "withdrawnNote", "replaces"].map((k) => `memory.${k}`),
       ...["residence", "birthday", "age", "name", "work", "pet", "family", "other"].map(
         (k) => `memory.question.topic.${k}`,
       ),
       ...["running", "done", "failed"].map((s) => `download.status.${s}`),
-      ...["node_offline", "upgrade_required", "timeout", "not_found", "network", "generic"].map(
-        (c) => `errors.${c}`,
-      ),
+      ...["node_offline", "upgrade_required", "timeout", "not_found", "network", "generic"].map((c) => `errors.${c}`),
     ];
     for (const [lang, cat] of Object.entries(catalogues)) {
       expect(

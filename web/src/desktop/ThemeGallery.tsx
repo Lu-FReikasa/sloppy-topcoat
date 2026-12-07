@@ -10,7 +10,6 @@ import { boardGrid } from "./dashboardGrid";
 import { cssPlain, cssProblems, isBuiltin, layoutRects, regionNames, themeEngine, type ThemeManifest } from "./theme";
 import type { Rect } from "./tiling";
 
-
 interface PreviewLoader {
   themeAsset(id: string): Promise<string>;
 }
@@ -132,7 +131,17 @@ function ThemeSketch({ theme }: { theme: ThemeManifest }) {
 }
 
 /** One preview picture of a theme, loaded with the token (an <img> cannot send it). */
-function PreviewImage({ api, url, alt, className }: { api: PreviewLoader; url: string; alt: string; className: string }) {
+function PreviewImage({
+  api,
+  url,
+  alt,
+  className,
+}: {
+  api: PreviewLoader;
+  url: string;
+  alt: string;
+  className: string;
+}) {
   const [src, setSrc] = useState<string | null>(null);
   const id = ASSET_URL.exec(url)?.[1] ?? null;
   useEffect(() => {
@@ -209,8 +218,7 @@ export function ThemeGallery({ api, themes, current, onPick, actions, testId }: 
         const chosen = th.key === current;
         const caption = (
           <span className="tg-card-caption">
-            <strong>{name}</strong>{" "}
-            <span className="muted small">{builtin ? t("themes.builtin") : th.key}</span>
+            <strong>{name}</strong> <span className="muted small">{builtin ? t("themes.builtin") : th.key}</span>
             {chosen && <span className="tg-card-current">{t("themes.gallery.current")}</span>}
           </span>
         );

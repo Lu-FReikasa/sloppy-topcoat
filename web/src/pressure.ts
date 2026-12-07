@@ -60,10 +60,7 @@ function pick<T>(src: Record<string, unknown>, defaults: T): T {
  * that the config leaves open (`ram.enabled` absent) is on for a node without a dedicated GPU
  * (E2-05, D27): its models live in system memory.
  */
-export function effectivePressure(
-  config: Record<string, unknown> | null,
-  dedicatedGpu = true,
-): Pressure {
+export function effectivePressure(config: Record<string, unknown> | null, dedicatedGpu = true): Pressure {
   const p = obj(config?.pressure);
   if (!p) {
     return {

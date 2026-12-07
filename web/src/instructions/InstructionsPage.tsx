@@ -84,13 +84,7 @@ export function InstructionsPage({
           </p>
         )}
         <BudgetBars budget={core.budget} context={context} onContext={setContext} />
-        <SystemRules
-          api={api}
-          rules={core.system}
-          admin={core.admin}
-          onChanged={changed}
-          onError={fail}
-        />
+        <SystemRules api={api} rules={core.system} admin={core.admin} onChanged={changed} onError={fail} />
       </section>
     );
   }
@@ -106,7 +100,11 @@ export function InstructionsPage({
           </p>
         )}
         {has("proposals") && core.proposals.length > 0 && (
-          <section className="core-slice" data-setting="assistant-proposals" aria-label={t("instructions.proposals.heading")}>
+          <section
+            className="core-slice"
+            data-setting="assistant-proposals"
+            aria-label={t("instructions.proposals.heading")}
+          >
             <h2>
               {t("instructions.proposals.heading")}
               <span className="nav-badge" data-testid="proposal-count">
@@ -229,9 +227,7 @@ export function InstructionsPage({
       <CoreEntries
         api={api}
         title={t("instructions.household.heading")}
-        intro={
-          core.admin ? t("instructions.household.adminNote") : t("instructions.household.readOnly")
-        }
+        intro={core.admin ? t("instructions.household.adminNote") : t("instructions.household.readOnly")}
         items={core.household}
         mode="household"
         editable={core.admin}

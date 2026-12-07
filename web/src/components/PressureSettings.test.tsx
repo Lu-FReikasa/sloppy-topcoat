@@ -49,9 +49,7 @@ describe("PressureSettings", () => {
     fireEvent.change(field("Wieder laden nur bis zu dieser GPU-Last anderer Programme (%)"), {
       target: { value: "12.5" },
     });
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Auch wieder laden, während eine Spiele-Regel greift" }),
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Auch wieder laden, während eine Spiele-Regel greift" }));
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     const body = mock.calls[0]?.body as Record<string, unknown>;
@@ -70,9 +68,7 @@ describe("PressureSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Einstellungen ändern" }));
     fireEvent.change(field("Prüfintervall (s)"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Ungültiger Wert bei „Prüfintervall (s)“ (erlaubt: 1–60).",
-    );
+    expect(screen.getByRole("alert").textContent).toBe("Ungültiger Wert bei „Prüfintervall (s)“ (erlaubt: 1–60).");
     fireEvent.change(field("Prüfintervall (s)"), { target: { value: "2" } });
     fireEvent.change(field("RAM: freigeben, wenn weniger frei ist als (MB)"), {
       target: { value: "1.5" },
@@ -83,10 +79,7 @@ describe("PressureSettings", () => {
   });
 
   it("shows the hub's validation error", async () => {
-    setup(
-      CONFIG,
-      jsonResponse({ detail: { code: "invalid_config", message: "pressure: bad" } }, 400),
-    );
+    setup(CONFIG, jsonResponse({ detail: { code: "invalid_config", message: "pressure: bad" } }, 400));
     fireEvent.click(screen.getByRole("button", { name: "Einstellungen ändern" }));
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Vom Hub abgelehnt: pressure: bad");

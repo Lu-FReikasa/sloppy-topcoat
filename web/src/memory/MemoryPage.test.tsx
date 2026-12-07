@@ -61,9 +61,7 @@ describe("MemoryPage", () => {
     expect(card.textContent).toContain("Aktiv");
     expect(card.textContent).toContain("Sicherheit 90 %");
     expect(card.textContent).toContain("Version 1");
-    expect(
-      within(card).getByRole("link", { name: "aus einem Chat" }).getAttribute("href"),
-    ).toBe("#/chat/c1");
+    expect(within(card).getByRole("link", { name: "aus einem Chat" }).getAttribute("href")).toBe("#/chat/c1");
     expect(screen.getByTestId("transitional-note")).toBeTruthy();
   });
 
@@ -80,9 +78,7 @@ describe("MemoryPage", () => {
       ]),
     });
     const cards = await screen.findAllByTestId("memory-item");
-    expect(within(cards[0] as HTMLElement).getByTestId("confirmed").textContent).toContain(
-      "3× bestätigt (zuletzt",
-    );
+    expect(within(cards[0] as HTMLElement).getByTestId("confirmed").textContent).toContain("3× bestätigt (zuletzt");
     expect(cards[0]?.textContent).toContain("Version 1");
     expect(within(cards[1] as HTMLElement).queryByTestId("confirmed")).toBeNull();
   });
@@ -98,9 +94,7 @@ describe("MemoryPage", () => {
     fireEvent.change(screen.getByLabelText("Notizen durchsuchen"), {
       target: { value: "hamburg" },
     });
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory?q=hamburg&application=core")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory?q=hamburg&application=core")).toBe(true));
     fireEvent.change(screen.getByLabelText("Notizen durchsuchen"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "deleted" } });
     await waitFor(() =>
@@ -116,10 +110,7 @@ describe("MemoryPage", () => {
 
   it("edits a note, deletes it and restores a deleted one", async () => {
     const mock = setup({
-      "GET /api/memory?application=core": overview([
-        HAMBURG,
-        item({ id: "d", text: "Alte Notiz", status: "deleted" }),
-      ]),
+      "GET /api/memory?application=core": overview([HAMBURG, item({ id: "d", text: "Alte Notiz", status: "deleted" })]),
       "PATCH /api/memory/a": item({ id: "a", text: "Wohnt in Altona", version: 2 }),
       "DELETE /api/memory/a": item({ id: "a", text: "x", status: "deleted" }),
       "POST /api/memory/d/restore": item({ id: "d", text: "Alte Notiz" }),
@@ -135,12 +126,8 @@ describe("MemoryPage", () => {
     expect(mock.calls.find((c) => c.method === "PATCH")?.body).toEqual({ text: "Wohnt in Altona" });
     fireEvent.click(within(first).getByRole("button", { name: "Löschen" }));
     await waitFor(() => expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true));
-    fireEvent.click(
-      within(cards[1] as HTMLElement).getByRole("button", { name: "Wiederherstellen" }),
-    );
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/d/restore")).toBe(true),
-    );
+    fireEvent.click(within(cards[1] as HTMLElement).getByRole("button", { name: "Wiederherstellen" }));
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/d/restore")).toBe(true));
   });
 
   it("shows the history with reasons and reverts to an earlier version", async () => {
@@ -190,9 +177,7 @@ describe("MemoryPage", () => {
     expect(history.textContent).toContain("remembered from conversation");
     expect(within(history).queryByRole("button", { name: "Auf v3 zurücksetzen" })).toBeNull();
     fireEvent.click(within(history).getByRole("button", { name: "Auf v1 zurücksetzen" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/a/revert")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/a/revert")).toBe(true));
     expect(mock.calls.find((c) => c.url === "/api/memory/a/revert")?.body).toEqual({ version: 1 });
   });
 
@@ -216,12 +201,8 @@ describe("MemoryPage", () => {
     const disputes = await screen.findAllByTestId("dispute");
     expect(disputes).toHaveLength(2);
     expect(disputes[0]?.textContent).toContain("Widerspricht: „Wohnt in Hamburg“");
-    fireEvent.click(
-      within(disputes[1] as HTMLElement).getByRole("button", { name: "Diese behalten" }),
-    );
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/h/resolve")).toBe(true),
-    );
+    fireEvent.click(within(disputes[1] as HTMLElement).getByRole("button", { name: "Diese behalten" }));
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/h/resolve")).toBe(true));
     expect(mock.calls.find((c) => c.url === "/api/memory/h/resolve")?.body).toEqual({
       keep: "this",
     });
@@ -246,17 +227,12 @@ describe("MemoryPage", () => {
     const disputes = await screen.findAllByTestId("dispute");
     const [forNewer, forOlder] = disputes as [HTMLElement, HTMLElement];
     expect(within(forNewer).getByTestId("suggested-newer").textContent).toContain("neuere Notiz");
-    expect(within(forNewer).getByRole("button", { name: "Diese behalten" }).className).toContain(
-      "primary",
-    );
+    expect(within(forNewer).getByRole("button", { name: "Diese behalten" }).className).toContain("primary");
     expect(within(forOlder).queryByTestId("suggested-newer")).toBeNull();
     expect(
-      within(forOlder).getByRole("button", { name: "Die andere behalten (neuer, Vorschlag)" })
-        .className,
+      within(forOlder).getByRole("button", { name: "Die andere behalten (neuer, Vorschlag)" }).className,
     ).toContain("primary");
-    expect(
-      within(forOlder).getByRole("button", { name: "Diese behalten" }).className,
-    ).not.toContain("primary");
+    expect(within(forOlder).getByRole("button", { name: "Diese behalten" }).className).not.toContain("primary");
   });
 
   it("forgets everything only after confirmation and can purge deleted notes", async () => {
@@ -270,16 +246,10 @@ describe("MemoryPage", () => {
     fireEvent.click(forget);
     expect(mock.calls.some((c) => c.url === "/api/memory/forget-all")).toBe(false);
     fireEvent.click(forget);
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/forget-all")).toBe(true),
-    );
-    expect(
-      await screen.findByText("Alle Notizen wurden gelöscht (wiederherstellbar)."),
-    ).toBeTruthy();
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/forget-all")).toBe(true));
+    expect(await screen.findByText("Alle Notizen wurden gelöscht (wiederherstellbar).")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Gelöschte Notizen endgültig entfernen" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/purge-deleted")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/purge-deleted")).toBe(true));
     expect(confirm).toHaveBeenCalledTimes(3);
   });
 

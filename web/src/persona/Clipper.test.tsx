@@ -22,7 +22,9 @@ describe("Clipper's mood comes from the chat's state", () => {
   it("the same seed says the same line, and every mood has lines in both languages", () => {
     const n = CLIPPER.lines.idle.de.length;
     expect(lineOf(CLIPPER, "idle", 5, "de")).toBe(lineOf(CLIPPER, "idle", 5 + n, "de"));
-    const missing = MOODS.flatMap((mood) => ["en", "de"].filter((lang) => !lineOf(CLIPPER, mood, 0, lang)).map((lang) => `${mood} ${lang}`));
+    const missing = MOODS.flatMap((mood) =>
+      ["en", "de"].filter((lang) => !lineOf(CLIPPER, mood, 0, lang)).map((lang) => `${mood} ${lang}`),
+    );
     expect(missing).toEqual([]);
     expect(lineOf(CLIPPER, "done", 0, "de")).not.toBe(lineOf(CLIPPER, "done", 0, "en"));
   });
@@ -62,13 +64,17 @@ describe("Clipper's mood comes from the chat's state", () => {
   it("a manifest without a complete figure brings none", () => {
     expect(figuresOf([{ id: "board", title_key: "x" }])).toEqual([]);
     const lines = { ...(CLIPPER_MANIFEST.persona as { lines: object }).lines, idle: undefined };
-    expect(figuresOf([{ ...CLIPPER_MANIFEST, persona: { ...(CLIPPER_MANIFEST.persona as object), lines } }])).toEqual([]);
+    expect(figuresOf([{ ...CLIPPER_MANIFEST, persona: { ...(CLIPPER_MANIFEST.persona as object), lines } }])).toEqual(
+      [],
+    );
   });
 });
 
 describe("Clipper at work (the desktop plan, 6.3/6.3a)", () => {
   it("holds a ticket while he waits, his application's prop, and a cigarette that burns with the work", () => {
-    const { container, rerender } = render(<Figure figure={CLIPPER} mood="working" seed={0} app="research" queue={{ number: 47, ahead: 2 }} />);
+    const { container, rerender } = render(
+      <Figure figure={CLIPPER} mood="working" seed={0} app="research" queue={{ number: 47, ahead: 2 }} />,
+    );
     expect(screen.getByTestId("clipper-ticket").textContent).toContain("Nr. 47");
     expect(screen.getByTestId("clipper-ticket").textContent).toContain("noch 2 vor dir");
     expect(screen.getByRole("status").textContent).toBe("Nr. 47. Natürlich.");
@@ -96,7 +102,15 @@ describe("the plug-ins the hub ships (#20)", () => {
       .filter((f) => f.endsWith(".json"))
       .map((f) => (JSON.parse(readFileSync(join(dir, f), "utf8")) as { title_key: string }).title_key);
     expect(keys.length).toBeGreaterThan(0);
-    const missing = keys.flatMap((k) => [en, de].filter((cat) => typeof k.split(".").reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], cat) !== "string").map((cat) => `${k} ${cat === en ? "en" : "de"}`));
+    const missing = keys.flatMap((k) =>
+      [en, de]
+        .filter(
+          (cat) =>
+            typeof k.split(".").reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], cat) !==
+            "string",
+        )
+        .map((cat) => `${k} ${cat === en ? "en" : "de"}`),
+    );
     expect(missing).toEqual([]);
   });
 });

@@ -15,7 +15,14 @@ function boot(): UiBootstrap {
     workspace("research", ["page.library", "page.access"], { icon: "~", title: "Research", position: 20 }),
     workspace("settings", ["page.access"], { icon: "::", title: "Settings", position: 95 }),
   ]);
-  return { ...b, prefs: { hue: 140, look: "terminal", desktop: { open: [], minimised: [], focus: null, maximised: null, views: {} } } };
+  return {
+    ...b,
+    prefs: {
+      hue: 140,
+      look: "terminal",
+      desktop: { open: [], minimised: [], focus: null, maximised: null, views: {} },
+    },
+  };
 }
 
 function show() {

@@ -31,21 +31,10 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-function setup(
-  routes: Record<string, unknown>,
-  proposals: AgentProposal[],
-  onChanged = vi.fn(),
-) {
+function setup(routes: Record<string, unknown>, proposals: AgentProposal[], onChanged = vi.fn()) {
   const mock = mockFetch(routes);
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-  render(
-    <Proposals
-      api={api}
-      question="Why does web restart?"
-      proposals={proposals}
-      onChanged={onChanged}
-    />,
-  );
+  render(<Proposals api={api} question="Why does web restart?" proposals={proposals} onChanged={onChanged} />);
   return { mock, onChanged };
 }
 
@@ -66,12 +55,8 @@ describe("Proposals", () => {
     setup({}, [proposal()]);
     expect(screen.getByText("docker.restart")).toBeTruthy();
     expect(screen.getByText('{"container":"web"}')).toBeTruthy();
-    expect(
-      screen.getByText("web restarts after an out-of-memory kill (E1)"),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("everybody using the web site, about 10 seconds"),
-    ).toBeTruthy();
+    expect(screen.getByText("web restarts after an out-of-memory kill (E1)")).toBeTruthy();
+    expect(screen.getByText("everybody using the web site, about 10 seconds")).toBeTruthy();
     expect(screen.getByText("nothing to undo")).toBeTruthy();
   });
 
@@ -86,9 +71,7 @@ describe("Proposals", () => {
       proposal(),
     ]);
     expect(screen.getAllByTestId("proposal-node-action")).toHaveLength(1);
-    expect(screen.getByTestId("proposal-node-action").textContent).toMatch(
-      /Admins/i,
-    );
+    expect(screen.getByTestId("proposal-node-action").textContent).toMatch(/Admins/i);
     expect(screen.getByText("models.cancel_download")).toBeTruthy();
   });
 
@@ -104,9 +87,7 @@ describe("Proposals", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Ausführen" })[0]!);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     const posts = mock.calls.filter((c) => c.method === "POST");
-    expect(posts.map((c) => c.url)).toEqual([
-      "/api/agent/proposals/p1/execute",
-    ]);
+    expect(posts.map((c) => c.url)).toEqual(["/api/agent/proposals/p1/execute"]);
   });
 
   it("refuses with one click", async () => {
@@ -118,18 +99,11 @@ describe("Proposals", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Ablehnen" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(mock.calls.map((c) => c.url)).toEqual([
-      "/api/agent/proposals/p1/refuse",
-    ]);
+    expect(mock.calls.map((c) => c.url)).toEqual(["/api/agent/proposals/p1/refuse"]);
   });
 
   it("offers no button once a proposal was decided", () => {
-    for (const status of [
-      "executed",
-      "failed",
-      "refused",
-      "expired",
-    ] as const) {
+    for (const status of ["executed", "failed", "refused", "expired"] as const) {
       const { unmount } = render(
         <Proposals
           api={new ApiClient({ token: "t", fetchImpl: mockFetch({}).fetch })}
@@ -171,10 +145,7 @@ describe("Proposals", () => {
   it("starts a read-only check after an executed proposal", async () => {
     const { mock } = setup(
       {
-        "POST /api/agent/tasks": jsonResponse(
-          { id: "t9", status: "queued" },
-          201,
-        ),
+        "POST /api/agent/tasks": jsonResponse({ id: "t9", status: "queued" }, 201),
       },
       [
         proposal({
@@ -183,9 +154,7 @@ describe("Proposals", () => {
         }),
       ],
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Prüfen, ob es geholfen hat" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Prüfen, ob es geholfen hat" }));
     await waitFor(() => expect(window.location.hash).toBe("#/tasks/t9"));
     const body = mock.calls.find((c) => c.method === "POST")?.body as {
       prompt: string;

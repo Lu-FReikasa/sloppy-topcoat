@@ -51,11 +51,8 @@ export function TodayView({
     void Promise.resolve().then(load);
   }, [load, tick]);
 
-  if (nodes === null)
-    return <p className="project-muted">{t("project.loading")}</p>;
-  const late = nodes.filter(
-    (n) => n.due_at && new Date(n.due_at).getTime() < now.getTime(),
-  );
+  if (nodes === null) return <p className="project-muted">{t("project.loading")}</p>;
+  const late = nodes.filter((n) => n.due_at && new Date(n.due_at).getTime() < now.getTime());
   const today = nodes.filter((n) => !late.includes(n));
   const group = (title: string, rows: ProjectFound[]) =>
     rows.length === 0 ? null : (
@@ -71,11 +68,7 @@ export function TodayView({
                   await load();
                 }}
               />
-              <button
-                type="button"
-                className="project-open"
-                onClick={() => onOpen(n)}
-              >
+              <button type="button" className="project-open" onClick={() => onOpen(n)}>
                 <span className="project-name">{n.title}</span>
                 <span className="project-muted">{n.ref}</span>
               </button>
@@ -90,9 +83,7 @@ export function TodayView({
   return (
     <div className="project-today" aria-label={t("project.todayTitle")}>
       <h2>{t("project.todayTitle")}</h2>
-      {nodes.length === 0 && (
-        <p className="project-muted">{t("project.todayEmpty")}</p>
-      )}
+      {nodes.length === 0 && <p className="project-muted">{t("project.todayEmpty")}</p>}
       {group(t("project.overdue"), late)}
       {group(t("project.dueToday"), today)}
     </div>

@@ -120,10 +120,7 @@ export function TransferDialog({
   }
 
   return (
-    <Dialog
-      title={t(doMove ? "transfer.moveTitle" : "transfer.copyTitle", { model: model.name })}
-      onClose={onClose}
-    >
+    <Dialog title={t(doMove ? "transfer.moveTitle" : "transfer.copyTitle", { model: model.name })} onClose={onClose}>
       <form className="form" onSubmit={(e) => void submit(e)}>
         <p className="muted small">
           {t(from ? "transfer.toNode" : "transfer.from", { node: node.name })}
@@ -157,8 +154,7 @@ export function TransferDialog({
                   disabled={problem !== null}
                   onChange={() => setPicked(n.id)}
                 />{" "}
-                <span className="model-name">{n.name}</span>{" "}
-                {!from && <span className="muted small">{free}</span>}{" "}
+                <span className="model-name">{n.name}</span> {!from && <span className="muted small">{free}</span>}{" "}
                 <span className={problem ? "error small" : "muted small"}>
                   {problem ? t(`${key}.${problem}`) : from ? "" : t("transfer.fits")}
                 </span>
@@ -172,11 +168,7 @@ export function TransferDialog({
         </label>
         {doMove && (
           <label className="transfer-confirm">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-            />{" "}
+            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{" "}
             {t("transfer.moveConfirm", { model: model.name, node: node.name })}
           </label>
         )}

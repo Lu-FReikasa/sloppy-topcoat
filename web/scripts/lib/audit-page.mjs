@@ -41,7 +41,11 @@ export function auditInPage({ checks, opts }) {
   // the content of a closed fold (<details> without open) is not on the page, only its summary is;
   // browsers still give it a box
   const inClosedFold = (el) => {
-    for (let d = el.parentElement?.closest("details:not([open])"); d; d = d.parentElement?.closest("details:not([open])")) {
+    for (
+      let d = el.parentElement?.closest("details:not([open])");
+      d;
+      d = d.parentElement?.closest("details:not([open])")
+    ) {
       const summary = [...d.children].find((c) => c.tagName === "SUMMARY");
       if (!summary || !summary.contains(el)) return true;
     }
@@ -54,9 +58,9 @@ export function auditInPage({ checks, opts }) {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   };
-  const INTERACTIVE = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
-  const interactive = () =>
-    [...document.querySelectorAll(INTERACTIVE)].filter((el) => !el.disabled && visible(el));
+  const INTERACTIVE =
+    'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
+  const interactive = () => [...document.querySelectorAll(INTERACTIVE)].filter((el) => !el.disabled && visible(el));
   const hasText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
 
   const run = new Set(checks);
@@ -113,7 +117,9 @@ export function auditInPage({ checks, opts }) {
       // itself) is large enough; otherwise the largest of them is reported
       const big = (r) => r.width >= minTarget && r.height >= minTarget;
       const targetBox = (el) => {
-        const boxes = [el, ...(["checkbox", "radio"].includes(el.type) ? [...(el.labels ?? [])] : [])].map((x) => x.getBoundingClientRect());
+        const boxes = [el, ...(["checkbox", "radio"].includes(el.type) ? [...(el.labels ?? [])] : [])].map((x) =>
+          x.getBoundingClientRect(),
+        );
         return boxes.find(big) ?? boxes.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
       };
       // a link inside a sentence may keep the height of the line (WCAG 2.5.8, "inline")
@@ -137,7 +143,8 @@ export function auditInPage({ checks, opts }) {
           const rb = b.getBoundingClientRect();
           const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
           const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
-          if (w > 2 && h > 2) add("overlap", a, { with: selectorOf(b), overlap_width: round(w), overlap_height: round(h) });
+          if (w > 2 && h > 2)
+            add("overlap", a, { with: selectorOf(b), overlap_width: round(w), overlap_height: round(h) });
         }
       }
     }
@@ -155,7 +162,10 @@ export function auditInPage({ checks, opts }) {
     const parse = (c) => {
       const m = /rgba?\(([^)]+)\)/.exec(c);
       if (!m) return null;
-      const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+      const p = m[1]
+        .split(/[ ,/]+/)
+        .filter(Boolean)
+        .map(Number);
       return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
     };
     const over = (top, under) => ({
@@ -202,7 +212,8 @@ export function auditInPage({ checks, opts }) {
   if (run.has("focus")) {
     const items = interactive();
     for (const el of items) {
-      if (Number(el.getAttribute("tabindex")) > 0) add("focus", el, { problem: "positive tabindex changes the focus order" });
+      if (Number(el.getAttribute("tabindex")) > 0)
+        add("focus", el, { problem: "positive tabindex changes the focus order" });
     }
     const before = (el) => {
       const s = getComputedStyle(el);

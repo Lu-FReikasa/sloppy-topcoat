@@ -4,7 +4,10 @@ import type { SheetSummary } from "./types";
 
 /** A name as it compares: "The Beatles" and "the beatles" are one artist. */
 export function plain(text: string): string {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }
 
 /** Whether a song is found by a search: the plain words of the query anywhere in "title artist".

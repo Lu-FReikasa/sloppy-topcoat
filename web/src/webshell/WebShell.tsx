@@ -69,9 +69,9 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
       ? current
       : routeKey && programs.some((p) => p.key === routeKey)
         ? routeKey
-        : (ui.prefs?.desktop?.focus && programs.some((p) => p.key === ui.prefs?.desktop?.focus)
-            ? ui.prefs.desktop.focus
-            : startKey(programs));
+        : ui.prefs?.desktop?.focus && programs.some((p) => p.key === ui.prefs?.desktop?.focus)
+          ? ui.prefs.desktop.focus
+          : startKey(programs);
   const shownInfo = infos.find((p) => p.key === shownKey);
   const view: ProgramView | null = shownKey
     ? (views[shownKey] ?? (shownInfo ? { module: shownInfo.first, props: {} } : null))
@@ -248,8 +248,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
   const inbox = programs.find((p) => p.modules.includes("page.inbox"));
 
   // the inbox has its own place on top; the program that holds it lists its other views
-  const ownViews = (p: (typeof programs)[number]) =>
-    navViews(p, modules).filter((m) => !(inbox && m === "page.inbox"));
+  const ownViews = (p: (typeof programs)[number]) => navViews(p, modules).filter((m) => !(inbox && m === "page.inbox"));
   const programLink = (p: (typeof programs)[number]) => {
     const here = p.key === shownKey;
     const sub = here ? ownViews(p) : [];

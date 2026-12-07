@@ -901,10 +901,18 @@ html.tc-dragging * {
   width: 6px;
   cursor: ew-resize;
 }
-.dt-grip-n { top: -3px; }
-.dt-grip-s { bottom: -3px; }
-.dt-grip-e { right: -3px; }
-.dt-grip-w { left: -3px; }
+.dt-grip-n {
+  top: -3px;
+}
+.dt-grip-s {
+  bottom: -3px;
+}
+.dt-grip-e {
+  right: -3px;
+}
+.dt-grip-w {
+  left: -3px;
+}
 .dt-grip-ne,
 .dt-grip-nw,
 .dt-grip-se,
@@ -912,10 +920,26 @@ html.tc-dragging * {
   width: 12px;
   height: 12px;
 }
-.dt-grip-ne { top: -4px; right: -4px; cursor: nesw-resize; }
-.dt-grip-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
-.dt-grip-nw { top: -4px; left: -4px; cursor: nwse-resize; }
-.dt-grip-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.dt-grip-ne {
+  top: -4px;
+  right: -4px;
+  cursor: nesw-resize;
+}
+.dt-grip-sw {
+  bottom: -4px;
+  left: -4px;
+  cursor: nesw-resize;
+}
+.dt-grip-nw {
+  top: -4px;
+  left: -4px;
+  cursor: nwse-resize;
+}
+.dt-grip-se {
+  bottom: -4px;
+  right: -4px;
+  cursor: nwse-resize;
+}
 /* a window that moves follows the pointer at once, not with the tiling's easing */
 .dt-root.dt-overlay .dt-program {
   transition: none;
@@ -983,7 +1007,11 @@ html.tc-overlay .tool-picker-panel {
   border-radius: 6px;
   background: rgb(0 0 0 / 0.72);
   color: #d8f5d0;
-  font: 12px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font:
+    12px/1.35 ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
   pointer-events: none;
 }
 .dt-meter .warn {

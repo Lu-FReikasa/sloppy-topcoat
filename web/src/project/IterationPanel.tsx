@@ -98,16 +98,10 @@ export function IterationPanel({
   if (task.kind !== "task") return null;
   return (
     <section className="project-iterations" aria-label={t("iterations.title")}>
-      <h4>
-        {isResult && mine?.iteration
-          ? t("iterations.thisOne", { n: mine.iteration })
-          : t("iterations.title")}
-      </h4>
+      <h4>{isResult && mine?.iteration ? t("iterations.thisOne", { n: mine.iteration }) : t("iterations.title")}</h4>
       {isResult && mine && (
         <p className="project-muted small">
-          {mine.based_on
-            ? t("iterations.basedOn", { number: mine.based_on })
-            : t("iterations.fromScratch")}
+          {mine.based_on ? t("iterations.basedOn", { number: mine.based_on }) : t("iterations.fromScratch")}
           {mine.feedback ? ` · ${t("iterations.answers")}: „${mine.feedback}“` : ""}
         </p>
       )}
@@ -126,9 +120,7 @@ export function IterationPanel({
 
       <div className="project-requirements">
         <span>{t("iterations.requirements")}</span>
-        {requirements.length === 0 && (
-          <p className="project-muted small">{t("iterations.noRequirements")}</p>
-        )}
+        {requirements.length === 0 && <p className="project-muted small">{t("iterations.noRequirements")}</p>}
         <ul>
           {requirements.map((r) => (
             <li key={r.id}>

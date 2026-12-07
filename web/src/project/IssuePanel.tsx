@@ -99,7 +99,11 @@ export function IssuePanel({
             disabled={busy || running}
             onClick={() =>
               void act(async () => {
-                await api.iterateProjectNode(task.id, { feedback: hint.trim(), keep: false, program: "issue_investigate" });
+                await api.iterateProjectNode(task.id, {
+                  feedback: hint.trim(),
+                  keep: false,
+                  program: "issue_investigate",
+                });
                 setHint("");
               })
             }
@@ -158,7 +162,9 @@ export function IssuePanel({
         <div className="project-form" data-testid="issue-probes">
           <p>
             <strong>{t("issues.probes")}</strong>{" "}
-            {probes ? t("issues.probesActive", { until: new Date(probes.expires_at).toLocaleString(), uses: probes.uses }) : ""}
+            {probes
+              ? t("issues.probesActive", { until: new Date(probes.expires_at).toLocaleString(), uses: probes.uses })
+              : ""}
           </p>
           <p className="small">{probeScope}</p>
           <div className="project-actions">
@@ -201,7 +207,9 @@ export function IssuePanel({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_plan" }))}
+              onClick={() =>
+                void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_plan" }))
+              }
             >
               {t("issues.runPlan")}
             </button>
@@ -228,7 +236,11 @@ export function IssuePanel({
         <div className="project-form">
           <p>{t("issues.confirmQuestion")}</p>
           <div className="project-actions">
-            <button type="button" disabled={busy} onClick={() => void act(() => api.confirmIssue(task.id, { works: true }))}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void act(() => api.confirmIssue(task.id, { works: true }))}
+            >
               {t("issues.works")}
             </button>
           </div>
@@ -435,8 +447,7 @@ function TestRun({ state, output }: { state: string | undefined; output: string 
     : [];
   // a red run whose log names no failing test (lint, type check, a crash, or the hub's summary
   // cut off): "0 failed" alone would read as a contradiction
-  const unexplained =
-    state === "failed" && !firstFailure && (!counts || counts.failed + counts.errors === 0);
+  const unexplained = state === "failed" && !firstFailure && (!counts || counts.failed + counts.errors === 0);
   return (
     <div className="test-run" data-testid="test-run">
       <p className="small">

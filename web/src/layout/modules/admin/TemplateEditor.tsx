@@ -67,7 +67,11 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
   };
 
   return (
-    <form className="ws-edit card" onSubmit={submit} aria-label={t(template ? "layout.admin.editWorkspace" : "layout.admin.newWorkspace")}>
+    <form
+      className="ws-edit card"
+      onSubmit={submit}
+      aria-label={t(template ? "layout.admin.editWorkspace" : "layout.admin.newWorkspace")}
+    >
       <h3>{t(template ? "layout.admin.editWorkspace" : "layout.admin.newWorkspace")}</h3>
       <div className="ws-edit-row">
         <label>
@@ -90,12 +94,19 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
         </label>
         <label>
           {t("layout.admin.position")}
-          <input type="number" min={0} max={1000} value={position} onChange={(e) => setPosition(Number(e.target.value))} />
+          <input
+            type="number"
+            min={0}
+            max={1000}
+            value={position}
+            onChange={(e) => setPosition(Number(e.target.value))}
+          />
         </label>
       </div>
       <div className="ws-edit-row">
         <label className="check">
-          <input type="checkbox" checked={adminOnly} onChange={(e) => setAdminOnly(e.target.checked)} /> {t("layout.admin.adminOnly")}
+          <input type="checkbox" checked={adminOnly} onChange={(e) => setAdminOnly(e.target.checked)} />{" "}
+          {t("layout.admin.adminOnly")}
         </label>
       </div>
       <fieldset>
@@ -103,7 +114,12 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
         <div className="ws-edit-grid">
           {modules.map((m) => (
             <label key={m.id} className="check">
-              <input type="checkbox" checked={chosen.has(m.id)} onChange={(e) => setChosen(toggle(chosen, m.id, e.target.checked))} /> {m.title}
+              <input
+                type="checkbox"
+                checked={chosen.has(m.id)}
+                onChange={(e) => setChosen(toggle(chosen, m.id, e.target.checked))}
+              />{" "}
+              {m.title}
             </label>
           ))}
         </div>
@@ -111,13 +127,19 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
       <fieldset>
         <legend>{t("layout.admin.agent")}</legend>
         <label className="check">
-          <input type="checkbox" checked={allGroups} onChange={(e) => setAllGroups(e.target.checked)} /> {t("layout.admin.allGroups")}
+          <input type="checkbox" checked={allGroups} onChange={(e) => setAllGroups(e.target.checked)} />{" "}
+          {t("layout.admin.allGroups")}
         </label>
         {!allGroups && (
           <div className="ws-edit-grid">
             {ALL_GROUPS.map((g) => (
               <label key={g} className="check">
-                <input type="checkbox" checked={groups.has(g)} onChange={(e) => setGroups(toggle(groups, g, e.target.checked))} /> {groupLabel(t, g)}
+                <input
+                  type="checkbox"
+                  checked={groups.has(g)}
+                  onChange={(e) => setGroups(toggle(groups, g, e.target.checked))}
+                />{" "}
+                {groupLabel(t, g)}
               </label>
             ))}
           </div>

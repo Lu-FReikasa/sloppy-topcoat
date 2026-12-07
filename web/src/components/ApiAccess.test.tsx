@@ -20,10 +20,7 @@ describe("ApiAccess", () => {
   it("shows the base URL and existing keys", async () => {
     const mock = mockFetch({ "GET /api/keys": [KEY] });
     render(
-      <ApiAccess
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-        origin="https://hub.example.lan:8443"
-      />,
+      <ApiAccess api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} origin="https://hub.example.lan:8443" />,
     );
     expect(screen.getByTestId("base-url").textContent).toBe("https://hub.example.lan:8443/v1");
     expect(await screen.findByText("editor")).toBeTruthy();

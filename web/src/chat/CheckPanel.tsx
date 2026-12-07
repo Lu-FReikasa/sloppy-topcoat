@@ -54,8 +54,7 @@ function Evidence({ evidence }: { evidence: CheckDone["evidence"] }) {
     <ul className="check-evidence small">
       {evidence.map((e) => (
         <li key={e.ref}>
-          <span className={`badge badge-tag-${e.tag}`}>{e.ref}</span>{" "}
-          {t(`check.tag.${e.tag}`, { defaultValue: e.tag })}
+          <span className={`badge badge-tag-${e.tag}`}>{e.ref}</span> {t(`check.tag.${e.tag}`, { defaultValue: e.tag })}
           {e.capability ? ` · ${e.capability}` : ""}
           {e.node ? ` @ ${e.node}` : ""}
           {e.url ? ` · ${e.url}` : ""}
@@ -77,7 +76,6 @@ function doneSummary(t: TFunction, done: CheckDone): string {
     : t("check.failed", { message: why });
 }
 
-
 function stepsOf(task: AgentTaskDetail): CheckStepEvent[] {
   const out: CheckStepEvent[] = [];
   for (const s of task.steps) {
@@ -85,8 +83,7 @@ function stepsOf(task: AgentTaskDetail): CheckStepEvent[] {
     if (s.kind === "assistant") {
       try {
         const obj = JSON.parse(String(data.content ?? "")) as Record<string, unknown>;
-        if (obj.action === "tool" && obj.reason)
-          out.push({ seq: s.seq, kind: "plan", text: String(obj.reason) });
+        if (obj.action === "tool" && obj.reason) out.push({ seq: s.seq, kind: "plan", text: String(obj.reason) });
       } catch {
         /* not an action */
       }
@@ -108,15 +105,7 @@ function stepsOf(task: AgentTaskDetail): CheckStepEvent[] {
 }
 
 /** The check behind a stored answer: what this session saw of it, or loaded when opened. */
-export function StoredCheck({
-  api,
-  taskId,
-  snapshot,
-}: {
-  api: ApiClient;
-  taskId: string;
-  snapshot?: CheckState;
-}) {
+export function StoredCheck({ api, taskId, snapshot }: { api: ApiClient; taskId: string; snapshot?: CheckState }) {
   const { t } = useTranslation();
   const [task, setTask] = useState<AgentTaskDetail | null>(null);
   const [error, setError] = useState(false);

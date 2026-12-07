@@ -93,7 +93,10 @@ describe("names the hub and the nodes send (issue #11)", () => {
     }
     expect(keys.length).toBeGreaterThanOrEqual(6); // the pattern still finds the programs
     for (const key of [...keys, ...explicit]) {
-      for (const [lang, cat] of [["en", en], ["de", de]] as const) {
+      for (const [lang, cat] of [
+        ["en", en],
+        ["de", de],
+      ] as const) {
         const ws = cat.workspace as Record<string, string>;
         expect(ws[key], `${lang} workspace.${key}`).toBeTruthy();
       }

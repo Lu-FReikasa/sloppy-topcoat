@@ -49,11 +49,7 @@ export function QuickAdd({
       <button type="submit" disabled={!text.trim()}>
         {t("project.add")}
       </button>
-      <button
-        type="button"
-        onClick={() => setHelp((v) => !v)}
-        aria-expanded={help}
-      >
+      <button type="button" onClick={() => setHelp((v) => !v)} aria-expanded={help}>
         ?
       </button>
       {help && <p className="project-muted">{t("project.quickAddHelp")}</p>}

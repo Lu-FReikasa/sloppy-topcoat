@@ -21,13 +21,24 @@
   color: #e9edf2;
   border: 2px solid #c3ccd6;
   box-shadow: 4px 4px 0 rgb(0 0 0 / 0.45);
-  font: 12px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font:
+    12px/1.4 ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
   image-rendering: pixelated;
 }
-.clipper svg { overflow: visible; image-rendering: pixelated; }
+.clipper svg {
+  overflow: visible;
+  image-rendering: pixelated;
+}
 /* the colours come with the figure's data (Figure.tsx); the stylesheet moves its layers by role */
-.clip-shut { opacity: 0; }
-.clip-smoke { opacity: 0; }
+.clip-shut {
+  opacity: 0;
+}
+.clip-smoke {
+  opacity: 0;
+}
 
 /* a figure from a sprite sheet (#38): the mood's row, its frames in steps, never between pixels.
    A place that gives the figure a box (--fig-box-w/-h in px, no unit: the dock, the talk) scales
@@ -37,9 +48,18 @@
   align-items: center;
   justify-content: center;
 }
-.clipper-dock .clipper { --fig-box-w: 72; --fig-box-h: 96; }
-.clipper-talk .clipper { --fig-box-w: 60; --fig-box-h: 80; }
-.clipper-talk.is-column .clipper { --fig-box-w: 36; --fig-box-h: 48; }
+.clipper-dock .clipper {
+  --fig-box-w: 72;
+  --fig-box-h: 96;
+}
+.clipper-talk .clipper {
+  --fig-box-w: 60;
+  --fig-box-h: 80;
+}
+.clipper-talk.is-column .clipper {
+  --fig-box-w: 36;
+  --fig-box-h: 48;
+}
 .clipper-dock .clip-sprite-body,
 .clipper-talk .clip-sprite-body {
   width: calc(var(--fig-box-w) * 1px);
@@ -60,65 +80,141 @@
   animation: clip-sprite var(--sprite-ms, 1s) steps(var(--sprite-frames, 1)) infinite;
 }
 @keyframes clip-sprite {
-  from { background-position: 0 var(--sprite-y, 0); }
-  to { background-position: calc(-1 * var(--sprite-frames, 1) * var(--sprite-w, 0px)) var(--sprite-y, 0); }
+  from {
+    background-position: 0 var(--sprite-y, 0);
+  }
+  to {
+    background-position: calc(-1 * var(--sprite-frames, 1) * var(--sprite-w, 0px)) var(--sprite-y, 0);
+  }
 }
 
 /* always: the smoke rises a pixel at a time, the eyes blink now and then */
-.clipper .clip-smoke { animation: clip-smoke 2.4s steps(4, end) infinite; }
-.clipper .clip-shut { animation: clip-blink 6s steps(1, end) infinite; }
+.clipper .clip-smoke {
+  animation: clip-smoke 2.4s steps(4, end) infinite;
+}
+.clipper .clip-shut {
+  animation: clip-blink 6s steps(1, end) infinite;
+}
 
 /* thinking: draws on the cigarette, eyes up */
-.clip-thinking .clip-ember { animation: clip-glow 1.2s steps(2, end) infinite; }
-.clip-thinking .clip-pupil { transform: translate(0, -4px); }
+.clip-thinking .clip-ember {
+  animation: clip-glow 1.2s steps(2, end) infinite;
+}
+.clip-thinking .clip-pupil {
+  transform: translate(0, -4px);
+}
 /* working: the eyes go left and right */
-.clip-working .clip-pupil { animation: clip-look 1.6s steps(1, end) infinite; }
-.clip-working .clip-ember { animation: clip-glow 0.8s steps(2, end) infinite; }
+.clip-working .clip-pupil {
+  animation: clip-look 1.6s steps(1, end) infinite;
+}
+.clip-working .clip-ember {
+  animation: clip-glow 0.8s steps(2, end) infinite;
+}
 /* done: a shrug, two pixels up */
-.clip-done .clip-body { animation: clip-shrug 0.8s steps(1, end) 1; }
+.clip-done .clip-body {
+  animation: clip-shrug 0.8s steps(1, end) 1;
+}
 /* waiting for a click: rocks from side to side */
-.clip-waiting .clip-body { animation: clip-rock 1.6s steps(1, end) infinite; }
+.clip-waiting .clip-body {
+  animation: clip-rock 1.6s steps(1, end) infinite;
+}
 /* something failed: the cigarette drops, the lids go up */
-.clip-error .clip-cig { transform: translate(0, 48px); transition: transform 0.6s steps(6, end); }
+.clip-error .clip-cig {
+  transform: translate(0, 48px);
+  transition: transform 0.6s steps(6, end);
+}
 .clip-error .clip-lid,
-.clip-error .clip-shut { opacity: 0; animation: none; }
-.clip-error .clip-smoke { animation: none; opacity: 0; }
-.clip-error .clip-brow { transform: translate(0, -4px); }
+.clip-error .clip-shut {
+  opacity: 0;
+  animation: none;
+}
+.clip-error .clip-smoke {
+  animation: none;
+  opacity: 0;
+}
+.clip-error .clip-brow {
+  transform: translate(0, -4px);
+}
 
 @keyframes clip-smoke {
-  0% { opacity: 0; transform: translate(0, 4px); }
-  25% { opacity: 0.85; transform: translate(0, 0); }
-  75% { opacity: 0.6; transform: translate(4px, -8px); }
-  100% { opacity: 0; transform: translate(0, -12px); }
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px);
+  }
+  25% {
+    opacity: 0.85;
+    transform: translate(0, 0);
+  }
+  75% {
+    opacity: 0.6;
+    transform: translate(4px, -8px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -12px);
+  }
 }
 @keyframes clip-blink {
-  0%, 95% { opacity: 0; }
-  96%, 98% { opacity: 1; }
-  99%, 100% { opacity: 0; }
+  0%,
+  95% {
+    opacity: 0;
+  }
+  96%,
+  98% {
+    opacity: 1;
+  }
+  99%,
+  100% {
+    opacity: 0;
+  }
 }
 @keyframes clip-glow {
-  0% { fill: #ff5a14; }
-  50% { fill: #ffd27a; }
+  0% {
+    fill: #ff5a14;
+  }
+  50% {
+    fill: #ffd27a;
+  }
 }
 @keyframes clip-look {
-  0% { transform: translate(-4px, 0); }
-  50% { transform: translate(4px, 0); }
+  0% {
+    transform: translate(-4px, 0);
+  }
+  50% {
+    transform: translate(4px, 0);
+  }
 }
 @keyframes clip-shrug {
-  0% { transform: translate(0, -8px); }
-  40% { transform: translate(0, -4px); }
-  80% { transform: translate(0, 0); }
+  0% {
+    transform: translate(0, -8px);
+  }
+  40% {
+    transform: translate(0, -4px);
+  }
+  80% {
+    transform: translate(0, 0);
+  }
 }
 @keyframes clip-rock {
-  0% { transform: translate(-4px, 0); }
-  50% { transform: translate(4px, 0); }
+  0% {
+    transform: translate(-4px, 0);
+  }
+  50% {
+    transform: translate(4px, 0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .clipper *, .clipper svg * { animation: none !important; transition: none !important; }
+  .clipper *,
+  .clipper svg * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 @media (max-width: 640px) {
-  .clipper { display: none; }
+  .clipper {
+    display: none;
+  }
 }
 
 /* Clipper at a window (AltGr+C): speech bubbles at the window's lower right corner */
@@ -345,7 +441,10 @@ html.tc-herald body {
   border-radius: 3px;
   background: #f6efd8;
   color: #3a3220;
-  font: 600 11px/1.2 ui-monospace, Consolas, monospace;
+  font:
+    600 11px/1.2 ui-monospace,
+    Consolas,
+    monospace;
   transform: rotate(-8deg);
   box-shadow: 0 2px 4px rgb(0 0 0 / 0.3);
   pointer-events: none;
@@ -468,7 +567,11 @@ html.tc-herald body {
    a column in the window's frame and he hangs at the seam, holding both together. */
 .clipper-talk {
   position: absolute;
-  font: 12.5px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font:
+    12.5px/1.45 ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
 }
 .clipper-talk .clipper {
   position: static;
@@ -703,7 +806,6 @@ html.tc-herald body {
     animation: none;
   }
 }
-
 
 /* what an answer left waiting for a click: buttons beside the bubble (2026-11-13) */
 .clipper-waiting {

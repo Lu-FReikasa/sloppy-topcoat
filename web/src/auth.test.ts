@@ -32,7 +32,10 @@ describe("approval cards (D130)", () => {
       "POST /api/agent/proposals/p1/execute": { id: "p1" },
     });
     await new ApiClient({ token: SESSION, fetchImpl: mock.fetch }).executeProposal("p1");
-    expect(mock.calls.map((c) => c.url)).toEqual(["/api/auth/cards/proposal/p1/nonce", "/api/agent/proposals/p1/execute"]);
+    expect(mock.calls.map((c) => c.url)).toEqual([
+      "/api/auth/cards/proposal/p1/nonce",
+      "/api/agent/proposals/p1/execute",
+    ]);
     expect(mock.calls[1]?.headers["x-card-nonce"]).toBe("n-1");
     expect(mock.calls[1]?.headers.authorization).toBeUndefined();
   });
@@ -47,7 +50,11 @@ describe("approval cards (D130)", () => {
   it.each([
     ["repo_merge", "/api/dev/repos/r1/merge", (api: ApiClient) => api.mergeRepoBranch("r1", "feature")],
     ["release_rollout", "/api/releases/builds/r1/rollout", (api: ApiClient) => api.rolloutRelease("r1", false)],
-    ["project_purge", "/api/project/projects/r1/purge", (api: ApiClient) => api.purgeProject("r1", "Old", "keep_timeline")],
+    [
+      "project_purge",
+      "/api/project/projects/r1/purge",
+      (api: ApiClient) => api.purgeProject("r1", "Old", "keep_timeline"),
+    ],
     ["node_purge", "/api/project/nodes/r1/purge", (api: ApiClient) => api.purgeProjectNode("r1", "Old")],
   ])("the admin's click %s sends its card's nonce", async (kind, path, click) => {
     const { ApiClient: Client } = await import("./api/client");

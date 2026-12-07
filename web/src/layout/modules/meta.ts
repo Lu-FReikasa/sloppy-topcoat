@@ -23,12 +23,14 @@ interface ModuleMeta {
   needsProps?: boolean;
 }
 
-const page = (
-  id: string,
-  titleKey: string,
-  view: Route["view"],
-  extra: Partial<ModuleMeta> = {},
-): ModuleMeta => ({ id, titleKey, kind: "page", admin: false, view, ...extra });
+const page = (id: string, titleKey: string, view: Route["view"], extra: Partial<ModuleMeta> = {}): ModuleMeta => ({
+  id,
+  titleKey,
+  kind: "page",
+  admin: false,
+  view,
+  ...extra,
+});
 
 export const MODULES: readonly ModuleMeta[] = [
   { id: "page.home", titleKey: "home.title", kind: "page", admin: false },
@@ -43,13 +45,26 @@ export const MODULES: readonly ModuleMeta[] = [
   { id: "page.voice", titleKey: "voice.page.title", kind: "page", admin: false, props: ["id"] },
   { id: "page.themes", titleKey: "header.themes", kind: "page", admin: true },
   // the theme workshop: a theme talked into shape, drawn live (opened from a task or the themes)
-  { id: "page.theme-workshop", titleKey: "header.themeWorkshop", kind: "page", admin: true, props: ["task", "base", "key"] },
+  {
+    id: "page.theme-workshop",
+    titleKey: "header.themeWorkshop",
+    kind: "page",
+    admin: true,
+    props: ["task", "base", "key"],
+  },
   page("page.handovers", "handover.title", "handovers", { props: ["from", "incognito", "id"] }),
   page("page.tasks", "header.tasks", "tasks", { props: ["id"], needsProps: true }),
   page("page.library", "header.library", "library", { props: ["id"] }),
   page("page.archive", "header.archive", "archive"),
   // a document of the Ablage in a window of its own (desktop/docs.ts): opened only from the list
-  { id: "page.document", titleKey: "shelf.document", kind: "page", admin: false, props: ["kind", "id", "title"], needsProps: true },
+  {
+    id: "page.document",
+    titleKey: "shelf.document",
+    kind: "page",
+    admin: false,
+    props: ["kind", "id", "title"],
+    needsProps: true,
+  },
   page("page.wiki", "header.wiki", "wiki", { props: ["id"] }),
   page("page.sheets", "header.sheets", "sheets", { props: ["id"] }),
   { id: "page.program", titleKey: "program.title", kind: "page", admin: false },

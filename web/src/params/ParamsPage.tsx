@@ -50,9 +50,7 @@ function History({ api, name }: { api: ApiClient; name: string }) {
         {(rows ?? []).map((r) => (
           <li key={r.id}>
             <span className="muted">{formatDateTime(r.at, i18n.language)} </span>
-            {r.reset
-              ? t("params.historyReset")
-              : t("params.historyChange", { old: asText(r.old), new: asText(r.new) })}
+            {r.reset ? t("params.historyReset") : t("params.historyChange", { old: asText(r.old), new: asText(r.new) })}
           </li>
         ))}
       </ul>
@@ -266,7 +264,12 @@ export function ParamsPage({ api }: { api: ApiClient }) {
   }, [api]);
   useEffect(load, [load]);
 
-  if (error) return <p className="error" role="alert">{error}</p>;
+  if (error)
+    return (
+      <p className="error" role="alert">
+        {error}
+      </p>
+    );
   if (!view) return <p className="muted">{t("params.loading")}</p>;
   return (
     <div className="params-page">

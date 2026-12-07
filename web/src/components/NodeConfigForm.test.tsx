@@ -46,15 +46,10 @@ describe("NodeConfigForm", () => {
 
   it("shows the hub's rejection and keeps the form open", async () => {
     const { onSaved } = setup(() =>
-      jsonResponse(
-        { detail: { code: "invalid_config", message: "node_config: runner/backend: bad" } },
-        400,
-      ),
+      jsonResponse({ detail: { code: "invalid_config", message: "node_config: runner/backend: bad" } }, 400),
     );
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Vom Hub abgelehnt: node_config: runner/backend: bad",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe("Vom Hub abgelehnt: node_config: runner/backend: bad");
     expect(onSaved).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Backend")).toBeTruthy();
   });

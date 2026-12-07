@@ -85,9 +85,7 @@ describe("WorkCardView", () => {
     render(<WorkCardView card={card()} api={api} />);
     fireEvent.click(screen.getByRole("button", { name: "Direkt mit Verwaltung sprechen" }));
     await waitFor(() => expect(mock.calls.some((c) => c.method === "POST")).toBe(true));
-    await waitFor(() =>
-      expect(takeIntent()).toEqual({ module: "page.chat", props: { id: "c9" }, program: "admin" }),
-    );
+    await waitFor(() => expect(takeIntent()).toEqual({ module: "page.chat", props: { id: "c9" }, program: "admin" }));
   });
 
   it("says so when the conversation could not be opened", async () => {

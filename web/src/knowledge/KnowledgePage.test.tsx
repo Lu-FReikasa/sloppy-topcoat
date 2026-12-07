@@ -64,9 +64,7 @@ describe("KnowledgePage", () => {
     expect(card.textContent).toMatch(/75 von 80 Abschnitten mit Vektor/);
     expect(card.textContent).toContain("bereit");
     fireEvent.click(within(card).getByRole("button", { name: "Neu indexieren" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/knowledge/sources/s1/reindex")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/knowledge/sources/s1/reindex")).toBe(true));
   });
 
   it("keeps the management out of everyday use, even for the admin", async () => {
@@ -129,37 +127,44 @@ describe("KnowledgePage", () => {
   });
 
   it("lets the admin add, re-index and remove a source", async () => {
-    const mock = show({
-      "POST /api/knowledge/sources": { ...SOURCE, id: "s2", name: "Lab", status: "new" },
-      "POST /api/knowledge/sources/s1/reindex": { ...SOURCE, status: "indexing" },
-      "DELETE /api/knowledge/sources/s1": () => new Response(null, { status: 204 }),
-    }, ADMIN, "care");
+    const mock = show(
+      {
+        "POST /api/knowledge/sources": { ...SOURCE, id: "s2", name: "Lab", status: "new" },
+        "POST /api/knowledge/sources/s1/reindex": { ...SOURCE, status: "indexing" },
+        "DELETE /api/knowledge/sources/s1": () => new Response(null, { status: 204 }),
+      },
+      ADMIN,
+      "care",
+    );
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const form = await screen.findByTestId("knowledge-add");
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Lab" } });
     fireEvent.change(within(form).getByLabelText("Tool-Node"), { target: { value: "vm-docker1" } });
     fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen und indexieren" }));
     await waitFor(() => expect(mock.calls.some((c) => c.method === "POST")).toBe(true));
-    expect(
-      mock.calls.find((c) => c.url === "/api/knowledge/sources" && c.method === "POST")?.body,
-    ).toEqual({ name: "Lab", node: "vm-docker1", root: "", visibility: "shared" });
+    expect(mock.calls.find((c) => c.url === "/api/knowledge/sources" && c.method === "POST")?.body).toEqual({
+      name: "Lab",
+      node: "vm-docker1",
+      root: "",
+      visibility: "shared",
+    });
     fireEvent.click(screen.getAllByRole("button", { name: "Neu indexieren" })[0]!);
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/knowledge/sources/s1/reindex")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/knowledge/sources/s1/reindex")).toBe(true));
     fireEvent.click(screen.getAllByRole("button", { name: "Entfernen" })[0]!);
     await waitFor(() =>
-      expect(
-        mock.calls.some((c) => c.method === "DELETE" && c.url === "/api/knowledge/sources/s1"),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "DELETE" && c.url === "/api/knowledge/sources/s1")).toBe(true),
     );
   });
 
   it("shows a refused folder in words", async () => {
-    show({
-      "POST /api/knowledge/sources": () =>
-        jsonResponse({ detail: { code: "root_refused", message: "raw text" } }, 422),
-    }, ADMIN, "care");
+    show(
+      {
+        "POST /api/knowledge/sources": () =>
+          jsonResponse({ detail: { code: "root_refused", message: "raw text" } }, 422),
+      },
+      ADMIN,
+      "care",
+    );
     const form = await screen.findByTestId("knowledge-add");
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Lab" } });
     fireEvent.change(within(form).getByLabelText("Tool-Node"), { target: { value: "vm-docker1" } });
@@ -168,10 +173,7 @@ describe("KnowledgePage", () => {
   });
 
   it("offers no management to a user, and hides where the files are for a shared source of another", async () => {
-    show(
-      { "GET /api/knowledge/sources": [{ ...SOURCE, own: false, root: null, error: null }] },
-      USER,
-    );
+    show({ "GET /api/knowledge/sources": [{ ...SOURCE, own: false, root: null, error: null }] }, USER);
     await screen.findByTestId("knowledge-source");
     expect(screen.queryByTestId("knowledge-add")).toBeNull();
     expect(screen.queryByRole("button", { name: "Neu indexieren" })).toBeNull();
@@ -179,18 +181,20 @@ describe("KnowledgePage", () => {
   });
 
   it("uploads files into a new source, one request per file", async () => {
-    const mock = show({
-      "POST /api/knowledge/uploads": { ...SOURCE, id: "u1", kind: "upload", name: "Handbook" },
-    }, ADMIN, "care");
+    const mock = show(
+      {
+        "POST /api/knowledge/uploads": { ...SOURCE, id: "u1", kind: "upload", name: "Handbook" },
+      },
+      ADMIN,
+      "care",
+    );
     const form = await screen.findByTestId("knowledge-upload");
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Handbook" } });
     const a = new File(["# A\n\nfirst note about the router"], "a.md", { type: "text/markdown" });
     const b = new File(["second note"], "b.txt", { type: "text/plain" });
     fireEvent.change(within(form).getByLabelText("Dateien"), { target: { files: [a, b] } });
     fireEvent.click(within(form).getByRole("button", { name: "Hochladen" }));
-    await waitFor(() =>
-      expect(mock.calls.filter((c) => c.url === "/api/knowledge/uploads")).toHaveLength(2),
-    );
+    await waitFor(() => expect(mock.calls.filter((c) => c.url === "/api/knowledge/uploads")).toHaveLength(2));
     const calls = mock.calls.filter((c) => c.url === "/api/knowledge/uploads");
     expect(calls[0]?.body).toMatchObject({ name: "Handbook", filename: "a.md" });
     expect(calls[1]?.body).toMatchObject({ source_id: "u1", filename: "b.txt" });

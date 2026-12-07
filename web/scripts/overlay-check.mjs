@@ -27,11 +27,7 @@ import { overlayAudit } from "./lib/overlay-audit.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
-  const paths = [
-    process.cwd(),
-    "/opt/node22/lib/node_modules",
-    ...(process.env.NODE_PATH ?? "").split(/[:;]/),
-  ];
+  const paths = [process.cwd(), "/opt/node22/lib/node_modules", ...(process.env.NODE_PATH ?? "").split(/[:;]/)];
   for (const name of ["playwright", "playwright-core"])
     for (const p of paths.filter(Boolean)) {
       try {
@@ -47,23 +43,15 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-const dist =
-  process.env.DIST ??
-  join(fileURLToPath(new URL("..", import.meta.url)), "dist");
+const dist = process.env.DIST ?? join(fileURLToPath(new URL("..", import.meta.url)), "dist");
 // a full-HD screen, a larger one with Windows' 150 % scaling, a laptop and a tablet in landscape
-const SCREENS = (
-  process.env.SCREENS ?? "1920x1080@1,2560x1440@1.5,1366x768@1,1280x800@1"
-)
-  .split(",")
-  .map((s) => {
-    const [size, dpr] = s.split("@");
-    const [w, h] = size.split("x").map(Number);
-    return { w, h, dpr: Number(dpr ?? 1) };
-  });
+const SCREENS = (process.env.SCREENS ?? "1920x1080@1,2560x1440@1.5,1366x768@1,1280x800@1").split(",").map((s) => {
+  const [size, dpr] = s.split("@");
+  const [w, h] = size.split("x").map(Number);
+  return { w, h, dpr: Number(dpr ?? 1) };
+});
 const LANGS = (process.env.LANGS ?? "de,en").split(",");
-const LOOKS = (process.env.LOOKS ?? "terminal,leitstand,schreibtisch,terminal-nest").split(
-  ",",
-);
+const LOOKS = (process.env.LOOKS ?? "terminal,leitstand,schreibtisch,terminal-nest").split(",");
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -165,60 +153,39 @@ try {
           });
           // the primary screen: the person's desktop from the hub, as the client opens it
           await page.goto(`${base}?overlay=1&screen=s1`);
-          await page
-            .waitForSelector(".dt-taskbar", { timeout: 10000 })
-            .catch(() => undefined);
+          await page.waitForSelector(".dt-taskbar", { timeout: 10000 }).catch(() => undefined);
           await page.waitForTimeout(400); // the theme's arrival
           if (scene.palette) {
             await page.keyboard.press("Control+k");
             await page
               .waitForSelector(".dt-palette", { timeout: 2000 })
-              .catch(() =>
-                problems.push(`${where}: the palette does not open on Ctrl+K`),
-              );
+              .catch(() => problems.push(`${where}: the palette does not open on Ctrl+K`));
             await page.waitForTimeout(150);
           }
           const m = await page.evaluate(overlayAudit);
           runs++;
           for (const p of m.problems) problems.push(`${where}: ${p}`);
           for (const e of errors) problems.push(`${where}: page error: ${e}`);
-          if (!m.client)
-            problems.push(
-              `${where}: the page did not see window.topcoatClient`,
-            );
+          if (!m.client) problems.push(`${where}: the page did not see window.topcoatClient`);
           // the single engine (Terminal Single, #40) shows the program in front alone
-          const expected =
-            scene.desk.maximised || look === "terminal-single"
-              ? 1
-              : scene.desk.open.length;
+          const expected = scene.desk.maximised || look === "terminal-single" ? 1 : scene.desk.open.length;
           if (m.programs < expected)
-            problems.push(
-              `${where}: ${m.programs} program window(s) shown, ${expected} expected`,
-            );
+            problems.push(`${where}: ${m.programs} program window(s) shown, ${expected} expected`);
           if (scene.palette) {
             const pal = await page.evaluate(() => {
               const p = document.querySelector(".dt-palette");
               if (!p) return null;
               const r = p.getBoundingClientRect();
               return {
-                inside:
-                  r.left >= 0 &&
-                  r.top >= 0 &&
-                  r.right <= innerWidth &&
-                  r.bottom <= innerHeight,
+                inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
                 focus: p.contains(document.activeElement),
               };
             });
-            if (pal && !pal.inside)
-              problems.push(`${where}: the palette leaves the screen`);
-            if (pal && !pal.focus)
-              problems.push(`${where}: the palette does not hold the focus`);
+            if (pal && !pal.inside) problems.push(`${where}: the palette leaves the screen`);
+            if (pal && !pal.focus) problems.push(`${where}: the palette does not hold the focus`);
           }
           if (SHOTS) {
-            const file = join(
-              SHOTS,
-              `${w}x${h}@${dpr}-${lang}-${look}-${scene.name}`,
-            );
+            const file = join(SHOTS, `${w}x${h}@${dpr}-${lang}-${look}-${scene.name}`);
             await page.screenshot({
               path: `${file}.png`,
               omitBackground: true,

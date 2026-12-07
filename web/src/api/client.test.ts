@@ -101,16 +101,13 @@ describe("ApiClient", () => {
       "POST /api/nodes/n1/actions": () => new Response("", { status: 401 }),
     });
     const api = new ApiClient({ token: "t", onUnauthorized, fetchImpl: fetch });
-    await expect(api.runAction("n1", "models.load", { model: "x" })).rejects.toBeInstanceOf(
-      UnauthorizedError,
-    );
+    await expect(api.runAction("n1", "models.load", { model: "x" })).rejects.toBeInstanceOf(UnauthorizedError);
     expect(onUnauthorized).toHaveBeenCalled();
   });
 
   it("creates pairing codes via POST (201)", async () => {
     const { fetch, calls } = mockFetch({
-      "POST /api/pairing-codes": () =>
-        jsonResponse({ code: "ABCD-1234", expires_at: "2026-01-01T12:10:00Z" }, 201),
+      "POST /api/pairing-codes": () => jsonResponse({ code: "ABCD-1234", expires_at: "2026-01-01T12:10:00Z" }, 201),
     });
     const api = new ApiClient({ token: "t", fetchImpl: fetch });
     await expect(api.createPairingCode()).resolves.toEqual({

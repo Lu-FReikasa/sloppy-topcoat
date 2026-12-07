@@ -43,7 +43,13 @@ export function IterateOffer({ api, offer }: { api: ApiClient; offer: IterateOff
       </p>
       <label>
         {t("iterations.feedback")}
-        <textarea rows={4} value={feedback} maxLength={4000} disabled={done} onChange={(e) => setFeedback(e.target.value)} />
+        <textarea
+          rows={4}
+          value={feedback}
+          maxLength={4000}
+          disabled={done}
+          onChange={(e) => setFeedback(e.target.value)}
+        />
       </label>
       {offer.requirements.length > 0 && (
         <p className="muted small">

@@ -17,7 +17,15 @@ afterEach(() => {
 
 const ended = (over: Record<string, unknown> = {}) => ({
   event: "agent_task" as const,
-  data: { id: "t1", status: "done", title: "Recherche zu Alien", origin: "tasks", parent_id: null, seconds: 90, ...over },
+  data: {
+    id: "t1",
+    status: "done",
+    title: "Recherche zu Alien",
+    origin: "tasks",
+    parent_id: null,
+    seconds: 90,
+    ...over,
+  },
 });
 
 describe("which ends the herald tells", () => {

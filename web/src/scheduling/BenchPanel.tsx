@@ -2,14 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
-import type {
-  BenchRating,
-  BenchRun,
-  BenchSuggestion,
-  BenchSuite,
-  BenchVariant,
-  PoolsView,
-} from "../types";
+import type { BenchRating, BenchRun, BenchSuggestion, BenchSuite, BenchVariant, PoolsView } from "../types";
 
 const POLL_MS = 3000;
 
@@ -29,25 +22,22 @@ export function BenchPanel({ api }: { api: ApiClient }) {
   const [variant, setVariant] = useState("");
   const [suggestion, setSuggestion] = useState<BenchSuggestion | null>(null);
 
-  const fail = useCallback(
-    (err: unknown) => setError(describeError(toActionError(err), t, i18n)),
-    [t, i18n],
-  );
+  const fail = useCallback((err: unknown) => setError(describeError(toActionError(err), t, i18n)), [t, i18n]);
 
   const refresh = useCallback(() => {
     api.benchRuns().then(setRuns, fail);
     api.benchRatings().then(setRatings, fail);
-    api.benchSuggestion().then((s) => setSuggestion(s.suggestion), () => undefined);
+    api.benchSuggestion().then(
+      (s) => setSuggestion(s.suggestion),
+      () => undefined,
+    );
   }, [api, fail]);
 
   useEffect(() => {
-    api.benchSuites().then(
-      (list) => {
-        setSuites(list);
-        setChosen(new Set(list.map((s) => s.key)));
-      },
-      fail,
-    );
+    api.benchSuites().then((list) => {
+      setSuites(list);
+      setChosen(new Set(list.map((s) => s.key)));
+    }, fail);
     api.getPools().then(setPools, fail);
     api.benchVariants().then(setVariants, () => undefined);
     refresh();
@@ -60,13 +50,9 @@ export function BenchPanel({ api }: { api: ApiClient }) {
     return () => window.clearInterval(id);
   }, [running, refresh]);
 
-  const nodes = (pools?.nodes ?? []).filter(
-    (n) => n.connected && n.models.some((m) => m.available),
-  );
+  const nodes = (pools?.nodes ?? []).filter((n) => n.connected && n.models.some((m) => m.available));
   const activeNode = node || nodes[0]?.node || "";
-  const models = (nodes.find((n) => n.node === activeNode)?.models ?? [])
-    .filter((m) => m.available)
-    .map((m) => m.name);
+  const models = (nodes.find((n) => n.node === activeNode)?.models ?? []).filter((m) => m.available).map((m) => m.name);
   const activeModel = models.includes(model) ? model : (models[0] ?? "");
 
   async function start() {
@@ -111,8 +97,7 @@ export function BenchPanel({ api }: { api: ApiClient }) {
   const label = (r: { model: string; node: string; variant: string }) =>
     `${r.model}@${r.node}${r.variant ? ` (${r.variant})` : ""}`;
   const rows = [...new Set(ratings.map(label))].sort();
-  const cell = (row: string, suite: string) =>
-    ratings.find((r) => label(r) === row && r.suite === suite);
+  const cell = (row: string, suite: string) => ratings.find((r) => label(r) === row && r.suite === suite);
   // the kinds of work a row was rated for (answer, tools ...), with its model and setting
   const kindsOf = (row: string) => {
     const mine = ratings.filter((r) => label(r) === row);

@@ -2712,11 +2712,25 @@ button.small {
   margin: 0.2rem 0.5rem;
 }
 
-.report-evidence-all > summary { cursor: pointer; list-style-position: inside; }
-.report-evidence-all > summary h4 { display: inline; margin: 0; }
+.report-evidence-all > summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+.report-evidence-all > summary h4 {
+  display: inline;
+  margin: 0;
+}
 
-.message-reaction { background: none; border: none; box-shadow: none; padding: 0 0.5rem; }
-.message-reaction .reaction-emoji { font-size: 1.4rem; line-height: 1; }
+.message-reaction {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0 0.5rem;
+}
+.message-reaction .reaction-emoji {
+  font-size: 1.4rem;
+  line-height: 1;
+}
 
 .transfer-targets {
   border: 1px solid var(--border);
@@ -3818,8 +3832,14 @@ pre.diff {
 }
 
 /* The block editor (programs page): the selected block, the places a block can be dropped on */
-.block-tree { list-style: none; margin: 0; padding-left: 0; }
-.block-tree .block-tree { padding-left: 1.25rem; }
+.block-tree {
+  list-style: none;
+  margin: 0;
+  padding-left: 0;
+}
+.block-tree .block-tree {
+  padding-left: 1.25rem;
+}
 .block-tree > li[data-testid^="block-"]:not([data-testid="block-slot"]) {
   border: 1px solid var(--border, #ccc);
   border-radius: 4px;
@@ -3827,13 +3847,27 @@ pre.diff {
   margin: 0.15rem 0;
   cursor: grab;
 }
-.block-tree > li.block-selected { outline: 2px solid var(--accent, #3b82f6); }
-.block-tree > li:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
-.block-slot { height: 0.35rem; margin: 0; }
+.block-tree > li.block-selected {
+  outline: 2px solid var(--accent, #3b82f6);
+}
+.block-tree > li:focus-visible {
+  outline: 2px solid var(--accent, #3b82f6);
+  outline-offset: 1px;
+}
+.block-slot {
+  height: 0.35rem;
+  margin: 0;
+}
 
 /* The live chain of a run: each block with its state; the one running now is outlined */
-.chain { list-style: none; margin: 0; padding-left: 0; }
-.chain .chain { padding-left: 1.25rem; }
+.chain {
+  list-style: none;
+  margin: 0;
+  padding-left: 0;
+}
+.chain .chain {
+  padding-left: 1.25rem;
+}
 .chain-block {
   border: 1px solid var(--border, #ccc);
   border-left-width: 4px;
@@ -3841,16 +3875,42 @@ pre.diff {
   padding: 0.25rem 0.5rem;
   margin: 0.2rem 0;
 }
-.chain-block.chain-active { border-color: var(--accent, #3b82f6); background: var(--accent-soft, rgba(59, 130, 246, 0.08)); }
-.chain-block.chain-done { border-left-color: var(--ok, #16a34a); }
-.chain-block.chain-failed { border-left-color: var(--bad, #dc2626); }
-.chain-block.chain-waiting { opacity: 0.6; }
-.chain-state { font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.03em; }
-.chain-live { margin-top: 0.2rem; font-weight: 600; }
-.chain-child { margin-top: 0.2rem; }
-.block-slot:hover, .block-slot:focus-within { background: var(--accent, #3b82f6); opacity: 0.4; }
-.block-child { margin-left: 0.75rem; }
-.block-fields { margin-top: 0.75rem; }
+.chain-block.chain-active {
+  border-color: var(--accent, #3b82f6);
+  background: var(--accent-soft, rgba(59, 130, 246, 0.08));
+}
+.chain-block.chain-done {
+  border-left-color: var(--ok, #16a34a);
+}
+.chain-block.chain-failed {
+  border-left-color: var(--bad, #dc2626);
+}
+.chain-block.chain-waiting {
+  opacity: 0.6;
+}
+.chain-state {
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.chain-live {
+  margin-top: 0.2rem;
+  font-weight: 600;
+}
+.chain-child {
+  margin-top: 0.2rem;
+}
+.block-slot:hover,
+.block-slot:focus-within {
+  background: var(--accent, #3b82f6);
+  opacity: 0.4;
+}
+.block-child {
+  margin-left: 0.75rem;
+}
+.block-fields {
+  margin-top: 0.75rem;
+}
 
 .theme-card {
   border-top: 1px solid var(--border, currentColor);
@@ -4485,9 +4545,21 @@ button.tag-chip {
 }
 
 /* a picture the hub keeps for a report or a project's result (a theme's preview) */
-.report-figure { margin: 0.75rem 0; }
-.report-figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--border); }
-.report-figure figcaption, .report-figure-wait { font-size: 0.85em; opacity: 0.75; margin-top: 0.25rem; }
+.report-figure {
+  margin: 0.75rem 0;
+}
+.report-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+}
+.report-figure figcaption,
+.report-figure-wait {
+  font-size: 0.85em;
+  opacity: 0.75;
+  margin-top: 0.25rem;
+}
 
 /* the theme workshop (desktop/ThemeWorkshop.tsx): conversation left, controls right */
 .workshop {
@@ -4690,12 +4762,30 @@ button.tag-chip {
   font: inherit;
   text-align: left;
 }
-button.tg-card-pick { cursor: pointer; }
-button.tg-card-pick:hover { border-color: var(--accent); }
-button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tg-card.chosen .tg-card-pick { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.tg-card-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; min-width: 0; }
-.tg-card-caption strong { overflow-wrap: anywhere; }
+button.tg-card-pick {
+  cursor: pointer;
+}
+button.tg-card-pick:hover {
+  border-color: var(--accent);
+}
+button.tg-card-pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tg-card.chosen .tg-card-pick {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.tg-card-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.tg-card-caption strong {
+  overflow-wrap: anywhere;
+}
 .tg-card-current {
   margin-left: auto;
   padding: 0 0.4rem;
@@ -4704,7 +4794,11 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
   color: var(--accent-text, #fff);
   font-size: 0.8rem;
 }
-.tg-card-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.tg-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
 .theme-sketch {
   position: relative;
   aspect-ratio: 16 / 10;
@@ -4719,14 +4813,51 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
   border-radius: 2px;
   background: var(--sk-surface);
 }
-.theme-sketch-window.front { border-color: var(--sk-accent); }
-.theme-sketch-title { display: block; height: 14%; min-height: 3px; background: var(--sk-border); }
-.theme-sketch-window.front .theme-sketch-title { background: var(--sk-accent); }
-.theme-sketch-bar { position: absolute; background: var(--sk-surface); border: 0 solid var(--sk-border); }
-.theme-sketch-bar.at-bottom { left: 0; right: 0; bottom: 0; height: 9%; border-top-width: 1px; }
-.theme-sketch-bar.at-top { left: 0; right: 0; top: 0; height: 9%; border-bottom-width: 1px; }
-.theme-sketch-bar.at-left { top: 0; bottom: 0; left: 0; width: 9%; border-right-width: 1px; }
-.theme-sketch-bar.at-right { top: 0; bottom: 0; right: 0; width: 9%; border-left-width: 1px; }
+.theme-sketch-window.front {
+  border-color: var(--sk-accent);
+}
+.theme-sketch-title {
+  display: block;
+  height: 14%;
+  min-height: 3px;
+  background: var(--sk-border);
+}
+.theme-sketch-window.front .theme-sketch-title {
+  background: var(--sk-accent);
+}
+.theme-sketch-bar {
+  position: absolute;
+  background: var(--sk-surface);
+  border: 0 solid var(--sk-border);
+}
+.theme-sketch-bar.at-bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 9%;
+  border-top-width: 1px;
+}
+.theme-sketch-bar.at-top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 9%;
+  border-bottom-width: 1px;
+}
+.theme-sketch-bar.at-left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 9%;
+  border-right-width: 1px;
+}
+.theme-sketch-bar.at-right {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 9%;
+  border-left-width: 1px;
+}
 .theme-previews {
   display: grid;
   grid-template-columns: 3fr 1fr;
@@ -4735,7 +4866,9 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
   /* the wide picture has three of the four columns: this keeps its own 16:10 */
   aspect-ratio: 32 / 15;
 }
-.theme-preview-wide { grid-row: 1 / 3; }
+.theme-preview-wide {
+  grid-row: 1 / 3;
+}
 .theme-previews > img,
 .theme-preview-wait {
   display: block;
@@ -4746,4 +4879,6 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
   border-radius: 4px;
   background: var(--track, rgba(127, 127, 127, 0.2));
 }
-.theme-previews:not(:has(.theme-preview-small)) { grid-template-columns: 1fr; }
+.theme-previews:not(:has(.theme-preview-small)) {
+  grid-template-columns: 1fr;
+}

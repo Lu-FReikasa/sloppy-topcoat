@@ -59,12 +59,22 @@ function show(boot: UiBootstrap) {
     inboxTick: 0,
     dispatch: () => undefined,
   };
-  render(<Desktop api={api} ctx={ctx} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />);
+  render(
+    <Desktop
+      api={api}
+      ctx={ctx}
+      uiTick={0}
+      status="live"
+      onSaveLanguage={() => undefined}
+      onLogout={() => undefined}
+    />,
+  );
   return { prefs: () => prefs };
 }
 
 const place = (el: HTMLElement) => [el.style.left, el.style.top, el.style.width, el.style.height];
-const stored = () => JSON.parse(window.localStorage.getItem("topcoat.nest") ?? "{}") as Record<string, { zoom: number[] }>;
+const stored = () =>
+  JSON.parse(window.localStorage.getItem("topcoat.nest") ?? "{}") as Record<string, { zoom: number[] }>;
 
 describe("the nest layout", () => {
   beforeEach(() => {
@@ -260,7 +270,9 @@ describe("the nest layout", () => {
   it("leaves Esc to minimise on a narrow screen, where the nest is not drawn", async () => {
     window.localStorage.setItem(
       "topcoat.nest",
-      JSON.stringify({ 0: { tree: { axis: "x", children: [{ key: "settings" }, { key: "archive" }], weights: [1, 1] }, zoom: [1] } }),
+      JSON.stringify({
+        0: { tree: { axis: "x", children: [{ key: "settings" }, { key: "archive" }], weights: [1, 1] }, zoom: [1] },
+      }),
     );
     setNarrow(true);
     const h = show(desk(["settings", "archive"]));
@@ -290,9 +302,16 @@ describe("the nest layout", () => {
 
   it("moves the focus to the window next to it with Ctrl+arrow keys", async () => {
     // jsdom draws nothing: a window's box is read from its percentages on a 1000 x 800 screen
-    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
       const pct = (v: string) => parseFloat(v || "0") / 100;
-      const [x, y, w, h] = [pct(this.style.left) * 1000, pct(this.style.top) * 800, pct(this.style.width) * 1000, pct(this.style.height) * 800];
+      const [x, y, w, h] = [
+        pct(this.style.left) * 1000,
+        pct(this.style.top) * 800,
+        pct(this.style.width) * 1000,
+        pct(this.style.height) * 800,
+      ];
       return { x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, toJSON: () => ({}) } as DOMRect;
     });
     const h = show(desk(["settings", "archive"]));

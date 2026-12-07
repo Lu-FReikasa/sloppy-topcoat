@@ -3,7 +3,15 @@ import type { Conversation } from "../types";
 import { openGroups } from "./openChats";
 
 const c = (id: string, over: Partial<Conversation>): Conversation =>
-  ({ id, title: id, model: null, node: null, created_at: null, updated_at: "2026-11-13T10:00:00Z", ...over }) as Conversation;
+  ({
+    id,
+    title: id,
+    model: null,
+    node: null,
+    created_at: null,
+    updated_at: "2026-11-13T10:00:00Z",
+    ...over,
+  }) as Conversation;
 
 describe("Start's open conversations", () => {
   it("are the open and running ones, by application in the navigation's order, pinned first", () => {

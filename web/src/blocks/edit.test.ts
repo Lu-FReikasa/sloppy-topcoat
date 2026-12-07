@@ -67,10 +67,7 @@ describe("the typing rules", () => {
         {
           b: "parallel",
           max_parallel: 1,
-          lanes: [
-            [{ b: "set", value: "{{q}}", out: "a" }],
-            [{ b: "set", value: "{{q}}", out: "a" }],
-          ],
+          lanes: [[{ b: "set", value: "{{q}}", out: "a" }], [{ b: "set", value: "{{q}}", out: "a" }]],
         },
       ],
     };
@@ -190,16 +187,17 @@ describe("editing", () => {
     // the check before the agent, in the same stack
     expect(kinds(moveBlock(PROGRAM, { path: [], index: 3 }, { path: [], index: 0 }).stack)[0]).toBe("file_report");
     // down: to the end (index 4 is "after the last", counted before the move)
-    expect(
-      kinds(moveBlock(PROGRAM, { path: [], index: 0 }, { path: [], index: 4 }).stack),
-    ).toEqual(["check", "repeat_until", "file_report", "agent"]);
+    expect(kinds(moveBlock(PROGRAM, { path: [], index: 0 }, { path: [], index: 4 }).stack)).toEqual([
+      "check",
+      "repeat_until",
+      "file_report",
+      "agent",
+    ]);
     // into the loop's stack, then the later siblings shift: the path 2 is the loop before and after
     const into = moveBlock(PROGRAM, { path: [], index: 1 }, { path: [2, "stack"], index: 0 });
     expect(kinds(into.stack)).toEqual(["agent", "repeat_until", "file_report"]);
     expect(kinds(stackAt(into, [1, "stack"]))).toEqual(["check", "revise"]); // the loop is now block 1
-    expect(() => moveBlock(PROGRAM, { path: [], index: 2 }, { path: [2, "stack"], index: 0 })).toThrow(
-      /into itself/,
-    );
+    expect(() => moveBlock(PROGRAM, { path: [], index: 2 }, { path: [2, "stack"], index: 0 })).toThrow(/into itself/);
   });
 });
 
@@ -265,10 +263,7 @@ describe("agrees with the hub", () => {
         stack: [
           {
             b: "parallel",
-            lanes: [
-              [{ b: "set", value: "{{q}}", out: "a" }],
-              [{ b: "set", value: "{{q}}", out: "a" }],
-            ],
+            lanes: [[{ b: "set", value: "{{q}}", out: "a" }], [{ b: "set", value: "{{q}}", out: "a" }]],
           },
         ],
       },
@@ -361,8 +356,26 @@ describe("agrees with the hub", () => {
           {
             b: "parallel",
             lanes: [
-              [{ b: "for_each", in: "items", as: "it", collect: "a", into: "as_a", stack: [{ b: "set", value: "{{it}}", out: "a" }] }],
-              [{ b: "for_each", in: "items", as: "it", collect: "b", into: "as_b", stack: [{ b: "set", value: "{{it}}", out: "b" }] }],
+              [
+                {
+                  b: "for_each",
+                  in: "items",
+                  as: "it",
+                  collect: "a",
+                  into: "as_a",
+                  stack: [{ b: "set", value: "{{it}}", out: "a" }],
+                },
+              ],
+              [
+                {
+                  b: "for_each",
+                  in: "items",
+                  as: "it",
+                  collect: "b",
+                  into: "as_b",
+                  stack: [{ b: "set", value: "{{it}}", out: "b" }],
+                },
+              ],
             ],
           },
         ],

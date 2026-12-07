@@ -96,189 +96,217 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
       )}
 
       {part !== "people" && (
-      <>
-      <h2>{t("layout.admin.workspaces")}</h2>
-      <table className="ws-admin-table">
-        <thead>
-          <tr>
-            <th>{t("layout.admin.title")}</th>
-            <th>{t("layout.admin.modules")}</th>
-            <th>{t("layout.admin.rev")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {templates.map((w) => (
-            <tr key={w.key}>
-              <td>
-                {w.icon} {title(w)}
-                {w.requires_role === "admin" && <span className="badge"> {t("layout.admin.adminOnly")}</span>}
-                {w.builtin && <span className="badge"> {t("layout.admin.builtin")}</span>}
-              </td>
-              <td>{w.modules.length}</td>
-              <td>{w.rev}</td>
-              <td className="ws-admin-actions">
-                <button type="button" disabled={w.builtin || busy} onClick={() => setEditing(w)}>
+        <>
+          <h2>{t("layout.admin.workspaces")}</h2>
+          <table className="ws-admin-table">
+            <thead>
+              <tr>
+                <th>{t("layout.admin.title")}</th>
+                <th>{t("layout.admin.modules")}</th>
+                <th>{t("layout.admin.rev")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {templates.map((w) => (
+                <tr key={w.key}>
+                  <td>
+                    {w.icon} {title(w)}
+                    {w.requires_role === "admin" && <span className="badge"> {t("layout.admin.adminOnly")}</span>}
+                    {w.builtin && <span className="badge"> {t("layout.admin.builtin")}</span>}
+                  </td>
+                  <td>{w.modules.length}</td>
+                  <td>{w.rev}</td>
+                  <td className="ws-admin-actions">
+                    <button type="button" disabled={w.builtin || busy} onClick={() => setEditing(w)}>
+                      {t("layout.admin.edit")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setCopyFrom(w.key);
+                        setCopyKey(`${w.key}-2`);
+                      }}
+                    >
+                      {t("layout.admin.duplicate")}
+                    </button>
+                    <button type="button" disabled={w.builtin || busy} onClick={() => setConfirmDelete(w.key)}>
+                      {t("layout.admin.delete")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {copyFrom && (
+            <form
+              className="ws-edit-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(() => api.duplicateUiTemplate(copyFrom, copyKey), t("layout.admin.done")).then(
+                  (ok) => ok && setCopyFrom(null),
+                );
+              }}
+            >
+              <label>
+                {t("layout.admin.copyAs", { key: copyFrom })}
+                <input
+                  value={copyKey}
+                  required
+                  pattern="[a-z0-9][a-z0-9\-]{0,39}"
+                  onChange={(e) => setCopyKey(e.target.value)}
+                />
+              </label>
+              <button type="submit" className="primary" disabled={busy}>
+                {t("layout.admin.duplicate")}
+              </button>
+              <button type="button" onClick={() => setCopyFrom(null)}>
+                {t("layout.admin.cancel")}
+              </button>
+            </form>
+          )}
+          {confirmDelete && (
+            <p role="alertdialog" aria-label={t("layout.admin.confirmDelete", { key: confirmDelete })}>
+              {t("layout.admin.confirmDelete", { key: confirmDelete })}{" "}
+              <button
+                type="button"
+                className="danger"
+                onClick={() =>
+                  void run(() => api.deleteUiTemplate(confirmDelete), t("layout.admin.done")).then(
+                    (ok) => ok && setConfirmDelete(null),
+                  )
+                }
+              >
+                {t("layout.admin.delete")}
+              </button>{" "}
+              <button type="button" onClick={() => setConfirmDelete(null)}>
+                {t("layout.admin.cancel")}
+              </button>
+            </p>
+          )}
+          {editing ? (
+            <TemplateEditor
+              template={editing === "new" ? null : editing}
+              modules={moduleChoices}
+              busy={busy}
+              onSave={(key, body) =>
+                void run(() => api.putUiTemplate(key, body), t("layout.admin.saved")).then(
+                  (ok) => ok && setEditing(null),
+                )
+              }
+              onCancel={() => setEditing(null)}
+            />
+          ) : (
+            <p>
+              <button type="button" onClick={() => setEditing("new")}>
+                {t("layout.admin.newWorkspace")}
+              </button>
+            </p>
+          )}
+
+          <h2>{t("layout.admin.profiles")}</h2>
+          <ul className="ws-admin-profiles">
+            {profiles.map((p) => (
+              <li key={p.name}>
+                <strong>{p.name}</strong>
+                {p.default && <span className="badge"> {t("layout.admin.default")}</span>}
+                <span className="muted"> {t("layout.admin.grants", { count: p.grants.length })}</span>{" "}
+                <button type="button" disabled={busy} onClick={() => setEditingProfile(p)}>
                   {t("layout.admin.edit")}
-                </button>
-                <button type="button" disabled={busy} onClick={() => { setCopyFrom(w.key); setCopyKey(`${w.key}-2`); }}>
-                  {t("layout.admin.duplicate")}
-                </button>
-                <button type="button" disabled={w.builtin || busy} onClick={() => setConfirmDelete(w.key)}>
+                </button>{" "}
+                <button
+                  type="button"
+                  disabled={busy || p.builtin || p.default}
+                  onClick={() => void run(() => api.deleteUiProfile(p.name), t("layout.admin.done"))}
+                >
                   {t("layout.admin.delete")}
                 </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {copyFrom && (
-        <form
-          className="ws-edit-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(() => api.duplicateUiTemplate(copyFrom, copyKey), t("layout.admin.done")).then((ok) => ok && setCopyFrom(null));
-          }}
-        >
-          <label>
-            {t("layout.admin.copyAs", { key: copyFrom })}
-            <input value={copyKey} required pattern="[a-z0-9][a-z0-9\-]{0,39}" onChange={(e) => setCopyKey(e.target.value)} />
-          </label>
-          <button type="submit" className="primary" disabled={busy}>
-            {t("layout.admin.duplicate")}
-          </button>
-          <button type="button" onClick={() => setCopyFrom(null)}>
-            {t("layout.admin.cancel")}
-          </button>
-        </form>
-      )}
-      {confirmDelete && (
-        <p role="alertdialog" aria-label={t("layout.admin.confirmDelete", { key: confirmDelete })}>
-          {t("layout.admin.confirmDelete", { key: confirmDelete })}{" "}
-          <button
-            type="button"
-            className="danger"
-            onClick={() => void run(() => api.deleteUiTemplate(confirmDelete), t("layout.admin.done")).then((ok) => ok && setConfirmDelete(null))}
-          >
-            {t("layout.admin.delete")}
-          </button>{" "}
-          <button type="button" onClick={() => setConfirmDelete(null)}>
-            {t("layout.admin.cancel")}
-          </button>
-        </p>
-      )}
-      {editing ? (
-        <TemplateEditor
-          template={editing === "new" ? null : editing}
-          modules={moduleChoices}
-          busy={busy}
-          onSave={(key, body) => void run(() => api.putUiTemplate(key, body), t("layout.admin.saved")).then((ok) => ok && setEditing(null))}
-          onCancel={() => setEditing(null)}
-        />
-      ) : (
-        <p>
-          <button type="button" onClick={() => setEditing("new")}>
-            {t("layout.admin.newWorkspace")}
-          </button>
-        </p>
-      )}
-
-      <h2>{t("layout.admin.profiles")}</h2>
-      <ul className="ws-admin-profiles">
-        {profiles.map((p) => (
-          <li key={p.name}>
-            <strong>{p.name}</strong>
-            {p.default && <span className="badge"> {t("layout.admin.default")}</span>}
-            <span className="muted"> {t("layout.admin.grants", { count: p.grants.length })}</span>{" "}
-            <button type="button" disabled={busy} onClick={() => setEditingProfile(p)}>
-              {t("layout.admin.edit")}
-            </button>{" "}
-            <button
-              type="button"
-              disabled={busy || p.builtin || p.default}
-              onClick={() => void run(() => api.deleteUiProfile(p.name), t("layout.admin.done"))}
-            >
-              {t("layout.admin.delete")}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {editingProfile ? (
-        <ProfileEditor
-          profile={editingProfile === "new" ? null : editingProfile}
-          workspaces={workspaceChoices}
-          busy={busy}
-          onSave={(name, body) => void run(() => api.putUiProfile(name, body), t("layout.admin.saved")).then((ok) => ok && setEditingProfile(null))}
-          onCancel={() => setEditingProfile(null)}
-        />
-      ) : (
-        <p>
-          <button type="button" onClick={() => setEditingProfile("new")}>
-            {t("layout.admin.newProfile")}
-          </button>
-        </p>
-      )}
-
-      </>
+              </li>
+            ))}
+          </ul>
+          {editingProfile ? (
+            <ProfileEditor
+              profile={editingProfile === "new" ? null : editingProfile}
+              workspaces={workspaceChoices}
+              busy={busy}
+              onSave={(name, body) =>
+                void run(() => api.putUiProfile(name, body), t("layout.admin.saved")).then(
+                  (ok) => ok && setEditingProfile(null),
+                )
+              }
+              onCancel={() => setEditingProfile(null)}
+            />
+          ) : (
+            <p>
+              <button type="button" onClick={() => setEditingProfile("new")}>
+                {t("layout.admin.newProfile")}
+              </button>
+            </p>
+          )}
+        </>
       )}
 
       {part !== "apps" && (
-      <>
-      <h2>{t("layout.admin.people")}</h2>
-      <table className="ws-admin-table">
-        <tbody>
-          {users.map((u) => (
-            <tr key={u.id}>
-              <td>
-                {u.name} {u.role === "admin" && <span className="badge">{t("layout.admin.adminRole")}</span>}
-              </td>
-              <td>
-                <select
-                  aria-label={t("layout.admin.profileOf", { name: u.name })}
-                  value={u.profile ?? ""}
-                  disabled={busy}
-                  onChange={(e) => void run(() => api.putUiUserProfile(u.id, e.target.value || null), t("layout.admin.saved"))}
-                >
-                  <option value="">{t("layout.admin.noProfile")}</option>
-                  {profiles.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td>
-                {u.sessions > 0 && (
-                  <button type="button" disabled={busy} onClick={() => setConfirmEnd(u)}>
-                    {t("layout.admin.endSessions", { count: u.sessions })}
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {confirmEnd && (
-        <p role="alertdialog" aria-label={t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}>
-          {t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}{" "}
-          <button
-            type="button"
-            className="danger"
-            disabled={busy}
-            onClick={() =>
-              void run(() => api.endUserSessions(confirmEnd.id), t("layout.admin.sessionsEnded", { name: confirmEnd.name })).then(
-                (ok) => ok && setConfirmEnd(null),
-              )
-            }
-          >
-            {t("layout.admin.endSessionsConfirm")}
-          </button>{" "}
-          <button type="button" onClick={() => setConfirmEnd(null)}>
-            {t("layout.admin.cancel")}
-          </button>
-        </p>
-      )}
-      </>
+        <>
+          <h2>{t("layout.admin.people")}</h2>
+          <table className="ws-admin-table">
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td>
+                    {u.name} {u.role === "admin" && <span className="badge">{t("layout.admin.adminRole")}</span>}
+                  </td>
+                  <td>
+                    <select
+                      aria-label={t("layout.admin.profileOf", { name: u.name })}
+                      value={u.profile ?? ""}
+                      disabled={busy}
+                      onChange={(e) =>
+                        void run(() => api.putUiUserProfile(u.id, e.target.value || null), t("layout.admin.saved"))
+                      }
+                    >
+                      <option value="">{t("layout.admin.noProfile")}</option>
+                      {profiles.map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    {u.sessions > 0 && (
+                      <button type="button" disabled={busy} onClick={() => setConfirmEnd(u)}>
+                        {t("layout.admin.endSessions", { count: u.sessions })}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {confirmEnd && (
+            <p role="alertdialog" aria-label={t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}>
+              {t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}{" "}
+              <button
+                type="button"
+                className="danger"
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    () => api.endUserSessions(confirmEnd.id),
+                    t("layout.admin.sessionsEnded", { name: confirmEnd.name }),
+                  ).then((ok) => ok && setConfirmEnd(null))
+                }
+              >
+                {t("layout.admin.endSessionsConfirm")}
+              </button>{" "}
+              <button type="button" onClick={() => setConfirmEnd(null)}>
+                {t("layout.admin.cancel")}
+              </button>
+            </p>
+          )}
+        </>
       )}
     </section>
   );

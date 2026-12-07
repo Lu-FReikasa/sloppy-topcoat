@@ -1,12 +1,6 @@
 import { ChatListSwitch } from "./ChatListSwitch";
 import { ClientSettings } from "../desktop/ClientSettings";
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -54,18 +48,11 @@ function SettingsSection(p: SectionProps) {
     if (p.dirty && p.valid !== false) p.onSave();
   };
   return (
-    <form
-      className="form settings-section card"
-      onSubmit={submit}
-      data-testid={p.testId}
-      data-setting={p.anchor}
-    >
+    <form className="form settings-section card" onSubmit={submit} data-testid={p.testId} data-setting={p.anchor}>
       <header className="settings-section-head">
         <h2>{p.title}</h2>
         <span className={`scope-badge scope-${p.scope}`}>
-          {p.scope === "personal"
-            ? t("settings.scopePersonal")
-            : t("settings.scopeHub")}
+          {p.scope === "personal" ? t("settings.scopePersonal") : t("settings.scopeHub")}
         </span>
       </header>
       {p.hint && <p className="muted small">{p.hint}</p>}
@@ -76,11 +63,7 @@ function SettingsSection(p: SectionProps) {
       )}
       {p.children}
       <div className="settings-save">
-        <button
-          type="submit"
-          className="primary"
-          disabled={!p.dirty || p.valid === false}
-        >
+        <button type="submit" className="primary" disabled={!p.dirty || p.valid === false}>
           {t("settings.save")}
         </button>
         {p.dirty ? (
@@ -107,8 +90,7 @@ export function ChatSettings({ api, part }: Props) {
 
   const fail = useCallback(
     (err: unknown) => {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     },
     [t, i18n],
   );
@@ -168,8 +150,7 @@ function useSave(onSaved: (s: Settings) => void) {
       onSaved(await fn());
       setJustSaved(true);
     } catch (err) {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     }
   };
   return { error, justSaved, run, edited: () => setJustSaved(false) };
@@ -182,18 +163,12 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
   const [quality, setQuality] = useState<Quality>(saved.quality ?? "balanced");
   const [internet, setInternet] = useState(saved.internet ?? true);
   const [prompt, setPrompt] = useState(saved.system_prompt ?? "");
-  const [temperature, setTemperature] = useState(
-    saved.temperature === null ? "" : String(saved.temperature),
-  );
+  const [temperature, setTemperature] = useState(saved.temperature === null ? "" : String(saved.temperature));
   const { error, justSaved, run, edited } = useSave(onSaved);
 
-  const temperatureValue =
-    temperature.trim() === "" ? null : Number(temperature.replace(",", "."));
+  const temperatureValue = temperature.trim() === "" ? null : Number(temperature.replace(",", "."));
   const valid =
-    temperatureValue === null ||
-    (Number.isFinite(temperatureValue) &&
-      temperatureValue >= 0 &&
-      temperatureValue <= 2);
+    temperatureValue === null || (Number.isFinite(temperatureValue) && temperatureValue >= 0 && temperatureValue <= 2);
   const dirty =
     address !== saved.address ||
     quality !== (saved.quality ?? "balanced") ||
@@ -233,10 +208,7 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
     >
       <label data-setting="assistant-address">
         <span>{t("settings.address")}</span>
-        <select
-          value={address}
-          onChange={(e) => change(setAddress)(e.target.value as "du" | "sie")}
-        >
+        <select value={address} onChange={(e) => change(setAddress)(e.target.value as "du" | "sie")}>
           <option value="du">{t("settings.addressDu")}</option>
           <option value="sie">{t("settings.addressSie")}</option>
         </select>
@@ -244,10 +216,7 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
       <p className="muted small">{t("settings.addressHint")}</p>
       <label data-setting="assistant-quality">
         <span>{t("quality.defaultLabel")}</span>
-        <select
-          value={quality}
-          onChange={(e) => change(setQuality)(e.target.value as Quality)}
-        >
+        <select value={quality} onChange={(e) => change(setQuality)(e.target.value as Quality)}>
           {(["fast", "balanced", "thorough"] as const).map((q) => (
             <option key={q} value={q}>
               {t(`quality.${q}`)}
@@ -257,26 +226,21 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
       </label>
       <p className="muted small">{t("quality.defaultHint")}</p>
       <label className="check" data-setting="assistant-internet">
-        <input
-          type="checkbox"
-          checked={internet}
-          onChange={(e) => change(setInternet)(e.target.checked)}
-        />
+        <input type="checkbox" checked={internet} onChange={(e) => change(setInternet)(e.target.checked)} />
         <span>{t("internet.defaultLabel")}</span>
       </label>
       <p className="muted small">{t("internet.defaultHint")}</p>
       {/* rarely needed: closed unless something is set there (decided 2026-11-12) */}
-      <details className="settings-advanced" data-setting="assistant-advanced" open={Boolean(saved.system_prompt) || typeof saved.temperature === "number" || !valid}>
+      <details
+        className="settings-advanced"
+        data-setting="assistant-advanced"
+        open={Boolean(saved.system_prompt) || typeof saved.temperature === "number" || !valid}
+      >
         <summary>{t("settings.advanced")}</summary>
         <p className="muted small">{t("settings.advancedHint")}</p>
         <label>
           <span>{t("settings.systemPrompt")}</span>
-          <textarea
-            rows={6}
-            maxLength={4000}
-            value={prompt}
-            onChange={(e) => change(setPrompt)(e.target.value)}
-          />
+          <textarea rows={6} maxLength={4000} value={prompt} onChange={(e) => change(setPrompt)(e.target.value)} />
         </label>
         <p className="muted small">{t("settings.systemPromptHint")}</p>
         <label>
@@ -312,18 +276,13 @@ function MemorySection({ api, settings, onSaved }: SectionState) {
       scope="personal"
       hint={
         <>
-          {t("settings.memoryHint")}{" "}
-          <a href={memoryHref}>{t("settings.memoryLink")}</a>
+          {t("settings.memoryHint")} <a href={memoryHref}>{t("settings.memoryLink")}</a>
         </>
       }
       dirty={enabled !== saved.memory_enabled}
       justSaved={justSaved}
       error={error}
-      onSave={() =>
-        void run(() =>
-          api.putChatSettings(personalBody(saved, { memory_enabled: enabled })),
-        )
-      }
+      onSave={() => void run(() => api.putChatSettings(personalBody(saved, { memory_enabled: enabled })))}
     >
       <label className="check">
         <input

@@ -83,7 +83,19 @@ function keepForSession(key: string, on: boolean) {
   }
 }
 
-const KINDS = ["intro", "verse", "pre_chorus", "chorus", "bridge", "solo", "riff", "interlude", "outro", "tab", "other"];
+const KINDS = [
+  "intro",
+  "verse",
+  "pre_chorus",
+  "chorus",
+  "bridge",
+  "solo",
+  "riff",
+  "interlude",
+  "outro",
+  "tab",
+  "other",
+];
 
 /** The colour class of a part of the song (the same colour in the flow and in the sheet). */
 export function kindClass(kind: string): string {
@@ -94,8 +106,16 @@ export function kindClass(kind: string): string {
 export function flowLabel(kind: string, label: string): string {
   const n = /(\d+)\s*$/.exec(label)?.[1] ?? "";
   const short: Record<string, string> = {
-    intro: "In", verse: "V", pre_chorus: "Pre", chorus: "C", bridge: "B",
-    solo: "Solo", riff: "Riff", interlude: "Int", outro: "Out", tab: "Tab",
+    intro: "In",
+    verse: "V",
+    pre_chorus: "Pre",
+    chorus: "C",
+    bridge: "B",
+    solo: "Solo",
+    riff: "Riff",
+    interlude: "Int",
+    outro: "Out",
+    tab: "Tab",
   };
   return (short[kind] ?? (label.slice(0, 3) || "?")) + n;
 }
@@ -152,10 +172,16 @@ export function SheetsPage({ api, id }: Props) {
   const groups = useMemo(() => visibleGroups(list ?? [], query, artist, sort), [list, query, artist, sort]);
   // the versions of the open sheet's song, oldest first (empty until the list is there)
   const versions = useMemo(() => (id && list ? (songOf(groupSheets(list), id)?.versions ?? []) : []), [id, list]);
-  const playGroups = useMemo(() => (playing ? setlistGroups(playing.setlist.items, list ?? []) : null), [playing, list]);
+  const playGroups = useMemo(
+    () => (playing ? setlistGroups(playing.setlist.items, list ?? []) : null),
+    [playing, list],
+  );
   const play = (setlist: Setlist, from: number) => {
     const songs = setlistGroups(setlist.items, list ?? []);
-    const at = Math.max(0, songs.findIndex((g) => Number(g.key) >= from));
+    const at = Math.max(
+      0,
+      songs.findIndex((g) => Number(g.key) >= from),
+    );
     if (!songs[at]) return;
     setPlaying({ setlist, at });
     // not kept for the session: the setlist being played is not either, so a page mounted afresh
@@ -165,7 +191,10 @@ export function SheetsPage({ api, id }: Props) {
 
   useEffect(() => {
     api.sheets().then((r) => setList(r.sheets), fail);
-    api.sheetResearchJobs().then((r) => setJobs(r.jobs), () => setJobs([]));
+    api.sheetResearchJobs().then(
+      (r) => setJobs(r.jobs),
+      () => setJobs([]),
+    );
   }, [api, fail, loads]);
 
   // while a research runs, its progress is read every few seconds; a finished one refreshes the list
@@ -173,10 +202,13 @@ export function SheetsPage({ api, id }: Props) {
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => {
-      api.sheetResearchJobs().then((r) => {
-        setJobs(r.jobs);
-        if (!r.jobs.some((j) => j.status === "running")) reload();
-      }, () => undefined);
+      api.sheetResearchJobs().then(
+        (r) => {
+          setJobs(r.jobs);
+          if (!r.jobs.some((j) => j.status === "running")) reload();
+        },
+        () => undefined,
+      );
     }, POLL_MS);
     return () => window.clearInterval(timer);
   }, [api, running, reload]);
@@ -189,7 +221,9 @@ export function SheetsPage({ api, id }: Props) {
     if (inStage) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !inFront(shell.current)) return;
-      const find = (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f");
+      const find =
+        (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) ||
+        ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f");
       if (id && e.key === "Escape" && !typing(e.target) && !shellPopupOpen(shell.current)) {
         e.preventDefault();
         window.location.hash = sheetsHref();
@@ -255,7 +289,14 @@ export function SheetsPage({ api, id }: Props) {
                 {setlists}
               </aside>
             )}
-            <OpenSheet key={id} api={api} id={id} versions={versions} onChanged={reload} onStage={() => setStage(true)} />
+            <OpenSheet
+              key={id}
+              api={api}
+              id={id}
+              versions={versions}
+              onChanged={reload}
+              onStage={() => setStage(true)}
+            />
           </div>
         </div>
       ) : (
@@ -293,7 +334,12 @@ export function SheetsPage({ api, id }: Props) {
                   filter={{ query, setQuery, artist, setArtist, sort, setSort }}
                 />
                 {groups.length > 0 && (
-                  <button type="button" className="link-button small" onClick={() => setPrintSongs(songsOf(groups))} data-testid="sheets-print-list">
+                  <button
+                    type="button"
+                    className="link-button small"
+                    onClick={() => setPrintSongs(songsOf(groups))}
+                    data-testid="sheets-print-list"
+                  >
                     {t("sheets.print.list")}
                   </button>
                 )}
@@ -403,7 +449,8 @@ function SheetTable({
   const { t } = useTranslation();
   const { query, setQuery, artist, setArtist, sort, setSort } = filter;
   const artists = useMemo(() => artistsOf(list), [list]);
-  const keyOf = (s: SheetSummary) => [s.key, s.capo ? t("sheets.capoN", { n: s.capo }) : ""].filter(Boolean).join(" · ");
+  const keyOf = (s: SheetSummary) =>
+    [s.key, s.capo ? t("sheets.capoN", { n: s.capo }) : ""].filter(Boolean).join(" · ");
   const openFirst = (e: React.KeyboardEvent) => {
     if (e.key !== "Enter") return;
     const s = groups[0] && inUse(groups[0]);
@@ -514,14 +561,33 @@ function ResearchForm({
   return (
     <form className="sheets-form" onSubmit={submit} aria-label={t("sheets.research.title")}>
       <h2>{t("sheets.research.title")}</h2>
-      <input value={song} onChange={(e) => setSong(e.target.value)} placeholder={t("sheets.research.song")} aria-label={t("sheets.research.song")} />
-      <input value={artist} onChange={(e) => setArtist(e.target.value)} placeholder={t("sheets.research.artist")} aria-label={t("sheets.research.artist")} />
+      <input
+        value={song}
+        onChange={(e) => setSong(e.target.value)}
+        placeholder={t("sheets.research.song")}
+        aria-label={t("sheets.research.song")}
+      />
+      <input
+        value={artist}
+        onChange={(e) => setArtist(e.target.value)}
+        placeholder={t("sheets.research.artist")}
+        aria-label={t("sheets.research.artist")}
+      />
       <div className="sheets-row">
-        <select value={instrument} onChange={(e) => setInstrument(e.target.value as Instrument)} aria-label={t("sheets.instrumentLabel")}>
+        <select
+          value={instrument}
+          onChange={(e) => setInstrument(e.target.value as Instrument)}
+          aria-label={t("sheets.instrumentLabel")}
+        >
           <option value="guitar">{t("sheets.instrument.guitar")}</option>
           <option value="piano">{t("sheets.instrument.piano")}</option>
         </select>
-        <input value={wish} onChange={(e) => setWish(e.target.value)} placeholder={t("sheets.research.wish")} aria-label={t("sheets.research.wish")} />
+        <input
+          value={wish}
+          onChange={(e) => setWish(e.target.value)}
+          placeholder={t("sheets.research.wish")}
+          aria-label={t("sheets.research.wish")}
+        />
       </div>
       <button type="submit" disabled={busy || !song.trim()}>
         {t("sheets.research.start")}
@@ -540,11 +606,17 @@ function Jobs({ jobs }: { jobs: SheetResearchJob[] }) {
             <strong>{j.song}</strong> {j.artist && <span className="muted">– {j.artist}</span>}{" "}
             <span className="sheets-badge">{t(`sheets.research.status.${j.status}`)}</span>
           </div>
-          {j.status === "running" && j.steps.length > 0 && <div className="muted small">{j.steps[j.steps.length - 1]}</div>}
+          {j.status === "running" && j.steps.length > 0 && (
+            <div className="muted small">{j.steps[j.steps.length - 1]}</div>
+          )}
           {j.status === "failed" && <div className="error small">{j.error}</div>}
           {j.status === "done" && (
             <div className="small">
-              {j.sheet_id ? <a href={sheetsHref(j.sheet_id)}>{t("sheets.research.openSheet")}</a> : <span className="muted">{t("sheets.research.noSheet")}</span>}
+              {j.sheet_id ? (
+                <a href={sheetsHref(j.sheet_id)}>{t("sheets.research.openSheet")}</a>
+              ) : (
+                <span className="muted">{t("sheets.research.noSheet")}</span>
+              )}
               {j.report_id && (
                 <>
                   {" · "}
@@ -584,14 +656,33 @@ function PasteForm({ api, onSaved, onError }: { api: ApiClient; onSaved: () => v
   return (
     <form className="sheets-form" onSubmit={submit} aria-label={t("sheets.paste.title")}>
       <h2>{t("sheets.paste.title")}</h2>
-      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("sheets.paste.songTitle")} aria-label={t("sheets.paste.songTitle")} />
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={t("sheets.paste.text")} aria-label={t("sheets.paste.text")} />
+      <input
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder={t("sheets.paste.songTitle")}
+        aria-label={t("sheets.paste.songTitle")}
+      />
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={8}
+        placeholder={t("sheets.paste.text")}
+        aria-label={t("sheets.paste.text")}
+      />
       <div className="sheets-row">
-        <select value={format} onChange={(e) => setFormat(e.target.value as "plain" | "chordpro")} aria-label={t("sheets.paste.format")}>
+        <select
+          value={format}
+          onChange={(e) => setFormat(e.target.value as "plain" | "chordpro")}
+          aria-label={t("sheets.paste.format")}
+        >
           <option value="plain">{t("sheets.paste.plain")}</option>
           <option value="chordpro">ChordPro</option>
         </select>
-        <select value={instrument} onChange={(e) => setInstrument(e.target.value as Instrument)} aria-label={t("sheets.instrumentLabel")}>
+        <select
+          value={instrument}
+          onChange={(e) => setInstrument(e.target.value as Instrument)}
+          aria-label={t("sheets.instrumentLabel")}
+        >
           <option value="guitar">{t("sheets.instrument.guitar")}</option>
           <option value="piano">{t("sheets.instrument.piano")}</option>
         </select>
@@ -655,7 +746,10 @@ function OpenSheet({
   // the version in use of the song; an older one is still opened by an old link (a research's)
   const current = versions[versions.length - 1];
   const older = versions.length > 1 && !!current && current.id !== id;
-  const tabs = versions.length > 1 ? (["sheet", "sources", "versions", "chordpro"] as const) : (["sheet", "sources", "chordpro"] as const);
+  const tabs =
+    versions.length > 1
+      ? (["sheet", "sources", "versions", "chordpro"] as const)
+      : (["sheet", "sources", "chordpro"] as const);
   const shownInstrument = instrument ?? sheet.instrument;
   const toggleCapo = () =>
     api.sheetUpdate(id, { capo_view: !sheet.capo_view }).then(() => {
@@ -818,14 +912,30 @@ function TransposeControl({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={`sheet-switch sheet-transpose-group ${className}`.trim()} role="group" aria-label={t("sheets.transpose")}>
-      <button type="button" onClick={() => onChange(Math.max(-11, value - 1))} disabled={disabled || value <= -11} aria-label={t("sheets.down")} title={t("sheets.down")}>
+    <div
+      className={`sheet-switch sheet-transpose-group ${className}`.trim()}
+      role="group"
+      aria-label={t("sheets.transpose")}
+    >
+      <button
+        type="button"
+        onClick={() => onChange(Math.max(-11, value - 1))}
+        disabled={disabled || value <= -11}
+        aria-label={t("sheets.down")}
+        title={t("sheets.down")}
+      >
         −
       </button>
       <span className="sheet-transpose" data-testid="sheet-transpose">
         {signed(value)}
       </span>
-      <button type="button" onClick={() => onChange(Math.min(11, value + 1))} disabled={disabled || value >= 11} aria-label={t("sheets.up")} title={t("sheets.up")}>
+      <button
+        type="button"
+        onClick={() => onChange(Math.min(11, value + 1))}
+        disabled={disabled || value >= 11}
+        aria-label={t("sheets.up")}
+        title={t("sheets.up")}
+      >
         +
       </button>
       <button
@@ -848,10 +958,15 @@ function Flow({ sheet }: { sheet: SheetDetail }) {
     <ol className="sheet-flow" aria-label={t("sheets.flow")} data-testid="sheet-flow">
       {sheet.view.flow.map((f) => (
         <li key={f.index} className={`sheet-flow-step ${kindClass(f.kind)}`} title={f.label}>
-          <a href={`#sheet-part-${f.index}`} onClick={(e) => {
-            e.preventDefault();
-            document.getElementById(`sheet-part-${f.repeat_of ?? f.index}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
-          }}>
+          <a
+            href={`#sheet-part-${f.index}`}
+            onClick={(e) => {
+              e.preventDefault();
+              document
+                .getElementById(`sheet-part-${f.repeat_of ?? f.index}`)
+                ?.scrollIntoView({ block: "start", behavior: "smooth" });
+            }}
+          >
             {flowLabel(f.kind, f.label)}
           </a>
         </li>
@@ -873,7 +988,12 @@ export function Body({ items, anchors: withAnchors = true }: { items: BodyItem[]
         const count = times > 1 && <span className="sheet-times"> ×{times}</span>;
         if (again)
           return (
-            <section key={s.index} id={id(s.index)} className={`sheet-part sheet-again ${kindClass(s.kind)}`} data-testid="sheet-again">
+            <section
+              key={s.index}
+              id={id(s.index)}
+              className={`sheet-part sheet-again ${kindClass(s.kind)}`}
+              data-testid="sheet-again"
+            >
               {anchors}
               <h3 className="sheet-part-label">
                 {name(s)}
@@ -991,7 +1111,10 @@ function Versions({ api, id, versions }: { api: ApiClient; id: string; versions:
             {s.id === id ? (
               <span className="sheets-badge">{t("sheets.versionsTab.open")}</span>
             ) : (
-              <button type="button" className="link-button" onClick={() => {
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => {
                   setError("");
                   setOpen(open === s.id ? null : s.id);
                 }}
@@ -1001,7 +1124,12 @@ function Versions({ api, id, versions }: { api: ApiClient; id: string; versions:
               </button>
             )}{" "}
             <span className="sheet-version-when">{when(s)}</span>
-            {s.key && <span className="muted small"> · {[s.key, s.capo ? t("sheets.capoN", { n: s.capo }) : ""].filter(Boolean).join(" · ")}</span>}
+            {s.key && (
+              <span className="muted small">
+                {" "}
+                · {[s.key, s.capo ? t("sheets.capoN", { n: s.capo }) : ""].filter(Boolean).join(" · ")}
+              </span>
+            )}
             {s.version_note && <span className="muted small"> · {s.version_note}</span>}
             {s.id === inUseId && (
               <>
@@ -1015,7 +1143,9 @@ function Versions({ api, id, versions }: { api: ApiClient; id: string; versions:
       {error && <p className="error">{error}</p>}
       {open !== null && cmp?.other === open && (
         <>
-          <p className="small">{t("sheets.versionsTab.from", { when: when(versions.find((s) => s.id === open) ?? versions[0]!) })}</p>
+          <p className="small">
+            {t("sheets.versionsTab.from", { when: when(versions.find((s) => s.id === open) ?? versions[0]!) })}
+          </p>
           <Comparison cmp={cmp.data} />
         </>
       )}
@@ -1190,7 +1320,10 @@ function Stage({
     };
     const measure = () => {
       const height = b.clientHeight;
-      const f = chooseFit(maxColumns(b.clientWidth), (columns, font) => packColumns(heights(columns, font), columns, height) !== null);
+      const f = chooseFit(
+        maxColumns(b.clientWidth),
+        (columns, font) => packColumns(heights(columns, font), columns, height) !== null,
+      );
       const hs = heights(f.columns, f.font);
       setCols((f.fits && packColumns(hs, f.columns, height)) || balanceColumns(hs, f.columns));
       setFit((old) => (old && old.columns === f.columns && old.font === f.font && old.fits === f.fits ? old : f));
@@ -1226,71 +1359,89 @@ function Stage({
   return (
     <>
       <div ref={root} className="sheet-stage" data-testid="sheet-stage">
-      <header className="sheet-stage-head">
-        {/* one line: a long title or artist is cut short, the buttons keep their place */}
-        <div className="sheet-stage-info">
-        {setlistName && here >= 0 && (
-          <span className="sheet-stage-set" data-testid="sheet-stage-set">
-            {t("sheets.setlists.position", { name: setlistName, n: here + 1, total: groups.length })}
-          </span>
-        )}
-        {v ? (
-          <>
-            <strong>{v.title}</strong>
-            {v.artist && <span className="muted">{v.artist}</span>}
-            {v.shown_key && (
-              <span data-testid="sheet-stage-key">
-                {t("sheets.key")}: <strong>{v.shown_key}</strong>
-                <TransposedFrom view={v} />
+        <header className="sheet-stage-head">
+          {/* one line: a long title or artist is cut short, the buttons keep their place */}
+          <div className="sheet-stage-info">
+            {setlistName && here >= 0 && (
+              <span className="sheet-stage-set" data-testid="sheet-stage-set">
+                {t("sheets.setlists.position", { name: setlistName, n: here + 1, total: groups.length })}
               </span>
             )}
-            {v.capo > 0 && v.capo_view && <span>{t("sheets.capoN", { n: v.capo })}</span>}
-            {fit && !fit.fits && <span className="sheet-stage-hint">{t("sheets.stage.scroll")}</span>}
-          </>
-        ) : (
-          <span className="muted">{error || t("sheets.loading")}</span>
-        )}
-        </div>
-        <div className="sheet-stage-tools">
-          <button type="button" className="sheet-stage-arrow" onClick={() => go(prev, -1)} disabled={!prev} aria-label={t("sheets.stage.prev")} title={t("sheets.stage.prev")}>
-            ←
-          </button>
-          <button type="button" className="sheet-stage-arrow" onClick={() => go(next, 1)} disabled={!next} aria-label={t("sheets.stage.next")} title={t("sheets.stage.next")}>
-            →
-          </button>
-          <button type="button" aria-pressed={collapse} onClick={() => setCollapse(!collapse)}>
-            {t("sheets.collapse")}
-          </button>
-          {/* always there, so the buttons keep their places while the next song loads */}
-          <TransposeControl
-            className="sheet-stage-transpose"
-            value={transpose ?? (v && sheet?.id === id ? v.transpose : 0)}
-            original={v?.original_key ?? null}
-            disabled={!v || sheet?.id !== id}
-            onChange={(n) => {
-              setTranspose(n);
-              saveTranspose(id, n);
-            }}
-          />
-          <button type="button" onClick={leave}>
-            {t("sheets.stage.exit")}
-          </button>
-        </div>
-      </header>
-      <div ref={box} className={`sheet-stage-box${fit && !fit.fits ? " is-scroll" : ""}`}>
-        {v && fit && (
-          <div
-            className="sheet-stage-cols"
-            style={{ gridTemplateColumns: `repeat(${fit.columns}, minmax(0, 1fr))`, fontSize: `${fit.font}px`, columnGap: `${2 * fit.font}px` }}
-          >
-            {cols.map((idx, k) => (
-              <div key={k} className="sheet-stage-body sheet-stage-col">
-                <Body items={idx.map((i) => items[i]!).filter(Boolean)} />
-              </div>
-            ))}
+            {v ? (
+              <>
+                <strong>{v.title}</strong>
+                {v.artist && <span className="muted">{v.artist}</span>}
+                {v.shown_key && (
+                  <span data-testid="sheet-stage-key">
+                    {t("sheets.key")}: <strong>{v.shown_key}</strong>
+                    <TransposedFrom view={v} />
+                  </span>
+                )}
+                {v.capo > 0 && v.capo_view && <span>{t("sheets.capoN", { n: v.capo })}</span>}
+                {fit && !fit.fits && <span className="sheet-stage-hint">{t("sheets.stage.scroll")}</span>}
+              </>
+            ) : (
+              <span className="muted">{error || t("sheets.loading")}</span>
+            )}
           </div>
-        )}
-      </div>
+          <div className="sheet-stage-tools">
+            <button
+              type="button"
+              className="sheet-stage-arrow"
+              onClick={() => go(prev, -1)}
+              disabled={!prev}
+              aria-label={t("sheets.stage.prev")}
+              title={t("sheets.stage.prev")}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="sheet-stage-arrow"
+              onClick={() => go(next, 1)}
+              disabled={!next}
+              aria-label={t("sheets.stage.next")}
+              title={t("sheets.stage.next")}
+            >
+              →
+            </button>
+            <button type="button" aria-pressed={collapse} onClick={() => setCollapse(!collapse)}>
+              {t("sheets.collapse")}
+            </button>
+            {/* always there, so the buttons keep their places while the next song loads */}
+            <TransposeControl
+              className="sheet-stage-transpose"
+              value={transpose ?? (v && sheet?.id === id ? v.transpose : 0)}
+              original={v?.original_key ?? null}
+              disabled={!v || sheet?.id !== id}
+              onChange={(n) => {
+                setTranspose(n);
+                saveTranspose(id, n);
+              }}
+            />
+            <button type="button" onClick={leave}>
+              {t("sheets.stage.exit")}
+            </button>
+          </div>
+        </header>
+        <div ref={box} className={`sheet-stage-box${fit && !fit.fits ? " is-scroll" : ""}`}>
+          {v && fit && (
+            <div
+              className="sheet-stage-cols"
+              style={{
+                gridTemplateColumns: `repeat(${fit.columns}, minmax(0, 1fr))`,
+                fontSize: `${fit.font}px`,
+                columnGap: `${2 * fit.font}px`,
+              }}
+            >
+              {cols.map((idx, k) => (
+                <div key={k} className="sheet-stage-body sheet-stage-col">
+                  <Body items={idx.map((i) => items[i]!).filter(Boolean)} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       {/* the measuring copy: out of sight, one column wide, at the font being tried */}
       <div ref={body} className="sheet-stage-body sheet-stage-measure" aria-hidden="true">

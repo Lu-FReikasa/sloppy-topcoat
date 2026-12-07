@@ -35,9 +35,7 @@ export function MachinesEditor({
   const physical = machines.filter((m) => m.kind === "physical");
 
   function setMachine(key: string, patch: Partial<(typeof machines)[number]>) {
-    setMachines((list) =>
-      list.map((m) => (m.key === key ? { ...m, ...patch } : m)),
-    );
+    setMachines((list) => list.map((m) => (m.key === key ? { ...m, ...patch } : m)));
   }
 
   async function save() {
@@ -47,8 +45,7 @@ export function MachinesEditor({
       // only what differs from the machine the node's name points at is stored as an assignment
       const wanted: Record<string, string> = {};
       for (const [node, key] of Object.entries(assign))
-        if (key !== view.node_machine[node] || key in (view.assign ?? {}))
-          wanted[node] = key;
+        if (key !== view.node_machine[node] || key in (view.assign ?? {})) wanted[node] = key;
       const saved = await api.putMachines({
         machines: machines.map((m) => ({
           key: m.key,
@@ -82,9 +79,7 @@ export function MachinesEditor({
             <select
               aria-label={t("machines.kind", { key: m.key })}
               value={m.kind}
-              onChange={(e) =>
-                setMachine(m.key, { kind: e.target.value as "physical" | "vm" })
-              }
+              onChange={(e) => setMachine(m.key, { kind: e.target.value as "physical" | "vm" })}
             >
               <option value="physical">{t("machines.physical")}</option>
               <option value="vm">{t("machines.vm")}</option>
@@ -118,9 +113,7 @@ export function MachinesEditor({
               <select
                 aria-label={t("machines.nodeOn", { node })}
                 value={assign[node]}
-                onChange={(e) =>
-                  setAssign((a) => ({ ...a, [node]: e.target.value }))
-                }
+                onChange={(e) => setAssign((a) => ({ ...a, [node]: e.target.value }))}
               >
                 {machines.map((m) => (
                   <option key={m.key} value={m.key}>
@@ -137,12 +130,7 @@ export function MachinesEditor({
         </p>
       )}
       <div className="dialog-actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={busy}
-          onClick={() => void save()}
-        >
+        <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
           {t("machines.save")}
         </button>
         <button type="button" onClick={onClose}>

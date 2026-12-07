@@ -8,13 +8,7 @@ import { evidenceOf, hasMark, type Light } from "./evidence";
  *  green when another model found nothing, orange for small flaws, red for a finding that a
  *  source backs), and which node answered when that was not the expected one. A click opens the
  *  sources; nothing else about the run shows. */
-export function EvidenceMark({
-  message,
-  light,
-}: {
-  message: ChatMessage;
-  light: Light | null;
-}) {
+export function EvidenceMark({ message, light }: { message: ChatMessage; light: Light | null }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const e = evidenceOf(message);
@@ -37,17 +31,9 @@ export function EvidenceMark({
         {parts.join(" · ")}
       </button>
       {open && (
-        <div
-          className="talk-sheet"
-          role="region"
-          aria-label={t("talk.evidence.title")}
-        >
+        <div className="talk-sheet" role="region" aria-label={t("talk.evidence.title")}>
           {light && <p className="small">{t(`talk.lightWhy.${light}`)}</p>}
-          {e.via && (
-            <p className="small">
-              {t("talk.viaWhy", { node: e.via, from: e.viaFrom ?? "" })}
-            </p>
-          )}
+          {e.via && <p className="small">{t("talk.viaWhy", { node: e.via, from: e.viaFrom ?? "" })}</p>}
           {e.issues.length > 0 && (
             <ul>
               {e.issues.map((issue) => (
@@ -60,17 +46,12 @@ export function EvidenceMark({
               {e.refs.map((r) => (
                 <li key={r.id}>
                   {r.text}
-                  <span className="muted small">
-                    {" "}
-                    · {t(`talk.kind.${r.evidence}`)}
-                  </span>
+                  <span className="muted small"> · {t(`talk.kind.${r.evidence}`)}</span>
                 </li>
               ))}
             </ul>
           )}
-          {e.refs.length === 0 && e.issues.length === 0 && (
-            <p className="muted small">{t("talk.evidence.none")}</p>
-          )}
+          {e.refs.length === 0 && e.issues.length === 0 && <p className="muted small">{t("talk.evidence.none")}</p>}
           <a className="small" href={memoryHref}>
             {t("talk.evidence.memory")}
           </a>

@@ -33,7 +33,10 @@ describe("HandoffCard", () => {
     expect(await screen.findByText("Die Aufgabe läuft.")).toBeTruthy();
     const done = mockFetch({ "GET /api/agent/tasks/t1": jsonResponse(task({ status: "done" })) });
     rerender(
-      <HandoffCard message={{ ...message, agent_task_id: "t1" }} api={new ApiClient({ token: "t", fetchImpl: done.fetch })} />,
+      <HandoffCard
+        message={{ ...message, agent_task_id: "t1" }}
+        api={new ApiClient({ token: "t", fetchImpl: done.fetch })}
+      />,
     );
     expect(await screen.findByText(/Fertig/)).toBeTruthy();
   });

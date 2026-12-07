@@ -1,15 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { formatDecimal, mbToGb, percent } from "../format";
 import { nodeHref } from "../route";
-import type {
-  ActivityView,
-  Machine,
-  MachinesView,
-  NodeMetricPoint,
-  NodeState,
-  NodeSummary,
-  NodeWork,
-} from "../types";
+import type { ActivityView, Machine, MachinesView, NodeMetricPoint, NodeState, NodeSummary, NodeWork } from "../types";
 import { duration } from "./ActivityPanel";
 import { metersOf, type Meters } from "./MachineMeters";
 import { isComputeNode } from "./ModelCatalogue";
@@ -36,11 +28,7 @@ function passes(n: NodeSummary, filter: NodeFilter): boolean {
  * view (or for a node it does not know) every node is a machine of its own, so nothing is lost.
  * A machine without a node that passes the filter is left out, unless a VM below it stays.
  */
-export function rowsOf(
-  view: MachinesView | null,
-  nodes: NodeSummary[],
-  filter: NodeFilter,
-): MachineRow[] {
+export function rowsOf(view: MachinesView | null, nodes: NodeSummary[], filter: NodeFilter): MachineRow[] {
   const byName = new Map(nodes.map((n) => [n.name, n]));
   const placed = new Set<string>();
   const nodesOf = (m: Machine) =>
@@ -205,12 +193,8 @@ function Doing({
         <li className="muted">{t("machineTable.free")}</li>
       )}
       {work.length === 0 && models.length > 0 && <li>{models.join(", ")}</li>}
-      {work.length === 0 && groups.length > 0 && (
-        <li>{t("machineTable.tools", { groups: groups.join(", ") })}</li>
-      )}
-      {work.length === 0 && models.length === 0 && groups.length === 0 && !hasActivity && (
-        <li className="muted">–</li>
-      )}
+      {work.length === 0 && groups.length > 0 && <li>{t("machineTable.tools", { groups: groups.join(", ") })}</li>}
+      {work.length === 0 && models.length === 0 && groups.length === 0 && !hasActivity && <li className="muted">–</li>}
     </ul>
   );
 }
@@ -229,9 +213,7 @@ function MachineRowView({
   const meters = metersOf(nodes, metrics);
   const state = machineState(nodes);
   const names = new Set(nodes.map((n) => n.name));
-  const work = (activity?.nodes ?? [])
-    .filter((a) => names.has(a.name))
-    .flatMap((a) => a.work);
+  const work = (activity?.nodes ?? []).filter((a) => names.has(a.name)).flatMap((a) => a.work);
   const queued = (activity?.nodes ?? [])
     .filter((a) => names.has(a.name))
     .reduce((s, a) => s + (a.queued ? a.queued.chat + a.queued.answer + a.queued.idle : 0), 0);
@@ -284,10 +266,7 @@ function MachineRowView({
           <ul className="mt-chips" aria-label={t("machineTable.nodesOf", { name: row.name })}>
             {nodes.map((n) => (
               <li key={n.id} data-testid={`node-chip-${n.id}`}>
-                <a
-                  href={nodeHref(n.id)}
-                  aria-label={t("overview.openDetail", { name: n.name })}
-                >
+                <a href={nodeHref(n.id)} aria-label={t("overview.openDetail", { name: n.name })}>
                   {n.name}
                 </a>{" "}
                 <span className="kind-badge">{kindOf(n, t)}</span> <StateBadge state={n.state} />
@@ -370,8 +349,7 @@ export function WaitingWork({ activity }: { activity: ActivityView | null }) {
     (n) => n.queued && n.queued.chat + n.queued.answer + n.queued.idle > 0,
   );
   const pool = activity?.pool_waiting ?? [];
-  if (waiting.length === 0 && pool.length === 0 && !(activity && activity.digest.waiting > 0))
-    return null;
+  if (waiting.length === 0 && pool.length === 0 && !(activity && activity.digest.waiting > 0)) return null;
   return (
     <section className="mt-waiting" data-testid="waiting-work">
       <h2>{t("machineTable.waiting")}</h2>

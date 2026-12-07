@@ -65,7 +65,6 @@ export function VoicePage({ api, isAdmin, id }: Props) {
     [t, i18n],
   );
 
-
   useEffect(() => {
     let alive = true;
     api.personas().then(
@@ -83,12 +82,7 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   }, [api]);
 
   const language = (i18n.language || "de").slice(0, LANGUAGE_CODE);
-  const live = useLiveTalk(
-    api,
-    { conversationId: current ?? undefined, language },
-    () => setTick((n) => n + 1),
-    true,
-  );
+  const live = useLiveTalk(api, { conversationId: current ?? undefined, language }, () => setTick((n) => n + 1), true);
   const talking = live.state !== "off";
 
   // read again on every written line, when the agent answered (a report, a card comes with it)
@@ -97,7 +91,10 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   useEffect(() => {
     if (!current) return;
     let alive = true;
-    api.getConversation(current).then((d) => alive && setRead(d), (err) => alive && fail(err));
+    api.getConversation(current).then(
+      (d) => alive && setRead(d),
+      (err) => alive && fail(err),
+    );
     return () => {
       alive = false;
     };
@@ -350,7 +347,11 @@ function Details({ events, onToggle }: { events: readonly DiagEvent[]; onToggle:
                   ...DIAG_FIRST.filter((k) => e[k] !== undefined && e[k] !== null),
                   ...Object.keys(e).filter((k) => !DIAG_FIRST.includes(k) && k !== "dialogue"),
                 ]
-                  .map((k) => (k === "event" ? String(e[k]) : `${k}=${typeof e[k] === "object" ? JSON.stringify(e[k]) : String(e[k])}`))
+                  .map((k) =>
+                    k === "event"
+                      ? String(e[k])
+                      : `${k}=${typeof e[k] === "object" ? JSON.stringify(e[k]) : String(e[k])}`,
+                  )
                   .join("  ")}
               </code>
             </li>

@@ -17,13 +17,7 @@ interface CardProps {
  *  assistant edits and tests it on work branches. Its branches are listed under it, each named
  *  with the repository, so it is plain which repository a branch belongs to; taking a branch into
  *  the default branch and publishing it are the person's clicks. */
-export function LocalRepoCard({
-  api,
-  repo,
-  all,
-  onChanged,
-  onError,
-}: CardProps) {
+export function LocalRepoCard({ api, repo, all, onChanged, onError }: CardProps) {
   const { t } = useTranslation();
   const [branches, setBranches] = useState<DevBranch[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -46,10 +40,7 @@ export function LocalRepoCard({
     setOpen(!open);
   }
 
-  async function step(
-    fn: () => Promise<Record<string, unknown>>,
-    done: (r: Record<string, unknown>) => string,
-  ) {
+  async function step(fn: () => Promise<Record<string, unknown>>, done: (r: Record<string, unknown>) => string) {
     setNote(null);
     try {
       const r = await fn();
@@ -63,12 +54,7 @@ export function LocalRepoCard({
 
   async function merge(b: DevBranch) {
     const into = repo.default_branch;
-    if (
-      !await askConfirm(
-        t("repos.confirmMerge", { branch: b.name, into, name: repo.name }),
-      )
-    )
-      return;
+    if (!(await askConfirm(t("repos.confirmMerge", { branch: b.name, into, name: repo.name })))) return;
     void step(
       () => api.mergeRepoBranch(repo.id, b.name),
       (r) => {
@@ -79,9 +65,7 @@ export function LocalRepoCard({
             into,
             files: conflicts.join(", "),
           });
-        return r.merged
-          ? t("repos.merged", { branch: b.name, into })
-          : t("repos.nothingToMerge", { into });
+        return r.merged ? t("repos.merged", { branch: b.name, into }) : t("repos.nothingToMerge", { into });
       },
     );
   }
@@ -89,13 +73,13 @@ export function LocalRepoCard({
   async function publish(b: DevBranch) {
     if (!upstream) return;
     if (
-      !await askConfirm(
+      !(await askConfirm(
         t("repos.confirmPublish", {
           branch: b.name,
           repo: repo.name,
           name: upstream.full_name,
         }),
-      )
+      ))
     )
       return;
     void step(
@@ -118,8 +102,7 @@ export function LocalRepoCard({
   }
 
   async function remove() {
-    if (!await askConfirm(t("repos.confirmRemoveLocal", { name: repo.name })))
-      return;
+    if (!(await askConfirm(t("repos.confirmRemoveLocal", { name: repo.name })))) return;
     try {
       await api.removeDevRepo(repo.id);
       onChanged();
@@ -142,11 +125,7 @@ export function LocalRepoCard({
       <div className="repo-head">
         <strong>{repo.name}</strong>
         <span className="chip">{t("repos.kindLocal")}</span>
-        {repo.node && (
-          <span className="muted small">
-            {t("repos.onNode", { node: repo.node })}
-          </span>
-        )}
+        {repo.node && <span className="muted small">{t("repos.onNode", { node: repo.node })}</span>}
         {upstream && (
           <span className="chip" data-testid="clone-of">
             {t("repos.cloneOf", { name: upstream.full_name })}
@@ -185,11 +164,7 @@ export function LocalRepoCard({
         </div>
       </dl>
       <div className="repo-actions">
-        <button
-          type="button"
-          onClick={() => void toggle()}
-          aria-expanded={open}
-        >
+        <button type="button" onClick={() => void toggle()} aria-expanded={open}>
           {open ? t("repos.hideBranches") : t("repos.showBranches")}
         </button>
         {upstream && (
@@ -228,22 +203,15 @@ export function LocalRepoCard({
                   <span className="muted">{repo.name}/</span>
                   {b.name}
                 </code>{" "}
-                {b.default && (
-                  <span className="chip">{t("repos.defaultBranch")}</span>
-                )}
-                {b.work && (
-                  <span className="chip">{t("repos.workBranch")}</span>
-                )}
+                {b.default && <span className="chip">{t("repos.defaultBranch")}</span>}
+                {b.work && <span className="chip">{t("repos.workBranch")}</span>}
                 {!b.default && (
                   <span className="muted small">
                     {" "}
-                    {t("repos.ahead", { count: b.ahead })} ·{" "}
-                    {t("repos.behind", { count: b.behind })}
+                    {t("repos.ahead", { count: b.ahead })} · {t("repos.behind", { count: b.behind })}
                   </span>
                 )}
-                {b.subject && (
-                  <span className="muted small"> — {b.subject}</span>
-                )}{" "}
+                {b.subject && <span className="muted small"> — {b.subject}</span>}{" "}
                 {!b.default && b.ahead > 0 && (
                   <button type="button" onClick={() => merge(b)}>
                     {t("repos.merge", { branch: repo.default_branch })}
@@ -260,12 +228,7 @@ export function LocalRepoCard({
           <form className="repo-new-branch" onSubmit={(e) => void addBranch(e)}>
             <label>
               {t("repos.newBranch", { name: repo.name })}{" "}
-              <input
-                type="text"
-                value={newName}
-                maxLength={100}
-                onChange={(e) => setNewName(e.target.value)}
-              />
+              <input type="text" value={newName} maxLength={100} onChange={(e) => setNewName(e.target.value)} />
             </label>{" "}
             <label>
               {t("repos.newBranchFrom")}{" "}
@@ -333,23 +296,13 @@ export function NewLocalRepo({ api, list, onCreated, onError }: NewProps) {
     }
   }
 
-  if (nodes.length === 0)
-    return <p className="muted small">{t("repos.noDevNode")}</p>;
+  if (nodes.length === 0) return <p className="muted small">{t("repos.noDevNode")}</p>;
   return (
-    <form
-      className="form-grid"
-      onSubmit={(e) => void create(e)}
-      aria-label={t("repos.createLocal")}
-    >
+    <form className="form-grid" onSubmit={(e) => void create(e)} aria-label={t("repos.createLocal")}>
       <h3>{t("repos.createLocal")}</h3>
       <label>
         {t("repos.name")}
-        <input
-          type="text"
-          value={name}
-          placeholder={t("repos.namePh")}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <input type="text" value={name} placeholder={t("repos.namePh")} onChange={(e) => setName(e.target.value)} />
       </label>
       {nodes.length > 1 && (
         <label>
@@ -366,12 +319,7 @@ export function NewLocalRepo({ api, list, onCreated, onError }: NewProps) {
       )}
       <label>
         {t("repos.branch")}
-        <input
-          type="text"
-          value={branch}
-          maxLength={100}
-          onChange={(e) => setBranch(e.target.value)}
-        />
+        <input type="text" value={branch} maxLength={100} onChange={(e) => setBranch(e.target.value)} />
       </label>
       <label>
         {t("repos.template")}
@@ -385,27 +333,13 @@ export function NewLocalRepo({ api, list, onCreated, onError }: NewProps) {
       </label>
       <label>
         {t("repos.title")}
-        <input
-          type="text"
-          value={title}
-          maxLength={200}
-          onChange={(e) => setTitle(e.target.value)}
-        />
+        <input type="text" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label>
         {t("repos.description")}
-        <textarea
-          value={description}
-          maxLength={2000}
-          rows={2}
-          onChange={(e) => setDescription(e.target.value)}
-        />
+        <textarea value={description} maxLength={2000} rows={2} onChange={(e) => setDescription(e.target.value)} />
       </label>
-      <button
-        type="submit"
-        className="primary"
-        disabled={busy || !name.trim() || (nodes.length > 1 && !node)}
-      >
+      <button type="submit" className="primary" disabled={busy || !name.trim() || (nodes.length > 1 && !node)}>
         {t("repos.create")}
       </button>
     </form>
@@ -457,19 +391,10 @@ export function CloneLocal({ api, repo, list, onCloned, onError }: CloneProps) {
     <form className="repo-clone" onSubmit={(e) => void clone(e)}>
       <label>
         {t("repos.cloneName")}{" "}
-        <input
-          type="text"
-          value={name}
-          maxLength={63}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <input type="text" value={name} maxLength={63} onChange={(e) => setName(e.target.value)} />
       </label>{" "}
       {nodes.length > 1 && (
-        <select
-          aria-label={t("repos.node")}
-          value={node}
-          onChange={(e) => setNode(e.target.value)}
-        >
+        <select aria-label={t("repos.node")} value={node} onChange={(e) => setNode(e.target.value)}>
           <option value="">–</option>
           {nodes.map((n) => (
             <option key={n.id} value={n.id}>
@@ -478,11 +403,7 @@ export function CloneLocal({ api, repo, list, onCloned, onError }: CloneProps) {
           ))}
         </select>
       )}{" "}
-      <button
-        type="submit"
-        className="primary"
-        disabled={busy || !name.trim() || (nodes.length > 1 && !node)}
-      >
+      <button type="submit" className="primary" disabled={busy || !name.trim() || (nodes.length > 1 && !node)}>
         {t("repos.clone")}
       </button>{" "}
       <button type="button" onClick={() => setOpen(false)}>

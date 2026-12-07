@@ -61,10 +61,7 @@ export function useWorkCards(
 /** Which message each card stands under: the message that said it was handed on, else (an order
  *  from before the hub kept that link, or a message not shown) the last message written before
  *  the card. A card older than every message stands under the first one. */
-export function placeCards(
-  messages: readonly ChatMessage[],
-  cards: readonly WorkCard[],
-): Map<number, WorkCard[]> {
+export function placeCards(messages: readonly ChatMessage[], cards: readonly WorkCard[]): Map<number, WorkCard[]> {
   if (messages.length === 0) return new Map();
   const ids = new Set(messages.map((m) => m.id));
   const timeOf = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : NaN);
@@ -72,10 +69,7 @@ export function placeCards(
     if (card.chat_message_id != null && ids.has(card.chat_message_id)) return card.chat_message_id;
     const at = timeOf(card.created_at);
     if (Number.isNaN(at)) return messages[messages.length - 1]!.id;
-    return messages.reduce(
-      (under, m) => (timeOf(m.created_at) <= at ? m.id : under),
-      messages[0]!.id,
-    );
+    return messages.reduce((under, m) => (timeOf(m.created_at) <= at ? m.id : under), messages[0]!.id);
   };
   return cards.reduce((out, card) => {
     const id = underOf(card);

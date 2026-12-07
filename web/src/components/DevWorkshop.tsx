@@ -81,8 +81,7 @@ export function DevWorkshop({ api, nodes }: Props) {
 
   const fail = useCallback(
     (err: unknown) => {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     },
     [t, i18n],
   );
@@ -90,10 +89,7 @@ export function DevWorkshop({ api, nodes }: Props) {
     api.devRepos().then((l) => setRepos(l.repos), fail);
   }, [api, fail]);
 
-  const node =
-    devNodes.find((n) => n.id === nodeId) ??
-    devNodes.find((n) => n.connected) ??
-    devNodes[0];
+  const node = devNodes.find((n) => n.id === nodeId) ?? devNodes.find((n) => n.connected) ?? devNodes[0];
 
   return (
     <section className="dev-workshop">
@@ -110,10 +106,7 @@ export function DevWorkshop({ api, nodes }: Props) {
         <p>
           <label>
             {t("workshop.node")}{" "}
-            <select
-              value={node?.id ?? ""}
-              onChange={(e) => setNodeId(e.target.value)}
-            >
+            <select value={node?.id ?? ""} onChange={(e) => setNodeId(e.target.value)}>
               {devNodes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.name}
@@ -129,28 +122,13 @@ export function DevWorkshop({ api, nodes }: Props) {
       ) : repos.length === 0 ? (
         <p className="muted">{t("workshop.noRepos")}</p>
       ) : (
-        repos.map((r) => (
-          <RepoCard
-            key={r.id}
-            api={api}
-            repo={r}
-            nodeId={node?.connected ? node.id : null}
-          />
-        ))
+        repos.map((r) => <RepoCard key={r.id} api={api} repo={r} nodeId={node?.connected ? node.id : null} />)
       )}
     </section>
   );
 }
 
-function RepoCard({
-  api,
-  repo,
-  nodeId,
-}: {
-  api: ApiClient;
-  repo: DevRepo;
-  nodeId: string | null;
-}) {
+function RepoCard({ api, repo, nodeId }: { api: ApiClient; repo: DevRepo; nodeId: string | null }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState<Step | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -224,15 +202,11 @@ function RepoCard({
 
   async function status() {
     await call("status", "repo.status", {});
-    if (nodeId)
-      setDiff(
-        await api.runCapability(nodeId, "repo.diff", { repo: repo.name }),
-      );
+    if (nodeId) setDiff(await api.runCapability(nodeId, "repo.diff", { repo: repo.name }));
   }
 
   async function reset() {
-    if (!await askConfirm(t("workshop.confirmReset", { name: repo.name })))
-      return;
+    if (!(await askConfirm(t("workshop.confirmReset", { name: repo.name })))) return;
     await call("reset", "repo.reset", {});
     setDiff(null);
   }
@@ -244,17 +218,11 @@ function RepoCard({
         <h2>
           {repo.name} <code>{repo.full_name}</code>
         </h2>
-        <span className="chip">
-          {t(`repos.mode${repo.mode}`, { defaultValue: repo.mode })}
-        </span>
+        <span className="chip">{t(`repos.mode${repo.mode}`, { defaultValue: repo.mode })}</span>
       </div>
       {nodeId === null && <p className="muted">{t("workshop.nodeOffline")}</p>}
       <div className="dialog-actions">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => void call("sync", "repo.sync", {})}
-        >
+        <button type="button" disabled={disabled} onClick={() => void call("sync", "repo.sync", {})}>
           {t("workshop.sync")}
         </button>
         <button type="button" disabled={disabled} onClick={() => void status()}>
@@ -262,11 +230,7 @@ function RepoCard({
         </button>
         {writable && (
           <>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => void runTests()}
-            >
+            <button type="button" disabled={disabled} onClick={() => void runTests()}>
               {busy === "test" ? t("workshop.testing") : t("workshop.test")}
             </button>
             {busy === "test" && jobId && (
@@ -274,11 +238,7 @@ function RepoCard({
                 {t("workshop.testCancel")}
               </button>
             )}
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => void reset()}
-            >
+            <button type="button" disabled={disabled} onClick={() => void reset()}>
               {t("workshop.reset")}
             </button>
             <button type="button" onClick={() => setPushing(!pushing)}>
@@ -286,11 +246,7 @@ function RepoCard({
             </button>
           </>
         )}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => void call("builds", "repo.build_list", {})}
-        >
+        <button type="button" disabled={disabled} onClick={() => void call("builds", "repo.build_list", {})}>
           {t("workshop.builds")}
         </button>
       </div>
@@ -359,11 +315,7 @@ function Result({ shown, diff }: { shown: Shown; diff: ToolResult | null }) {
         ) : (
           <>
             <p>{t("workshop.changed", { count: s.changed?.length ?? 0 })}</p>
-            {d.masked ? (
-              <p className="error">
-                {t("workshop.secrets", { count: d.masked })}
-              </p>
-            ) : null}
+            {d.masked ? <p className="error">{t("workshop.secrets", { count: d.masked })}</p> : null}
             {d.truncated && <p className="muted">{t("workshop.truncated")}</p>}
             {d.diff && <pre className="diff">{d.diff}</pre>}
           </>
@@ -405,21 +357,15 @@ function Result({ shown, diff }: { shown: Shown; diff: ToolResult | null }) {
   if (step === "build" || step === "builds") {
     const o = asObj<BuildOut>(result.output);
     const rows =
-      step === "build"
-        ? [{ version: "", files: o.artefacts ?? [], folder: o.folder ?? "" }]
-        : (o.builds ?? []);
+      step === "build" ? [{ version: "", files: o.artefacts ?? [], folder: o.folder ?? "" }] : (o.builds ?? []);
     return (
       <div>
         {step === "build" && (
           <p className={o.built ? "notice" : "error"}>
-            {o.built
-              ? t("workshop.buildDone")
-              : t("workshop.buildFailed", { code: o.exit_code ?? "?" })}
+            {o.built ? t("workshop.buildDone") : t("workshop.buildFailed", { code: o.exit_code ?? "?" })}
           </p>
         )}
-        {step === "builds" && rows.length === 0 && (
-          <p className="muted">{t("workshop.noBuilds")}</p>
-        )}
+        {step === "builds" && rows.length === 0 && <p className="muted">{t("workshop.noBuilds")}</p>}
         {rows.map((b) => (
           <div key={`${b.version}${b.folder}`}>
             <p>
@@ -429,19 +375,14 @@ function Result({ shown, diff }: { shown: Shown; diff: ToolResult | null }) {
             <ul>
               {b.files.map((f) => (
                 <li key={f.name}>
-                  <code>{f.name}</code>{" "}
-                  <span className="muted">
-                    {Math.round(f.bytes / 1024)} KiB
-                  </span>{" "}
+                  <code>{f.name}</code> <span className="muted">{Math.round(f.bytes / 1024)} KiB</span>{" "}
                   <code className="small">{f.sha256.slice(0, 16)}…</code>
                 </li>
               ))}
             </ul>
           </div>
         ))}
-        {rows.length > 0 && (
-          <p className="muted small">{t("workshop.unsigned")}</p>
-        )}
+        {rows.length > 0 && <p className="muted small">{t("workshop.unsigned")}</p>}
         {step === "build" && !o.built && o.output && <pre>{o.output}</pre>}
       </div>
     );

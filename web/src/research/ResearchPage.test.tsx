@@ -10,9 +10,17 @@ describe("ResearchPage", () => {
       { id: "r0", question: "Alt", status: "done", progress: null, error: null, report_id: "rep1" },
     ];
     const mock = mockFetch({
-      "GET /api/research/runs": () => new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
+      "GET /api/research/runs": () =>
+        new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
       "POST /api/research/runs": () => {
-        const run = { id: "r1", question: "Pixel-Animationen?", status: "running", progress: "Recherche läuft: 0 von 3 Blöcken fertig. Jetzt: agent", error: null, report_id: null };
+        const run = {
+          id: "r1",
+          question: "Pixel-Animationen?",
+          status: "running",
+          progress: "Recherche läuft: 0 von 3 Blöcken fertig. Jetzt: agent",
+          error: null,
+          report_id: null,
+        };
         runs = [run, ...runs];
         return new Response(JSON.stringify(run), { status: 202, headers: { "Content-Type": "application/json" } });
       },
@@ -29,18 +37,26 @@ describe("ResearchPage", () => {
   it("words a known failure in the person's language and shows the hub's text for any other", async () => {
     const runs: ResearchRun[] = [
       {
-        id: "r1", question: "A", status: "failed", progress: null, report_id: null,
+        id: "r1",
+        question: "A",
+        status: "failed",
+        progress: null,
+        report_id: null,
         error: "agent failed: no valid action from the model 3 times in a row",
-        error_code: "no_valid_action", error_args: { n: "3" },
+        error_code: "no_valid_action",
+        error_args: { n: "3" },
       },
       { id: "r2", question: "B", status: "failed", progress: null, report_id: null, error: "node gone" },
     ];
     const mock = mockFetch({
-      "GET /api/research/runs": () => new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
+      "GET /api/research/runs": () =>
+        new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
     });
     render(<ResearchPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
     expect(
-      await screen.findByText("Nicht fertig geworden: das Modell hat 3-mal hintereinander keine brauchbare Antwort gegeben"),
+      await screen.findByText(
+        "Nicht fertig geworden: das Modell hat 3-mal hintereinander keine brauchbare Antwort gegeben",
+      ),
     ).toBeTruthy();
     expect(screen.getByText("Nicht fertig geworden: node gone")).toBeTruthy();
   });

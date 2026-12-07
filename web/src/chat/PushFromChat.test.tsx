@@ -35,9 +35,7 @@ function api(mock: ReturnType<typeof mockFetch>) {
 describe("PushFromChat", () => {
   it("names the repository a check changed, and none for reads", () => {
     expect(changedRepo([ev("repo.read", "test")])).toBeNull();
-    expect(
-      changedRepo([ev("repo.status", "test"), ev("repo.write", "test")]),
-    ).toBe("test");
+    expect(changedRepo([ev("repo.status", "test"), ev("repo.write", "test")])).toBe("test");
   });
 
   it("offers the push step under a change in a test-branch repository", async () => {
@@ -48,12 +46,8 @@ describe("PushFromChat", () => {
         templates: ["none"],
       },
     });
-    render(
-      <PushFromChat api={api(mock)} evidence={[ev("repo.write", "test")]} />,
-    );
-    expect(
-      await screen.findByRole("button", { name: /test.*prüfen und pushen/ }),
-    ).toBeTruthy();
+    render(<PushFromChat api={api(mock)} evidence={[ev("repo.write", "test")]} />);
+    expect(await screen.findByRole("button", { name: /test.*prüfen und pushen/ })).toBeTruthy();
   });
 
   it("says why there is no button for a read-only repository", async () => {
@@ -64,20 +58,14 @@ describe("PushFromChat", () => {
         templates: ["none"],
       },
     });
-    render(
-      <PushFromChat api={api(mock)} evidence={[ev("repo.write", "test")]} />,
-    );
-    await waitFor(() =>
-      expect(screen.getByText(/schreibgeschützt/)).toBeTruthy(),
-    );
+    render(<PushFromChat api={api(mock)} evidence={[ev("repo.write", "test")]} />);
+    await waitFor(() => expect(screen.getByText(/schreibgeschützt/)).toBeTruthy());
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("shows nothing when no repository was changed", () => {
     const mock = mockFetch({});
-    const { container } = render(
-      <PushFromChat api={api(mock)} evidence={[ev("repo.read", "test")]} />,
-    );
+    const { container } = render(<PushFromChat api={api(mock)} evidence={[ev("repo.read", "test")]} />);
     expect(container.textContent).toBe("");
   });
 });

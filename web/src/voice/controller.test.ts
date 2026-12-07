@@ -40,10 +40,7 @@ describe("PushToTalk", () => {
     await flush();
     expect(ptt.state.state).toBe("speaking");
     ptt.answer("Guten Abend, schön dich zu hören. Wie geht es dir?", true);
-    expect(link.spoken.map((s) => s.text)).toEqual([
-      "Guten Abend, schön dich zu hören.",
-      "Wie geht es dir?",
-    ]);
+    expect(link.spoken.map((s) => s.text)).toEqual(["Guten Abend, schön dich zu hören.", "Wie geht es dir?"]);
     await flush();
     await flush();
     expect(player.played).toBe(2);

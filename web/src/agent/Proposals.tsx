@@ -28,13 +28,7 @@ export function Proposals({ api, question, proposals, onChanged }: Props) {
       <h2>{t("proposal.heading")}</h2>
       <p className="muted small">{t("proposal.intro")}</p>
       {proposals.map((p) => (
-        <ProposalCard
-          key={p.id}
-          api={api}
-          question={question}
-          proposal={p}
-          onChanged={onChanged}
-        />
+        <ProposalCard key={p.id} api={api} question={question} proposal={p} onChanged={onChanged} />
       ))}
     </section>
   );
@@ -66,8 +60,7 @@ export function ProposalCard({
       else await api.refuseProposal(p.id);
       onChanged();
     } catch (err) {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
       onChanged(); // the state may have changed (expired, already run)
     } finally {
       setBusy(false);
@@ -81,8 +74,7 @@ export function ProposalCard({
     try {
       await api.guideControl(p.id, what);
     } catch (err) {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     } finally {
       setBusy(false);
       onChanged();
@@ -103,8 +95,7 @@ export function ProposalCard({
       const created = await api.startAgentTask(prompt);
       window.location.hash = tasksHref(created.id).replace(/^#/, "");
     } catch (err) {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     } finally {
       setChecking(false);
     }
@@ -117,9 +108,7 @@ export function ProposalCard({
         <h3>
           <code>{p.capability}</code> {t("proposal.on", { node: p.node })}
         </h3>
-        <span className={`badge badge-proposal-${p.status}`}>
-          {t(`proposal.status.${p.status}`)}
-        </span>
+        <span className={`badge badge-proposal-${p.status}`}>{t(`proposal.status.${p.status}`)}</span>
       </div>
       {p.kind === "node_action" && (
         <p className="muted small" data-testid="proposal-node-action">
@@ -159,23 +148,10 @@ export function ProposalCard({
       )}
       {pending && (
         <div className="dialog-actions">
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => void decide("execute")}
-          >
-            {busy
-              ? t("proposal.running")
-              : isGuide
-                ? t("guide.showMe")
-                : t("proposal.run")}
+          <button type="button" className="primary" disabled={busy} onClick={() => void decide("execute")}>
+            {busy ? t("proposal.running") : isGuide ? t("guide.showMe") : t("proposal.run")}
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void decide("refuse")}
-          >
+          <button type="button" disabled={busy} onClick={() => void decide("refuse")}>
             {t("proposal.refuse")}
           </button>
         </div>
@@ -186,22 +162,14 @@ export function ProposalCard({
         </p>
       )}
       {p.status === "executed" && isGuide && (
-        <GuideRun
-          proposal={p}
-          busy={busy}
-          onControl={(what) => void control(what)}
-        />
+        <GuideRun proposal={p} busy={busy} onControl={(what) => void control(what)} />
       )}
       {p.status === "executed" && !isGuide && (
         <>
           <p className="notice">{t("proposal.done")}</p>
           <pre>{JSON.stringify(p.result?.output ?? {}, null, 2)}</pre>
           {question !== undefined && (
-            <button
-              type="button"
-              disabled={checking}
-              onClick={() => void check()}
-            >
+            <button type="button" disabled={checking} onClick={() => void check()}>
               {t("proposal.check")}
             </button>
           )}

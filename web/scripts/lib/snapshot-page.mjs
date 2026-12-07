@@ -36,17 +36,43 @@ export function snapshotInPage({ scope, layout, maxNodes }) {
     return s.display === "none" || s.visibility === "hidden";
   };
   const INPUT_ROLE = {
-    checkbox: "checkbox", radio: "radio", range: "slider", search: "searchbox", button: "button",
-    submit: "button", reset: "button", image: "button", number: "spinbutton",
+    checkbox: "checkbox",
+    radio: "radio",
+    range: "slider",
+    search: "searchbox",
+    button: "button",
+    submit: "button",
+    reset: "button",
+    image: "button",
+    number: "spinbutton",
   };
   const TAG_ROLE = {
     a: (el) => (el.hasAttribute("href") ? "link" : null),
-    button: () => "button", select: () => "combobox", textarea: () => "textbox", img: () => "img",
-    h1: () => "heading", h2: () => "heading", h3: () => "heading", h4: () => "heading", h5: () => "heading", h6: () => "heading",
-    ul: () => "list", ol: () => "list", li: () => "listitem", nav: () => "navigation", main: () => "main",
-    header: () => "banner", footer: () => "contentinfo", aside: () => "complementary", form: () => "form",
-    table: () => "table", dialog: () => "dialog", summary: () => "button", progress: () => "progressbar",
-    meter: () => "meter", section: (el) => (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby") ? "region" : null),
+    button: () => "button",
+    select: () => "combobox",
+    textarea: () => "textbox",
+    img: () => "img",
+    h1: () => "heading",
+    h2: () => "heading",
+    h3: () => "heading",
+    h4: () => "heading",
+    h5: () => "heading",
+    h6: () => "heading",
+    ul: () => "list",
+    ol: () => "list",
+    li: () => "listitem",
+    nav: () => "navigation",
+    main: () => "main",
+    header: () => "banner",
+    footer: () => "contentinfo",
+    aside: () => "complementary",
+    form: () => "form",
+    table: () => "table",
+    dialog: () => "dialog",
+    summary: () => "button",
+    progress: () => "progressbar",
+    meter: () => "meter",
+    section: (el) => (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby") ? "region" : null),
     input: (el) => INPUT_ROLE[el.type] ?? "textbox",
   };
   const roleOf = (el) => {
@@ -68,7 +94,10 @@ export function snapshotInPage({ scope, layout, maxNodes }) {
     if (aria) return shorten(aria);
     const by = el.getAttribute("aria-labelledby");
     if (by) {
-      const text = by.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+      const text = by
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
       if (text.trim()) return shorten(text);
     }
     if (role === "img") return shorten(el.getAttribute("alt") ?? el.getAttribute("title"));
@@ -87,7 +116,8 @@ export function snapshotInPage({ scope, layout, maxNodes }) {
       if (v !== null && v !== "false") st[a] = v === "true" ? true : v;
     }
     if (el.required) st.required = true;
-    if (role === "heading") st.level = Number(el.tagName.slice(1)) || Number(el.getAttribute("aria-level")) || undefined;
+    if (role === "heading")
+      st.level = Number(el.tagName.slice(1)) || Number(el.getAttribute("aria-level")) || undefined;
     if (["textbox", "searchbox", "combobox", "slider", "spinbutton"].includes(role) && el.type !== "password") {
       const v = shorten(el.value ?? "", 40);
       if (v) st.value = v;
@@ -95,7 +125,12 @@ export function snapshotInPage({ scope, layout, maxNodes }) {
     return Object.keys(st).length ? st : undefined;
   };
   const directText = (el) =>
-    shorten([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" "));
+    shorten(
+      [...el.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent)
+        .join(" "),
+    );
 
   const nodes = [];
   let total = 0;
@@ -131,7 +166,10 @@ export function snapshotInPage({ scope, layout, maxNodes }) {
       }
     }
     // an img, a form control or a button already says what it holds
-    if (["img", "textbox", "searchbox", "combobox", "slider", "checkbox", "radio", "button", "link"].includes(role ?? "")) return;
+    if (
+      ["img", "textbox", "searchbox", "combobox", "slider", "checkbox", "radio", "button", "link"].includes(role ?? "")
+    )
+      return;
     for (const child of el.children) walk(child, nextDepth);
   };
   walk(root, 0);

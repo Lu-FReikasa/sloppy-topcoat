@@ -17,10 +17,8 @@ function icon(n: ProjectNode): string {
 }
 
 function label(n: ProjectNode, t: (key: string) => string): string {
-  if (n.kind === "task" && n.status)
-    return t(`project.taskStatuses.${n.status}`);
-  if (n.kind === "report" && n.report_kind)
-    return t(`project.reportKinds.${n.report_kind}`);
+  if (n.kind === "task" && n.status) return t(`project.taskStatuses.${n.status}`);
+  if (n.kind === "report" && n.report_kind) return t(`project.reportKinds.${n.report_kind}`);
   return t("project.kindTopic");
 }
 
@@ -57,11 +55,7 @@ export function ListView({
               <button
                 type="button"
                 className="project-toggle"
-                aria-label={
-                  collapsed.has(n.id)
-                    ? t("project.expand")
-                    : t("project.collapse")
-                }
+                aria-label={collapsed.has(n.id) ? t("project.expand") : t("project.collapse")}
                 onClick={() => onToggle(n.id)}
               >
                 {collapsed.has(n.id) ? `▸ ${childCount}` : "▾"}
@@ -70,12 +64,7 @@ export function ListView({
               <span className="project-toggle" aria-hidden="true" />
             )}
             <DoneBox node={n} onComplete={onComplete} />
-            <button
-              type="button"
-              className="project-open"
-              data-node-id={n.id}
-              onClick={() => onOpen(n.id)}
-            >
+            <button type="button" className="project-open" data-node-id={n.id} onClick={() => onOpen(n.id)}>
               <span className="project-number">{n.number}</span>
               <span className="project-icon" aria-hidden="true">
                 {icon(n)}
@@ -83,9 +72,7 @@ export function ListView({
               <span className="project-name">{n.title}</span>
               <AppBadge application={n.application} mode={n.mode} />
               <span className="project-muted">{label(n, t)}</span>
-              {n.current === false && (
-                <span className="project-chip">{t("project.replaced")}</span>
-              )}
+              {n.current === false && <span className="project-chip">{t("project.replaced")}</span>}
             </button>
             <PriorityMark priority={n.priority} />
             <DueText node={n} now={now} zone={zone} />

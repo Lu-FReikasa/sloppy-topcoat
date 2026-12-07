@@ -8,11 +8,7 @@ import i18n from "../i18n";
 import type { ChatMessage, Conversation } from "../types";
 import { MessageView } from "./MessageView";
 
-function msg(
-  id: number,
-  role: "user" | "assistant",
-  at: string | null,
-): ChatMessage {
+function msg(id: number, role: "user" | "assistant", at: string | null): ChatMessage {
   return {
     id,
     role,
@@ -37,14 +33,8 @@ describe("the time on a message", () => {
   it("is shown on user and assistant messages with the full time as hover text", () => {
     render(
       <I18nextProvider i18n={i18n}>
-        <MessageView
-          message={msg(1, "user", "2026-10-02T12:34:56Z")}
-          busy={false}
-        />
-        <MessageView
-          message={msg(2, "assistant", "2026-10-02T12:35:10Z")}
-          busy={false}
-        />
+        <MessageView message={msg(1, "user", "2026-10-02T12:34:56Z")} busy={false} />
+        <MessageView message={msg(2, "assistant", "2026-10-02T12:35:10Z")} busy={false} />
       </I18nextProvider>,
     );
     const times = document.querySelectorAll("time.message-time");
@@ -118,9 +108,7 @@ describe("the date separators", () => {
     expect(separators[0]?.textContent).toContain("2026");
     expect(separators[0]?.textContent).not.toBe(separators[1]?.textContent);
     // order: separator, user, assistant, separator, user, assistant
-    const order = [
-      ...document.querySelectorAll('[data-testid="day-separator"], .talk-msg'),
-    ].map((el) =>
+    const order = [...document.querySelectorAll('[data-testid="day-separator"], .talk-msg')].map((el) =>
       el.getAttribute("data-testid") === "day-separator" ? "-" : "m",
     );
     expect(order.join("")).toBe("-mm-mm");

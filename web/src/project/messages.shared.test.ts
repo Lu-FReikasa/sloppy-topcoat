@@ -12,9 +12,10 @@ interface Entry {
   effect: string;
   label: { en: string; de: string };
 }
-const file = JSON.parse(
-  readFileSync(resolve(process.cwd(), "../proto/messages/registry.json"), "utf8"),
-) as { types: Entry[]; states: string[] };
+const file = JSON.parse(readFileSync(resolve(process.cwd(), "../proto/messages/registry.json"), "utf8")) as {
+  types: Entry[];
+  states: string[];
+};
 
 describe("the message registry", () => {
   it("has the types of proto/messages/registry.json, in the same order", () => {

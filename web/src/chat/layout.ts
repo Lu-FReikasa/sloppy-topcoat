@@ -12,8 +12,7 @@ interface Arranged {
 }
 
 export function arrange(messages: ChatMessage[]): Arranged[] {
-  const says = (m: ChatMessage) =>
-    m.role === "assistant" && (m.kind === undefined || m.kind === "say");
+  const says = (m: ChatMessage) => m.role === "assistant" && (m.kind === undefined || m.kind === "say");
   const out: Arranged[] = [];
   const held: ChatMessage[] = [];
   messages.forEach((m, i) => {

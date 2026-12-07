@@ -55,8 +55,7 @@ function str(value: unknown): string {
 /** The other fields of a change, without ids and without what the card already says. */
 function extraFields(c: ProjectChange): [string, unknown][] {
   return Object.entries(c.preview.fields).filter(
-    ([name, value]) =>
-      !HIDDEN.has(name) && !(name === "kind" && value === "task") && value !== "" && value != null,
+    ([name, value]) => !HIDDEN.has(name) && !(name === "kind" && value === "task") && value !== "" && value != null,
   );
 }
 
@@ -109,9 +108,7 @@ export function SingleChanges({
   const [busy, setBusy] = useState<string | null>(null);
 
   async function decideOne(change: ProjectChange, apply: boolean) {
-    const done = apply
-      ? await api.applyProjectChangeSet(change.id)
-      : await api.refuseProjectChangeSet(change.id);
+    const done = apply ? await api.applyProjectChangeSet(change.id) : await api.refuseProjectChangeSet(change.id);
     onDecided(changeOfSet(done));
   }
 
@@ -186,8 +183,7 @@ export function SingleChanges({
                 return (
                   <li key={c.id} data-status={c.status}>
                     <div>
-                      <strong data-testid="change-title">{str(c.preview.fields.title)}</strong>{" "}
-                      {status(c)}
+                      <strong data-testid="change-title">{str(c.preview.fields.title)}</strong> {status(c)}
                     </div>
                     {body ? (
                       <Body text={body} />
@@ -226,9 +222,7 @@ export function SingleChanges({
             <li key={c.id} data-status={c.status}>
               <div>
                 <strong>{key ? t(`changes.cap.${key}`) : c.capability}</strong>
-                {c.preview.target && (
-                  <span> · {t("changes.inProject", { project: c.preview.target })}</span>
-                )}{" "}
+                {c.preview.target && <span> · {t("changes.inProject", { project: c.preview.target })}</span>}{" "}
                 {status(c)}
               </div>
               {str(c.preview.fields.title) && <p>{str(c.preview.fields.title)}</p>}

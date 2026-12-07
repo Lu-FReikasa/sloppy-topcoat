@@ -62,9 +62,7 @@ function mount(agentScope: ToolScope, agentStatus = 200) {
     dispatch: () => undefined,
   } as ModuleCtx;
   const boot = bootstrap([workspace("office", ["page.chat"])]);
-  render(
-    <>{renderModule("page.chat", ctx, {}, { workspace: "office", boot })}</>,
-  );
+  render(<>{renderModule("page.chat", ctx, {}, { workspace: "office", boot })}</>);
   return mock;
 }
 
@@ -77,9 +75,7 @@ describe("the chat window", () => {
       memory: null,
     };
     const mock = mount(scope);
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "POST")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "POST")).toBe(true));
     // the scope is known before the first conversation is made: nothing is created without it
     expect(mock.calls.find((c) => c.method === "POST")?.body).toEqual({
       tool_scope: scope,

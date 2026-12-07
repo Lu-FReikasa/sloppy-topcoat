@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -55,17 +49,14 @@ function detail(over: Partial<AgentTaskDetail> = {}): AgentTaskDetail {
         },
       ],
       next: "Raise the memory limit.",
-      notes: [
-        "a claim tagged live cited no live evidence and became an assumption",
-      ],
+      notes: ["a claim tagged live cited no live evidence and became an assumption"],
     },
     steps: [
       {
         seq: 1,
         kind: "assistant",
         data: {
-          content:
-            '{"action":"tool","node":"vm-docker","capability":"docker.ps","input":{},"reason":"list them"}',
+          content: '{"action":"tool","node":"vm-docker","capability":"docker.ps","input":{},"reason":"list them"}',
         },
         created_at: "2026-09-30T08:00:02Z",
       },
@@ -122,13 +113,7 @@ describe("TaskView", () => {
       "GET /api/agent/tasks": [],
       ...extra,
     });
-    render(
-      <TasksPage
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-        taskId={d.id}
-        tick={0}
-      />,
-    );
+    render(<TasksPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} taskId={d.id} tick={0} />);
     return mock;
   }
 
@@ -139,26 +124,16 @@ describe("TaskView", () => {
         selector: "p",
       }),
     ).toBeTruthy();
-    const live = screen
-      .getByText("web was killed for memory")
-      .closest("li") as HTMLElement;
+    const live = screen.getByText("web was killed for memory").closest("li") as HTMLElement;
     expect(within(live).getByText("[live]")).toBeTruthy();
     expect(within(live).getByRole("link", { name: /E1/ })).toBeTruthy();
-    const guess = screen
-      .getByText("the limit is too low")
-      .closest("li") as HTMLElement;
+    const guess = screen.getByText("the limit is too low").closest("li") as HTMLElement;
     expect(within(guess).getByText("[Annahme]")).toBeTruthy();
-    expect(
-      within(guess).getByText(/als live bezeichnet, aber ohne Beleg/),
-    ).toBeTruthy();
-    expect(
-      within(guess).getByText(/prüfen mit: docker.inspect web/),
-    ).toBeTruthy();
+    expect(within(guess).getByText(/als live bezeichnet, aber ohne Beleg/)).toBeTruthy();
+    expect(within(guess).getByText(/prüfen mit: docker.inspect web/)).toBeTruthy();
     expect(screen.getByText("Raise the memory limit.")).toBeTruthy();
     // evidence and steps
-    expect(
-      screen.getByText(/docker.ps auf vm-docker/, { selector: "summary" }),
-    ).toBeTruthy();
+    expect(screen.getByText(/docker.ps auf vm-docker/, { selector: "summary" })).toBeTruthy();
     expect(screen.getByText("fragt docker.ps auf vm-docker")).toBeTruthy();
     expect(screen.getByText("list them")).toBeTruthy();
     expect(screen.getByText("Ergebnis E1")).toBeTruthy();
@@ -187,15 +162,11 @@ describe("TaskView", () => {
       },
     ];
     open(d);
-    const item = (await screen.findByText(/the proxy listens on 8443/)).closest(
-      "li",
-    ) as HTMLElement;
+    const item = (await screen.findByText(/the proxy listens on 8443/)).closest("li") as HTMLElement;
     expect(within(item).getByTestId("contradicts").textContent).toBe(
       "widerspricht den Notizen E2 – die Notiz sollte aktualisiert werden",
     );
-    const other = screen
-      .getByText("web was killed for memory")
-      .closest("li") as HTMLElement;
+    const other = screen.getByText("web was killed for memory").closest("li") as HTMLElement;
     expect(within(other).queryByTestId("contradicts")).toBeNull();
   });
 
@@ -212,11 +183,7 @@ describe("TaskView", () => {
     });
     expect(await screen.findByText("Der Agent arbeitet …")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
-    await waitFor(() =>
-      expect(
-        mock.calls.some((c) => c.url === "/api/agent/tasks/t1/cancel"),
-      ).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/agent/tasks/t1/cancel")).toBe(true));
   });
 
   it("continues a stopped task and says why it stopped", async () => {
@@ -226,11 +193,7 @@ describe("TaskView", () => {
     });
     expect(await screen.findByText("von dir abgebrochen")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Weiter" }));
-    await waitFor(() =>
-      expect(
-        mock.calls.some((c) => c.url === "/api/agent/tasks/t1/continue"),
-      ).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/agent/tasks/t1/continue")).toBe(true));
   });
 
   it("shows a failure with its reason", async () => {
@@ -242,14 +205,8 @@ describe("TaskView", () => {
         diagnosis: null,
       }),
     );
-    expect(
-      await screen.findByText(
-        /Die Aufgabe ist fehlgeschlagen: no valid action/,
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("das Modell antwortete nicht in brauchbarer Form"),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Die Aufgabe ist fehlgeschlagen: no valid action/)).toBeTruthy();
+    expect(screen.getByText("das Modell antwortete nicht in brauchbarer Form")).toBeTruthy();
   });
 
   it("names a missing model's real reason (RAM) instead of a generic one", async () => {
@@ -261,28 +218,15 @@ describe("TaskView", () => {
         diagnosis: null,
       }),
     );
-    expect(
-      await screen.findByText(
-        "das Modell konnte nicht geladen werden: zu wenig freier RAM",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("das Modell konnte nicht geladen werden: zu wenig freier RAM")).toBeTruthy();
     expect(screen.getByText(/not enough free RAM/)).toBeTruthy();
   });
 
   it("does not show another user's task: 404 is just an error line", async () => {
     const mock = mockFetch({
-      "GET /api/agent/tasks/zz": jsonResponse(
-        { detail: { code: "not_found" } },
-        404,
-      ),
+      "GET /api/agent/tasks/zz": jsonResponse({ detail: { code: "not_found" } }, 404),
     });
-    render(
-      <TasksPage
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-        taskId="zz"
-        tick={0}
-      />,
-    );
+    render(<TasksPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} taskId="zz" tick={0} />);
     expect(await screen.findByText("Nicht gefunden.")).toBeTruthy();
   });
 });
@@ -320,18 +264,10 @@ describe("TaskView of a coordinator", () => {
         },
       }),
     });
-    render(
-      <TasksPage
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-        tick={0}
-        taskId="t1"
-      />,
-    );
+    render(<TasksPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} tick={0} taskId="t1" />);
     const checks = await screen.findByTestId("checks");
     expect(within(checks).getByText("vm-a")).toBeTruthy();
-    expect(
-      within(checks).getByRole("link", { name: "öffnen" }).getAttribute("href"),
-    ).toBe("#/tasks/k1");
+    expect(within(checks).getByRole("link", { name: "öffnen" }).getAttribute("href")).toBe("#/tasks/k1");
     expect(screen.getByText("vm-a:")).toBeTruthy();
   });
 });

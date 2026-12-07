@@ -41,8 +41,7 @@ function boot() {
 
 // the hub answers slower than the first render, as it does for real: the shell is ready only after
 // the address has been read
-const slow = (body: unknown) => () =>
-  new Promise<Response>((done) => setTimeout(() => done(jsonResponse(body)), 30));
+const slow = (body: unknown) => () => new Promise<Response>((done) => setTimeout(() => done(jsonResponse(body)), 30));
 
 async function load(address: string, b = boot()) {
   window.history.replaceState(null, "", `/${address}`);

@@ -34,7 +34,10 @@ export function WikiPage({ api, id }: Props) {
   const reload = useCallback(() => setLoads((n) => n + 1), []);
 
   // the person's order: a page dragged onto a folder, a folder renamed
-  const failed = useCallback((e: unknown) => setError(t("wiki.failed", { error: describeError(toActionError(e), t, i18n) })), [t, i18n]);
+  const failed = useCallback(
+    (e: unknown) => setError(t("wiki.failed", { error: describeError(toActionError(e), t, i18n) })),
+    [t, i18n],
+  );
   const move = useCallback(
     (page: WikiPageRow, folder: string) => {
       setError("");
@@ -54,21 +57,21 @@ export function WikiPage({ api, id }: Props) {
   return (
     <section className="wiki-shell" data-testid="wiki">
       <div className="wiki">
-      <nav className="wiki-nav" aria-label={t("wiki.tree")} data-testid="wiki-tree">
-        <h1 className="wiki-nav-title">{t("wiki.title")}</h1>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+        <nav className="wiki-nav" aria-label={t("wiki.tree")} data-testid="wiki-tree">
+          <h1 className="wiki-nav-title">{t("wiki.title")}</h1>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {empty && <p className="muted small">{t("wiki.empty")}</p>}
+          {tree && !empty && <WikiNav tree={tree} id={id} onMove={move} onRenameFolder={renameFolder} />}
+        </nav>
+        {id ? (
+          <OpenPage key={id} api={api} id={id} folders={tree ? allFolders(tree) : []} onChanged={reload} />
+        ) : (
+          !empty && <p className="wiki-pick muted">{t("wiki.pick")}</p>
         )}
-        {empty && <p className="muted small">{t("wiki.empty")}</p>}
-        {tree && !empty && <WikiNav tree={tree} id={id} onMove={move} onRenameFolder={renameFolder} />}
-      </nav>
-      {id ? (
-        <OpenPage key={id} api={api} id={id} folders={tree ? allFolders(tree) : []} onChanged={reload} />
-      ) : (
-        !empty && <p className="wiki-pick muted">{t("wiki.pick")}</p>
-      )}
       </div>
     </section>
   );
@@ -119,7 +122,13 @@ function OpenPage({
   if (!detail || !doc) {
     return (
       <article className="wiki-doc">
-        {error ? <p className="error" role="alert">{error}</p> : <p className="muted">{t("app.loading")}</p>}
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <p className="muted">{t("app.loading")}</p>
+        )}
       </article>
     );
   }

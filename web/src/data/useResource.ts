@@ -81,11 +81,7 @@ function fresh<T>(key: string): Snapshot<T> {
   return { key, data: undefined, loading: true, error: null };
 }
 
-export function useResource<T>(
-  key: string,
-  load: () => Promise<T>,
-  options: ResourceOptions<T> = {},
-): Resource<T> {
+export function useResource<T>(key: string, load: () => Promise<T>, options: ResourceOptions<T> = {}): Resource<T> {
   const bus = options.events ?? hubEvents;
   const isLive = options.live !== undefined;
 
@@ -187,8 +183,7 @@ export function useResource<T>(
 
   const mutate = useCallback(
     (next: T | ((current: T | undefined) => T)): void => {
-      const update: Update<T> =
-        typeof next === "function" ? (next as (current: T | undefined) => T) : () => next;
+      const update: Update<T> = typeof next === "function" ? (next as (current: T | undefined) => T) : () => next;
       change(update(snapshotOf(keyRef.current).data), update, true);
     },
     [change, snapshotOf],

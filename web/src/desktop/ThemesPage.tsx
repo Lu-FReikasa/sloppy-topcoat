@@ -108,7 +108,7 @@ export function ThemesPage({ api }: { api: ApiClient }) {
   }
 
   async function remove(key: string) {
-    if (!await askConfirm(t("themes.confirmDelete", { key }))) return;
+    if (!(await askConfirm(t("themes.confirmDelete", { key })))) return;
     setBusy(true);
     try {
       await api.deleteTheme(key);

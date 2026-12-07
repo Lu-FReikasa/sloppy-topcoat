@@ -21,13 +21,7 @@ export function changedRepo(evidence: ReportEvidence[]): string | null {
 
 /** Under a report that changed files in the workshop: the same push step as on the Repositories
  *  page (commit message, the diff on a card, one click), so the user need not leave the chat. */
-export function PushFromChat({
-  api,
-  evidence,
-}: {
-  api: ApiClient;
-  evidence: ReportEvidence[];
-}) {
+export function PushFromChat({ api, evidence }: { api: ApiClient; evidence: ReportEvidence[] }) {
   const { t } = useTranslation();
   const name = changedRepo(evidence);
   const [repo, setRepo] = useState<DevRepo | null | undefined>(undefined);
@@ -50,8 +44,7 @@ export function PushFromChat({
   }, [api, name]);
 
   if (!name || !repo) return null;
-  if (repo.mode !== "test-branch")
-    return <p className="muted small">{t("report.pushReadOnly", { name })}</p>;
+  if (repo.mode !== "test-branch") return <p className="muted small">{t("report.pushReadOnly", { name })}</p>;
   return (
     <div className="report-push">
       <button type="button" onClick={() => setOpen(!open)}>

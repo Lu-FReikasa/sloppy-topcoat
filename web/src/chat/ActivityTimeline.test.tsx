@@ -153,9 +153,7 @@ describe("a note of the second look at a step", () => {
     ];
     expect(summarize(items).steps).toBe(1);
     show(items, false);
-    expect(screen.getByTestId("activity-step_check").textContent).toContain(
-      "the file is cut after 400 lines",
-    );
+    expect(screen.getByTestId("activity-step_check").textContent).toContain("the file is cut after 400 lines");
   });
 });
 

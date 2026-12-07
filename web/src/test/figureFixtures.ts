@@ -8,7 +8,10 @@ import { figuresOf, type FigureData } from "../persona/figures";
 // the tests run in web/ (vitest's root)
 const SHIPPED = join(process.cwd(), "..", "hub", "src", "topcoat_hub", "plugin_data", "clipper.json");
 
-export const CLIPPER_MANIFEST: Record<string, unknown> = JSON.parse(readFileSync(SHIPPED, "utf8")) as Record<string, unknown>;
+export const CLIPPER_MANIFEST: Record<string, unknown> = JSON.parse(readFileSync(SHIPPED, "utf8")) as Record<
+  string,
+  unknown
+>;
 
 export const CLIPPER: FigureData = figuresOf([CLIPPER_MANIFEST])[0] as FigureData;
 

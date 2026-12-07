@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
@@ -50,40 +44,24 @@ describe("the calendar", () => {
   const B = node({ id: "b", title: "No date yet", number: "2" });
 
   function show(onMove = vi.fn(), onOpen = vi.fn()) {
-    render(
-      <CalendarView
-        tasks={[A, B]}
-        zone={ZONE}
-        selectedId={null}
-        onOpen={onOpen}
-        onMove={onMove}
-      />,
-    );
+    render(<CalendarView tasks={[A, B]} zone={ZONE} selectedId={null} onOpen={onOpen} onMove={onMove} />);
     return { onMove, onOpen };
   }
 
   it("puts a task on its due day, marks the day it starts, and lists a task without a date apart", () => {
     show();
-    const due = document.querySelector(
-      `[data-day="${dayKey(today)}"]`,
-    ) as HTMLElement;
+    const due = document.querySelector(`[data-day="${dayKey(today)}"]`) as HTMLElement;
     expect(within(due).getByText("Write plan")).toBeTruthy();
     const startDay = new Date(Date.UTC(today.y, today.m - 1, today.d - 2));
     const key = `${startDay.getUTCFullYear()}-${String(startDay.getUTCMonth() + 1).padStart(2, "0")}-${String(startDay.getUTCDate()).padStart(2, "0")}`;
     const start = document.querySelector(`[data-day="${key}"]`);
     if (start) expect(start.textContent).toContain("▸ Write plan");
-    expect(
-      within(screen.getByRole("region", { name: "Without a date" })).getByText(
-        "No date yet",
-      ),
-    ).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Without a date" })).getByText("No date yet")).toBeTruthy();
   });
 
   it("moves all dates of a task with Alt and an arrow key", () => {
     const { onMove } = show();
-    const button = within(
-      document.querySelector(`[data-day="${dayKey(today)}"]`) as HTMLElement,
-    ).getByRole("button", {
+    const button = within(document.querySelector(`[data-day="${dayKey(today)}"]`) as HTMLElement).getByRole("button", {
       name: "Write plan",
     });
     fireEvent.keyDown(button, { key: "ArrowRight", altKey: true });
@@ -103,9 +81,7 @@ describe("the calendar", () => {
   it("moves a dragged task to the day it is dropped on, and opens it on a plain click", () => {
     const { onMove, onOpen } = show();
     const task = screen.getByText("Write plan").closest("li") as HTMLElement;
-    const target = document.querySelector(
-      `[data-day="${dayKey({ ...today, d: today.d })}"]`,
-    ) as HTMLElement;
+    const target = document.querySelector(`[data-day="${dayKey({ ...today, d: today.d })}"]`) as HTMLElement;
     const other = Array.from(document.querySelectorAll("[data-day]")).find(
       (c) => c !== target && !c.className.includes("is-outside"),
     ) as HTMLElement;
@@ -134,9 +110,7 @@ describe("the calendar", () => {
   it("gives a task without a date the end of the day it is dropped on", () => {
     const { onMove } = show();
     const task = screen.getByText("No date yet").closest("li") as HTMLElement;
-    const cell = document.querySelector(
-      `[data-day="${dayKey(today)}"]`,
-    ) as HTMLElement;
+    const cell = document.querySelector(`[data-day="${dayKey(today)}"]`) as HTMLElement;
     document.elementFromPoint = vi.fn(() => cell);
     fireEvent.pointerDown(task, {
       button: 0,
@@ -155,9 +129,7 @@ describe("the calendar", () => {
     show();
     const title = () => document.querySelector("[aria-live]")!.textContent;
     const here = title();
-    expect(
-      document.querySelectorAll("[data-day]").length,
-    ).toBeGreaterThanOrEqual(28);
+    expect(document.querySelectorAll("[data-day]").length).toBeGreaterThanOrEqual(28);
     fireEvent.click(screen.getByRole("button", { name: "Later" }));
     expect(title()).not.toBe(here);
     fireEvent.click(screen.getByRole("button", { name: "Earlier" }));
@@ -203,15 +175,7 @@ describe("the Gantt chart", () => {
   ];
 
   function show(onMove = vi.fn(), onOpen = vi.fn()) {
-    render(
-      <GanttView
-        nodes={nodes}
-        zone={ZONE}
-        selectedId={null}
-        onOpen={onOpen}
-        onMove={onMove}
-      />,
-    );
+    render(<GanttView nodes={nodes} zone={ZONE} selectedId={null} onOpen={onOpen} onMove={onMove} />);
     return { onMove, onOpen };
   }
   const bar = (name: RegExp) => screen.getByRole("button", { name });
@@ -219,42 +183,26 @@ describe("the Gantt chart", () => {
   it("draws a row for each entry, an arrow for what a task waits for and says what is off the chart", () => {
     show();
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
-    expect(
-      bar(/Topcoat 1\.1 Design, .*2.* – .*4/).getAttribute("class"),
-    ).toContain("gantt-task");
-    expect(bar(/Topcoat 1 Phase/).getAttribute("class")).toContain(
-      "gantt-summary",
-    );
-    expect(bar(/Topcoat 2 Ship/).getAttribute("class")).toContain(
-      "gantt-milestone",
-    );
+    expect(bar(/Topcoat 1\.1 Design, .*2.* – .*4/).getAttribute("class")).toContain("gantt-task");
+    expect(bar(/Topcoat 1 Phase/).getAttribute("class")).toContain("gantt-summary");
+    expect(bar(/Topcoat 2 Ship/).getAttribute("class")).toContain("gantt-milestone");
     expect(document.querySelectorAll(".gantt-arrow")).toHaveLength(1);
-    expect(
-      screen.getByText(/1 tasks wait for something that is not on this chart/),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: /Topcoat 3 Later/ }),
-    ).toBeNull(); // no date, no bar
+    expect(screen.getByText(/1 tasks wait for something that is not on this chart/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Topcoat 3 Later/ })).toBeNull(); // no date, no bar
   });
 
   it("moves a task by a day, or by a week with Shift, from the keyboard", () => {
     const { onMove } = show();
     fireEvent.keyDown(bar(/1\.1 Design/), { key: "ArrowRight" });
-    expect(onMove).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: "a" }),
-      {
-        start_at: "2026-11-03T09:00:00+01:00",
-        end_at: "2026-11-05T17:00:00+01:00",
-      },
-    );
+    expect(onMove).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), {
+      start_at: "2026-11-03T09:00:00+01:00",
+      end_at: "2026-11-05T17:00:00+01:00",
+    });
     fireEvent.keyDown(bar(/1\.1 Design/), { key: "ArrowLeft", shiftKey: true });
-    expect(onMove).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: "a" }),
-      {
-        start_at: "2026-10-26T09:00:00+01:00",
-        end_at: "2026-10-28T17:00:00+01:00",
-      },
-    );
+    expect(onMove).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), {
+      start_at: "2026-10-26T09:00:00+01:00",
+      end_at: "2026-10-28T17:00:00+01:00",
+    });
   });
 
   it("leaves Ctrl+arrow to the desktop (the focus to the next window): a bar does not move", () => {
@@ -297,9 +245,7 @@ describe("the Gantt chart", () => {
     fireEvent.change(screen.getByLabelText("Zoom"), {
       target: { value: "48" },
     });
-    expect(Number(document.querySelector("svg")!.getAttribute("width"))).toBe(
-      before * 2,
-    );
+    expect(Number(document.querySelector("svg")!.getAttribute("width"))).toBe(before * 2);
   });
 });
 
@@ -317,20 +263,15 @@ describe("the page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
     await screen.findByRole("heading", { name: "Topcoat", level: 2 });
     fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
-    const button = within(
-      document.querySelector(`[data-day="${dayKey(today)}"]`) as HTMLElement,
-    ).getByRole("button", { name: "Plan" });
+    const button = within(document.querySelector(`[data-day="${dayKey(today)}"]`) as HTMLElement).getByRole("button", {
+      name: "Plan",
+    });
     fireEvent.keyDown(button, { key: "ArrowRight", altKey: true });
     await waitFor(() =>
-      expect(api.updateProjectNode).toHaveBeenCalledWith(
-        "t1",
-        expect.objectContaining({ revision: 3 }),
-      ),
+      expect(api.updateProjectNode).toHaveBeenCalledWith("t1", expect.objectContaining({ revision: 3 })),
     );
     fireEvent.click(screen.getByRole("button", { name: "Gantt" }));
-    await waitFor(() =>
-      expect(screen.getByRole("group", { name: "Gantt" })).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByRole("group", { name: "Gantt" })).toBeTruthy());
     fireEvent.keyDown(screen.getByRole("button", { name: /Topcoat 1 Plan/ }), {
       key: "ArrowLeft",
     });

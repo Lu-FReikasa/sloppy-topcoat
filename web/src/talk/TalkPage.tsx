@@ -135,8 +135,7 @@ export function sectionBreaks(
     if (!before) return;
     const index = messages.findIndex((m) => m.id >= seg.first_message_id);
     if (index <= 0) return;
-    const gap =
-      (Date.parse(seg.started_at) - Date.parse(before.ended_at)) / 1000;
+    const gap = (Date.parse(seg.started_at) - Date.parse(before.ended_at)) / 1000;
     out.push({
       index,
       summary: before.summary,
@@ -161,19 +160,7 @@ export function TalkPage({
   // in the overlay it stands at the windows already, not twice
   const inOverlay = overlayOf(window.location.search);
   const personaFigure = figureOfPersona(useFigures(api), useDefaultPersonaKey(api, !inOverlay));
-  const {
-    state,
-    open,
-    send,
-    stop,
-    attach,
-    create,
-    adopt,
-    regenerate,
-    continueAnswer,
-    update,
-    undoNote,
-  } = chat;
+  const { state, open, send, stop, attach, create, adopt, regenerate, continueAnswer, update, undoNote } = chat;
   const [draft, setDraft] = useState("");
   // D125: images for the next message (pasted, dropped or chosen)
   const pictures = useImageDraft();
@@ -210,9 +197,7 @@ export function TalkPage({
   }, [api]);
 
   // the conversation the person last spoke in, in this application
-  const mine = state.conversations.filter(
-    (c) => (c.application ?? DEFAULT_APPLICATION) === application,
-  );
+  const mine = state.conversations.filter((c) => (c.application ?? DEFAULT_APPLICATION) === application);
   const id = conversationId ?? mine[0]?.id;
   useEffect(() => {
     if (!state.listLoaded) return;
@@ -246,14 +231,14 @@ export function TalkPage({
     setAsked((prev) => new Set(prev).add(messageId));
     void api.reviewMessage(messageId).then(
       () => {
-        for (const ms of [3000, 8000, 20000, 45000])
-          window.setTimeout(() => setReviewTick((n) => n + 1), ms);
+        for (const ms of [3000, 8000, 20000, 45000]) window.setTimeout(() => setReviewTick((n) => n + 1), ms);
       },
-      () => setAsked((prev) => {
-        const next = new Set(prev);
-        next.delete(messageId);
-        return next;
-      }),
+      () =>
+        setAsked((prev) => {
+          const next = new Set(prev);
+          next.delete(messageId);
+          return next;
+        }),
     );
   };
   const notes = id ? state.notes[id] : undefined;
@@ -285,9 +270,7 @@ export function TalkPage({
   }, [api, id, messageCount, running]);
 
   useEffect(() => {
-    const last = detail?.messages.find(
-      (m) => m.role === "assistant" && m.status === "running",
-    );
+    const last = detail?.messages.find((m) => m.role === "assistant" && m.status === "running");
     if (detail && last && !state.streams[detail.id]) attach(detail.id, last.id);
   }, [detail, state.streams, attach]);
 
@@ -310,9 +293,7 @@ export function TalkPage({
     api.conversationThread(id).then(setThread, () => undefined);
   }, [api, id, messageCount, running]);
   // the chats this one continues, shown above it as one history
-  const earlierSections = thread?.enabled
-    ? thread.sections.filter((s) => !s.current)
-    : [];
+  const earlierSections = thread?.enabled ? thread.sections.filter((s) => !s.current) : [];
   const earlierKey = earlierSections.map((s) => s.id).join(",");
   useEffect(() => {
     if (!showEarlier) return;
@@ -323,9 +304,7 @@ export function TalkPage({
     section: s,
     messages: visibleMessages(state.details[s.id]?.messages ?? []),
   }));
-  const history = wantBreak
-    ? []
-    : [...(showEarlier ? earlier.flatMap((e) => e.messages) : []), ...messages];
+  const history = wantBreak ? [] : [...(showEarlier ? earlier.flatMap((e) => e.messages) : []), ...messages];
   // the secretary's work cards (D112, #37): only Chat's own conversations hand tasks on
   const cards = useWorkCards(
     api,
@@ -339,24 +318,16 @@ export function TalkPage({
   (showEarlier ? earlier : []).forEach((e, i) => {
     const before = earlier[i - 1]?.section;
     if (before && e.messages.length > 0) {
-      breaks.set(
-        offset,
-        breakBetween(offset, before, e.section.started_at, thread),
-      );
+      breaks.set(offset, breakBetween(offset, before, e.section.started_at, thread));
     }
     offset += e.messages.length;
   });
   const lastEarlier = showEarlier ? earlier.at(-1)?.section : undefined;
   if (lastEarlier && offset > 0 && messages.length > 0) {
-    breaks.set(
-      offset,
-      breakBetween(offset, lastEarlier, messages[0]?.created_at ?? "", thread),
-    );
+    breaks.set(offset, breakBetween(offset, lastEarlier, messages[0]?.created_at ?? "", thread));
   }
   // sections cut inside one chat (chats from before sections were chats of their own)
-  for (const b of sections?.enabled
-    ? sectionBreaks(messages, sections.segments, sections.idle_seconds)
-    : []) {
+  for (const b of sections?.enabled ? sectionBreaks(messages, sections.segments, sections.idle_seconds) : []) {
     breaks.set(b.index + offset, b);
   }
   // one answer per question: the hub's "looking now" bubble is not shown and the report card
@@ -380,8 +351,7 @@ export function TalkPage({
     }
   }, [stream?.activity]);
   const pendingBreak = wantBreak;
-  const { ref, onScroll, stick, unseen, jump } =
-    useStickToBottom<HTMLDivElement>([messages.length, stream?.text]);
+  const { ref, onScroll, stick, unseen, jump } = useStickToBottom<HTMLDivElement>([messages.length, stream?.text]);
 
   /** Where the next message goes: this chat, or (after a rest, or when a new section was asked
    *  for) a new chat that continues it. */
@@ -442,13 +412,9 @@ export function TalkPage({
     stopVoice.current = voice.cancel;
   });
   // D127 live mode (#251): the hub writes the transcript; the page shows the chat again per line
-  const live = useLiveTalk(
-    api,
-    { conversationId: detail?.id, language: (i18n.language || "de").slice(0, 2) },
-    () => {
-      if (detail) open(detail.id);
-    },
-  );
+  const live = useLiveTalk(api, { conversationId: detail?.id, language: (i18n.language || "de").slice(0, 2) }, () => {
+    if (detail) open(detail.id);
+  });
   useEffect(() => {
     sendSpoken.current(); // what was said while an answer was still written (or in another chat)
   }, [running, detail?.id]);
@@ -498,8 +464,7 @@ export function TalkPage({
   const showText = running && (stream?.text ?? "") !== "";
   // what can be done with the last answer: ask for it again, or let a cut-off one go on
   const lastAnswer = lastShown?.role === "assistant" ? lastShown : undefined;
-  const cutOff =
-    lastAnswer?.status === "truncated" || lastAnswer?.status === "interrupted";
+  const cutOff = lastAnswer?.status === "truncated" || lastAnswer?.status === "interrupted";
   return (
     <section ref={room} className="talk" aria-label={t("talk.label")}>
       {(detail || headerActions) && (
@@ -524,20 +489,10 @@ export function TalkPage({
           {headerActions && <div className="talk-head-actions">{headerActions}</div>}
         </header>
       )}
-      <div
-        className="talk-stream"
-        ref={ref}
-        onScroll={onScroll}
-        role="log"
-        aria-live="polite"
-      >
+      <div className="talk-stream" ref={ref} onScroll={onScroll} role="log" aria-live="polite">
         {!detail && <p className="muted">{t("app.loading")}</p>}
         {detail && !wantBreak && !showEarlier && earlierSections.length > 0 && (
-          <button
-            type="button"
-            className="talk-earlier"
-            onClick={() => setShowEarlier(true)}
-          >
+          <button type="button" className="talk-earlier" onClick={() => setShowEarlier(true)}>
             {t("talk.showEarlier")}
           </button>
         )}
@@ -549,22 +504,15 @@ export function TalkPage({
         )}
         {arranged.map(({ message: m, report }, i) => {
           const day = dayKey(m.created_at);
-          const first =
-            day !== null &&
-            (i === 0 || dayKey(arranged[i - 1]?.message.created_at) !== day);
+          const first = day !== null && (i === 0 || dayKey(arranged[i - 1]?.message.created_at) !== day);
           const cut = cutAt.get(m.id);
           return (
             <div key={m.id} className="talk-row">
               {cut && (
-                <div
-                  className="section-break"
-                  role="separator"
-                  data-testid="section-break"
-                >
+                <div className="section-break" role="separator" data-testid="section-break">
                   <span>
                     {t("talk.sectionBreak")}
-                    {cut.pauseMinutes > 0 &&
-                      ` · ${t("talk.sectionPause", { minutes: cut.pauseMinutes })}`}
+                    {cut.pauseMinutes > 0 && ` · ${t("talk.sectionPause", { minutes: cut.pauseMinutes })}`}
                   </span>
                   {cut.summary && (
                     <details>
@@ -575,26 +523,17 @@ export function TalkPage({
                 </div>
               )}
               {first && m.created_at && (
-                <div
-                  className="day-separator"
-                  role="separator"
-                  data-testid="day-separator"
-                >
+                <div className="day-separator" role="separator" data-testid="day-separator">
                   <span>{dayLabel(m.created_at, i18n.language)}</span>
                 </div>
               )}
-              {m.role === "assistant" &&
-                m.activity &&
-                m.activity.some((a) => !isVisionNote(a)) && (
-                  // a chain that only says what happened to the images is no chain of steps:
-                  // the notice under the answer says it (D125)
-                  <div className="talk-chain">
-                    <ActivityTimeline
-                      items={m.activity}
-                      live={m.status === "running"}
-                    />
-                  </div>
-                )}
+              {m.role === "assistant" && m.activity && m.activity.some((a) => !isVisionNote(a)) && (
+                // a chain that only says what happened to the images is no chain of steps:
+                // the notice under the answer says it (D125)
+                <div className="talk-chain">
+                  <ActivityTimeline items={m.activity} live={m.status === "running"} />
+                </div>
+              )}
               {m.kind === "handoff" ? (
                 <HandoffCard message={m} api={api} />
               ) : m.kind === "reaction" ? (
@@ -606,9 +545,7 @@ export function TalkPage({
                   {m.content}
                 </div>
               ) : (
-                <div
-                  className={`talk-msg ${m.role === "user" ? "talk-user" : "talk-assistant"}`}
-                >
+                <div className={`talk-msg ${m.role === "user" ? "talk-user" : "talk-assistant"}`}>
                   {m.kind === "report" && m.report ? (
                     <details className="talk-report">
                       <summary>{t("talk.report")}</summary>
@@ -616,16 +553,16 @@ export function TalkPage({
                     </details>
                   ) : m.role === "assistant" ? (
                     <>
-                      <ThemeCardContext.Provider value={api}><Markdown text={m.content} /></ThemeCardContext.Provider>
+                      <ThemeCardContext.Provider value={api}>
+                        <Markdown text={m.content} />
+                      </ThemeCardContext.Provider>
                       {m.report?.research_offer && api && id && (
                         <ResearchOffer api={api} conversationId={id} messageId={m.id} offer={m.report.research_offer} />
                       )}
                     </>
                   ) : (
                     <>
-                      {m.images && m.images.length > 0 && (
-                        <MessageImages images={m.images} load={loadImage} />
-                      )}
+                      {m.images && m.images.length > 0 && <MessageImages images={m.images} load={loadImage} />}
                       {m.content}
                     </>
                   )}
@@ -633,19 +570,12 @@ export function TalkPage({
                     // the check of this answer: at its end, folded, not a message of its own
                     <details className="talk-report">
                       <summary>{t("talk.report")}</summary>
-                      <ReportCardView
-                        card={report.report}
-                        api={api}
-                        withChanges={false}
-                      />
+                      <ReportCardView card={report.report} api={api} withChanges={false} />
                     </details>
                   )}
                   {report?.report?.changes_for && api && (
                     // what the check prepared is read at once, not behind the folded report
-                    <PreparedChanges
-                      api={api}
-                      taskId={report.report.changes_for}
-                    />
+                    <PreparedChanges api={api} taskId={report.report.changes_for} />
                   )}
                 </div>
               )}
@@ -673,128 +603,81 @@ export function TalkPage({
                 <WorkCardView key={card.id} card={card} api={api} />
               ))}
               {m.role === "assistant" && notes?.[m.id] && id && (
-                <RememberedNotes
-                  notes={notes[m.id]!}
-                  onUndo={(noteId, kind) => void undoNote(id, noteId, kind)}
-                />
+                <RememberedNotes notes={notes[m.id]!} onUndo={(noteId, kind) => void undoNote(id, noteId, kind)} />
               )}
-              {reviews[m.id] !== undefined && (
-                <ReviewNote review={reviews[m.id]!} api={api} />
+              {reviews[m.id] !== undefined && <ReviewNote review={reviews[m.id]!} api={api} />}
+              {m.role === "assistant" && m.activity?.some((a) => a.data?.event === "vision_blind") && (
+                // D125: the model of this answer could not see the images it was given
+                <p className="talk-calm" role="status" data-testid="vision-blind">
+                  {t("images.blind")}
+                </p>
               )}
-              {m.role === "assistant" &&
-                m.activity?.some((a) => a.data?.event === "vision_blind") && (
-                  // D125: the model of this answer could not see the images it was given
-                  <p className="talk-calm" role="status" data-testid="vision-blind">
-                    {t("images.blind")}
-                  </p>
-                )}
-              {m.role === "assistant" &&
-                (m.status === "error" || m.status === "interrupted") && (
-                  <p className="talk-calm" role="status">
-                    {t("talk.failed")}
-                  </p>
-                )}
-              {m.role === "assistant" && (
-                <EvidenceMark message={m} light={lights[m.id] ?? null} />
+              {m.role === "assistant" && (m.status === "error" || m.status === "interrupted") && (
+                <p className="talk-calm" role="status">
+                  {t("talk.failed")}
+                </p>
               )}
+              {m.role === "assistant" && <EvidenceMark message={m} light={lights[m.id] ?? null} />}
             </div>
           );
         })}
         {!running && offerAt != null && lastShown?.id === offerAt && detail && (
           <p className="notice-line" data-testid="check-offer">
             <span>{t("check.offer")} </span>
-            <button
-              type="button"
-              onClick={() => send(detail.id, t("check.offerAsk"), "on")}
-            >
+            <button type="button" onClick={() => send(detail.id, t("check.offerAsk"), "on")}>
               {t("check.offerButton")}
             </button>
           </p>
         )}
-        {!running &&
-          lastShown?.role === "assistant" &&
-          lastShown.activity?.some((i) => i.kind === "announce") && (
-            <p
-              className="notice-line"
-              data-testid="announce-note"
-              role="status"
-            >
-              <span>{t("chain.announce.note")} </span>
-              <button
-                type="button"
-                onClick={() =>
-                  detail && void post(detail.id, t("chain.announce.doIt"))
-                }
-              >
-                {t("chain.announce.button")}
-              </button>
-            </p>
-          )}
+        {!running && lastShown?.role === "assistant" && lastShown.activity?.some((i) => i.kind === "announce") && (
+          <p className="notice-line" data-testid="announce-note" role="status">
+            <span>{t("chain.announce.note")} </span>
+            <button type="button" onClick={() => detail && void post(detail.id, t("chain.announce.doIt"))}>
+              {t("chain.announce.button")}
+            </button>
+          </p>
+        )}
         {running && chain.some((a) => !isVisionNote(a)) && (
           <div className="talk-chain" data-testid="talk-chain">
             <ActivityTimeline items={chain} live />
             {stream?.meta?.message_id && stream.check && !stream.check.done && (
-              <CheckControls
-                api={api}
-                messageId={stream.meta.message_id}
-                items={chain}
-              />
+              <CheckControls api={api} messageId={stream.meta.message_id} items={chain} />
             )}
           </div>
         )}
         {showText && (
           <div className="talk-msg talk-assistant" data-testid="talk-live">
-            <ThemeCardContext.Provider value={api}><Markdown text={stream?.text ?? ""} /></ThemeCardContext.Provider>
+            <ThemeCardContext.Provider value={api}>
+              <Markdown text={stream?.text ?? ""} />
+            </ThemeCardContext.Provider>
           </div>
         )}
         {pendingBreak && (
-          <div
-            className="section-break"
-            role="separator"
-            data-testid="section-pending"
-          >
+          <div className="section-break" role="separator" data-testid="section-pending">
             <span>{t("talk.sectionBreakPending")}</span>
-            <button
-              type="button"
-              className="tp-link"
-              onClick={() => setWantBreak(false)}
-            >
+            <button type="button" className="tp-link" onClick={() => setWantBreak(false)}>
               {t("talk.sectionCancel")}
             </button>
           </div>
         )}
-        {running &&
-          !showText &&
-          chain.length === 0 &&
-          stream?.progress !== undefined && (
-            <div className="talk-progress" data-testid="talk-progress">
-              <DoneSteps
-                steps={(stream.check?.steps ?? []).filter(
-                  (x) => x.kind === "call",
-                )}
-              />
-              <ProgressLine text={stream.progress} />
-            </div>
-          )}
-        {running &&
-          !showText &&
-          chain.length === 0 &&
-          stream?.progress === undefined && (
-            <p className="muted talk-thinking" role="status">
-              {t("talk.thinking")}
-            </p>
-          )}
+        {running && !showText && chain.length === 0 && stream?.progress !== undefined && (
+          <div className="talk-progress" data-testid="talk-progress">
+            <DoneSteps steps={(stream.check?.steps ?? []).filter((x) => x.kind === "call")} />
+            <ProgressLine text={stream.progress} />
+          </div>
+        )}
+        {running && !showText && chain.length === 0 && stream?.progress === undefined && (
+          <p className="muted talk-thinking" role="status">
+            {t("talk.thinking")}
+          </p>
+        )}
         {!running && stream?.error && (
           <p className="talk-calm" role="alert">
             {failedText(stream.error, t)}
           </p>
         )}
         {!running && work !== "idle" && (
-          <p
-            className="muted talk-thinking"
-            role="status"
-            data-testid="background-work"
-          >
+          <p className="muted talk-thinking" role="status" data-testid="background-work">
             {t("talk.background")}
           </p>
         )}
@@ -808,11 +691,7 @@ export function TalkPage({
         {detail && !running && lastAnswer && (
           <>
             {cutOff && (
-              <button
-                type="button"
-                title={t("talk.continueHint")}
-                onClick={() => continueAnswer(detail.id)}
-              >
+              <button type="button" title={t("talk.continueHint")} onClick={() => continueAnswer(detail.id)}>
                 {t("talk.continue")}
               </button>
             )}
@@ -848,30 +727,24 @@ export function TalkPage({
                   overview={overview}
                   scope={detail.tool_scope}
                   defaultOn={settings?.user.internet ?? true}
-                  onChange={(scope) =>
-                    void update(detail.id, { tool_scope: scope })
-                  }
+                  onChange={(scope) => void update(detail.id, { tool_scope: scope })}
                 />
               )}
-              {overview && (
-                <ScopeHint overview={overview} scope={detail.tool_scope} />
-              )}
+              {overview && <ScopeHint overview={overview} scope={detail.tool_scope} />}
               <ExportButtons conversation={detail} />
             </div>
           </details>
         )}
-        {(sections?.enabled || thread?.enabled) &&
-          detail &&
-          messages.length > 0 && (
-            <button
-              type="button"
-              title={t("talk.newSectionHint")}
-              disabled={running || pendingBreak}
-              onClick={() => setWantBreak(true)}
-            >
-              {t("talk.newSection")}
-            </button>
-          )}
+        {(sections?.enabled || thread?.enabled) && detail && messages.length > 0 && (
+          <button
+            type="button"
+            title={t("talk.newSectionHint")}
+            disabled={running || pendingBreak}
+            onClick={() => setWantBreak(true)}
+          >
+            {t("talk.newSection")}
+          </button>
+        )}
       </div>
       {personaFigure && detail && !inOverlay && (
         <Figure
@@ -886,11 +759,7 @@ export function TalkPage({
       )}
       <VoiceProblemLine voice={voice} />
       <LiveTalkLine live={live} />
-      <ImageDraftStrip
-        images={pictures.images}
-        problem={pictures.problem}
-        onRemove={pictures.remove}
-      />
+      <ImageDraftStrip images={pictures.images} problem={pictures.problem} onRemove={pictures.remove} />
       <form
         className="talk-composer"
         onSubmit={(e) => {
@@ -907,10 +776,7 @@ export function TalkPage({
           void pictures.add(files);
         }}
       >
-        <ImageAttachButton
-          disabled={!detail}
-          onFiles={(files) => void pictures.add(files)}
-        />
+        <ImageAttachButton disabled={!detail} onFiles={(files) => void pictures.add(files)} />
         <textarea
           ref={input}
           rows={MIN_LINES}

@@ -99,7 +99,12 @@ describe("stagesOf", () => {
 
   it("treats unknown ids and loops as no dependency instead of hanging", () => {
     const loop = [sub({ id: "s1", depends_on: ["s2", "gone"] }), sub({ id: "s2", depends_on: ["s1"] })];
-    expect(stagesOf(loop).flat().map((s) => s.id).sort()).toEqual(["s1", "s2"]);
+    expect(
+      stagesOf(loop)
+        .flat()
+        .map((s) => s.id)
+        .sort(),
+    ).toEqual(["s1", "s2"]);
     expect(stagesOf([])).toEqual([]);
   });
 });

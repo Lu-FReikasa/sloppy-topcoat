@@ -45,9 +45,7 @@ export function LabelsEditor({
     const title = text.trim();
     if (!title) return;
     try {
-      let label = known.find(
-        (l) => l.title.toLowerCase() === title.toLowerCase(),
-      );
+      let label = known.find((l) => l.title.toLowerCase() === title.toLowerCase());
       if (!label) label = await api.createProjectLabel({ title });
       await api.setProjectNodeLabels(node.id, { add: [label.id] });
       setText("");
@@ -72,11 +70,7 @@ export function LabelsEditor({
         {(node.labels ?? []).map((l) => (
           <span key={l.id} className="project-chip">
             {l.title}
-            <button
-              type="button"
-              aria-label={t("project.removeLabel", { label: l.title })}
-              onClick={() => take(l)}
-            >
+            <button type="button" aria-label={t("project.removeLabel", { label: l.title })} onClick={() => take(l)}>
               ×
             </button>
           </span>
@@ -153,10 +147,7 @@ export function RelationsEditor({
   const add = async () => {
     if (!other) return;
     try {
-      setRelations(
-        (await api.addProjectRelation(node.id, { other_id: other, kind }))
-          .relations,
-      );
+      setRelations((await api.addProjectRelation(node.id, { other_id: other, kind })).relations);
       setFound([]);
       setQuery("");
       setOther("");
@@ -177,9 +168,7 @@ export function RelationsEditor({
   return (
     <fieldset className="project-extra">
       <legend>{t("project.relations")}</legend>
-      {relations !== null && relations.length === 0 && (
-        <p className="project-muted">{t("project.noRelations")}</p>
-      )}
+      {relations !== null && relations.length === 0 && <p className="project-muted">{t("project.noRelations")}</p>}
       <ul className="project-list">
         {(relations ?? []).map((r) => (
           <li key={r.id} className="project-row">
@@ -187,11 +176,7 @@ export function RelationsEditor({
             <span className="project-name">
               {r.other.ref} {r.other.title}
             </span>
-            <button
-              type="button"
-              onClick={() => end(r)}
-              aria-label={`${t("project.endRelation")}: ${r.other.ref}`}
-            >
+            <button type="button" onClick={() => end(r)} aria-label={`${t("project.endRelation")}: ${r.other.ref}`}>
               {t("project.endRelation")}
             </button>
           </li>
@@ -221,11 +206,7 @@ export function RelationsEditor({
       </form>
       {found.length > 0 && (
         <div className="project-bar">
-          <select
-            aria-label={t("project.addRelation")}
-            value={other}
-            onChange={(e) => setOther(e.target.value)}
-          >
+          <select aria-label={t("project.addRelation")} value={other} onChange={(e) => setOther(e.target.value)}>
             {found.map((n) => (
               <option key={n.id} value={n.id}>
                 {n.ref} {n.title}
@@ -272,12 +253,7 @@ export function RemindersEditor({
     void Promise.resolve().then(load);
   }, [load]);
 
-  const hasDate =
-    date === "due"
-      ? node.due_at
-      : date === "start"
-        ? node.start_at
-        : node.end_at;
+  const hasDate = date === "due" ? node.due_at : date === "start" ? node.start_at : node.end_at;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
@@ -315,9 +291,7 @@ export function RemindersEditor({
   return (
     <fieldset className="project-extra">
       <legend>{t("project.reminders")}</legend>
-      {reminders !== null && reminders.length === 0 && (
-        <p className="project-muted">{t("project.noReminders")}</p>
-      )}
+      {reminders !== null && reminders.length === 0 && <p className="project-muted">{t("project.noReminders")}</p>}
       <ul className="project-list">
         {(reminders ?? []).map((r) => (
           <li key={r.id} className="project-row">

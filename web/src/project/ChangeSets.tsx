@@ -16,8 +16,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
  *  no `change`; they fall back to the kinds of the Akte lines. */
 function OperationDetail({ p, op }: { p: Preview; op: Op }) {
   const { t } = useTranslation();
-  const status = (s: unknown) =>
-    t(`project.taskStatuses.${str(s)}`, { defaultValue: str(s) || "–" });
+  const status = (s: unknown) => t(`project.taskStatuses.${str(s)}`, { defaultValue: str(s) || "–" });
   if (p.op === "create_node") {
     const body = str(op.body);
     return (
@@ -98,9 +97,7 @@ export function ChangeSetCard({
   onError: (err: unknown) => void;
 }) {
   const { t } = useTranslation();
-  const [ticked, setTicked] = useState<Set<number>>(
-    () => new Set(set.preview.map((p) => p.index)),
-  );
+  const [ticked, setTicked] = useState<Set<number>>(() => new Set(set.preview.map((p) => p.index)));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
   const pending = set.status === "pending";
@@ -138,10 +135,7 @@ export function ChangeSetCard({
             [...ticked].sort((a, b) => a - b),
           )
         : await api.refuseProjectChangeSet(set.id);
-      onDecided(
-        done,
-        apply ? t("project.setApplied") : t("project.setRefused"),
-      );
+      onDecided(done, apply ? t("project.setApplied") : t("project.setRefused"));
     } catch (err) {
       onError(err);
     } finally {
@@ -155,8 +149,7 @@ export function ChangeSetCard({
       <header>
         <h3>{set.title || t("project.changeSetsTab")}</h3>
         <span className="project-muted">
-          {t("project.setOperations", { count: set.preview.length })} ·{" "}
-          {t(`project.setStatus.${set.status}`)}
+          {t("project.setOperations", { count: set.preview.length })} · {t(`project.setStatus.${set.status}`)}
         </span>
       </header>
       {set.summary && <p className="project-setsummary">{set.summary}</p>}
@@ -183,9 +176,7 @@ export function ChangeSetCard({
                 <span className="project-setverb">{verb}</span>
                 <span className="project-settitle">
                   {title}
-                  {ref && p.op !== "create_node" && (
-                    <span className="project-muted"> · {ref}</span>
-                  )}
+                  {ref && p.op !== "create_node" && <span className="project-muted"> · {ref}</span>}
                 </span>
               </label>
               {needed.length > 0 && (
@@ -198,9 +189,7 @@ export function ChangeSetCard({
           );
         })}
       </ol>
-      {failure && (
-        <p className="project-error">{t("project.setFailed", { reason: failure })}</p>
-      )}
+      {failure && <p className="project-error">{t("project.setFailed", { reason: failure })}</p>}
       {superseded && <p className="project-muted">{t("project.setSuperseded")}</p>}
       {problem && (
         <p role="alert" className="project-error">
@@ -209,18 +198,10 @@ export function ChangeSetCard({
       )}
       {pending && (
         <div className="project-actions">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void decide(true)}
-          >
+          <button type="button" disabled={busy} onClick={() => void decide(true)}>
             {t("project.applySelected")}
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void decide(false)}
-          >
+          <button type="button" disabled={busy} onClick={() => void decide(false)}>
             {t("project.refuseSet")}
           </button>
         </div>
@@ -250,9 +231,7 @@ export function ChangeSets({
   const [showDecided, setShowDecided] = useState(false);
   const load = useCallback(async () => {
     try {
-      setSets(
-        (await api.projectChangeSets({ project: projectId })).change_sets,
-      );
+      setSets((await api.projectChangeSets({ project: projectId })).change_sets);
     } catch (err) {
       onError(err);
     }
@@ -260,8 +239,7 @@ export function ChangeSets({
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load, tick]);
-  if (sets === null)
-    return <p className="project-muted">{t("project.loading")}</p>;
+  if (sets === null) return <p className="project-muted">{t("project.loading")}</p>;
   const open = sets.filter((s) => s.status === "pending" || s.status === "running");
   const decided = sets.filter((s) => !open.includes(s));
   const shown = showDecided ? [...open, ...decided] : open;
@@ -273,9 +251,7 @@ export function ChangeSets({
     .sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
   return (
     <section className="project-sets" aria-label={t("project.changeSetsTab")}>
-      {open.length === 0 && (
-        <p className="project-muted">{t("project.changeSetsNoneOpen")}</p>
-      )}
+      {open.length === 0 && <p className="project-muted">{t("project.changeSetsNoneOpen")}</p>}
       <SingleChanges
         api={api}
         changes={singles}
@@ -294,20 +270,20 @@ export function ChangeSets({
           onError(new Error(t("changes.decideFailed")));
         }}
       />
-      {shown.filter((s) => !isCallSet(s)).map((s) => (
-        <ChangeSetCard
-          key={`${s.id}:${s.status}`}
-          api={api}
-          set={s}
-          onError={onError}
-          onDecided={(done, message) => {
-            setSets((list) =>
-              (list ?? []).map((x) => (x.id === done.id ? done : x)),
-            );
-            onDecided(message);
-          }}
-        />
-      ))}
+      {shown
+        .filter((s) => !isCallSet(s))
+        .map((s) => (
+          <ChangeSetCard
+            key={`${s.id}:${s.status}`}
+            api={api}
+            set={s}
+            onError={onError}
+            onDecided={(done, message) => {
+              setSets((list) => (list ?? []).map((x) => (x.id === done.id ? done : x)));
+              onDecided(message);
+            }}
+          />
+        ))}
       {decided.length > 0 && (
         <button
           type="button"
@@ -315,9 +291,7 @@ export function ChangeSets({
           aria-expanded={showDecided}
           onClick={() => setShowDecided((v) => !v)}
         >
-          {showDecided
-            ? t("project.setsHideDecided")
-            : t("project.setsShowDecided", { count: decided.length })}
+          {showDecided ? t("project.setsHideDecided") : t("project.setsShowDecided", { count: decided.length })}
         </button>
       )}
     </section>

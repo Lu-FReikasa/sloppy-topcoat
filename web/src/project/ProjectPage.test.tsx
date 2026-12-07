@@ -1,20 +1,8 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type ApiClient } from "../api/client";
 import i18n from "../i18n";
-import {
-  chooseProjectAction,
-  fakeApi,
-  node,
-  project,
-  TREE,
-} from "../test/projectFixtures";
+import { chooseProjectAction, fakeApi, node, project, TREE } from "../test/projectFixtures";
 import { ProjectPage, visibleNodes } from "./ProjectPage";
 
 afterEach(() => {
@@ -44,12 +32,8 @@ describe("ProjectPage", () => {
     const api = fakeApi({ project: project(), nodes: TREE });
     await openProject(api);
     fireEvent.click(screen.getByText("Check"));
-    const title = (await screen.findByDisplayValue(
-      "Check",
-    )) as HTMLInputElement;
-    api.updateProjectNode.mockRejectedValueOnce(
-      new ApiError(422, "invalid", "run.models must map a role to a model"),
-    );
+    const title = (await screen.findByDisplayValue("Check")) as HTMLInputElement;
+    api.updateProjectNode.mockRejectedValueOnce(new ApiError(422, "invalid", "run.models must map a role to a model"));
     fireEvent.change(title, { target: { value: "Check twice" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const refused = await screen.findByRole("alert");
@@ -117,9 +101,7 @@ describe("ProjectPage", () => {
     const select = screen.getByLabelText("project decompose");
     const row = select.closest("tr") as HTMLElement;
     expect(within(row).getByText("This project")).toBeTruthy();
-    expect(
-      within(row).getByText("split large tasks into sub-tasks"),
-    ).toBeTruthy();
+    expect(within(row).getByText("split large tasks into sub-tasks")).toBeTruthy();
     fireEvent.change(select, { target: { value: "free" } });
     fireEvent.click(screen.getByRole("button", { name: "Save grants" }));
     await waitFor(() =>
@@ -142,9 +124,7 @@ describe("ProjectPage", () => {
     });
     await openProject(api);
     chooseProjectAction("Grants for the agent");
-    const select = screen.getByLabelText(
-      "project decompose",
-    ) as HTMLSelectElement;
+    const select = screen.getByLabelText("project decompose") as HTMLSelectElement;
     expect(select.value).toBe("confirm");
     fireEvent.change(select, { target: { value: "none" } });
     fireEvent.click(screen.getByRole("button", { name: "Save grants" }));
@@ -182,21 +162,21 @@ describe("ProjectPage", () => {
     });
     const api = fakeApi({ project: project(), nodes: [request] });
     await openProject(api);
-    fireEvent.click(
-      screen.getByRole("button", { name: /Branch for the trace tool/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Branch for the trace tool/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-    await waitFor(() =>
-      expect(api.decideProjectRequest).toHaveBeenCalledWith("r1", true),
-    );
+    await waitFor(() => expect(api.decideProjectRequest).toHaveBeenCalledWith("r1", true));
   });
 
   it("opens a result as it reads, with a theme in it as a card to try", async () => {
     const theme = {
-      key: "xp-luna", name: "XP Luna", base: "schreibtisch", layout: { kind: "cascade" },
+      key: "xp-luna",
+      name: "XP Luna",
+      base: "schreibtisch",
+      layout: { kind: "cascade" },
       bar: { position: "bottom", items: ["start", "programs", "clock"] },
       chrome: { buttons: ["minimise", "maximise", "close"], titlebar: "top" },
-      motion: { style: "fade", ms: 150 }, css: "--accent: #245EDC;",
+      motion: { style: "fade", ms: 150 },
+      css: "--accent: #245EDC;",
     };
     const result = node({
       id: "r2",
@@ -205,9 +185,7 @@ describe("ProjectPage", () => {
       kind: "report",
       report_kind: "document",
       status: null,
-      body: ["**Stand:** in Prüfung", "", "```json", JSON.stringify(theme, null, 2), "```"].join(
-        "\n",
-      ),
+      body: ["**Stand:** in Prüfung", "", "```json", JSON.stringify(theme, null, 2), "```"].join("\n"),
     });
     const api = fakeApi({ project: project(), nodes: [result] });
     await openProject(api);
@@ -226,22 +204,16 @@ describe("ProjectPage", () => {
         name: "Answer",
       }),
     );
-    await waitFor(() =>
-      expect(api.answerProjectQuestion).toHaveBeenCalledWith("q1", "node-amd"),
-    );
+    await waitFor(() => expect(api.answerProjectQuestion).toHaveBeenCalledWith("q1", "node-amd"));
   });
 
   it("shows the conflict message when the revision is stale", async () => {
     const api = fakeApi({ project: project(), nodes: TREE });
-    api.updateProject.mockRejectedValueOnce(
-      new ApiError(409, "conflict", "stale"),
-    );
+    api.updateProject.mockRejectedValueOnce(new ApiError(409, "conflict", "stale"));
     await openProject(api);
     chooseProjectAction("Archive project");
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent ?? "").toContain(
-      "changed meanwhile",
-    );
+    expect(screen.getByRole("alert").textContent ?? "").toContain("changed meanwhile");
   });
 });
 

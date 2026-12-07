@@ -72,9 +72,7 @@ describe("FilesPage", () => {
     expect(screen.getAllByTestId("files-row").length).toBeGreaterThan(1);
     fireEvent.click(readme);
     expect(await screen.findByText("line 60")).toBeTruthy();
-    expect(
-      mock.calls.some((c) => c.url.endsWith("/capabilities/repo.read")),
-    ).toBe(true);
+    expect(mock.calls.some((c) => c.url.endsWith("/capabilities/repo.read"))).toBe(true);
     expect(screen.queryByTestId("files-marked")).toBeNull();
   });
 

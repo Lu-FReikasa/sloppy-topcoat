@@ -161,7 +161,6 @@ export function HostReadSection({ api, node, onSaved }: Props) {
           {error}
         </p>
       )}
-
       {isWindows && (
         <div className="windows-checks">
           <h3>{t("hostRead.windowsHeading")}</h3>

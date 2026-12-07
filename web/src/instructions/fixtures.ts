@@ -1,11 +1,4 @@
-import type {
-  CoreItem,
-  CoreOverview,
-  CoreProposal,
-  Persona,
-  PersonaLibrary,
-  Questionnaire,
-} from "../types";
+import type { CoreItem, CoreOverview, CoreProposal, Persona, PersonaLibrary, Questionnaire } from "../types";
 
 export function coreItem(o: Partial<CoreItem> & { id: string; text: string }): CoreItem {
   return {
@@ -69,17 +62,14 @@ export function core(o: Partial<CoreOverview> = {}): CoreOverview {
     },
     rules: [coreItem({ id: "r1", text: "Nenne immer zuerst das Ergebnis." })],
     profile: [coreItem({ id: "p1", kind: "person", text: "Wohnt in Hamburg", core: false })],
-    household: [
-      coreItem({ id: "h1", kind: "operational", scope: "household", text: "Zwei Etagen" }),
-    ],
+    household: [coreItem({ id: "h1", kind: "operational", scope: "household", text: "Zwei Etagen" })],
     system: [
       { id: "s1", lang: "en", text: "Stick to evidence.", version: 1 },
       { id: "s2", lang: "de", text: "Halte dich an Belege.", version: 1 },
     ],
     recent: [],
     proposals: [],
-    preview:
-      "# Core — applies to every answer, before anything else\n\n## System rules (fixed)\nStick to evidence.",
+    preview: "# Core — applies to every answer, before anything else\n\n## System rules (fixed)\nStick to evidence.",
     admin: false,
     ...o,
   };

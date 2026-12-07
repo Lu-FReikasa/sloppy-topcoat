@@ -52,35 +52,34 @@ export function useActivity(api: ApiClient | undefined): {
  *  and a one-line link. */
 export function ActivityPanel({ view }: { view: ActivityView }) {
   const { t } = useTranslation();
-  const background =
-    view.background_nodes.length > 0 ? view.background_nodes.join(", ") : t("activity.backgroundAny");
+  const background = view.background_nodes.length > 0 ? view.background_nodes.join(", ") : t("activity.backgroundAny");
   return (
     <>
       <details className="card activity-standing" data-testid="activity-panel">
-      <summary>{t("activity.roles")}</summary>
-      <table className="activity-table">
-        <tbody>
-          {ROLE_KEYS.map((key) => {
-            const role = view.roles.find((r) => r.key === key);
-            return (
-              <tr key={key} data-testid={`activity-role-${key}`}>
-                <td>{t(`activity.role.${key}`)}</td>
-                <td>
-                  {role?.model ? (
-                    <>
-                      {role.model}
-                      {role.node ? ` @ ${role.node}` : ""}
-                    </>
-                  ) : (
-                    <span className="muted">{t("activity.automatic")}</span>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="muted">{t("activity.backgroundNodes", { nodes: background })}</p>
+        <summary>{t("activity.roles")}</summary>
+        <table className="activity-table">
+          <tbody>
+            {ROLE_KEYS.map((key) => {
+              const role = view.roles.find((r) => r.key === key);
+              return (
+                <tr key={key} data-testid={`activity-role-${key}`}>
+                  <td>{t(`activity.role.${key}`)}</td>
+                  <td>
+                    {role?.model ? (
+                      <>
+                        {role.model}
+                        {role.node ? ` @ ${role.node}` : ""}
+                      </>
+                    ) : (
+                      <span className="muted">{t("activity.automatic")}</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="muted">{t("activity.backgroundNodes", { nodes: background })}</p>
       </details>
       <p className="link-row">
         <a href={schedulingHref}>{t("activity.changeLink")}</a>

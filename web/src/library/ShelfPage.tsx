@@ -65,7 +65,12 @@ export function ShelfPage({ api, tick = 0, application }: Props) {
   const filter = { app: own ? "all" : app, kind: "documents" as const, auto, query };
   const shown = all.filter((i) => matches(i, filter));
   const hidden = all.filter((i) => i.auto && matches(i, { ...filter, auto: true })).length;
-  const apps = own ? [] : appCounts(all.filter((i) => auto || !i.auto), APPLICATIONS);
+  const apps = own
+    ? []
+    : appCounts(
+        all.filter((i) => auto || !i.auto),
+        APPLICATIONS,
+      );
   const page = shown.slice(0, limit);
   const now = new Date();
   const groups = GROUPS.map((group) => ({
@@ -84,9 +89,7 @@ export function ShelfPage({ api, tick = 0, application }: Props) {
     <section className="shelf">
       <h1>{t("shelf.heading")}</h1>
       <p className="muted">
-        {own
-          ? t("shelf.introOwn", { app: t(`workspace.${own}`, { defaultValue: own }) })
-          : t("shelf.intro")}
+        {own ? t("shelf.introOwn", { app: t(`workspace.${own}`, { defaultValue: own }) }) : t("shelf.intro")}
       </p>
       <div className="shelf-bar">
         <input

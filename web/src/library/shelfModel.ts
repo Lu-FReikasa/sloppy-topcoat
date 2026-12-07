@@ -25,11 +25,7 @@ export interface ShelfItem {
 
 /** One list, newest first. A task that filed a research report and (before 2026-11-13) a library
  *  copy of it as well is listed once, as the report. */
-export function shelfItems(
-  reports: Report[],
-  artifacts: Artifact[],
-  chats: Conversation[],
-): ShelfItem[] {
+export function shelfItems(reports: Report[], artifacts: Artifact[], chats: Conversation[]): ShelfItem[] {
   const reportTasks = new Set(reports.map((r) => r.task_id).filter(Boolean));
   const out: ShelfItem[] = [
     ...reports.map<ShelfItem>((r) => ({

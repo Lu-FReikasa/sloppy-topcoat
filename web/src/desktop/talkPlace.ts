@@ -11,13 +11,15 @@ const TITLE = "1.9rem";
 
 const pct = (n: number) => `${n * 100}%`;
 
-export function talkPlace(
-  b: { x: number; y: number; w: number; h: number },
-  column: boolean,
-): Record<string, string> {
+export function talkPlace(b: { x: number; y: number; w: number; h: number }, column: boolean): Record<string, string> {
   if (!column) {
     // the whole window below the title bar; the box lets clicks through (clipper.css)
-    return { left: pct(b.x), top: `calc(${pct(b.y)} + ${TITLE})`, width: pct(b.w), height: `calc(${pct(b.h)} - ${TITLE})` };
+    return {
+      left: pct(b.x),
+      top: `calc(${pct(b.y)} + ${TITLE})`,
+      width: pct(b.w),
+      height: `calc(${pct(b.h)} - ${TITLE})`,
+    };
   }
   return {
     left: pct(b.x + b.w * (1 - TALK_SHARE)),

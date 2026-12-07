@@ -1,12 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  applyChatList,
-  CHAT_LISTS,
-  DEFAULT_CHAT_LIST,
-  dayGroup,
-  isChatList,
-  loadChatList,
-} from "./chatListModel";
+import { applyChatList, CHAT_LISTS, DEFAULT_CHAT_LIST, dayGroup, isChatList, loadChatList } from "./chatListModel";
 
 describe("chatlist", () => {
   beforeEach(() => {

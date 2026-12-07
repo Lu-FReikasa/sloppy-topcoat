@@ -177,9 +177,7 @@ export function InboxPage({ api, tick }: Props) {
             type="button"
             className={`inbox-item${errors > 0 ? " is-urgent" : ""}`}
             aria-expanded={open}
-            onClick={() =>
-              setOpenBundles((o) => (open ? o.filter((k) => k !== row.bundle) : [...o, row.bundle]))
-            }
+            onClick={() => setOpenBundles((o) => (open ? o.filter((k) => k !== row.bundle) : [...o, row.bundle]))}
           >
             <span className="inbox-dot" aria-hidden="true">
               {open ? "▾" : "▸"}
@@ -191,11 +189,7 @@ export function InboxPage({ api, tick }: Props) {
             </span>
           </button>
           {pending && (
-            <button
-              type="button"
-              disabled={settling !== null}
-              onClick={() => void settle(row.bundle, row.items)}
-            >
+            <button type="button" disabled={settling !== null} onClick={() => void settle(row.bundle, row.items)}>
               {settling === row.bundle ? t("inbox.bundle.settling") : t("inbox.bundle.settle")}
             </button>
           )}
@@ -280,13 +274,9 @@ export function InboxPage({ api, tick }: Props) {
           <h2>{titleOf(reading, t)}</h2>
           <p className="muted small">
             {t(`inbox.kind.${reading.kind}`, { defaultValue: reading.kind })}
-            {reading.created_at
-              ? ` · ${formatDateTime(reading.created_at, i18n.language) ?? ""}`
-              : ""}
+            {reading.created_at ? ` · ${formatDateTime(reading.created_at, i18n.language) ?? ""}` : ""}
           </p>
-          {reading.summary && (
-            <p className="inbox-summary">{reading.summary}</p>
-          )}
+          {reading.summary && <p className="inbox-summary">{reading.summary}</p>}
           <div className="actions">
             {reading.kind === LAB_FINDING && (
               <button
@@ -300,28 +290,17 @@ export function InboxPage({ api, tick }: Props) {
               </button>
             )}
             {reading.ref.module && (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => showItem(reading)}
-              >
+              <button type="button" className="primary" onClick={() => showItem(reading)}>
                 {t("inbox.show")}
               </button>
             )}
             {reading.unresolved && (
-              <button
-                type="button"
-                onClick={() => void change(api.resolveInboxItem(reading.id))}
-              >
+              <button type="button" onClick={() => void change(api.resolveInboxItem(reading.id))}>
                 {t("inbox.resolve")}
               </button>
             )}
             {reading.read && !reading.unresolved && (
-              <button
-                type="button"
-                className="danger"
-                onClick={() => void remove(reading)}
-              >
+              <button type="button" className="danger" onClick={() => void remove(reading)}>
                 {t("inbox.delete")}
               </button>
             )}

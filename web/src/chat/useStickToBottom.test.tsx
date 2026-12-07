@@ -8,9 +8,7 @@ describe("nearBottom", () => {
   it("counts the last NEAR_PX as the end", () => {
     expect(nearBottom({ scrollHeight: 1000, scrollTop: 600, clientHeight: 400 })).toBe(true);
     expect(nearBottom({ scrollHeight: 1000, scrollTop: 600 - NEAR_PX, clientHeight: 400 })).toBe(true);
-    expect(nearBottom({ scrollHeight: 1000, scrollTop: 600 - NEAR_PX - 1, clientHeight: 400 })).toBe(
-      false,
-    );
+    expect(nearBottom({ scrollHeight: 1000, scrollTop: 600 - NEAR_PX - 1, clientHeight: 400 })).toBe(false);
   });
 });
 

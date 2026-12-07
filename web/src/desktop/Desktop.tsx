@@ -151,7 +151,10 @@ function windowBoxes(): WindowBox[] {
   return [...document.querySelectorAll<HTMLElement>("[data-program]")]
     .filter((el) => !el.closest("[inert]"))
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
-    .filter(({ r }) => r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight)
+    .filter(
+      ({ r }) =>
+        r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight,
+    )
     .map(({ el, r }) => ({ key: el.dataset.program ?? "", x: r.left, y: r.top, w: r.width, h: r.height }));
 }
 
@@ -231,7 +234,8 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     [toggleTalk],
   );
   const changeTalk = useCallback(
-    (key: string, over: Partial<Talk>) => setTalks((all) => (all[key] ? { ...all, [key]: { ...all[key], ...over } } : all)),
+    (key: string, over: Partial<Talk>) =>
+      setTalks((all) => (all[key] ? { ...all, [key]: { ...all[key], ...over } } : all)),
     [],
   );
   const [addNode, setAddNode] = useState(false);
@@ -329,139 +333,150 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   // A free window snaps to screen and window edges and, dragged to a screen's edge, takes a half,
   // a quarter or the whole screen (Alt held: no snapping). A tiled window swaps places with the
   // tile it is let go on, or joins the tiles of another screen; its divider moves the split.
-  const grab = useCallback((key: string, e: ReactPointerEvent<HTMLElement>, grip: Grip) => {
-    const area = stage.current?.getBoundingClientRect();
-    const el = e.currentTarget.closest<HTMLElement>(".dt-program");
-    if (e.button !== 0 || !el || !area || !area.width || !area.height) return;
-    // where the window stands now, as drawn (its own box, or the first place it got): the
-    // fractions of its style, read without a layout
-    const frac = (v: string) => parseFloat(v) / 100;
-    const boxOf = (node: HTMLElement): Box => ({
-      x: frac(node.style.left),
-      y: frac(node.style.top),
-      w: frac(node.style.width),
-      h: frac(node.style.height),
-    });
-    const start = boxOf(el);
-    if (![start.x, start.y, start.w, start.h].every(Number.isFinite)) return;
-    e.preventDefault();
-    const tiled = el.dataset.tileScreen !== undefined;
-    const others = [...(stage.current?.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)") ?? [])].filter((n) => n !== el);
-    const lines = snapLines(others.map(boxOf), screens);
-    const t = { x: 12 / area.width, y: 12 / area.height }; // snap within 12 px
-    const edge = { x: 6 / area.width, y: 6 / area.height }; // a zone within 6 px of a screen edge
-    const min = { w: MIN.w * primary.w, h: MIN.h * primary.h };
-    const [x0, y0] = [e.clientX, e.clientY];
-    const at = (ev: PointerEvent) => [(ev.clientX - area.left) / area.width, (ev.clientY - area.top) / area.height] as const;
-    let last = start;
-    let zone: Box | null = null;
-    let ratio: number | null = null;
-    let frame = 0;
-    let shown = "";
-    const show = (b: Box | null) => {
-      const k = b ? `${b.x},${b.y},${b.w},${b.h}` : "";
-      if (k !== shown) {
-        shown = k;
-        setPreview(b);
-      }
-    };
-    // Clipper attached to this window moves with it in the same frame (he hung behind until the
-    // window was let go, 2026-11-12): at its upper right corner, or the column inside its frame
-    const docks = [...(stage.current?.querySelectorAll<HTMLElement>(`[data-dock-for="${key}"]`) ?? [])];
-    const placeDocks = (b: Box) => {
-      for (const d of docks) Object.assign(d.style, talkPlace(b, d.dataset.talk === "column"));
-    };
-    const draw = () => {
-      frame = 0;
-      if (grip === "move") {
-        // the property `translate`, not `transform`: a theme's animation that keeps its last frame
-        // holds `transform` and would keep the window in place until it is let go (live 2026-11-16)
-        const move = `${(last.x - start.x) * area.width}px ${(last.y - start.y) * area.height}px`;
-        el.style.setProperty("translate", move);
-        for (const d of docks) d.style.setProperty("translate", move);
-      } else if (!tiled) {
+  const grab = useCallback(
+    (key: string, e: ReactPointerEvent<HTMLElement>, grip: Grip) => {
+      const area = stage.current?.getBoundingClientRect();
+      const el = e.currentTarget.closest<HTMLElement>(".dt-program");
+      if (e.button !== 0 || !el || !area || !area.width || !area.height) return;
+      // where the window stands now, as drawn (its own box, or the first place it got): the
+      // fractions of its style, read without a layout
+      const frac = (v: string) => parseFloat(v) / 100;
+      const boxOf = (node: HTMLElement): Box => ({
+        x: frac(node.style.left),
+        y: frac(node.style.top),
+        w: frac(node.style.width),
+        h: frac(node.style.height),
+      });
+      const start = boxOf(el);
+      if (![start.x, start.y, start.w, start.h].every(Number.isFinite)) return;
+      e.preventDefault();
+      const tiled = el.dataset.tileScreen !== undefined;
+      const others = [...(stage.current?.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)") ?? [])].filter(
+        (n) => n !== el,
+      );
+      const lines = snapLines(others.map(boxOf), screens);
+      const t = { x: 12 / area.width, y: 12 / area.height }; // snap within 12 px
+      const edge = { x: 6 / area.width, y: 6 / area.height }; // a zone within 6 px of a screen edge
+      const min = { w: MIN.w * primary.w, h: MIN.h * primary.h };
+      const [x0, y0] = [e.clientX, e.clientY];
+      const at = (ev: PointerEvent) =>
+        [(ev.clientX - area.left) / area.width, (ev.clientY - area.top) / area.height] as const;
+      let last = start;
+      let zone: Box | null = null;
+      let ratio: number | null = null;
+      let frame = 0;
+      let shown = "";
+      const show = (b: Box | null) => {
+        const k = b ? `${b.x},${b.y},${b.w},${b.h}` : "";
+        if (k !== shown) {
+          shown = k;
+          setPreview(b);
+        }
+      };
+      // Clipper attached to this window moves with it in the same frame (he hung behind until the
+      // window was let go, 2026-11-12): at its upper right corner, or the column inside its frame
+      const docks = [...(stage.current?.querySelectorAll<HTMLElement>(`[data-dock-for="${key}"]`) ?? [])];
+      const placeDocks = (b: Box) => {
+        for (const d of docks) Object.assign(d.style, talkPlace(b, d.dataset.talk === "column"));
+      };
+      const draw = () => {
+        frame = 0;
+        if (grip === "move") {
+          // the property `translate`, not `transform`: a theme's animation that keeps its last frame
+          // holds `transform` and would keep the window in place until it is let go (live 2026-11-16)
+          const move = `${(last.x - start.x) * area.width}px ${(last.y - start.y) * area.height}px`;
+          el.style.setProperty("translate", move);
+          for (const d of docks) d.style.setProperty("translate", move);
+        } else if (!tiled) {
+          el.style.left = pct(last.x);
+          el.style.top = pct(last.y);
+          el.style.width = pct(last.w);
+          el.style.height = pct(last.h);
+          placeDocks(last);
+        }
+      };
+      const onMove = (ev: PointerEvent) => {
+        const [px, py] = at(ev);
+        const free = sizeBox(start, grip, (ev.clientX - x0) / area.width, (ev.clientY - y0) / area.height, min);
+        if (tiled && grip !== "move") {
+          // the divider after this tile: a preview of the tile's new size, set on letting go
+          const [ax, ay, aw, ah] = (el.dataset.tileArea ?? "").split(",").map(Number) as [
+            number,
+            number,
+            number,
+            number,
+          ];
+          const split = { x: ax, y: ay, w: aw, h: ah };
+          const vertical = el.dataset.tileSplit === "v";
+          ratio = ratioAt(split, vertical, px, py);
+          show(vertical ? { ...split, w: split.w * ratio } : { ...split, h: split.h * ratio });
+          return;
+        }
+        if (tiled || ev.altKey) {
+          last = free;
+          zone = null;
+          show(null);
+        } else {
+          const z = grip === "move" ? zoneAt(px, py, screens, edge.x, edge.y) : null;
+          zone = z?.box ?? null;
+          last = z ? free : snapSize(free, grip, lines, t.x, t.y, min);
+          if (grip === "move" && !z) last = snapMove(free, lines, t.x, t.y);
+          show(zone);
+        }
+        if (!frame) frame = requestAnimationFrame(draw);
+      };
+      const onUp = (ev: PointerEvent) => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+        if (frame) cancelAnimationFrame(frame);
+        document.documentElement.classList.remove("tc-dragging");
+        el.classList.remove("dt-moving");
+        el.style.removeProperty("translate");
+        for (const d of docks) d.style.removeProperty("translate");
+        show(null);
+        if (tiled) {
+          const screen = Number(el.dataset.tileScreen);
+          if (grip !== "move") {
+            const index = Number(el.dataset.tileIndex);
+            if (ratio !== null) putTiles((all) => setRatio(all, screen, index, ratio as number));
+            return;
+          }
+          // let go on another tile: the two change places; on another screen: join its tiles
+          const [px, py] = at(ev);
+          const target = others.find((n) => {
+            if (n.dataset.tileScreen === undefined) return false;
+            const b = boxOf(n);
+            return px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
+          });
+          const other = target?.dataset.program;
+          if (other) {
+            putTiles((all) => swap(all, key, other));
+            return;
+          }
+          const to = screens.findIndex((sc) => px >= sc.x && px <= sc.x + sc.w && py >= sc.y && py <= sc.y + sc.h);
+          if (to >= 0 && to !== screen) putTiles((all) => tile(all, key, to));
+          return;
+        }
+        // a zone, or let go between two screens (where nobody sees it): onto the nearest one
+        last = zone ?? onScreens(last, screens);
+        // the element stands where React will put it, before React does (no jump back for a frame)
         el.style.left = pct(last.x);
         el.style.top = pct(last.y);
         el.style.width = pct(last.w);
         el.style.height = pct(last.h);
         placeDocks(last);
-      }
-    };
-    const onMove = (ev: PointerEvent) => {
-      const [px, py] = at(ev);
-      const free = sizeBox(start, grip, (ev.clientX - x0) / area.width, (ev.clientY - y0) / area.height, min);
-      if (tiled && grip !== "move") {
-        // the divider after this tile: a preview of the tile's new size, set on letting go
-        const [ax, ay, aw, ah] = (el.dataset.tileArea ?? "").split(",").map(Number) as [number, number, number, number];
-        const split = { x: ax, y: ay, w: aw, h: ah };
-        const vertical = el.dataset.tileSplit === "v";
-        ratio = ratioAt(split, vertical, px, py);
-        show(vertical ? { ...split, w: split.w * ratio } : { ...split, h: split.h * ratio });
-        return;
-      }
-      if (tiled || ev.altKey) {
-        last = free;
-        zone = null;
-        show(null);
-      } else {
-        const z = grip === "move" ? zoneAt(px, py, screens, edge.x, edge.y) : null;
-        zone = z?.box ?? null;
-        last = z ? free : snapSize(free, grip, lines, t.x, t.y, min);
-        if (grip === "move" && !z) last = snapMove(free, lines, t.x, t.y);
-        show(zone);
-      }
-      if (!frame) frame = requestAnimationFrame(draw);
-    };
-    const onUp = (ev: PointerEvent) => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      if (frame) cancelAnimationFrame(frame);
-      document.documentElement.classList.remove("tc-dragging");
-      el.classList.remove("dt-moving");
-      el.style.removeProperty("translate");
-      for (const d of docks) d.style.removeProperty("translate");
-      show(null);
-      if (tiled) {
-        const screen = Number(el.dataset.tileScreen);
-        if (grip !== "move") {
-          const index = Number(el.dataset.tileIndex);
-          if (ratio !== null) putTiles((all) => setRatio(all, screen, index, ratio as number));
-          return;
-        }
-        // let go on another tile: the two change places; on another screen: join its tiles
-        const [px, py] = at(ev);
-        const target = others.find((n) => {
-          if (n.dataset.tileScreen === undefined) return false;
-          const b = boxOf(n);
-          return px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
-        });
-        const other = target?.dataset.program;
-        if (other) {
-          putTiles((all) => swap(all, key, other));
-          return;
-        }
-        const to = screens.findIndex((sc) => px >= sc.x && px <= sc.x + sc.w && py >= sc.y && py <= sc.y + sc.h);
-        if (to >= 0 && to !== screen) putTiles((all) => tile(all, key, to));
-        return;
-      }
-      // a zone, or let go between two screens (where nobody sees it): onto the nearest one
-      last = zone ?? onScreens(last, screens);
-      // the element stands where React will put it, before React does (no jump back for a frame)
-      el.style.left = pct(last.x);
-      el.style.top = pct(last.y);
-      el.style.width = pct(last.w);
-      el.style.height = pct(last.h);
-      placeDocks(last);
-      setBoxes((b) => ({ ...b, [key]: last }));
-      saveBoxes({ ...boxesNow.current, [key]: last });
-    };
-    document.documentElement.classList.add("tc-dragging");
-    el.classList.add("dt-moving");
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-  }, [screens, primary, putTiles]);
+        setBoxes((b) => ({ ...b, [key]: last }));
+        saveBoxes({ ...boxesNow.current, [key]: last });
+      };
+      document.documentElement.classList.add("tc-dragging");
+      el.classList.add("dt-moving");
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    },
+    [screens, primary, putTiles],
+  );
 
   // Esc in the overlay belongs to the client; it hands it to the page (client.ts)
   useEffect(() => (overlay ? installEscape() : undefined), [overlay]);
@@ -510,25 +525,28 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       solo
         ? settle(
             soloDesk ??
-              soloState(solo, soloView ? { ...prefs?.desktop?.views, [solo]: soloView } : (prefs?.desktop?.views ?? {})),
+              soloState(
+                solo,
+                soloView ? { ...prefs?.desktop?.views, [solo]: soloView } : (prefs?.desktop?.views ?? {}),
+              ),
             infos,
             known,
           )
         : ownDesk
-        ? settle(ownDesk, infos, known)
-        : prefs
-        ? settle(prefs.desktop, infos, known)
-        : settle(
-            {
-              open: [],
-              minimised: [],
-              focus: null,
-              maximised: null,
-              views: {},
-            },
-            infos,
-            known,
-          ),
+          ? settle(ownDesk, infos, known)
+          : prefs
+            ? settle(prefs.desktop, infos, known)
+            : settle(
+                {
+                  open: [],
+                  minimised: [],
+                  focus: null,
+                  maximised: null,
+                  views: {},
+                },
+                infos,
+                known,
+              ),
     [prefs, infos, known, solo, soloDesk, soloView, ownDesk],
   );
   const { setPrefs, latestPrefs } = ui;
@@ -710,7 +728,9 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       const shown = bar && bar.offsetParent !== null ? bar.getBoundingClientRect() : null;
       const next = barInset(shown, area.getBoundingClientRect());
       setBarRoom((was) =>
-        was.top === next.top && was.right === next.right && was.bottom === next.bottom && was.left === next.left ? was : next,
+        was.top === next.top && was.right === next.right && was.bottom === next.bottom && was.left === next.left
+          ? was
+          : next,
       );
     };
     measure();
@@ -739,19 +759,21 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     focusNow.current = state.focus;
   }, [state.focus]);
   const nestMs = useRef(0);
-  const zoomNest = useCallback(
-    (fn: (n: NestState) => ZoomPath) => {
-      const el = stage.current;
-      nestFrom.current = el
-        ? new Map([...el.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)")].map((w) => [w.dataset.program ?? "", w.getBoundingClientRect()]))
-        : null;
-      setNest((n) => {
-        const zoom = fn(n);
-        return sameZoom(zoom, n.zoom) ? n : { ...n, zoom };
-      });
-    },
-    [],
-  );
+  const zoomNest = useCallback((fn: (n: NestState) => ZoomPath) => {
+    const el = stage.current;
+    nestFrom.current = el
+      ? new Map(
+          [...el.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)")].map((w) => [
+            w.dataset.program ?? "",
+            w.getBoundingClientRect(),
+          ]),
+        )
+      : null;
+    setNest((n) => {
+      const zoom = fn(n);
+      return sameZoom(zoom, n.zoom) ? n : { ...n, zoom };
+    });
+  }, []);
   // a program drawn scaled down is zoomed to where it has its full size when it is clicked
   const zoomToProgram = useCallback(
     (key: string) =>
@@ -811,7 +833,10 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
             onSettings: views.includes("page.program")
               ? () => change((s) => setView(s, key, { module: "page.program", props: {} }))
               : hasSettings && (APPLICATIONS as readonly string[]).includes(key)
-                ? () => change((s) => setView(s, "settings", { module: "page.settings", props: { section: "apps", app: key } }))
+                ? () =>
+                    change((s) =>
+                      setView(s, "settings", { module: "page.settings", props: { section: "apps", app: key } }),
+                    )
                 : undefined,
             // a click into a window brings it forward at once; the hub hears of it a moment later
             onFocus: () => change((s) => openProgram(s, key), true),
@@ -869,7 +894,12 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       for (const k of g.keys) {
         const el = document.querySelector<HTMLElement>(`[data-program="${k}"]`);
         if (!el) continue;
-        const here: Box = { x: frac(el.style.left), y: frac(el.style.top), w: frac(el.style.width), h: frac(el.style.height) };
+        const here: Box = {
+          x: frac(el.style.left),
+          y: frac(el.style.top),
+          w: frac(el.style.width),
+          h: frac(el.style.height),
+        };
         if ([here.x, here.y, here.w, here.h].every(Number.isFinite)) kept[k] = here;
       }
     }
@@ -931,13 +961,19 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       const [dx, dy] =
         s < 1
           ? [(was.left - now.left) / s, (was.top - now.top) / s]
-          : [was.left + was.width / 2 - (now.left + now.width / 2), was.top + was.height / 2 - (now.top + now.height / 2)];
+          : [
+              was.left + was.width / 2 - (now.left + now.width / 2),
+              was.top + was.height / 2 - (now.top + now.height / 2),
+            ];
       // the look's own transform (a paper slip's tilt) stays on while it moves, so it does not jump at the end
       const own = getComputedStyle(w).transform;
       const base = own && own !== "none" ? own : "";
       w.animate(
         [
-          { transform: `translate(${dx}px, ${dy}px) scale(${was.width / now.width}, ${was.height / now.height}) ${base}`.trim() },
+          {
+            transform:
+              `translate(${dx}px, ${dy}px) scale(${was.width / now.width}, ${was.height / now.height}) ${base}`.trim(),
+          },
           { transform: base || "none" },
         ],
         { id: NEST_MOVE, duration: nestMs.current, easing: "ease-out" },
@@ -954,7 +990,13 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const nestStep = useCallback(
     (go: "in" | "out" | "all") =>
       zoomNest((n) =>
-        go === "all" ? [] : go === "out" ? zoomOut(n.tree, n.zoom) : state.focus ? zoomIn(n.tree, n.zoom, state.focus) : n.zoom,
+        go === "all"
+          ? []
+          : go === "out"
+            ? zoomOut(n.tree, n.zoom)
+            : state.focus
+              ? zoomIn(n.tree, n.zoom, state.focus)
+              : n.zoom,
       ),
     [zoomNest, state.focus],
   );
@@ -1046,7 +1088,20 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [palette, state.focus, programs, change, focusChat, overlay, single, toggleTalk, nestKeys, nestStep, nestZoom.length, callTalk]);
+  }, [
+    palette,
+    state.focus,
+    programs,
+    change,
+    focusChat,
+    overlay,
+    single,
+    toggleTalk,
+    nestKeys,
+    nestStep,
+    nestZoom.length,
+    callTalk,
+  ]);
 
   // Alt+wheel and a touchpad pinch (a wheel event with ctrlKey) zoom the nest: up or apart in, down
   // or together out. A plain wheel stays the programs' scrolling. One gesture is one level: events
@@ -1108,7 +1163,9 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           words: e.words,
           quiet: true,
           run: () =>
-            change((s) => setView(s, "settings", { module: "page.settings", props: { section: e.section, focus: e.id } })),
+            change((s) =>
+              setView(s, "settings", { module: "page.settings", props: { section: e.section, focus: e.id } }),
+            ),
         });
       }
     }
@@ -1141,9 +1198,19 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     }
     if (nestKeys) {
       const words = "nest zoom ebene level gruppe group";
-      for (const [id, go] of [["zoomIn", "in"], ["zoomOut", "out"], ["overview", "all"]] as const)
+      for (const [id, go] of [
+        ["zoomIn", "in"],
+        ["zoomOut", "out"],
+        ["overview", "all"],
+      ] as const)
         // eslint-disable-next-line react-hooks/refs -- handler: the zoom reads its refs when it runs
-        out.push({ id: `n-${id}`, label: t(`desktop.nest.${id}`), hint: t("desktop.action"), words, run: () => nestStep(go) });
+        out.push({
+          id: `n-${id}`,
+          label: t(`desktop.nest.${id}`),
+          hint: t("desktop.action"),
+          words,
+          run: () => nestStep(go),
+        });
     }
     out.push({
       id: "a-logout",
@@ -1152,7 +1219,21 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       run: onLogout,
     });
     return out;
-  }, [programs, modules, ctx.isAdmin, t, change, onLogout, ui.boot, setPrefs, hasSettings, state.focus, callTalk, nestKeys, nestStep]);
+  }, [
+    programs,
+    modules,
+    ctx.isAdmin,
+    t,
+    change,
+    onLogout,
+    ui.boot,
+    setPrefs,
+    hasSettings,
+    state.focus,
+    callTalk,
+    nestKeys,
+    nestStep,
+  ]);
 
   // the theme's images, loaded with the token (D114); before the early returns: it is a hook
   const css = useThemeAssets(api, safeCss(themeNow));
@@ -1172,12 +1253,12 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       ? [state.focus]
       : []
     : only
-    ? shown.filter((k) => k === only)
-    : // free windows lie over each other, none waits for room; tiles keep their place under a
-      // maximised window, so it goes back there when it is restored
-      maxi && !tiles.includes(maxi)
-      ? [...tiles, maxi]
-      : tiles;
+      ? shown.filter((k) => k === only)
+      : // free windows lie over each other, none waits for room; tiles keep their place under a
+        // maximised window, so it goes back there when it is restored
+        maxi && !tiles.includes(maxi)
+        ? [...tiles, maxi]
+        : tiles;
   const hue = prefs?.hue ?? 140;
   const customThemes = ui.boot.themes ?? [];
   const themes = allThemes(customThemes);
@@ -1212,7 +1293,12 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       const scr = screens[Number(sk)];
       if (!scr) continue;
       const keys = g.keys.filter((k) => drawn.includes(k) && k !== maxi);
-      const lay = dwindle(keys.length, scr, keys.map((k) => g.ratios[g.keys.indexOf(k)] ?? 0.5), aspect);
+      const lay = dwindle(
+        keys.length,
+        scr,
+        keys.map((k) => g.ratios[g.keys.indexOf(k)] ?? 0.5),
+        aspect,
+      );
       keys.forEach((k, i) => {
         const rect = lay.rects[i];
         if (!rect) return;
@@ -1231,30 +1317,37 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   }
   const taskbar = solo ? null : (
     <Taskbar
-          programs={programs}
-          state={state}
-          status={status}
-          me={ctx.me}
-          theme={theme}
-          signals={signals}
-          nav={single}
-          onProgram={(key) => {
-            // the single engine's navigation shows the program; nothing is minimised there
-            if (single) return change((s) => openProgram(s, key));
-            // a click on the program in front minimises it: that plays the leaving too
-            const next = (s: DesktopState) => taskbarClick(s, key);
-            const goes = next(state).minimised.includes(key) && !state.minimised.includes(key);
-            if (goes) leave(key, next);
-            else change(next);
-          }}
-          onPalette={() => setPalette(true)}
-          start={startProgram ? { key: startProgram, open: () => change((s) => setView(s, startProgram, { module: "page.home", props: {} })) } : undefined}
-          onSettings={
-            hasSettings ? () => change((s) => setView(s, "settings", { module: "page.settings", props: {} })) : undefined
-          }
-          onSaveLanguage={onSaveLanguage}
-          onLogout={onLogout}
-        />
+      programs={programs}
+      state={state}
+      status={status}
+      me={ctx.me}
+      theme={theme}
+      signals={signals}
+      nav={single}
+      onProgram={(key) => {
+        // the single engine's navigation shows the program; nothing is minimised there
+        if (single) return change((s) => openProgram(s, key));
+        // a click on the program in front minimises it: that plays the leaving too
+        const next = (s: DesktopState) => taskbarClick(s, key);
+        const goes = next(state).minimised.includes(key) && !state.minimised.includes(key);
+        if (goes) leave(key, next);
+        else change(next);
+      }}
+      onPalette={() => setPalette(true)}
+      start={
+        startProgram
+          ? {
+              key: startProgram,
+              open: () => change((s) => setView(s, startProgram, { module: "page.home", props: {} })),
+            }
+          : undefined
+      }
+      onSettings={
+        hasSettings ? () => change((s) => setView(s, "settings", { module: "page.settings", props: {} })) : undefined
+      }
+      onSaveLanguage={onSaveLanguage}
+      onLogout={onLogout}
+    />
   );
   const look: LookControls = {
     theme,
@@ -1275,205 +1368,215 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   ) : null;
 
   // where the primary screen lies in the overlay's window (the taskbar, the hint, the single engine)
-  const onPrimary: CSSProperties = { left: pct(primary.x), top: pct(primary.y), width: pct(primary.w), height: pct(primary.h) };
+  const onPrimary: CSSProperties = {
+    left: pct(primary.x),
+    top: pct(primary.y),
+    width: pct(primary.w),
+    height: pct(primary.h),
+  };
   const nav = singleNav(theme);
   const stageEl = (
-  <main
-    className="dt-stage"
-    ref={stage}
-    // the single engine's navigation has its own place in `.dt-single`: no room kept for a taskbar
-    style={ownScreenOnly && !single ? barRoom : undefined}
-  >
-    {board && (
-      <Dashboard
-        theme={theme}
-        programs={programs}
-        modules={modules}
-        ctx={ctx}
-        boot={ui.boot}
-        covered={!overlay && drawn.length > 0}
-        onOpen={(v) => change((s) => setView(s, v.program, { module: v.module, props: {} }))}
-        // in the overlay the grid lies on the primary screen, clear of its taskbar
-        style={
-          overlay
-            ? {
-                left: pct(primary.x),
-                top: pct(primary.y),
-                width: pct(primary.w),
-                height: pct(primary.h),
-                // its own gap (desktop.css) plus the room of the taskbar on that side
-                ...(ownScreenOnly
-                  ? {
-                      paddingTop: `calc(0.5rem + ${barRoom.top}px)`,
-                      paddingRight: `calc(0.5rem + ${barRoom.right}px)`,
-                      paddingBottom: `calc(0.5rem + ${barRoom.bottom}px)`,
-                      paddingLeft: `calc(0.5rem + ${barRoom.left}px)`,
-                    }
-                  : {}),
-              }
-            : undefined
-        }
-      />
-    )}
-    {drawn.map((key, i) => {
-      const program = programs.find((p) => p.key === key);
-      const info = infos.find((p) => p.key === key);
-      const own = overlay ? (boxes[key] ?? firstBox(i, primary)) : null;
-      const big = key === maxi && !only;
-      // the overlay maximises a program on the screen it stands on, not over all of them
-      const tiledHere = placed.get(key);
-      const nestHere = big ? undefined : nestPlaced.get(key);
-      const r = single
-        ? WHOLE
-        : big
-          ? own
-            ? screenOf(own, screens)
-            : WHOLE
-          : (nestHere?.rect ?? tiledHere?.box ?? own ?? rects[i]);
-      if (!program || !info || !r) return null;
-      // a program smaller than its minimum is laid out at that size and drawn scaled down
-      const scale = nestHere ? Math.max(0.001, Math.round(nestHere.scale * 1000) / 1000) : 1;
-      const style: CSSProperties = {
-        left: pct(r.x),
-        top: pct(r.y),
-        width: pct(r.w / scale),
-        height: pct(r.h / scale),
-        // scaled from its top left corner, where its place starts; the others keep the look's origin
-        ...(scale < 1 ? { transformOrigin: "0 0", scale: String(scale) } : {}),
-        // the order they lie in; a maximised window lies above the rest
-        zIndex: 1 + Math.max(0, stack.indexOf(key)) + (big ? stack.length + 1 : 0),
-      };
-      const h = handlers.get(key);
-      if (!h) return null;
-      const view = viewOf(state, info);
-      const talk = talks[key];
-      // the folded-out talk takes the right part of the window's frame, below its title bar
-      if (talk?.open) (style as Record<string, string | number>)["--talk-share"] = TALK_SHARE;
-      return (
-        <Fragment key={key}>
-        <ProgramWindow
-          program={program}
-          view={view}
-          focused={state.focus === key}
-          maximised={big || single}
-          closing={closing.has(key)}
+    <main
+      className="dt-stage"
+      ref={stage}
+      // the single engine's navigation has its own place in `.dt-single`: no room kept for a taskbar
+      style={ownScreenOnly && !single ? barRoom : undefined}
+    >
+      {board && (
+        <Dashboard
+          theme={theme}
+          programs={programs}
           modules={modules}
           ctx={ctx}
           boot={ui.boot}
-          chrome={chrome}
-          style={style}
-          onFocus={h.onFocus}
-          onView={h.onView}
-          onMinimise={h.onMinimise}
-          onMaximise={h.onMaximise}
-          onClose={h.onClose}
-          onSettings={h.onSettings}
-          // the single engine's program is not moved or sized, but it can be pinned or sent on
-          free={overlay && !nesting ? h.free : undefined}
-          scaled={scale < 1}
-          unframed={nestHere ? !nestHere.framed : false}
-          onZoom={h.onZoom}
-          tile={tiledHere?.info}
+          covered={!overlay && drawn.length > 0}
+          onOpen={(v) => change((s) => setView(s, v.program, { module: v.module, props: {} }))}
+          // in the overlay the grid lies on the primary screen, clear of its taskbar
+          style={
+            overlay
+              ? {
+                  left: pct(primary.x),
+                  top: pct(primary.y),
+                  width: pct(primary.w),
+                  height: pct(primary.h),
+                  // its own gap (desktop.css) plus the room of the taskbar on that side
+                  ...(ownScreenOnly
+                    ? {
+                        paddingTop: `calc(0.5rem + ${barRoom.top}px)`,
+                        paddingRight: `calc(0.5rem + ${barRoom.right}px)`,
+                        paddingBottom: `calc(0.5rem + ${barRoom.bottom}px)`,
+                        paddingLeft: `calc(0.5rem + ${barRoom.left}px)`,
+                      }
+                    : {}),
+                }
+              : undefined
+          }
         />
-        {talk && figure && (
-          <ClipperDock
-            api={api}
-            figure={figure}
-            program={key}
-            programTitle={programTitle(program, t)}
-            module={view.module}
-            props={view.props}
-            viewTitle={viewTitle(view.module, t)}
-            expanded={talk.open}
-            // no room above the title bar at the screen's top edge (maximised, upper tiles)
-            atTop={r.y < 0.08}
-            conversationId={talk.conversationId}
-            onConversation={(id) => changeTalk(key, { conversationId: id })}
-            onExpand={(open) => changeTalk(key, { open })}
-            style={{
-              ...talkPlace(r, talk.open),
-              zIndex: Number(style.zIndex) + 1,
-              ["--pg-hue" as string]: String(programHue(key)),
-            }}
-            onClose={() => toggleTalk(key)}
-          />
-        )}
-        </Fragment>
-      );
-    })}
-    {snapPreview && (
-      <div
-        className="dt-snap-preview"
-        aria-hidden="true"
-        style={{ left: pct(snapPreview.x), top: pct(snapPreview.y), width: pct(snapPreview.w), height: pct(snapPreview.h) }}
-      />
-    )}
-    {drawn.length === 0 && !board && (
-      <div className="dt-empty">
-        <p>{t("desktop.empty")}</p>
-        <button type="button" className="primary" onClick={() => setPalette(true)}>
-          {t("desktop.palette")}
-        </button>
-      </div>
-    )}
-  </main>
+      )}
+      {drawn.map((key, i) => {
+        const program = programs.find((p) => p.key === key);
+        const info = infos.find((p) => p.key === key);
+        const own = overlay ? (boxes[key] ?? firstBox(i, primary)) : null;
+        const big = key === maxi && !only;
+        // the overlay maximises a program on the screen it stands on, not over all of them
+        const tiledHere = placed.get(key);
+        const nestHere = big ? undefined : nestPlaced.get(key);
+        const r = single
+          ? WHOLE
+          : big
+            ? own
+              ? screenOf(own, screens)
+              : WHOLE
+            : (nestHere?.rect ?? tiledHere?.box ?? own ?? rects[i]);
+        if (!program || !info || !r) return null;
+        // a program smaller than its minimum is laid out at that size and drawn scaled down
+        const scale = nestHere ? Math.max(0.001, Math.round(nestHere.scale * 1000) / 1000) : 1;
+        const style: CSSProperties = {
+          left: pct(r.x),
+          top: pct(r.y),
+          width: pct(r.w / scale),
+          height: pct(r.h / scale),
+          // scaled from its top left corner, where its place starts; the others keep the look's origin
+          ...(scale < 1 ? { transformOrigin: "0 0", scale: String(scale) } : {}),
+          // the order they lie in; a maximised window lies above the rest
+          zIndex: 1 + Math.max(0, stack.indexOf(key)) + (big ? stack.length + 1 : 0),
+        };
+        const h = handlers.get(key);
+        if (!h) return null;
+        const view = viewOf(state, info);
+        const talk = talks[key];
+        // the folded-out talk takes the right part of the window's frame, below its title bar
+        if (talk?.open) (style as Record<string, string | number>)["--talk-share"] = TALK_SHARE;
+        return (
+          <Fragment key={key}>
+            <ProgramWindow
+              program={program}
+              view={view}
+              focused={state.focus === key}
+              maximised={big || single}
+              closing={closing.has(key)}
+              modules={modules}
+              ctx={ctx}
+              boot={ui.boot}
+              chrome={chrome}
+              style={style}
+              onFocus={h.onFocus}
+              onView={h.onView}
+              onMinimise={h.onMinimise}
+              onMaximise={h.onMaximise}
+              onClose={h.onClose}
+              onSettings={h.onSettings}
+              // the single engine's program is not moved or sized, but it can be pinned or sent on
+              free={overlay && !nesting ? h.free : undefined}
+              scaled={scale < 1}
+              unframed={nestHere ? !nestHere.framed : false}
+              onZoom={h.onZoom}
+              tile={tiledHere?.info}
+            />
+            {talk && figure && (
+              <ClipperDock
+                api={api}
+                figure={figure}
+                program={key}
+                programTitle={programTitle(program, t)}
+                module={view.module}
+                props={view.props}
+                viewTitle={viewTitle(view.module, t)}
+                expanded={talk.open}
+                // no room above the title bar at the screen's top edge (maximised, upper tiles)
+                atTop={r.y < 0.08}
+                conversationId={talk.conversationId}
+                onConversation={(id) => changeTalk(key, { conversationId: id })}
+                onExpand={(open) => changeTalk(key, { open })}
+                style={{
+                  ...talkPlace(r, talk.open),
+                  zIndex: Number(style.zIndex) + 1,
+                  ["--pg-hue" as string]: String(programHue(key)),
+                }}
+                onClose={() => toggleTalk(key)}
+              />
+            )}
+          </Fragment>
+        );
+      })}
+      {snapPreview && (
+        <div
+          className="dt-snap-preview"
+          aria-hidden="true"
+          style={{
+            left: pct(snapPreview.x),
+            top: pct(snapPreview.y),
+            width: pct(snapPreview.w),
+            height: pct(snapPreview.h),
+          }}
+        />
+      )}
+      {drawn.length === 0 && !board && (
+        <div className="dt-empty">
+          <p>{t("desktop.empty")}</p>
+          <button type="button" className="primary" onClick={() => setPalette(true)}>
+            {t("desktop.palette")}
+          </button>
+        </div>
+      )}
+    </main>
   );
 
   return (
     <LookContext.Provider value={look}>
-    <div
-      className={`dt-root dt-look-${theme.base ?? "terminal"} dt-theme-${theme.key} dt-engine-${board ? "dashboard" : single ? "single" : "desktop"} dt-bar-${theme.bar.position}${solo ? " dt-solo" : ""}${overlay ? " dt-overlay" : ""}${overlayMark ? ` dt-${overlayMark}` : ""}`}
-      data-motion={theme.motion.style}
-      data-close={theme.motion.close ?? "none"}
-      data-overlay-motion={theme.motion.overlay ?? "none"}
-      style={{
-        ["--ws-hue" as string]: String(hue),
-        ["--ws-sat" as string]: "70%",
-        ["--dt-ms" as string]: `${theme.motion.ms}ms`,
-      }}
-    >
-      {css && <style data-testid="theme-css">{css}</style>}
-      {!overlay && banner}
-      {!overlay && <PersonaPrompt api={api} quiet />}
-      {single ? (
-        <>
-          {overlay && (
-            <div className="dt-screen" style={onPrimary}>
-              {banner}
-              <PersonaPrompt api={api} quiet />
-            </div>
-          )}
-          <div className={`dt-single dt-single-${nav}`} style={overlay ? onPrimary : undefined}>
-            {nav === "palette" && !solo && (
-              <div className="dt-single-find">
-                <button type="button" aria-label={t("desktop.paletteSearch")} onClick={() => setPalette(true)}>
-                  <span aria-hidden="true">⌕</span> <span className="dt-label">{t("desktop.paletteSearch")}</span>{" "}
-                  <kbd aria-hidden="true">Ctrl+K</kbd>
-                </button>
+      <div
+        className={`dt-root dt-look-${theme.base ?? "terminal"} dt-theme-${theme.key} dt-engine-${board ? "dashboard" : single ? "single" : "desktop"} dt-bar-${theme.bar.position}${solo ? " dt-solo" : ""}${overlay ? " dt-overlay" : ""}${overlayMark ? ` dt-${overlayMark}` : ""}`}
+        data-motion={theme.motion.style}
+        data-close={theme.motion.close ?? "none"}
+        data-overlay-motion={theme.motion.overlay ?? "none"}
+        style={{
+          ["--ws-hue" as string]: String(hue),
+          ["--ws-sat" as string]: "70%",
+          ["--dt-ms" as string]: `${theme.motion.ms}ms`,
+        }}
+      >
+        {css && <style data-testid="theme-css">{css}</style>}
+        {!overlay && banner}
+        {!overlay && <PersonaPrompt api={api} quiet />}
+        {single ? (
+          <>
+            {overlay && (
+              <div className="dt-screen" style={onPrimary}>
+                {banner}
+                <PersonaPrompt api={api} quiet />
               </div>
             )}
-            {stageEl}
-            {nav !== "palette" && taskbar}
-          </div>
-        </>
-      ) : (
-        <>
-          {stageEl}
-          {overlay ? (
-            <div className="dt-screen" ref={screenArea} style={onPrimary}>
-              {banner}
-              <PersonaPrompt api={api} quiet />
-              {taskbar}
+            <div className={`dt-single dt-single-${nav}`} style={overlay ? onPrimary : undefined}>
+              {nav === "palette" && !solo && (
+                <div className="dt-single-find">
+                  <button type="button" aria-label={t("desktop.paletteSearch")} onClick={() => setPalette(true)}>
+                    <span aria-hidden="true">⌕</span> <span className="dt-label">{t("desktop.paletteSearch")}</span>{" "}
+                    <kbd aria-hidden="true">Ctrl+K</kbd>
+                  </button>
+                </div>
+              )}
+              {stageEl}
+              {nav !== "palette" && taskbar}
             </div>
-          ) : (
-            taskbar
-          )}
-        </>
-      )}
-      <FrameMeter />
-      {palette && <CommandPalette entries={entries} onClose={() => setPalette(false)} />}
-      {addNode && <AddNodeDialog api={api} onClose={() => setAddNode(false)} />}
-    </div>
+          </>
+        ) : (
+          <>
+            {stageEl}
+            {overlay ? (
+              <div className="dt-screen" ref={screenArea} style={onPrimary}>
+                {banner}
+                <PersonaPrompt api={api} quiet />
+                {taskbar}
+              </div>
+            ) : (
+              taskbar
+            )}
+          </>
+        )}
+        <FrameMeter />
+        {palette && <CommandPalette entries={entries} onClose={() => setPalette(false)} />}
+        {addNode && <AddNodeDialog api={api} onClose={() => setAddNode(false)} />}
+      </div>
     </LookContext.Provider>
   );
 }

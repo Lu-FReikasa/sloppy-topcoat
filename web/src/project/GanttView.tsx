@@ -1,27 +1,12 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { dayIn } from "./quickAdd";
-import {
-  addDays,
-  daysBetween,
-  dayKey,
-  ganttLayout,
-  shiftDates,
-} from "./schedule";
+import { addDays, daysBetween, dayKey, ganttLayout, shiftDates } from "./schedule";
 import type { ProjectNode } from "./types";
 
 /** Days from the start of the chart to today. */
-const today_ = (
-  start: Parameters<typeof daysBetween>[0],
-  zone: string,
-): number => daysBetween(start, dayIn(new Date(), zone));
+const today_ = (start: Parameters<typeof daysBetween>[0], zone: string): number =>
+  daysBetween(start, dayIn(new Date(), zone));
 
 const ROW = 30;
 const HEAD = 34;
@@ -49,32 +34,22 @@ export function GanttView({
 }) {
   const { t, i18n } = useTranslation();
   const [dayWidth, setDayWidth] = useState<number>(24);
-  const layout = useMemo(
-    () => ganttLayout(nodes, zone, dayWidth),
-    [nodes, zone, dayWidth],
-  );
+  const layout = useMemo(() => ganttLayout(nodes, zone, dayWidth), [nodes, zone, dayWidth]);
   const rows = nodes.filter((n) => n.kind !== "report");
   const byId = new Map(rows.map((n) => [n.id, n]));
   const barOf = new Map(layout.bars.map((b) => [b.id, b]));
   const width = layout.days * dayWidth;
   const height = HEAD + rows.length * ROW;
   const today = daysBetween(layout.start, dayIn(new Date(), zone));
-  const press = useRef<{ id: string; x: number; dragging: boolean } | null>(
-    null,
-  );
+  const press = useRef<{ id: string; x: number; dragging: boolean } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // the chart opens at its first bar (or at today), not at the far left of a long time scale
   const firstX = useMemo(() => {
-    const xs = layout.bars
-      .filter((b) => b.kind !== "undated" && !b.offscreen)
-      .map((b) => b.x);
-    return xs.length > 0
-      ? Math.min(...xs)
-      : Math.max(0, today_(layout.start, zone) * dayWidth);
+    const xs = layout.bars.filter((b) => b.kind !== "undated" && !b.offscreen).map((b) => b.x);
+    return xs.length > 0 ? Math.min(...xs) : Math.max(0, today_(layout.start, zone) * dayWidth);
   }, [layout, dayWidth, zone]);
   useEffect(() => {
-    if (scroller.current)
-      scroller.current.scrollLeft = Math.max(0, firstX - 3 * dayWidth);
+    if (scroller.current) scroller.current.scrollLeft = Math.max(0, firstX - 3 * dayWidth);
   }, [firstX, dayWidth]);
   const [drag, setDrag] = useState<{ id: string; dx: number } | null>(null);
 
@@ -86,14 +61,10 @@ export function GanttView({
       month: "short",
       timeZone: "UTC",
     });
-    const d = (x: typeof b.from) =>
-      f.format(new Date(Date.UTC(x!.y, x!.m - 1, x!.d)));
-    return b.from && b.to && dayKey(b.from) !== dayKey(b.to)
-      ? `${d(b.from)} – ${d(b.to)}`
-      : d(b.from);
+    const d = (x: typeof b.from) => f.format(new Date(Date.UTC(x!.y, x!.m - 1, x!.d)));
+    return b.from && b.to && dayKey(b.from) !== dayKey(b.to) ? `${d(b.from)} – ${d(b.to)}` : d(b.from);
   };
-  const movable = (n: ProjectNode) =>
-    n.kind === "task" && barOf.get(n.id)?.kind !== "undated";
+  const movable = (n: ProjectNode) => n.kind === "task" && barOf.get(n.id)?.kind !== "undated";
 
   const down = (n: ProjectNode, e: PointerEvent<SVGGElement>) => {
     if (e.button !== 0 || !movable(n)) return;
@@ -105,8 +76,7 @@ export function GanttView({
     if (!p) return;
     const dx = e.clientX - p.x;
     if (!p.dragging && Math.abs(dx) > DRAG_DISTANCE) p.dragging = true;
-    if (p.dragging)
-      setDrag({ id: p.id, dx: Math.round(dx / dayWidth) * dayWidth });
+    if (p.dragging) setDrag({ id: p.id, dx: Math.round(dx / dayWidth) * dayWidth });
   };
   const up = (n: ProjectNode, e: PointerEvent<SVGGElement>) => {
     const p = press.current;
@@ -124,8 +94,7 @@ export function GanttView({
     }
     // Ctrl/Alt/Meta+arrow belong to the desktop (Ctrl+arrow: the focus to the next window)
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (!movable(n) || (e.key !== "ArrowLeft" && e.key !== "ArrowRight"))
-      return;
+    if (!movable(n) || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault();
     const days = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 7 : 1);
     onMove(n, shiftDates(n, days, zone));
@@ -152,10 +121,7 @@ export function GanttView({
       <div className="project-bar">
         <label>
           {t("project.ganttZoom")}
-          <select
-            value={dayWidth}
-            onChange={(e) => setDayWidth(Number(e.target.value))}
-          >
+          <select value={dayWidth} onChange={(e) => setDayWidth(Number(e.target.value))}>
             {ZOOMS.map((z) => (
               <option key={z} value={z}>
                 {t(`project.ganttZooms.${z}`)}
@@ -163,26 +129,14 @@ export function GanttView({
             ))}
           </select>
         </label>
-        {outside > 0 && (
-          <span className="project-muted">
-            {t("project.ganttOutside", { count: outside })}
-          </span>
-        )}
+        {outside > 0 && <span className="project-muted">{t("project.ganttOutside", { count: outside })}</span>}
       </div>
       <p className="project-muted">{t("project.ganttHint")}</p>
       <div className="project-ganttwrap">
         <ul className="project-ganttlabels" style={{ paddingTop: HEAD }}>
           {rows.map((n) => (
-            <li
-              key={n.id}
-              style={{ height: ROW }}
-              className={n.id === selectedId ? "is-selected" : undefined}
-            >
-              <button
-                type="button"
-                className="project-open"
-                onClick={() => onOpen(n.id)}
-              >
+            <li key={n.id} style={{ height: ROW }} className={n.id === selectedId ? "is-selected" : undefined}>
+              <button type="button" className="project-open" onClick={() => onOpen(n.id)}>
                 <span className="project-number">{n.number}</span>
                 <span className="project-name">{n.title}</span>
               </button>
@@ -190,33 +144,15 @@ export function GanttView({
           ))}
         </ul>
         <div className="project-ganttscroll" ref={scroller}>
-          <svg
-            width={width}
-            height={height}
-            role="group"
-            aria-label={t("project.viewGantt")}
-          >
+          <svg width={width} height={height} role="group" aria-label={t("project.viewGantt")}>
             <defs>
-              <marker
-                id="gantt-arrow"
-                markerWidth="6"
-                markerHeight="6"
-                refX="5"
-                refY="3"
-                orient="auto"
-              >
+              <marker id="gantt-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                 <path d="M0,0 L6,3 L0,6 z" fill="currentColor" />
               </marker>
             </defs>
             {months.map((m) => (
               <g key={m.x}>
-                <line
-                  x1={m.x}
-                  x2={m.x}
-                  y1={0}
-                  y2={height}
-                  className="gantt-grid"
-                />
+                <line x1={m.x} x2={m.x} y1={0} y2={height} className="gantt-grid" />
                 <text x={m.x + 4} y={14} className="gantt-month">
                   {m.label}
                 </text>
@@ -224,13 +160,7 @@ export function GanttView({
             ))}
             {dayWidth >= 24 &&
               Array.from({ length: layout.days }, (_, i) => (
-                <text
-                  key={i}
-                  x={i * dayWidth + dayWidth / 2}
-                  y={HEAD - 6}
-                  className="gantt-day"
-                  textAnchor="middle"
-                >
+                <text key={i} x={i * dayWidth + dayWidth / 2} y={HEAD - 6} className="gantt-day" textAnchor="middle">
                   {addDays(layout.start, i).d}
                 </text>
               ))}
@@ -284,9 +214,7 @@ export function GanttView({
                       onClick={() => onOpen(b.id)}
                       onKeyDown={(e) => key(byId.get(b.id)!, e)}
                     >
-                      <text y={ROW / 2 + 4}>
-                        {b.offscreen === "before" ? "◀" : "▶"}
-                      </text>
+                      <text y={ROW / 2 + 4}>{b.offscreen === "before" ? "◀" : "▶"}</text>
                       <title>{label}</title>
                     </g>
                   );
@@ -300,11 +228,7 @@ export function GanttView({
                     tabIndex={0}
                     role="button"
                     aria-label={label}
-                    aria-keyshortcuts={
-                      movable(n)
-                        ? "ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight"
-                        : undefined
-                    }
+                    aria-keyshortcuts={movable(n) ? "ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight" : undefined}
                     data-id={b.id}
                     onPointerDown={(e) => down(n, e)}
                     onPointerMove={move}

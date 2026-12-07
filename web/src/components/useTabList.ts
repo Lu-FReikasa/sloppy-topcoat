@@ -1,26 +1,14 @@
-import {
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  type KeyboardEvent,
-  type RefObject,
-} from "react";
+import { useCallback, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 
 /** The tabs of one tab list: its own `role="tab"` buttons, not those of a tab list nested in a panel. */
 function tabsOf(list: HTMLElement): HTMLElement[] {
   return [...list.querySelectorAll<HTMLElement>('[role="tab"]')].filter(
-    (tab) =>
-      tab.closest('[role="tablist"]') === list && !tab.hasAttribute("disabled"),
+    (tab) => tab.closest('[role="tablist"]') === list && !tab.hasAttribute("disabled"),
   );
 }
 
 /** Where a key moves in a list of `count` tabs from `at`, or null for a key that is not ours. */
-export function tabStep(
-  key: string,
-  at: number,
-  count: number,
-  vertical: boolean,
-): number | null {
+export function tabStep(key: string, at: number, count: number, vertical: boolean): number | null {
   if (count === 0) return null;
   const back = vertical ? "ArrowUp" : "ArrowLeft";
   const forward = vertical ? "ArrowDown" : "ArrowRight";
@@ -48,15 +36,12 @@ export function useTabList<T extends HTMLElement = HTMLDivElement>(): {
     const list = ref.current;
     if (!list) return;
     const tabs = tabsOf(list);
-    const chosen =
-      tabs.find((tab) => tab.getAttribute("aria-selected") === "true") ??
-      tabs[0];
+    const chosen = tabs.find((tab) => tab.getAttribute("aria-selected") === "true") ?? tabs[0];
     for (const tab of tabs) tab.tabIndex = tab === chosen ? 0 : -1;
   });
 
   const onKeyDown = useCallback((e: KeyboardEvent<T>) => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented)
-      return;
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
     const list = e.currentTarget;
     const tabs = tabsOf(list);
     const at = tabs.indexOf(e.target as HTMLElement);

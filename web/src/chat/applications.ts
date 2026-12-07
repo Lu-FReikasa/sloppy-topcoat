@@ -16,9 +16,7 @@ export function applicationOf(c: Conversation): string {
 
 /** The applications that have conversations, with their counts, in the navigation's order. Other
  *  applications the hub may add follow the known ones, in the order they first appear. */
-export function applicationCounts(
-  conversations: Conversation[],
-): { application: string; count: number }[] {
+export function applicationCounts(conversations: Conversation[]): { application: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const c of conversations) {
     const app = applicationOf(c);

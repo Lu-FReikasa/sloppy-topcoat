@@ -15,13 +15,7 @@ import { SentenceCutter } from "./speech";
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking";
 
 /** What went wrong, as an i18n key under `voice.problem`. */
-export type VoiceProblem =
-  | "micDenied"
-  | "nothingHeard"
-  | "tooLong"
-  | "noNode"
-  | "connection"
-  | "failed";
+export type VoiceProblem = "micDenied" | "nothingHeard" | "tooLong" | "noNode" | "connection" | "failed";
 
 export interface VoiceSnapshot {
   state: VoiceState;

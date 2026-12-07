@@ -49,8 +49,12 @@ const W = "(?<![\\p{L}\\p{N}_])"; // a word starts here
 const E = "(?![\\p{L}\\p{N}_])"; // and ends here
 const re = (source: string) => new RegExp(`${W}(?:${source})${E}`, "iu");
 
-const DAY_WORDS = Object.keys(WEEKDAYS).sort((a, b) => b.length - a.length).join("|");
-const UNIT_WORDS = Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|");
+const DAY_WORDS = Object.keys(WEEKDAYS)
+  .sort((a, b) => b.length - a.length)
+  .join("|");
+const UNIT_WORDS = Object.keys(UNITS)
+  .sort((a, b) => b.length - a.length)
+  .join("|");
 
 /** The calendar day of `now` in `zone`. */
 export function dayIn(now: Date, zone: string): Day {
@@ -222,7 +226,12 @@ export function parseQuickAdd(
   let due: Day | null = null;
   {
     let m: RegExpMatchArray | null;
-    [m, text] = take(text, re("(?:in|binnen)\\s+(\\d{1,3})\\s*(day|days|tag|tage|tagen|week|weeks|woche|wochen|month|months|monat|monate|monaten)"));
+    [m, text] = take(
+      text,
+      re(
+        "(?:in|binnen)\\s+(\\d{1,3})\\s*(day|days|tag|tage|tagen|week|weeks|woche|wochen|month|months|monat|monate|monaten)",
+      ),
+    );
     if (m) {
       const n = Number(m[1]);
       const unit = UNITS[m[2]!.toLowerCase()]!;

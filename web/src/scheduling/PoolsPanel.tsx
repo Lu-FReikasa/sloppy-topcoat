@@ -63,7 +63,6 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
         .map((m) => m.name),
     );
 
-
   const toggle = (node: string, model: string) => {
     const next = new Set(current(node));
     if (next.has(model)) next.delete(model);
@@ -71,8 +70,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
     setDraft({ ...draft, [node]: next });
   };
 
-  const houseOf = (node: string): string =>
-    house[node] ?? view.nodes.find((n) => n.node === node)?.house ?? "";
+  const houseOf = (node: string): string => house[node] ?? view.nodes.find((n) => n.node === node)?.house ?? "";
   // the nodes with a house model in the house order: the stored ranks, or the order set by "First"
   const houseOrder = (): string[] =>
     order ??
@@ -85,8 +83,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
     return i < 0 ? null : i + 1;
   };
   const putFirst = (node: string) => setOrder([node, ...houseOrder().filter((n) => n !== node)]);
-  const workerOf = (node: string): boolean =>
-    workers[node] ?? view.nodes.find((n) => n.node === node)?.worker ?? false;
+  const workerOf = (node: string): boolean => workers[node] ?? view.nodes.find((n) => n.node === node)?.worker ?? false;
   const onDemandOf = (node: string): boolean =>
     onDemand[node] ?? view.nodes.find((n) => n.node === node)?.on_demand ?? false;
   const allTags = [...new Set(view.nodes.flatMap((n) => n.models.flatMap((m) => m.tags ?? [])))].sort();
@@ -133,8 +130,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
       if (Object.keys(kinds).length > 0) {
         // what was set by hand stays, what the admin touched is replaced (or cleared)
         const byHand: Record<string, string[]> = {};
-        for (const n of next.nodes)
-          for (const m of n.models) if (m.kinds_source === "manual") byHand[m.name] = m.kinds;
+        for (const n of next.nodes) for (const m of n.models) if (m.kinds_source === "manual") byHand[m.name] = m.kinds;
         for (const [model, kind] of Object.entries(kinds)) {
           if (kind) byHand[model] = [kind];
           else delete byHand[model];
@@ -198,9 +194,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
               type="button"
               className={filter.includes(tag) ? "tag-chip on" : "tag-chip"}
               aria-pressed={filter.includes(tag)}
-              onClick={() =>
-                setFilter(filter.includes(tag) ? filter.filter((f) => f !== tag) : [...filter, tag])
-              }
+              onClick={() => setFilter(filter.includes(tag) ? filter.filter((f) => f !== tag) : [...filter, tag])}
             >
               {tag}
             </button>
@@ -299,68 +293,70 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                   </button>
                 </div>
                 <ul className="plain">
-                  {n.models.filter((m) => shown(m.tags)).map((m) => (
-                    <li key={m.name}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={on.has(m.name)}
-                          aria-label={`${n.node}: ${m.name} ${t("pools.available")}`}
-                          onChange={() => toggle(n.node, m.name)}
-                        />{" "}
-                        {m.name}
-                      </label>{" "}
-                      <select
-                        value={kinds[m.name] ?? (m.kinds_source === "manual" ? (m.kinds[0] ?? "") : "")}
-                        onChange={(e) => setKinds({ ...kinds, [m.name]: e.target.value })}
-                        aria-label={`${m.name}: ${t("pools.kindLabel")}`}
-                      >
-                        <option value="">
-                          {t(KIND_SOURCE_LABEL[m.kinds_source] ?? "pools.kindDetected", {
-                            kinds: m.kinds.map((k) => t(`pools.kind.${k}`, { defaultValue: k })).join(", "),
-                          })}
-                        </option>
-                        {KINDS.map((k) => (
-                          <option key={k} value={k}>
-                            {t(`pools.kind.${k}`, { defaultValue: k })}
-                          </option>
-                        ))}
-                      </select>{" "}
-                      {n.connected && (
-                        <button
-                          type="button"
-                          title={t("pools.probeHint")}
-                          disabled={probing === `${n.node}/${m.name}`}
-                          onClick={() => void probe(n.node, m.name)}
-                          aria-label={`${n.node}: ${m.name} ${t("pools.probe")}`}
+                  {n.models
+                    .filter((m) => shown(m.tags))
+                    .map((m) => (
+                      <li key={m.name}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={on.has(m.name)}
+                            aria-label={`${n.node}: ${m.name} ${t("pools.available")}`}
+                            onChange={() => toggle(n.node, m.name)}
+                          />{" "}
+                          {m.name}
+                        </label>{" "}
+                        <select
+                          value={kinds[m.name] ?? (m.kinds_source === "manual" ? (m.kinds[0] ?? "") : "")}
+                          onChange={(e) => setKinds({ ...kinds, [m.name]: e.target.value })}
+                          aria-label={`${m.name}: ${t("pools.kindLabel")}`}
                         >
-                          {probing === `${n.node}/${m.name}` ? t("pools.probing") : t("pools.probe")}
-                        </button>
-                      )}{" "}
-                      {m.capabilities && (
-                        <span className="muted small" data-testid={`proof-${m.name}`}>
-                          {t("pools.proof", {
-                            tools: proofText(m.capabilities.tools),
-                            embedding: proofText(m.capabilities.embedding),
-                          })}
-                        </span>
-                      )}{" "}
-                      <span className="muted small">
-                        {m.loaded && ` · ${t("pools.loaded")}`}
-                        {m.size_mb != null && ` · ${(m.size_mb / 1024).toFixed(1)} GB`}
-                        {m.tps != null && ` · ${t("pools.speed", { tps: m.tps })}`}
-                      </span>
-                      {(m.tags ?? []).length > 0 && (
-                        <span className="tag-row" data-testid={`tags-${n.node}-${m.name}`}>
-                          {(m.tags ?? []).map((tag) => (
-                            <span key={tag} className="tag-chip small">
-                              {tag}
-                            </span>
+                          <option value="">
+                            {t(KIND_SOURCE_LABEL[m.kinds_source] ?? "pools.kindDetected", {
+                              kinds: m.kinds.map((k) => t(`pools.kind.${k}`, { defaultValue: k })).join(", "),
+                            })}
+                          </option>
+                          {KINDS.map((k) => (
+                            <option key={k} value={k}>
+                              {t(`pools.kind.${k}`, { defaultValue: k })}
+                            </option>
                           ))}
+                        </select>{" "}
+                        {n.connected && (
+                          <button
+                            type="button"
+                            title={t("pools.probeHint")}
+                            disabled={probing === `${n.node}/${m.name}`}
+                            onClick={() => void probe(n.node, m.name)}
+                            aria-label={`${n.node}: ${m.name} ${t("pools.probe")}`}
+                          >
+                            {probing === `${n.node}/${m.name}` ? t("pools.probing") : t("pools.probe")}
+                          </button>
+                        )}{" "}
+                        {m.capabilities && (
+                          <span className="muted small" data-testid={`proof-${m.name}`}>
+                            {t("pools.proof", {
+                              tools: proofText(m.capabilities.tools),
+                              embedding: proofText(m.capabilities.embedding),
+                            })}
+                          </span>
+                        )}{" "}
+                        <span className="muted small">
+                          {m.loaded && ` · ${t("pools.loaded")}`}
+                          {m.size_mb != null && ` · ${(m.size_mb / 1024).toFixed(1)} GB`}
+                          {m.tps != null && ` · ${t("pools.speed", { tps: m.tps })}`}
                         </span>
-                      )}
-                    </li>
-                  ))}
+                        {(m.tags ?? []).length > 0 && (
+                          <span className="tag-row" data-testid={`tags-${n.node}-${m.name}`}>
+                            {(m.tags ?? []).map((tag) => (
+                              <span key={tag} className="tag-chip small">
+                                {tag}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </li>
+                    ))}
                 </ul>
               </>
             )}

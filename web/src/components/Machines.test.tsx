@@ -1,11 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -51,11 +44,7 @@ const VIEW: MachinesView = {
   assign: {},
 };
 
-const point = (
-  t: number,
-  cpu: number | null,
-  gpu: number | null,
-): NodeMetricPoint => ({
+const point = (t: number, cpu: number | null, gpu: number | null): NodeMetricPoint => ({
   t,
   ram_used_mb: 1000,
   cpu_util: cpu,
@@ -158,7 +147,9 @@ describe("Overview by machine", () => {
     // a node is not shown as a second thing
     expect(screen.queryByTestId("node-card-h")).toBeNull();
     await waitFor(() => {
-      const spark = within(row).getAllByRole("img").map((i) => i.getAttribute("aria-label"));
+      const spark = within(row)
+        .getAllByRole("img")
+        .map((i) => i.getAttribute("aria-label"));
       expect(spark).toContain("CPU-Last, aktuell 55 %");
       expect(spark).toContain("GPU-Last, aktuell 80 %");
     });
@@ -181,7 +172,11 @@ describe("Overview by machine", () => {
     const chipD = within(guest).getByTestId("node-chip-d");
     expect(within(chipT).getByText("Werkzeuge")).toBeTruthy();
     expect(within(chipD).getByText("Entwicklung")).toBeTruthy();
-    expect(within(chipD).getByRole("link", { name: /dev-guest/ }).getAttribute("href")).toBe("#/admin/nodes/d");
+    expect(
+      within(chipD)
+        .getByRole("link", { name: /dev-guest/ })
+        .getAttribute("href"),
+    ).toBe("#/admin/nodes/d");
     expect(within(chipT).getByText("Verfügbar")).toBeTruthy();
   });
 
@@ -220,10 +215,11 @@ describe("Overview by machine", () => {
     );
     // SCH-03 step 3: the single waiting requests, in the order they will be served
     const list = within(waiting).getByTestId("activity-waiting-node-host");
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      expect.stringContaining("Chat-Antwort"),
-      expect.stringContaining("qwen-9b"),
-    ]);
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([expect.stringContaining("Chat-Antwort"), expect.stringContaining("qwen-9b")]);
     // the tools node is not busy: its tool groups, no work line
     const guest = screen.getByTestId("machine-guest");
     expect(within(guest).queryByTestId("machine-work")).toBeNull();
@@ -238,15 +234,13 @@ describe("Overview by machine", () => {
       "GET /api/machines": () => jsonResponse(VIEW),
       "GET /api/nodes/metrics": () => jsonResponse({ window_seconds: 1800, nodes: {} }),
       "GET /api/activity": () =>
-        jsonResponse({ ...activityView, nodes: activityView.nodes.map((n) => ({ ...n, work: [], queued: undefined })) }),
+        jsonResponse({
+          ...activityView,
+          nodes: activityView.nodes.map((n) => ({ ...n, work: [], queued: undefined })),
+        }),
     });
     render(
-      <Overview
-        nodes={[idle, tool]}
-        loaded
-        error={null}
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-      />,
+      <Overview nodes={[idle, tool]} loaded error={null} api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />,
     );
     const row = await screen.findByTestId("machine-host");
     await waitFor(() => expect(within(row).getByText("frei")).toBeTruthy());
@@ -325,29 +319,17 @@ describe("Overview by machine", () => {
       assign: {},
     };
     const { api, mock } = hub(view);
-    render(
-      <Overview nodes={[host, tool]} loaded error={null} api={api} canAdd />,
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Nodes ordnen" }),
-    );
+    render(<Overview nodes={[host, tool]} loaded error={null} api={api} canAdd />);
+    fireEvent.click(await screen.findByRole("button", { name: "Nodes ordnen" }));
     const list = await screen.findByTestId("machines-list");
-    fireEvent.change(
-      within(list).getByRole("combobox", { name: "Art von guest" }),
-      {
-        target: { value: "vm" },
-      },
-    );
-    fireEvent.change(
-      within(list).getByRole("combobox", { name: "Host von guest" }),
-      {
-        target: { value: "host" },
-      },
-    );
+    fireEvent.change(within(list).getByRole("combobox", { name: "Art von guest" }), {
+      target: { value: "vm" },
+    });
+    fireEvent.change(within(list).getByRole("combobox", { name: "Host von guest" }), {
+      target: { value: "host" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "PUT")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
     const body = mock.calls.find((c) => c.method === "PUT")!.body as {
       machines: { key: string; kind: string; host?: string }[];
       assign: Record<string, string>;

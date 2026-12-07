@@ -32,15 +32,11 @@ describe("tools helpers", () => {
     expect(capabilityStatus(logs, ["docker.logs"], [])).toBe("not_granted");
     expect(capabilityStatus(logs, [], [])).toBe("off");
     const restart = { ...logs, name: "docker.restart", read_only: false };
-    expect(capabilityStatus(restart, ["docker.restart"], ["docker.restart"])).toBe(
-      "needs_confirmation",
-    );
+    expect(capabilityStatus(restart, ["docker.restart"], ["docker.restart"])).toBe("needs_confirmation");
   });
 
   it("shows logs and files as text and the rest as JSON", () => {
-    expect(outputText({ container: "web", lines: 2, log: "a\nb" })).toBe(
-      "container: web  ·  lines: 2\n\na\nb",
-    );
+    expect(outputText({ container: "web", lines: 2, log: "a\nb" })).toBe("container: web  ·  lines: 2\n\na\nb");
     expect(outputText({ path: "/x/.env", content: "A=1" })).toBe("path: /x/.env\n\nA=1");
     expect(outputText({ containers: [{ name: "web" }] })).toContain('"name": "web"');
   });

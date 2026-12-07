@@ -7,7 +7,12 @@ const line = (chord: string, text: string): SheetLine => ({ segments: [{ chord, 
 const LA = [line("C", "la la la"), line("G", "lo lo")];
 const LB = [line("Am", "na na"), line("F", "ne ne ne")];
 
-function part(kind: string, label: string, lines: SheetLine[], repeat_of: number | null = null): Omit<SheetSection, "index"> {
+function part(
+  kind: string,
+  label: string,
+  lines: SheetLine[],
+  repeat_of: number | null = null,
+): Omit<SheetSection, "index"> {
   return { kind, label, repeat_of, lines };
 }
 /** A part index no sheet here has (a part hidden as tab). */
@@ -18,11 +23,18 @@ function sheet(...parts: Omit<SheetSection, "index">[]): SheetSection[] {
 
 /** The body as text: "Chorus" written out, "Chorus ×2 again" for a collapsed line. */
 const shape = (sections: SheetSection[]) =>
-  collapseRepeats(sections).map((b) => `${b.section.label}${b.times > 1 ? ` ×${b.times}` : ""}${b.again ? " again" : ""}`);
+  collapseRepeats(sections).map(
+    (b) => `${b.section.label}${b.times > 1 ? ` ×${b.times}` : ""}${b.again ? " again" : ""}`,
+  );
 
 describe("collapseRepeats", () => {
   it("writes a chorus written out in full again only the first time", () => {
-    const s = sheet(part("verse", "Verse 1", LB), part("chorus", "Chorus", LA), part("verse", "Verse 2", LB), part("chorus", "Chorus", LA));
+    const s = sheet(
+      part("verse", "Verse 1", LB),
+      part("chorus", "Chorus", LA),
+      part("verse", "Verse 2", LB),
+      part("chorus", "Chorus", LA),
+    );
     expect(shape(s)).toEqual(["Verse 1", "Chorus", "Verse 2", "Chorus again"]);
     expect(collapseRepeats(s).at(-1)?.indices).toEqual([s.at(-1)?.index]);
   });

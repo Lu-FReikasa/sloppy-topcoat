@@ -50,8 +50,7 @@ export function HistoryPane({
           timeStyle: "short",
         }).format(new Date(v.at))
       : "";
-  const label = (v: ProjectVersion) =>
-    `${t("project.versionLabel", { rev: v.rev })} · ${when(v)}`;
+  const label = (v: ProjectVersion) => `${t("project.versionLabel", { rev: v.rev })} · ${when(v)}`;
 
   const show = async () => {
     if (from === null || to === null) return;
@@ -73,10 +72,7 @@ export function HistoryPane({
       onError(err);
     }
   };
-  const same =
-    diff !== null &&
-    diff.title[0] === diff.title[1] &&
-    diff.body.every((r) => r.tag === "equal");
+  const same = diff !== null && diff.title[0] === diff.title[1] && diff.body.every((r) => r.tag === "equal");
   return (
     <fieldset className="project-extra">
       <legend>{t("project.history")}</legend>
@@ -87,10 +83,7 @@ export function HistoryPane({
           <div className="project-bar">
             <label>
               {t("project.historyFrom")}
-              <select
-                value={from ?? ""}
-                onChange={(e) => setFrom(Number(e.target.value))}
-              >
+              <select value={from ?? ""} onChange={(e) => setFrom(Number(e.target.value))}>
                 {versions.map((v) => (
                   <option key={v.rev} value={v.rev}>
                     {label(v)}
@@ -100,10 +93,7 @@ export function HistoryPane({
             </label>
             <label>
               {t("project.historyTo")}
-              <select
-                value={to ?? ""}
-                onChange={(e) => setTo(Number(e.target.value))}
-              >
+              <select value={to ?? ""} onChange={(e) => setTo(Number(e.target.value))}>
                 {versions.map((v) => (
                   <option key={v.rev} value={v.rev}>
                     {label(v)}
@@ -135,14 +125,10 @@ export function HistoryPane({
                 ) : (
                   <div key={i}>
                     {run.old.length > 0 && (
-                      <pre className="project-diff-del">
-                        {run.old.map((l) => `- ${l}`).join("\n")}
-                      </pre>
+                      <pre className="project-diff-del">{run.old.map((l) => `- ${l}`).join("\n")}</pre>
                     )}
                     {run.new.length > 0 && (
-                      <pre className="project-diff-ins">
-                        {run.new.map((l) => `+ ${l}`).join("\n")}
-                      </pre>
+                      <pre className="project-diff-ins">{run.new.map((l) => `+ ${l}`).join("\n")}</pre>
                     )}
                   </div>
                 ),

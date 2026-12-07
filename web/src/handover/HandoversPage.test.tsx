@@ -35,8 +35,7 @@ function hub(list: Handover[] = []) {
   let rows = list;
   const mock = mockFetch({
     "GET /api/handovers": () => jsonResponse({ handovers: rows }),
-    "GET /api/conversations": () =>
-      jsonResponse([{ id: "c1", application: "chat", title: "t" }]),
+    "GET /api/conversations": () => jsonResponse([{ id: "c1", application: "chat", title: "t" }]),
     "POST /api/handovers": () => jsonResponse(handover(), 201),
     "POST /api/handovers/h1/send": () => {
       rows = [handover({ status: "sent" })];
@@ -55,19 +54,15 @@ describe("HandoversPage", () => {
     const { api, mock } = hub();
     render(<HandoversPage api={api} from="chat" />);
     fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Anfrage vorbereiten" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Anfrage vorbereiten" }));
     const dossier = await screen.findByTestId("dossier");
-    expect(dossier.textContent).toContain(
-      "Warum startet der Web-Container neu?",
-    );
+    expect(dossier.textContent).toContain("Warum startet der Web-Container neu?");
     expect(dossier.textContent).toContain("die Adresse der Maschine");
     expect(mock.calls.some((c) => c.url.endsWith("/send"))).toBe(false);
-    expect(
-      mock.calls.find((c) => c.method === "POST" && c.url === "/api/handovers")
-        ?.body,
-    ).toEqual({ to_application: "admin", conversation_id: "c1" });
+    expect(mock.calls.find((c) => c.method === "POST" && c.url === "/api/handovers")?.body).toEqual({
+      to_application: "admin",
+      conversation_id: "c1",
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     await waitFor(() =>
@@ -82,28 +77,20 @@ describe("HandoversPage", () => {
     const { api, mock } = hub();
     render(<HandoversPage api={api} incognito="t9" />);
     fireEvent.click(await screen.findByRole("button", { name: "Dev" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Anfrage vorbereiten" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Anfrage vorbereiten" }));
     await screen.findByTestId("dossier");
-    expect(
-      mock.calls.find((c) => c.method === "POST" && c.url === "/api/handovers")
-        ?.body,
-    ).toEqual({ to_application: "dev", incognito_tab: "t9" });
-    expect(mock.calls.some((c) => c.url.startsWith("/api/conversations"))).toBe(
-      false,
-    );
+    expect(mock.calls.find((c) => c.method === "POST" && c.url === "/api/handovers")?.body).toEqual({
+      to_application: "dev",
+      incognito_tab: "t9",
+    });
+    expect(mock.calls.some((c) => c.url.startsWith("/api/conversations"))).toBe(false);
   });
 
   it("lists what was handed over and its answer, and offers nothing to start without a source", async () => {
-    const { api } = hub([
-      handover({ status: "done", result_summary: "Der Speicher war voll." }),
-    ]);
+    const { api } = hub([handover({ status: "done", result_summary: "Der Speicher war voll." })]);
     render(<HandoversPage api={api} />);
     expect(await screen.findByText(/Der Speicher war voll/)).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Anfrage vorbereiten" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Anfrage vorbereiten" })).toBeNull();
   });
 
   it("opens the Akte of a hand-over: the request, the report with its sources, formatted", async () => {
@@ -139,16 +126,10 @@ describe("HandoversPage", () => {
     render(<HandoversPage api={api} />);
     fireEvent.click(await screen.findByRole("button", { name: "Akte öffnen" }));
     const file = await screen.findByTestId("handover-file");
-    expect(file.querySelector("h1")?.textContent).toBe(
-      "Akte: Warum startet der Web-Container neu?",
-    );
-    expect(file.querySelector("blockquote")?.textContent).toContain(
-      "OOMKilled: true",
-    );
+    expect(file.querySelector("h1")?.textContent).toBe("Akte: Warum startet der Web-Container neu?");
+    expect(file.querySelector("blockquote")?.textContent).toContain("OOMKilled: true");
     expect(file.textContent).toContain("akte-20261028-warum-11111111.md");
-    expect(
-      screen.getByRole("button", { name: "Herunterladen (.md)" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Herunterladen (.md)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Akte schließen" }));
     expect(screen.queryByTestId("handover-file")).toBeNull();
   });
@@ -157,14 +138,10 @@ describe("HandoversPage", () => {
     const { api, mock } = hub();
     render(<HandoversPage api={api} from="chat" />);
     fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Anfrage vorbereiten" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Anfrage vorbereiten" }));
     await screen.findByTestId("dossier");
     fireEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url.endsWith("/cancel"))).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url.endsWith("/cancel"))).toBe(true));
     await waitFor(() => expect(screen.queryByTestId("dossier")).toBeNull());
   });
 
@@ -172,9 +149,7 @@ describe("HandoversPage", () => {
     const { api, mock } = hub([handover({ id: "h1", status: "proposed" })]);
     render(<HandoversPage api={api} id="h1" />);
     const dossier = await screen.findByTestId("dossier");
-    expect(dossier.textContent).toContain(
-      "Warum startet der Web-Container neu?",
-    );
+    expect(dossier.textContent).toContain("Warum startet der Web-Container neu?");
     fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     await waitFor(() =>
       expect(mock.calls.find((c) => c.url.endsWith("/send"))?.body).toEqual({
@@ -182,7 +157,7 @@ describe("HandoversPage", () => {
       }),
     );
   });
-it("sends a dossier with a secret only after the explicit approval of that click", async () => {
+  it("sends a dossier with a secret only after the explicit approval of that click", async () => {
     const { api, mock } = hub([handover({ id: "h1", status: "proposed", class: "critical" })]);
     render(<HandoversPage api={api} id="h1" />);
     const dossier = await screen.findByTestId("dossier");
@@ -205,7 +180,12 @@ it("sends a dossier with a secret only after the explicit approval of that click
       handover({ id: "w", status: "proposed", dossier: { ...handover().dossier, question: "Frage W" } }),
       handover({ id: "r", status: "sent", dossier: { ...handover().dossier, question: "Frage R" } }),
       handover({ id: "d", status: "done", dossier: { ...handover().dossier, question: "Frage D" } }),
-      handover({ id: "f", status: "failed", error: "kein Knoten", dossier: { ...handover().dossier, question: "Frage F" } }),
+      handover({
+        id: "f",
+        status: "failed",
+        error: "kein Knoten",
+        dossier: { ...handover().dossier, question: "Frage F" },
+      }),
       handover({ id: "c", status: "cancelled", dossier: { ...handover().dossier, question: "Frage C" } }),
     ]);
     render(<HandoversPage api={api} />);
@@ -242,10 +222,7 @@ it("sends a dossier with a secret only after the explicit approval of that click
   });
 
   it("opens the folded group of the hand-over a link names (inbox answer)", async () => {
-    const { api } = hub([
-      handover({ id: "d1", status: "done" }),
-      handover({ id: "c1", status: "cancelled" }),
-    ]);
+    const { api } = hub([handover({ id: "d1", status: "done" }), handover({ id: "c1", status: "cancelled" })]);
     render(<HandoversPage api={api} id="d1" />);
     const done = (await screen.findByTestId("handover-group-done")) as HTMLDetailsElement;
     expect(done.open).toBe(true);

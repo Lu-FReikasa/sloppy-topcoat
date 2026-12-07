@@ -46,9 +46,7 @@ describe("nodeVersion", () => {
 
   it("names the newer release only when the hub says it is newer", () => {
     expect(nodeVersion({ agent_version: "0.2.18", update: update() }).newer).toBe("0.2.19");
-    expect(
-      nodeVersion({ agent_version: "0.2.18", update: update({ newer: false }) }).newer,
-    ).toBeNull();
+    expect(nodeVersion({ agent_version: "0.2.18", update: update({ newer: false }) }).newer).toBeNull();
     expect(nodeVersion({ agent_version: "0.2.18" }).newer).toBeNull();
   });
 });
@@ -90,10 +88,7 @@ describe("NodeHeader", () => {
     const header = await screen.findByTestId("node-header");
     const pick = within(header).getByRole("combobox", { name: "Zu ladendes Modell" });
     // only what is not loaded yet
-    expect([...(pick as HTMLSelectElement).options].map((o) => o.value)).toEqual([
-      "qwen-7b",
-      "mistral-7b",
-    ]);
+    expect([...(pick as HTMLSelectElement).options].map((o) => o.value)).toEqual(["qwen-7b", "mistral-7b"]);
     fireEvent.change(pick, { target: { value: "mistral-7b" } });
     fireEvent.click(within(header).getByRole("button", { name: "Modell laden" }));
     await waitFor(() => expect(mock.calls.some((c) => c.method === "POST")).toBe(true));
@@ -117,9 +112,7 @@ describe("NodeHeader", () => {
     expect(within(header).queryByRole("button", { name: "Modell laden" })).toBeNull();
     fireEvent.click(within(header).getByRole("button", { name: "Aufwecken (Wake-on-LAN)" }));
     await waitFor(() =>
-      expect(wake.calls.some((c) => c.method === "POST" && c.url === "/api/nodes/n1/wake")).toBe(
-        true,
-      ),
+      expect(wake.calls.some((c) => c.method === "POST" && c.url === "/api/nodes/n1/wake")).toBe(true),
     );
     cleanup();
 

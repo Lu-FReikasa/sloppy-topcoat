@@ -190,9 +190,7 @@ describe("ToolsSection", () => {
       "PUT /api/nodes/n1/grants/u2": { user_id: "u2", capabilities: ["docker.logs", "docker.ps"] },
     });
     const box = await screen.findByRole("checkbox", { name: "anna: docker.logs" });
-    expect(
-      (screen.getByRole("checkbox", { name: "anna: docker.ps" }) as HTMLInputElement).checked,
-    ).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "anna: docker.ps" }) as HTMLInputElement).checked).toBe(true);
     expect((box as HTMLInputElement).checked).toBe(false);
     expect(screen.queryByRole("checkbox", { name: /admin:/ })).toBeNull(); // admins need no grant
     fireEvent.click(box);

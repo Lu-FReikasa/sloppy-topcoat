@@ -89,7 +89,10 @@ describe("IdentityPage", () => {
   });
 
   it("says plainly when a source failed instead of showing nobody", async () => {
-    show({ sources: [{ node: { id: "n1", name: "vm-id" }, error: { code: "x", message: "not reachable" } }], app_groups: {} });
+    show({
+      sources: [{ node: { id: "n1", name: "vm-id" }, error: { code: "x", message: "not reachable" } }],
+      app_groups: {},
+    });
     expect((await screen.findByTestId("identity-error")).textContent).toContain("not reachable");
     expect(screen.queryByTestId("identity-people")).toBeNull();
   });

@@ -9,9 +9,7 @@ export function setOfChange(c: ProjectChange): ProjectChangeSet {
     title: "",
     summary: "",
     operations: [{ op: "call", capability: c.capability, input: c.input }],
-    preview: [
-      { index: 0, op: "call", target: null, lines: [], capability: c.capability, call: c.preview },
-    ],
+    preview: [{ index: 0, op: "call", target: null, lines: [], capability: c.capability, call: c.preview }],
     dependants: {},
     status: c.status,
     applied: c.status === "applied" ? [0] : [],

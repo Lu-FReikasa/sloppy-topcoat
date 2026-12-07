@@ -53,8 +53,7 @@ export function useReviewLights(
         (r) => {
           if (!live) return;
           const by: Record<number, Light> = {};
-          for (const [id, verdict] of Object.entries(r.lights))
-            by[Number(id)] = verdict;
+          for (const [id, verdict] of Object.entries(r.lights)) by[Number(id)] = verdict;
           for (const id of r.waiting) by[id] = "waiting";
           setState({ id: conversationId, by });
           if (r.waiting.length > 0) timer = window.setTimeout(look, 4000);
@@ -72,13 +71,7 @@ export function useReviewLights(
 
 /** The second model's finding about an answer: an error has evidence (a note of the memory
  *  contradicts the claim), a hint only says that something looks wrong. */
-export function ReviewNote({
-  review,
-  api,
-}: {
-  review: ChatReview;
-  api?: ApiClient;
-}) {
+export function ReviewNote({ review, api }: { review: ChatReview; api?: ApiClient }) {
   const { t } = useTranslation();
   const [seen, setSeen] = useState(review.seen);
   const error = review.verdict === "error";
@@ -88,10 +81,7 @@ export function ReviewNote({
     void api.markReviewSeen(review.id).catch(() => setSeen(false));
   }
   return (
-    <aside
-      className={`review-note ${error ? "review-error" : "review-hint"}`}
-      data-testid="review-note"
-    >
+    <aside className={`review-note ${error ? "review-error" : "review-hint"}`} data-testid="review-note">
       <p className="small">
         <strong>{t(error ? "review.error" : "review.hint")}</strong>{" "}
         <span className="muted">
@@ -107,14 +97,7 @@ export function ReviewNote({
             {f.evidence && (
               <span className="muted">
                 {" "}
-                (
-                {t(
-                  f.evidence.note_id
-                    ? "review.evidence"
-                    : "review.evidenceOther",
-                  { note: f.evidence.text },
-                )}
-                )
+                ({t(f.evidence.note_id ? "review.evidence" : "review.evidenceOther", { note: f.evidence.text })})
               </span>
             )}
           </li>

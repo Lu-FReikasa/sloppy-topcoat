@@ -18,7 +18,13 @@ const settings: PaletteEntry[] = SETTINGS.map((e) => ({
 
 describe("the palette's ranking", () => {
   it("puts a match in the name above one only in the further words or the hint", () => {
-    const entry = { id: "x", label: "Memory on or off", hint: "Settings › Tools", words: "frame", run: () => undefined };
+    const entry = {
+      id: "x",
+      label: "Memory on or off",
+      hint: "Settings › Tools",
+      words: "frame",
+      run: () => undefined,
+    };
     expect(rank(entry, "memo")).toBe(0);
     expect(rank(entry, "frame")).toBe(1);
     expect(rank(entry, "tools")).toBe(2);

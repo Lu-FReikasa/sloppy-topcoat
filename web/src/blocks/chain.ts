@@ -93,9 +93,7 @@ export function liveByPath(steps: BlockRunStep[], runFailed: boolean): Map<strin
 }
 
 /** One agent event as a line: a plan with its tool, node and reason; a waiting heartbeat. */
-export function describeActivity(
-  s: BlockRunStep,
-): { key: string; values: Record<string, string> } | null {
+export function describeActivity(s: BlockRunStep): { key: string; values: Record<string, string> } | null {
   const data = s.data ?? {};
   const text = (name: string) => (typeof data[name] === "string" ? (data[name] as string) : "");
   switch (s.what) {

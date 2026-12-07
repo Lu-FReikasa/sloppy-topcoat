@@ -34,12 +34,16 @@ describe("MeasurementsPanel", () => {
     const table = within(await screen.findByTestId("measurements-table"));
     const rows = table.getAllByRole("row");
     expect(rows).toHaveLength(3); // header and two rows
-    const first = within(rows[1]!).getAllByRole("cell").map((c) => c.textContent);
+    const first = within(rows[1]!)
+      .getAllByRole("cell")
+      .map((c) => c.textContent);
     expect(first[0]).toBe("chat");
     expect(first[1]).toContain("big");
     expect(first[3]).toBe("2"); // failed and stopped together
     expect(first[8]).toBe("40 %");
-    const second = within(rows[2]!).getAllByRole("cell").map((c) => c.textContent);
+    const second = within(rows[2]!)
+      .getAllByRole("cell")
+      .map((c) => c.textContent);
     expect(second[6]).toBe("–"); // no speed measured
     expect(second[8]).toBe("–");
   });
@@ -49,9 +53,7 @@ describe("MeasurementsPanel", () => {
     render(<MeasurementsPanel api={api} />);
     await screen.findByTestId("measurements-table");
     fireEvent.change(screen.getByLabelText("Zeitraum"), { target: { value: "30" } });
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/scheduling/measurements?days=30")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/scheduling/measurements?days=30")).toBe(true));
   });
 
   it("says so when nothing was requested", async () => {

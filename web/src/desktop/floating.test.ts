@@ -1,5 +1,22 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { barInset, firstBox, loadBoxes, MIN, moveBox, onScreens, pinHref, saveBoxes, screenOf, screensOf, sizeBox, snapLines, snapMove, snapSize, WHOLE, zoneAt } from "./floating";
+import {
+  barInset,
+  firstBox,
+  loadBoxes,
+  MIN,
+  moveBox,
+  onScreens,
+  pinHref,
+  saveBoxes,
+  screenOf,
+  screensOf,
+  sizeBox,
+  snapLines,
+  snapMove,
+  snapSize,
+  WHOLE,
+  zoneAt,
+} from "./floating";
 
 const b = { x: 0.2, y: 0.2, w: 0.4, h: 0.4 };
 

@@ -54,7 +54,7 @@ describe("targetProblem", () => {
   it("checks state, allowed actions and free space (size + 1 GiB)", () => {
     expect(targetProblem(nodes[3]!, 1)).toBe("offline");
     expect(targetProblem(nodes[4]!, 1)).toBe("noAction");
-    expect(targetProblem(makeNode({ disk_free_mb: 1500 }), 1 * GIB * 1024 * 1.2 / 1024)).toBeNull();
+    expect(targetProblem(makeNode({ disk_free_mb: 1500 }), (1 * GIB * 1024 * 1.2) / 1024)).toBeNull();
     expect(targetProblem(nodes[2]!, 4_500_000_000)).toBe("noSpace");
     expect(targetProblem(makeNode(), 4_500_000_000)).toBeNull(); // free space unknown
   });
@@ -104,9 +104,7 @@ describe("TransferDialog", () => {
     );
     fireEvent.click(await screen.findByLabelText(/node-amd/));
     fireEvent.click(screen.getByRole("button", { name: "Kopieren" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Auf dem Ziel-Node ist nicht genug Platz frei.",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe("Auf dem Ziel-Node ist nicht genug Platz frei.");
     expect(onClose).not.toHaveBeenCalled();
   });
 });
@@ -204,11 +202,15 @@ describe("TransferList", () => {
 
   it("shows progress from events and cancels", async () => {
     const canceled = row({ status: "canceled" });
-    const mock = setupList(
-      [row()],
-      { "POST /api/model-transfers/t1/cancel": canceled },
-      [ev(2, { transfer_id: "t1", role: "send", status: "running", transferred_bytes: 500_000_000, total_bytes: 2_000_000_000 })],
-    );
+    const mock = setupList([row()], { "POST /api/model-transfers/t1/cancel": canceled }, [
+      ev(2, {
+        transfer_id: "t1",
+        role: "send",
+        status: "running",
+        transferred_bytes: 500_000_000,
+        total_bytes: 2_000_000_000,
+      }),
+    ]);
     expect(await screen.findByText("qwen-7b nach node-amd")).toBeTruthy();
     expect(screen.getByText("500 MB / 2,0 GB (25 %)")).toBeTruthy();
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
@@ -219,9 +221,7 @@ describe("TransferList", () => {
   });
 
   it("explains no_route and shows incoming transfers", async () => {
-    setupList([
-      row({ status: "failed", error_code: "no_route", source_node_id: "n2", target_node_id: "n1" }),
-    ]);
+    setupList([row({ status: "failed", error_code: "no_route", source_node_id: "n2", target_node_id: "n1" })]);
     expect(await screen.findByText("qwen-7b von node-amd")).toBeTruthy();
     expect(screen.getByText(/Ports 47000-47099/)).toBeTruthy();
     expect(screen.getByText("fehlgeschlagen")).toBeTruthy();
@@ -241,8 +241,7 @@ describe("TransferList", () => {
 
   it("lists all transfers of one model without a node", async () => {
     const mock = mockFetch({
-      "GET /api/model-transfers": () =>
-        jsonResponse({ transfers: [row(), row({ id: "t2", model: "other" })] }),
+      "GET /api/model-transfers": () => jsonResponse({ transfers: [row(), row({ id: "t2", model: "other" })] }),
       "GET /api/nodes": nodes,
     });
     render(<TransferList api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} model="qwen-7b" events={[]} />);
@@ -253,7 +252,12 @@ describe("TransferList", () => {
   it("renders nothing without transfers", async () => {
     const { container } = render(
       <TransferList
-        api={new ApiClient({ token: "t", fetchImpl: mockFetch({ "GET /api/model-transfers?node_id=n1": { transfers: [] } }).fetch })}
+        api={
+          new ApiClient({
+            token: "t",
+            fetchImpl: mockFetch({ "GET /api/model-transfers?node_id=n1": { transfers: [] } }).fetch,
+          })
+        }
         nodeId="n1"
         events={[]}
       />,

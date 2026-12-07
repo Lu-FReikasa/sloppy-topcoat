@@ -93,19 +93,14 @@ describe("a guide on its card", () => {
     expect(screen.getByText("Klicke auf Erweiterte Anzeige.")).toBeTruthy();
     expect(screen.getByText("Öffnet die Einstellungen: display")).toBeTruthy();
     // the name copied from the program loses the characters that turn or hide text
-    expect(
-      screen.getByText("Button „Erweiterte Anzeige“ in SystemSettings.exe"),
-    ).toBeTruthy();
+    expect(screen.getByText("Button „Erweiterte Anzeige“ in SystemSettings.exe")).toBeTruthy();
     expect(screen.getByText(/es eingeschaltet ist/)).toBeTruthy();
     expect(screen.queryByText(/"steps"/)).toBeNull();
     expect(screen.getByRole("button", { name: "Zeig es mir" })).toBeTruthy();
   });
 
   it("warns on a page that changes how the PC is secured", () => {
-    setup(
-      {},
-      guide({ guide_sensitive: [{ page: "windowsupdate", why: "updates" }] }),
-    );
+    setup({}, guide({ guide_sensitive: [{ page: "windowsupdate", why: "updates" }] }));
     expect(screen.getByRole("note").textContent).toContain("windowsupdate");
   });
 
@@ -173,12 +168,9 @@ describe("a guide on its card", () => {
 
 describe("the characters a card hides", () => {
   it("are exactly the ones a step's line refuses (guide.schema.json)", () => {
-    const schema = JSON.parse(
-      readFileSync(
-        resolve(process.cwd(), "../proto/desktop/guide.schema.json"),
-        "utf8",
-      ),
-    ) as { $defs: { step: { properties: { say: { pattern: string } } } } };
+    const schema = JSON.parse(readFileSync(resolve(process.cwd(), "../proto/desktop/guide.schema.json"), "utf8")) as {
+      $defs: { step: { properties: { say: { pattern: string } } } };
+    };
     const line = new RegExp(schema.$defs.step.properties.say.pattern, "u");
     const hidden = new RegExp(HIDDEN.source, "u");
     const wrong: string[] = [];

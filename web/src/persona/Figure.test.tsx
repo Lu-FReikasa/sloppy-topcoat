@@ -30,7 +30,9 @@ describe("persona figures as data (#38)", () => {
   it("reads a sprite sheet figure and draws the row of its mood", () => {
     const [owl] = figuresOf([owlManifest()]) as [FigureData];
     expect(owl.sprite?.asset).toBe(SHEET);
-    const { container, rerender } = render(<Figure figure={{ ...owl, sprite: { ...owl.sprite!, url: "blob:sheet" } }} mood="error" seed={0} />);
+    const { container, rerender } = render(
+      <Figure figure={{ ...owl, sprite: { ...owl.sprite!, url: "blob:sheet" } }} mood="error" seed={0} />,
+    );
     const frames = container.querySelector(".clip-sprite") as HTMLElement;
     expect(frames.getAttribute("data-row")).toBe("4");
     expect(frames.style.backgroundImage).toContain("blob:sheet");

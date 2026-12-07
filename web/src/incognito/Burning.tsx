@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 
-
-
 const STEPS = 8;
 const TICK_MS = 160;
 const ASH = ["░", "▒", "·", " "];
@@ -37,10 +35,7 @@ export function burnFrame(text: string, step: number): string {
 export function Burning({ text }: { text: string }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
-    const timer = setInterval(
-      () => setStep((s) => Math.min(s + 1, STEPS - 1)),
-      TICK_MS,
-    );
+    const timer = setInterval(() => setStep((s) => Math.min(s + 1, STEPS - 1)), TICK_MS);
     return () => clearInterval(timer);
   }, []);
   return (

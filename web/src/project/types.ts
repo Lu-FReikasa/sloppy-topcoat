@@ -9,21 +9,8 @@ export type { MessageState };
 
 export type ProjectStatus = "active" | "paused" | "done" | "dropped";
 export type ProjectNodeKind = "topic" | "task" | "report";
-export type ProjectTaskStatus =
-  | "todo"
-  | "in_progress"
-  | "in_review"
-  | "blocked"
-  | "done"
-  | "dropped";
-export type ProjectReportKind =
-  | "note"
-  | "question"
-  | "decision"
-  | "document"
-  | "fact"
-  | "request"
-  | "message";
+export type ProjectTaskStatus = "todo" | "in_progress" | "in_review" | "blocked" | "done" | "dropped";
+export type ProjectReportKind = "note" | "question" | "decision" | "document" | "fact" | "request" | "message";
 export type ProjectGrant = "free" | "confirm";
 
 // target application -> action -> grant. An absent action is not granted.
@@ -170,16 +157,7 @@ export interface ProjectNode {
 }
 
 export type IssueFixState =
-  | "draft"
-  | "applying"
-  | "testing"
-  | "passed"
-  | "failed"
-  | "queued"
-  | "live"
-  | "rolled_back"
-  | "refused"
-  | "discarded";
+  "draft" | "applying" | "testing" | "passed" | "failed" | "queued" | "live" | "rolled_back" | "refused" | "discarded";
 
 export interface IssueFix {
   id: string;
@@ -301,13 +279,7 @@ export interface ProjectLabel {
   description: string;
 }
 
-export type ProjectRelationKind =
-  | "blocked_by"
-  | "related"
-  | "duplicate_of"
-  | "precedes"
-  | "copied_from"
-  | "supersedes";
+export type ProjectRelationKind = "blocked_by" | "related" | "duplicate_of" | "precedes" | "copied_from" | "supersedes";
 
 export const RELATION_KINDS: readonly ProjectRelationKind[] = [
   "blocked_by",

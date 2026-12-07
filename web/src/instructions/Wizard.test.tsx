@@ -32,13 +32,7 @@ function open(extra: Record<string, unknown> = {}) {
   const mock = mockFetch(routes(extra));
   const onClose = vi.fn();
   const onDone = vi.fn();
-  render(
-    <Wizard
-      api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-      onClose={onClose}
-      onDone={onDone}
-    />,
-  );
+  render(<Wizard api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} onClose={onClose} onDone={onDone} />);
   return { mock, onClose, onDone };
 }
 
@@ -134,9 +128,7 @@ describe("PersonaPrompt", () => {
     const mock = mount(library({ wizard: { state: "later", show: false, banner: true } }));
     const banner = await screen.findByTestId("persona-banner");
     fireEvent.click(within(banner).getByRole("button", { name: "Überspringen" }));
-    await waitFor(() =>
-      expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ state: "skipped" }),
-    );
+    await waitFor(() => expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ state: "skipped" }));
   });
 
   it("shows nothing to a user who has a persona", async () => {

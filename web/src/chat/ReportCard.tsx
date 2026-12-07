@@ -2,11 +2,7 @@ import { useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
-import type {
-  ReportCard as Card,
-  ReportEvidence,
-  ReportFailure,
-} from "../types";
+import type { ReportCard as Card, ReportEvidence, ReportFailure } from "../types";
 import { StoredCheck } from "./CheckPanel";
 import { copyToClipboard } from "./Markdown";
 import { IssueCard } from "./IssueCard";
@@ -28,9 +24,7 @@ function stopWords(t: TFunction, reason: string): string {
 /** The table of a check whose order asked for one: the columns of its first row, every value as
  *  text; null when the check wrote none. */
 function tableOf(card: Card): { columns: string[]; rows: string[][] } | null {
-  const rows = (card.table ?? []).filter(
-    (r) => r && typeof r === "object" && Object.keys(r).length > 0,
-  );
+  const rows = (card.table ?? []).filter((r) => r && typeof r === "object" && Object.keys(r).length > 0);
   const first = rows[0];
   if (!first) return null;
   const columns = Object.keys(first);
@@ -42,13 +36,10 @@ function tableOf(card: Card): { columns: string[]; rows: string[][] } | null {
 export function reportToText(t: TFunction, card: Card): string {
   const lines: string[] = [];
   if (card.incomplete) {
-    lines.push(
-      `${t("report.incomplete")}${card.incomplete_reason ? `: ${stopWords(t, card.incomplete_reason)}` : ""}`,
-    );
+    lines.push(`${t("report.incomplete")}${card.incomplete_reason ? `: ${stopWords(t, card.incomplete_reason)}` : ""}`);
   }
   if (card.summary) lines.push(`${t("report.summary")}: ${card.summary}`);
-  if (card.summary && card.summary_has_assumptions)
-    lines.push(t("report.summaryAssumed"));
+  if (card.summary && card.summary_has_assumptions) lines.push(t("report.summaryAssumed"));
   if (card.findings.length > 0) {
     lines.push("", `${t("report.findings")}:`);
     for (const f of card.findings) {
@@ -63,22 +54,15 @@ export function reportToText(t: TFunction, card: Card): string {
     for (const row of table.rows) lines.push(row.join(" | "));
   }
   if (card.assumptions.length > 0) {
-    lines.push(
-      "",
-      `${t("report.assumptions")} (${t("report.assumptionsHint")}):`,
-    );
+    lines.push("", `${t("report.assumptions")} (${t("report.assumptionsHint")}):`);
     for (const a of card.assumptions) {
-      lines.push(
-        `- ${a.claim}${a.confirm_with ? ` (${t("report.confirmWith")}: ${a.confirm_with})` : ""}`,
-      );
+      lines.push(`- ${a.claim}${a.confirm_with ? ` (${t("report.confirmWith")}: ${a.confirm_with})` : ""}`);
     }
   }
   if (card.proposal) {
     lines.push("", `${t("report.proposal")}: ${card.proposal.text}`);
-    if (card.proposal.impact)
-      lines.push(`- ${t("report.impact")}: ${card.proposal.impact}`);
-    if (card.proposal.rollback)
-      lines.push(`- ${t("report.rollback")}: ${card.proposal.rollback}`);
+    if (card.proposal.impact) lines.push(`- ${t("report.impact")}: ${card.proposal.impact}`);
+    if (card.proposal.rollback) lines.push(`- ${t("report.rollback")}: ${card.proposal.rollback}`);
   }
   for (const f of card.failures ?? []) {
     lines.push(`${t("report.failed")}: ${failureText(f)}`);
@@ -96,10 +80,7 @@ export function reportToText(t: TFunction, card: Card): string {
   return lines.join("\n");
 }
 
-function coverageText(
-  t: TFunction,
-  c: { asked: string[]; not_asked: string[] },
-): string {
+function coverageText(t: TFunction, c: { asked: string[]; not_asked: string[] }): string {
   return t("report.coverage", {
     asked: c.asked.join(", ") || "–",
     notAsked: c.not_asked.join(", "),
@@ -112,20 +93,10 @@ function failureText(f: ReportFailure): string {
 }
 
 function evidenceTitle(e: ReportEvidence): string {
-  return [e.capability, e.node ? `@ ${e.node}` : "", e.url ?? ""]
-    .filter(Boolean)
-    .join(" ");
+  return [e.capability, e.node ? `@ ${e.node}` : "", e.url ?? ""].filter(Boolean).join(" ");
 }
 
-function Marks({
-  refs,
-  tag,
-  onOpen,
-}: {
-  refs: string[];
-  tag: string;
-  onOpen: (ref: string) => void;
-}) {
+function Marks({ refs, tag, onOpen }: { refs: string[]; tag: string; onOpen: (ref: string) => void }) {
   const { t } = useTranslation();
   return (
     <>
@@ -170,10 +141,7 @@ export function ReportCardView({
     setOpened((o) => ({ ...o, [ref]: true }));
     const el = refs.current[ref];
     // after the excerpt is open, bring it into view (jsdom has no scrollIntoView)
-    window.setTimeout(
-      () => el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }),
-      0,
-    );
+    window.setTimeout(() => el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 0);
   }
 
   return (
@@ -187,28 +155,19 @@ export function ReportCardView({
         <span className="spacer" />
         <button
           type="button"
-          onClick={() =>
-            void copyToClipboard(reportToText(t, card)).then(setCopied)
-          }
+          onClick={() => void copyToClipboard(reportToText(t, card)).then(setCopied)}
           data-testid="report-copy"
         >
           {copied ? t("chat.copied") : t("report.copy")}
         </button>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          data-testid="report-toggle"
-        >
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="report-toggle">
           {open ? t("report.collapse") : t("report.expand")}
         </button>
       </header>
       {card.incomplete && (
         <p className="notice-line" data-testid="report-incomplete">
           {t("report.incomplete")}
-          {card.incomplete_reason
-            ? `: ${stopWords(t, card.incomplete_reason)}`
-            : ""}
+          {card.incomplete_reason ? `: ${stopWords(t, card.incomplete_reason)}` : ""}
         </p>
       )}
       {card.summary && <p className="report-summary">{card.summary}</p>}
@@ -230,20 +189,13 @@ export function ReportCardView({
               <ul className="report-findings">
                 {card.findings.map((f, i) => (
                   <li key={i}>
-                    {f.claim}{" "}
-                    <Marks
-                      refs={f.evidence}
-                      tag={f.tag}
-                      onOpen={showEvidence}
-                    />
+                    {f.claim} <Marks refs={f.evidence} tag={f.tag} onOpen={showEvidence} />
                     {f.quote && (
                       <q className="report-quote muted small" data-testid="report-quote">
                         {f.quote}
                       </q>
                     )}
-                    {f.unquoted && (
-                      <span className="muted small"> {t("report.unquoted")}</span>
-                    )}
+                    {f.unquoted && <span className="muted small"> {t("report.unquoted")}</span>}
                     {f.contradicts && f.contradicts.length > 0 && (
                       <span className="muted small">
                         {" "}
@@ -283,15 +235,9 @@ export function ReportCardView({
             </section>
           )}
           {card.assumptions.length > 0 && (
-            <section
-              className="report-assumptions"
-              data-testid="report-assumptions"
-            >
+            <section className="report-assumptions" data-testid="report-assumptions">
               <h4>
-                {t("report.assumptions")}{" "}
-                <span className="muted small">
-                  {t("report.assumptionsHint")}
-                </span>
+                {t("report.assumptions")} <span className="muted small">{t("report.assumptionsHint")}</span>
               </h4>
               <ul>
                 {card.assumptions.map((a, i) => (
@@ -350,9 +296,7 @@ export function ReportCardView({
             <details
               className="report-evidence-all"
               open={evidenceOpen}
-              onToggle={(ev) =>
-                setEvidenceOpen((ev.currentTarget as HTMLDetailsElement).open)
-              }
+              onToggle={(ev) => setEvidenceOpen((ev.currentTarget as HTMLDetailsElement).open)}
             >
               <summary>
                 <h4>
@@ -370,23 +314,15 @@ export function ReportCardView({
                       open={opened[e.ref] ?? false}
                       onToggle={(ev) => {
                         // read it now: currentTarget is gone when the state updater runs
-                        const isOpen = (ev.currentTarget as HTMLDetailsElement)
-                          .open;
+                        const isOpen = (ev.currentTarget as HTMLDetailsElement).open;
                         setOpened((o) => ({ ...o, [e.ref]: isOpen }));
                       }}
                     >
                       <summary>
-                        <span className={`badge badge-tag-${e.tag}`}>
-                          {e.ref}
-                        </span>{" "}
-                        <code>{evidenceTitle(e)}</code>
+                        <span className={`badge badge-tag-${e.tag}`}>{e.ref}</span> <code>{evidenceTitle(e)}</code>
                       </summary>
-                      <pre className="report-excerpt">
-                        {e.excerpt || t("report.noExcerpt")}
-                      </pre>
-                      {e.truncated && (
-                        <p className="muted small">{t("report.truncated")}</p>
-                      )}
+                      <pre className="report-excerpt">{e.excerpt || t("report.noExcerpt")}</pre>
+                      {e.truncated && <p className="muted small">{t("report.truncated")}</p>}
                     </details>
                   </li>
                 ))}
@@ -401,14 +337,10 @@ export function ReportCardView({
         </div>
       )}
       {api && <PushFromChat api={api} evidence={card.evidence} />}
-      {api && withChanges && card.changes_for && (
-        <PreparedChanges api={api} taskId={card.changes_for} />
-      )}
+      {api && withChanges && card.changes_for && <PreparedChanges api={api} taskId={card.changes_for} />}
       {api && card.iterate && <IterateOffer api={api} offer={card.iterate} />}
       {api && card.issue && <IssueCard api={api} issue={card.issue} />}
-      {api && card.proposals_for && (
-        <TaskProposals api={api} taskId={card.proposals_for} />
-      )}
+      {api && card.proposals_for && <TaskProposals api={api} taskId={card.proposals_for} />}
     </section>
   );
 }

@@ -28,7 +28,8 @@ interface TestSummary {
 const ANSI = /\u001b\[[0-9;]*m/g;
 // pytest's summary: "==== 1 failed, 3544 passed, 12 skipped in 121.30s ====" and "1 failed, 9 passed
 // in 3.2s" match; "test_x.py::test_passed PASSED" does not.
-const PYTEST_LINE = /\b\d+ (?:passed|failed|errors?|skipped)\b.*\bin \d+(?:\.\d+)?s\b|^\s*=+ .*\b\d+ (?:passed|failed|errors?)\b/;
+const PYTEST_LINE =
+  /\b\d+ (?:passed|failed|errors?|skipped)\b.*\bin \d+(?:\.\d+)?s\b|^\s*=+ .*\b\d+ (?:passed|failed|errors?)\b/;
 // vitest's count of tests: "      Tests  1 failed | 1450 passed (1451)" matches; "Test Files  2 passed" does not.
 const VITEST_LINE = /^\s*Tests\s+\d+ (?:passed|failed|skipped)/;
 // pytest's short test summary: "FAILED hub/tests/test_x.py::test_x - AssertionError: assert 3 == 2"
@@ -94,7 +95,11 @@ export function summarizeTestOutput(output: string): TestSummary {
   const at = lines.findIndex((l) => PYTEST_FAILED.test(l) || VITEST_FAILED.test(l));
   const failure = at < 0 ? null : failureAt(lines, at);
   // a pytest failure without a message in the short summary: its first "E" line says what failed
-  const firstE = lines.find((l) => E_LINE.test(l))?.match(E_LINE)?.[1]?.trim() ?? null;
+  const firstE =
+    lines
+      .find((l) => E_LINE.test(l))
+      ?.match(E_LINE)?.[1]
+      ?.trim() ?? null;
   const firstFailure = failure && { ...failure, error: failure.error ?? firstE };
   return { counts, firstFailure };
 }

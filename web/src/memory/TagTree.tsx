@@ -7,10 +7,7 @@ import { askConfirm } from "../components/askConfirm";
 import type { Translate } from "../i18n/translate";
 
 /** The name a tag is shown with: the fixed top level is translated, every other tag is its own word. */
-export function tagLabel(
-  tag: Pick<MemoryTag, "name" | "root">,
-  t: Translate,
-): string {
+export function tagLabel(tag: Pick<MemoryTag, "name" | "root">, t: Translate): string {
   if (tag.root) return t(`memory.tagTree.root.${tag.name}`, { defaultValue: tag.name });
   if (SEEDED_TAGS.has(tag.name)) return t(`memory.tagTree.seeded.${tag.name}`, { defaultValue: tag.name });
   return tag.name;
@@ -20,13 +17,8 @@ export function tagLabel(
 const SEEDED_TAGS = new Set(["health", "finance", "private"]);
 
 /** Who decides about a topic: the person or a program. */
-export function responsibleLabel(
-  key: string,
-  t: Translate,
-): string {
-  return key === "person"
-    ? t("memory.tagTree.person")
-    : t(`inbox.apps.${key}`, { defaultValue: key });
+export function responsibleLabel(key: string, t: Translate): string {
+  return key === "person" ? t("memory.tagTree.person") : t(`inbox.apps.${key}`, { defaultValue: key });
 }
 
 /** The person's tag tree (ARCHITECTURE D74): what notes are about, who decides when two programs
@@ -41,8 +33,7 @@ export function TagTree({ api }: { api: ApiClient }) {
 
   const fail = useCallback(
     (err: unknown) => {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     },
     [t, i18n],
   );
@@ -99,10 +90,7 @@ export function TagTree({ api }: { api: ApiClient }) {
   );
 
   return (
-    <section
-      className="tag-tree-section"
-      aria-label={t("memory.tagTree.title")}
-    >
+    <section className="tag-tree-section" aria-label={t("memory.tagTree.title")}>
       <h2>{t("memory.tagTree.title")}</h2>
       <p className="muted small">{t("memory.tagTree.hint")}</p>
       {unreviewed > 0 && (
@@ -130,15 +118,7 @@ interface RowProps {
   api: ApiClient;
 }
 
-function TagRow({
-  tag,
-  tree,
-  depth,
-  editing,
-  onToggle,
-  change,
-  api,
-}: RowProps) {
+function TagRow({ tag, tree, depth, editing, onToggle, change, api }: RowProps) {
   const { t } = useTranslation();
   const [name, setName] = useState(tag.name);
   const [description, setDescription] = useState(tag.description);
@@ -176,10 +156,7 @@ function TagRow({
           {" "}
           · {t("memory.tagTree.notes", { count: tag.notes })}
         </span>
-        <span
-          className={tag.responsible ? "small" : "muted small"}
-          data-testid="tag-responsible"
-        >
+        <span className={tag.responsible ? "small" : "muted small"} data-testid="tag-responsible">
           {" "}
           ·{" "}
           {t("memory.tagTree.decides", {
@@ -203,22 +180,13 @@ function TagRow({
             <button
               type="button"
               className="linklike"
-              onClick={() =>
-                void change(() =>
-                  api.updateMemoryTag(tag.id, { reviewed: true }),
-                )
-              }
+              onClick={() => void change(() => api.updateMemoryTag(tag.id, { reviewed: true }))}
             >
               {t("memory.tagTree.keep")}
             </button>
           </>
         )}{" "}
-        <button
-          type="button"
-          className="linklike"
-          aria-expanded={editing}
-          onClick={onToggle}
-        >
+        <button type="button" className="linklike" aria-expanded={editing} onClick={onToggle}>
           {editing ? t("memory.tagTree.close") : t("memory.tagTree.edit")}
         </button>
       </span>
@@ -226,31 +194,17 @@ function TagRow({
         <div className="tag-edit" data-testid="tag-edit">
           {!tag.root && (
             <label>
-              {t("memory.tagTree.name")}{" "}
-              <input
-                value={name}
-                maxLength={30}
-                onChange={(e) => setName(e.target.value)}
-              />
+              {t("memory.tagTree.name")} <input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
             </label>
           )}
           <label>
             {t("memory.tagTree.description")}{" "}
-            <input
-              value={description}
-              maxLength={200}
-              onChange={(e) => setDescription(e.target.value)}
-            />
+            <input value={description} maxLength={200} onChange={(e) => setDescription(e.target.value)} />
           </label>
           <button
             type="button"
             onClick={() =>
-              void change(() =>
-                api.updateMemoryTag(
-                  tag.id,
-                  tag.root ? { description } : { name, description },
-                ),
-              )
+              void change(() => api.updateMemoryTag(tag.id, tag.root ? { description } : { name, description }))
             }
           >
             {t("memory.tagTree.save")}
@@ -267,9 +221,7 @@ function TagRow({
                 )
               }
             >
-              {!tag.root && (
-                <option value="">{t("memory.tagTree.inherit")}</option>
-              )}
+              {!tag.root && <option value="">{t("memory.tagTree.inherit")}</option>}
               {tree.responsible.map((r) => (
                 <option key={r} value={r}>
                   {responsibleLabel(r, t)}
@@ -284,15 +236,12 @@ function TagRow({
               onChange={(e) =>
                 void change(() =>
                   api.updateMemoryTag(tag.id, {
-                    sensitive:
-                      e.target.value === "" ? null : e.target.value === "yes",
+                    sensitive: e.target.value === "" ? null : e.target.value === "yes",
                   }),
                 )
               }
             >
-              {!tag.root && (
-                <option value="">{t("memory.tagTree.inherit")}</option>
-              )}
+              {!tag.root && <option value="">{t("memory.tagTree.inherit")}</option>}
               <option value="yes">{t("memory.tagTree.yes")}</option>
               <option value="no">{t("memory.tagTree.no")}</option>
             </select>
@@ -313,9 +262,7 @@ function TagRow({
               <button
                 type="button"
                 disabled={!into}
-                onClick={() =>
-                  void change(() => api.mergeMemoryTag(tag.id, into))
-                }
+                onClick={() => void change(() => api.mergeMemoryTag(tag.id, into))}
               >
                 {t("memory.tagTree.merge")}
               </button>
@@ -323,11 +270,7 @@ function TagRow({
                 type="button"
                 className="danger"
                 onClick={async () => {
-                  if (
-                    await askConfirm(
-                      t("memory.tagTree.confirmDelete", { tag: tag.name }),
-                    )
-                  )
+                  if (await askConfirm(t("memory.tagTree.confirmDelete", { tag: tag.name })))
                     void change(() => api.deleteMemoryTag(tag.id));
                 }}
               >

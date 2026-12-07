@@ -36,9 +36,7 @@ export function PersonaEditor({ api, persona, template, onSaved, onCancel }: Pro
   const [exDe, setExDe] = useState(persona?.example.de ?? "");
   const [exEn, setExEn] = useState(persona?.example.en ?? "");
   // D127: the voice this persona speaks with (a voice of the node's text to speech)
-  const [voice, setVoice] = useState(
-    typeof persona?.defaults.voice === "string" ? persona.defaults.voice : "",
-  );
+  const [voice, setVoice] = useState(typeof persona?.defaults.voice === "string" ? persona.defaults.voice : "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -96,9 +94,7 @@ export function PersonaEditor({ api, persona, template, onSaved, onCancel }: Pro
         if (ready) void save();
       }}
     >
-      <h3>
-        {persona ? t("persona.editor.edit", { name: persona.name }) : t("persona.editor.new")}
-      </h3>
+      <h3>{persona ? t("persona.editor.edit", { name: persona.name }) : t("persona.editor.new")}</h3>
       <label>
         <span className="fact-label">{t("persona.editor.name")}</span>
         <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
@@ -106,32 +102,17 @@ export function PersonaEditor({ api, persona, template, onSaved, onCancel }: Pro
       {freeText ? (
         <label>
           <span className="fact-label">{t("persona.editor.freeText")}</span>
-          <textarea
-            value={text}
-            rows={6}
-            maxLength={4000}
-            onChange={(e) => setText(e.target.value)}
-          />
+          <textarea value={text} rows={6} maxLength={4000} onChange={(e) => setText(e.target.value)} />
         </label>
       ) : (
         <>
           <label>
             <span className="fact-label">{t("persona.editor.roleDe")}</span>
-            <textarea
-              value={roleDe}
-              rows={3}
-              maxLength={700}
-              onChange={(e) => setRoleDe(e.target.value)}
-            />
+            <textarea value={roleDe} rows={3} maxLength={700} onChange={(e) => setRoleDe(e.target.value)} />
           </label>
           <label>
             <span className="fact-label">{t("persona.editor.roleEn")}</span>
-            <textarea
-              value={roleEn}
-              rows={3}
-              maxLength={700}
-              onChange={(e) => setRoleEn(e.target.value)}
-            />
+            <textarea value={roleEn} rows={3} maxLength={700} onChange={(e) => setRoleEn(e.target.value)} />
           </label>
           <div className="persona-blocks">
             <label className="picker">
@@ -153,38 +134,24 @@ export function PersonaEditor({ api, persona, template, onSaved, onCancel }: Pro
             </label>
             <label className="picker">
               <span className="fact-label">{t("persona.block.length")}</span>
-              <select
-                value={length}
-                onChange={(e) => setLength(e.target.value as "short" | "long")}
-              >
+              <select value={length} onChange={(e) => setLength(e.target.value as "short" | "long")}>
                 <option value="short">{t("persona.option.short")}</option>
                 <option value="long">{t("persona.option.long")}</option>
               </select>
             </label>
             <label className="picker">
               <span className="fact-label">{t("persona.block.ask")}</span>
-              <select
-                value={ask}
-                onChange={(e) => setAsk(e.target.value as "ask_first" | "read_first")}
-              >
+              <select value={ask} onChange={(e) => setAsk(e.target.value as "ask_first" | "read_first")}>
                 <option value="ask_first">{t("persona.option.ask_first")}</option>
                 <option value="read_first">{t("persona.option.read_first")}</option>
               </select>
             </label>
             <label className="check">
-              <input
-                type="checkbox"
-                checked={transparency}
-                onChange={(e) => setTransparency(e.target.checked)}
-              />
+              <input type="checkbox" checked={transparency} onChange={(e) => setTransparency(e.target.checked)} />
               {t("persona.block.transparency")}
             </label>
             <label className="check">
-              <input
-                type="checkbox"
-                checked={emojis}
-                onChange={(e) => setEmojis(e.target.checked)}
-              />
+              <input type="checkbox" checked={emojis} onChange={(e) => setEmojis(e.target.checked)} />
               {t("persona.block.emojis")}
             </label>
           </div>

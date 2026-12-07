@@ -66,7 +66,14 @@ const ASSET_ID = /^[0-9a-f]{32}$/;
 
 function isSprite(v: unknown): v is FigureSprite {
   const sp = v as FigureSprite | null;
-  return !!sp && typeof sp.asset === "string" && ASSET_ID.test(sp.asset) && typeof sp.fps === "number" && !!sp.moods && MOODS.every((m) => typeof sp.moods[m]?.row === "number" && typeof sp.moods[m]?.count === "number");
+  return (
+    !!sp &&
+    typeof sp.asset === "string" &&
+    ASSET_ID.test(sp.asset) &&
+    typeof sp.fps === "number" &&
+    !!sp.moods &&
+    MOODS.every((m) => typeof sp.moods[m]?.row === "number" && typeof sp.moods[m]?.count === "number")
+  );
 }
 
 /** The figures in the manifests a person is offered (`GET /api/ui/plugins`); a manifest without a
@@ -102,11 +109,10 @@ export function figuresOf(manifests: readonly unknown[]): FigureData[] {
 /** The figures the person is offered, kept live by the registry's event; undefined until the
  *  first load answered (a failed load offers none). */
 export function useFigures(api: ApiClient, events?: HubEvents): FigureData[] | undefined {
-  const res = useResource(
-    "figures",
-    async () => withSprites(api, figuresOf((await api.offeredPlugins()).plugins)),
-    { live: { events: [PLUGINS_EVENT] }, events },
-  );
+  const res = useResource("figures", async () => withSprites(api, figuresOf((await api.offeredPlugins()).plugins)), {
+    live: { events: [PLUGINS_EVENT] },
+    events,
+  });
   return res.data ?? (res.error ? NONE : undefined);
 }
 
@@ -164,7 +170,10 @@ export function figureOfPersona(figures: readonly FigureData[] | undefined, key:
 
 /** The assistant figure at a window: the person's persona's own, else the first one offered;
  *  null when no plug-in brings a figure. */
-export function assistantFigure(figures: readonly FigureData[] | undefined, personaKey: string | null): FigureData | null {
+export function assistantFigure(
+  figures: readonly FigureData[] | undefined,
+  personaKey: string | null,
+): FigureData | null {
   return figureOfPersona(figures, personaKey) ?? figures?.[0] ?? null;
 }
 

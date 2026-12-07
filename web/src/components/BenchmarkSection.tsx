@@ -134,15 +134,7 @@ export function BenchmarkSection({ api, node }: Props) {
   );
 }
 
-function BenchmarkDialog({
-  api,
-  node,
-  onClose,
-}: {
-  api: ApiClient;
-  node: NodeDetail;
-  onClose: () => void;
-}) {
+function BenchmarkDialog({ api, node, onClose }: { api: ApiClient; node: NodeDetail; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const [selected, setSelected] = useState<string[]>([]);
   const [quick, setQuick] = useState(false);
@@ -183,11 +175,7 @@ function BenchmarkDialog({
         <legend>{t("benchmark.models")}</legend>
         {node.models.map((m) => (
           <label key={m.name}>
-            <input
-              type="checkbox"
-              checked={selected.includes(m.name)}
-              onChange={() => toggle(m.name)}
-            />
+            <input type="checkbox" checked={selected.includes(m.name)} onChange={() => toggle(m.name)} />
             <span className="model-name">{m.name}</span>
           </label>
         ))}
@@ -207,12 +195,7 @@ function BenchmarkDialog({
         <button type="button" onClick={onClose}>
           {t("dialog.cancel")}
         </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={busy || selected.length === 0}
-          onClick={() => void start()}
-        >
+        <button type="button" className="primary" disabled={busy || selected.length === 0} onClick={() => void start()}>
           {t("benchmark.run")}
         </button>
       </div>

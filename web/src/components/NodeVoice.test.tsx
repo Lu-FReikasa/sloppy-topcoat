@@ -34,9 +34,7 @@ describe("the voice section of a node (D127 speed plan)", () => {
     expect(section.textContent).toContain("ggml-base");
     expect(section.textContent).toContain("thorsten");
     expect(section.textContent).toContain("haru-4b");
-    expect(screen.getByTestId("node-voice-now").textContent).toMatch(
-      /haru-4b ist geladen und wartet bis/,
-    );
+    expect(screen.getByTestId("node-voice-now").textContent).toMatch(/haru-4b ist geladen und wartet bis/);
     expect(section.textContent).toContain("5 Min. nach einem Gespräch");
     // the dialogue build is missing; its voices are none yet
     expect(section.textContent).toContain("(noch nicht installiert)");
@@ -53,17 +51,9 @@ describe("the voice section of a node (D127 speed plan)", () => {
     expect(screen.getByTestId("node-voice-now").textContent).toMatch(
       /^Seit .* läuft ein Gespräch \(haru-4b, thorsten\)/,
     );
-    rerender(
-      <VoiceSection
-        voice={{ dialogue: { ...talking, state: "off", warm_ttl_seconds: 0 } }}
-      />,
-    );
-    expect(screen.getByTestId("node-voice-now").textContent).toBe(
-      "Gerade ist kein Dialogmodell geladen.",
-    );
-    expect(screen.getByTestId("node-voice").textContent).toContain(
-      "nach jedem Gespräch entladen",
-    );
+    rerender(<VoiceSection voice={{ dialogue: { ...talking, state: "off", warm_ttl_seconds: 0 } }} />);
+    expect(screen.getByTestId("node-voice-now").textContent).toBe("Gerade ist kein Dialogmodell geladen.");
+    expect(screen.getByTestId("node-voice").textContent).toContain("nach jedem Gespräch entladen");
   });
 
   it("shows nothing on a node without voice", () => {
@@ -83,15 +73,9 @@ describe("the GPU warning", () => {
       />,
     );
     const line = screen.getByRole("alert");
-    expect(line.textContent).toMatch(
-      /Grafikkarte nicht lesen.*version mismatch/,
-    );
-    rerender(
-      <GpuProblemLine problem={{ code: "no_gpu_for_backend", message: "x" }} />,
-    );
-    expect(screen.getByRole("alert").textContent).toMatch(
-      /sieht aber gerade keine/,
-    );
+    expect(line.textContent).toMatch(/Grafikkarte nicht lesen.*version mismatch/);
+    rerender(<GpuProblemLine problem={{ code: "no_gpu_for_backend", message: "x" }} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/sieht aber gerade keine/);
     rerender(<GpuProblemLine problem={null} />);
     expect(container.textContent).toBe("");
   });

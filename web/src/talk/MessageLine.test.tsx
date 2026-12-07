@@ -35,9 +35,7 @@ afterEach(() => {
 describe("MessageLine", () => {
   it("shows the time and the number of the message", () => {
     setup();
-    expect(document.querySelector("time")?.getAttribute("datetime")).toBe(
-      "2026-10-23T18:36:20Z",
-    );
+    expect(document.querySelector("time")?.getAttribute("datetime")).toBe("2026-10-23T18:36:20Z");
     expect(screen.getByText("#1692")).toBeTruthy();
   });
 
@@ -50,17 +48,13 @@ describe("MessageLine", () => {
     const mock = setup();
     fireEvent.click(screen.getByRole("button", { name: "Referenz kopieren" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(REF));
-    expect(
-      mock.calls.some((c) => c.url.endsWith("/messages/1692/reference")),
-    ).toBe(true);
+    expect(mock.calls.some((c) => c.url.endsWith("/messages/1692/reference"))).toBe(true);
     expect(await screen.findByText("Kopiert")).toBeTruthy();
   });
 
   it("hands the answer to the development chat with its reference", async () => {
     setup();
-    fireEvent.click(
-      screen.getByRole("button", { name: "In Entwicklung untersuchen" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "In Entwicklung untersuchen" }));
     await waitFor(() => expect(takeCompose("dev")).toContain(REF));
   });
 });

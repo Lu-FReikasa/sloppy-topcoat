@@ -2,21 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import "./releases.css";
-import {
-  KeyFileError,
-  type SigningKey,
-  ed25519Supported,
-  importSigningKey,
-  parseKeyFile,
-  signManifest,
-} from "./sign";
-import type {
-  BuildKind,
-  BuildSource,
-  ReleaseBuild,
-  ReleasePreview,
-  ReleasesOverview,
-} from "./types";
+import { KeyFileError, type SigningKey, ed25519Supported, importSigningKey, parseKeyFile, signManifest } from "./sign";
+import type { BuildKind, BuildSource, ReleaseBuild, ReleasePreview, ReleasesOverview } from "./types";
 
 /** The browser's part of signing. A prop so a test can stand in for Web Crypto. */
 export interface Signing {
@@ -40,33 +27,21 @@ function mb(bytes: number): string {
 /** Administration → Releases: builds the build service made, and the one step that puts a node
  *  release on the update channel: the admin's own signature, made here from a key file chosen on
  *  this page. Nothing on this page can sign without that file, and the file never leaves it. */
-export function ReleasesPage({
-  api,
-  signing = BROWSER_SIGNING,
-}: {
-  api: ApiClient;
-  signing?: Signing;
-}) {
+export function ReleasesPage({ api, signing = BROWSER_SIGNING }: { api: ApiClient; signing?: Signing }) {
   const { t } = useTranslation();
   const [overview, setOverview] = useState<ReleasesOverview | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api
-      .releases()
-      .then(setOverview, (e: unknown) =>
-        setError(String((e as Error).message ?? e)),
-      );
+    api.releases().then(setOverview, (e: unknown) => setError(String((e as Error).message ?? e)));
   }, [api]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const active = overview?.builds.some(
-    (b) => b.state === "requested" || b.state === "building",
-  );
+  const active = overview?.builds.some((b) => b.state === "requested" || b.state === "building");
   useEffect(() => {
     if (!active) return;
     const id = setInterval(load, POLL_MS);
@@ -87,9 +62,7 @@ export function ReleasesPage({
         </p>
       )}
       {online.length === 0 && <p role="note">{t("releases.noBuildNode")}</p>}
-      {overview.key_ids.length === 0 && (
-        <p role="note">{t("releases.noKeys")}</p>
-      )}
+      {overview.key_ids.length === 0 && <p role="note">{t("releases.noKeys")}</p>}
       <StartForm
         api={api}
         disabled={online.length === 0 || !!active}
@@ -101,9 +74,7 @@ export function ReleasesPage({
         onError={(m) => setError(m)}
       />
       <h3>{t("releases.builds")}</h3>
-      {overview.builds.length === 0 && (
-        <p className="muted">{t("releases.noBuilds")}</p>
-      )}
+      {overview.builds.length === 0 && <p className="muted">{t("releases.noBuilds")}</p>}
       <ul className="release-builds">
         {overview.builds.map((b) => (
           <li key={b.id}>
@@ -113,9 +84,7 @@ export function ReleasesPage({
               className={b.id === selected ? "is-selected" : undefined}
               onClick={() => setSelected(b.id)}
             >
-              <span className={`state-${b.state}`}>
-                {t(`releases.states.${b.state}`)}
-              </span>{" "}
+              <span className={`state-${b.state}`}>{t(`releases.states.${b.state}`)}</span>{" "}
               {t(`releases.kinds.${b.kind}`)} {b.version ?? ""} · {b.ref}
               {b.commit && <code> {b.commit.slice(0, 8)}</code>}
             </button>
@@ -134,14 +103,11 @@ export function ReleasesPage({
         />
       )}
       <h3>{t("releases.published")}</h3>
-      {overview.published.length === 0 && (
-        <p className="muted">{t("releases.nonePublished")}</p>
-      )}
+      {overview.published.length === 0 && <p className="muted">{t("releases.nonePublished")}</p>}
       <ul>
         {overview.published.map((r) => (
           <li key={`${r.channel}-${r.os}-${r.arch}-${r.version}`}>
-            {r.channel} {r.version} · {r.os}/{r.arch} · {mb(r.size)} ·{" "}
-            <code>{r.sha256.slice(0, 12)}</code>
+            {r.channel} {r.version} · {r.os}/{r.arch} · {mb(r.size)} · <code>{r.sha256.slice(0, 12)}</code>
           </li>
         ))}
       </ul>
@@ -165,10 +131,7 @@ function StartForm({
   const [ref, setRef] = useState("main");
   const [version, setVersion] = useState("");
   const [source, setSource] = useState<BuildSource>("release_repo");
-  const ready =
-    ref.trim() !== "" &&
-    (kind !== "node_release" ||
-      /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version));
+  const ready = ref.trim() !== "" && (kind !== "node_release" || /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version));
   return (
     <form
       className="release-start"
@@ -181,50 +144,30 @@ function StartForm({
             version: kind === "node_release" ? version : null,
             source,
           })
-          .then(onStarted, (err: unknown) =>
-            onError(String((err as Error).message ?? err)),
-          );
+          .then(onStarted, (err: unknown) => onError(String((err as Error).message ?? err)));
       }}
     >
       <label>
         {t("releases.kind")}
-        <select
-          value={kind}
-          onChange={(e) => setKind(e.target.value as BuildKind)}
-        >
-          <option value="node_release">
-            {t("releases.kinds.node_release")}
-          </option>
+        <select value={kind} onChange={(e) => setKind(e.target.value as BuildKind)}>
+          <option value="node_release">{t("releases.kinds.node_release")}</option>
           <option value="hub_image">{t("releases.kinds.hub_image")}</option>
         </select>
       </label>
       <label>
         {t("releases.ref")}
-        <input
-          value={ref}
-          onChange={(e) => setRef(e.target.value)}
-          maxLength={200}
-        />
+        <input value={ref} onChange={(e) => setRef(e.target.value)} maxLength={200} />
       </label>
       {kind === "node_release" && (
         <label>
           {t("releases.version")}
-          <input
-            value={version}
-            placeholder="0.3.0"
-            onChange={(e) => setVersion(e.target.value)}
-          />
+          <input value={version} placeholder="0.3.0" onChange={(e) => setVersion(e.target.value)} />
         </label>
       )}
       <label>
         {t("releases.source")}
-        <select
-          value={source}
-          onChange={(e) => setSource(e.target.value as BuildSource)}
-        >
-          <option value="release_repo">
-            {t("releases.sources.release_repo")}
-          </option>
+        <select value={source} onChange={(e) => setSource(e.target.value as BuildSource)}>
+          <option value="release_repo">{t("releases.sources.release_repo")}</option>
           <option value="dev_mirror">{t("releases.sources.dev_mirror")}</option>
         </select>
       </label>
@@ -262,8 +205,7 @@ function BuildDetail({
           <>
             <dt>{t("releases.channel")}</dt>
             <dd>
-              {build.channel} ·{" "}
-              {t("releases.signedWith", { key: build.key_id ?? "?" })}
+              {build.channel} · {t("releases.signedWith", { key: build.key_id ?? "?" })}
             </dd>
           </>
         )}
@@ -274,10 +216,7 @@ function BuildDetail({
         </p>
       )}
       {build.smoke && (
-        <p
-          role="status"
-          className={build.smoke.ok ? "project-ok" : "project-error"}
-        >
+        <p role="status" className={build.smoke.ok ? "project-ok" : "project-error"}>
           {t(build.smoke.ok ? "releases.smokeOk" : "releases.smokeFailed", {
             summary: build.smoke.summary,
           })}
@@ -320,21 +259,10 @@ function BuildDetail({
         </details>
       )}
       {build.kind === "node_release" && build.state === "built" && (
-        <SigningPanel
-          api={api}
-          build={build}
-          signing={signing}
-          knownKeys={keyIds}
-          onPublished={onPublished}
-        />
+        <SigningPanel api={api} build={build} signing={signing} knownKeys={keyIds} onPublished={onPublished} />
       )}
       {build.kind === "hub_image" && build.state === "built" && (
-        <RolloutPanel
-          api={api}
-          build={build}
-          node={rolloutNode}
-          onDone={onPublished}
-        />
+        <RolloutPanel api={api} build={build} node={rolloutNode} onDone={onPublished} />
       )}
     </article>
   );
@@ -378,9 +306,7 @@ function SigningPanel({
     setChecked(false);
     api
       .releaseManifests(build.id, channel)
-      .then(setPreview, (e: unknown) =>
-        setProblem(String((e as Error).message ?? e)),
-      );
+      .then(setPreview, (e: unknown) => setProblem(String((e as Error).message ?? e)));
   };
 
   const chooseFile = async (file: File | undefined) => {
@@ -398,8 +324,7 @@ function SigningPanel({
     } catch (e) {
       setKey({
         state: "bad",
-        message:
-          e instanceof KeyFileError ? e.message : t("releases.keyUnreadable"),
+        message: e instanceof KeyFileError ? e.message : t("releases.keyUnreadable"),
       });
     }
   };
@@ -410,8 +335,7 @@ function SigningPanel({
     setProblem(null);
     try {
       const signatures: Record<string, string> = {};
-      for (const m of preview.manifests)
-        signatures[m.platform] = await signing.sign(keyRef.current, m.manifest);
+      for (const m of preview.manifests) signatures[m.platform] = await signing.sign(keyRef.current, m.manifest);
       await api.publishRelease(build.id, {
         channel: preview.channel,
         created: preview.created,
@@ -439,17 +363,9 @@ function SigningPanel({
       )}
       <label>
         {t("releases.channel")}
-        <input
-          value={channel}
-          onChange={(e) => setChannel(e.target.value)}
-          maxLength={32}
-        />
+        <input value={channel} onChange={(e) => setChannel(e.target.value)} maxLength={32} />
       </label>
-      <button
-        type="button"
-        onClick={prepare}
-        disabled={!/^[a-z][a-z0-9-]{0,31}$/.test(channel)}
-      >
+      <button type="button" onClick={prepare} disabled={!/^[a-z][a-z0-9-]{0,31}$/.test(channel)}>
         {t("releases.prepare")}
       </button>
       {preview && (
@@ -498,18 +414,10 @@ function SigningPanel({
             </p>
           )}
           <label>
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={(e) => setChecked(e.target.checked)}
-            />
+            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
             {t("releases.iChecked")}
           </label>
-          <button
-            type="button"
-            disabled={busy || !checked || key.state !== "ok"}
-            onClick={() => void publish()}
-          >
+          <button type="button" disabled={busy || !checked || key.state !== "ok"} onClick={() => void publish()}>
             {t("releases.signAndPublish")}
           </button>
         </div>
@@ -562,18 +470,10 @@ function RolloutPanel({
         {t("releases.rolloutCheck")}
       </button>
       <label>
-        <input
-          type="checkbox"
-          checked={confirmed}
-          onChange={(e) => setConfirmed(e.target.checked)}
-        />
+        <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
         {t("releases.rolloutConfirm")}
       </label>
-      <button
-        type="button"
-        disabled={busy || !checked || !confirmed}
-        onClick={() => run(false)}
-      >
+      <button type="button" disabled={busy || !checked || !confirmed} onClick={() => run(false)}>
         {t("releases.rolloutGo")}
       </button>
       {!checked && <p className="muted">{t("releases.rolloutCheckFirst")}</p>}
@@ -585,11 +485,8 @@ function RolloutPanel({
       <ul className="release-rollouts">
         {build.rollout.map((r) => (
           <li key={r.at} className={r.ok ? "project-ok" : "project-error"}>
-            {t(r.dry_run ? "releases.rolloutDry" : "releases.rolloutReal")} ·{" "}
-            {r.node} ·{" "}
-            {r.ok
-              ? t("releases.rolloutOk")
-              : t("releases.rolloutFailed", { error: r.error ?? "" })}
+            {t(r.dry_run ? "releases.rolloutDry" : "releases.rolloutReal")} · {r.node} ·{" "}
+            {r.ok ? t("releases.rolloutOk") : t("releases.rolloutFailed", { error: r.error ?? "" })}
             {r.output && (
               <details>
                 <summary>{t("releases.log")}</summary>

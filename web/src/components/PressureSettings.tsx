@@ -159,8 +159,7 @@ export function PressureSettings({ api, nodeId, config, onSaved, dedicatedGpu = 
     );
   }
 
-  const setValue = (key: string, v: string) =>
-    setForm({ ...form, values: { ...form.values, [key]: v } });
+  const setValue = (key: string, v: string) => setForm({ ...form, values: { ...form.values, [key]: v } });
   const setRam = (key: string, v: string) => setForm({ ...form, ram: { ...form.ram, [key]: v } });
 
   return (

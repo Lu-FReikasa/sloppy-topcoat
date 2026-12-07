@@ -84,9 +84,7 @@ function OrderCardView({ order }: { order: OrderCard }) {
           {t(`order.mode.${order.mode}`, { defaultValue: order.mode })}
         </span>
         <span className="order-chip">{t("order.window", { window: order.window })}</span>
-        <span className="order-chip">
-          {t(`order.result.${order.result}`, { defaultValue: order.result })}
-        </span>
+        <span className="order-chip">{t(`order.result.${order.result}`, { defaultValue: order.result })}</span>
       </div>
       {order.corrections.length > 0 && (
         <ul className="order-corrections muted small">
@@ -170,21 +168,15 @@ function Row({ item }: { item: ActivityItem }) {
             {t(`chain.event.${item.data.event}`, { defaultValue: item.data.event })}
           </span>
         )}
-        {item.status === "running" && (
-          <span className="activity-state muted small">{t("chain.running")}</span>
-        )}
+        {item.status === "running" && <span className="activity-state muted small">{t("chain.running")}</span>}
         {failed && (
           <span className="activity-state activity-failed small" role="alert">
             {t("chain.failed")}
             {item.detail ? `: ${t(`chain.reason.${item.detail}`, { defaultValue: item.detail })}` : ""}
           </span>
         )}
-        {item.status === "stopped" && (
-          <span className="activity-state muted small">{t("chain.stopped")}</span>
-        )}
-        {item.ms !== null && item.ms > 0 && (
-          <span className="activity-time muted small">{seconds(item.ms)}</span>
-        )}
+        {item.status === "stopped" && <span className="activity-state muted small">{t("chain.stopped")}</span>}
+        {item.ms !== null && item.ms > 0 && <span className="activity-time muted small">{seconds(item.ms)}</span>}
       </span>
       {item.detail && long && (
         <details className="activity-text" open={item.status === "running"}>
@@ -192,9 +184,7 @@ function Row({ item }: { item: ActivityItem }) {
           <pre>{item.detail}</pre>
         </details>
       )}
-      {item.detail && !long && !failed && (
-        <span className="activity-note muted small">{item.detail}</span>
-      )}
+      {item.detail && !long && !failed && <span className="activity-note muted small">{item.detail}</span>}
     </li>
   );
 }

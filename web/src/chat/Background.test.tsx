@@ -1,10 +1,4 @@
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch, type Handler } from "../test/mockFetch";
@@ -75,10 +69,7 @@ function detail(messages: ChatMessage[], running: boolean): ConversationDetail {
   return { ...CONV, running, messages };
 }
 
-function setup(
-  extra: Record<string, Handler | unknown>,
-  conversationId: string | undefined = "c1",
-) {
+function setup(extra: Record<string, Handler | unknown>, conversationId: string | undefined = "c1") {
   const mock = mockFetch({
     "GET /api/chat/models": [],
     "GET /api/chat/settings": SETTINGS,
@@ -104,10 +95,7 @@ describe("an answer that runs in the hub", () => {
     const mock = setup({
       "GET /api/conversations": [CONV],
       "GET /api/conversations/c1": detail(
-        [
-          msg(1, "user", "Zähle bis drei"),
-          msg(2, "assistant", "Eins", "running"),
-        ],
+        [msg(1, "user", "Zähle bis drei"), msg(2, "assistant", "Eins", "running")],
         true,
       ),
       "GET /api/chat/messages/2/stream?offset=0": () =>
@@ -122,9 +110,7 @@ describe("an answer that runs in the hub", () => {
         ),
     });
     expect(await screen.findByText("Eins, zwei, drei")).toBeTruthy();
-    expect(
-      mock.calls.some((c) => c.url === "/api/chat/messages/2/stream?offset=0"),
-    ).toBe(true);
+    expect(mock.calls.some((c) => c.url === "/api/chat/messages/2/stream?offset=0")).toBe(true);
     // the question is shown once, the answer once (the stored half answer is not a second bubble)
     expect(screen.getAllByText("Zähle bis drei")).toHaveLength(1);
     expect(screen.getAllByText("Eins, zwei, drei")).toHaveLength(1);
@@ -137,10 +123,7 @@ describe("an answer that runs in the hub", () => {
     let second: string | null = null;
     setup({
       "GET /api/conversations": [CONV],
-      "GET /api/conversations/c1": detail(
-        [msg(1, "user", "Zähle bis drei"), msg(2, "assistant", "", "running")],
-        true,
-      ),
+      "GET /api/conversations/c1": detail([msg(1, "user", "Zähle bis drei"), msg(2, "assistant", "", "running")], true),
       "GET /api/chat/messages/2/stream?offset=0": () => first.response,
       "GET /api/chat/messages/2/stream?offset=3": () => {
         second = "offset=3";
@@ -171,10 +154,7 @@ describe("an answer that runs in the hub", () => {
     const mock = setup({
       "GET /api/conversations": [{ ...CONV, running: false }],
       "GET /api/conversations/c1": detail(
-        [
-          msg(1, "user", "Zähle bis drei"),
-          msg(2, "assistant", "Eins, zw", "interrupted"),
-        ],
+        [msg(1, "user", "Zähle bis drei"), msg(2, "assistant", "Eins, zw", "interrupted")],
         false,
       ),
       "POST /api/conversations/c1/continue": () =>
@@ -187,8 +167,6 @@ describe("an answer that runs in the hub", () => {
     // the calm view says it in one sentence and offers to go on
     fireEvent.click(await screen.findByRole("button", { name: "Fortsetzen" }));
     expect(await screen.findByText("Eins, zwei, drei")).toBeTruthy();
-    expect(
-      mock.calls.some((c) => c.url === "/api/conversations/c1/continue"),
-    ).toBe(true);
+    expect(mock.calls.some((c) => c.url === "/api/conversations/c1/continue")).toBe(true);
   });
 });

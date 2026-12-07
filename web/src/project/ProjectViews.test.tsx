@@ -1,11 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type ApiClient } from "../api/client";
 import i18n from "../i18n";
@@ -52,12 +45,8 @@ describe("the sort rule of the table", () => {
     expect(nextSort("", "dueDate", "asc")).toBe("dueDate:asc");
     expect(nextSort("dueDate:asc", "dueDate", "asc")).toBe("dueDate:desc");
     expect(nextSort("dueDate:desc", "dueDate", "asc")).toBe("dueDate:asc");
-    expect(nextSort("dueDate:asc", "priority", "desc")).toBe(
-      "priority:desc,dueDate:asc",
-    );
-    expect(nextSort("priority:desc,dueDate:asc", "dueDate", "asc")).toBe(
-      "dueDate:asc,priority:desc",
-    );
+    expect(nextSort("dueDate:asc", "priority", "desc")).toBe("priority:desc,dueDate:asc");
+    expect(nextSort("priority:desc,dueDate:asc", "dueDate", "asc")).toBe("dueDate:asc,priority:desc");
   });
 
   it("marks only the column it sorts by", () => {
@@ -78,11 +67,7 @@ describe("ProjectPage views", () => {
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: "Table" }));
     expect(screen.getByRole("columnheader", { name: /Due/ })).toBeTruthy();
-    fireEvent.click(
-      within(screen.getByRole("columnheader", { name: /Priority/ })).getByRole(
-        "button",
-      ),
-    );
+    fireEvent.click(within(screen.getByRole("columnheader", { name: /Priority/ })).getByRole("button"));
     await waitFor(() =>
       expect(api.searchProjectNodes).toHaveBeenCalledWith(
         expect.objectContaining({ sort: "priority:desc", project: "p1" }),
@@ -97,17 +82,13 @@ describe("ProjectPage views", () => {
 
   it("filters through the hub and shows its reason when the filter is wrong", async () => {
     const api = fakeApi({ project: project(), nodes: TASKS });
-    api.searchProjectNodes.mockRejectedValueOnce(
-      new ApiError(422, "invalid", "unknown field: colour"),
-    );
+    api.searchProjectNodes.mockRejectedValueOnce(new ApiError(422, "invalid", "unknown field: colour"));
     await open(api);
     fireEvent.change(screen.getByLabelText("Filter"), {
       target: { value: "colour = red" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "unknown field: colour",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain("unknown field: colour");
     expect(api.searchProjectNodes).toHaveBeenCalledWith(
       expect.objectContaining({ filter: "colour = red", project: "p1" }),
     );
@@ -153,15 +134,11 @@ describe("ProjectPage views", () => {
       target: { value: "v1" },
     });
     await waitFor(() =>
-      expect(api.searchProjectNodes).toHaveBeenCalledWith(
-        expect.objectContaining({ filter: "status = in_review" }),
-      ),
+      expect(api.searchProjectNodes).toHaveBeenCalledWith(expect.objectContaining({ filter: "status = in_review" })),
     );
     // a board now, with the limit from the view
     expect(screen.getByRole("region", { name: "In review" })).toBeTruthy();
-    expect(
-      (screen.getByLabelText("In review: WIP limit") as HTMLInputElement).value,
-    ).toBe("2");
+    expect((screen.getByLabelText("In review: WIP limit") as HTMLInputElement).value).toBe("2");
     fireEvent.change(screen.getByLabelText("Name of the view"), {
       target: { value: "Mine" },
     });
@@ -185,9 +162,7 @@ describe("ProjectPage views", () => {
       target: { value: "Pay the invoice *money !3 tomorrow 17:00" },
     });
     fireEvent.click(
-      within(
-        screen.getByLabelText("Quick add").closest("form") as HTMLElement,
-      ).getByRole("button", { name: "Add" }),
+      within(screen.getByLabelText("Quick add").closest("form") as HTMLElement).getByRole("button", { name: "Add" }),
     );
     await waitFor(() => expect(api.createProjectNode).toHaveBeenCalled());
     const [projectId, body] = api.createProjectNode.mock.calls[0]!;
@@ -198,9 +173,7 @@ describe("ProjectPage views", () => {
       priority: 3,
     });
     expect(body.due_at).toMatch(/T17:00:00[+-]\d\d:\d\d$/);
-    await waitFor(() =>
-      expect(api.createProjectLabel).toHaveBeenCalledWith({ title: "money" }),
-    );
+    await waitFor(() => expect(api.createProjectLabel).toHaveBeenCalledWith({ title: "money" }));
     expect(api.setProjectNodeLabels).toHaveBeenCalledWith("n-new", {
       add: ["l-money"],
     });
@@ -213,13 +186,9 @@ describe("ProjectPage views", () => {
       target: { value: "*home !2 tomorrow" },
     });
     fireEvent.click(
-      within(
-        screen.getByLabelText("Quick add").closest("form") as HTMLElement,
-      ).getByRole("button", { name: "Add" }),
+      within(screen.getByLabelText("Quick add").closest("form") as HTMLElement).getByRole("button", { name: "Add" }),
     );
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "what the task is called",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain("what the task is called");
     expect(api.createProjectNode).not.toHaveBeenCalled();
   });
 
@@ -232,15 +201,9 @@ describe("ProjectPage views", () => {
       reopened: true,
     });
     await open(api);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Mark done: Topcoat 1/ }),
-    );
-    await waitFor(() =>
-      expect(api.completeProjectNode).toHaveBeenCalledWith("t1", 1),
-    );
-    expect((await screen.findByRole("status")).textContent).toContain(
-      "next one is due",
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: /Mark done: Topcoat 1/ }));
+    await waitFor(() => expect(api.completeProjectNode).toHaveBeenCalledWith("t1", 1));
+    expect((await screen.findByRole("status")).textContent).toContain("next one is due");
   });
 
   it("shows what is due on the Today page, late tasks first", async () => {
@@ -267,13 +230,9 @@ describe("ProjectPage views", () => {
     render(<ProjectPage api={api as unknown as ApiClient} />);
     fireEvent.click(await screen.findByRole("button", { name: "Today" }));
     expect(await screen.findByText("Overdue thing")).toBeTruthy();
-    expect(api.searchProjectNodes).toHaveBeenCalledWith(
-      expect.objectContaining({ filter: TODAY_FILTER }),
-    );
+    expect(api.searchProjectNodes).toHaveBeenCalledWith(expect.objectContaining({ filter: TODAY_FILTER }));
     expect(screen.getByRole("region", { name: "Overdue" })).toBeTruthy();
-    expect(
-      screen.getByRole("region", { name: "Due today" }).textContent,
-    ).toContain("Later today");
+    expect(screen.getByRole("region", { name: "Due today" }).textContent).toContain("Later today");
     // a click takes the person to the node in its project
     fireEvent.click(screen.getByRole("button", { name: /Overdue thing/ }));
     await screen.findByRole("heading", { name: "Topcoat", level: 2 });
@@ -320,16 +279,11 @@ describe("the board", () => {
       />,
     );
     const column = screen.getByRole("region", { name: "In review" });
-    expect(within(column).getByRole("status").textContent).toContain(
-      "over the limit",
-    );
+    expect(within(column).getByRole("status").textContent).toContain("over the limit");
     fireEvent.change(within(column).getAllByRole("combobox")[0]!, {
       target: { value: "done" },
     });
-    expect(onMove).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "t2" }),
-      "done",
-    );
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "t2" }), "done");
   });
 
   it("moves a card that is dragged into another column, and opens it on a plain click", () => {
@@ -360,10 +314,7 @@ describe("the board", () => {
     });
     fireEvent.pointerMove(card, { clientX: 60, clientY: 10, pointerId: 1 });
     fireEvent.pointerUp(card, { clientX: 60, clientY: 10, pointerId: 1 });
-    expect(onMove).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "t1" }),
-      "done",
-    );
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), "done");
     expect(onOpen).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(card, {
@@ -392,9 +343,7 @@ describe("the board", () => {
       />,
     );
     const card = screen.getByText("Write plan").closest("li") as HTMLElement;
-    document.elementFromPoint = vi.fn(() =>
-      screen.getByRole("region", { name: "To do" }),
-    );
+    document.elementFromPoint = vi.fn(() => screen.getByRole("region", { name: "To do" }));
     fireEvent.pointerDown(card, {
       button: 0,
       clientX: 10,
@@ -422,10 +371,7 @@ describe("the detail pane", () => {
     const api = fakeApi({ project: project(), nodes: [TASK] });
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: /Write plan/ }));
-    fireEvent.change(
-      await screen.findByLabelText("Priority", { selector: "select" }),
-      { target: { value: "4" } },
-    );
+    fireEvent.change(await screen.findByLabelText("Priority", { selector: "select" }), { target: { value: "4" } });
     const dueField = screen.getByLabelText("Due", {
       selector: "input",
     }) as HTMLInputElement;
@@ -453,9 +399,7 @@ describe("the detail pane", () => {
     const api = fakeApi({ project: project(), nodes: [TASK] });
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: /Write plan/ }));
-    fireEvent.click(
-      await screen.findByLabelText("Repeat", { selector: "input" }),
-    );
+    fireEvent.click(await screen.findByLabelText("Repeat", { selector: "input" }));
     fireEvent.change(screen.getByLabelText("every", { selector: "input" }), {
       target: { value: "2" },
     });
@@ -479,18 +423,13 @@ describe("the detail pane", () => {
     });
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: /Write plan/ }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Take money off" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Take money off" }));
     await waitFor(() =>
       expect(api.setProjectNodeLabels).toHaveBeenCalledWith("t1", {
         remove: ["l1"],
       }),
     );
-    fireEvent.change(
-      screen.getByLabelText("Add label", { selector: "input" }),
-      { target: { value: "Home" } },
-    );
+    fireEvent.change(screen.getByLabelText("Add label", { selector: "input" }), { target: { value: "Home" } });
     fireEvent.click(screen.getByRole("button", { name: "Add label" }));
     await waitFor(() =>
       expect(api.setProjectNodeLabels).toHaveBeenCalledWith("t1", {
@@ -523,9 +462,7 @@ describe("the detail pane", () => {
       id: "r1",
       valid_to: "2026-10-29T10:00:00Z",
     }));
-    (
-      api as unknown as { endProjectRelation: typeof endProjectRelation }
-    ).endProjectRelation = endProjectRelation;
+    (api as unknown as { endProjectRelation: typeof endProjectRelation }).endProjectRelation = endProjectRelation;
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: /Write plan/ }));
     const end = await screen.findByRole("button", { name: "End: Other 2.1" });
@@ -547,9 +484,7 @@ describe("the detail pane", () => {
       fire_at: null,
       fired_at: null,
     }));
-    (
-      withDate as unknown as { addProjectReminder: typeof addProjectReminder }
-    ).addProjectReminder = addProjectReminder;
+    (withDate as unknown as { addProjectReminder: typeof addProjectReminder }).addProjectReminder = addProjectReminder;
     await open(withDate);
     fireEvent.click(screen.getByRole("button", { name: /Write plan/ }));
     fireEvent.change(
@@ -575,10 +510,7 @@ describe("the detail pane", () => {
     const api = fakeApi({ project: project(), nodes: [TASK] });
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: /Write plan/ }));
-    fireEvent.change(
-      await screen.findByLabelText("Date", { selector: "select" }),
-      { target: { value: "start" } },
-    );
+    fireEvent.change(await screen.findByLabelText("Date", { selector: "select" }), { target: { value: "start" } });
     expect(screen.getByText(/has no start yet/)).toBeTruthy();
     expect(
       (

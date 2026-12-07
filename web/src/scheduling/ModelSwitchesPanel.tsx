@@ -42,8 +42,7 @@ export function ModelSwitchesPanel({ api }: { api: ApiClient }) {
     };
   }, [api, days, t, i18n]);
 
-  const number = (value: number, digits = 1) =>
-    value.toLocaleString(i18n.language, { maximumFractionDigits: digits });
+  const number = (value: number, digits = 1) => value.toLocaleString(i18n.language, { maximumFractionDigits: digits });
 
   const reviewShare = view?.review_load_share;
   const share = reviewShare == null ? "–" : `${Math.round(reviewShare * 100)} %`;
@@ -54,11 +53,7 @@ export function ModelSwitchesPanel({ api }: { api: ApiClient }) {
       <p className="muted small">{t("modelSwitches.hint")}</p>
       <label>
         {t("measurements.period")}{" "}
-        <select
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-          aria-label={t("measurements.period")}
-        >
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label={t("measurements.period")}>
           {DAYS.map((d) => (
             <option key={d} value={d}>
               {t("measurements.days", { count: d })}
@@ -82,9 +77,7 @@ export function ModelSwitchesPanel({ api }: { api: ApiClient }) {
           {error}
         </p>
       )}
-      {view && view.totals.requests === 0 && (
-        <p className="muted small">{t("modelSwitches.none")}</p>
-      )}
+      {view && view.totals.requests === 0 && <p className="muted small">{t("modelSwitches.none")}</p>}
       {view && view.totals.requests > 0 && (
         <>
           <p className="small" data-testid="model-switches-totals">

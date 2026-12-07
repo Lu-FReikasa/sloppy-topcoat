@@ -117,9 +117,7 @@ export function NodeHeader({
                 ? t("detail.glanceNone")
                 : glance.loaded.map((m) => (
                     <span className="fact-item" key={m.name}>
-                      {m.vramMb === null
-                        ? m.name
-                        : t("detail.glanceLoadedValue", { name: m.name, vram: gb(m.vramMb) })}
+                      {m.vramMb === null ? m.name : t("detail.glanceLoadedValue", { name: m.name, vram: gb(m.vramMb) })}
                     </span>
                   ))}
             </dd>

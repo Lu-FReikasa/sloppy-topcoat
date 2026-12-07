@@ -35,11 +35,7 @@ export function Placement({ api, item, tags, act }: Props) {
         <span className="fact-label">{t("memory.placement.label")}</span>{" "}
         <select
           value={item.application ?? ""}
-          onChange={(e) =>
-            void act(() =>
-              api.placeMemory(item.id, { application: e.target.value || null }),
-            )
-          }
+          onChange={(e) => void act(() => api.placeMemory(item.id, { application: e.target.value || null }))}
         >
           <option value="" disabled={PROGRAM_KINDS.includes(item.kind ?? "")}>
             {t("memory.placement.core")}

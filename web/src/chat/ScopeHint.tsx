@@ -10,13 +10,7 @@ export function scopeNodes(overview: ChatToolsOverview, scope: ToolScope | null 
   return chosen === null || chosen === undefined ? names : names.filter((n) => chosen.includes(n));
 }
 
-export function ScopeHint({
-  overview,
-  scope,
-}: {
-  overview: ChatToolsOverview;
-  scope: ToolScope | null | undefined;
-}) {
+export function ScopeHint({ overview, scope }: { overview: ChatToolsOverview; scope: ToolScope | null | undefined }) {
   const { t } = useTranslation();
   const inScope = scopeNodes(overview, scope);
   const all = scope?.nodes === null || scope?.nodes === undefined;

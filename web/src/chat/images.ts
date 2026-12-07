@@ -41,10 +41,7 @@ function readImage(file: File): Promise<DraftImage> {
 }
 
 /** The image files among `files` that may go with the message, and why any other did not. */
-export function acceptable(
-  files: File[],
-  already: number,
-): { take: File[]; problem: ImageProblem | null } {
+export function acceptable(files: File[], already: number): { take: File[]; problem: ImageProblem | null } {
   let problem: ImageProblem | null = null;
   const take: File[] = [];
   for (const f of files) {

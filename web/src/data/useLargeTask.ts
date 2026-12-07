@@ -41,8 +41,7 @@ export function useLargeTask(
     events: options.events,
     live: {
       events: ["project_changed"],
-      apply: (current, ev) =>
-        current && projectOf(ev) === current.large_task.project_id ? RELOAD : undefined,
+      apply: (current, ev) => (current && projectOf(ev) === current.large_task.project_id ? RELOAD : undefined),
     },
   });
   const running = resource.data?.subtasks.some((s) => s.state === "running") ?? false;

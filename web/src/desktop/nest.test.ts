@@ -56,7 +56,10 @@ describe("normalise", () => {
     expect(
       normalise({
         axis: "x",
-        children: [{ axis: "y", children: [], weights: [] }, { axis: "y", children: [leaf("b")], weights: [3] }],
+        children: [
+          { axis: "y", children: [], weights: [] },
+          { axis: "y", children: [leaf("b")], weights: [3] },
+        ],
         weights: [1, 1],
       }),
     ).toEqual(leaf("b"));
@@ -123,7 +126,9 @@ describe("rects", () => {
 
   it("honours the area's offset", () => {
     const r = byKey(SAMPLE);
-    const moved = Object.fromEntries(rects(SAMPLE, { x: 100, y: 50, w: 1600, h: 900 }, [], NO_MIN).map((p) => [p.key, p]));
+    const moved = Object.fromEntries(
+      rects(SAMPLE, { x: 100, y: 50, w: 1600, h: 900 }, [], NO_MIN).map((p) => [p.key, p]),
+    );
     expect(moved.d!.rect).toEqual({ ...r.d!.rect, x: r.d!.rect.x + 100, y: r.d!.rect.y + 50 });
   });
 
@@ -320,10 +325,11 @@ describe("changing the tree", () => {
     expect(five.weights.reduce((a, b) => a + b, 0)).toBeCloseTo(1);
     // more children than 1 / WEIGHT_MIN: no negative share, the sum stays 1
     const keys = Array.from({ length: 25 }, (_, i) => `p${i}`);
-    const crowd = setWeights({ axis: "x", children: keys.map(leaf), weights: keys.map(() => 1) }, [], [
-      100,
-      ...keys.slice(1).map(() => 0.0001),
-    ]) as { weights: number[] };
+    const crowd = setWeights(
+      { axis: "x", children: keys.map(leaf), weights: keys.map(() => 1) },
+      [],
+      [100, ...keys.slice(1).map(() => 0.0001)],
+    ) as { weights: number[] };
     expect(Math.min(...crowd.weights)).toBeGreaterThan(0);
     expect(crowd.weights.reduce((a, b) => a + b, 0)).toBeCloseTo(1);
     // wrong length, a leaf or bad numbers: unchanged

@@ -180,7 +180,8 @@ export function SubtaskView({
   const busy = actions.pending !== null;
   const done = subtasks.filter((s) => s.state === "done").length;
   const scopeLines = {
-    active: () => t("largeTask.scopeActive", { until: new Date(large.scope?.expires_at ?? "").toLocaleString(i18n.language) }),
+    active: () =>
+      t("largeTask.scopeActive", { until: new Date(large.scope?.expires_at ?? "").toLocaleString(i18n.language) }),
     ended: () => t("largeTask.scopeEnded"),
     none: () => t("largeTask.scopeMissing"),
   };
@@ -229,13 +230,17 @@ export function SubtaskView({
         // admin's click gives it; the hub sets branch, actions and duration
         <div className="project-form large-task-scope" data-testid="workshop-scope">
           <p>
-            <strong>{t("largeTask.scopeTitle")}</strong>{" "}
-            {scopeLine}
+            <strong>{t("largeTask.scopeTitle")}</strong> {scopeLine}
           </p>
           {!scopeActive && (
             <p className="small">
               {large.scope_text?.[language] ||
-                t("largeTask.scopeText", { number: large.number, title: large.title, branch: large.branch, days: SCOPE_DAYS })}
+                t("largeTask.scopeText", {
+                  number: large.number,
+                  title: large.title,
+                  branch: large.branch,
+                  days: SCOPE_DAYS,
+                })}
             </p>
           )}
           <div className="project-actions">
@@ -286,7 +291,11 @@ export function SubtaskView({
           </ul>
         </div>
       )}
-      {actions.error && <p role="alert" className="error">{describeError(actions.error, t, i18n)}</p>}
+      {actions.error && (
+        <p role="alert" className="error">
+          {describeError(actions.error, t, i18n)}
+        </p>
+      )}
       {task.error && <p className="error small">{describeError(task.error, t, i18n)}</p>}
     </section>
   );

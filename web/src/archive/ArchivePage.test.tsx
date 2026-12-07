@@ -25,15 +25,9 @@ describe("ArchivePage", () => {
         chat("c1", "Proxmox backup", "2020-01-02T10:00:00Z"),
         chat("c2", "", "2020-01-01T10:00:00Z"),
       ],
-      "GET /api/conversations?q=backup": [
-        chat("c1", "Proxmox backup", "2020-01-02T10:00:00Z"),
-      ],
+      "GET /api/conversations?q=backup": [chat("c1", "Proxmox backup", "2020-01-02T10:00:00Z")],
     });
-    render(
-      <ArchivePage
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-      />,
-    );
+    render(<ArchivePage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
     const link = await screen.findByRole("link", { name: "Proxmox backup" });
     expect(link.getAttribute("href")).toBe("#/chat/c1");
     expect(screen.getAllByRole("link")).toHaveLength(2);
@@ -41,9 +35,7 @@ describe("ArchivePage", () => {
       target: { value: "backup" },
     });
     await waitFor(() => expect(screen.getAllByRole("link")).toHaveLength(1));
-    expect(
-      mock.calls.some((c) => c.url === "/api/conversations?q=backup"),
-    ).toBe(true);
+    expect(mock.calls.some((c) => c.url === "/api/conversations?q=backup")).toBe(true);
   });
 
   it("shows the conversations of every application and filters by one", async () => {
@@ -81,11 +73,7 @@ describe("ArchivePage", () => {
 
   it("says when there is nothing", async () => {
     const mock = mockFetch({ "GET /api/conversations": [] });
-    render(
-      <ArchivePage
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-      />,
-    );
+    render(<ArchivePage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
     expect(await screen.findByText(/Noch keine Chats/)).toBeTruthy();
   });
 });

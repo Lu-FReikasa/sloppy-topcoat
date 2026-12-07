@@ -21,13 +21,7 @@ export function askConfirm(message: string): Promise<boolean> {
   });
 }
 
-function ConfirmDialog({
-  message,
-  onAnswer,
-}: {
-  message: string;
-  onAnswer: (yes: boolean) => void;
-}) {
+function ConfirmDialog({ message, onAnswer }: { message: string; onAnswer: (yes: boolean) => void }) {
   return (
     <div
       className="confirm-backdrop"

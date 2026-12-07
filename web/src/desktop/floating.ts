@@ -220,7 +220,14 @@ export function snapMove(b: Box, lines: SnapLines, tx: number, ty: number): Box 
 }
 
 /** A sized box whose moving edges land on a line within the threshold (never below `min`). */
-export function snapSize(b: Box, grip: Grip, lines: SnapLines, tx: number, ty: number, min: { w: number; h: number } = MIN): Box {
+export function snapSize(
+  b: Box,
+  grip: Grip,
+  lines: SnapLines,
+  tx: number,
+  ty: number,
+  min: { w: number; h: number } = MIN,
+): Box {
   if (grip === "move") return snapMove(b, lines, tx, ty);
   let { x, y, w, h } = b;
   if (grip.includes("e")) w = Math.max(min.w, w + pull([x + w], lines.xs, tx));
@@ -263,7 +270,13 @@ function zoneBox(zone: Zone, s: Box): Box {
 }
 
 /** The zone the pointer (px, py) is in: within `ex`/`ey` of a screen's edge, corners first. */
-export function zoneAt(px: number, py: number, screens: readonly Box[], ex: number, ey: number): { zone: Zone; box: Box } | null {
+export function zoneAt(
+  px: number,
+  py: number,
+  screens: readonly Box[],
+  ex: number,
+  ey: number,
+): { zone: Zone; box: Box } | null {
   const s = screens.find((sc) => inside(sc, px, py));
   if (!s) return null;
   const left = px - s.x < ex;

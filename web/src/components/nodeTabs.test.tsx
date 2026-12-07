@@ -87,9 +87,7 @@ function setup(detail: NodeDetail) {
     "GET /api/nodes/n1": detail,
     "GET /api/nodes/n1/capabilities": {
       node: { id: "n1", name: "node-nvidia", roles: ["gpu"] },
-      offered: [
-        { name: "files.read", description: "Read files", read_only: true, input_schema: {} },
-      ],
+      offered: [{ name: "files.read", description: "Read files", read_only: true, input_schema: {} }],
       enabled: ["files.read"],
       usable: ["files.read"],
       grants: [],
@@ -142,11 +140,7 @@ describe("node page tabs", () => {
 
     const expected: [string, (panel: HTMLElement) => boolean, string][] = [
       ["GPUs", heading("GPUs"), "models"],
-      [
-        "models table",
-        (p) => p.querySelector("table.models:not(.benchmarks):not(.capabilities)") !== null,
-        "models",
-      ],
+      ["models table", (p) => p.querySelector("table.models:not(.benchmarks):not(.capabilities)") !== null, "models"],
       ["download", (p) => within(p).queryByText("Modell herunterladen") !== null, "models"],
       ["missing residents", (p) => p.querySelector(".missing-residents") !== null, "models"],
       ["transfers", heading("Modell-Übertragungen"), "history"],
@@ -201,8 +195,7 @@ describe("node page tabs", () => {
     );
     await screen.findByTestId("node-header");
     const panel = screen.getByTestId("node-panel-models");
-    const names = () =>
-      [...panel.querySelectorAll("tbody td.model-name")].map((td) => td.textContent);
+    const names = () => [...panel.querySelectorAll("tbody td.model-name")].map((td) => td.textContent);
     expect(names()).toEqual(["llama-8b", "zeta-3b", "alpha-1b"]);
     fireEvent.change(within(panel).getByRole("searchbox", { name: "Modelle filtern" }), {
       target: { value: "alp" },
@@ -263,13 +256,9 @@ describe("node page tabs", () => {
     expect(panel.querySelectorAll("ol.events > li")).toHaveLength(HISTORY_SHOWN);
     expect(panel.querySelectorAll("table.benchmarks tbody tr")).toHaveLength(HISTORY_SHOWN);
     fireEvent.click(screen.getByRole("tab", { name: "Verlauf" }));
-    fireEvent.click(
-      within(panel).getByRole("button", { name: `Mehr zeigen (${EVENT_COUNT - HISTORY_SHOWN})` }),
-    );
+    fireEvent.click(within(panel).getByRole("button", { name: `Mehr zeigen (${EVENT_COUNT - HISTORY_SHOWN})` }));
     expect(panel.querySelectorAll("ol.events > li")).toHaveLength(EVENT_COUNT);
-    fireEvent.click(
-      within(panel).getByRole("button", { name: `Mehr zeigen (${BENCH_COUNT - HISTORY_SHOWN})` }),
-    );
+    fireEvent.click(within(panel).getByRole("button", { name: `Mehr zeigen (${BENCH_COUNT - HISTORY_SHOWN})` }));
     expect(panel.querySelectorAll("table.benchmarks tbody tr")).toHaveLength(BENCH_COUNT);
   });
 });

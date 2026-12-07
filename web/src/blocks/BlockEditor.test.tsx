@@ -5,7 +5,15 @@ import type { Program } from "./edit";
 
 const PROGRAM = {
   inputs: { questions: "texts" },
-  stack: [{ b: "for_each", in: "questions", as: "q", max_parallel: "places", stack: [{ b: "set", value: "{{q}}", out: "a" }] }],
+  stack: [
+    {
+      b: "for_each",
+      in: "questions",
+      as: "q",
+      max_parallel: "places",
+      stack: [{ b: "set", value: "{{q}}", out: "a" }],
+    },
+  ],
 } as unknown as Program;
 
 describe("max_parallel", () => {
@@ -18,9 +26,19 @@ describe("max_parallel", () => {
 
   it("is a field of a for_each block, and a typed digit goes to the program as a number", () => {
     const onFields = vi.fn();
-    render(<BlockEditor program={PROGRAM} catalogue={null} onStructure={() => true} onFields={onFields} onRefuse={() => {}} />);
+    render(
+      <BlockEditor
+        program={PROGRAM}
+        catalogue={null}
+        onStructure={() => true}
+        onFields={onFields}
+        onRefuse={() => {}}
+      />,
+    );
     fireEvent.click(screen.getByTestId("block-for_each"));
-    const field = within(screen.getByTestId("block-fields")).getByLabelText("Höchstens gleichzeitig") as HTMLInputElement;
+    const field = within(screen.getByTestId("block-fields")).getByLabelText(
+      "Höchstens gleichzeitig",
+    ) as HTMLInputElement;
     expect(field.value).toBe("places");
     fireEvent.change(field, { target: { value: "4" } });
     const next = onFields.mock.calls.at(-1)?.[0] as { stack: Record<string, unknown>[] };
@@ -30,11 +48,27 @@ describe("max_parallel", () => {
   it("stays a number field in a parallel block, which takes no places", () => {
     const program = {
       inputs: { q: "text" },
-      stack: [{ b: "parallel", max_parallel: 2, lanes: [[{ b: "set", value: "{{q}}", out: "a" }], [{ b: "set", value: "{{q}}", out: "c" }]] }],
+      stack: [
+        {
+          b: "parallel",
+          max_parallel: 2,
+          lanes: [[{ b: "set", value: "{{q}}", out: "a" }], [{ b: "set", value: "{{q}}", out: "c" }]],
+        },
+      ],
     } as unknown as Program;
-    render(<BlockEditor program={program} catalogue={null} onStructure={() => true} onFields={() => {}} onRefuse={() => {}} />);
+    render(
+      <BlockEditor
+        program={program}
+        catalogue={null}
+        onStructure={() => true}
+        onFields={() => {}}
+        onRefuse={() => {}}
+      />,
+    );
     fireEvent.click(screen.getByTestId("block-parallel"));
-    const field = within(screen.getByTestId("block-fields")).getByLabelText("Höchstens gleichzeitig") as HTMLInputElement;
+    const field = within(screen.getByTestId("block-fields")).getByLabelText(
+      "Höchstens gleichzeitig",
+    ) as HTMLInputElement;
     expect(field.type).toBe("number");
     expect(field.getAttribute("list")).toBeNull();
   });
@@ -43,7 +77,15 @@ describe("max_parallel", () => {
 describe("gathering in a for_each", () => {
   it("offers what the loop writes to collect, a list name and the append switch", () => {
     const onFields = vi.fn();
-    render(<BlockEditor program={PROGRAM} catalogue={null} onStructure={() => true} onFields={onFields} onRefuse={() => {}} />);
+    render(
+      <BlockEditor
+        program={PROGRAM}
+        catalogue={null}
+        onStructure={() => true}
+        onFields={onFields}
+        onRefuse={() => {}}
+      />,
+    );
     fireEvent.click(screen.getByTestId("block-for_each"));
     const fields = within(screen.getByTestId("block-fields"));
     const collect = fields.getByLabelText("Sammelt nach jeder Runde") as HTMLSelectElement;
@@ -71,9 +113,19 @@ describe("gathering in a for_each", () => {
         },
       ],
     } as unknown as Program;
-    render(<BlockEditor program={program} catalogue={null} onStructure={() => true} onFields={() => {}} onRefuse={() => {}} />);
+    render(
+      <BlockEditor
+        program={program}
+        catalogue={null}
+        onStructure={() => true}
+        onFields={() => {}}
+        onRefuse={() => {}}
+      />,
+    );
     fireEvent.click(screen.getByTestId("block-for_each"));
-    const collect = within(screen.getByTestId("block-fields")).getByLabelText("Sammelt nach jeder Runde") as HTMLSelectElement;
+    const collect = within(screen.getByTestId("block-fields")).getByLabelText(
+      "Sammelt nach jeder Runde",
+    ) as HTMLSelectElement;
     expect([...collect.options].map((o) => o.value)).toEqual(["", "a"]);
   });
 });
@@ -81,8 +133,19 @@ describe("gathering in a for_each", () => {
 describe("what an ask answers with", () => {
   it("offers text or a list of texts, under its own label (#689)", () => {
     const onFields = vi.fn();
-    const program = { inputs: { q: "text" }, stack: [{ b: "ask", prompt: "{{q}}", out: "items" }] } as unknown as Program;
-    render(<BlockEditor program={program} catalogue={null} onStructure={() => true} onFields={onFields} onRefuse={() => {}} />);
+    const program = {
+      inputs: { q: "text" },
+      stack: [{ b: "ask", prompt: "{{q}}", out: "items" }],
+    } as unknown as Program;
+    render(
+      <BlockEditor
+        program={program}
+        catalogue={null}
+        onStructure={() => true}
+        onFields={onFields}
+        onRefuse={() => {}}
+      />,
+    );
     fireEvent.click(screen.getByTestId("block-ask"));
     const as = within(screen.getByTestId("block-fields")).getByLabelText("Antwortet als") as HTMLSelectElement;
     expect([...as.options].map((o) => o.value)).toEqual(["", "text", "texts"]);

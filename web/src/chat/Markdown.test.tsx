@@ -62,9 +62,7 @@ describe("Markdown", () => {
   });
 
   it("drops javascript: links and opens others safely", () => {
-    const { container } = render(
-      <Markdown text={"[bad](javascript:alert(1)) [good](https://example.org)"} />,
-    );
+    const { container } = render(<Markdown text={"[bad](javascript:alert(1)) [good](https://example.org)"} />);
     const links = [...container.querySelectorAll("a")];
     expect(links.find((a) => a.textContent === "bad")?.getAttribute("href") ?? "").toBe("");
     const good = links.find((a) => a.textContent === "good");

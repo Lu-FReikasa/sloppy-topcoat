@@ -23,18 +23,21 @@ export function ArtifactView({ api, id }: { api: ApiClient; id: string }) {
 
   useEffect(() => {
     let live = true;
-    api.artifact(id).then((a) => {
-      if (!live) return;
-      setOpen(a);
-      if (a.unread) void api.markArtifactRead(a.id).catch(() => undefined);
-    }, (e) => live && fail(e));
+    api.artifact(id).then(
+      (a) => {
+        if (!live) return;
+        setOpen(a);
+        if (a.unread) void api.markArtifactRead(a.id).catch(() => undefined);
+      },
+      (e) => live && fail(e),
+    );
     return () => {
       live = false;
     };
   }, [api, id, fail]);
 
   async function remove(a: Artifact) {
-    if (!await askConfirm(t("library.confirmDelete"))) return;
+    if (!(await askConfirm(t("library.confirmDelete")))) return;
     try {
       await api.deleteArtifact(a.id);
       setGone(true);

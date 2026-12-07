@@ -27,9 +27,9 @@ describe("the images of a theme (D114)", () => {
       const urls = new Map(assetIds(css).map((id) => [id, "data:image/png,x"] as const));
       expect(cssProblems(withAssets(css, urls)), css).toEqual([]);
     }
-    expect(withAssets(`/*x*/api/ui/assets/${A}*/ .a{background:URL( '/api/ui/assets/${A}')}`, new Map([[A, "blob:a"]]))).toBe(
-      `/*x*/api/ui/assets/${A}*/ .a{background:URL( 'blob:a')}`,
-    );
+    expect(
+      withAssets(`/*x*/api/ui/assets/${A}*/ .a{background:URL( '/api/ui/assets/${A}')}`, new Map([[A, "blob:a"]])),
+    ).toBe(`/*x*/api/ui/assets/${A}*/ .a{background:URL( 'blob:a')}`);
   });
 
   it("are loaded with the token and put into the sheet; a sheet without images stays as it is", async () => {

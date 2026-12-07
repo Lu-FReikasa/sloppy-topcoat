@@ -117,9 +117,7 @@ export function ThemeCard({ theme }: { theme: ThemeManifest }) {
         <ul className="small" data-testid="theme-warnings">
           {paper && <li>{t("themeCard.warnPaper")}</li>}
           {fontVar && <li>{t("themeCard.warnFontVar")}</li>}
-          {warnings.classes.length > 0 && (
-            <li>{t("themeCard.warnClasses", { list: warnings.classes.join(", ") })}</li>
-          )}
+          {warnings.classes.length > 0 && <li>{t("themeCard.warnClasses", { list: warnings.classes.join(", ") })}</li>}
           {warnings.lines.length > 0 && (
             <li>{t("themeCard.warnSemicolon", { lines: warnings.lines.slice(0, 8).join(", ") })}</li>
           )}
@@ -134,11 +132,7 @@ export function ThemeCard({ theme }: { theme: ThemeManifest }) {
       ) : (
         api && (
           <div className="theme-card-actions">
-            <button
-              type="button"
-              onClick={() => previewTheme(previewing ? null : theme)}
-              aria-pressed={previewing}
-            >
+            <button type="button" onClick={() => previewTheme(previewing ? null : theme)} aria-pressed={previewing}>
               {previewing ? t("themeCard.previewEnd") : t("themeCard.preview")}
             </button>
             <button type="button" disabled={busy || saved} onClick={() => void store()}>

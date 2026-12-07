@@ -44,7 +44,7 @@ export function UpdateSection({ api, node, config, onChanged }: Props) {
   }
 
   async function start() {
-    if (!u?.available || !await askConfirm(t("update.confirm", { node: node.name, version: u.available }))) {
+    if (!u?.available || !(await askConfirm(t("update.confirm", { node: node.name, version: u.available })))) {
       return;
     }
     void run(async () => {

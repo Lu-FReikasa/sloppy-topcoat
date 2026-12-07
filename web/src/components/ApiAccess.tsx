@@ -53,7 +53,7 @@ export function ApiAccess({ api, origin = window.location.origin }: Props) {
   }
 
   async function revoke(key: ApiKey) {
-    if (!await askConfirm(t("access.confirmRevoke", { name: key.name }))) return;
+    if (!(await askConfirm(t("access.confirmRevoke", { name: key.name })))) return;
     setError(null);
     try {
       await api.revokeKey(key.id);
@@ -80,8 +80,7 @@ export function ApiAccess({ api, origin = window.location.origin }: Props) {
       <h1>{t("access.heading")}</h1>
       <p>{t("access.intro")}</p>
       <p>
-        <span className="fact-label">{t("access.baseUrl")}:</span>{" "}
-        <code data-testid="base-url">{baseUrl}</code>
+        <span className="fact-label">{t("access.baseUrl")}:</span> <code data-testid="base-url">{baseUrl}</code>
       </p>
       <p className="muted small">{t("access.modelHint")}</p>
       <pre className="code-sample">{`curl ${baseUrl}/chat/completions \\

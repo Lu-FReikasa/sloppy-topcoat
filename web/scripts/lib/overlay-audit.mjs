@@ -12,12 +12,7 @@ export function overlayAudit() {
   const visible = (el) => {
     const s = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    return (
-      r.width > 0 &&
-      r.height > 0 &&
-      s.visibility !== "hidden" &&
-      s.display !== "none"
-    );
+    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
   };
   const alpha = (c) => {
     const m = /rgba?\(([^)]+)\)/.exec(c);
@@ -31,10 +26,7 @@ export function overlayAudit() {
   // the client's window is see-through: the page must not paint an opaque ground over the screen
   for (const el of [root, document.body]) {
     const s = getComputedStyle(el);
-    if (
-      alpha(s.backgroundColor) >= 0.99 ||
-      (s.backgroundImage && s.backgroundImage !== "none")
-    )
+    if (alpha(s.backgroundColor) >= 0.99 || (s.backgroundImage && s.backgroundImage !== "none"))
       problems.push(
         `${el.tagName.toLowerCase()} paints an opaque background (${s.backgroundColor} ${s.backgroundImage})`,
       );
@@ -45,10 +37,7 @@ export function overlayAudit() {
     const el = document.querySelector(sel);
     if (!el) continue;
     const s = getComputedStyle(el);
-    if (
-      alpha(s.backgroundColor) >= 0.9 ||
-      (s.backgroundImage && s.backgroundImage !== "none")
-    )
+    if (alpha(s.backgroundColor) >= 0.9 || (s.backgroundImage && s.backgroundImage !== "none"))
       problems.push(
         `${sel} covers the screen (${s.backgroundColor}${s.backgroundImage !== "none" ? " with an image" : ""})`,
       );
@@ -62,8 +51,7 @@ export function overlayAudit() {
   if (!bar || !visible(bar)) problems.push("no taskbar");
   else {
     const r = box(bar);
-    if (r.bottom > vh + 0.5 || r.left < -0.5 || r.right > vw + 0.5)
-      problems.push("the taskbar leaves the screen");
+    if (r.bottom > vh + 0.5 || r.left < -0.5 || r.right > vw + 0.5) problems.push("the taskbar leaves the screen");
     // every program button stays in sight: the strip has no scroll bar (audit G01, 1280-1536 px
     // hid Administration and Settings)
     const strip = bar.querySelector(".dt-tasks");
@@ -72,9 +60,7 @@ export function overlayAudit() {
       for (const task of strip.querySelectorAll(".dt-task")) {
         const tr = box(task);
         if (tr.left < sr.left - 0.5 || tr.right > sr.right + 0.5 || tr.bottom > sr.bottom + 0.5)
-          problems.push(
-            `the taskbar hides ${task.getAttribute("aria-label") ?? "a program"}`,
-          );
+          problems.push(`the taskbar hides ${task.getAttribute("aria-label") ?? "a program"}`);
       }
     }
   }
@@ -82,25 +68,14 @@ export function overlayAudit() {
   const windows = [...document.querySelectorAll(".dt-program")].filter(visible);
   for (const w of windows) {
     const r = box(w);
-    const name =
-      w.getAttribute("aria-label") || w.dataset.program || "a program";
+    const name = w.getAttribute("aria-label") || w.dataset.program || "a program";
     // a nest layout lays programs off the stage on purpose (inert): only those that take input count
     if (w.closest("[inert]") || w.hasAttribute("inert")) continue;
-    if (
-      r.left < -0.5 ||
-      r.top < -0.5 ||
-      r.right > vw + 0.5 ||
-      r.bottom > vh + 0.5
-    )
+    if (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5)
       problems.push(
         `${name} leaves the screen (${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)})`,
       );
-    if (
-      bar &&
-      visible(bar) &&
-      r.bottom > box(bar).top + 0.5 &&
-      !w.classList.contains("dt-maxi")
-    )
+    if (bar && visible(bar) && r.bottom > box(bar).top + 0.5 && !w.classList.contains("dt-maxi"))
       problems.push(`${name} reaches under the taskbar`);
   }
 
@@ -108,21 +83,14 @@ export function overlayAudit() {
   const shortened = (el) => {
     for (let p = el; p && p !== document.body; p = p.parentElement) {
       const s = getComputedStyle(p);
-      if (s.textOverflow === "ellipsis" && s.overflowX !== "visible")
-        return true;
+      if (s.textOverflow === "ellipsis" && s.overflowX !== "visible") return true;
     }
     return false;
   };
   const seen = new Set();
-  for (const el of document.querySelectorAll(
-    ".dt-taskbar *, .dt-program > header *, .dt-program-title, .dt-nav *",
-  )) {
+  for (const el of document.querySelectorAll(".dt-taskbar *, .dt-program > header *, .dt-program-title, .dt-nav *")) {
     if (!visible(el) || shortened(el) || el.closest("[inert]")) continue;
-    if (
-      el.scrollWidth > el.clientWidth + 1 &&
-      el.clientWidth > 0 &&
-      getComputedStyle(el).overflowX !== "auto"
-    ) {
+    if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).overflowX !== "auto") {
       const what = `${el.className || el.tagName} is cut (${el.scrollWidth} > ${el.clientWidth})`;
       if (!seen.has(what)) problems.push(what);
       seen.add(what);

@@ -36,8 +36,7 @@ export function openGroups(conversations: Conversation[]): OpenGroup[] {
     application,
     chats: (by.get(application) ?? []).sort(
       (a, b) =>
-        Number(b.pinned === true) - Number(a.pinned === true) ||
-        (b.updated_at ?? "").localeCompare(a.updated_at ?? ""),
+        Number(b.pinned === true) - Number(a.pinned === true) || (b.updated_at ?? "").localeCompare(a.updated_at ?? ""),
     ),
   }));
 }

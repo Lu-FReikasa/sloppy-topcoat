@@ -6,26 +6,16 @@ const DEFAULT_DOCKER_HOST = "unix:///var/run/docker.sock";
 const DAEMON_SOCKETS = new Set(["/var/run/docker.sock", "/run/docker.sock"]);
 
 /** The configured docker_host, or the node's default when none is set. */
-export function dockerHostOf(
-  config: Record<string, unknown> | null | undefined,
-): string {
+export function dockerHostOf(config: Record<string, unknown> | null | undefined): string {
   const tools = config?.tools;
-  const host =
-    tools && typeof tools === "object"
-      ? (tools as Record<string, unknown>).docker_host
-      : undefined;
+  const host = tools && typeof tools === "object" ? (tools as Record<string, unknown>).docker_host : undefined;
   return typeof host === "string" && host !== "" ? host : DEFAULT_DOCKER_HOST;
 }
 
 /** True when docker capabilities are switched on and they read the daemon's own socket. */
-export function readsTheDaemonSocket(
-  config: Record<string, unknown> | null | undefined,
-): boolean {
+export function readsTheDaemonSocket(config: Record<string, unknown> | null | undefined): boolean {
   const caps = config?.capabilities;
-  if (
-    !Array.isArray(caps) ||
-    !caps.some((c) => typeof c === "string" && /^(docker|compose)\./.test(c))
-  ) {
+  if (!Array.isArray(caps) || !caps.some((c) => typeof c === "string" && /^(docker|compose)\./.test(c))) {
     return false;
   }
   const host = dockerHostOf(config);

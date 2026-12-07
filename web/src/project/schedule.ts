@@ -96,7 +96,7 @@ export function monthGrid(year: number, month: number): Day[][] {
   do {
     weeks.push(Array.from({ length: 7 }, (_, i) => addDays(day, i)));
     day = addDays(day, 7);
-  } while (day.m === month || (day.y === year && day.m < month) || (day.y < year));
+  } while (day.m === month || (day.y === year && day.m < month) || day.y < year);
   return weeks;
 }
 

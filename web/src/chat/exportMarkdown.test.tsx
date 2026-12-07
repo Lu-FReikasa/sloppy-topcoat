@@ -94,9 +94,7 @@ describe("conversationToMarkdown", () => {
   });
 
   it("uses the fallback title for an unnamed conversation", () => {
-    expect(conversationToMarkdown({ ...CONV, title: "" }, L, "en", "Untitled", "UTC")).toContain(
-      "# Untitled",
-    );
+    expect(conversationToMarkdown({ ...CONV, title: "" }, L, "en", "Untitled", "UTC")).toContain("# Untitled");
   });
 });
 

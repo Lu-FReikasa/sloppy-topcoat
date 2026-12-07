@@ -38,14 +38,7 @@ interface CommandOptions {
  * The CA fingerprint pins the hub certificate (D11); a plain-http hub needs the
  * explicit --insecure-http opt-in, which only makes sense for tests and local dev.
  */
-export function pairCommand({
-  hub,
-  code,
-  os,
-  fingerprint,
-  verb = "pair",
-  name,
-}: CommandOptions): string {
+export function pairCommand({ hub, code, os, fingerprint, verb = "pair", name }: CommandOptions): string {
   const exe = os === "windows" ? `.\\${NODE_BINARIES.windows}` : `./${NODE_BINARIES.linux}`;
   const sudo = os === "linux" && verb === "install" ? "sudo " : "";
   const parts = [`${sudo}${exe} ${verb} --hub ${hub} --code ${code}`];
@@ -57,15 +50,11 @@ export function pairCommand({
 
 /** What to run once after downloading the binary. */
 export function prepareCommand(os: NodeOs): string {
-  return os === "windows"
-    ? `Unblock-File .\\${NODE_BINARIES.windows}`
-    : `chmod +x ${NODE_BINARIES.linux}`;
+  return os === "windows" ? `Unblock-File .\\${NODE_BINARIES.windows}` : `chmod +x ${NODE_BINARIES.linux}`;
 }
 
 function guessOs(): NodeOs {
-  return typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent)
-    ? "windows"
-    : "linux";
+  return typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent) ? "windows" : "linux";
 }
 
 type CopyTarget = "install" | "pair";
@@ -113,9 +102,7 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
   const fingerprint = pairing?.ca_fingerprint ?? null;
   const trimmedName = name.trim();
   const nameValid = trimmedName === "" || NODE_NAME_RE.test(trimmedName);
-  const opts = pairing
-    ? { hub, code: pairing.code, os, fingerprint, name: trimmedName || undefined }
-    : null;
+  const opts = pairing ? { hub, code: pairing.code, os, fingerprint, name: trimmedName || undefined } : null;
   const installCommand = opts ? pairCommand({ ...opts, verb: "install" }) : "";
   const command = opts ? pairCommand(opts) : "";
 
@@ -130,9 +117,7 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
   }
 
   function copyLabel(which: CopyTarget): string {
-    return copy.which === which && copy.state === "copied"
-      ? t("pairing.copied")
-      : t("pairing.copy");
+    return copy.which === which && copy.state === "copied" ? t("pairing.copied") : t("pairing.copy");
   }
 
   function retry() {
@@ -180,13 +165,7 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
               <legend className="fact-label">{t("pairing.os")}</legend>
               {(["windows", "linux"] as const).map((o) => (
                 <label key={o}>
-                  <input
-                    type="radio"
-                    name="node-os"
-                    value={o}
-                    checked={os === o}
-                    onChange={() => setOs(o)}
-                  />
+                  <input type="radio" name="node-os" value={o} checked={os === o} onChange={() => setOs(o)} />
                   {o === "windows" ? t("pairing.osWindows") : t("pairing.osLinux")}
                 </label>
               ))}
@@ -217,11 +196,7 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
             <p className="fact-label">{t("pairing.installCommand")}:</p>
             <div className="command">
               <code data-testid="install-command">{installCommand}</code>
-              <button
-                type="button"
-                disabled={!nameValid}
-                onClick={() => void copyCommand("install", installCommand)}
-              >
+              <button type="button" disabled={!nameValid} onClick={() => void copyCommand("install", installCommand)}>
                 {copyLabel("install")}
               </button>
             </div>
@@ -229,11 +204,7 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
             <p className="fact-label">{t("pairing.command")}:</p>
             <div className="command">
               <code data-testid="pair-command">{command}</code>
-              <button
-                type="button"
-                disabled={!nameValid}
-                onClick={() => void copyCommand("pair", command)}
-              >
+              <button type="button" disabled={!nameValid} onClick={() => void copyCommand("pair", command)}>
                 {copyLabel("pair")}
               </button>
             </div>

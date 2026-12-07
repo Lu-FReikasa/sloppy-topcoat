@@ -22,14 +22,14 @@ To use a hub elsewhere on your network, e.g. `HUB_URL=https://hub.example.lan:84
 
 ## Environment variables
 
-| Variable  | Used by         | Default                 | Meaning                         |
-|-----------|-----------------|-------------------------|---------------------------------|
-| `HUB_URL` | `npm run dev`   | `https://localhost:8443` | Target of the `/api` dev proxy. |
+| Variable  | Used by       | Default                  | Meaning                         |
+| --------- | ------------- | ------------------------ | ------------------------------- |
+| `HUB_URL` | `npm run dev` | `https://localhost:8443` | Target of the `/api` dev proxy. |
 
 ## Scripts
 
 | Script              | What it does                                       |
-|---------------------|----------------------------------------------------|
+| ------------------- | -------------------------------------------------- |
 | `npm run dev`       | Vite dev server with `/api` proxy                  |
 | `npm run build`     | Type-check, then production build into `web/dist/` |
 | `npm run typecheck` | `tsc` only                                         |

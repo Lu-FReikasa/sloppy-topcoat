@@ -122,7 +122,9 @@ describe("ThemesPage", () => {
     await waitFor(() => expect(seen.at(-1)?.layout.kind).toBe("focus"));
     // the nest layout (#15) is offered with its own name
     const layout = within(editor).getByLabelText("Anordnung der Anwendungen") as HTMLSelectElement;
-    expect([...layout.options].find((o) => o.value === "nest")?.textContent).toBe("Verschachtelt, mit Zoom (Ebenen von Gruppen)");
+    expect([...layout.options].find((o) => o.value === "nest")?.textContent).toBe(
+      "Verschachtelt, mit Zoom (Ebenen von Gruppen)",
+    );
     fireEvent.change(layout, { target: { value: "nest" } });
     await waitFor(() => expect(seen.at(-1)?.layout.kind).toBe("nest"));
     fireEvent.change(layout, { target: { value: "focus" } });

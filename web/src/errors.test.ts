@@ -17,9 +17,7 @@ describe("describeError", () => {
       t,
       i18n,
     );
-    expect(text).toBe(
-      "Error: node is busy gaming; models cannot be loaded now",
-    );
+    expect(text).toBe("Error: node is busy gaming; models cannot be loaded now");
   });
 
   it("keeps the catalogue text for the hub's own 429 busy", () => {
@@ -37,17 +35,11 @@ describe("describeError", () => {
   });
 
   it("keeps the catalogue text for a node busy without a message", () => {
-    expect(describeError({ code: "busy", message: "" }, t, i18n)).toContain(
-      HUB_BUSY,
-    );
+    expect(describeError({ code: "busy", message: "" }, t, i18n)).toContain(HUB_BUSY);
   });
 
   it("keeps the catalogue text for a hub 429 busy that was thrown", () => {
-    const thrown = new ApiError(
-      TOO_MANY_REQUESTS,
-      "busy",
-      "at most 2 researches run at once",
-    );
+    const thrown = new ApiError(TOO_MANY_REQUESTS, "busy", "at most 2 researches run at once");
     const text = describeError(toActionError(thrown), t, i18n);
     expect(text).toContain(HUB_BUSY);
     expect(text).not.toContain("researches");
@@ -61,20 +53,14 @@ describe("describeError", () => {
   });
 
   it("uses the catalogue for other known codes and the message for unknown ones", () => {
-    expect(describeError({ code: "node_offline", message: "x" }, t, i18n)).toBe(
-      t("errors.node_offline"),
-    );
-    expect(
-      describeError({ code: "no_such_code", message: "boom" }, t, i18n),
-    ).toBe("Error: boom");
+    expect(describeError({ code: "node_offline", message: "x" }, t, i18n)).toBe(t("errors.node_offline"));
+    expect(describeError({ code: "no_such_code", message: "boom" }, t, i18n)).toBe("Error: boom");
   });
 });
 
 describe("toActionError", () => {
   it("keeps the hub's HTTP status", () => {
-    expect(
-      toActionError(new ApiError(TOO_MANY_REQUESTS, "busy", "full")),
-    ).toEqual({
+    expect(toActionError(new ApiError(TOO_MANY_REQUESTS, "busy", "full"))).toEqual({
       code: "busy",
       message: "full",
       status: TOO_MANY_REQUESTS,
@@ -95,9 +81,9 @@ describe("toActionError", () => {
 
 describe("wakeTimeoutNodes", () => {
   it("reads the woken nodes from the hub's wake_timeout message", () => {
-    expect(
-      wakeTimeoutNodes("node-amd, node-nvidia did not wake within 240 s to serve 'qwen' (…)"),
-    ).toBe("node-amd, node-nvidia");
+    expect(wakeTimeoutNodes("node-amd, node-nvidia did not wake within 240 s to serve 'qwen' (…)")).toBe(
+      "node-amd, node-nvidia",
+    );
   });
 
   it("gives null for a message that does not name them", () => {

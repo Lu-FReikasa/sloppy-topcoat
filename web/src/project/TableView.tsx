@@ -14,11 +14,7 @@ const COLUMNS = [
 
 /** The sort rule after a click on a column header: a second click turns the direction, a click on
  *  another column sorts by that one first and keeps the old rule behind it. Pure. */
-export function nextSort(
-  current: string,
-  key: string,
-  first: "asc" | "desc",
-): string {
+export function nextSort(current: string, key: string, first: "asc" | "desc"): string {
   const parts = current
     .split(",")
     .map((p) => p.trim())
@@ -69,26 +65,10 @@ export function TableView({
             {COLUMNS.map((c) => {
               const mark = sortMark(sort, c.key);
               return (
-                <th
-                  key={c.id}
-                  aria-sort={
-                    mark === "asc"
-                      ? "ascending"
-                      : mark === "desc"
-                        ? "descending"
-                        : "none"
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSort(nextSort(sort, c.key, c.first))}
-                  >
+                <th key={c.id} aria-sort={mark === "asc" ? "ascending" : mark === "desc" ? "descending" : "none"}>
+                  <button type="button" onClick={() => onSort(nextSort(sort, c.key, c.first))}>
                     {t(`project.col.${c.id}`)}
-                    {mark && (
-                      <span aria-hidden="true">
-                        {mark === "asc" ? " ▲" : " ▼"}
-                      </span>
-                    )}
+                    {mark && <span aria-hidden="true">{mark === "asc" ? " ▲" : " ▼"}</span>}
                   </button>
                 </th>
               );
@@ -98,20 +78,13 @@ export function TableView({
         </thead>
         <tbody>
           {nodes.map((n) => (
-            <tr
-              key={n.id}
-              className={n.id === selectedId ? "is-selected" : undefined}
-            >
+            <tr key={n.id} className={n.id === selectedId ? "is-selected" : undefined}>
               <td>
                 <DoneBox node={n} onComplete={onComplete} />
               </td>
               <td className="project-number">{n.number}</td>
               <td>
-                <button
-                  type="button"
-                  className="project-open"
-                  onClick={() => onOpen(n.id)}
-                >
+                <button type="button" className="project-open" onClick={() => onOpen(n.id)}>
                   {n.title}
                 </button>
               </td>
@@ -122,11 +95,7 @@ export function TableView({
               <td>
                 <PriorityMark priority={n.priority} />
               </td>
-              <td>
-                {n.kind === "task"
-                  ? `${n.progress ?? n.percent_done ?? 0} %`
-                  : ""}
-              </td>
+              <td>{n.kind === "task" ? `${n.progress ?? n.percent_done ?? 0} %` : ""}</td>
               <td>
                 <LabelChips labels={n.labels} />
               </td>

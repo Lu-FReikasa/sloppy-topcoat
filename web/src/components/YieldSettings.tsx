@@ -2,13 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
-import {
-  effectivePower,
-  effectiveYield,
-  POWER_PROFILES,
-  type PowerProfile,
-  type Yield,
-} from "../yield";
+import { effectivePower, effectiveYield, POWER_PROFILES, type PowerProfile, type Yield } from "../yield";
 
 type NumKey = {
   [K in keyof Yield]: Yield[K] extends number ? K : never;
@@ -95,13 +89,7 @@ export function YieldSettings({ api, nodeId, config, onSaved, dedicatedGpu = tru
     battery: boolean;
     values: Record<string, string>;
   } | null>(null);
-  const { busy, error, setError, saved, setSaved, save } = useSectionSave(
-    api,
-    nodeId,
-    config,
-    "yield",
-    onSaved,
-  );
+  const { busy, error, setError, saved, setSaved, save } = useSectionSave(api, nodeId, config, "yield", onSaved);
 
   function open() {
     setForm({
@@ -159,8 +147,7 @@ export function YieldSettings({ api, nodeId, config, onSaved, dedicatedGpu = tru
     );
   }
 
-  const setValue = (key: string, v: string) =>
-    setForm({ ...form, values: { ...form.values, [key]: v } });
+  const setValue = (key: string, v: string) => setForm({ ...form, values: { ...form.values, [key]: v } });
 
   return (
     <div className="pressure-form">
@@ -228,13 +215,7 @@ export function PowerSettings({ api, nodeId, config, onSaved }: Omit<Props, "ded
   const { t } = useTranslation();
   const current = effectivePower(config);
   const [form, setForm] = useState<{ profile: PowerProfile; sleep: string } | null>(null);
-  const { busy, error, setError, saved, setSaved, save } = useSectionSave(
-    api,
-    nodeId,
-    config,
-    "power",
-    onSaved,
-  );
+  const { busy, error, setError, saved, setSaved, save } = useSectionSave(api, nodeId, config, "power", onSaved);
 
   function open() {
     setForm({
@@ -282,10 +263,7 @@ export function PowerSettings({ api, nodeId, config, onSaved }: Omit<Props, "ded
       <div className="field-grid">
         <label>
           <span>{t("power.profile")}</span>
-          <select
-            value={form.profile}
-            onChange={(e) => setForm({ ...form, profile: e.target.value as PowerProfile })}
-          >
+          <select value={form.profile} onChange={(e) => setForm({ ...form, profile: e.target.value as PowerProfile })}>
             {POWER_PROFILES.map((p) => (
               <option key={p} value={p}>
                 {t(`power.profiles.${p}`)}

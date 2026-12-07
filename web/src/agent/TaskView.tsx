@@ -4,12 +4,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime, formatInt } from "../format";
 import { tasksHref } from "../route";
-import type {
-  AgentEvidence,
-  AgentStep,
-  AgentTaskDetail,
-  Finding,
-} from "../types";
+import type { AgentEvidence, AgentStep, AgentTaskDetail, Finding } from "../types";
 import { ACTIVE, canContinue, evidenceId, said } from "./agent";
 import { Proposals } from "./Proposals";
 
@@ -34,8 +29,7 @@ export function TaskView({ api, id, tick, onChanged }: Props) {
         setError(null);
       },
       (err: unknown) => {
-        if (!(err instanceof UnauthorizedError))
-          setError(describeError(toActionError(err), t, i18n));
+        if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
       },
     );
   }, [api, id, t, i18n]);
@@ -60,8 +54,7 @@ export function TaskView({ api, id, tick, onChanged }: Props) {
       load();
       onChanged();
     } catch (err) {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     } finally {
       setBusy(false);
     }
@@ -90,9 +83,7 @@ export function TaskView({ api, id, tick, onChanged }: Props) {
       </p>
       <div className="detail-head">
         <h1>{task.title}</h1>
-        <span className={`badge badge-task-${task.status}`}>
-          {t(`agent.status.${task.status}`)}
-        </span>
+        <span className={`badge badge-task-${task.status}`}>{t(`agent.status.${task.status}`)}</span>
       </div>
       <p className="muted small">
         {t("agent.progress", {
@@ -105,21 +96,12 @@ export function TaskView({ api, id, tick, onChanged }: Props) {
       </p>
       <div className="dialog-actions">
         {running && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void act("cancel")}
-          >
+          <button type="button" disabled={busy} onClick={() => void act("cancel")}>
             {busy ? t("agent.canceling") : t("agent.cancel")}
           </button>
         )}
         {canContinue(task.status, task.stop_reason) && (
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => void act("continue")}
-          >
+          <button type="button" className="primary" disabled={busy} onClick={() => void act("continue")}>
             {t("agent.continue")}
           </button>
         )}
@@ -157,9 +139,7 @@ export function TaskView({ api, id, tick, onChanged }: Props) {
             {(task.children ?? []).map((c) => (
               <li key={c.id}>
                 <strong>{c.node ?? "?"}</strong>{" "}
-                <span className={`badge badge-task-${c.status}`}>
-                  {t(`agent.status.${c.status}`)}
-                </span>{" "}
+                <span className={`badge badge-task-${c.status}`}>{t(`agent.status.${c.status}`)}</span>{" "}
                 <span className="muted small">
                   {t("agent.checkProgress", {
                     steps: c.step_count,
@@ -235,10 +215,7 @@ function FindingItem({ finding }: { finding: Finding }) {
   const { t } = useTranslation();
   return (
     <li className={`finding finding-${finding.tag}`}>
-      <span
-        className={`tag tag-${finding.tag}`}
-        title={t(`agent.tagHint.${finding.tag}`)}
-      >
+      <span className={`tag tag-${finding.tag}`} title={t(`agent.tagHint.${finding.tag}`)}>
         [{t(`agent.tag.${finding.tag}`)}]
       </span>{" "}
       {finding.node && <strong>{finding.node}: </strong>}
@@ -247,28 +224,20 @@ function FindingItem({ finding }: { finding: Finding }) {
         <span className="muted small">
           {" "}
           {finding.evidence.map((ref) => (
-            <a
-              key={ref}
-              href={`#${evidenceId(ref)}`}
-              onClick={(e) => openEvidence(e, ref)}
-            >
+            <a key={ref} href={`#${evidenceId(ref)}`} onClick={(e) => openEvidence(e, ref)}>
               [{ref}]{" "}
             </a>
           ))}
         </span>
       )}
-      {finding.downgraded && (
-        <div className="muted small">{t("agent.downgraded")}</div>
-      )}
+      {finding.downgraded && <div className="muted small">{t("agent.downgraded")}</div>}
       {finding.contradicts && finding.contradicts.length > 0 && (
         <div className="small" data-testid="contradicts">
           {t("agent.contradicts", { refs: finding.contradicts.join(", ") })}
         </div>
       )}
       {finding.tag === "assumption" && finding.confirm_with && (
-        <div className="muted small">
-          {t("agent.checkWith", { what: finding.confirm_with })}
-        </div>
+        <div className="muted small">{t("agent.checkWith", { what: finding.confirm_with })}</div>
       )}
     </li>
   );
@@ -298,9 +267,7 @@ function EvidenceItem({ evidence: e }: { evidence: AgentEvidence }) {
           {t("agent.evidenceBytes", {
             bytes: formatInt(e.bytes, i18n.language),
           })}
-          {e.source.at
-            ? ` · ${formatDateTime(e.source.at, i18n.language)}`
-            : ""}
+          {e.source.at ? ` · ${formatDateTime(e.source.at, i18n.language)}` : ""}
         </span>
       </summary>
       {e.source.url && <p className="muted small">{e.source.url}</p>}
@@ -315,9 +282,7 @@ function EvidenceItem({ evidence: e }: { evidence: AgentEvidence }) {
 function StepItem({ step }: { step: AgentStep }) {
   const { t, i18n } = useTranslation();
   const when = step.created_at ? (
-    <time dateTime={step.created_at}>
-      {formatDateTime(step.created_at, i18n.language)}
-    </time>
+    <time dateTime={step.created_at}>{formatDateTime(step.created_at, i18n.language)}</time>
   ) : null;
   if (step.kind === "assistant") {
     const s = said(step);
@@ -331,9 +296,7 @@ function StepItem({ step }: { step: AgentStep }) {
               ? t("agent.stepFinish")
               : t("agent.stepRaw")}
         </span>
-        {s.kind === "tool" && s.reason && (
-          <span className="event-detail">{s.reason}</span>
-        )}
+        {s.kind === "tool" && s.reason && <span className="event-detail">{s.reason}</span>}
         <details>
           <summary>{t("agent.details")}</summary>
           <pre>{step.data.content}</pre>

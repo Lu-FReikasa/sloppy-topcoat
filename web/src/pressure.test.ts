@@ -23,12 +23,8 @@ describe("effectivePressure", () => {
     const open = { pressure: { margin_mb: 512 } };
     expect(effectivePressure(open, true).ram.enabled).toBe(false);
     expect(effectivePressure(open, false).ram.enabled).toBe(true);
-    expect(effectivePressure({ pressure: { ram: { enabled: false } } }, false).ram.enabled).toBe(
-      false,
-    );
-    expect(effectivePressure({ pressure: { ram: { margin_mb: 5 } } }, false).ram.enabled).toBe(
-      true,
-    );
+    expect(effectivePressure({ pressure: { ram: { enabled: false } } }, false).ram.enabled).toBe(false);
+    expect(effectivePressure({ pressure: { ram: { margin_mb: 5 } } }, false).ram.enabled).toBe(true);
     expect(effectivePressure(null, false).ram.enabled).toBe(false); // nothing is watched at all
   });
 

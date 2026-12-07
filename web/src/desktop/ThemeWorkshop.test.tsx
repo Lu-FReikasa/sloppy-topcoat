@@ -40,7 +40,9 @@ function setup(extra: Partial<Record<string, unknown>> = {}) {
       calls: 1,
       ms: 900,
     }),
-    workshopSave: vi.fn().mockResolvedValue({ key: "wire", stored: true, result: "r5", number: "1.8.2.5", iteration: 5 }),
+    workshopSave: vi
+      .fn()
+      .mockResolvedValue({ key: "wire", stored: true, result: "r5", number: "1.8.2.5", iteration: 5 }),
     projectIterations: vi.fn().mockResolvedValue({
       task: "t1",
       title: "Theme",
@@ -147,7 +149,9 @@ describe("the workshop's contrast button", () => {
     const api = setup({
       workshopStart: vi.fn().mockResolvedValue({
         theme: { ...START, css: "--bg: #000;\n.dt-titlebar { background: #ddd; }" },
-        lint: ["css: the theme is dark (--bg #000), but these rules keep a light background of their own: .dt-titlebar (#ddd)"],
+        lint: [
+          "css: the theme is dark (--bg #000), but these rules keep a light background of their own: .dt-titlebar (#ddd)",
+        ],
         from: null,
       }),
       workshopFixContrast: vi.fn().mockResolvedValue({ theme: fixed, changed: ["changed .dt-titlebar"], lint: [] }),

@@ -52,8 +52,7 @@ export function TrashPage({
     }
   };
 
-  const empty =
-    trash !== null && trash.projects.length === 0 && trash.nodes.length === 0;
+  const empty = trash !== null && trash.projects.length === 0 && trash.nodes.length === 0;
   return (
     <section className="project-trash" aria-label={t("project.trash")}>
       <h2>{t("project.trash")}</h2>
@@ -65,20 +64,10 @@ export function TrashPage({
             {trash.projects.map((p) => (
               <li key={p.id} className="project-row">
                 <span className="project-name">{p.title}</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    act(() => api.restoreProject(p.id), t("project.restored"))
-                  }
-                >
+                <button type="button" onClick={() => act(() => api.restoreProject(p.id), t("project.restored"))}>
                   {t("project.restore")}: {p.title}
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPurging({ kind: "project", id: p.id, title: p.title })
-                  }
-                >
+                <button type="button" onClick={() => setPurging({ kind: "project", id: p.id, title: p.title })}>
                   {t("project.deleteForGood")}: {p.title}
                 </button>
               </li>
@@ -95,23 +84,10 @@ export function TrashPage({
                 <span className="project-name">
                   {n.ref} {n.title}
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    act(
-                      () => api.restoreProjectNode(n.id),
-                      t("project.restored"),
-                    )
-                  }
-                >
+                <button type="button" onClick={() => act(() => api.restoreProjectNode(n.id), t("project.restored"))}>
                   {t("project.restore")}: {n.ref}
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPurging({ kind: "node", id: n.id, title: n.title })
-                  }
-                >
+                <button type="button" onClick={() => setPurging({ kind: "node", id: n.id, title: n.title })}>
                   {t("project.deleteForGood")}: {n.ref}
                 </button>
               </li>
@@ -134,9 +110,7 @@ export function TrashPage({
             );
           }}
         >
-          <p role="alert">
-            {t("project.purgeConfirm", { title: purging.title })}
-          </p>
+          <p role="alert">{t("project.purgeConfirm", { title: purging.title })}</p>
           <input
             aria-label={t("project.purgeConfirm", { title: purging.title })}
             value={typed}
@@ -145,14 +119,9 @@ export function TrashPage({
           {purging.kind === "project" && (
             <label>
               {t("project.purgeMode")}
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as ProjectPurgeMode)}
-              >
+              <select value={mode} onChange={(e) => setMode(e.target.value as ProjectPurgeMode)}>
                 <option value="keep_timeline">{t("project.purgeKeep")}</option>
-                <option value="remove_everything">
-                  {t("project.purgeAll")}
-                </option>
+                <option value="remove_everything">{t("project.purgeAll")}</option>
               </select>
             </label>
           )}

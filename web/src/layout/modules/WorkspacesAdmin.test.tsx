@@ -22,8 +22,20 @@ const tpl = (key: string, over: Partial<UiTemplateView> = {}): UiTemplateView =>
 
 const TEMPLATES = [tpl("talk", { builtin: true, rev: 1, title_key: "workspace.research" }), tpl("room")];
 const PROFILES: UiProfileView[] = [
-  { name: "default", description: "", default: true, builtin: true, grants: [{ kind: "workspace", key: "talk", effect: "allow" }] },
-  { name: "guest", description: "", default: false, builtin: true, grants: [{ kind: "tool", key: "shell", effect: "deny" }] },
+  {
+    name: "default",
+    description: "",
+    default: true,
+    builtin: true,
+    grants: [{ kind: "workspace", key: "talk", effect: "allow" }],
+  },
+  {
+    name: "guest",
+    description: "",
+    default: false,
+    builtin: true,
+    grants: [{ kind: "tool", key: "shell", effect: "deny" }],
+  },
   { name: "family", description: "The family", default: false, builtin: false, grants: [] },
 ];
 const USERS: UiUserView[] = [
@@ -71,7 +83,13 @@ describe("WorkspacesAdmin", () => {
     expect(await screen.findByText("Recherche")).toBeTruthy(); // the built-in title through its key
     expect(screen.getByText("eingebaut")).toBeTruthy();
     expect(screen.getByText("Room")).toBeTruthy();
-    expect((within(screen.getByText("Recherche").closest("tr") as HTMLElement).getByRole("button", { name: "Bearbeiten" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (
+        within(screen.getByText("Recherche").closest("tr") as HTMLElement).getByRole("button", {
+          name: "Bearbeiten",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
     expect(screen.getByText("guest", { selector: "strong" })).toBeTruthy();
     expect(screen.getByText("family", { selector: "strong" })).toBeTruthy();
     expect((screen.getByLabelText("Profil von user-b") as HTMLSelectElement).value).toBe("guest");
@@ -99,7 +117,11 @@ describe("WorkspacesAdmin", () => {
       position: 50,
       modules: ["page.chat", "page.library"],
       requires_role: "admin",
-      agent: { tool_scope: { nodes: null, groups: ["docs", "mail"], internet: false, memory: null }, persona: null, model_role: "deep" },
+      agent: {
+        tool_scope: { nodes: null, groups: ["docs", "mail"], internet: false, memory: null },
+        persona: null,
+        model_role: "deep",
+      },
     });
     expect(await screen.findByText("Gespeichert.")).toBeTruthy();
     expect(screen.queryByRole("form", { name: "Neue Anwendung" })).toBeNull();
@@ -114,7 +136,10 @@ describe("WorkspacesAdmin", () => {
     fireEvent.change(within(form).getByLabelText("Anwendung"), { target: { value: "Raum" } });
     fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(sent(mock, "PUT", "/api/ui/templates/room")).toBeDefined());
-    expect(sent(mock, "PUT", "/api/ui/templates/room")?.body).toMatchObject({ title: "Raum", modules: ["page.chat", "page.library"] });
+    expect(sent(mock, "PUT", "/api/ui/templates/room")?.body).toMatchObject({
+      title: "Raum",
+      modules: ["page.chat", "page.library"],
+    });
   });
 
   it("copies a workspace under a new key", async () => {
@@ -123,7 +148,9 @@ describe("WorkspacesAdmin", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Kopieren" }));
     expect((screen.getByLabelText("Kopie von talk als") as HTMLInputElement).value).toBe("talk-2");
     fireEvent.click(screen.getAllByRole("button", { name: "Kopieren" }).at(-1) as HTMLElement);
-    await waitFor(() => expect(sent(mock, "POST", "/api/ui/templates/talk/duplicate")?.body).toEqual({ key: "talk-2" }));
+    await waitFor(() =>
+      expect(sent(mock, "POST", "/api/ui/templates/talk/duplicate")?.body).toEqual({ key: "talk-2" }),
+    );
   });
 
   it("asks before it deletes a workspace, and cannot delete a built-in one", async () => {
@@ -166,7 +193,9 @@ describe("WorkspacesAdmin", () => {
     const form = screen.getByRole("form", { name: "Profil bearbeiten" });
     fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(sent(mock, "PUT", "/api/ui/profiles/guest")).toBeDefined());
-    expect(sent(mock, "PUT", "/api/ui/profiles/guest")?.body).toMatchObject({ grants: [{ kind: "tool", key: "shell", effect: "deny" }] });
+    expect(sent(mock, "PUT", "/api/ui/profiles/guest")?.body).toMatchObject({
+      grants: [{ kind: "tool", key: "shell", effect: "deny" }],
+    });
   });
 
   it("does not delete the built-in or the default profile", async () => {
@@ -198,7 +227,10 @@ describe("WorkspacesAdmin", () => {
   });
 
   it("says what the hub refused", async () => {
-    setup({ "PUT /api/ui/templates/office": () => jsonResponse({ detail: { code: "modules", message: "unknown module page.nope" } }, 422) });
+    setup({
+      "PUT /api/ui/templates/office": () =>
+        jsonResponse({ detail: { code: "modules", message: "unknown module page.nope" } }, 422),
+    });
     fireEvent.click(await screen.findByRole("button", { name: "Neue Anwendung" }));
     const form = screen.getByRole("form", { name: "Neue Anwendung" });
     fireEvent.change(within(form).getByLabelText("Schlüssel"), { target: { value: "office" } });

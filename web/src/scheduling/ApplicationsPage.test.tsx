@@ -14,11 +14,45 @@ describe("tilesOf", () => {
   it("sums one application over its models and machines, and weights the waiting by requests", () => {
     const tiles = tilesOf(
       measure([
-        { application: "chat", model: "big", node: "a", requests: 10, failed: 1, cancelled: 1, cut_off: 2, waited_seconds: 1, generated_tps: null, prompt_tps: null, cached_share: null },
-        { application: "chat", model: "small", node: "b", requests: 30, failed: 0, cancelled: 0, cut_off: 0, waited_seconds: 3, generated_tps: null, prompt_tps: null, cached_share: null },
+        {
+          application: "chat",
+          model: "big",
+          node: "a",
+          requests: 10,
+          failed: 1,
+          cancelled: 1,
+          cut_off: 2,
+          waited_seconds: 1,
+          generated_tps: null,
+          prompt_tps: null,
+          cached_share: null,
+        },
+        {
+          application: "chat",
+          model: "small",
+          node: "b",
+          requests: 30,
+          failed: 0,
+          cancelled: 0,
+          cut_off: 0,
+          waited_seconds: 3,
+          generated_tps: null,
+          prompt_tps: null,
+          cached_share: null,
+        },
       ]),
       quality([
-        { application: "chat", model: "big", looks: 10, ok: 8, hint: 1, error: 1, ok_share: 0.8, floor: null, below_floor: false },
+        {
+          application: "chat",
+          model: "big",
+          looks: 10,
+          ok: 8,
+          hint: 1,
+          error: 1,
+          ok_share: 0.8,
+          floor: null,
+          below_floor: false,
+        },
       ]),
     );
     const chat = tiles.find((t) => t.application === "chat")!;
@@ -43,7 +77,15 @@ describe("tilesOf", () => {
 
 describe("rowsOf", () => {
   it("keeps only the rows of the application the detail page shows", () => {
-    const base = { failed: 0, cancelled: 0, cut_off: 0, waited_seconds: 0, generated_tps: null, prompt_tps: null, cached_share: null };
+    const base = {
+      failed: 0,
+      cancelled: 0,
+      cut_off: 0,
+      waited_seconds: 0,
+      generated_tps: null,
+      prompt_tps: null,
+      cached_share: null,
+    };
     const rows = rowsOf(
       measure([
         { ...base, application: "chat", model: "big", node: "a", requests: 3 },

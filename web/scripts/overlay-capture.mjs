@@ -36,9 +36,7 @@ function loadPlaywright() {
         /* try the next place */
       }
     }
-  console.error(
-    "overlay-capture needs `playwright` or `playwright-core` (npm i -g playwright-core).",
-  );
+  console.error("overlay-capture needs `playwright` or `playwright-core` (npm i -g playwright-core).");
   process.exit(2);
 }
 const { chromium } = loadPlaywright();
@@ -50,13 +48,8 @@ mkdirSync(SHOTS, { recursive: true });
 
 /** Press the client's overlay key for every screen (default AltGr+F = Ctrl+Alt+F) on Windows. */
 function pressShowKey() {
-  const script =
-    "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^%f')";
-  execFileSync(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-Command", script],
-    { stdio: "ignore" },
-  );
+  const script = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^%f')";
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { stdio: "ignore" });
 }
 
 let browser;
@@ -89,12 +82,7 @@ let shown = [];
 while (Date.now() < until) {
   shown = [];
   for (const p of overlays()) {
-    if (
-      (await p
-        .evaluate(() => document.visibilityState)
-        .catch(() => "hidden")) === "visible"
-    )
-      shown.push(p);
+    if ((await p.evaluate(() => document.visibilityState).catch(() => "hidden")) === "visible") shown.push(p);
   }
   if (shown.length) break;
   await new Promise((r) => setTimeout(r, 500));
@@ -113,22 +101,15 @@ let problems = 0;
 for (const page of shown) {
   const screen = new URL(page.url()).searchParams.get("screen") ?? "main";
   const audit = await page.evaluate(overlayAudit);
-  const file = join(
-    SHOTS,
-    `${stamp}-screen-${screen}-${audit.vw}x${audit.vh}@${audit.dpr}.png`,
-  );
+  const file = join(SHOTS, `${stamp}-screen-${screen}-${audit.vw}x${audit.vh}@${audit.dpr}.png`);
   await page.screenshot({ path: file, omitBackground: true });
-  console.log(
-    `screen ${screen}: ${audit.vw}x${audit.vh}@${audit.dpr}, ${audit.programs} program(s) -> ${file}`,
-  );
+  console.log(`screen ${screen}: ${audit.vw}x${audit.vh}@${audit.dpr}, ${audit.programs} program(s) -> ${file}`);
   for (const p of audit.problems) console.log(`  - ${p}`);
   problems += audit.problems.length;
 }
 // detach only: closing a CDP connection to the client must not close its web views
 await browser.close();
 console.log(
-  problems
-    ? `${problems} problem(s) on ${shown.length} screen(s)`
-    : `overlay ok on ${shown.length} screen(s)`,
+  problems ? `${problems} problem(s) on ${shown.length} screen(s)` : `overlay ok on ${shown.length} screen(s)`,
 );
 process.exit(problems ? 1 : 0);

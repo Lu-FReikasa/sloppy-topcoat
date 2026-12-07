@@ -68,9 +68,7 @@ export function project(overrides: Partial<Project> = {}): Project {
   };
 }
 
-export function node(
-  overrides: Partial<ProjectNode> & { id: string; title: string },
-): ProjectNode {
+export function node(overrides: Partial<ProjectNode> & { id: string; title: string }): ProjectNode {
   return {
     project_id: "p1",
     ref: `Topcoat ${overrides.number ?? "1"}`,
@@ -97,13 +95,10 @@ export function fakeApi(detail: ProjectDetail) {
     createProject: vi.fn(async () => detail.project),
     updateProject: vi.fn(async () => detail.project),
     setProjectScope: vi.fn(async () => detail.project),
-    createProjectNode: vi.fn(
-      async (_project: string, _body: ProjectNodeCreate) =>
-        node({ id: "n-new", title: "Second", number: "2" }),
+    createProjectNode: vi.fn(async (_project: string, _body: ProjectNodeCreate) =>
+      node({ id: "n-new", title: "Second", number: "2" }),
     ),
-    updateProjectNode: vi.fn(async (_id: string, _body: ProjectNodePatch) =>
-      node({ id: "n1", title: "First" }),
-    ),
+    updateProjectNode: vi.fn(async (_id: string, _body: ProjectNodePatch) => node({ id: "n1", title: "First" })),
     moveProjectNode: vi.fn(async () => node({ id: "n1", title: "First" })),
     answerProjectQuestion: vi.fn(async () => node({ id: "q1", title: "Q" })),
     decideProjectRequest: vi.fn(async () => node({ id: "r1", title: "R" })),
@@ -166,9 +161,7 @@ export function fakeApi(detail: ProjectDetail) {
           digest_hour: null,
         }) as ProjectNotificationSettings,
     ),
-    putProjectNotificationSettings: vi.fn(
-      async (b: ProjectNotificationSettings) => b,
-    ),
+    putProjectNotificationSettings: vi.fn(async (b: ProjectNotificationSettings) => b),
     labDigestSettings: vi.fn(async () => ({ on: true, hub_on: true })),
     putLabDigestSettings: vi.fn(async (on: boolean) => ({ on, hub_on: true })),
     putMyTimezone: vi.fn(async (tz: string | null) => ({
@@ -179,21 +172,16 @@ export function fakeApi(detail: ProjectDetail) {
       effective_timezone: tz ?? "Europe/Berlin",
       hub_timezone: "Europe/Berlin",
     })),
-    downloadProjectExport: vi.fn(
-      async (_id: string, format: "json" | "markdown") => ({
-        blob: new Blob(["{}"]),
-        filename:
-          format === "json" ? "project-topcoat.json" : "project-topcoat.zip",
-      }),
-    ),
+    downloadProjectExport: vi.fn(async (_id: string, format: "json" | "markdown") => ({
+      blob: new Blob(["{}"]),
+      filename: format === "json" ? "project-topcoat.json" : "project-topcoat.zip",
+    })),
     projectTemplates: vi.fn(async () => ({
       templates: [] as ProjectTemplate[],
     })),
     saveProjectTemplate: vi.fn(async () => ({}) as ProjectTemplate),
     deleteProjectTemplate: vi.fn(async () => undefined),
-    createProjectFromTemplate: vi.fn(async () =>
-      project({ id: "p2", title: "From template" }),
-    ),
+    createProjectFromTemplate: vi.fn(async () => project({ id: "p2", title: "From template" })),
     // PPH-04 04f
     projectTimeline: vi.fn(async (_id: string, _o?: object) => ({
       events: [] as ProjectEvent[],
@@ -212,9 +200,8 @@ export function fakeApi(detail: ProjectDetail) {
       title: ["a", "a"] as [string, string],
       body: [] as ProjectDiffRun[],
     })),
-    revertProjectNode: vi.fn(
-      async (_id: string, _b: { revision: number; to_rev: number }) =>
-        node({ id: "n1", title: "First" }),
+    revertProjectNode: vi.fn(async (_id: string, _b: { revision: number; to_rev: number }) =>
+      node({ id: "n1", title: "First" }),
     ),
     projectTrash: vi.fn(async () => ({
       projects: [] as Project[],
@@ -229,9 +216,7 @@ export function fakeApi(detail: ProjectDetail) {
     projectChangeSets: vi.fn(async () => ({
       change_sets: [] as ProjectChangeSet[],
     })),
-    applyProjectChangeSet: vi.fn(
-      async (_id: string, _s?: number[]) => ({}) as ProjectChangeSet,
-    ),
+    applyProjectChangeSet: vi.fn(async (_id: string, _s?: number[]) => ({}) as ProjectChangeSet),
     refuseProjectChangeSet: vi.fn(async () => ({}) as ProjectChangeSet),
   };
 }
@@ -252,8 +237,6 @@ export const TREE: ProjectNode[] = [
 /** Pick an entry of the project's "⋯" menu (#179), as a click on the old toolbar button did. */
 export function chooseProjectAction(name: string) {
   fireEvent.click(screen.getByRole("button", { name: "Project actions" }));
-  const entry =
-    screen.queryByRole("menuitem", { name }) ??
-    screen.getByRole("menuitemcheckbox", { name });
+  const entry = screen.queryByRole("menuitem", { name }) ?? screen.getByRole("menuitemcheckbox", { name });
   fireEvent.click(entry);
 }

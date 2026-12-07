@@ -26,7 +26,11 @@ export function IssueCard({ api, issue }: { api: ApiClient; issue: IssueCardData
     setBusy(true);
     setError(null);
     try {
-      const out = await api.fileIssue({ text: text.trim(), application: issue.application, conversation: issue.conversation });
+      const out = await api.fileIssue({
+        text: text.trim(),
+        application: issue.application,
+        conversation: issue.conversation,
+      });
       setFiled({ id: out.task.id, number: out.task.number, project: out.task.project_id });
     } catch (err) {
       fail(err);
@@ -66,7 +70,9 @@ export function IssueCard({ api, issue }: { api: ApiClient; issue: IssueCardData
             <div>
               <button
                 type="button"
-                onClick={() => requestOpen({ module: "page.project", props: { project: filed.project, node: filed.id } })}
+                onClick={() =>
+                  requestOpen({ module: "page.project", props: { project: filed.project, node: filed.id } })
+                }
               >
                 {t("issues.open")}
               </button>{" "}

@@ -1,10 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -46,22 +40,14 @@ function hub(start: IncognitoTab[] = [], hold?: Promise<void>) {
     },
     "PATCH /api/incognito/t1": (init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { internet: boolean };
-      tabs = tabs.map((x) =>
-        x.id === "t1" ? { ...x, internet: body.internet } : x,
-      );
+      tabs = tabs.map((x) => (x.id === "t1" ? { ...x, internet: body.internet } : x));
       return jsonResponse({ ...tabs.find((x) => x.id === "t1"), messages: [] });
     },
     "POST /api/incognito/t1/messages": (init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { content: string };
       const answer = { role: "assistant" as const, content: "Berlin." };
-      messages.t1 = [
-        ...(messages.t1 ?? []),
-        { role: "user", content: body.content },
-        answer,
-      ];
-      tabs = tabs.map((x) =>
-        x.id === "t1" ? { ...x, title: body.content, count: 2 } : x,
-      );
+      messages.t1 = [...(messages.t1 ?? []), { role: "user", content: body.content }, answer];
+      tabs = tabs.map((x) => (x.id === "t1" ? { ...x, title: body.content, count: 2 } : x));
       return jsonResponse({ message: answer, tab: tabs[0] });
     },
     "DELETE /api/incognito/t1": () => {
@@ -100,12 +86,8 @@ describe("IncognitoPage", () => {
   it("opens a tab, asks and shows the answer; the title is the first question", async () => {
     const { api, mock } = hub();
     render(<IncognitoPage api={api} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Neuer Inkognito-Tab" }),
-    );
-    const box = await screen.findByLabelText(
-      "Schreib etwas, das niemand behält …",
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Neuer Inkognito-Tab" }));
+    const box = await screen.findByLabelText("Schreib etwas, das niemand behält …");
     fireEvent.change(box, { target: { value: "Hauptstadt von Deutschland?" } });
     fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     expect(await screen.findByText("Berlin.")).toBeTruthy();
@@ -114,16 +96,10 @@ describe("IncognitoPage", () => {
         selector: ".talk-user",
       }),
     ).toBeTruthy();
-    expect(
-      mock.calls.find((c) => c.url === "/api/incognito/t1/messages")?.body,
-    ).toEqual({
+    expect(mock.calls.find((c) => c.url === "/api/incognito/t1/messages")?.body).toEqual({
       content: "Hauptstadt von Deutschland?",
     });
-    await waitFor(() =>
-      expect(
-        screen.getByRole("tab", { name: "Hauptstadt von Deutschland?" }),
-      ).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Hauptstadt von Deutschland?" })).toBeTruthy());
   });
 
   it("keeps working where scrollIntoView returns a Promise (newer Chromium)", async () => {
@@ -148,12 +124,8 @@ describe("IncognitoPage", () => {
     let release = () => {};
     const { api } = hub([], new Promise<void>((r) => (release = r)));
     render(<IncognitoPage api={api} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Neuer Inkognito-Tab" }),
-    );
-    const box = await screen.findByLabelText(
-      "Schreib etwas, das niemand behält …",
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Neuer Inkognito-Tab" }));
+    const box = await screen.findByLabelText("Schreib etwas, das niemand behält …");
     fireEvent.change(box, { target: { value: "Hauptstadt von Deutschland?" } });
     fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     expect(await screen.findByText("Berlin.")).toBeTruthy();
@@ -185,12 +157,8 @@ describe("IncognitoPage", () => {
     render(<IncognitoPage api={api} />);
     fireEvent.click(await screen.findByRole("tab", { name: "Geheim" }));
     fireEvent.click(await screen.findByRole("button", { name: "Verbrennen" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true),
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole("tab", { name: "Geheim" })).toBeNull(),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Geheim" })).toBeNull());
     expect(await screen.findByText("Noch kein Inkognito-Tab.")).toBeTruthy();
   });
 
@@ -206,27 +174,18 @@ describe("IncognitoPage", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1600);
     });
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true));
   });
 
   it("keeps the draft and says so when no answer came", async () => {
     const mock = mockFetch({
       "GET /api/incognito": { tabs: [tab("t1")] },
       "GET /api/incognito/t1": { ...tab("t1"), messages: [] },
-      "POST /api/incognito/t1/messages": () =>
-        jsonResponse({ detail: { code: "model_error" } }, 502),
+      "POST /api/incognito/t1/messages": () => jsonResponse({ detail: { code: "model_error" } }, 502),
     });
-    render(
-      <IncognitoPage
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-      />,
-    );
+    render(<IncognitoPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
     fireEvent.click(await screen.findByRole("tab"));
-    const box = (await screen.findByLabelText(
-      "Schreib etwas, das niemand behält …",
-    )) as HTMLTextAreaElement;
+    const box = (await screen.findByLabelText("Schreib etwas, das niemand behält …")) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: "Hallo" } });
     fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -248,16 +207,13 @@ describe("burnFrame", () => {
     for (const step of [1, 3, 5]) {
       const frame = burnFrame(text, step);
       expect(frame.length).toBe(text.length);
-      expect(frame.split("\n").map((l) => l.length)).toEqual(
-        text.split("\n").map((l) => l.length),
-      );
+      expect(frame.split("\n").map((l) => l.length)).toEqual(text.split("\n").map((l) => l.length));
       expect(frame).toBe(burnFrame(text, step));
     }
   });
 
   it("burns more with every step", () => {
-    const burnt = (step: number) =>
-      [...burnFrame(text, step)].filter((c, i) => c !== text[i]).length;
+    const burnt = (step: number) => [...burnFrame(text, step)].filter((c, i) => c !== text[i]).length;
     expect(burnt(2)).toBeGreaterThan(burnt(0));
     expect(burnt(5)).toBeGreaterThanOrEqual(burnt(2));
     expect(burnt(7)).toBeGreaterThan(burnt(2));

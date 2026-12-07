@@ -4,20 +4,8 @@ import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import { chatHref, libraryHref } from "../route";
-import type {
-  ReportComment,
-  ReportDetail,
-  ReportDiff,
-  ReportStatus,
-  ReportVersionInfo,
-} from "../types";
-import {
-  PAPER_CSS,
-  ReportBody,
-  exportHtml,
-  fileName,
-  headingsOf,
-} from "./reportDoc";
+import type { ReportComment, ReportDetail, ReportDiff, ReportStatus, ReportVersionInfo } from "../types";
+import { PAPER_CSS, ReportBody, exportHtml, fileName, headingsOf } from "./reportDoc";
 import { askConfirm } from "../components/askConfirm";
 import { useTabList } from "../components/useTabList";
 
@@ -67,21 +55,15 @@ export function ReportView({
   const [busy, setBusy] = useState(false);
   const [revising, setRevising] = useState<{ task_id: string; open_comments: number } | null>(null);
 
-  const fail = useCallback(
-    (e: unknown) => setError(describeError(toActionError(e), t, i18n)),
-    [t, i18n],
-  );
+  const fail = useCallback((e: unknown) => setError(describeError(toActionError(e), t, i18n)), [t, i18n]);
 
   const load = useCallback(
     (version?: number) => {
-      api.report(id, version).then(
-        (d) => {
-          setError("");
-          setDetail(d);
-          if (d.unread && !version) void api.markReportRead(id).then(onChanged, () => undefined);
-        },
-        fail,
-      );
+      api.report(id, version).then((d) => {
+        setError("");
+        setDetail(d);
+        if (d.unread && !version) void api.markReportRead(id).then(onChanged, () => undefined);
+      }, fail);
       api.reportVersions(id).then((r) => {
         setVersions(r.versions);
         const last = r.versions[r.versions.length - 1]?.version ?? 1;
@@ -100,7 +82,13 @@ export function ReportView({
   if (!detail) {
     return (
       <article className="library-open" data-testid="report-open">
-        {error ? <p className="error" role="alert">{error}</p> : <p className="muted">{t("app.loading")}</p>}
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <p className="muted">{t("app.loading")}</p>
+        )}
       </article>
     );
   }
@@ -127,7 +115,7 @@ export function ReportView({
   const setStatus = (status: ReportStatus) => act(() => api.setReportStatus(id, status));
 
   async function remove() {
-    if (!await askConfirm(t("reports.confirmDelete"))) return;
+    if (!(await askConfirm(t("reports.confirmDelete")))) return;
     setBusy(true);
     try {
       await api.deleteReport(id);
@@ -197,9 +185,7 @@ export function ReportView({
         )}{" "}
         {t("reports.versionOf", { n: shownVersion, total: current })} ·{" "}
         {formatDateTime(detail.shown.created_at, i18n.language)}
-        {detail.released_version !== null && (
-          <> · {t("reports.releasedVersion", { n: detail.released_version })}</>
-        )}
+        {detail.released_version !== null && <> · {t("reports.releasedVersion", { n: detail.released_version })}</>}
         {detail.task_id && (
           <>
             {" · "}
@@ -242,7 +228,11 @@ export function ReportView({
         <button
           type="button"
           onClick={() =>
-            download(fileName(detail.title, "html"), "text/html", exportHtml(detail.title, detail.shown.body, detail.language))
+            download(
+              fileName(detail.title, "html"),
+              "text/html",
+              exportHtml(detail.title, detail.shown.body, detail.language),
+            )
           }
         >
           {t("reports.exportHtml")}
@@ -297,12 +287,7 @@ export function ReportView({
 
       {panel === "document" && (
         <article className="report-paper" data-testid="report-paper">
-          <ReportBody
-            text={detail.shown.body}
-            idPrefix="rep-"
-            inApp
-            loadImage={loadImage}
-          />
+          <ReportBody text={detail.shown.body} idPrefix="rep-" inApp loadImage={loadImage} />
         </article>
       )}
 
@@ -365,9 +350,7 @@ export function ReportView({
           )}
           {diff && (
             <div data-testid="report-diff">
-              <p className="muted small">
-                {t("reports.diffSummary", { added: diff.added, removed: diff.removed })}
-              </p>
+              <p className="muted small">{t("reports.diffSummary", { added: diff.added, removed: diff.removed })}</p>
               {diff.diff ? (
                 <pre className="report-diff">
                   {diff.diff.split("\n").map((line, i) => (
@@ -399,7 +382,9 @@ export function ReportView({
           <ul className="history-list">
             {detail.comments.map((c: ReportComment) => (
               <li key={c.id} className={c.resolved ? "muted" : undefined}>
-                <strong>{c.anchor ? headings.find((h) => h.id === c.anchor)?.title ?? c.anchor : t("reports.whole")}</strong>{" "}
+                <strong>
+                  {c.anchor ? (headings.find((h) => h.id === c.anchor)?.title ?? c.anchor) : t("reports.whole")}
+                </strong>{" "}
                 · {t(`reports.author.${c.author}`)} · {formatDateTime(c.created_at, i18n.language)}
                 <br />
                 {c.text}{" "}

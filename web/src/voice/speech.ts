@@ -44,9 +44,7 @@ export class SentenceCutter {
       .filter((s) => WORDY.test(s));
     return said.reduce<string[]>((acc, s) => {
       const last = acc.at(-1);
-      return last !== undefined && last.length < MIN_PIECE
-        ? [...acc.slice(0, -1), `${last} ${s}`]
-        : [...acc, s];
+      return last !== undefined && last.length < MIN_PIECE ? [...acc.slice(0, -1), `${last} ${s}`] : [...acc, s];
     }, []);
   }
 }

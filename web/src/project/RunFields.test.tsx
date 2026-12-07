@@ -9,10 +9,7 @@ import type { ProjectNode, TaskRun } from "./types";
 afterEach(cleanup);
 
 // an API whose every call stays pending: the panels around the form load nothing
-const idleApi = new Proxy(
-  {},
-  { get: () => () => new Promise(() => undefined) },
-) as ApiClient;
+const idleApi = new Proxy({}, { get: () => () => new Promise(() => undefined) }) as ApiClient;
 
 const RUN: TaskRun = {
   application: "dev",
@@ -104,9 +101,7 @@ describe("the run form", () => {
     const result = form.querySelectorAll("input")[1] as HTMLInputElement;
     expect(result.value).toBe("A");
     fireEvent.change(result, { target: { value: "A | Beleg" } });
-    const save = screen
-      .getAllByRole("button")
-      .find((b) => ["Speichern", "Save"].includes(b.textContent ?? ""));
+    const save = screen.getAllByRole("button").find((b) => ["Speichern", "Save"].includes(b.textContent ?? ""));
     fireEvent.click(save!);
     expect(onSave).toHaveBeenCalledWith({
       run: { application: "research", result: ["A", "Beleg"] },

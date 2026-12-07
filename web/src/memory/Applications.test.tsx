@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -34,22 +28,16 @@ describe("Placement", () => {
   it("moves a note to a program, or into the core", async () => {
     const { api, mock } = client({ "PATCH /api/memory/a/placement": NOTE });
     const act = vi.fn(async (fn: () => Promise<unknown>) => void (await fn()));
-    const { container } = render(
-      <Placement api={api} item={NOTE} tags={TREE.tags} act={act} />,
-    );
+    const { container } = render(<Placement api={api} item={NOTE} tags={TREE.tags} act={act} />);
     const select = container.querySelector("select") as HTMLSelectElement;
     expect(select.value).toBe("chat");
     fireEvent.change(select, { target: { value: "dev" } });
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.url === "/api/memory/a/placement")?.body,
-      ).toEqual({ application: "dev" }),
+      expect(mock.calls.find((c) => c.url === "/api/memory/a/placement")?.body).toEqual({ application: "dev" }),
     );
     fireEvent.change(select, { target: { value: "" } });
     await waitFor(() =>
-      expect(
-        mock.calls.filter((c) => c.url === "/api/memory/a/placement")[1]?.body,
-      ).toEqual({ application: null }),
+      expect(mock.calls.filter((c) => c.url === "/api/memory/a/placement")[1]?.body).toEqual({ application: null }),
     );
   });
 
@@ -57,25 +45,17 @@ describe("Placement", () => {
     const { api, mock } = client({ "PATCH /api/memory/a/placement": NOTE });
     const act = vi.fn(async (fn: () => Promise<unknown>) => void (await fn()));
     render(<Placement api={api} item={NOTE} tags={TREE.tags} act={act} />);
-    expect(
-      screen.getAllByTestId("memory-tag").map((t) => t.textContent?.trim()),
-    ).toEqual(["work ×"]);
+    expect(screen.getAllByTestId("memory-tag").map((t) => t.textContent?.trim())).toEqual(["work ×"]);
     fireEvent.change(screen.getByPlaceholderText("Schlagwort hinzufügen"), {
       target: { value: "health" },
     });
     fireEvent.submit(screen.getByPlaceholderText("Schlagwort hinzufügen"));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.url === "/api/memory/a/placement")?.body,
-      ).toEqual({ tags: ["work", "health"] }),
+      expect(mock.calls.find((c) => c.url === "/api/memory/a/placement")?.body).toEqual({ tags: ["work", "health"] }),
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Schlagwort work entfernen" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Schlagwort work entfernen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.filter((c) => c.url === "/api/memory/a/placement")[1]?.body,
-      ).toEqual({ tags: [] }),
+      expect(mock.calls.filter((c) => c.url === "/api/memory/a/placement")[1]?.body).toEqual({ tags: [] }),
     );
   });
 });
@@ -104,12 +84,8 @@ describe("SortBanner", () => {
     const { api, mock } = client({
       "GET /api/memory/sort": { suggestions: [] },
     });
-    const { container } = render(
-      <SortBanner api={api} tick={0} onDone={vi.fn()} />,
-    );
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/sort")).toBe(true),
-    );
+    const { container } = render(<SortBanner api={api} tick={0} onDone={vi.fn()} />);
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/sort")).toBe(true));
     expect(container.querySelector("[data-testid=memory-sort]")).toBeNull();
   });
 
@@ -126,9 +102,7 @@ describe("SortBanner", () => {
     const rows = within(banner).getAllByRole("combobox") as HTMLSelectElement[];
     expect(rows.map((r) => r.value)).toEqual(["dev", "admin"]); // the suggestions are preselected
     fireEvent.change(rows[1] as HTMLSelectElement, { target: { value: "" } }); // keep this one in Chat
-    fireEvent.click(
-      within(banner).getByRole("button", { name: "1 verschieben" }),
-    );
+    fireEvent.click(within(banner).getByRole("button", { name: "1 verschieben" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(mock.calls.find((c) => c.method === "POST")?.body).toEqual({
       assignments: [{ id: "d", application: "dev" }],
@@ -153,9 +127,7 @@ describe("SortBanner", () => {
   });
 });
 
-function tag(
-  over: Partial<MemoryTag> & { id: string; name: string },
-): MemoryTag {
+function tag(over: Partial<MemoryTag> & { id: string; name: string }): MemoryTag {
   return {
     parent_id: null,
     description: "",
@@ -212,9 +184,7 @@ describe("TagTree", () => {
     expect(nodes[0]?.textContent).toContain("Person");
     expect(screen.getByTestId("tags-unreviewed").textContent).toContain("1");
     expect(screen.getByTestId("tag-sensitive").textContent).toContain("heikel");
-    const responsible = screen
-      .getAllByTestId("tag-responsible")
-      .map((x) => x.textContent);
+    const responsible = screen.getAllByTestId("tag-responsible").map((x) => x.textContent);
     expect(responsible.some((x) => x?.includes("Admin"))).toBe(true);
   });
 
@@ -240,11 +210,7 @@ describe("TagTree", () => {
     });
     fireEvent.submit(within(box).getByPlaceholderText("Neuer Tag unter nas"));
     await waitFor(() =>
-      expect(
-        mock.calls.find(
-          (c) => c.url === "/api/memory/tags" && c.method === "POST",
-        )?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.url === "/api/memory/tags" && c.method === "POST")?.body).toEqual({
         name: "backup",
         parent_id: "n",
       }),
@@ -252,13 +218,9 @@ describe("TagTree", () => {
     fireEvent.change(within(box).getByLabelText("Zusammenführen mit"), {
       target: { value: "i" },
     });
-    fireEvent.click(
-      within(box).getByRole("button", { name: "Zusammenführen" }),
-    );
+    fireEvent.click(within(box).getByRole("button", { name: "Zusammenführen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.url === "/api/memory/tags/n/merge")?.body,
-      ).toEqual({ into: "i" }),
+      expect(mock.calls.find((c) => c.url === "/api/memory/tags/n/merge")?.body).toEqual({ into: "i" }),
     );
   });
 });
@@ -333,8 +295,6 @@ describe("Reports", () => {
     const notice = await screen.findByTestId("report-notice");
     expect(notice.textContent).toContain("Die Uhrzeit war falsch.");
     fireEvent.click(within(notice).getByRole("button", { name: "Gelesen" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/reports/n1/seen")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/reports/n1/seen")).toBe(true));
   });
 });

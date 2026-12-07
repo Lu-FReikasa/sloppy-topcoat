@@ -31,15 +31,10 @@ describe("ApiClient chat", () => {
   it("maps a 503 with retry_after to an ApiError with the hint", async () => {
     const { fetch } = mockFetch({
       "POST /api/conversations/c1/messages": () =>
-        jsonResponse(
-          { detail: { code: "model_unavailable", message: "no node", retry_after: 30 } },
-          503,
-        ),
+        jsonResponse({ detail: { code: "model_unavailable", message: "no node", retry_after: 30 } }, 503),
     });
     const api = new ApiClient({ token: "t", fetchImpl: fetch });
-    const err = await collect(api.sendMessage("c1", "Hi", new AbortController().signal)).catch(
-      (e: unknown) => e,
-    );
+    const err = await collect(api.sendMessage("c1", "Hi", new AbortController().signal)).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 503, code: "model_unavailable", retryAfter: 30 });
   });

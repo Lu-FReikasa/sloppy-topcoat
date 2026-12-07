@@ -45,7 +45,9 @@ describe("ModelSwitchesPanel", () => {
     expect(totals.textContent).toContain("4");
     expect(totals.textContent).toContain("25 %");
     const rows = within(screen.getByTestId("model-switches-table")).getAllByRole("row");
-    const cells = within(rows[1]!).getAllByRole("cell").map((c) => c.textContent);
+    const cells = within(rows[1]!)
+      .getAllByRole("cell")
+      .map((c) => c.textContent);
     expect(cells).toEqual(["2026-11-06", "node-nvidia", "10", "4", "2", "1"]);
   });
 
@@ -72,7 +74,9 @@ describe("ModelSwitchesPanel choice switch", () => {
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<ModelSwitchesPanel api={api} />);
-    const select = (await screen.findByLabelText(/Choice of the first machine|Wahl der ersten Maschine/)) as HTMLSelectElement;
+    const select = (await screen.findByLabelText(
+      /Choice of the first machine|Wahl der ersten Maschine/,
+    )) as HTMLSelectElement;
     expect(select.value).toBe("alt");
     fireEvent.change(select, { target: { value: "neu" } });
     await waitFor(() => expect(select.value).toBe("neu"));

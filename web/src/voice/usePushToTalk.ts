@@ -79,10 +79,7 @@ export function usePushToTalk(
     ptt?.retarget(targetRef.current);
   });
 
-  const snapshot = useSyncExternalStore(
-    ptt?.subscribe ?? noSubscribe,
-    () => ptt?.state ?? IDLE,
-  );
+  const snapshot = useSyncExternalStore(ptt?.subscribe ?? noSubscribe, () => ptt?.state ?? IDLE);
   return {
     ...snapshot,
     available: ptt !== null,

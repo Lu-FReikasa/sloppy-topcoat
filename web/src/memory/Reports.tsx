@@ -53,20 +53,12 @@ export function Reports({ api, recipient }: Props) {
   }
 
   if (reports === null) return null;
-  const notices = reports.filter(
-    (r) => r.kind === "notice" && r.status === "open",
-  );
+  const notices = reports.filter((r) => r.kind === "notice" && r.status === "open");
   const decisions = reports.filter((r) => r.kind === "discrepancy");
   return (
     <section className="memory-reports" aria-label={t("memory.reports.title")}>
       <h2>{t("memory.reports.title")}</h2>
-      <p className="muted small">
-        {t(
-          recipient === "person"
-            ? "memory.reports.hintPerson"
-            : "memory.reports.hint",
-        )}
-      </p>
+      <p className="muted small">{t(recipient === "person" ? "memory.reports.hintPerson" : "memory.reports.hint")}</p>
       {notices.length > 0 && (
         <ul className="memory-list" data-testid="report-notices">
           {notices.map((r) => (
@@ -90,28 +82,18 @@ export function Reports({ api, recipient }: Props) {
       ) : (
         <ul className="memory-list">
           {decisions.map((r) => (
-            <li
-              key={r.id}
-              className="memory-item"
-              data-testid="report-discrepancy"
-            >
+            <li key={r.id} className="memory-item" data-testid="report-discrepancy">
               <p>
                 <strong>{r.topic || t("memory.reports.noTopic")}</strong>
                 {" · "}
                 <span className="muted small">
-                  {formatDateTime(
-                    r.decided_at ?? r.created_at,
-                    i18n.language,
-                  ) ?? "–"}
+                  {formatDateTime(r.decided_at ?? r.created_at, i18n.language) ?? "–"}
                 </span>
               </p>
               <p className="small">
                 {[r.a, r.b]
                   .filter((n) => n !== null)
-                  .map(
-                    (n) =>
-                      `${responsibleLabel(n!.application ?? "person", t)}: ${n!.text}`,
-                  )
+                  .map((n) => `${responsibleLabel(n!.application ?? "person", t)}: ${n!.text}`)
                   .join(" ↔ ")}
               </p>
               <p className="muted small" data-testid="report-outcome">

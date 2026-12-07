@@ -8,21 +8,13 @@ function parse(iso: string | null | undefined): Date | null {
 }
 
 /** "14:32" (the locale decides about 12/24 hours) — what stands on every message. */
-export function formatClock(
-  iso: string | null | undefined,
-  locale: string,
-  timeZone?: string,
-): string | null {
+export function formatClock(iso: string | null | undefined, locale: string, timeZone?: string): string | null {
   const d = parse(iso);
   return d ? new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone }).format(d) : null;
 }
 
 /** "Donnerstag, 2. Oktober 2026 um 14:32:05 MESZ" — the hover text of the time. */
-export function formatFull(
-  iso: string | null | undefined,
-  locale: string,
-  timeZone?: string,
-): string | null {
+export function formatFull(iso: string | null | undefined, locale: string, timeZone?: string): string | null {
   const d = parse(iso);
   if (!d) return null;
   return new Intl.DateTimeFormat(locale, {
@@ -47,12 +39,7 @@ export function dayKey(iso: string | null | undefined, timeZone?: string): strin
 }
 
 /** "today", "yesterday" (in the language of the user), else "Thursday, 2 October 2026". */
-export function dayLabel(
-  iso: string,
-  locale: string,
-  now: Date = new Date(),
-  timeZone?: string,
-): string | null {
+export function dayLabel(iso: string, locale: string, now: Date = new Date(), timeZone?: string): string | null {
   const d = parse(iso);
   const key = dayKey(iso, timeZone);
   if (!d || !key) return null;

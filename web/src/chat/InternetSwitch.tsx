@@ -27,12 +27,7 @@ export function InternetSwitch({ overview, scope, defaultOn, onChange }: Props) 
   const node = overview.internet.node;
   const on = internetOn(overview, scope, defaultOn);
   const state = t(on ? "internet.on" : "internet.off");
-  const title =
-    node === null
-      ? t("internet.unavailable")
-      : on
-        ? t("internet.via", { node })
-        : t("internet.hint");
+  const title = node === null ? t("internet.unavailable") : on ? t("internet.via", { node }) : t("internet.hint");
   return (
     <button
       type="button"

@@ -120,9 +120,14 @@ function NodeInventory({
       name: i.name,
     };
     const logs = i.kind === "container" ? "docker.logs" : i.kind === "compose" ? "compose.logs" : null;
-    const restart = i.kind === "container" ? "docker.restart" : i.kind === "compose" ? "compose.restart" : "service.restart";
+    const restart =
+      i.kind === "container" ? "docker.restart" : i.kind === "compose" ? "compose.restart" : "service.restart";
     const alive =
-      i.kind === "container" ? i.state === "running" || i.state === "restarting" : i.kind === "compose" ? i.state === "running" || i.state === "partial" : i.state === "active";
+      i.kind === "container"
+        ? i.state === "running" || i.state === "restarting"
+        : i.kind === "compose"
+          ? i.state === "running" || i.state === "partial"
+          : i.state === "active";
     return (
       <span className="row-actions">
         {logs && can.read.includes(logs) && (
@@ -199,8 +204,11 @@ function NodeInventory({
 function detailText(i: InventoryItem, t: TFunction): string {
   if (i.kind === "compose") return t("inventory.composeCount", { running: i.running ?? 0, total: i.services ?? 0 });
   const d = i.detail ?? {};
-  const parts = [d.image, d.compose_project ? `${t("inventory.project")} ${String(d.compose_project)}` : "", d.description]
-    .filter((x): x is string => typeof x === "string" && x !== "");
+  const parts = [
+    d.image,
+    d.compose_project ? `${t("inventory.project")} ${String(d.compose_project)}` : "",
+    d.description,
+  ].filter((x): x is string => typeof x === "string" && x !== "");
   return parts.join(" · ");
 }
 

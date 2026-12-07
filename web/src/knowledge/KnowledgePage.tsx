@@ -3,12 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime, formatInt } from "../format";
-import type {
-  KnowledgeHit,
-  KnowledgeSource,
-  KnowledgeStatus,
-  Me,
-} from "../types";
+import type { KnowledgeHit, KnowledgeSource, KnowledgeStatus, Me } from "../types";
 import { askConfirm } from "../components/askConfirm";
 
 interface Props {
@@ -31,8 +26,7 @@ export function KnowledgePage({ api, me, mode = "user" }: Props) {
 
   const fail = useCallback(
     (err: unknown) => {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     },
     [t, i18n],
   );
@@ -46,9 +40,7 @@ export function KnowledgePage({ api, me, mode = "user" }: Props) {
   }, [api, load]);
 
   // a source that is being indexed changes without a click: look again
-  const indexing =
-    sources?.some((s) => s.status === "indexing" || s.status === "new") ??
-    false;
+  const indexing = sources?.some((s) => s.status === "indexing" || s.status === "new") ?? false;
   useEffect(() => {
     if (!indexing) return;
     const timer = setInterval(load, 2000);
@@ -123,11 +115,7 @@ function Search({ api, fail }: { api: ApiClient; fail: (e: unknown) => void }) {
   }
 
   return (
-    <form
-      className="form"
-      onSubmit={(e) => void run(e)}
-      data-testid="knowledge-search"
-    >
+    <form className="form" onSubmit={(e) => void run(e)} data-testid="knowledge-search">
       <label>
         <span>{t("knowledge.search")}</span>
         <input
@@ -142,9 +130,7 @@ function Search({ api, fail }: { api: ApiClient; fail: (e: unknown) => void }) {
           {t("knowledge.searchButton")}
         </button>
       </div>
-      {hits && hits.length === 0 && (
-        <p className="muted">{t("knowledge.noHits")}</p>
-      )}
+      {hits && hits.length === 0 && <p className="muted">{t("knowledge.noHits")}</p>}
       {hits?.map((h, i) => (
         <article key={i} className="card" data-testid="knowledge-hit">
           <p className="muted small">
@@ -187,38 +173,26 @@ function SourceCard({
     <article className="card" data-testid="knowledge-source">
       <div className="detail-head">
         <h3>{s.name}</h3>
-        <span className={`badge badge-knowledge-${s.status}`}>
-          {t(`knowledge.status.${s.status}`)}
-        </span>
-        <span className="muted small">
-          {t(`knowledge.visibility.${s.visibility}`)}
-        </span>
+        <span className={`badge badge-knowledge-${s.status}`}>{t(`knowledge.status.${s.status}`)}</span>
+        <span className="muted small">{t(`knowledge.visibility.${s.visibility}`)}</span>
       </div>
       <p className="muted small">
         {t("knowledge.counts", {
           files: formatInt(s.files, i18n.language),
           chunks: formatInt(s.chunks, i18n.language),
         })}
-        {s.indexed_at
-          ? ` · ${formatDateTime(s.indexed_at, i18n.language)}`
-          : ""}
+        {s.indexed_at ? ` · ${formatDateTime(s.indexed_at, i18n.language)}` : ""}
         {s.embedded !== null && s.chunks > 0
           ? ` · ${t("knowledge.embedded", {
               embedded: formatInt(s.embedded, i18n.language),
               chunks: formatInt(s.chunks, i18n.language),
             })}`
           : ""}
-        {s.own && s.kind === "upload"
-          ? ` · ${t("knowledge.uploaded", { count: s.files })}`
-          : ""}
-        {s.own && s.kind === "node"
-          ? ` · ${s.node}${s.root ? `:${s.root}` : ""}`
-          : ""}
+        {s.own && s.kind === "upload" ? ` · ${t("knowledge.uploaded", { count: s.files })}` : ""}
+        {s.own && s.kind === "node" ? ` · ${s.node}${s.root ? `:${s.root}` : ""}` : ""}
       </p>
       {(s.excluded > 0 || s.blocked > 0) && (
-        <p className="muted small">
-          {t("knowledge.kept", { excluded: s.excluded, blocked: s.blocked })}
-        </p>
+        <p className="muted small">{t("knowledge.kept", { excluded: s.excluded, blocked: s.blocked })}</p>
       )}
       {s.error && (
         <p className="error" role="alert">
@@ -227,10 +201,7 @@ function SourceCard({
       )}
       {s.blocked > 0 && s.own && (
         <div>
-          <button
-            type="button"
-            onClick={() => void api.knowledgeSource(s.id).then(setDetail, fail)}
-          >
+          <button type="button" onClick={() => void api.knowledgeSource(s.id).then(setDetail, fail)}>
             {t("knowledge.showBlocked")}
           </button>
           {detail?.blocked_files && (
@@ -244,9 +215,7 @@ function SourceCard({
           )}
         </div>
       )}
-      {admin && s.own && s.kind === "upload" && (
-        <UploadFiles api={api} source={s} onDone={onChanged} />
-      )}
+      {admin && s.own && s.kind === "upload" && <UploadFiles api={api} source={s} onDone={onChanged} />}
       {admin && s.own && (
         <div className="dialog-actions">
           <button
@@ -260,9 +229,7 @@ function SourceCard({
             type="button"
             className="danger"
             onClick={async () => {
-              if (
-                await askConfirm(t("knowledge.confirmDelete", { name: s.name }))
-              )
+              if (await askConfirm(t("knowledge.confirmDelete", { name: s.name })))
                 void act(() => api.deleteKnowledgeSource(s.id));
             }}
           >
@@ -298,19 +265,14 @@ function AddSource({ api, onAdded }: { api: ApiClient; onAdded: () => void }) {
       setRoot("");
       onAdded();
     } catch (err) {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form
-      className="form card"
-      onSubmit={(e) => void add(e)}
-      data-testid="knowledge-add"
-    >
+    <form className="form card" onSubmit={(e) => void add(e)} data-testid="knowledge-add">
       <h3>{t("knowledge.add")}</h3>
       <p className="muted small">{t("knowledge.addHint")}</p>
       {error && (
@@ -320,19 +282,11 @@ function AddSource({ api, onAdded }: { api: ApiClient; onAdded: () => void }) {
       )}
       <label>
         <span>{t("knowledge.name")}</span>
-        <input
-          value={name}
-          maxLength={100}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
       </label>
       <label>
         <span>{t("knowledge.node")}</span>
-        <input
-          value={node}
-          maxLength={63}
-          onChange={(e) => setNode(e.target.value)}
-        />
+        <input value={node} maxLength={63} onChange={(e) => setNode(e.target.value)} />
       </label>
       <label>
         <span>{t("knowledge.root")}</span>
@@ -345,22 +299,13 @@ function AddSource({ api, onAdded }: { api: ApiClient; onAdded: () => void }) {
       </label>
       <label>
         <span>{t("knowledge.visibilityLabel")}</span>
-        <select
-          value={visibility}
-          onChange={(e) =>
-            setVisibility(e.target.value as "shared" | "private")
-          }
-        >
+        <select value={visibility} onChange={(e) => setVisibility(e.target.value as "shared" | "private")}>
           <option value="shared">{t("knowledge.visibility.shared")}</option>
           <option value="private">{t("knowledge.visibility.private")}</option>
         </select>
       </label>
       <div className="dialog-actions">
-        <button
-          type="submit"
-          className="primary"
-          disabled={busy || !name.trim() || !node.trim()}
-        >
+        <button type="submit" className="primary" disabled={busy || !name.trim() || !node.trim()}>
           {t("knowledge.addButton")}
         </button>
       </div>
@@ -369,15 +314,7 @@ function AddSource({ api, onAdded }: { api: ApiClient; onAdded: () => void }) {
 }
 
 /** Upload Markdown/text files: into an existing upload source (`source`), or into a new one. */
-function UploadFiles({
-  api,
-  source,
-  onDone,
-}: {
-  api: ApiClient;
-  source?: KnowledgeSource;
-  onDone: () => void;
-}) {
+function UploadFiles({ api, source, onDone }: { api: ApiClient; source?: KnowledgeSource; onDone: () => void }) {
   const { t, i18n } = useTranslation();
   const [name, setName] = useState("");
   const [visibility, setVisibility] = useState<"shared" | "private">("shared");
@@ -440,24 +377,13 @@ function UploadFiles({
         <>
           <label>
             <span>{t("knowledge.name")}</span>
-            <input
-              value={name}
-              maxLength={100}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
           </label>
           <label>
             <span>{t("knowledge.visibilityLabel")}</span>
-            <select
-              value={visibility}
-              onChange={(e) =>
-                setVisibility(e.target.value as "shared" | "private")
-              }
-            >
+            <select value={visibility} onChange={(e) => setVisibility(e.target.value as "shared" | "private")}>
               <option value="shared">{t("knowledge.visibility.shared")}</option>
-              <option value="private">
-                {t("knowledge.visibility.private")}
-              </option>
+              <option value="private">{t("knowledge.visibility.private")}</option>
             </select>
           </label>
         </>
@@ -472,11 +398,7 @@ function UploadFiles({
         />
       </label>
       <div className="dialog-actions">
-        <button
-          type="submit"
-          className="primary"
-          disabled={busy || files.length === 0 || (!source && !name.trim())}
-        >
+        <button type="submit" className="primary" disabled={busy || files.length === 0 || (!source && !name.trim())}>
           {source ? t("knowledge.uploadAdd") : t("knowledge.uploadButton")}
         </button>
       </div>

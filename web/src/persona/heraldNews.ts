@@ -12,7 +12,9 @@ export interface TaskSignal {
 /** Hand a stream event on to whoever listens on this page (the herald, Clipper at a window). */
 export function signalTask(event: string, data: unknown): void {
   if ((event !== "agent_task" && event !== "agent_progress") || !data || typeof data !== "object") return;
-  window.dispatchEvent(new CustomEvent<TaskSignal>(TASK_EVENT, { detail: { event, data: data as Record<string, unknown> } }));
+  window.dispatchEvent(
+    new CustomEvent<TaskSignal>(TASK_EVENT, { detail: { event, data: data as Record<string, unknown> } }),
+  );
 }
 
 export interface Notice {

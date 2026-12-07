@@ -190,9 +190,7 @@ describe("PoolsPanel", () => {
     });
     fireEvent.click(screen.getByLabelText("node-nvidia: Worker für Hintergrundarbeit"));
     fireEvent.click(screen.getByRole("button", { name: "Pools speichern" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/nodes/n1/residents/big")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/nodes/n1/residents/big")).toBe(true));
     expect(mock.calls.find((c) => c.url === "/api/scheduling/house")?.body).toEqual({
       house: { "node-nvidia": "big" },
       workers: ["node-nvidia"],
@@ -212,9 +210,7 @@ describe("PoolsPanel", () => {
     });
     fireEvent.click(screen.getByLabelText("node-nvidia: Hausmodell nur bei Bedarf laden"));
     fireEvent.click(screen.getByRole("button", { name: "Pools speichern" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/scheduling/house")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/scheduling/house")).toBe(true));
     expect(mock.calls.find((c) => c.url === "/api/scheduling/house")?.body).toEqual({
       house: { "node-nvidia": "big" },
       workers: [],

@@ -115,7 +115,13 @@ export function PushToTalkButton({
         {state === "idle" ? (
           <svg className="voice-mic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
-            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            <path
+              d="M5 11a7 7 0 0 0 14 0M12 18v3"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
           </svg>
         ) : (
           <span className="voice-orb" aria-hidden="true" />

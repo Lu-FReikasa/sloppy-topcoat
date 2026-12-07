@@ -27,9 +27,7 @@ describe("ConfigEditor", () => {
     expect(textarea.value).toBe(JSON.stringify(CONFIG, null, 2));
     expect(screen.getByText(/„auto“, „cuda“, „vulkan“ oder „cpu“/)).toBeTruthy();
     expect(screen.getByText('{"process": "spiel.exe"}')).toBeTruthy();
-    expect(
-      screen.getByText('{"path_prefix": "D:\\\\SteamLibrary\\\\steamapps\\\\common\\\\"}'),
-    ).toBeTruthy();
+    expect(screen.getByText('{"path_prefix": "D:\\\\SteamLibrary\\\\steamapps\\\\common\\\\"}')).toBeTruthy();
 
     fireEvent.change(textarea, { target: { value: JSON.stringify(edited) } });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));

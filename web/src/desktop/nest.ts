@@ -233,12 +233,7 @@ export function reveal(tree: NestTree, zoom: readonly number[], key: string): Zo
 
 /** The shallowest zoom towards `key` at which the program is drawn at its full size (scale 1), or
  *  the program alone when even that is too small. */
-export function zoomToFit(
-  tree: NestTree,
-  key: string,
-  area: Box,
-  min: { w: number; h: number } = MIN_TILE,
-): ZoomPath {
+export function zoomToFit(tree: NestTree, key: string, area: Box, min: { w: number; h: number } = MIN_TILE): ZoomPath {
   const p = pathOf(tree, key);
   if (!p) return [];
   const fits = p
@@ -313,9 +308,7 @@ export function addProgram(
   );
   const axis: Axis = at && at.rect.h > at.rect.w ? "y" : "x";
   const path = pathOf(tree, target) as ZoomPath;
-  return normalise(
-    replaceAt(tree, path, (leaf) => ({ axis, children: [leaf, { key }], weights: [1, 1] })),
-  );
+  return normalise(replaceAt(tree, path, (leaf) => ({ axis, children: [leaf, { key }], weights: [1, 1] })));
 }
 
 /** A program leaves; the others share its room. */
@@ -353,9 +346,7 @@ export function moveProgram(tree: NestTree, key: string, target: string, side: S
       }),
     );
   }
-  return normalise(
-    replaceAt(without, p, (n) => ({ axis, children: before ? [leaf, n] : [n, leaf], weights: [1, 1] })),
-  );
+  return normalise(replaceAt(without, p, (n) => ({ axis, children: before ? [leaf, n] : [n, leaf], weights: [1, 1] })));
 }
 
 /** New weights for the split at `path` (one per child; each share kept at WEIGHT_MIN or more). */

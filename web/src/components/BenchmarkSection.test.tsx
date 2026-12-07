@@ -86,10 +86,7 @@ describe("BenchmarkSection", () => {
   });
 
   it("shows the busy text when the hub itself answers 429 busy", async () => {
-    setup(
-      makeDetail(),
-      jsonResponse({ detail: { code: "busy", message: "too many runs are going" } }, 429),
-    );
+    setup(makeDetail(), jsonResponse({ detail: { code: "busy", message: "too many runs are going" } }, 429));
     fireEvent.click(screen.getByRole("button", { name: "Benchmark starten" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "qwen-7b" }));
     fireEvent.click(screen.getByRole("button", { name: "Starten" }));
@@ -101,20 +98,13 @@ describe("BenchmarkSection", () => {
 
   it("is disabled while gaming or offline, with a hint", () => {
     const { unmount } = render(
-      <BenchmarkSection
-        api={new ApiClient({ token: "t" })}
-        node={makeDetail({ state: "busy_gaming" })}
-      />,
+      <BenchmarkSection api={new ApiClient({ token: "t" })} node={makeDetail({ state: "busy_gaming" })} />,
     );
-    expect(
-      (screen.getByRole("button", { name: "Benchmark starten" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Benchmark starten" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/läuft ein Spiel/)).toBeTruthy();
     unmount();
     setup(makeDetail({ state: "offline", connected: false }));
-    expect(
-      (screen.getByRole("button", { name: "Benchmark starten" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Benchmark starten" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/offline – kein Benchmark/)).toBeTruthy();
   });
 
@@ -131,9 +121,7 @@ describe("BenchmarkSection", () => {
     ];
     setup(makeDetail({ events }));
     expect(screen.getByRole("status").textContent).toBe("Benchmark läuft … (1 Messungen bisher)");
-    expect(
-      (screen.getByRole("button", { name: "Benchmark starten" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Benchmark starten" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("reports an aborted run", () => {
@@ -147,12 +135,8 @@ describe("BenchmarkSection", () => {
       },
     ];
     setup(makeDetail({ events }));
-    expect(
-      screen.getByText("Letzter Benchmark fehlgeschlagen: aborted: game detected"),
-    ).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Benchmark starten" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
+    expect(screen.getByText("Letzter Benchmark fehlgeschlagen: aborted: game detected")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Benchmark starten" }) as HTMLButtonElement).disabled).toBe(false);
   });
   it("lists a failed backend although the other measurements went on", () => {
     const ts = "2026-01-01T12:00:03Z";

@@ -3,13 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
-import type {
-  ApplicationRow,
-  ApplicationsView,
-  BackgroundTask,
-  RowPreview,
-  SchedulingView,
-} from "../types";
+import type { ApplicationRow, ApplicationsView, BackgroundTask, RowPreview, SchedulingView } from "../types";
 import { askConfirm } from "../components/askConfirm";
 
 const POLL_MS = 5000;
@@ -38,10 +32,7 @@ export function cleanRows(rows: Rows): Rows {
 
 /** Why a row cannot run as written: models none of its nodes has. The hub does not check model
  *  names, so this is the only place that can say it. */
-export function problemsOf(
-  row: ApplicationRow,
-  nodes: { name: string; kind: string; models: string[] }[],
-): string[] {
+export function problemsOf(row: ApplicationRow, nodes: { name: string; kind: string; models: string[] }[]): string[] {
   const models = (row.models ?? []).filter((m) => m !== SAME_AS_ANSWER);
   if (models.length === 0) return [];
   const compute = nodes.filter((n) => n.kind === "compute");
@@ -67,19 +58,10 @@ interface ListProps {
 }
 
 /** An ordered list of names with a keyboard path for every move. */
-function NameList({
-  name,
-  items,
-  options,
-  free,
-  suggestions,
-  idPrefix,
-  onChange,
-}: ListProps) {
+function NameList({ name, items, options, free, suggestions, idPrefix, onChange }: ListProps) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState("");
-  const label = (value: string) =>
-    options.find((o) => o.value === value)?.label ?? value;
+  const label = (value: string) => options.find((o) => o.value === value)?.label ?? value;
   const move = (i: number, by: -1 | 1) => {
     const j = i + by;
     if (j < 0 || j >= items.length) return;
@@ -143,11 +125,7 @@ function NameList({
                   <option key={s} value={s} />
                 ))}
             </datalist>
-            <button
-              type="button"
-              disabled={typed.trim() === ""}
-              onClick={() => add(typed)}
-            >
+            <button type="button" disabled={typed.trim() === ""} onClick={() => add(typed)}>
               {t("scheduling.itemAdd", { name })}
             </button>
           </>
@@ -190,8 +168,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
 
   const fail = useCallback(
     (err: unknown) => {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     },
     [t, i18n],
   );
@@ -239,8 +216,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
   }
 
   const rows: Rows = draft ?? table.rows;
-  const edit = (key: string, patch: ApplicationRow) =>
-    setDraft({ ...rows, [key]: { ...(rows[key] ?? {}), ...patch } });
+  const edit = (key: string, patch: ApplicationRow) => setDraft({ ...rows, [key]: { ...(rows[key] ?? {}), ...patch } });
   const compute = view.nodes.filter((n) => n.kind === "compute");
   const modelNames = [...new Set(compute.flatMap((n) => n.models))].sort();
   const nodeOptions = [
@@ -311,9 +287,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
                 <span className="muted">({reasonText(preview)})</span>
               </p>
             )}
-            {preview && !preview.model && preview.reason && (
-              <p className="muted small">{reasonText(preview)}</p>
-            )}
+            {preview && !preview.model && preview.reason && <p className="muted small">{reasonText(preview)}</p>}
             {problems.map((m) => (
               <p className="warn-text small" role="status" key={m}>
                 {t("scheduling.warnModel", { model: m })}
@@ -326,8 +300,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
                 value={row.priority ?? ""}
                 onChange={(ev) =>
                   edit(key, {
-                    priority: (ev.target.value || undefined) as
-                      | ApplicationRow["priority"],
+                    priority: (ev.target.value || undefined) as ApplicationRow["priority"],
                   })
                 }
               >
@@ -370,9 +343,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
               idPrefix={`row-${key}-nodes`}
               onChange={(nodes) => edit(key, { nodes })}
             />
-            {isSystem && !isApi && (
-              <p className="muted small">{t("scheduling.row.systemHint")}</p>
-            )}
+            {isSystem && !isApi && <p className="muted small">{t("scheduling.row.systemHint")}</p>}
           </div>
         );
       })}
@@ -391,11 +362,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
         >
           {t("scheduling.save")}
         </button>
-        <button
-          type="button"
-          disabled={busy || draft === null}
-          onClick={() => setDraft(null)}
-        >
+        <button type="button" disabled={busy || draft === null} onClick={() => setDraft(null)}>
           {t("scheduling.discard")}
         </button>
       </div>
@@ -456,11 +423,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             </button>
           ))}
           {paused && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void run(() => api.pauseBackground(0))}
-            >
+            <button type="button" disabled={busy} onClick={() => void run(() => api.pauseBackground(0))}>
               {t("scheduling.resume")}
             </button>
           )}
@@ -469,11 +432,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
 
       <div className="card" data-testid="scheduling-manage">
         <h3>{t("scheduling.manage.heading")}</h3>
-        <p className="muted small">
-          {paused
-            ? t("scheduling.manage.pausedHint")
-            : t("scheduling.manage.hint")}
-        </p>
+        <p className="muted small">{paused ? t("scheduling.manage.pausedHint") : t("scheduling.manage.hint")}</p>
         <div className="row-actions">
           {TASKS.map((task) => (
             <button
@@ -489,24 +448,16 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
         </div>
         {notice && <p role="status">{notice}</p>}
         <details data-testid="scheduling-history">
-          <summary>
-            {t("scheduling.history.heading", { count: view.history.length })}
-          </summary>
+          <summary>{t("scheduling.history.heading", { count: view.history.length })}</summary>
           {view.history.length === 0 ? (
             <p className="muted small">{t("scheduling.history.empty")}</p>
           ) : (
             <ul className="history-list">
               {view.history.map((h) => (
-                <li
-                  key={`${h.ts}-${h.kind}-${h.detail}`}
-                  className={h.ok ? undefined : "warn-text"}
-                >
-                  <time dateTime={h.ts}>
-                    {formatDateTime(h.ts, locale) ?? h.ts}
-                  </time>{" "}
+                <li key={`${h.ts}-${h.kind}-${h.detail}`} className={h.ok ? undefined : "warn-text"}>
+                  <time dateTime={h.ts}>{formatDateTime(h.ts, locale) ?? h.ts}</time>{" "}
                   {t(`scheduling.history.kind.${h.kind}`)}
-                  {h.detail ? `: ${h.detail}` : ""} ({h.actor})
-                  {h.ok ? "" : ` – ${t("scheduling.history.failed")}`}
+                  {h.detail ? `: ${h.detail}` : ""} ({h.actor}){h.ok ? "" : ` – ${t("scheduling.history.failed")}`}
                 </li>
               ))}
             </ul>

@@ -2,13 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
-import {
-  CHAIN,
-  fakeApi,
-  MANDATE,
-  node,
-  project,
-} from "../test/projectFixtures";
+import { CHAIN, fakeApi, MANDATE, node, project } from "../test/projectFixtures";
 import { Conversations } from "./Conversations";
 import { MessageBlock } from "./MessageBlock";
 import { ProjectPage } from "./ProjectPage";
@@ -38,10 +32,7 @@ function info(overrides: Partial<ProjectMessageInfo> = {}): ProjectMessageInfo {
   };
 }
 
-function block(
-  message: ProjectMessageInfo,
-  api = fakeApi({ project: project(), nodes: [] }),
-) {
+function block(message: ProjectMessageInfo, api = fakeApi({ project: project(), nodes: [] })) {
   const onChanged = vi.fn();
   const onError = vi.fn();
   const n = node({
@@ -51,14 +42,7 @@ function block(
     report_kind: "request",
     message,
   });
-  render(
-    <MessageBlock
-      api={api as unknown as ApiClient}
-      node={n}
-      onChanged={onChanged}
-      onError={onError}
-    />,
-  );
+  render(<MessageBlock api={api as unknown as ApiClient} node={n} onChanged={onChanged} onError={onError} />);
   return { api, onChanged, onError };
 }
 
@@ -68,14 +52,10 @@ describe("MessageBlock", () => {
     expect(screen.getByText("Request")).toBeTruthy();
     expect(screen.getByText(/waits for your click/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    await waitFor(() =>
-      expect(api.decideProjectRequest).toHaveBeenCalledWith("n1", true),
-    );
+    await waitFor(() => expect(api.decideProjectRequest).toHaveBeenCalledWith("n1", true));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-    await waitFor(() =>
-      expect(api.decideProjectRequest).toHaveBeenCalledWith("n1", false),
-    );
+    await waitFor(() => expect(api.decideProjectRequest).toHaveBeenCalledWith("n1", false));
   });
 
   it("offers no click for a request that is on its way", () => {
@@ -103,9 +83,7 @@ describe("MessageBlock", () => {
       }),
     );
     expect(screen.getByText(/nothing in it is carried out/)).toBeTruthy();
-    expect(
-      screen.getByText("<b>bold</b> <img src=x onerror=alert(1)>"),
-    ).toBeTruthy();
+    expect(screen.getByText("<b>bold</b> <img src=x onerror=alert(1)>")).toBeTruthy();
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("quote not found");
     expect(screen.getByText(/A reviewer reads it/)).toBeTruthy();
@@ -139,17 +117,9 @@ describe("MessageBlock", () => {
     );
     expect(screen.getAllByText("topcoat/paging").length).toBeGreaterThan(0);
     expect(screen.getAllByText("app").length).toBeGreaterThan(0);
-    expect(
-      screen.getByText(
-        /other branches, other repositories, merging, force pushes, deploying/,
-      ),
-    ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Release this order only" }),
-    );
-    await waitFor(() =>
-      expect(api.decideProjectRequest).toHaveBeenCalledWith("n1", true),
-    );
+    expect(screen.getByText(/other branches, other repositories, merging, force pushes, deploying/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Release this order only" }));
+    await waitFor(() => expect(api.decideProjectRequest).toHaveBeenCalledWith("n1", true));
     expect(api.releaseProjectOrder).not.toHaveBeenCalled();
   });
 
@@ -173,9 +143,7 @@ describe("MessageBlock", () => {
     fireEvent.change(screen.getByLabelText("In your own words (optional)"), {
       target: { value: "Paging only" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Release and give the mandate" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Release and give the mandate" }));
     await waitFor(() =>
       expect(api.releaseProjectOrder).toHaveBeenCalledWith("n1", {
         days: 7,
@@ -211,13 +179,9 @@ describe("MessageBlock", () => {
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Make a task of it" }));
-    await waitFor(() =>
-      expect(api.decideProjectProposal).toHaveBeenCalledWith("n1", true),
-    );
+    await waitFor(() => expect(api.decideProjectProposal).toHaveBeenCalledWith("n1", true));
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-    await waitFor(() =>
-      expect(api.decideProjectProposal).toHaveBeenCalledWith("n1", false),
-    );
+    await waitFor(() => expect(api.decideProjectProposal).toHaveBeenCalledWith("n1", false));
   });
 
   it("passes a refusal of the hub on and does not claim a change", async () => {
@@ -269,30 +233,20 @@ describe("Conversations", () => {
   });
 
   it("stops a running conversation and nothing else", async () => {
-    const { api, onChanged } = open([
-      CHAIN,
-      { ...CHAIN, id: "c2", title: "Old", status: "done", flag_reason: null },
-    ]);
+    const { api, onChanged } = open([CHAIN, { ...CHAIN, id: "c2", title: "Old", status: "done", flag_reason: null }]);
     await screen.findByText("Paging prototype");
     expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    await waitFor(() =>
-      expect(api.stopProjectChain).toHaveBeenCalledWith("c1"),
-    );
+    await waitFor(() => expect(api.stopProjectChain).toHaveBeenCalledWith("c1"));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 
   it("lists the mandates and revokes an active one", async () => {
-    const { api } = open(
-      [],
-      [MANDATE, { ...MANDATE, id: "m2", state: "revoked", revoked_at: "x" }],
-    );
+    const { api } = open([], [MANDATE, { ...MANDATE, id: "m2", state: "revoked", revoked_at: "x" }]);
     expect(await screen.findAllByText("topcoat/paging")).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Revoke" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
-    await waitFor(() =>
-      expect(api.revokeProjectMandate).toHaveBeenCalledWith("m1"),
-    );
+    await waitFor(() => expect(api.revokeProjectMandate).toHaveBeenCalledWith("m1"));
   });
 
   it("says so when there is nothing yet", async () => {

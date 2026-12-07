@@ -19,17 +19,14 @@ function problemsOf(err: unknown): string[] {
 /** The manifest typed or loaded into the form: its id, or the reason it cannot be sent. */
 export function parseManifest(
   text: string,
-):
-  | { manifest: Record<string, unknown>; id: string }
-  | { error: "json" | "id" } {
+): { manifest: Record<string, unknown>; id: string } | { error: "json" | "id" } {
   let doc: unknown;
   try {
     doc = JSON.parse(text);
   } catch {
     return { error: "json" };
   }
-  if (!doc || typeof doc !== "object" || Array.isArray(doc))
-    return { error: "json" };
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { error: "json" };
   const id = (doc as Record<string, unknown>).id;
   if (typeof id !== "string" || !id) return { error: "id" };
   return { manifest: doc as Record<string, unknown>, id };
@@ -37,8 +34,7 @@ export function parseManifest(
 
 /** The class of one line of a unified diff. */
 export function diffLineClass(line: string): string {
-  if (line.startsWith("+++") || line.startsWith("---"))
-    return "plugin-diff-head";
+  if (line.startsWith("+++") || line.startsWith("---")) return "plugin-diff-head";
   if (line.startsWith("@@")) return "plugin-diff-hunk";
   if (line.startsWith("+")) return "plugin-diff-add";
   if (line.startsWith("-")) return "plugin-diff-del";
@@ -82,8 +78,7 @@ export function PluginsPage({ api, events }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const rows = list.data ?? [];
   // a plug-in removed meanwhile (here or by another admin) is no longer picked
-  const selected =
-    picked !== null && rows.some((r) => r.key === picked) ? picked : null;
+  const selected = picked !== null && rows.some((r) => r.key === picked) ? picked : null;
   const detail = usePlugin(api, selected, events);
   const [text, setText] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
@@ -96,11 +91,7 @@ export function PluginsPage({ api, events }: Props) {
   const title = (r: { key: string; title_key: string | null }): string =>
     r.title_key && i18n.exists(r.title_key) ? t(r.title_key) : r.key;
 
-  async function run(
-    what: () => Promise<unknown>,
-    done: string,
-    at: "list" | "form" = "list",
-  ): Promise<boolean> {
+  async function run(what: () => Promise<unknown>, done: string, at: "list" | "form" = "list"): Promise<boolean> {
     setWhere(at);
     setBusy(true);
     setNote(null);
@@ -124,17 +115,12 @@ export function PluginsPage({ api, events }: Props) {
     if ("error" in parsed) {
       setWhere("form");
       setNote(null);
-      setProblems([
-        t(parsed.error === "json" ? "plugins.notJson" : "plugins.noId"),
-      ]);
+      setProblems([t(parsed.error === "json" ? "plugins.notJson" : "plugins.noId")]);
       return;
     }
     const installed = rows.some((r) => r.key === parsed.id);
     const ok = await run(
-      () =>
-        installed
-          ? api.updatePlugin(parsed.id, parsed.manifest)
-          : api.installPlugin(parsed.manifest),
+      () => (installed ? api.updatePlugin(parsed.id, parsed.manifest) : api.installPlugin(parsed.manifest)),
       t(installed ? "plugins.updated" : "plugins.installed", {
         key: parsed.id,
       }),
@@ -152,8 +138,7 @@ export function PluginsPage({ api, events }: Props) {
   }
 
   async function remove(key: string): Promise<void> {
-    if (await run(() => api.removePlugin(key), t("plugins.removed", { key })))
-      setConfirmRemove(null);
+    if (await run(() => api.removePlugin(key), t("plugins.removed", { key }))) setConfirmRemove(null);
   }
 
   const feedback = (
@@ -199,17 +184,9 @@ export function PluginsPage({ api, events }: Props) {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr
-                key={r.key}
-                data-testid="plugin-row"
-                aria-selected={r.key === selected}
-              >
+              <tr key={r.key} data-testid="plugin-row" aria-selected={r.key === selected}>
                 <td>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => setPicked(r.key === selected ? null : r.key)}
-                  >
+                  <button type="button" className="link" onClick={() => setPicked(r.key === selected ? null : r.key)}>
                     {title(r)}
                   </button>
                   {title(r) !== r.key && (
@@ -235,18 +212,11 @@ export function PluginsPage({ api, events }: Props) {
                           onClick={() =>
                             void run(
                               () => api.setPluginEnabled(r.key, !r.enabled),
-                              t(
-                                r.enabled
-                                  ? "plugins.disabledNote"
-                                  : "plugins.enabledNote",
-                                { key: r.key },
-                              ),
+                              t(r.enabled ? "plugins.disabledNote" : "plugins.enabledNote", { key: r.key }),
                             )
                           }
                         >
-                          {r.enabled
-                            ? t("plugins.disable")
-                            : t("plugins.enable")}
+                          {r.enabled ? t("plugins.disable") : t("plugins.enable")}
                         </button>
                         <button
                           type="button"
@@ -266,17 +236,9 @@ export function PluginsPage({ api, events }: Props) {
         </table>
       </div>
       {confirmRemove && (
-        <p
-          role="alertdialog"
-          aria-label={t("plugins.confirmRemove", { key: confirmRemove })}
-        >
+        <p role="alertdialog" aria-label={t("plugins.confirmRemove", { key: confirmRemove })}>
           {t("plugins.confirmRemove", { key: confirmRemove })}{" "}
-          <button
-            type="button"
-            className="danger"
-            disabled={busy}
-            onClick={() => void remove(confirmRemove)}
-          >
+          <button type="button" className="danger" disabled={busy} onClick={() => void remove(confirmRemove)}>
             {t("plugins.remove")}
           </button>{" "}
           <button type="button" onClick={() => setConfirmRemove(null)}>
@@ -317,17 +279,9 @@ export function PluginsPage({ api, events }: Props) {
         <div className="plugin-install-row">
           <label>
             {t("plugins.fromFile")}
-            <input
-              type="file"
-              accept="application/json,.json"
-              onChange={(e) => void loadFile(e.target.files?.[0])}
-            />
+            <input type="file" accept="application/json,.json" onChange={(e) => void loadFile(e.target.files?.[0])} />
           </label>
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !text.trim()}
-          >
+          <button type="submit" className="primary" disabled={busy || !text.trim()}>
             {t("plugins.installOrUpdate")}
           </button>
         </div>
@@ -357,8 +311,7 @@ function PluginVersions({
   const { t } = useTranslation();
   // compared: an earlier or later version against the one in force
   const [other, setOther] = useState<string | null>(null);
-  const compared =
-    other && detail.versions.some((v) => v.version === other) ? other : null;
+  const compared = other && detail.versions.some((v) => v.version === other) ? other : null;
   const [a, b] = compared ? ordered(detail, compared) : [null, null];
   // the versions open under the whole list: bring them into view and move focus to their
   // heading, or a click on a plug-in shows nothing new on a long list (UI review 2, #174)
@@ -376,11 +329,7 @@ function PluginVersions({
   );
 
   return (
-    <section
-      className="plugin-detail"
-      data-testid="plugin-detail"
-      aria-label={title}
-    >
+    <section className="plugin-detail" data-testid="plugin-detail" aria-label={title}>
       <h3 ref={heading} tabIndex={-1}>
         {t("plugins.versionsOf", { name: title })}
       </h3>
@@ -391,22 +340,13 @@ function PluginVersions({
             <li key={v.version} data-testid="plugin-version">
               <div>
                 <strong>{v.version}</strong> {current && t("plugins.inForce")}{" "}
-                <code
-                  className="small muted"
-                  title={v.sha256}
-                  aria-label={`${t("plugins.hash")} ${v.sha256}`}
-                >
+                <code className="small muted" title={v.sha256} aria-label={`${t("plugins.hash")} ${v.sha256}`}>
                   {v.sha256.slice(0, HASH_SHOWN)}
                 </code>
                 <br />
                 <span className="small">
-                  {t("plugins.installedBy")}:{" "}
-                  {v.installed_by ?? t("plugins.byHub")}
-                  {v.installed_at && (
-                    <span className="muted">
-                      , {when(v.installed_at, lang)}
-                    </span>
-                  )}
+                  {t("plugins.installedBy")}: {v.installed_by ?? t("plugins.byHub")}
+                  {v.installed_at && <span className="muted">, {when(v.installed_at, lang)}</span>}
                 </span>
               </div>
               {!current && (
@@ -414,17 +354,11 @@ function PluginVersions({
                   <button
                     type="button"
                     aria-pressed={compared === v.version}
-                    onClick={() =>
-                      setOther(compared === v.version ? null : v.version)
-                    }
+                    onClick={() => setOther(compared === v.version ? null : v.version)}
                   >
                     {t("plugins.compare")}
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onRollback(v.version)}
-                  >
+                  <button type="button" disabled={busy} onClick={() => onRollback(v.version)}>
                     {t("plugins.rollBack")}
                   </button>
                 </div>
@@ -435,9 +369,7 @@ function PluginVersions({
       </ul>
       {a && b && (
         <figure className="plugin-diff-box">
-          <figcaption className="small">
-            {t("plugins.diffOf", { a, b })}
-          </figcaption>
+          <figcaption className="small">{t("plugins.diffOf", { a, b })}</figcaption>
           {diff.data && diff.data.length === 0 && !diff.loading ? (
             <p className="muted small">{t("plugins.same")}</p>
           ) : (
@@ -476,10 +408,7 @@ function PluginVersions({
 
 /** The two versions of a diff, older first. */
 function ordered(detail: PluginDetail, other: string): [string, string] {
-  const index = (v: string) =>
-    detail.versions.findIndex((x) => x.version === v);
+  const index = (v: string) => detail.versions.findIndex((x) => x.version === v);
   // versions are newest first: a higher index is older
-  return index(other) > index(detail.version)
-    ? [other, detail.version]
-    : [detail.version, other];
+  return index(other) > index(detail.version) ? [other, detail.version] : [detail.version, other];
 }

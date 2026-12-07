@@ -152,9 +152,7 @@ export function ModelCatalogue({ api, nodes, loaded, error, onChanged }: Props) 
                               })
                             : "–"}
                         </td>
-                        <td data-testid="catalogue-stored">
-                          {t("catalogue.countOf", { count: here.length, total })}
-                        </td>
+                        <td data-testid="catalogue-stored">{t("catalogue.countOf", { count: here.length, total })}</td>
                         <td data-testid="catalogue-loaded">
                           {t("catalogue.countOf", {
                             count: here.filter((p) => p.loaded).length,

@@ -124,7 +124,13 @@ describe("WikiPage", () => {
     show(
       {
         "GET /api/wiki/pages/p1?version=1": { ...DETAIL, shown: v(1, "# B12 Projekte: Läufe\n\nAlt.") },
-        "GET /api/wiki/pages/p1/diff?old=1&new=2": { from: 1, to: 2, added: 1, removed: 1, diff: "-Alt.\n+Neuer Absatz." },
+        "GET /api/wiki/pages/p1/diff?old=1&new=2": {
+          from: 1,
+          to: 2,
+          added: 1,
+          removed: 1,
+          diff: "-Alt.\n+Neuer Absatz.",
+        },
       },
       "p1",
     );
@@ -139,7 +145,14 @@ describe("WikiPage", () => {
   });
 
   it("moves a page by dragging it onto a folder, and orders it in its header", async () => {
-    const other: Page = { ...PAGE, id: "p2", section: "E Betrieb", folder: "E Betrieb", title: "Deploy", path: "E Betrieb/Deploy" };
+    const other: Page = {
+      ...PAGE,
+      id: "p2",
+      section: "E Betrieb",
+      folder: "E Betrieb",
+      title: "Deploy",
+      path: "E Betrieb/Deploy",
+    };
     const mock = show(
       {
         "GET /api/wiki/pages": {
@@ -175,7 +188,9 @@ describe("WikiPage", () => {
     const hub = within(tree).getByRole("button", { name: "B Hub schließen" }).parentElement as HTMLElement;
     fireEvent.dragOver(hub, { dataTransfer });
     fireEvent.drop(hub, { dataTransfer });
-    await waitFor(() => expect(mock.calls.some((c) => c.method === "PATCH" && c.url === "/api/wiki/pages/p2")).toBe(true));
+    await waitFor(() =>
+      expect(mock.calls.some((c) => c.method === "PATCH" && c.url === "/api/wiki/pages/p2")).toBe(true),
+    );
     const moved = mock.calls.find((c) => c.url === "/api/wiki/pages/p2");
     expect(moved?.body).toEqual({ folder: "B Hub" });
 
@@ -184,7 +199,9 @@ describe("WikiPage", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Ordner" }), { target: { value: "B Hub/Neu" } });
     fireEvent.change(screen.getByLabelText(/Kategorien \(/), { target: { value: "Betrieb, " } });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
-    await waitFor(() => expect(mock.calls.some((c) => c.method === "PATCH" && c.url === "/api/wiki/pages/p1")).toBe(true));
+    await waitFor(() =>
+      expect(mock.calls.some((c) => c.method === "PATCH" && c.url === "/api/wiki/pages/p1")).toBe(true),
+    );
     const saved = mock.calls.find((c) => c.url === "/api/wiki/pages/p1" && c.method === "PATCH");
     expect(saved?.body).toEqual({ folder: "B Hub/Neu", title: PAGE.title, categories: ["Betrieb"] });
   });

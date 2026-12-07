@@ -98,9 +98,7 @@ export function QualityPanel({ api }: { api: ApiClient }) {
             <input
               inputMode="decimal"
               size={4}
-              placeholder={
-                view.floors[app] === undefined ? "–" : String(Math.round(view.floors[app] * 100))
-              }
+              placeholder={view.floors[app] === undefined ? "–" : String(Math.round(view.floors[app] * 100))}
               value={draft[app] ?? ""}
               onChange={(e) => setDraft({ ...draft, [app]: e.target.value })}
             />{" "}

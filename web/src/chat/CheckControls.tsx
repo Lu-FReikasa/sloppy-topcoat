@@ -17,15 +17,7 @@ export function isPaused(items: ActivityItem[]): boolean {
   return false;
 }
 
-export function CheckControls({
-  api,
-  messageId,
-  items,
-}: {
-  api: ApiClient;
-  messageId: number;
-  items: ActivityItem[];
-}) {
+export function CheckControls({ api, messageId, items }: { api: ApiClient; messageId: number; items: ActivityItem[] }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,11 +49,7 @@ export function CheckControls({
 
   return (
     <div className="check-controls" data-testid="check-controls">
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void run(() => api.pauseCheck(messageId, !paused))}
-      >
+      <button type="button" disabled={busy} onClick={() => void run(() => api.pauseCheck(messageId, !paused))}>
         {paused ? t("chain.control.resume") : t("chain.control.pause")}
       </button>
       {paused && (

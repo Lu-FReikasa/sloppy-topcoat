@@ -143,7 +143,8 @@ export function ClipperDock({
         onConversation?.(id);
         announceConversations(); // Start lists it among the open chats at once
       }
-      for await (const event of api.sendMessage(id, content, ctl.signal)) dispatch({ type: "event", event: event as ChatEvent });
+      for await (const event of api.sendMessage(id, content, ctl.signal))
+        dispatch({ type: "event", event: event as ChatEvent });
     } catch (err) {
       if (!ctl.signal.aborted) dispatch({ type: "failed", text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -238,7 +239,9 @@ export function ClipperDock({
   const working = s.running && (
     <p className="clipper-progress small">
       <span className="muted">
-        {sum.current ? t("chain.now", { what: sum.current.title || t(`chain.kind.${sum.current.kind}`) }) : t("chain.working")}
+        {sum.current
+          ? t("chain.now", { what: sum.current.title || t(`chain.kind.${sum.current.kind}`) })
+          : t("chain.working")}
       </span>
       {progress && <StepBar step={progress.step} of={progress.of} live typical={progress.typical} max={progress.max} />}
     </p>
@@ -325,7 +328,9 @@ export function ClipperDock({
                 <Markdown text={short.text} />
               ) : (
                 <span>
-                  {sum.current ? t("chain.now", { what: sum.current.title || t(`chain.kind.${sum.current.kind}`) }) : t("chain.working")}
+                  {sum.current
+                    ? t("chain.now", { what: sum.current.title || t(`chain.kind.${sum.current.kind}`) })
+                    : t("chain.working")}
                   {progress && ` · ${progress.step}/${progress.max ?? progress.of}`}
                 </span>
               )}
@@ -377,7 +382,12 @@ export function ClipperDock({
             <button type="button" className="linklike small" onClick={() => onExpand(false)}>
               {t("figure.dock.fold")}
             </button>
-            <button type="button" className="linklike small" onClick={onClose} aria-label={t("figure.dock.close", { name: figure.name })}>
+            <button
+              type="button"
+              className="linklike small"
+              onClick={onClose}
+              aria-label={t("figure.dock.close", { name: figure.name })}
+            >
               ×
             </button>
           </header>
@@ -423,7 +433,9 @@ export function ClipperDock({
 /** What the window's page shows now, when it says so (`data-place-*` on an element inside it): the
  *  project page names the project and task in view, which its opening props may not. */
 export function placeOf(program: string): Record<string, string> {
-  const win = Array.from(document.querySelectorAll<HTMLElement>("[data-program]")).find((el) => el.dataset.program === program);
+  const win = Array.from(document.querySelectorAll<HTMLElement>("[data-program]")).find(
+    (el) => el.dataset.program === program,
+  );
   const el = win?.querySelector<HTMLElement>("[data-place-project], [data-place-node]");
   const out: Record<string, string> = {};
   if (el?.dataset.placeProject) out.project = el.dataset.placeProject;

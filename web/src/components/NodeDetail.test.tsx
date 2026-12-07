@@ -72,9 +72,7 @@ describe("NodeDetailView", () => {
     // the inventory is one click away, not gone
     const more = document.querySelector("details.facts-more") as HTMLDetailsElement;
     expect(more.open).toBe(false);
-    expect(more.querySelector("summary")?.textContent).toBe(
-      "Details: System, CPU, Netzwerk, Versionen",
-    );
+    expect(more.querySelector("summary")?.textContent).toBe("Details: System, CPU, Netzwerk, Versionen");
     expect(within(more).getByTestId("node-network").textContent).toBe("eth0 02:00:00:00:00:01");
     expect(within(more).getByText("Fake CPU (8 Kerne)")).toBeTruthy();
     expect(glance.textContent).not.toContain("02:00:00:00:00:01");
@@ -138,9 +136,7 @@ describe("NodeDetailView", () => {
     const load = await screen.findByRole("button", { name: "Laden" });
     fireEvent.click(load);
     await waitFor(() => expect((load as HTMLButtonElement).disabled).toBe(true));
-    expect((screen.getByRole("button", { name: "Entladen" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect((screen.getByRole("button", { name: "Entladen" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => {
       release(jsonResponse({ ok: true }));
       await pending;
@@ -152,9 +148,7 @@ describe("NodeDetailView", () => {
     setup(makeDetail({ state: "offline", connected: false }));
     const load = await screen.findByRole("button", { name: "Laden" });
     expect((load as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Entladen" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect((screen.getByRole("button", { name: "Entladen" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Der Node ist offline – Aktionen/)).toBeTruthy();
   });
 
@@ -176,9 +170,7 @@ describe("NodeDetailView", () => {
   });
 
   it("shows a translated error for HTTP 409 node_offline", async () => {
-    setup(makeDetail(), () =>
-      jsonResponse({ detail: { code: "node_offline", message: "offline" } }, 409),
-    );
+    setup(makeDetail(), () => jsonResponse({ detail: { code: "node_offline", message: "offline" } }, 409));
     fireEvent.click(await screen.findByRole("button", { name: "Laden" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Der Node ist offline.");
   });
@@ -269,23 +261,15 @@ describe("NodeDetailView", () => {
       }),
     );
     await screen.findByRole("heading", { name: "node-nvidia" });
-    expect(
-      screen.getByText("Intel(R) Core(TM) i7-1255U – 10 Kerne (2 P + 8 E), 12 Threads"),
-    ).toBeTruthy();
+    expect(screen.getByText("Intel(R) Core(TM) i7-1255U – 10 Kerne (2 P + 8 E), 12 Threads")).toBeTruthy();
     expect(screen.getByText("b11223")).toBeTruthy();
     expect(screen.getByText("6")).toBeTruthy();
     const facts = document.querySelector(".facts-more dl.facts") as HTMLElement;
     expect(facts.textContent).toContain("Vulkan");
     // the summary names the iGPU's shared memory next to its VRAM
     expect(screen.getByTestId("glance-gpus").textContent).toContain("GB geteilt");
-    expect(screen.getByRole("meter", { name: "VRAM Iris Xe" }).getAttribute("aria-valuenow")).toBe(
-      "70",
-    );
-    expect(
-      screen
-        .getByRole("meter", { name: "Geteilter Speicher Iris Xe" })
-        .getAttribute("aria-valuenow"),
-    ).toBe("10");
+    expect(screen.getByRole("meter", { name: "VRAM Iris Xe" }).getAttribute("aria-valuenow")).toBe("70");
+    expect(screen.getByRole("meter", { name: "Geteilter Speicher Iris Xe" }).getAttribute("aria-valuenow")).toBe("10");
     const row = screen.getByRole("link", { name: "qwen-1.5b" }).closest("tr") as HTMLElement;
     expect(row.textContent).toContain("RAM 350 MB");
     expect(row.textContent).toContain("41001");
@@ -304,8 +288,7 @@ describe("NodeDetailView", () => {
     const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const del = await screen.findByRole("button", { name: "qwen-7b von diesem Node löschen" });
     expect(
-      (screen.getByRole("button", { name: "llama-8b von diesem Node löschen" }) as HTMLButtonElement)
-        .disabled,
+      (screen.getByRole("button", { name: "llama-8b von diesem Node löschen" }) as HTMLButtonElement).disabled,
     ).toBe(true); // loaded: unload it first
     fireEvent.click(del); // "no"
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
@@ -504,9 +487,7 @@ describe("NodeDetailView", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Aufwecken (Wake-on-LAN)" }));
     expect((await screen.findByRole("status")).textContent).toContain("Magic Packet gesendet");
-    expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/nodes/n1/wake")).toBe(
-      true,
-    );
+    expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/nodes/n1/wake")).toBe(true);
   });
 
   it("shows the network cards Wake-on-LAN would use", async () => {
@@ -649,9 +630,7 @@ describe("NodeDetailView", () => {
     const priority = screen.getByRole("spinbutton", { name: "Priorität für llama-8b" });
     fireEvent.change(priority, { target: { value: "80" } });
     fireEvent.blur(priority);
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/nodes/n1/residents/llama-8b")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/nodes/n1/residents/llama-8b")).toBe(true));
     // PUT replaces the entry: auto_reload and context length are sent along.
     expect(mock.calls.find((c) => c.url === "/api/nodes/n1/residents/llama-8b")?.body).toEqual({
       priority: 80,
@@ -661,9 +640,7 @@ describe("NodeDetailView", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "llama-8b automatisch bereithalten" }));
     await waitFor(() => expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true));
-    await waitFor(() =>
-      expect(screen.queryByRole("spinbutton", { name: "Priorität für llama-8b" })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("spinbutton", { name: "Priorität für llama-8b" })).toBeNull());
   });
 
   it("offers to remove residents that are not on the node", async () => {
@@ -694,26 +671,20 @@ describe("NodeDetailView", () => {
         received_at: "",
       });
     });
-    expect(
-      screen.getByText("Automatisches Laden nach manuellem Entladen ausgeschaltet"),
-    ).toBeTruthy();
+    expect(screen.getByText("Automatisches Laden nach manuellem Entladen ausgeschaltet")).toBeTruthy();
     await waitFor(() => expect(gets()).toBe(2));
   });
 
   it("shows a tool node's capabilities instead of models, GPUs and benchmarks", async () => {
-    setup(
-      makeDetail({ config: { roles: ["tools"], runner: { type: "none" }, capabilities: [] } }),
-      undefined,
-      {
-        "GET /api/nodes/n1/capabilities": {
-          node: { id: "n1", name: "node-nvidia", roles: ["tools"] },
-          offered: [],
-          enabled: [],
-          usable: [],
-          grants: [],
-        },
+    setup(makeDetail({ config: { roles: ["tools"], runner: { type: "none" }, capabilities: [] } }), undefined, {
+      "GET /api/nodes/n1/capabilities": {
+        node: { id: "n1", name: "node-nvidia", roles: ["tools"] },
+        offered: [],
+        enabled: [],
+        usable: [],
+        grants: [],
       },
-    );
+    });
     expect(await screen.findByRole("heading", { name: "Fähigkeiten" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Modelle" })).toBeNull();
     expect(screen.queryByRole("heading", { name: /Benchmark/ })).toBeNull();
@@ -723,19 +694,15 @@ describe("NodeDetailView", () => {
   });
 
   it("treats a dev node like a tool node: capabilities, no models", async () => {
-    setup(
-      makeDetail({ config: { roles: ["dev"], runner: { type: "none" }, capabilities: [] } }),
-      undefined,
-      {
-        "GET /api/nodes/n1/capabilities": {
-          node: { id: "n1", name: "dev-alpha", roles: ["dev"] },
-          offered: [],
-          enabled: [],
-          usable: [],
-          grants: [],
-        },
+    setup(makeDetail({ config: { roles: ["dev"], runner: { type: "none" }, capabilities: [] } }), undefined, {
+      "GET /api/nodes/n1/capabilities": {
+        node: { id: "n1", name: "dev-alpha", roles: ["dev"] },
+        offered: [],
+        enabled: [],
+        usable: [],
+        grants: [],
       },
-    );
+    });
     expect(await screen.findByRole("heading", { name: "Fähigkeiten" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Modelle" })).toBeNull();
   });

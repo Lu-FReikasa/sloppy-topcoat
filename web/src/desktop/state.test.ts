@@ -201,7 +201,13 @@ describe("a solo window (the desktop client)", () => {
   });
   it("shows that program in front and maximised, with the person's views", () => {
     const s = soloState("dev", { dev: { module: "page.repos", props: {} } });
-    expect(s).toEqual({ open: ["dev"], minimised: [], focus: "dev", maximised: "dev", views: { dev: { module: "page.repos", props: {} } } });
+    expect(s).toEqual({
+      open: ["dev"],
+      minimised: [],
+      focus: "dev",
+      maximised: "dev",
+      views: { dev: { module: "page.repos", props: {} } },
+    });
   });
   it("carries a view in its address and reads back only that shape", () => {
     const view = { module: "page.project", props: { project: "p-1", deep: true } };
@@ -210,13 +216,20 @@ describe("a solo window (the desktop client)", () => {
     const search = href.slice(0, href.indexOf("#"));
     expect(soloOf(search)).toBe("project");
     expect(soloViewOf(search)).toEqual(view);
-    expect(soloViewOf("?view=" + encodeURIComponent('{"module":"m","props":{"x":{"y":1}}}'))).toEqual({ module: "m", props: {} });
+    expect(soloViewOf("?view=" + encodeURIComponent('{"module":"m","props":{"x":{"y":1}}}'))).toEqual({
+      module: "m",
+      props: {},
+    });
     expect(soloViewOf("?view=nope")).toBeNull();
     expect(soloViewOf("?solo=dev")).toBeNull();
   });
   it("keeps its own program and hands another one to a window of its own", () => {
     const before = soloState("chat", { chat: { module: "page.chat", props: {} } });
-    const handed = soloStep("chat", before, setView(before, "research", { module: "page.library", props: { id: "r1" } }));
+    const handed = soloStep(
+      "chat",
+      before,
+      setView(before, "research", { module: "page.library", props: { id: "r1" } }),
+    );
     expect(handed.state).toEqual(before);
     expect(handed.handoff).toEqual({ key: "research", view: { module: "page.library", props: { id: "r1" } } });
     // a program opened without a view opens as the person left it
@@ -228,7 +241,10 @@ describe("a solo window (the desktop client)", () => {
     expect(step.handoff).toBeNull();
     expect(step.state.views).toEqual({ chat: { module: "page.inbox", props: {} } });
     // closing its own program leaves the window as it was
-    expect(soloStep("chat", step.state, closeProgram(step.state, "chat"))).toEqual({ state: step.state, handoff: null });
+    expect(soloStep("chat", step.state, closeProgram(step.state, "chat"))).toEqual({
+      state: step.state,
+      handoff: null,
+    });
   });
 });
 
@@ -273,7 +289,9 @@ describe("one overlay window per screen", () => {
   });
 
   it("keeps a screen's own things under its own keys, the primary one under the old ones", () => {
-    expect(overlayStoreKey("topcoat.overlay.boxes", "?overlay=1&screen=display2&own=1")).toBe("topcoat.overlay.boxes.display2");
+    expect(overlayStoreKey("topcoat.overlay.boxes", "?overlay=1&screen=display2&own=1")).toBe(
+      "topcoat.overlay.boxes.display2",
+    );
     expect(overlayStoreKey("topcoat.overlay.boxes", "?overlay=1&screen=display1")).toBe("topcoat.overlay.boxes");
     expect(overlayStoreKey("topcoat.overlay.boxes", "?overlay=1")).toBe("topcoat.overlay.boxes");
   });
@@ -281,7 +299,13 @@ describe("one overlay window per screen", () => {
   it("reads back the own desktop it stored, and nothing broken", () => {
     window.localStorage.clear();
     expect(loadOwnDesk("display2")).toEqual(EMPTY);
-    const s = { open: ["chat"], minimised: [], focus: "chat", maximised: null, views: { chat: { module: "page.chat", props: {} } } };
+    const s = {
+      open: ["chat"],
+      minimised: [],
+      focus: "chat",
+      maximised: null,
+      views: { chat: { module: "page.chat", props: {} } },
+    };
     saveOwnDesk("display2", s);
     expect(loadOwnDesk("display2")).toEqual(s);
     window.localStorage.setItem("topcoat.overlay.desk.display3", '{"open": "chat", "views": {"x": 1}}');

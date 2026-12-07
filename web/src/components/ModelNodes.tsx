@@ -43,7 +43,7 @@ export function ModelNodes({ api, name, nodes, onChanged, onTransferCreated }: P
   const anyInfo = nodes.flatMap((n) => n.models).find((m) => m.name === name);
 
   async function run(node: NodeSummary, action: ModelAction) {
-    if (action === "models.delete" && !await askConfirm(t("detail.confirmDelete", { model: name }))) {
+    if (action === "models.delete" && !(await askConfirm(t("detail.confirmDelete", { model: name })))) {
       return;
     }
     setPending(node.id);
@@ -67,7 +67,6 @@ export function ModelNodes({ api, name, nodes, onChanged, onTransferCreated }: P
       setPending(null);
     }
   }
-
 
   if (!anyInfo) return null;
 
@@ -107,10 +106,7 @@ export function ModelNodes({ api, name, nodes, onChanged, onTransferCreated }: P
                       <StateBadge state={n.state} />
                     </td>
                     <td data-testid="model-stored">
-                      <span
-                        role="img"
-                        aria-label={t(info ? "model.stored" : "model.notStored")}
-                      >
+                      <span role="img" aria-label={t(info ? "model.stored" : "model.notStored")}>
                         {info ? "✓" : "–"}
                       </span>
                     </td>
@@ -156,9 +152,7 @@ export function ModelNodes({ api, name, nodes, onChanged, onTransferCreated }: P
                                 type="button"
                                 disabled={disabled || info.loaded}
                                 aria-label={t("model.moveFrom", label)}
-                                onClick={() =>
-                                  setDialog({ node: n, mode: "to", move: true, model: info })
-                                }
+                                onClick={() => setDialog({ node: n, mode: "to", move: true, model: info })}
                               >
                                 {t("transfer.move")}
                               </button>
@@ -179,9 +173,7 @@ export function ModelNodes({ api, name, nodes, onChanged, onTransferCreated }: P
                           type="button"
                           disabled={disabled}
                           aria-label={t("model.copyHereAria", label)}
-                          onClick={() =>
-                            setDialog({ node: n, mode: "from", move: false, model: anyInfo })
-                          }
+                          onClick={() => setDialog({ node: n, mode: "from", move: false, model: anyInfo })}
                         >
                           {t("model.copyHere")}
                         </button>
@@ -208,9 +200,7 @@ export function ModelNodes({ api, name, nodes, onChanged, onTransferCreated }: P
           }}
         />
       )}
-      {!onTransferCreated && started > 0 && (
-        <TransferList api={api} model={name} events={[]} refreshKey={started} />
-      )}
+      {!onTransferCreated && started > 0 && <TransferList api={api} model={name} events={[]} refreshKey={started} />}
     </div>
   );
 }

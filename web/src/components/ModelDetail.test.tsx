@@ -89,8 +89,7 @@ describe("ModelDetail", () => {
   it("loads, unloads and reports errors", async () => {
     const { mock, onChanged } = setup([amd, nvidia], {
       "POST /api/nodes/b/actions": () => jsonResponse({ ok: true, result: {} }),
-      "POST /api/nodes/a/actions": () =>
-        jsonResponse({ ok: false, error: { code: "busy", message: "game running" } }),
+      "POST /api/nodes/a/actions": () => jsonResponse({ ok: false, error: { code: "busy", message: "game running" } }),
     });
     fireEvent.click(btn(screen.getByTestId("model-row-b"), "qwen-7b auf node-nvidia laden")!);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
@@ -159,9 +158,20 @@ describe("ModelDetail", () => {
       "GET /api/model-transfers": {
         transfers: [
           {
-            id: "t1", user_id: "u", source_node_id: "a", target_node_id: "b", model: "qwen-7b",
-            target_name: null, size: 1, sha256: null, move: false, status: "done",
-            error_code: null, error: null, created_at: "", updated_at: "",
+            id: "t1",
+            user_id: "u",
+            source_node_id: "a",
+            target_node_id: "b",
+            model: "qwen-7b",
+            target_name: null,
+            size: 1,
+            sha256: null,
+            move: false,
+            status: "done",
+            error_code: null,
+            error: null,
+            created_at: "",
+            updated_at: "",
           },
         ],
       },
@@ -172,8 +182,6 @@ describe("ModelDetail", () => {
   it("shows a friendly empty state for an unknown model", () => {
     setup([amd], {}, "nope");
     expect(screen.getByTestId("model-not-found").textContent).toContain("nope");
-    expect(screen.getByRole("link", { name: "Zurück zu den Modellen" }).getAttribute("href")).toBe(
-      "#/admin/models",
-    );
+    expect(screen.getByRole("link", { name: "Zurück zu den Modellen" }).getAttribute("href")).toBe("#/admin/models");
   });
 });

@@ -23,14 +23,7 @@ import {
   type ProjectTaskStatus,
 } from "./types";
 
-const TASK_STATUSES: readonly ProjectTaskStatus[] = [
-  "todo",
-  "in_progress",
-  "in_review",
-  "blocked",
-  "done",
-  "dropped",
-];
+const TASK_STATUSES: readonly ProjectTaskStatus[] = ["todo", "in_progress", "in_review", "blocked", "done", "dropped"];
 const UNITS = ["minute", "hour", "day", "week", "month", "year"] as const;
 
 type Patch = Omit<ProjectNodePatch, "revision">;
@@ -43,11 +36,7 @@ export interface SaveNotice {
 }
 
 /** The repeat rule a unit and a count make; months and years stay on their day of the month. */
-function repeatRule(
-  every: number,
-  unit: ProjectRepeatRule["unit"],
-  zone: string,
-): ProjectRepeatRule {
+function repeatRule(every: number, unit: ProjectRepeatRule["unit"], zone: string): ProjectRepeatRule {
   return {
     every,
     unit,
@@ -101,18 +90,14 @@ export function NodeDetail({
   const [end, setEnd] = useState(toInputValue(node.end_at, zone));
   const [priority, setPriority] = useState(node.priority ?? 0);
   const [percent, setPercent] = useState(node.percent_done ?? 0);
-  const [estimate, setEstimate] = useState(
-    node.estimate_minutes == null ? "" : String(node.estimate_minutes),
-  );
+  const [estimate, setEstimate] = useState(node.estimate_minutes == null ? "" : String(node.estimate_minutes));
   const [milestone, setMilestone] = useState(!!node.is_milestone);
   const [favorite, setFavorite] = useState(!!node.favorite);
   const [run, setRun] = useState(toDraft(node.run));
   const rule = node.repeat_rule as ProjectRepeatRule | null | undefined;
   const [repeatOn, setRepeatOn] = useState(!!rule);
   const [every, setEvery] = useState(rule?.every ?? 1);
-  const [unit, setUnit] = useState<ProjectRepeatRule["unit"]>(
-    rule?.unit ?? "week",
-  );
+  const [unit, setUnit] = useState<ProjectRepeatRule["unit"]>(rule?.unit ?? "week");
   const movable = nodes.filter((n) => n.kind !== "report" && n.id !== node.id);
   const isTask = node.kind === "task";
   // the task whose iterations this node shows: itself, or the task a result belongs to
@@ -128,9 +113,7 @@ export function NodeDetail({
     if (body !== node.body) patch.body = body;
     if (isTask) {
       const date = (value: string, was: string | null | undefined) =>
-        value === toInputValue(was, zone)
-          ? undefined
-          : fromInputValue(value, zone);
+        value === toInputValue(was, zone) ? undefined : fromInputValue(value, zone);
       const s = date(start, node.start_at);
       const d = date(due, node.due_at);
       const e = date(end, node.end_at);
@@ -140,16 +123,12 @@ export function NodeDetail({
       if (priority !== (node.priority ?? 0)) patch.priority = priority;
       if (percent !== (node.percent_done ?? 0)) patch.percent_done = percent;
       const minutes = estimate === "" ? null : Number(estimate);
-      if (minutes !== (node.estimate_minutes ?? null))
-        patch.estimate_minutes = minutes;
+      if (minutes !== (node.estimate_minutes ?? null)) patch.estimate_minutes = minutes;
       if (milestone !== !!node.is_milestone) patch.is_milestone = milestone;
       if (favorite !== !!node.favorite) patch.favorite = favorite;
       if (runChanged(run, node.run)) patch.run = fromDraft(run);
-      const changedRule = repeatOn
-        ? !rule || rule.every !== every || rule.unit !== unit
-        : !!rule;
-      if (changedRule)
-        patch.repeat_rule = repeatOn ? repeatRule(every, unit, zone) : null;
+      const changedRule = repeatOn ? !rule || rule.every !== every || rule.unit !== unit : !!rule;
+      if (changedRule) patch.repeat_rule = repeatOn ? repeatRule(every, unit, zone) : null;
     }
     if (Object.keys(patch).length > 0) onSave(patch);
   };
@@ -163,20 +142,12 @@ export function NodeDetail({
       <p className="project-muted">{node.ref}</p>
       <label>
         {t("project.nodeTitle")}
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={200}
-        />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
       </label>
       <div className="project-bodyfield">
         <div className="project-bar">
           <span id={`body-${node.id}`}>{t("project.body")}</span>
-          <button
-            type="button"
-            aria-pressed={preview}
-            onClick={() => setPreview((v) => !v)}
-          >
+          <button type="button" aria-pressed={preview} onClick={() => setPreview((v) => !v)}>
             {preview ? t("project.edit") : t("project.preview")}
           </button>
         </div>
@@ -200,12 +171,7 @@ export function NodeDetail({
         <>
           <label>
             {t("project.taskStatus")}
-            <select
-              value={node.status}
-              onChange={(e) =>
-                onSave({ status: e.target.value as ProjectTaskStatus })
-              }
-            >
+            <select value={node.status} onChange={(e) => onSave({ status: e.target.value as ProjectTaskStatus })}>
               {TASK_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {t(`project.taskStatuses.${s}`)}
@@ -226,11 +192,7 @@ export function NodeDetail({
               <div key={key} className="project-bar">
                 <label>
                   {t(`project.${key}`)}
-                  <input
-                    type="datetime-local"
-                    value={value}
-                    onChange={(e) => set(e.target.value)}
-                  />
+                  <input type="datetime-local" value={value} onChange={(e) => set(e.target.value)} />
                 </label>
                 <button type="button" onClick={() => set("")} disabled={!value}>
                   {t("project.clearDate")}
@@ -239,10 +201,7 @@ export function NodeDetail({
             ))}
             <label>
               {t("project.fieldPriority")}
-              <select
-                value={priority}
-                onChange={(e) => setPriority(Number(e.target.value))}
-              >
+              <select value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
                 {[0, 1, 2, 3, 4, 5].map((p) => (
                   <option key={p} value={p}>
                     {p} · {t(`project.priorityLevels.${p}`)}
@@ -262,36 +221,19 @@ export function NodeDetail({
             </label>
             <label>
               {t("project.fieldEstimate")}
-              <input
-                type="number"
-                min={0}
-                value={estimate}
-                onChange={(e) => setEstimate(e.target.value)}
-              />
+              <input type="number" min={0} value={estimate} onChange={(e) => setEstimate(e.target.value)} />
             </label>
             <label className="project-bar">
-              <input
-                type="checkbox"
-                checked={milestone}
-                onChange={(e) => setMilestone(e.target.checked)}
-              />
+              <input type="checkbox" checked={milestone} onChange={(e) => setMilestone(e.target.checked)} />
               {t("project.milestone")}
             </label>
             <label className="project-bar">
-              <input
-                type="checkbox"
-                checked={favorite}
-                onChange={(e) => setFavorite(e.target.checked)}
-              />
+              <input type="checkbox" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} />
               {t("project.favorite")}
             </label>
             <div className="project-bar">
               <label className="project-bar">
-                <input
-                  type="checkbox"
-                  checked={repeatOn}
-                  onChange={(e) => setRepeatOn(e.target.checked)}
-                />
+                <input type="checkbox" checked={repeatOn} onChange={(e) => setRepeatOn(e.target.checked)} />
                 {t("project.repeat")}
               </label>
               {repeatOn && (
@@ -303,9 +245,7 @@ export function NodeDetail({
                     max={1000}
                     aria-label={t("project.repeatEvery")}
                     value={every}
-                    onChange={(e) =>
-                      setEvery(Math.max(1, Number(e.target.value)))
-                    }
+                    onChange={(e) => setEvery(Math.max(1, Number(e.target.value)))}
                   />
                   <select
                     aria-label={t("project.repeat")}
@@ -320,9 +260,7 @@ export function NodeDetail({
                   </select>
                 </>
               )}
-              {!repeatOn && (
-                <span className="project-muted">{t("project.repeatNone")}</span>
-              )}
+              {!repeatOn && <span className="project-muted">{t("project.repeatNone")}</span>}
             </div>
           </fieldset>
         </>
@@ -332,10 +270,7 @@ export function NodeDetail({
           {t("project.save")}
         </button>
         {saveNotice && (
-          <span
-            role={saveNotice.ok ? "status" : "alert"}
-            className={saveNotice.ok ? "project-ok" : "project-error"}
-          >
+          <span role={saveNotice.ok ? "status" : "alert"} className={saveNotice.ok ? "project-ok" : "project-error"}>
             {saveNotice.text}
           </span>
         )}
@@ -344,68 +279,28 @@ export function NodeDetail({
             {t("project.complete")}
           </button>
         )}
-        {isTask &&
-          onRun &&
-          (node.status === "todo" || node.status === "blocked") && (
-            <button type="button" onClick={() => onRun(node)}>
-              {t("project.runNode")}
-            </button>
-          )}
+        {isTask && onRun && (node.status === "todo" || node.status === "blocked") && (
+          <button type="button" onClick={() => onRun(node)}>
+            {t("project.runNode")}
+          </button>
+        )}
       </div>
 
-      {isIssue(node) && (
-        <IssuePanel api={api} task={node} onChanged={onChanged} onError={onError} />
-      )}
+      {isIssue(node) && <IssuePanel api={api} task={node} onChanged={onChanged} onError={onError} />}
       {isTask && !isIssue(node) && !isSubtask(node) && (
-        <LargeTaskPanel
-          api={api}
-          nodeId={node.id}
-          open={hasSubtasks(node, nodes)}
-          onChanged={onChanged}
-        />
+        <LargeTaskPanel api={api} nodeId={node.id} open={hasSubtasks(node, nodes)} onChanged={onChanged} />
       )}
       {node.kind === "topic" && node.title === "Issues" && (
-        <CheckOpenIssues
-          api={api}
-          projectId={node.project_id}
-          onChanged={onChanged}
-          onError={onError}
-        />
+        <CheckOpenIssues api={api} projectId={node.project_id} onChanged={onChanged} onError={onError} />
       )}
 
-      {iterTask && (
-        <IterationPanel
-          api={api}
-          node={node}
-          task={iterTask}
-          onChanged={onChanged}
-          onError={onError}
-        />
-      )}
+      {iterTask && <IterationPanel api={api} node={node} task={iterTask} onChanged={onChanged} onError={onError} />}
 
-      {node.kind !== "report" && (
-        <LabelsEditor
-          api={api}
-          node={node}
-          onChanged={onChanged}
-          onError={onError}
-        />
-      )}
-      <RelationsEditor
-        api={api}
-        node={node}
-        onChanged={onChanged}
-        onError={onError}
-      />
+      {node.kind !== "report" && <LabelsEditor api={api} node={node} onChanged={onChanged} onError={onError} />}
+      <RelationsEditor api={api} node={node} onChanged={onChanged} onError={onError} />
       <RemindersEditor api={api} node={node} zone={zone} onError={onError} />
 
-      <HistoryPane
-        api={api}
-        node={node}
-        zone={zone}
-        onRestored={onRestored}
-        onError={onError}
-      />
+      <HistoryPane api={api} node={node} zone={zone} onRestored={onRestored} onError={onError} />
 
       <label>
         {t("project.moveTo")}
@@ -435,11 +330,7 @@ export function NodeDetail({
             if (answer.trim()) onAnswer(answer.trim());
           }}
         >
-          <p>
-            {node.answer
-              ? `${t("project.answer")}: ${node.answer}`
-              : t("project.unanswered")}
-          </p>
+          <p>{node.answer ? `${t("project.answer")}: ${node.answer}` : t("project.unanswered")}</p>
           <input
             aria-label={t("project.answer")}
             placeholder={t("project.answerPlaceholder")}
@@ -456,12 +347,7 @@ export function NodeDetail({
         <WikiTakeOver api={api} nodeId={node.id} onError={onError} />
       )}
 
-      <MessageBlock
-        api={api}
-        node={node}
-        onChanged={onChanged}
-        onError={onError}
-      />
+      <MessageBlock api={api} node={node} onChanged={onChanged} onError={onError} />
     </div>
   );
 }

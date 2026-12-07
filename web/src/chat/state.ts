@@ -1,13 +1,7 @@
 // State of the chat view: conversations, cached messages, and one running answer per
 // conversation (several can stream at once while the user looks at another one).
 import type { CheckDone, CheckStepEvent, ChatEvent } from "../api/client";
-import type {
-  ActivityItem,
-  ChatMessage,
-  Conversation,
-  ConversationDetail,
-  MemoryItem,
-} from "../types";
+import type { ActivityItem, ChatMessage, Conversation, ConversationDetail, MemoryItem } from "../types";
 
 export interface StreamError {
   code: string;
@@ -153,11 +147,7 @@ function keepPreviews(local: ChatMessage, confirmed: ChatMessage): ChatMessage {
   };
 }
 
-function withMessages(
-  state: ChatState,
-  id: string,
-  update: (messages: ChatMessage[]) => ChatMessage[],
-): ChatState {
+function withMessages(state: ChatState, id: string, update: (messages: ChatMessage[]) => ChatMessage[]): ChatState {
   const detail = state.details[id];
   if (!detail) return state;
   return {
@@ -192,9 +182,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         conversations: [action.conversation, ...others],
-        details: detail
-          ? { ...state.details, [detail.id]: { ...detail, ...action.conversation } }
-          : state.details,
+        details: detail ? { ...state.details, [detail.id]: { ...detail, ...action.conversation } } : state.details,
       };
     }
     case "conversation_removed": {
@@ -402,9 +390,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       if (stream.continues !== null) {
         const id = stream.continues;
         return withMessages(next, action.id, (m) =>
-          m.map((x) =>
-            x.id === id ? { ...x, content: x.content + stream.text, status: "stopped" } : x,
-          ),
+          m.map((x) => (x.id === id ? { ...x, content: x.content + stream.text, status: "stopped" } : x)),
         );
       }
       const partial: ChatMessage = {

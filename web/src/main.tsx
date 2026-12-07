@@ -19,7 +19,8 @@ applyChatList(loadChatList());
 // the overlay of the desktop client: see-through from the first paint (the desktop sets it too)
 if (overlayOf(window.location.search)) document.documentElement.classList.add("tc-overlay");
 // the herald's corner window: see-through too
-if (new URLSearchParams(window.location.search).get("herald") === "1") document.documentElement.classList.add("tc-herald");
+if (new URLSearchParams(window.location.search).get("herald") === "1")
+  document.documentElement.classList.add("tc-herald");
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing");

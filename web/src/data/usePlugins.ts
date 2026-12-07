@@ -18,14 +18,6 @@ export function usePlugins(api: ApiClient, events?: HubEvents): Resource<PluginR
 }
 
 /** One plug-in with its versions and changes; `key` null loads nothing. */
-export function usePlugin(
-  api: ApiClient,
-  key: string | null,
-  events?: HubEvents,
-): Resource<PluginDetail | null> {
-  return useResource(
-    `plugin:${key ?? ""}`,
-    () => (key ? api.plugin(key) : Promise.resolve(null)),
-    { live, events },
-  );
+export function usePlugin(api: ApiClient, key: string | null, events?: HubEvents): Resource<PluginDetail | null> {
+  return useResource(`plugin:${key ?? ""}`, () => (key ? api.plugin(key) : Promise.resolve(null)), { live, events });
 }

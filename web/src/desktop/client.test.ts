@@ -33,7 +33,8 @@ describe("accelerator", () => {
 
 describe("keyLabel", () => {
   it("reads the key in the person's words", () => {
-    const t = (k: string) => ({ "client.mod.ctrl": "Strg", "client.mod.alt": "Alt", "client.key.space": "Leertaste" })[k] ?? k;
+    const t = (k: string) =>
+      ({ "client.mod.ctrl": "Strg", "client.mod.alt": "Alt", "client.key.space": "Leertaste" })[k] ?? k;
     expect(keyLabel("ctrl+alt+Space", t)).toBe("Strg+Alt+Leertaste");
     expect(keyLabel("ctrl+alt+KeyC", t)).toBe("Strg+Alt+C");
   });
@@ -100,7 +101,10 @@ describe("installOverlayMotion", () => {
     const assign = vi.fn();
     vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
     const marks: (string | null)[] = [];
-    const stop = installOverlayMotion(() => 200, (m) => marks.push(m));
+    const stop = installOverlayMotion(
+      () => 200,
+      (m) => marks.push(m),
+    );
     c.onShow!();
     expect(marks).toEqual(["arriving"]);
     vi.advanceTimersByTime(200);
@@ -131,8 +135,14 @@ describe("installOverlayMotion", () => {
     vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
     vi.useFakeTimers();
     const marks: (string | null)[] = [];
-    installOverlayMotion(() => 0, (m) => marks.push(m))();
-    installOverlayMotion(() => 0, (m) => marks.push(m));
+    installOverlayMotion(
+      () => 0,
+      (m) => marks.push(m),
+    )();
+    installOverlayMotion(
+      () => 0,
+      (m) => marks.push(m),
+    );
     c.leave!();
     vi.advanceTimersByTime(0);
     expect(marks[0]).toBeNull();

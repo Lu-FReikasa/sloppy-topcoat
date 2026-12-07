@@ -17,7 +17,9 @@ const manifest = JSON.parse(readFileSync(resolve(process.cwd(), "../proto/ui/mod
 };
 
 function lookup(catalogue: unknown, key: string): unknown {
-  return key.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), catalogue);
+  return key
+    .split(".")
+    .reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), catalogue);
 }
 
 describe("the module registry and the hub's list of modules agree", () => {
@@ -39,7 +41,10 @@ describe("the module registry and the hub's list of modules agree", () => {
 
   it("has a title in both catalogues for every module", () => {
     for (const m of MODULES) {
-      for (const [name, cat] of [["en", en], ["de", de]] as const) {
+      for (const [name, cat] of [
+        ["en", en],
+        ["de", de],
+      ] as const) {
         expect(typeof lookup(cat, m.titleKey), `${name}: ${m.titleKey}`).toBe("string");
       }
     }
@@ -118,7 +123,11 @@ describe("every address of a page (old bookmarks, links in pages) leads to a vie
   });
 
   it("does not offer a module that cannot open without props", () => {
-    expect(MODULES.filter((m) => m.needsProps).map((m) => m.id).sort()).toEqual(["page.document", "page.model", "page.node", "page.tasks"]);
+    expect(
+      MODULES.filter((m) => m.needsProps)
+        .map((m) => m.id)
+        .sort(),
+    ).toEqual(["page.document", "page.model", "page.node", "page.tasks"]);
   });
 });
 

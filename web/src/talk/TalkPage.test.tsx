@@ -1,11 +1,4 @@
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { requestCompose, takeCompose } from "../desktop/compose";
@@ -15,12 +8,7 @@ import { mockFetch } from "../test/mockFetch";
 import { controlledSse, sseResponse } from "../test/sse";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "../voice/fake";
 import { VoiceDepsContext } from "../voice/usePushToTalk";
-import type {
-  ActivityItem,
-  ChatMessage,
-  Conversation,
-  ConversationDetail,
-} from "../types";
+import type { ActivityItem, ChatMessage, Conversation, ConversationDetail } from "../types";
 import { TalkPage, sectionBreaks, visibleMessages } from "./TalkPage";
 
 const CONV: Conversation = {
@@ -32,12 +20,7 @@ const CONV: Conversation = {
   updated_at: "2026-01-01T10:00:00Z",
 };
 
-function msg(
-  id: number,
-  role: "user" | "assistant",
-  content: string,
-  extra = {},
-): ChatMessage {
+function msg(id: number, role: "user" | "assistant", content: string, extra = {}): ChatMessage {
   return {
     id,
     role,
@@ -57,11 +40,7 @@ function msg(
   };
 }
 
-function setup(
-  detail: ConversationDetail,
-  list: Conversation[] = [CONV],
-  extra: Record<string, unknown> = {},
-) {
+function setup(detail: ConversationDetail, list: Conversation[] = [CONV], extra: Record<string, unknown> = {}) {
   const mock = mockFetch({
     "GET /api/conversations": list,
     [`GET /api/conversations/${detail.id}`]: detail,
@@ -105,9 +84,7 @@ describe("TalkPage", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Theme anlegen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.some((c) => c.method === "PUT" && c.url === "/api/ui/themes/dusk"),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "PUT" && c.url === "/api/ui/themes/dusk")).toBe(true),
     );
     expect(screen.getByRole("button", { name: "Vorschau" })).toBeTruthy();
   });
@@ -115,10 +92,7 @@ describe("TalkPage", () => {
   it("shows the history without models, nodes or timings", async () => {
     setup({
       ...CONV,
-      messages: [
-        msg(1, "user", "Hello?"),
-        msg(2, "assistant", "Hello **there**"),
-      ],
+      messages: [msg(1, "user", "Hello?"), msg(2, "assistant", "Hello **there**")],
     });
     expect((await screen.findByText("there")).tagName).toBe("STRONG");
     expect(screen.getByText("Hello?")).toBeTruthy();
@@ -186,12 +160,7 @@ describe("TalkPage", () => {
       "GET /api/conversations/c1/memory": [],
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-    render(
-      <TalkPage
-        api={api}
-        headerActions={<button type="button">Hand over</button>}
-      />,
-    );
+    render(<TalkPage api={api} headerActions={<button type="button">Hand over</button>} />);
     await screen.findByText("Hello?");
     const head = screen.getByTestId("talk-head");
     const stream = screen.getByRole("log");
@@ -234,50 +203,32 @@ describe("TalkPage", () => {
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<TalkPage api={api} />);
     await screen.findByLabelText("Schreib mir …");
-    expect(mock.calls.some((c) => c.url.includes("/conversations//"))).toBe(
-      false,
-    );
+    expect(mock.calls.some((c) => c.url.includes("/conversations//"))).toBe(false);
   });
 
   it("lets a cut-off answer go on", async () => {
     const mock = setup({
       ...CONV,
-      messages: [
-        msg(1, "user", "Tell me"),
-        msg(2, "assistant", "Once upon", { status: "truncated" }),
-      ],
+      messages: [msg(1, "user", "Tell me"), msg(2, "assistant", "Once upon", { status: "truncated" })],
     });
     fireEvent.click(await screen.findByRole("button", { name: "Fortsetzen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.some(
-          (c) =>
-            c.method === "POST" &&
-            c.url.startsWith("/api/conversations/c1/continue"),
-        ),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url.startsWith("/api/conversations/c1/continue"))).toBe(
+        true,
+      ),
     );
   });
 
   it("asks for the last answer again", async () => {
     const mock = setup({
       ...CONV,
-      messages: [
-        msg(1, "user", "Tell me"),
-        msg(2, "assistant", "Once upon a time"),
-      ],
+      messages: [msg(1, "user", "Tell me"), msg(2, "assistant", "Once upon a time")],
     });
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Neu antworten" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Neu antworten" }));
     await waitFor(() =>
-      expect(
-        mock.calls.some(
-          (c) =>
-            c.method === "POST" &&
-            c.url.startsWith("/api/conversations/c1/regenerate"),
-        ),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url.startsWith("/api/conversations/c1/regenerate"))).toBe(
+        true,
+      ),
     );
   });
 
@@ -285,10 +236,7 @@ describe("TalkPage", () => {
     setup(
       {
         ...CONV,
-        messages: [
-          msg(1, "user", "Tell me"),
-          msg(2, "assistant", "Once upon a time"),
-        ],
+        messages: [msg(1, "user", "Tell me"), msg(2, "assistant", "Once upon a time")],
       },
       [CONV],
       {
@@ -301,12 +249,8 @@ describe("TalkPage", () => {
       },
     );
     await screen.findByText("Once upon a time");
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Neu antworten" }),
-    );
-    await waitFor(() =>
-      expect(screen.queryByText("Once upon a time")).toBeNull(),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Neu antworten" }));
+    await waitFor(() => expect(screen.queryByText("Once upon a time")).toBeNull());
     expect(await screen.findByText("Once upon a time")).toBeTruthy();
   });
 
@@ -315,9 +259,7 @@ describe("TalkPage", () => {
       ...CONV,
       messages: [msg(1, "user", "Hi"), msg(2, "assistant", "Hello")],
     });
-    expect(
-      await screen.findByRole("button", { name: "Neu antworten" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Neu antworten" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Fortsetzen" })).toBeNull();
     cleanup();
     setup({ ...CONV, messages: [msg(1, "user", "Hi")] });
@@ -334,11 +276,7 @@ describe("TalkPage", () => {
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<TalkPage api={api} />);
     await waitFor(() =>
-      expect(
-        mock.calls.some(
-          (c) => c.method === "POST" && c.url === "/api/conversations",
-        ),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations")).toBe(true),
     );
     expect(await screen.findByLabelText("Schreib mir …")).toBeTruthy();
   });
@@ -449,11 +387,7 @@ describe("report cards", () => {
       messages: [
         msg(1, "user", "Prüf bitte Plex"),
         msg(2, "assistant", "card", { kind: "report", report: card }),
-        msg(
-          3,
-          "assistant",
-          "Plex läuft, ich habe nichts Auffälliges gefunden.",
-        ),
+        msg(3, "assistant", "Plex läuft, ich habe nichts Auffälliges gefunden."),
       ],
     });
     expect(await screen.findByText("Ergebnis der Prüfung")).toBeTruthy();
@@ -488,9 +422,7 @@ describe("report cards", () => {
     const answer = await screen.findByText(/nichts Auffälliges/);
     expect(screen.queryByText("Schau ich mir an.")).toBeNull();
     const report = screen.getByText("Ergebnis der Prüfung");
-    expect(
-      answer.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(answer.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -527,20 +459,12 @@ describe("visibleMessages", () => {
         "GET /api/conversations/c1/background": { state: "idle" },
       });
       await screen.findByText("Hallo.");
-      await waitFor(() =>
-        expect(screen.queryByTestId("background-work")).toBeNull(),
-      );
+      await waitFor(() => expect(screen.queryByTestId("background-work")).toBeNull());
     });
   });
 
   describe("sections", () => {
-    const seg = (
-      first: number,
-      last: number,
-      from: string,
-      to: string,
-      summary: string | null,
-    ) => ({
+    const seg = (first: number, last: number, from: string, to: string, summary: string | null) => ({
       first_message_id: first,
       last_message_id: last,
       started_at: from,
@@ -553,13 +477,7 @@ describe("visibleMessages", () => {
       enabled: true,
       idle_seconds: 1200,
       segments: [
-        seg(
-          1,
-          2,
-          "2026-01-01T10:00:00Z",
-          "2026-01-01T10:01:00Z",
-          "Plex läuft auf node-a.",
-        ),
+        seg(1, 2, "2026-01-01T10:00:00Z", "2026-01-01T10:01:00Z", "Plex läuft auf node-a."),
         {
           ...seg(3, 4, "2026-01-01T12:00:00Z", "2026-01-01T12:01:00Z", null),
           current: true,
@@ -590,12 +508,8 @@ describe("visibleMessages", () => {
         "GET /api/conversations/c1/segments": { ...SEGMENTS, enabled: false },
       });
       await screen.findByText("Und das Backup?");
-      await waitFor(() =>
-        expect(screen.queryByTestId("section-break")).toBeNull(),
-      );
-      expect(
-        screen.queryByRole("button", { name: "Neuer Abschnitt" }),
-      ).toBeNull();
+      await waitFor(() => expect(screen.queryByTestId("section-break")).toBeNull());
+      expect(screen.queryByRole("button", { name: "Neuer Abschnitt" })).toBeNull();
     });
 
     it("marks a new section as pending and sends the next message into a new chat", async () => {
@@ -610,9 +524,7 @@ describe("visibleMessages", () => {
           status: 500,
         }),
       });
-      fireEvent.click(
-        await screen.findByRole("button", { name: "Neuer Abschnitt" }),
-      );
+      fireEvent.click(await screen.findByRole("button", { name: "Neuer Abschnitt" }));
       expect(await screen.findByTestId("section-pending")).toBeTruthy();
       // the window is empty: the old section is not shown under the new one
       expect(screen.queryByText("Und das Backup?")).toBeNull();
@@ -626,26 +538,18 @@ describe("visibleMessages", () => {
         expect(
           mock.calls.some(
             (c) =>
-              c.url === "/api/conversations/c1/section" &&
-              JSON.stringify(c.body) === JSON.stringify({ force: true }),
+              c.url === "/api/conversations/c1/section" && JSON.stringify(c.body) === JSON.stringify({ force: true }),
           ),
         ).toBe(true),
       );
-      await waitFor(() =>
-        expect(
-          mock.calls.some((c) => c.url === "/api/conversations/c2/messages"),
-        ).toBe(true),
-      );
+      await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/conversations/c2/messages")).toBe(true));
     });
 
     it("shows the chats a chat continues above it, with the summary on the line between", async () => {
       const earlier = {
         ...CONV,
         id: "c0",
-        messages: [
-          msg(10, "user", "Frage von gestern"),
-          msg(11, "assistant", "Antwort von gestern"),
-        ],
+        messages: [msg(10, "user", "Frage von gestern"), msg(11, "assistant", "Antwort von gestern")],
       };
       setup(
         {
@@ -703,18 +607,12 @@ describe("visibleMessages", () => {
     });
 
     it("cuts at a user request without naming a pause", () => {
-      const msgs = [
-        msg(1, "user", "a"),
-        msg(2, "assistant", "b"),
-        msg(3, "user", "c"),
-      ];
+      const msgs = [msg(1, "user", "a"), msg(2, "assistant", "b"), msg(3, "user", "c")];
       const segments = [
         seg(1, 2, "2026-01-01T10:00:00Z", "2026-01-01T10:00:30Z", null),
         seg(3, 3, "2026-01-01T10:02:00Z", "2026-01-01T10:02:00Z", "S"),
       ];
-      expect(sectionBreaks(msgs, segments, 1200)).toEqual([
-        { index: 2, summary: null, pauseMinutes: 0 },
-      ]);
+      expect(sectionBreaks(msgs, segments, 1200)).toEqual([{ index: 2, summary: null, pauseMinutes: 0 }]);
       // one section only: nothing to mark; a section that starts at the top: nothing either
       expect(sectionBreaks(msgs, segments.slice(0, 1), 1200)).toEqual([]);
       expect(sectionBreaks([msg(5, "user", "x")], segments, 1200)).toEqual([]);
@@ -775,10 +673,7 @@ describe("the chain of what the hub does (E7-01)", () => {
       messages: [
         msg(1, "user", "Prüf Plex"),
         msg(2, "assistant", "Teils erreicht.", {
-          activity: [
-            item(1),
-            item(2, { status: "failed", detail: "unreachable" }),
-          ],
+          activity: [item(1), item(2, { status: "failed", detail: "unreachable" })],
         }),
       ],
     });
@@ -802,37 +697,22 @@ describe("the chain of what the hub does (E7-01)", () => {
     setup(
       {
         ...CONV,
-        messages: [
-          msg(1, "user", "Prüf Plex"),
-          msg(2, "assistant", "", { status: "running" }),
-        ],
+        messages: [msg(1, "user", "Prüf Plex"), msg(2, "assistant", "", { status: "running" })],
       },
       [CONV],
       { "GET /api/chat/messages/2/stream?offset=0": () => live.response },
     );
     await screen.findByLabelText("Schreib mir …");
     live.push("meta", META, 0);
-    live.push(
-      "activity",
-      { op: "add", item: item(1, { status: "running" }) },
-      1,
-    );
+    live.push("activity", { op: "add", item: item(1, { status: "running" }) }, 1);
     const chain = await screen.findByTestId("talk-chain");
-    expect(
-      chain.querySelector("[data-testid=activity]")?.hasAttribute("open"),
-    ).toBe(true);
+    expect(chain.querySelector("[data-testid=activity]")?.hasAttribute("open")).toBe(true);
     expect(await screen.findByTestId("check-controls")).toBeTruthy();
     // the plain done-steps list is only the fallback for a hub that sends no chain
     expect(screen.queryByTestId("done-steps")).toBeNull();
     live.push("activity", { op: "update", item: item(1, { status: "ok" }) }, 2);
-    live.push(
-      "activity",
-      { op: "add", item: item(2, { status: "failed", detail: "timeout" }) },
-      3,
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toContain("zu lange"),
-    );
+    live.push("activity", { op: "add", item: item(2, { status: "failed", detail: "timeout" }) }, 3);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("zu lange"));
     live.push(
       "done",
       {
@@ -894,9 +774,7 @@ describe("pointing at code (E8-01)", () => {
     expect(takeShow()).toBeNull();
     live.push("meta", { ...META, message_id: 4 }, 0);
     live.push("activity", { op: "add", item: SHOW }, 1);
-    await waitFor(() =>
-      expect(takeShow()?.path).toBe("hub/src/topcoat_hub/trace_tool.py"),
-    );
+    await waitFor(() => expect(takeShow()?.path).toBe("hub/src/topcoat_hub/trace_tool.py"));
     // the same item arriving again (an update) points once only
     live.push("activity", { op: "update", item: SHOW }, 2);
     live.close();
@@ -905,9 +783,7 @@ describe("pointing at code (E8-01)", () => {
 
   it("puts a text another window handed over into the draft", async () => {
     setup({ ...CONV, messages: [msg(1, "user", "Hallo")] });
-    const input = (await screen.findByLabelText(
-      "Schreib mir …",
-    )) as HTMLTextAreaElement;
+    const input = (await screen.findByLabelText("Schreib mir …")) as HTMLTextAreaElement;
     requestCompose("chat", "Wie wurde das beantwortet?");
     await waitFor(() => expect(input.value).toBe("Wie wurde das beantwortet?"));
   });
@@ -918,17 +794,13 @@ describe("pointing at code (E8-01)", () => {
       messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")],
     });
     expect(await screen.findByText("#2")).toBeTruthy();
-    expect(
-      screen.getAllByRole("button", { name: "In Entwicklung untersuchen" }),
-    ).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "In Entwicklung untersuchen" })).toHaveLength(2);
   });
 
   it("puts 'Have it checked' in the answer's footer as a small button, not as a bar of its own (#77)", async () => {
-    const mock = setup(
-      { ...CONV, messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")] },
-      [CONV],
-      { "POST /api/messages/2/review": { started: true } },
-    );
+    const mock = setup({ ...CONV, messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")] }, [CONV], {
+      "POST /api/messages/2/review": { started: true },
+    });
     const ask = await screen.findByRole("button", { name: "Prüfen lassen" });
     // one per answer, in the line with the answer's time and number, none under the question
     expect(screen.getAllByRole("button", { name: "Prüfen lassen" })).toHaveLength(1);
@@ -985,7 +857,10 @@ describe("push to talk (D127)", () => {
   const link = new FakeVoiceLink();
   const voiceDeps = () => ({ link, mic: new FakeMicrophone(), player: new FakePlayer() });
 
-  function talkSetup(voice: { transcribe: boolean; speak: boolean; dialogue?: boolean }, answer = "Es ist zehn Uhr. Schönen Abend!") {
+  function talkSetup(
+    voice: { transcribe: boolean; speak: boolean; dialogue?: boolean },
+    answer = "Es ist zehn Uhr. Schönen Abend!",
+  ) {
     const mock = mockFetch({
       "GET /api/conversations": [CONV],
       "GET /api/conversations/c1": {
@@ -1022,29 +897,30 @@ describe("push to talk (D127)", () => {
     expect(screen.queryByRole("button", { name: "Gedrückt halten zum Sprechen" })).toBeNull();
   });
 
-  it("holding the key sends what was said as the message and reads the answer out", async () => {
-    const mock = talkSetup({ transcribe: true, speak: true });
-    link.transcripts.push("Wie spät ist es?");
-    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
-    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
-    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
-    fireEvent.pointerUp(key, { pointerId: 1 });
-    // transcript -> new section -> message: several renders of the whole page, which took more
-    // than waitFor's default 1 s on a loaded CI runner (114 ms locally)
-    await waitFor(
-      () =>
-        expect(
-          mock.calls.find((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")
-            ?.body,
-        ).toMatchObject({ content: "Wie spät ist es?" }),
-      { timeout: 5000 },
-    );
-    expect(await screen.findByText("Es ist zehn Uhr. Schönen Abend!")).toBeTruthy();
-    await waitFor(() =>
-      expect(link.spoken.map((s) => s.text)).toEqual(["Es ist zehn Uhr.", "Schönen Abend!"]),
-    );
-    expect(link.spoken[0]!.opts.conversationId).toBe("c1");
-  }, SLOW_PATH_MS);
+  it(
+    "holding the key sends what was said as the message and reads the answer out",
+    async () => {
+      const mock = talkSetup({ transcribe: true, speak: true });
+      link.transcripts.push("Wie spät ist es?");
+      const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+      fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+      await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+      fireEvent.pointerUp(key, { pointerId: 1 });
+      // transcript -> new section -> message: several renders of the whole page, which took more
+      // than waitFor's default 1 s on a loaded CI runner (114 ms locally)
+      await waitFor(
+        () =>
+          expect(
+            mock.calls.find((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")?.body,
+          ).toMatchObject({ content: "Wie spät ist es?" }),
+        { timeout: 5000 },
+      );
+      expect(await screen.findByText("Es ist zehn Uhr. Schönen Abend!")).toBeTruthy();
+      await waitFor(() => expect(link.spoken.map((s) => s.text)).toEqual(["Es ist zehn Uhr.", "Schönen Abend!"]));
+      expect(link.spoken[0]!.opts.conversationId).toBe("c1");
+    },
+    SLOW_PATH_MS,
+  );
 
   it("live mode is a switch with a headphones hint; the hub's transcript reloads the chat (#251)", async () => {
     const mock = talkSetup({ transcribe: true, speak: true, dialogue: true });
@@ -1070,19 +946,23 @@ describe("push to talk (D127)", () => {
     await waitFor(() => expect(screen.queryByText(/nimm wenn möglich Kopfhörer/)).toBeNull());
   });
 
-  it("Ctrl+Space works as the key too, even while typing", async () => {
-    const mock = talkSetup({ transcribe: true, speak: false });
-    link.transcripts.push("Hallo Topcoat");
-    const box = await screen.findByLabelText("Schreib mir …");
-    await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
-    fireEvent.keyDown(box, { code: "Space", key: " ", ctrlKey: true });
-    await screen.findByText("Ich höre zu …");
-    fireEvent.keyUp(box, { code: "Space", key: " ", ctrlKey: true });
-    await waitFor(
-      () => expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
-      { timeout: 5000 }, // as above: the same path, slow on a loaded runner
-    );
-  }, SLOW_PATH_MS);
+  it(
+    "Ctrl+Space works as the key too, even while typing",
+    async () => {
+      const mock = talkSetup({ transcribe: true, speak: false });
+      link.transcripts.push("Hallo Topcoat");
+      const box = await screen.findByLabelText("Schreib mir …");
+      await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+      fireEvent.keyDown(box, { code: "Space", key: " ", ctrlKey: true });
+      await screen.findByText("Ich höre zu …");
+      fireEvent.keyUp(box, { code: "Space", key: " ", ctrlKey: true });
+      await waitFor(
+        () => expect(mock.calls.some((c) => c.url === "/api/conversations/c1/messages")).toBe(true),
+        { timeout: 5000 }, // as above: the same path, slow on a loaded runner
+      );
+    },
+    SLOW_PATH_MS,
+  );
 
   it("what was said while an answer was written never goes into another chat", async () => {
     const live = controlledSse();

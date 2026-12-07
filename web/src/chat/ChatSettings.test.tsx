@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -41,10 +35,8 @@ function show(mock: ReturnType<typeof server>["mock"]) {
   return render(<ChatSettings api={api} />);
 }
 
-const puts = (
-  mock: ReturnType<typeof server>["mock"],
-  url = "/api/chat/settings",
-) => mock.calls.filter((c) => c.method === "PUT" && c.url === url);
+const puts = (mock: ReturnType<typeof server>["mock"], url = "/api/chat/settings") =>
+  mock.calls.filter((c) => c.method === "PUT" && c.url === url);
 
 describe("ChatSettings", () => {
   it("has separate sections for chat and memory, each with its scope and Save", async () => {
@@ -88,14 +80,10 @@ describe("ChatSettings", () => {
     const { mock } = server();
     const first = show(mock);
     const memory = await screen.findByTestId("settings-memory");
-    const box = within(memory).getByLabelText(
-      "Der Assistent führt Notizen über mich",
-    ) as HTMLInputElement;
+    const box = within(memory).getByLabelText("Der Assistent führt Notizen über mich") as HTMLInputElement;
     expect(box.checked).toBe(true);
     expect(box.closest("label")?.className).toContain("check");
-    expect(box.nextElementSibling?.textContent).toBe(
-      "Der Assistent führt Notizen über mich",
-    );
+    expect(box.nextElementSibling?.textContent).toBe("Der Assistent führt Notizen über mich");
 
     fireEvent.click(box);
     expect(within(memory).getByText("Ungespeicherte Änderungen")).toBeTruthy();
@@ -107,9 +95,7 @@ describe("ChatSettings", () => {
     // switching the tab away and back: a fresh page load reads what the hub stored
     first.unmount();
     show(mock);
-    const again = (await screen.findByLabelText(
-      "Der Assistent führt Notizen über mich",
-    )) as HTMLInputElement;
+    const again = (await screen.findByLabelText("Der Assistent führt Notizen über mich")) as HTMLInputElement;
     expect(again.checked).toBe(false);
   });
 
@@ -121,9 +107,7 @@ describe("ChatSettings", () => {
     fireEvent.change(within(chat).getByLabelText("Dein System-Prompt"), {
       target: { value: "Something else entirely" },
     });
-    fireEvent.click(
-      within(memory).getByLabelText("Der Assistent führt Notizen über mich"),
-    );
+    fireEvent.click(within(memory).getByLabelText("Der Assistent führt Notizen über mich"));
     fireEvent.click(within(memory).getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(puts(mock)).toHaveLength(1));
     expect(puts(mock)[0]?.body).toEqual({
@@ -136,10 +120,9 @@ describe("ChatSettings", () => {
     });
     expect(state.user.memory_enabled).toBe(false);
     // the chat draft is untouched and still marked as unsaved
-    expect(
-      (within(chat).getByLabelText("Dein System-Prompt") as HTMLTextAreaElement)
-        .value,
-    ).toBe("Something else entirely");
+    expect((within(chat).getByLabelText("Dein System-Prompt") as HTMLTextAreaElement).value).toBe(
+      "Something else entirely",
+    );
     expect(within(chat).getByText("Ungespeicherte Änderungen")).toBeTruthy();
   });
 
@@ -149,9 +132,7 @@ describe("ChatSettings", () => {
     });
     show(mock);
     const memory = await screen.findByTestId("settings-memory");
-    fireEvent.click(
-      within(memory).getByLabelText("Der Assistent führt Notizen über mich"),
-    );
+    fireEvent.click(within(memory).getByLabelText("Der Assistent führt Notizen über mich"));
     fireEvent.click(within(memory).getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(puts(mock)).toHaveLength(1));
     expect(puts(mock)[0]?.body).not.toHaveProperty("persona_id");
@@ -198,9 +179,7 @@ describe("ChatSettings", () => {
     const memory = await screen.findByTestId("settings-memory");
     expect(within(memory).queryByText("Ungespeicherte Änderungen")).toBeNull();
     expect(within(memory).queryByText("Gespeichert ✓")).toBeNull();
-    const box = within(memory).getByLabelText(
-      "Der Assistent führt Notizen über mich",
-    );
+    const box = within(memory).getByLabelText("Der Assistent führt Notizen über mich");
     fireEvent.click(box);
     fireEvent.click(box);
     expect(within(memory).queryByText("Ungespeicherte Änderungen")).toBeNull();
@@ -220,9 +199,7 @@ describe("ChatSettings", () => {
     fireEvent.change(within(chat).getByLabelText(/Temperatur/), {
       target: { value: "3" },
     });
-    expect(within(chat).getByRole("alert").textContent).toContain(
-      "zwischen 0 und 2",
-    );
+    expect(within(chat).getByRole("alert").textContent).toContain("zwischen 0 und 2");
     expect(
       (
         within(chat).getByRole("button", {
@@ -241,30 +218,20 @@ describe("ChatSettings", () => {
         user: {
           system_prompt: null,
           temperature: null,
-              address: "du",
+          address: "du",
           memory_enabled: true,
         },
         hub: {},
         effective_model: "qwen-7b",
       },
-        "PUT /api/chat/settings": () =>
-        jsonResponse(
-          { detail: { code: "invalid", message: "not saved" } },
-          422,
-        ),
+      "PUT /api/chat/settings": () => jsonResponse({ detail: { code: "invalid", message: "not saved" } }, 422),
     });
     show(failing);
     const memory = await screen.findByTestId("settings-memory");
-    fireEvent.click(
-      within(memory).getByLabelText("Der Assistent führt Notizen über mich"),
-    );
+    fireEvent.click(within(memory).getByLabelText("Der Assistent führt Notizen über mich"));
     fireEvent.click(within(memory).getByRole("button", { name: "Speichern" }));
-    expect((await within(memory).findByRole("alert")).textContent).toContain(
-      "not saved",
-    );
-    expect(
-      within(screen.getByTestId("settings-chat")).queryByRole("alert"),
-    ).toBeNull();
+    expect((await within(memory).findByRole("alert")).textContent).toContain("not saved");
+    expect(within(screen.getByTestId("settings-chat")).queryByRole("alert")).toBeNull();
     expect(within(memory).getByText("Ungespeicherte Änderungen")).toBeTruthy();
   });
 
@@ -272,9 +239,7 @@ describe("ChatSettings", () => {
     const { mock, state } = server();
     show(mock);
     const chat = await screen.findByTestId("settings-chat");
-    const box = within(chat).getByLabelText(
-      /Internet ist in neuen Chats eingeschaltet/,
-    );
+    const box = within(chat).getByLabelText(/Internet ist in neuen Chats eingeschaltet/);
     expect((box as HTMLInputElement).checked).toBe(true);
     fireEvent.click(box);
     fireEvent.click(within(chat).getByRole("button", { name: "Speichern" }));

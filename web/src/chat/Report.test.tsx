@@ -1,11 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
 import { ApiClient } from "../api/client";
@@ -75,12 +68,7 @@ const CARD: ReportCard = {
   calls: 2,
 };
 
-function msg(
-  id: number,
-  role: "user" | "assistant",
-  content: string,
-  extra: Partial<ChatMessage> = {},
-): ChatMessage {
+function msg(id: number, role: "user" | "assistant", content: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id,
     role,
@@ -127,29 +115,19 @@ describe("the report card", () => {
   it("shows the summary, the findings with their marks, the assumptions apart and the proposal", () => {
     card();
     const view = screen.getByTestId("report-card");
-    expect(
-      within(view).getByText("Der Container web wurde wegen Speicher beendet."),
-    ).toBeTruthy();
-    expect(
-      within(view).getByText(/web wurde vom OOM-Killer beendet/),
-    ).toBeTruthy();
+    expect(within(view).getByText("Der Container web wurde wegen Speicher beendet.")).toBeTruthy();
+    expect(within(view).getByText(/web wurde vom OOM-Killer beendet/)).toBeTruthy();
     // an assumption is not among the findings, it has its own part with its own hint
     const assumptions = within(view).getByTestId("report-assumptions");
-    expect(assumptions.textContent).toContain(
-      "Das Limit ist vermutlich zu niedrig",
-    );
+    expect(assumptions.textContent).toContain("Das Limit ist vermutlich zu niedrig");
     expect(assumptions.textContent).toContain("nicht gesehen, nicht bestätigt");
     expect(assumptions.textContent).toContain("docker.inspect");
-    expect(view.querySelector(".report-findings")?.textContent).not.toContain(
-      "vermutlich",
-    );
+    expect(view.querySelector(".report-findings")?.textContent).not.toContain("vermutlich");
     // a contradiction with a note is said
     expect(view.textContent).toContain("widerspricht den Notizen E3");
     // the proposal: impact as given, a way back the check did not state is left out, advice only
     const proposal = within(view).getByTestId("report-proposal");
-    expect(proposal.textContent).toContain(
-      "nur ein Rat — nichts wurde geändert",
-    );
+    expect(proposal.textContent).toContain("nur ein Rat — nichts wurde geändert");
     expect(proposal.textContent).toContain("web startet einmal neu");
     expect(proposal.textContent).not.toContain("Rückweg");
   });
@@ -178,12 +156,8 @@ describe("the report card", () => {
     );
     const note = screen.getByTestId("report-failure");
     expect(note.textContent).toContain("Nicht abrufbar");
-    expect(note.textContent).toContain(
-      "https://example.org/produkt: page not found (404)",
-    );
-    const all = document.querySelector(
-      "details.report-evidence-all",
-    ) as HTMLDetailsElement;
+    expect(note.textContent).toContain("https://example.org/produkt: page not found (404)");
+    const all = document.querySelector("details.report-evidence-all") as HTMLDetailsElement;
     expect(all.open).toBe(false);
   });
 
@@ -204,7 +178,9 @@ describe("the report card", () => {
     );
     const table = screen.getByTestId("report-table");
     expect(table.textContent).toContain("Ergebnistabelle");
-    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    const headers = within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
     expect(headers).toEqual(["Aussage", "Beleg"]);
     expect(within(table).getAllByRole("row")).toHaveLength(3);
     expect(within(table).getByText("Ereignis 225 | audiodg")).toBeTruthy();
@@ -226,7 +202,13 @@ describe("the report card", () => {
           { claim: "Ohne Zitat", tag: "live", evidence: ["E1"], unquoted: true },
         ],
         assumptions: [
-          { claim: "Namen stehen in hub.env", confirm_with: "", evidence: [], downgraded: true, misquoted: "names are set in hub.env" },
+          {
+            claim: "Namen stehen in hub.env",
+            confirm_with: "",
+            evidence: [],
+            downgraded: true,
+            misquoted: "names are set in hub.env",
+          },
         ],
       },
       agent_task_id: CARD.task_id,
@@ -268,9 +250,7 @@ describe("the report card", () => {
     expect(screen.getByTestId("report-body")).toBeTruthy();
     fireEvent.click(screen.getByTestId("report-toggle"));
     expect(screen.queryByTestId("report-body")).toBeNull();
-    expect(
-      screen.getByText("Der Container web wurde wegen Speicher beendet."),
-    ).toBeTruthy();
+    expect(screen.getByText("Der Container web wurde wegen Speicher beendet.")).toBeTruthy();
     fireEvent.click(screen.getByTestId("report-toggle"));
     expect(screen.getByTestId("report-body")).toBeTruthy();
   });
@@ -285,9 +265,7 @@ describe("the report card", () => {
     fireEvent.click(screen.getByTestId("report-copy"));
     await waitFor(() => expect(write).toHaveBeenCalled());
     const text = String(write.mock.calls[0]?.[0]);
-    expect(text).toContain(
-      "Kurzfazit: Der Container web wurde wegen Speicher beendet.",
-    );
+    expect(text).toContain("Kurzfazit: Der Container web wurde wegen Speicher beendet.");
     expect(text).toContain("- [live] web wurde vom OOM-Killer beendet [E1]");
     expect(text).toContain("Annahmen (nicht gesehen, nicht bestätigt):");
     expect(text).not.toContain("Rückweg");
@@ -302,18 +280,13 @@ describe("the report card", () => {
     };
     render(
       <I18nextProvider i18n={i18n}>
-        <MessageView
-          message={{ ...REPORT_MSG, report: covered }}
-          busy={false}
-        />
+        <MessageView message={{ ...REPORT_MSG, report: covered }} busy={false} />
       </I18nextProvider>,
     );
     expect(screen.getByTestId("report-coverage").textContent).toBe(
       "Geprüft auf: vm-docker. Nicht geprüft: vm-two, vm-three — was nicht gefunden wurde, gilt nur für die ersten.",
     );
-    expect(reportToText(i18n.t.bind(i18n) as never, covered)).toContain(
-      "Nicht geprüft: vm-two",
-    );
+    expect(reportToText(i18n.t.bind(i18n) as never, covered)).toContain("Nicht geprüft: vm-two");
     // every machine asked: nothing to say
     cleanup();
     card();
@@ -327,17 +300,13 @@ describe("the report card", () => {
       incomplete: true,
       incomplete_reason: "repeated_calls",
     };
-    expect(reportToText(t, stopped)).toContain(
-      "Unvollständige Prüfung: die Abfragen wiederholten sich",
-    );
+    expect(reportToText(t, stopped)).toContain("Unvollständige Prüfung: die Abfragen wiederholten sich");
     const odd = {
       ...CARD,
       incomplete: true,
       incomplete_reason: "something_new",
     };
-    expect(reportToText(t, odd)).toContain(
-      "Unvollständige Prüfung: something_new",
-    );
+    expect(reportToText(t, odd)).toContain("Unvollständige Prüfung: something_new");
   });
 
   it("says when a check is incomplete", () => {
@@ -348,18 +317,13 @@ describe("the report card", () => {
     };
     render(
       <I18nextProvider i18n={i18n}>
-        <MessageView
-          message={{ ...REPORT_MSG, report: incomplete }}
-          busy={false}
-        />
+        <MessageView message={{ ...REPORT_MSG, report: incomplete }} busy={false} />
       </I18nextProvider>,
     );
     expect(screen.getByTestId("report-incomplete").textContent).toContain(
       "Unvollständige Prüfung: das Modell antwortete nicht in der erwarteten Form",
     );
-    expect(reportToText(i18n.t.bind(i18n) as never, incomplete)).toContain(
-      "Unvollständige Prüfung",
-    );
+    expect(reportToText(i18n.t.bind(i18n) as never, incomplete)).toContain("Unvollständige Prüfung");
   });
 });
 
@@ -483,12 +447,7 @@ describe("a finding request in the chat", () => {
           [
             "done",
             {
-              message: msg(
-                8,
-                "assistant",
-                "Fertig, web braucht mehr Speicher.",
-                { agent_task_id: CARD.task_id },
-              ),
+              message: msg(8, "assistant", "Fertig, web braucht mehr Speicher.", { agent_task_id: CARD.task_id }),
             },
           ],
         ]),
@@ -504,31 +463,21 @@ describe("a finding request in the chat", () => {
     const box = await screen.findByLabelText("Schreib mir …");
     fireEvent.change(box, { target: { value: "Gib mir einen Lagebericht" } });
     fireEvent.click(screen.getByRole("button", { name: "Senden" }));
-    expect(
-      await screen.findByText("Fertig, web braucht mehr Speicher."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Fertig, web braucht mehr Speicher.")).toBeTruthy();
     // one block for the reader: no "looking now" bubble, the card follows the answer
     expect(screen.queryByText("Schau ich mir an.")).toBeNull();
     expect(screen.getByTestId("report-card")).toBeTruthy();
     expect(screen.queryByTestId("progress-line")).toBeNull();
     // the card is folded under the answer; the check is shown once, in the card
-    const folded = document.querySelector(
-      "details.talk-report",
-    ) as HTMLDetailsElement;
+    const folded = document.querySelector("details.talk-report") as HTMLDetailsElement;
     expect(folded.open).toBe(false);
     folded.open = true;
     const checks = screen.getAllByTestId("stored-check");
     expect(checks).toHaveLength(1);
-    expect(
-      within(screen.getByTestId("report-card")).getByTestId("stored-check"),
-    ).toBe(checks[0]);
+    expect(within(screen.getByTestId("report-card")).getByTestId("stored-check")).toBe(checks[0]);
     // the question and the answer; the card sits at the end of the answer's own bubble
     const rows = [...document.querySelectorAll(".talk-msg")];
-    expect(
-      rows.map((r) =>
-        r.className.includes("talk-user") ? "user" : "assistant",
-      ),
-    ).toEqual(["user", "assistant"]);
+    expect(rows.map((r) => (r.className.includes("talk-user") ? "user" : "assistant"))).toEqual(["user", "assistant"]);
     expect(rows[1]?.querySelector("details.talk-report")).toBeTruthy();
   });
 });

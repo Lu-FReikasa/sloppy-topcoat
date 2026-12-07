@@ -146,7 +146,11 @@ describe("an issue's way to the fix", () => {
   });
 
   it("a passed fix into the security core offers no roll-out and says where it goes", async () => {
-    const core = { diff: "diff --git a/x b/x", diff_sha256: "d".repeat(64), core_paths: ["hub/src/topcoat_hub/auth.py"] };
+    const core = {
+      diff: "diff --git a/x b/x",
+      diff_sha256: "d".repeat(64),
+      core_paths: ["hub/src/topcoat_hub/auth.py"],
+    };
     setup([fix("passed", core)]);
     expect((await screen.findByTestId("fix-core")).textContent).toContain("hub/src/topcoat_hub/auth.py");
     expect(screen.queryByRole("button", { name: "Auf den Hub einspielen" })).toBeNull();
@@ -208,7 +212,10 @@ describe("an issue's way to the fix", () => {
 
   it("a shortened fingerprint is whole in the fold, not only in a hover title", async () => {
     const long = `AssertionError | tests/${"deep/".repeat(12)}test_x.py::test_x | assert # == #`;
-    setup([fix("failed", { id: "f-1", failure_print: long }), fix("failed", { id: "f-2", failure_print: "KeyError | x" })]);
+    setup([
+      fix("failed", { id: "f-1", failure_print: long }),
+      fix("failed", { id: "f-2", failure_print: "KeyError | x" }),
+    ]);
     const rows = await screen.findAllByTestId("fix-failed");
     expect(within(rows[0]!).getByTestId("fix-why").textContent).not.toContain(long);
     expect(within(rows[0]!).getByTestId("fix-print").textContent).toBe(long);
@@ -221,8 +228,12 @@ describe("an issue's way to the fix", () => {
     // a live fix's reason in view is the roll-out's message; the build is in the fold
     expect((await screen.findByTestId("fix-why")).textContent).toBe("the hub runs x");
     expect(screen.getByText(/abc\+fix-2\.1/)).toBeTruthy();
-    fireEvent.change(screen.getByRole("textbox", { name: "Was geht noch nicht?" }), { target: { value: "springt noch" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Was geht noch nicht?" }), {
+      target: { value: "springt noch" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Geht nicht: nächster Fix" }));
-    await waitFor(() => expect(api.confirmIssue).toHaveBeenCalledWith("t1", { works: false, feedback: "springt noch" }));
+    await waitFor(() =>
+      expect(api.confirmIssue).toHaveBeenCalledWith("t1", { works: false, feedback: "springt noch" }),
+    );
   });
 });

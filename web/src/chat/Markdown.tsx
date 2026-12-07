@@ -73,9 +73,7 @@ export function copyToClipboard(text: string): Promise<boolean> {
  * "Reply with output", which opens the box with a template to paste the command's output into
  * (the assistant reads it; the user runs the command in their own shell).
  */
-export const ComposeContext = createContext<((text: string, cursorInside: number) => void) | null>(
-  null,
-);
+export const ComposeContext = createContext<((text: string, cursorInside: number) => void) | null>(null);
 
 const SHELL_LANGUAGES = ["bash", "sh", "shell", "zsh", "console", "powershell", "ps1"];
 
@@ -88,7 +86,10 @@ function languageOf(node: ReactNode): string {
 /** The command a shell block runs, for the template: the first line, without a prompt sign. */
 function commandOf(text: string): string {
   const first = text.split("\n").find((l) => l.trim() !== "") ?? "";
-  return first.replace(/^\s*[$#>]\s+/, "").trim().slice(0, 120);
+  return first
+    .replace(/^\s*[$#>]\s+/, "")
+    .trim()
+    .slice(0, 120);
 }
 
 /** Loads mermaid only when a page has a diagram (a dynamic import: the bundle stays small).
@@ -180,11 +181,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
             {t("chat.replyOutput")}
           </button>
         )}
-        <button
-          type="button"
-          className="copy-code"
-          onClick={() => void copyToClipboard(code).then(setCopied)}
-        >
+        <button type="button" className="copy-code" onClick={() => void copyToClipboard(code).then(setCopied)}>
           {copied ? t("chat.copied") : t("chat.copyCode")}
         </button>
       </div>
@@ -198,7 +195,10 @@ const HUB_PICTURE = /^\/api\/reports\/images\/[0-9a-f-]{36}$/;
 
 function Picture({ src, alt }: { src: string; alt: string }) {
   const api = useContext(ThemeCardContext);
-  const load = useCallback((path: string) => (api ? api.reportImage(path) : Promise.reject(new Error("no client"))), [api]);
+  const load = useCallback(
+    (path: string) => (api ? api.reportImage(path) : Promise.reject(new Error("no client"))),
+    [api],
+  );
   if (api && HUB_PICTURE.test(src)) return <HubImage path={src} alt={alt} load={load} />;
   return <span className="muted">[{alt || "image"}]</span>;
 }

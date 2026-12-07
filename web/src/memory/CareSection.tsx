@@ -137,12 +137,7 @@ function CareRun({
                 <li key={key} data-testid="care-change">
                   <p>
                     <strong>{t(`memory.care.action.${c.action}`)}</strong>: “{c.new_text ?? c.text}”
-                    {c.new_text && (
-                      <span className="muted small">
-                        {" "}
-                        ({t("memory.care.was", { text: c.text })})
-                      </span>
-                    )}
+                    {c.new_text && <span className="muted small"> ({t("memory.care.was", { text: c.text })})</span>}
                   </p>
                   <p className="muted small">{c.reason}</p>
                   {c.undo &&
@@ -152,11 +147,7 @@ function CareRun({
                       </span>
                     ) : (
                       <button type="button" onClick={() => onUndo(key, c)}>
-                        {t(
-                          c.undo === "restore"
-                            ? "memory.care.undoRestore"
-                            : "memory.care.undoRevert",
-                        )}
+                        {t(c.undo === "restore" ? "memory.care.undoRestore" : "memory.care.undoRevert")}
                       </button>
                     ))}
                 </li>

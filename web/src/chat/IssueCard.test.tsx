@@ -30,7 +30,11 @@ describe("an issue in a chat", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Export der Akte geht nicht " } });
     fireEvent.click(screen.getByRole("button", { name: "Als Issue anlegen" }));
     await waitFor(() =>
-      expect(file).toHaveBeenCalledWith({ text: "Export der Akte geht nicht", application: "project", conversation: "c1" }),
+      expect(file).toHaveBeenCalledWith({
+        text: "Export der Akte geht nicht",
+        application: "project",
+        conversation: "c1",
+      }),
     );
     expect(await screen.findByText("Issue 2.5")).toBeTruthy();
   });

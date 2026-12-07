@@ -72,9 +72,16 @@ describe("setlists", () => {
 });
 
 describe("setlist views", () => {
-  const song = (id: string, title: string, artist: string): SheetSummary => ({ ...sheet(id, title, "2026-11-20T09:00:00Z"), artist });
+  const song = (id: string, title: string, artist: string): SheetSummary => ({
+    ...sheet(id, title, "2026-11-20T09:00:00Z"),
+    artist,
+  });
   // the evening's order: 1 Zebra (Alpha Band), 2 Moon (Beta Band), 3 deleted, 4 Apple (Beta Band), 5 Zebra again
-  const list = [song("z", "Zebra Song", "Alpha Band"), song("m", "Moon Song", "Beta Band"), song("p", "Apple Song", "Beta Band")];
+  const list = [
+    song("z", "Zebra Song", "Alpha Band"),
+    song("m", "Moon Song", "Beta Band"),
+    song("p", "Apple Song", "Beta Band"),
+  ];
   const items = ["z", "m", "gone", "p", "z"].map((sheet_id) => ({ sheet_id, newest: false }));
   const entries = resolveSetlist(items, list);
 

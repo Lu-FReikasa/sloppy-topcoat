@@ -1,14 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  PAPER_CSS,
-  ReportBody,
-  exportHtml,
-  fileName,
-  headingsOf,
-  slug,
-  stripFrontMatter,
-} from "./reportDoc";
+import { PAPER_CSS, ReportBody, exportHtml, fileName, headingsOf, slug, stripFrontMatter } from "./reportDoc";
 
 afterEach(cleanup);
 
@@ -73,11 +65,7 @@ describe("the page", () => {
   });
 
   it("marks the banner of an incomplete research", () => {
-    render(
-      <ReportBody
-        text={"# T\n\n**Diese Recherche ist unvollständig.** Sie wurde vorzeitig beendet.\n"}
-      />,
-    );
+    render(<ReportBody text={"# T\n\n**Diese Recherche ist unvollständig.** Sie wurde vorzeitig beendet.\n"} />);
     expect(document.querySelector("p.report-banner")).not.toBeNull();
   });
 
@@ -91,7 +79,7 @@ describe("the page", () => {
 describe("the export", () => {
   it("is a file that stands alone", () => {
     const html = exportHtml('A <b>"title"</b> & more', DOC, "de");
-    expect(html.startsWith("<!doctype html><html lang=\"de\">")).toBe(true);
+    expect(html.startsWith('<!doctype html><html lang="de">')).toBe(true);
     expect(html).toContain("<title>A &#60;b&#62;&#34;title&#34;&#60;/b&#62; &#38; more</title>");
     expect(html).toContain('<a href="#vorwort">Vorwort</a>');
     expect(html).toContain('<h2 id="vorwort">Vorwort</h2>');

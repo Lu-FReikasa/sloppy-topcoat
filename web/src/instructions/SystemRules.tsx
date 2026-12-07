@@ -31,15 +31,12 @@ export function SystemRules({ api, rules, admin, onChanged, onError }: Props) {
   return (
     <section className="core-slice" aria-label={t("instructions.system.heading")}>
       <h2>{t("instructions.system.heading")}</h2>
-      <p className="muted small">
-        {admin ? t("instructions.system.adminNote") : t("instructions.system.readOnly")}
-      </p>
+      <p className="muted small">{admin ? t("instructions.system.adminNote") : t("instructions.system.readOnly")}</p>
       <ul className="core-items">
         {rules.map((r) => (
           <li key={r.id} className="core-item" data-testid="system-rules">
             <p className="muted small">
-              {t(`instructions.system.lang.${r.lang}`)} ·{" "}
-              {t("memory.version", { value: r.version })}
+              {t(`instructions.system.lang.${r.lang}`)} · {t("memory.version", { value: r.version })}
             </p>
             {editing === r.lang ? (
               <div className="stack">
@@ -51,12 +48,7 @@ export function SystemRules({ api, rules, admin, onChanged, onError }: Props) {
                   onChange={(e) => setText(e.target.value)}
                 />
                 <div className="row-actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={!text.trim()}
-                    onClick={() => void save(r.lang)}
-                  >
+                  <button type="button" className="primary" disabled={!text.trim()} onClick={() => void save(r.lang)}>
                     {t("instructions.save")}
                   </button>
                   <button type="button" onClick={() => setEditing(null)}>

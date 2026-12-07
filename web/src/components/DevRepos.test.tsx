@@ -60,9 +60,7 @@ describe("DevRepos", () => {
     expect(selects).toHaveLength(1);
     fireEvent.change(selects[0]!, { target: { value: "none" } });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "PATCH")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "PATCH")).toBe(true));
     expect(mock.calls.find((c) => c.method === "PATCH")?.body).toEqual({
       mode: "read",
       test_template: "none",
@@ -87,12 +85,8 @@ describe("DevRepos", () => {
       target: { value: "https://github.com/acme/app" },
     });
     fireEvent.change(inputs[2]!, { target: { value: "github_pat_secret" } });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Hinzufügen und prüfen" }),
-    );
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "POST")).toBe(true),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Hinzufügen und prüfen" }));
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "POST")).toBe(true));
     expect(mock.calls.find((c) => c.method === "POST")?.body).toEqual({
       name: "app",
       repo: "https://github.com/acme/app",
@@ -100,11 +94,7 @@ describe("DevRepos", () => {
       mode: "read",
       test_template: "none",
     });
-    await waitFor(() =>
-      expect(
-        (container.querySelectorAll("input")[2] as HTMLInputElement).value,
-      ).toBe(""),
-    );
+    await waitFor(() => expect((container.querySelectorAll("input")[2] as HTMLInputElement).value).toBe(""));
   });
 
   it("shows the hub's refusal in words", async () => {
@@ -127,9 +117,7 @@ describe("DevRepos", () => {
     fireEvent.change(inputs[0]!, { target: { value: "x" } });
     fireEvent.change(inputs[1]!, { target: { value: "acme/missing" } });
     fireEvent.change(inputs[2]!, { target: { value: "tok" } });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Hinzufügen und prüfen" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Hinzufügen und prüfen" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
@@ -143,15 +131,9 @@ describe("DevRepos", () => {
     render(<DevRepos api={api(mock)} />);
     await screen.findByText("acme/app");
     fireEvent.click(screen.getByRole("button", { name: "Neu prüfen" }));
-    await waitFor(() =>
-      expect(
-        mock.calls.some((c) => c.url.endsWith("/api/dev/repos/r1/refresh")),
-      ).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url.endsWith("/api/dev/repos/r1/refresh"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Entfernen" }));
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true));
   });
 
   it("shows the diff in a proposal first and offers the push only on a test-branch repository", async () => {
@@ -245,9 +227,7 @@ describe("local and external repositories (D76)", () => {
     expect(screen.getByTestId("clone-of").textContent).toContain("acme/app");
     expect(external.textContent).toContain("acme/app");
     expect(screen.getByTestId("clones").textContent).toContain("app-local");
-    expect(
-      screen.getByRole("button", { name: "Lokalen Klon anlegen" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Lokalen Klon anlegen" })).toBeTruthy();
   });
 
   it("lists the branches under their repository and takes one into the default branch", async () => {
@@ -256,41 +236,27 @@ describe("local and external repositories (D76)", () => {
       "GET /api/dev/repos": BOTH,
       "GET /api/dev/repos/l1/branches": BRANCHES,
       "POST /api/dev/repos/l1/merge": { merged: true, into: "trunk" },
-      "POST /api/dev/repos/l1/branches": () =>
-        jsonResponse({ created: true }, 201),
+      "POST /api/dev/repos/l1/branches": () => jsonResponse({ created: true }, 201),
     });
     render(<DevRepos api={api(mock)} />);
     fireEvent.click(await screen.findByRole("button", { name: "Branches" }));
     const rows = await screen.findAllByTestId("repo-branch");
-    expect(rows.map((r) => r.querySelector("code")?.textContent)).toEqual([
-      "app-local/trunk",
-      "app-local/topcoat/fix",
-    ]);
-    fireEvent.click(
-      screen.getByRole("button", { name: "In trunk übernehmen" }),
-    );
+    expect(rows.map((r) => r.querySelector("code")?.textContent)).toEqual(["app-local/trunk", "app-local/topcoat/fix"]);
+    fireEvent.click(screen.getByRole("button", { name: "In trunk übernehmen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.url === "/api/dev/repos/l1/merge")?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.url === "/api/dev/repos/l1/merge")?.body).toEqual({
         branch: "topcoat/fix",
       }),
     );
-    expect(
-      await screen.findByText("topcoat/fix wurde in trunk übernommen."),
-    ).toBeTruthy();
+    expect(await screen.findByText("topcoat/fix wurde in trunk übernommen.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Neuer Branch in app-local/), {
       target: { value: "feature" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Lokalen Branch anlegen" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Lokalen Branch anlegen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find(
-          (c) => c.url === "/api/dev/repos/l1/branches" && c.method === "POST",
-        )?.body,
-      ).toEqual({ name: "feature" }),
+      expect(mock.calls.find((c) => c.url === "/api/dev/repos/l1/branches" && c.method === "POST")?.body).toEqual({
+        name: "feature",
+      }),
     );
   });
 
@@ -301,14 +267,10 @@ describe("local and external repositories (D76)", () => {
       "POST /api/dev/repos/local": () => jsonResponse(LOCAL, 201),
     });
     render(<DevRepos api={api(mock)} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Lokalen Klon anlegen" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Lokalen Klon anlegen" }));
     fireEvent.click(screen.getByRole("button", { name: "Klonen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.url === "/api/dev/repos/r1/clone")?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.url === "/api/dev/repos/r1/clone")?.body).toEqual({
         name: "app-local",
       }),
     );
@@ -318,9 +280,7 @@ describe("local and external repositories (D76)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.find((c) => c.url === "/api/dev/repos/local")?.body,
-      ).toEqual({
+      expect(mock.calls.find((c) => c.url === "/api/dev/repos/local")?.body).toEqual({
         name: "notes",
         branch: "main",
         test_template: "none",

@@ -30,13 +30,8 @@ interface Tile {
  *  failures, waiting, the machines and the most used model, and the share of green second looks. */
 export function tilesOf(measure: Measurements, quality: QualityCounters): Tile[] {
   const known = new Set(APPLICATIONS.map(([a]) => a));
-  const extra = [...new Set(measure.rows.map((r) => r.application))].filter(
-    (a) => a && !known.has(a),
-  );
-  const all: [string, string][] = [
-    ...APPLICATIONS,
-    ...extra.map((a): [string, string] => [a, ""]),
-  ];
+  const extra = [...new Set(measure.rows.map((r) => r.application))].filter((a) => a && !known.has(a));
+  const all: [string, string][] = [...APPLICATIONS, ...extra.map((a): [string, string] => [a, ""])];
   return all.map(([application, titleKey]) => {
     const rows = measure.rows.filter((r) => r.application === application);
     const requests = rows.reduce((s, r) => s + r.requests, 0);
@@ -77,20 +72,11 @@ type Tab = "overview" | "measurements";
 
 /** Detail page of one application: tabs for the figures and the measurements (plan P1). The
  *  other tabs of the plan (flow, models as exceptions, tools and rights, memory) follow later. */
-function ApplicationDetail({
-  tile,
-  measure,
-  onBack,
-}: {
-  tile: Tile;
-  measure: Measurements;
-  onBack: () => void;
-}) {
+function ApplicationDetail({ tile, measure, onBack }: { tile: Tile; measure: Measurements; onBack: () => void }) {
   const tabList = useTabList();
   const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<Tab>("overview");
-  const number = (value: number, digits = 1) =>
-    value.toLocaleString(i18n.language, { maximumFractionDigits: digits });
+  const number = (value: number, digits = 1) => value.toLocaleString(i18n.language, { maximumFractionDigits: digits });
   const rows = rowsOf(measure, tile.application);
 
   return (
@@ -101,13 +87,7 @@ function ApplicationDetail({
       <h3>{tile.titleKey ? t(tile.titleKey) : tile.application}</h3>
       <div role="tablist" {...tabList} aria-label={t("applications.tabs")}>
         {(["overview", "measurements"] as Tab[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-          >
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
             {t(`applications.tab.${key}`)}
           </button>
         ))}
@@ -127,9 +107,7 @@ function ApplicationDetail({
           <dt>{t("applications.topModel")}</dt>
           <dd>{tile.topModel ?? "–"}</dd>
           <dt>{t("applications.green")}</dt>
-          <dd>
-            {tile.greenShare === null ? "–" : `${Math.round(tile.greenShare * 100)} %`}
-          </dd>
+          <dd>{tile.greenShare === null ? "–" : `${Math.round(tile.greenShare * 100)} %`}</dd>
         </dl>
       )}
       {tab === "measurements" &&
@@ -191,14 +169,11 @@ export function ApplicationsPage({ api }: { api: ApiClient }) {
     };
   }, [api, t, i18n]);
 
-  const number = (value: number, digits = 1) =>
-    value.toLocaleString(i18n.language, { maximumFractionDigits: digits });
+  const number = (value: number, digits = 1) => value.toLocaleString(i18n.language, { maximumFractionDigits: digits });
 
   const current = tiles?.find((x) => x.application === open);
   if (current && measure) {
-    return (
-      <ApplicationDetail tile={current} measure={measure} onBack={() => setOpen(null)} />
-    );
+    return <ApplicationDetail tile={current} measure={measure} onBack={() => setOpen(null)} />;
   }
 
   return (
@@ -233,8 +208,7 @@ export function ApplicationsPage({ api }: { api: ApiClient }) {
                 {t("applications.cutOff")}: {tile.cutOff}
               </p>
               <p className="small">
-                {t("applications.waited")}:{" "}
-                {tile.waitedSeconds === null ? "–" : number(tile.waitedSeconds)}
+                {t("applications.waited")}: {tile.waitedSeconds === null ? "–" : number(tile.waitedSeconds)}
                 {" · "}
                 {t("applications.nodes")}: {tile.nodes}
               </p>
@@ -242,8 +216,7 @@ export function ApplicationsPage({ api }: { api: ApiClient }) {
                 {t("applications.topModel")}: {tile.topModel ?? "–"}
               </p>
               <p className="small">
-                {t("applications.green")}:{" "}
-                {tile.greenShare === null ? "–" : `${Math.round(tile.greenShare * 100)} %`}
+                {t("applications.green")}: {tile.greenShare === null ? "–" : `${Math.round(tile.greenShare * 100)} %`}
               </p>
             </article>
           ))}

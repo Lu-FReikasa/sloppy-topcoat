@@ -8,8 +8,7 @@ export const SIGNED_PREFIX = "topcoat-update-v1\n";
 
 // PKCS#8 of an Ed25519 private key is this fixed header followed by the 32-byte seed.
 const PKCS8_PREFIX = Uint8Array.from([
-  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04,
-  0x22, 0x04, 0x20,
+  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
 ]);
 
 export class KeyFileError extends Error {}
@@ -26,10 +25,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 function fromBase64Url(text: string): Uint8Array {
-  return fromBase64(
-    text.replace(/-/g, "+").replace(/_/g, "/") +
-      "=".repeat((4 - (text.length % 4)) % 4),
-  );
+  return fromBase64(text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4));
 }
 
 /** The seed in a key file (`topcoat-update-key-v1 <base64 seed>`); anything else is refused. */
@@ -50,12 +46,8 @@ export function parseKeyFile(text: string): Uint8Array {
 
 /** The id of a public key: the first 16 hex digits of its SHA-256 (the same as the node's). */
 export async function keyIdOf(pub: Uint8Array): Promise<string> {
-  const sum = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", pub as BufferSource),
-  );
-  return Array.from(sum.slice(0, 8), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", pub as BufferSource));
+  return Array.from(sum.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export interface SigningKey {
@@ -78,13 +70,7 @@ export async function importSigningKey(seed: Uint8Array): Promise<SigningKey> {
   const pkcs8 = new Uint8Array(PKCS8_PREFIX.length + seed.length);
   pkcs8.set(PKCS8_PREFIX);
   pkcs8.set(seed, PKCS8_PREFIX.length);
-  const key = await crypto.subtle.importKey(
-    "pkcs8",
-    pkcs8,
-    { name: "Ed25519" },
-    true,
-    ["sign"],
-  );
+  const key = await crypto.subtle.importKey("pkcs8", pkcs8, { name: "Ed25519" }, true, ["sign"]);
   pkcs8.fill(0);
   const jwk = await crypto.subtle.exportKey("jwk", key);
   if (!jwk.x) throw new KeyFileError("the public half could not be derived");
@@ -93,20 +79,12 @@ export async function importSigningKey(seed: Uint8Array): Promise<SigningKey> {
 }
 
 /** The raw signature of some bytes. */
-export async function signBytes(
-  key: CryptoKey,
-  bytes: Uint8Array,
-): Promise<Uint8Array> {
-  return new Uint8Array(
-    await crypto.subtle.sign({ name: "Ed25519" }, key, bytes as BufferSource),
-  );
+export async function signBytes(key: CryptoKey, bytes: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, bytes as BufferSource));
 }
 
 /** The signature line of one manifest, exactly as the update channel reads it. */
-export async function signManifest(
-  signing: SigningKey,
-  manifest: string,
-): Promise<string> {
+export async function signManifest(signing: SigningKey, manifest: string): Promise<string> {
   const message = new TextEncoder().encode(SIGNED_PREFIX + manifest);
   const sig = await signBytes(signing.key, message);
   return `${SIG_SCHEME} ${signing.keyId} ${toBase64(sig)}`;

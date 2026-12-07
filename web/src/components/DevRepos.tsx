@@ -35,8 +35,7 @@ export function DevRepos({ api }: Props) {
 
   const fail = useCallback(
     (err: unknown) => {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     },
     [t, i18n],
   );
@@ -109,7 +108,7 @@ export function DevRepos({ api }: Props) {
   }
 
   async function remove(r: DevRepo) {
-    if (!await askConfirm(t("repos.confirmRemove", { name: r.name }))) return;
+    if (!(await askConfirm(t("repos.confirmRemove", { name: r.name })))) return;
     setError(null);
     try {
       await api.removeDevRepo(r.id);
@@ -143,23 +142,11 @@ export function DevRepos({ api }: Props) {
           ) : (
             <ul className="repo-list" data-testid="local-repos">
               {locals.map((r) => (
-                <LocalRepoCard
-                  key={r.id}
-                  api={api}
-                  repo={r}
-                  all={list.repos}
-                  onChanged={reload}
-                  onError={fail}
-                />
+                <LocalRepoCard key={r.id} api={api} repo={r} all={list.repos} onChanged={reload} onError={fail} />
               ))}
             </ul>
           )}
-          <NewLocalRepo
-            api={api}
-            list={list}
-            onCreated={reload}
-            onError={fail}
-          />
+          <NewLocalRepo api={api} list={list} onCreated={reload} onError={fail} />
           <h2>{t("repos.externalHeading")}</h2>
           <p className="muted small">{t("repos.externalHint")}</p>
           {externals.length === 0 ? (
@@ -175,25 +162,18 @@ export function DevRepos({ api }: Props) {
                       <strong>{r.name}</strong>
                       <span className="chip">{t("repos.kindExternal")}</span>
                       <code>{r.full_name}</code>
-                      {st?.private && (
-                        <span className="chip">{t("repos.private")}</span>
-                      )}
+                      {st?.private && <span className="chip">{t("repos.private")}</span>}
                     </div>
                     {(r.clones?.length ?? 0) > 0 && (
                       <p className="small" data-testid="clones">
                         {t("repos.clonesHere", {
                           names: (r.clones ?? [])
-                            .map(
-                              (id) =>
-                                list.repos.find((x) => x.id === id)?.name ?? id,
-                            )
+                            .map((id) => list.repos.find((x) => x.id === id)?.name ?? id)
                             .join(", "),
                         })}
                       </p>
                     )}
-                    {r.mode === "test-branch" && (
-                      <p className="muted small">{t("repos.legacy")}</p>
-                    )}
+                    {r.mode === "test-branch" && <p className="muted small">{t("repos.legacy")}</p>}
                     <dl className="repo-facts">
                       <div>
                         <dt>{t("repos.colBranch")}</dt>
@@ -201,9 +181,7 @@ export function DevRepos({ api }: Props) {
                       </div>
                       <div>
                         <dt>{t("repos.colMode")}</dt>
-                        <dd>
-                          {t(`repos.mode${r.mode}`, { defaultValue: r.mode })}
-                        </dd>
+                        <dd>{t(`repos.mode${r.mode}`, { defaultValue: r.mode })}</dd>
                       </div>
                       <div>
                         <dt>{t("repos.template")}</dt>
@@ -224,14 +202,8 @@ export function DevRepos({ api }: Props) {
                       ) : (
                         st && (
                           <>
-                            {st.open_prs != null && (
-                              <div>
-                                {t("repos.prs", { count: st.open_prs })}
-                              </div>
-                            )}
-                            <div>
-                              {t("repos.branches", { count: st.branches ?? 0 })}
-                            </div>
+                            {st.open_prs != null && <div>{t("repos.prs", { count: st.open_prs })}</div>}
+                            <div>{t("repos.branches", { count: st.branches ?? 0 })}</div>
                             {(st.test_branches?.length ?? 0) > 0 && (
                               <div className="small">
                                 {t("repos.testBranches", {
@@ -242,30 +214,15 @@ export function DevRepos({ api }: Props) {
                           </>
                         )
                       )}
-                      {checked && (
-                        <div className="muted small">
-                          {t("repos.checked", { when: checked })}
-                        </div>
-                      )}
+                      {checked && <div className="muted small">{t("repos.checked", { when: checked })}</div>}
                     </div>
                     <div className="repo-actions">
-                      <CloneLocal
-                        api={api}
-                        repo={r}
-                        list={list}
-                        onCloned={reload}
-                        onError={fail}
-                      />
+                      <CloneLocal api={api} repo={r} list={list} onCloned={reload} onError={fail} />
                       <button type="button" onClick={() => void refresh(r)}>
                         {t("repos.refresh")}
                       </button>
                       {r.mode === "test-branch" && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPushing(pushing === r.id ? null : r.id)
-                          }
-                        >
+                        <button type="button" onClick={() => setPushing(pushing === r.id ? null : r.id)}>
                           {t("repos.push")}
                         </button>
                       )}
@@ -286,20 +243,13 @@ export function DevRepos({ api }: Props) {
       )}
 
       {editing && (
-        <form
-          className="form-grid"
-          data-testid="repo-edit"
-          onSubmit={(e) => void saveEdit(e)}
-        >
+        <form className="form-grid" data-testid="repo-edit" onSubmit={(e) => void saveEdit(e)}>
           <h2>{t("repos.editing", { name: editing.name })}</h2>
           {editing.mode === "test-branch" && (
             // an old registration for work on GitHub branches may still be turned back to read
             <label>
               {t("repos.mode")}
-              <select
-                value={editMode}
-                onChange={(e) => setEditMode(e.target.value)}
-              >
+              <select value={editMode} onChange={(e) => setEditMode(e.target.value)}>
                 {modes.map((m) => (
                   <option key={m} value={m}>
                     {t(`repos.mode${m}`, { defaultValue: m })}
@@ -310,10 +260,7 @@ export function DevRepos({ api }: Props) {
           )}
           <label>
             {t("repos.template")}
-            <select
-              value={editTemplate}
-              onChange={(e) => setEditTemplate(e.target.value)}
-            >
+            <select value={editTemplate} onChange={(e) => setEditTemplate(e.target.value)}>
               {templates.map((m) => (
                 <option key={m} value={m}>
                   {t(`repos.template${m}`, { defaultValue: m })}
@@ -346,38 +293,20 @@ export function DevRepos({ api }: Props) {
       <form className="form-grid" onSubmit={(e) => void add(e)}>
         <label>
           {t("repos.name")}
-          <input
-            type="text"
-            value={name}
-            placeholder={t("repos.namePh")}
-            onChange={(e) => setName(e.target.value)}
-          />
+          <input type="text" value={name} placeholder={t("repos.namePh")} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
           {t("repos.repo")}
-          <input
-            type="text"
-            value={repo}
-            placeholder={t("repos.repoPh")}
-            onChange={(e) => setRepo(e.target.value)}
-          />
+          <input type="text" value={repo} placeholder={t("repos.repoPh")} onChange={(e) => setRepo(e.target.value)} />
         </label>
         <label>
           {t("repos.token")}
-          <input
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-          />
+          <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
         </label>
         <p className="muted small">{t("repos.tokenHint")}</p>
         <label>
           {t("repos.template")}
-          <select
-            value={template}
-            onChange={(e) => setTemplate(e.target.value)}
-          >
+          <select value={template} onChange={(e) => setTemplate(e.target.value)}>
             {templates.map((m) => (
               <option key={m} value={m}>
                 {t(`repos.template${m}`, { defaultValue: m })}
@@ -385,11 +314,7 @@ export function DevRepos({ api }: Props) {
             ))}
           </select>
         </label>
-        <button
-          type="submit"
-          className="primary"
-          disabled={busy || !name.trim() || !repo.trim() || !token.trim()}
-        >
+        <button type="submit" className="primary" disabled={busy || !name.trim() || !repo.trim() || !token.trim()}>
           {t("repos.submit")}
         </button>
       </form>

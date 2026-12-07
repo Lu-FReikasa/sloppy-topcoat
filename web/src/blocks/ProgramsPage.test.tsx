@@ -33,7 +33,6 @@ const CATALOGUE = {
   depths: ["quick", "default", "thorough"],
 };
 
-
 function setup() {
   const mock = mockFetch({
     "GET /api/blocks/programs": [
@@ -43,7 +42,18 @@ function setup() {
     "POST /api/blocks/validate": { ok: true },
     "PUT /api/blocks/programs/my_copy": { saved: "my_copy" },
     "POST /api/blocks/runs": () =>
-      jsonResponse({ id: "r1", program: "x", status: "ok", error: "", reason: "", notes: [], filed: [], variables: { draft: "text" }, authors: { draft: "big" }, steps: [{ event: "step", seq: 0, path: "stack[0]", b: "agent", state: "done", preview: "text" }] }),
+      jsonResponse({
+        id: "r1",
+        program: "x",
+        status: "ok",
+        error: "",
+        reason: "",
+        notes: [],
+        filed: [],
+        variables: { draft: "text" },
+        authors: { draft: "big" },
+        steps: [{ event: "step", seq: 0, path: "stack[0]", b: "agent", state: "done", preview: "text" }],
+      }),
     "GET /api/blocks/runs/r1": () => jsonResponse({}),
   });
   return { mock, api: new ApiClient({ token: "t", fetchImpl: mock.fetch }) };
@@ -74,15 +84,24 @@ describe("ProgramsPage", () => {
     fireEvent.change(saveAs, { target: { value: "my_copy" } });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
-    expect((mock.calls.find((c) => c.method === "PUT")?.body as { program: { name: string } }).program.name).toBe("my_copy");
+    expect((mock.calls.find((c) => c.method === "PUT")?.body as { program: { name: string } }).program.name).toBe(
+      "my_copy",
+    );
   });
 
   it("runs a saved copy for a function that may be bound, and names it in the list", async () => {
     const quick = { ...PROGRAM, name: "quick", title: "Quick" };
     const mock = mockFetch({
       "GET /api/blocks/programs": [
-        { name: "research_report", title: "Research report", inputs: PROGRAM.inputs, program: PROGRAM,
-          builtin: true, bindable: true, bound: null },
+        {
+          name: "research_report",
+          title: "Research report",
+          inputs: PROGRAM.inputs,
+          program: PROGRAM,
+          builtin: true,
+          bindable: true,
+          bound: null,
+        },
         { name: "quick", title: "Quick", inputs: PROGRAM.inputs, program: quick, builtin: false, serves: [] },
       ],
       "GET /api/blocks/catalogue": CATALOGUE,
@@ -104,10 +123,23 @@ describe("ProgramsPage", () => {
     const quick = { ...PROGRAM, name: "quick", title: "Quick" };
     const mock = mockFetch({
       "GET /api/blocks/programs": [
-        { name: "research_report", title: "Research report", inputs: PROGRAM.inputs, program: PROGRAM,
-          builtin: true, bindable: true, bound: "quick" },
-        { name: "quick", title: "Quick", inputs: PROGRAM.inputs, program: quick, builtin: false,
-          serves: ["research_report"] },
+        {
+          name: "research_report",
+          title: "Research report",
+          inputs: PROGRAM.inputs,
+          program: PROGRAM,
+          builtin: true,
+          bindable: true,
+          bound: "quick",
+        },
+        {
+          name: "quick",
+          title: "Quick",
+          inputs: PROGRAM.inputs,
+          program: quick,
+          builtin: false,
+          serves: ["research_report"],
+        },
       ],
       "GET /api/blocks/catalogue": CATALOGUE,
       "PUT /api/blocks/bindings/research_report": { bindings: {} },

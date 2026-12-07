@@ -5,15 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ApiClient, UnauthorizedError } from "./api/client";
 import { connectStream, LOST_AFTER_MS, type StreamStatus } from "./api/sse";
 import { hubEvents } from "./data/hubEvents";
-import {
-  clearToken,
-  endSession,
-  loadToken,
-  probeSession,
-  saveToken,
-  SESSION,
-  takeSignInError,
-} from "./auth";
+import { clearToken, endSession, loadToken, probeSession, saveToken, SESSION, takeSignInError } from "./auth";
 import { announceHubMessage, parseHubMessage } from "./chat/hubMessage";
 import { announceProjectChanged, projectOfEvent } from "./project/liveProject";
 import { Login } from "./components/Login";
@@ -74,14 +66,7 @@ export function App() {
     return <Login onLogin={login} invalid={invalid} oidc={oidc} signInError={signInError} />;
   }
   // Keyed by token so all session state resets on re-login.
-  return (
-    <AuthedApp
-      key={token}
-      token={token}
-      onLogout={logout}
-      onUnauthorized={unauthorized}
-    />
-  );
+  return <AuthedApp key={token} token={token} onLogout={logout} onUnauthorized={unauthorized} />;
 }
 
 interface AuthedProps {
@@ -107,10 +92,7 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
   const [uiTick, setUiTick] = useState(0);
   const [nodesError, setNodesError] = useState<string | null>(null);
 
-  const api = useMemo(
-    () => new ApiClient({ token, onUnauthorized }),
-    [token, onUnauthorized],
-  );
+  const api = useMemo(() => new ApiClient({ token, onUnauthorized }), [token, onUnauthorized]);
 
   const refreshNodes = useCallback(() => {
     api.listNodes().then(
@@ -130,8 +112,7 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
       (m) => {
         setMe(m);
         // The user's stored choice wins over this browser's language.
-        if (isLanguage(m.language) && m.language !== i18n.resolvedLanguage)
-          applyLanguage(m.language);
+        if (isLanguage(m.language) && m.language !== i18n.resolvedLanguage) applyLanguage(m.language);
       },
       () => undefined,
     );
@@ -164,11 +145,7 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
       onEvent: (ev) => {
         hubEvents.publish(ev);
         // the agent's progress (E3-01a): the task pages refetch
-        if (
-          ev.event === "agent_task" ||
-          ev.event === "agent_step" ||
-          ev.event === "agent_proposal"
-        )
+        if (ev.event === "agent_task" || ev.event === "agent_step" || ev.event === "agent_proposal")
           setAgentTick((n) => n + 1);
         if (ev.event === "inbox" || ev.event === "agent_task" || ev.event === "chat_message")
           setInboxTick((n) => n + 1);
@@ -223,17 +200,7 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
       inboxTick,
       dispatch,
     }),
-    [
-      api,
-      me,
-      isAdmin,
-      state.nodes,
-      state.nodesLoaded,
-      nodesError,
-      refreshNodes,
-      agentTick,
-      inboxTick,
-    ],
+    [api, me, isAdmin, state.nodes, state.nodesLoaded, nodesError, refreshNodes, agentTick, inboxTick],
   );
 
   // the desktop client's corner window: only the assistant figure with the news of finished tasks

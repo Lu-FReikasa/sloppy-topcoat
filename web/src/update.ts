@@ -22,4 +22,3 @@ export function updateState(node: NodeSummary): UpdateState {
   if (u.updater !== "ok") return "updater_missing";
   return "available";
 }
-

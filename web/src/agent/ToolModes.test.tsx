@@ -20,12 +20,8 @@ describe("ToolModes", () => {
           tool_modes: JSON.parse(String(init?.body)).tool_modes,
         }),
     });
-    render(
-      <ToolModes api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />,
-    );
-    const select = (await screen.findByLabelText(
-      "qwen-7b",
-    )) as HTMLSelectElement;
+    render(<ToolModes api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    const select = (await screen.findByLabelText("qwen-7b")) as HTMLSelectElement;
     expect(select.value).toBe("json");
     fireEvent.change(select, { target: { value: "native" } });
     fireEvent.change(screen.getByPlaceholderText("Modellname"), {
@@ -46,15 +42,11 @@ describe("ToolModes", () => {
       "GET /api/agent/settings": SETTINGS,
       "PUT /api/agent/settings": { ...SETTINGS, tool_modes: {} },
     });
-    render(
-      <ToolModes api={new ApiClient({ token: "t", fetchImpl: admin.fetch })} />,
-    );
+    render(<ToolModes api={new ApiClient({ token: "t", fetchImpl: admin.fetch })} />);
     await screen.findAllByLabelText("qwen-7b");
     fireEvent.click(screen.getAllByRole("button", { name: "Entfernen" })[0]!);
     fireEvent.click(screen.getAllByRole("button", { name: "Speichern" })[0]!);
-    await waitFor(() =>
-      expect(admin.calls.some((c) => c.method === "PUT")).toBe(true),
-    );
+    await waitFor(() => expect(admin.calls.some((c) => c.method === "PUT")).toBe(true));
     expect(admin.calls.find((c) => c.method === "PUT")?.body).toEqual({
       tool_modes: {},
     });

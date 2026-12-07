@@ -33,20 +33,12 @@ interface Problem {
   notCloned: boolean;
 }
 
-type Answer =
-  | { ok: true; out: Record<string, unknown> }
-  | { ok: false; message: string; notCloned: boolean };
+type Answer = { ok: true; out: Record<string, unknown> } | { ok: false; message: string; notCloned: boolean };
 
 /** The file reader (read only): the folder tree of a repository next to a text reader, both fed
  *  by the dev node's read capabilities (`repo.list`, `repo.read`, `repo.search`). The development
  *  assistant can point at a place (`repo.show`); the person can always click around on their own. */
-export function FilesPage({
-  api,
-  nodes,
-}: {
-  api: ApiClient;
-  nodes: NodeSummary[];
-}) {
+export function FilesPage({ api, nodes }: { api: ApiClient; nodes: NodeSummary[] }) {
   const { t, i18n } = useTranslation();
   const [repos, setRepos] = useState<DevRepo[] | null>(null);
   const [repoName, setRepoName] = useState("");
@@ -81,14 +73,9 @@ export function FilesPage({
     api.devRepos().then((l) => setRepos(l.repos), fail);
   }, [api, fail]);
 
-  const devNodes = useMemo(
-    () => nodes.filter((n) => (n.roles ?? []).includes("dev")),
-    [nodes],
-  );
+  const devNodes = useMemo(() => nodes.filter((n) => (n.roles ?? []).includes("dev")), [nodes]);
   const repo =
-    repos?.find(
-      (r) => r.name.toLowerCase() === repoName.toLowerCase() && repoName !== "",
-    ) ??
+    repos?.find((r) => r.name.toLowerCase() === repoName.toLowerCase() && repoName !== "") ??
     repos?.find((r) => r.kind === "local") ??
     repos?.[0];
   const node = repo?.node_id
@@ -101,12 +88,8 @@ export function FilesPage({
   const problem = (tree?.key === key ? tree.problem : null) ?? failure;
 
   const run = useCallback(
-    async (
-      capability: string,
-      input: Record<string, unknown>,
-    ): Promise<Answer> => {
-      if (!nodeId || !repoKey)
-        return { ok: false, message: "offline", notCloned: false };
+    async (capability: string, input: Record<string, unknown>): Promise<Answer> => {
+      if (!nodeId || !repoKey) return { ok: false, message: "offline", notCloned: false };
       const r = await api.runCapability(nodeId, capability, {
         repo: repoKey,
         ...input,
@@ -130,10 +113,7 @@ export function FilesPage({
     const all: string[] = [];
     let after = "";
     for (let page = 0; page < MAX_PAGES; page++) {
-      const a = await run(
-        "repo.list",
-        after ? { limit: 1000, after } : { limit: 1000 },
-      );
+      const a = await run("repo.list", after ? { limit: 1000, after } : { limit: 1000 });
       if (!a.ok) {
         setTree({
           key: listed,
@@ -156,10 +136,7 @@ export function FilesPage({
   }, [loadTree]);
 
   const root = useMemo(() => buildTree(files ?? []), [files]);
-  const rows = useMemo(
-    () => visibleRows(root, open, filter),
-    [root, open, filter],
-  );
+  const rows = useMemo(() => visibleRows(root, open, filter), [root, open, filter]);
 
   async function readChunk(path: string, start: number, end: number) {
     const a = await run("repo.read", {
@@ -178,23 +155,16 @@ export function FilesPage({
   }
 
   const openFile = useCallback(
-    async (
-      path: string,
-      at?: { from?: number; to?: number; find?: string },
-    ) => {
+    async (path: string, at?: { from?: number; to?: number; find?: string }) => {
       setCursor(path);
       setOpen((prev) => new Set([...prev, ...parentsOf(path)]));
       setBusy(true);
       setReaderError(null);
       let mark: Mark | null = null;
-      if (at?.from)
-        mark = { from: at.from, to: Math.max(at.to ?? at.from, at.from) };
+      if (at?.from) mark = { from: at.from, to: Math.max(at.to ?? at.from, at.from) };
       else if (at?.find) {
         const found = await run("repo.search", { query: at.find, path });
-        const hit =
-          found.ok && typeof found.out.text === "string"
-            ? found.out.text.split("\n")[0]
-            : "";
+        const hit = found.ok && typeof found.out.text === "string" ? found.out.text.split("\n")[0] : "";
         const m = /:(\d+):/.exec(hit ?? "");
         if (m) mark = { from: Number(m[1]), to: Number(m[1]) };
       }
@@ -226,9 +196,7 @@ export function FilesPage({
   }, []);
   useEffect(() => {
     if (!wanted || !repos) return;
-    const named = wanted.repo
-      ? repos.find((r) => r.name.toLowerCase() === wanted.repo?.toLowerCase())
-      : undefined;
+    const named = wanted.repo ? repos.find((r) => r.name.toLowerCase() === wanted.repo?.toLowerCase()) : undefined;
     if (named && named.name !== repoKey) return; // not switched yet
     if (files === null) return; // its tree is not there yet
     let live = true;
@@ -238,9 +206,7 @@ export function FilesPage({
       setWanted(null);
       const target = findNode(root, wanted.path);
       if (target?.dir) {
-        setOpen(
-          (prev) => new Set([...prev, ...parentsOf(wanted.path), wanted.path]),
-        );
+        setOpen((prev) => new Set([...prev, ...parentsOf(wanted.path), wanted.path]));
         setCursor(wanted.path);
         setReader(null);
         setReaderError(null);
@@ -312,11 +278,7 @@ export function FilesPage({
     else if (e.key === "ArrowUp") move(at - 1);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(rows.length - 1);
-    else if (
-      e.key === "ArrowRight" &&
-      row.node.dir &&
-      !open.has(row.node.path)
-    ) {
+    else if (e.key === "ArrowRight" && row.node.dir && !open.has(row.node.path)) {
       e.preventDefault();
       toggle(row.node.path);
     } else if (e.key === "ArrowLeft") {
@@ -397,9 +359,7 @@ export function FilesPage({
               type="button"
               onClick={() =>
                 void run("repo.sync", {}).then((a) =>
-                  a.ok
-                    ? loadTree()
-                    : setFailure({ text: a.message, notCloned: false }),
+                  a.ok ? loadTree() : setFailure({ text: a.message, notCloned: false }),
                 )
               }
             >
@@ -427,17 +387,13 @@ export function FilesPage({
             onKeyDown={onKey}
           >
             {files === null && <p className="muted">{t("files.loading")}</p>}
-            {files !== null && rows.length === 0 && !problem && (
-              <p className="muted">{t("files.empty")}</p>
-            )}
+            {files !== null && rows.length === 0 && !problem && <p className="muted">{t("files.empty")}</p>}
             {rows.map(({ node: n, depth }) => (
               <div
                 key={n.path}
                 role="treeitem"
                 aria-selected={cursor === n.path}
-                aria-expanded={
-                  n.dir ? open.has(n.path) || filter !== "" : undefined
-                }
+                aria-expanded={n.dir ? open.has(n.path) || filter !== "" : undefined}
                 className={`files-row${cursor === n.path ? " files-cursor" : ""}${n.dir ? " files-dir" : ""}`}
                 style={{ paddingLeft: `${0.4 + depth * 1.1}rem` }}
                 data-testid="files-row"
@@ -458,11 +414,7 @@ export function FilesPage({
               {readerError}
             </p>
           )}
-          {!reader && !readerError && (
-            <p className="muted">
-              {busy ? t("files.loading") : t("files.pick")}
-            </p>
-          )}
+          {!reader && !readerError && <p className="muted">{busy ? t("files.loading") : t("files.pick")}</p>}
           {reader && (
             <>
               <div className="files-readerhead">
@@ -474,12 +426,7 @@ export function FilesPage({
                     total: reader.total,
                   })}
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(reader.path)
-                  }
-                >
+                <button type="button" onClick={() => void navigator.clipboard?.writeText(reader.path)}>
                   {t("files.copyPath")}
                 </button>
               </div>
@@ -488,30 +435,21 @@ export function FilesPage({
                   {t("files.earlier")}
                 </button>
               )}
-              <div
-                className="files-code"
-                role="region"
-                aria-label={reader.path}
-              >
+              <div className="files-code" role="region" aria-label={reader.path}>
                 {reader.lines.map((text, i) => {
                   const n = reader.start + i;
-                  const marked =
-                    reader.mark && n >= reader.mark.from && n <= reader.mark.to;
+                  const marked = reader.mark && n >= reader.mark.from && n <= reader.mark.to;
                   return (
                     <div
                       key={n}
-                      ref={
-                        marked && n === reader.mark?.from ? markRef : undefined
-                      }
+                      ref={marked && n === reader.mark?.from ? markRef : undefined}
                       className={`files-line${marked ? " files-marked" : ""}`}
                       data-testid={marked ? "files-marked" : "files-line"}
                     >
                       <span className="files-ln" aria-hidden="true">
                         {n}
                       </span>
-                      <span className="files-tx">
-                        {text === "" ? " " : text}
-                      </span>
+                      <span className="files-tx">{text === "" ? " " : text}</span>
                     </div>
                   );
                 })}

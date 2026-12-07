@@ -59,7 +59,10 @@ export interface TileInfo {
 }
 
 /** The handlers of one program's window, made once per program (Desktop.tsx). */
-export type WindowHandlers = Pick<Props, "onFocus" | "onView" | "onMinimise" | "onMaximise" | "onClose" | "onSettings" | "onZoom"> & {
+export type WindowHandlers = Pick<
+  Props,
+  "onFocus" | "onView" | "onMinimise" | "onMaximise" | "onClose" | "onSettings" | "onZoom"
+> & {
   free: NonNullable<Props["free"]>;
 };
 
@@ -93,7 +96,13 @@ function ProgramWindowView({
   const views = navViews(program, modules);
   const buttons: Record<ChromeButton, ReactNode> = {
     minimise: (
-      <button key="minimise" type="button" className="dt-minimise" onClick={onMinimise} aria-label={t("desktop.minimise", { program: title })}>
+      <button
+        key="minimise"
+        type="button"
+        className="dt-minimise"
+        onClick={onMinimise}
+        aria-label={t("desktop.minimise", { program: title })}
+      >
         _
       </button>
     ),
@@ -112,7 +121,13 @@ function ProgramWindowView({
       </button>
     ),
     close: (
-      <button key="close" type="button" className="dt-close" onClick={onClose} aria-label={t("desktop.close", { program: title })}>
+      <button
+        key="close"
+        type="button"
+        className="dt-close"
+        onClick={onClose}
+        aria-label={t("desktop.close", { program: title })}
+      >
         ×
       </button>
     ),
@@ -216,7 +231,12 @@ function ProgramWindowView({
         !maximised &&
         // a tiled window is sized only at its divider; a free one at every edge
         (tile ? (tile.split ? [tile.split === "v" ? ("e" as const) : ("s" as const)] : []) : GRIPS).map((g) => (
-          <span key={g} className={`dt-grip dt-grip-${g}`} aria-hidden="true" onPointerDown={(e) => free.onGrab(e, g)} />
+          <span
+            key={g}
+            className={`dt-grip dt-grip-${g}`}
+            aria-hidden="true"
+            onPointerDown={(e) => free.onGrab(e, g)}
+          />
         ))}
       <div className="dt-program-body" inert={scaled || undefined}>
         {views.length > 1 && (

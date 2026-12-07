@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -41,25 +35,12 @@ import { askConfirm } from "../components/askConfirm";
 import { ProjectMenu } from "./ProjectMenu";
 import { useScrollportHeight } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
-import {
-  LAYOUTS,
-  SETTINGS,
-  TEMPLATES,
-  TODAY,
-  TRASH,
-  useProjectTree,
-} from "./useProjectTree";
+import { LAYOUTS, SETTINGS, TEMPLATES, TODAY, TRASH, useProjectTree } from "./useProjectTree";
 import { useTabList } from "../components/useTabList";
 
 export { visibleNodes } from "./useProjectTree";
 
-const REPORT_KINDS: readonly ProjectReportKind[] = [
-  "note",
-  "question",
-  "decision",
-  "document",
-  "fact",
-];
+const REPORT_KINDS: readonly ProjectReportKind[] = ["note", "question", "decision", "document", "fact"];
 
 interface Props {
   api: ApiClient;
@@ -75,11 +56,7 @@ interface Props {
  *  project's actions in a "⋯" menu. Each project has its own grants for the project agent. Every write
  *  carries the revision it was read at; a conflict reloads and says so, it never overwrites.
  *  The tree's state lives in useProjectTree, the detail's (tab, open node) in useProjectDetail. */
-export function ProjectPage({
-  api,
-  project: openProject,
-  node: openNode,
-}: Props) {
+export function ProjectPage({ api, project: openProject, node: openNode }: Props) {
   const tabList = useTabList();
   const { t, i18n } = useTranslation();
   const [zone, setZone] = useState(() => browserZone());
@@ -99,10 +76,7 @@ export function ProjectPage({
         : describeError(toActionError(err), t, i18n),
     [t, i18n],
   );
-  const fail = useCallback(
-    (err: unknown) => setError(errorText(err)),
-    [errorText],
-  );
+  const fail = useCallback((err: unknown) => setError(errorText(err)), [errorText]);
 
   const tree = useProjectTree(api, fail);
   const {
@@ -188,11 +162,7 @@ export function ProjectPage({
 
   /** Run a write, then reload what it touched. A stale revision reloads and says so. With
    *  `beside` (a node) the outcome is said in that node's panel instead of above the tree. */
-  const write = async (
-    action: () => Promise<unknown>,
-    done?: string,
-    beside?: string,
-  ) => {
+  const write = async (action: () => Promise<unknown>, done?: string, beside?: string) => {
     setError(null);
     setMessage(null);
     setSaveNotice(null);
@@ -204,8 +174,7 @@ export function ProjectPage({
       if (isProject && selected) await loadDetail(selected);
       bump();
     } catch (err) {
-      if (beside)
-        setSaveNotice({ node: beside, ok: false, text: errorText(err) });
+      if (beside) setSaveNotice({ node: beside, ok: false, text: errorText(err) });
       else fail(err);
       if (isProject && selected) await loadDetail(selected);
     }
@@ -247,30 +216,19 @@ export function ProjectPage({
 
   const moveTo = (task: ProjectNode, status: ProjectTaskStatus) => {
     if (task.status === status) return;
-    void write(
-      () => api.updateProjectNode(task.id, { revision: task.revision, status }),
-      t("project.saved"),
-    );
+    void write(() => api.updateProjectNode(task.id, { revision: task.revision, status }), t("project.saved"));
   };
 
   /** Make a task from the quick add line; its labels are found by name or made. */
-  const quickCreate = async (
-    project: Project,
-    body: ProjectNodeCreate,
-    labels: string[],
-  ) => {
+  const quickCreate = async (project: Project, body: ProjectNodeCreate, labels: string[]) => {
     await write(async () => {
       const created = await api.createProjectNode(project.id, body);
       if (labels.length > 0) {
         const known = (await api.projectLabels()).labels;
         const ids: string[] = [];
         for (const name of labels) {
-          const hit = known.find(
-            (l) => l.title.toLowerCase() === name.toLowerCase(),
-          );
-          ids.push(
-            hit ? hit.id : (await api.createProjectLabel({ title: name })).id,
-          );
+          const hit = known.find((l) => l.title.toLowerCase() === name.toLowerCase());
+          ids.push(hit ? hit.id : (await api.createProjectLabel({ title: name })).id);
         }
         await api.setProjectNodeLabels(created.id, { add: ids });
       }
@@ -316,9 +274,9 @@ export function ProjectPage({
       const id = returnTo.current;
       returnTo.current = null;
       if (id === null || !treeRef.current) return;
-      const row = [
-        ...treeRef.current.querySelectorAll<HTMLElement>("[data-node-id]"),
-      ].find((el) => el.dataset.nodeId === id);
+      const row = [...treeRef.current.querySelectorAll<HTMLElement>("[data-node-id]")].find(
+        (el) => el.dataset.nodeId === id,
+      );
       (row ?? treeRef.current).focus();
       return;
     }
@@ -351,21 +309,14 @@ export function ProjectPage({
     const open = nodes.filter((n) => n.kind === "task" && n.status === "todo");
     if (open.length === 0) return;
     const titles = open.map((n) => `${n.ref} ${n.title}`).join("\n");
-    if (
-      !(await askConfirm(
-        t("project.runBatchConfirm", { count: open.length, titles }),
-      ))
-    )
-      return;
+    if (!(await askConfirm(t("project.runBatchConfirm", { count: open.length, titles })))) return;
     try {
       const batch = await api.createProjectBatch(selected, {
         node_ids: open.map((n) => n.id),
         max_runs: open.length,
       });
       if (batch.status === "stopped") {
-        setMessage(
-          t("project.runBatchStopped", { reason: batch.stop_reason ?? "" }),
-        );
+        setMessage(t("project.runBatchStopped", { reason: batch.stop_reason ?? "" }));
       }
       await loadDetail(selected);
     } catch (err) {
@@ -436,9 +387,7 @@ export function ProjectPage({
                   onClick={() => select(p.id)}
                 >
                   <span className="project-name">{p.title}</span>
-                  <span className="project-muted">
-                    {t(`project.statuses.${p.status}`)}
-                  </span>
+                  <span className="project-muted">{t(`project.statuses.${p.status}`)}</span>
                 </button>
               </li>
             ))}
@@ -454,12 +403,7 @@ export function ProjectPage({
         />
       </aside>
 
-      <section
-        className="project-tree"
-        aria-label={t("project.tree")}
-        tabIndex={-1}
-        ref={treeRef}
-      >
+      <section className="project-tree" aria-label={t("project.tree")} tabIndex={-1} ref={treeRef}>
         {selected === TEMPLATES ? (
           <>
             {error && (
@@ -562,16 +506,12 @@ export function ProjectPage({
             <header className="project-head">
               <div>
                 <h2>{current.title}</h2>
-                <span className="project-muted">
-                  {t(`project.statuses.${current.status}`)}
-                </span>
+                <span className="project-muted">{t(`project.statuses.${current.status}`)}</span>
               </div>
               <ProjectMenu
                 label={t("project.menu.open")}
                 items={[
-                  ...(nodes.some(
-                    (n) => n.kind === "task" && n.status === "todo",
-                  )
+                  ...(nodes.some((n) => n.kind === "task" && n.status === "todo")
                     ? [
                         {
                           key: "batch",
@@ -662,12 +602,7 @@ export function ProjectPage({
                 </button>
               </form>
             )}
-            <div
-              className="project-switch"
-              role="tablist"
-              {...tabList}
-              aria-label={t("project.tree")}
-            >
+            <div className="project-switch" role="tablist" {...tabList} aria-label={t("project.tree")}>
               {(["tree", "timeline", "sets", "chains"] as const).map((tb) => (
                 <button
                   key={tb}
@@ -691,14 +626,7 @@ export function ProjectPage({
               ))}
             </div>
             {tab === "timeline" ? (
-              <Timeline
-                api={api}
-                projectId={current.id}
-                nodes={nodes}
-                zone={zone}
-                tick={tick}
-                onError={fail}
-              />
+              <Timeline api={api} projectId={current.id} nodes={nodes} zone={zone} tick={tick} onError={fail} />
             ) : tab === "chains" ? (
               <Conversations
                 api={api}
@@ -740,30 +668,17 @@ export function ProjectPage({
               />
             ) : (
               <>
-                <p className="project-description">
-                  {current.description || t("project.noDescription")}
-                </p>
+                <p className="project-description">{current.description || t("project.noDescription")}</p>
                 <QuickAdd
                   zone={zone}
                   parentId={null}
-                  onCreate={(body, labels) =>
-                    void quickCreate(current, body, labels)
-                  }
+                  onCreate={(body, labels) => void quickCreate(current, body, labels)}
                 />
                 <NewNode
                   nodes={nodes}
-                  onCreate={(body) =>
-                    write(
-                      () => api.createProjectNode(current.id, body),
-                      t("project.created"),
-                    )
-                  }
+                  onCreate={(body) => write(() => api.createProjectNode(current.id, body), t("project.created"))}
                 />
-                <div
-                  className="project-switch"
-                  role="group"
-                  aria-label={t("project.viewSwitch")}
-                >
+                <div className="project-switch" role="group" aria-label={t("project.viewSwitch")}>
                   {LAYOUTS.map((l) => (
                     <button
                       key={l}
@@ -790,11 +705,7 @@ export function ProjectPage({
                 />
                 {hasReplaced && (
                   <label className="project-bar">
-                    <input
-                      type="checkbox"
-                      checked={showReplaced}
-                      onChange={(e) => setShowReplaced(e.target.checked)}
-                    />
+                    <input type="checkbox" checked={showReplaced} onChange={(e) => setShowReplaced(e.target.checked)} />
                     {t("project.showReplaced")}
                   </label>
                 )}
@@ -893,18 +804,9 @@ export function ProjectPage({
         )}
       </section>
       {sideNode && (
-        <aside
-          className="project-side"
-          aria-label={t("project.detail")}
-          tabIndex={-1}
-          ref={sideRef}
-        >
+        <aside className="project-side" aria-label={t("project.detail")} tabIndex={-1} ref={sideRef}>
           <div className="project-side-bar">
-            <button
-              type="button"
-              className="project-side-back"
-              onClick={closeSide}
-            >
+            <button type="button" className="project-side-back" onClick={closeSide}>
               {t("project.side.back")}
             </button>
             <button
@@ -935,9 +837,7 @@ export function ProjectPage({
                 sideNode.id,
               )
             }
-            saveNotice={
-              saveNotice?.node === sideNode.id ? saveNotice : undefined
-            }
+            saveNotice={saveNotice?.node === sideNode.id ? saveNotice : undefined}
             onMove={(parentId) =>
               write(
                 () =>
@@ -948,12 +848,7 @@ export function ProjectPage({
                 t("project.moved"),
               )
             }
-            onAnswer={(answer) =>
-              write(
-                () => api.answerProjectQuestion(sideNode.id, answer),
-                t("project.saved"),
-              )
-            }
+            onAnswer={(answer) => write(() => api.answerProjectQuestion(sideNode.id, answer), t("project.saved"))}
             onComplete={(n) => void complete(n)}
             onTrash={() =>
               write(async () => {
@@ -977,11 +872,7 @@ export function ProjectPage({
   );
 }
 
-function NewProject({
-  onCreate,
-}: {
-  onCreate: (title: string, description: string) => void;
-}) {
+function NewProject({ onCreate }: { onCreate: (title: string, description: string) => void }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -997,19 +888,11 @@ function NewProject({
       <h3>{t("project.newProject")}</h3>
       <label>
         {t("project.titleLabel")}
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={200}
-        />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
       </label>
       <label>
         {t("project.description")}
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={3}
-        />
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
       </label>
       <button type="submit" disabled={!title.trim()}>
         {t("project.create")}
@@ -1049,11 +932,7 @@ function NewNode({
   };
   return (
     <form className="project-form project-inline" onSubmit={submit}>
-      <select
-        aria-label={t("project.kind")}
-        value={kind}
-        onChange={(e) => setKind(e.target.value as typeof kind)}
-      >
+      <select aria-label={t("project.kind")} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
         <option value="topic">{t("project.kindTopic")}</option>
         <option value="task">{t("project.kindTask")}</option>
         <option value="report">{t("project.kindReport")}</option>
@@ -1078,11 +957,7 @@ function NewNode({
         onChange={(e) => setTitle(e.target.value)}
         maxLength={200}
       />
-      <select
-        aria-label={t("project.below")}
-        value={parent}
-        onChange={(e) => setParent(e.target.value)}
-      >
+      <select aria-label={t("project.below")} value={parent} onChange={(e) => setParent(e.target.value)}>
         <option value="">{t("project.topLevel")}</option>
         {parents.map((n) => (
           <option key={n.id} value={n.id}>
@@ -1097,13 +972,7 @@ function NewNode({
   );
 }
 
-function ScopeEditor({
-  scope,
-  onSave,
-}: {
-  scope: ProjectScope;
-  onSave: (scope: ProjectScope) => void;
-}) {
+function ScopeEditor({ scope, onSave }: { scope: ProjectScope; onSave: (scope: ProjectScope) => void }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<ProjectScope>(scope);
   const set = (target: string, action: string, level: string) => {
@@ -1157,13 +1026,7 @@ function ScopeEditor({
   );
 }
 
-function AskAgent({
-  project,
-  onSend,
-}: {
-  project: string;
-  onSend: (prompt: string) => void;
-}) {
+function AskAgent({ project, onSend }: { project: string; onSend: (prompt: string) => void }) {
   const { t } = useTranslation();
   const [prompt, setPrompt] = useState("");
   return (

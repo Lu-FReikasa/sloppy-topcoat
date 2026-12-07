@@ -72,11 +72,7 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
           </button>
         )}
         {canAdd && api && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setAdding(true)}
-          >
+          <button type="button" className="primary" onClick={() => setAdding(true)}>
             {t("header.addNode")}
           </button>
         )}
@@ -91,27 +87,14 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
           {t("activity.loadError")}
         </p>
       )}
-      {adding && api && (
-        <AddNodeDialog api={api} onClose={() => setAdding(false)} />
-      )}
+      {adding && api && <AddNodeDialog api={api} onClose={() => setAdding(false)} />}
       {arranging && api && machines && (
-        <MachinesEditor
-          api={api}
-          view={machines}
-          onClose={() => setArranging(false)}
-          onSaved={setMachines}
-        />
+        <MachinesEditor api={api} view={machines} onClose={() => setArranging(false)} onSaved={setMachines} />
       )}
       {!loaded && !error && <p className="muted">{t("app.loading")}</p>}
-      {loaded && nodes.length === 0 && (
-        <p className="empty">{t("overview.empty")}</p>
-      )}
+      {loaded && nodes.length === 0 && <p className="empty">{t("overview.empty")}</p>}
       {nodes.length > 0 && (
-        <div
-          className="node-filter"
-          role="group"
-          aria-label={t("overview.filter")}
-        >
+        <div className="node-filter" role="group" aria-label={t("overview.filter")}>
           {(["all", "compute", "tools"] as const).map((f) => (
             <button
               key={f}
@@ -122,11 +105,7 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
             >
               {t(`overview.filter_${f}`)}
               {" ("}
-              {f === "all"
-                ? nodes.length
-                : f === "compute"
-                  ? compute.length
-                  : tools.length}
+              {f === "all" ? nodes.length : f === "compute" ? compute.length : tools.length}
               {")"}
             </button>
           ))}

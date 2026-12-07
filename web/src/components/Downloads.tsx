@@ -10,12 +10,7 @@ import { Dialog } from "./Dialog";
 const REPO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** Arguments of the models.download action (docs/PROTOCOL.md). */
-export function downloadArgs(
-  repo: string,
-  file: string,
-  revision: string,
-  name: string,
-): Record<string, unknown> {
+export function downloadArgs(repo: string, file: string, revision: string, name: string): Record<string, unknown> {
   const source: Record<string, string> = { type: "huggingface", repo: repo.trim(), file: file.trim() };
   if (revision.trim()) source.revision = revision.trim();
   const args: Record<string, unknown> = { source };
@@ -23,15 +18,7 @@ export function downloadArgs(
   return args;
 }
 
-export function DownloadDialog({
-  api,
-  nodeId,
-  onClose,
-}: {
-  api: ApiClient;
-  nodeId: string;
-  onClose: () => void;
-}) {
+export function DownloadDialog({ api, nodeId, onClose }: { api: ApiClient; nodeId: string; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const [repo, setRepo] = useState("");
   const [file, setFile] = useState("");
@@ -50,11 +37,7 @@ export function DownloadDialog({
     setBusy(true);
     setError(null);
     try {
-      const res = await api.runAction(
-        nodeId,
-        "models.download",
-        downloadArgs(repo, file, revision, name),
-      );
+      const res = await api.runAction(nodeId, "models.download", downloadArgs(repo, file, revision, name));
       if (res.ok) {
         onClose();
         return;
@@ -81,9 +64,7 @@ export function DownloadDialog({
             required
           />
         </label>
-        {repo.trim() !== "" && !repoValid && (
-          <p className="error small">{t("download.repoInvalid")}</p>
-        )}
+        {repo.trim() !== "" && !repoValid && <p className="error small">{t("download.repoInvalid")}</p>}
         <label>
           {t("download.file")}
           <input
@@ -93,9 +74,7 @@ export function DownloadDialog({
             required
           />
         </label>
-        {file.trim() !== "" && !fileValid && (
-          <p className="error small">{t("download.fileInvalid")}</p>
-        )}
+        {file.trim() !== "" && !fileValid && <p className="error small">{t("download.fileInvalid")}</p>}
         <label>
           {t("download.revision")}
           <input value={revision} onChange={(e) => setRevision(e.target.value)} placeholder="main" />
@@ -141,8 +120,7 @@ export function DownloadList({
   if (downloads.length === 0) return null;
   const cancel =
     api && nodeId && canCancel
-      ? (d: DownloadInfo) =>
-          api.runAction(nodeId, "models.cancel_download", { model: d.model, kind: d.kind })
+      ? (d: DownloadInfo) => api.runAction(nodeId, "models.cancel_download", { model: d.model, kind: d.kind })
       : undefined;
   return (
     <>
@@ -202,10 +180,7 @@ function DownloadItem({
     amount = formatBytes(done, locale);
   }
   const left = downloadSecondsLeft(info);
-  const speed =
-    info.status === "running" && info.bytesPerSecond
-      ? formatSpeed(info.bytesPerSecond, locale)
-      : "";
+  const speed = info.status === "running" && info.bytesPerSecond ? formatSpeed(info.bytesPerSecond, locale) : "";
   const statusText = t(`download.status.${info.status}`);
 
   async function onCancel() {

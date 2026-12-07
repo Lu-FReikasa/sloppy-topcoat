@@ -107,7 +107,9 @@ describe("BenchPanel", () => {
     const { api } = setup();
     render(<BenchPanel api={api} />);
     const select = await screen.findByLabelText("Modell");
-    const options = within(select).getAllByRole("option").map((o) => o.textContent);
+    const options = within(select)
+      .getAllByRole("option")
+      .map((o) => o.textContent);
     expect(options).toEqual(["big", "small"]);
   });
 
@@ -143,20 +145,23 @@ describe("BenchPanel", () => {
   });
 
   it("shows a running run with its progress and can stop it", async () => {
-    const { api, mock } = setup([], [
-      {
-        run_id: "r1",
-        model: "big",
-        node: "node-nvidia",
-        suites: ["answer"],
-        status: "running",
-        started_at: "2026-11-05T10:00:00+00:00",
-        finished_at: null,
-        progress: { suite: "answer", case: 3, of: 8 },
-        results: [],
-        error: null,
-      },
-    ]);
+    const { api, mock } = setup(
+      [],
+      [
+        {
+          run_id: "r1",
+          model: "big",
+          node: "node-nvidia",
+          suites: ["answer"],
+          status: "running",
+          started_at: "2026-11-05T10:00:00+00:00",
+          finished_at: null,
+          progress: { suite: "answer", case: 3, of: 8 },
+          results: [],
+          error: null,
+        },
+      ],
+    );
     render(<BenchPanel api={api} />);
     expect((await screen.findByTestId("bench-runs")).textContent).toContain("answer 3/8");
     fireEvent.click(screen.getByRole("button", { name: "Stoppen" }));

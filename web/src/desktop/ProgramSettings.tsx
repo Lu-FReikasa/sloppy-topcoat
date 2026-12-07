@@ -35,9 +35,7 @@ export function ProgramSettings({ api, workspace }: Props) {
   const { t, i18n } = useTranslation();
   // the contract comes in the language the GUI shows (the person's, else the browser's)
   const language = i18n.resolvedLanguage === "de" ? "de" : "en";
-  const [ceiling, setCeiling] = useState<UiAgentDefaults["tool_scope"] | null>(
-    null,
-  );
+  const [ceiling, setCeiling] = useState<UiAgentDefaults["tool_scope"] | null>(null);
   const [frame, setFrame] = useState<UiAgentDefaults["frame"]>(null);
   const [contract, setContract] = useState<AgentContractView | null>(null);
   const [reach, setReach] = useState<ChatToolsOverview | null>(null);
@@ -48,9 +46,7 @@ export function ProgramSettings({ api, workspace }: Props) {
     api.uiWorkspaceAgent(workspace, language).then(
       (a) => {
         if (!alive) return;
-        setCeiling(
-          a.tool_scope ?? { nodes: null, groups: null, internet: null },
-        );
+        setCeiling(a.tool_scope ?? { nodes: null, groups: null, internet: null });
         setFrame(a.frame ?? null);
         setContract(a.contract ?? null);
       },
@@ -67,9 +63,7 @@ export function ProgramSettings({ api, workspace }: Props) {
 
   const reachable = new Set(reach?.groups.map((g) => g.key) ?? []);
   const away = (ok: boolean) =>
-    reach && !ok ? (
-      <span className="muted small"> ({t("program.unreachable")})</span>
-    ) : null;
+    reach && !ok ? <span className="muted small"> ({t("program.unreachable")})</span> : null;
 
   return (
     <section className="program-settings">
@@ -79,26 +73,12 @@ export function ProgramSettings({ api, workspace }: Props) {
           <p>{contract.purpose}</p>
           <ContractList
             title={t("program.contractTasks")}
-            items={contract.tasks.map((x) =>
-              t("program.contractTask", { text: x.text, example: x.example }),
-            )}
+            items={contract.tasks.map((x) => t("program.contractTask", { text: x.text, example: x.example }))}
           />
-          <ContractList
-            title={t("program.contractTools")}
-            items={contract.tools}
-          />
-          <ContractList
-            title={t("program.contractNever")}
-            items={contract.never}
-          />
-          <ContractList
-            title={t("program.contractClick")}
-            items={contract.needs_click}
-          />
-          <ContractList
-            title={t("program.contractAsks")}
-            items={contract.talks_to.map((x) => `${x.to}: ${x.for}`)}
-          />
+          <ContractList title={t("program.contractTools")} items={contract.tools} />
+          <ContractList title={t("program.contractNever")} items={contract.never} />
+          <ContractList title={t("program.contractClick")} items={contract.needs_click} />
+          <ContractList title={t("program.contractAsks")} items={contract.talks_to.map((x) => `${x.to}: ${x.for}`)} />
         </section>
       )}
       {frame && (
@@ -107,8 +87,7 @@ export function ProgramSettings({ api, workspace }: Props) {
           <p className="muted small">{t("program.frameHint")}</p>
           {frame.tone && (
             <p>
-              <span className="fact-label">{t("program.tone")}</span>{" "}
-              {frame.tone}
+              <span className="fact-label">{t("program.tone")}</span> {frame.tone}
             </p>
           )}
           {frame.rules.length > 0 && (

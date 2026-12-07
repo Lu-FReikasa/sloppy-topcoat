@@ -41,7 +41,11 @@ export function boardRegions(
     const program = v ? byKey.get(v.program) : undefined;
     const meta = v ? moduleMeta(v.module) : undefined;
     return (
-      !!v && !!program?.modules.includes(v.module) && !!meta && !meta.needsProps && (modules.get(v.module)?.allowed ?? false)
+      !!v &&
+      !!program?.modules.includes(v.module) &&
+      !!meta &&
+      !meta.needsProps &&
+      (modules.get(v.module)?.allowed ?? false)
     );
   };
   return regionNames(theme).map((name) => ({

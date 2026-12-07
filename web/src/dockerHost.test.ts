@@ -27,17 +27,13 @@ describe("docker_host warning (#388)", () => {
         tools: { docker_host: "unix:///run/topcoat-docker-read.sock" },
       }),
     ).toBe(false);
-    expect(
-      readsTheDaemonSocket({ capabilities: ["system.info", "files.read"] }),
-    ).toBe(false);
+    expect(readsTheDaemonSocket({ capabilities: ["system.info", "files.read"] })).toBe(false);
     expect(readsTheDaemonSocket({})).toBe(false);
     expect(readsTheDaemonSocket(null)).toBe(false);
   });
 
   it("names the default when nothing is set", () => {
     expect(dockerHostOf({})).toBe("unix:///var/run/docker.sock");
-    expect(
-      dockerHostOf({ tools: { docker_host: "unix:///run/dr.sock" } }),
-    ).toBe("unix:///run/dr.sock");
+    expect(dockerHostOf({ tools: { docker_host: "unix:///run/dr.sock" } })).toBe("unix:///run/dr.sock");
   });
 });

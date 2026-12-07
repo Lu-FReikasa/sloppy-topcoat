@@ -165,9 +165,7 @@ describe("PluginsPage", () => {
     const calls = scroll.mock.calls.length;
     const loads = mock.calls.filter((c) => c.url === "/api/plugins/board").length;
     act(() => bus.publish({ event: "ui_plugins", data: JSON.stringify({ key: "board" }) }));
-    await waitFor(() =>
-      expect(mock.calls.filter((c) => c.url === "/api/plugins/board").length).toBeGreaterThan(loads),
-    );
+    await waitFor(() => expect(mock.calls.filter((c) => c.url === "/api/plugins/board").length).toBeGreaterThan(loads));
     expect(scroll.mock.calls.length).toBe(calls);
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });

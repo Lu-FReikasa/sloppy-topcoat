@@ -33,15 +33,12 @@ export const KIND_GROUPS: Record<string, string[]> = {
 const PAGE = 50;
 
 /** What a line says besides its kind: the short facts of its payload (never a long text). */
-export function facts(
-  payload: Record<string, unknown> | null,
-): [string, string][] {
+export function facts(payload: Record<string, unknown> | null): [string, string][] {
   if (!payload) return [];
   const out: [string, string][] = [];
   for (const [key, value] of Object.entries(payload)) {
     if (out.length >= 4) break;
-    if (value === null || value === undefined || typeof value === "object")
-      continue;
+    if (value === null || value === undefined || typeof value === "object") continue;
     const text = String(value);
     if (text.length > 80) continue;
     out.push([key, text]);
@@ -87,9 +84,7 @@ export function Timeline({
           node: node || undefined,
           limit: PAGE,
         });
-        setEvents((prev) =>
-          after === 0 ? page.events : [...(prev ?? []), ...page.events],
-        );
+        setEvents((prev) => (after === 0 ? page.events : [...(prev ?? []), ...page.events]));
         setNext(page.next_after);
       } catch (err) {
         onError(err);
@@ -157,21 +152,15 @@ export function Timeline({
       </div>
       {chain && (
         <p role="status" className={chain.ok ? "project-ok" : "project-error"}>
-          {chain.ok
-            ? t("project.chainOk")
-            : t("project.chainBroken", { problems: chain.problems.join("; ") })}
+          {chain.ok ? t("project.chainOk") : t("project.chainBroken", { problems: chain.problems.join("; ") })}
         </p>
       )}
-      {events !== null && shown.length === 0 && (
-        <p className="project-muted">{t("project.timelineEmpty")}</p>
-      )}
+      {events !== null && shown.length === 0 && <p className="project-muted">{t("project.timelineEmpty")}</p>}
       <ol className="project-events">
         {shown.map((e) => (
           <li key={e.id} className="project-event" data-kind={e.kind}>
             <time dateTime={e.at}>{stamp.format(new Date(e.at))}</time>
-            <span className="project-event-label">
-              {e.label[lang] ?? e.kind}
-            </span>
+            <span className="project-event-label">{e.label[lang] ?? e.kind}</span>
             {e.node_ref && (
               <span className="project-event-node">
                 {e.node_ref}

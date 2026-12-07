@@ -81,9 +81,7 @@ export function parseRoute(hash: string): Route {
   const k = /^\/tasks(?:\/([^/]+))?\/?$/.exec(path);
   if (k) {
     try {
-      return k[1]
-        ? { view: "tasks", id: decodeURIComponent(k[1]) }
-        : { view: "tasks" };
+      return k[1] ? { view: "tasks", id: decodeURIComponent(k[1]) } : { view: "tasks" };
     } catch {
       return { view: "tasks" };
     }
@@ -91,9 +89,7 @@ export function parseRoute(hash: string): Route {
   const l = /^\/library(?:\/([^/]+))?\/?$/.exec(path);
   if (l) {
     try {
-      return l[1]
-        ? { view: "library", id: decodeURIComponent(l[1]) }
-        : { view: "library" };
+      return l[1] ? { view: "library", id: decodeURIComponent(l[1]) } : { view: "library" };
     } catch {
       return { view: "library" };
     }
@@ -125,9 +121,7 @@ export function parseRoute(hash: string): Route {
   const c = /^\/chat(?:\/([^/]+))?\/?$/.exec(path);
   if (c) {
     try {
-      return c[1]
-        ? { view: "chat", id: decodeURIComponent(c[1]) }
-        : { view: "chat" };
+      return c[1] ? { view: "chat", id: decodeURIComponent(c[1]) } : { view: "chat" };
     } catch {
       return { view: "chat" };
     }
@@ -226,7 +220,5 @@ export function adminHash(hash: string): string | null {
   const path = hash.replace(/^#/, "");
   if (ADMIN_PREFIX.test(path)) return null;
   const route = parseRoute(hash);
-  return isAdminView(route.view)
-    ? `#/admin${path.startsWith("/") ? path : `/${path}`}`
-    : null;
+  return isAdminView(route.view) ? `#/admin${path.startsWith("/") ? path : `/${path}`}` : null;
 }

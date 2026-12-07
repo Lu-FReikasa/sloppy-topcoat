@@ -76,19 +76,12 @@ export function PersonaSection({ api, library, admin, onChanged, onError, onWiza
             </button>
           )}
           {mayEdit && (
-            <button
-              type="button"
-              onClick={() => setEditing({ persona: p, template: p.scope === "household" })}
-            >
+            <button type="button" onClick={() => setEditing({ persona: p, template: p.scope === "household" })}>
               {t("instructions.edit")}
             </button>
           )}
           {mayEdit && (
-            <button
-              type="button"
-              className="danger"
-              onClick={() => void run(() => api.archivePersona(p.id))}
-            >
+            <button type="button" className="danger" onClick={() => void run(() => api.archivePersona(p.id))}>
               {t("instructions.remove")}
             </button>
           )}

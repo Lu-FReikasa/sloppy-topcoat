@@ -31,13 +31,7 @@ export function reducer(state: AppState, action: Action): AppState {
     case "detail_loaded": {
       const d = action.detail;
       // Keep the summary list consistent with the freshly fetched detail.
-      const {
-        events: _events,
-        config: _config,
-        config_hash: _hash,
-        benchmarks: _benchmarks,
-        ...summary
-      } = d;
+      const { events: _events, config: _config, config_hash: _hash, benchmarks: _benchmarks, ...summary } = d;
       void _events;
       void _config;
       void _hash;

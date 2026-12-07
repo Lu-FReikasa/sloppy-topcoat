@@ -438,10 +438,7 @@ export function newBlock(program: Program, kind: string, path: StackPath, index:
       return {
         b: "parallel",
         max_parallel: 1,
-        lanes: [
-          [{ b: "set", value: template(), out: a }],
-          [{ b: "set", value: template(), out: bName }],
-        ],
+        lanes: [[{ b: "set", value: template(), out: a }], [{ b: "set", value: template(), out: bName }]],
       };
     }
     case "compare": {
@@ -495,8 +492,7 @@ export function moveBlock(
   from: { path: StackPath; index: number },
   to: { path: StackPath; index: number },
 ): Program {
-  const sameStack =
-    from.path.length === to.path.length && from.path.every((p, k) => p === to.path[k]);
+  const sameStack = from.path.length === to.path.length && from.path.every((p, k) => p === to.path[k]);
   // a block cannot go into itself
   const into = [...from.path, from.index];
   if (to.path.length > from.path.length && into.every((p, k) => p === to.path[k])) {
@@ -553,13 +549,7 @@ export function duplicateBlock(program: Program, path: StackPath, index: number)
   return insertBlock(program, path, index + 1, copy);
 }
 
-export function setField(
-  program: Program,
-  path: StackPath,
-  index: number,
-  field: string,
-  value: unknown,
-): Program {
+export function setField(program: Program, path: StackPath, index: number, field: string, value: unknown): Program {
   const next = clone(program);
   const block = mustStackAt(next, path)[index];
   if (!block) throw new EditError("There is no such block.");

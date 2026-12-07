@@ -71,8 +71,7 @@ export function ConfigEditor({ api, nodeId, config, onSaved }: Props) {
     <div className="config-editor">
       <p className="muted small">{t("config.hintBackend")}</p>
       <p className="muted small">
-        {t("config.hintWatcher")} <code>{'{"process": "spiel.exe"}'}</code>{" "}
-        {t("config.hintOr")}{" "}
+        {t("config.hintWatcher")} <code>{'{"process": "spiel.exe"}'}</code> {t("config.hintOr")}{" "}
         <code>{'{"path_prefix": "D:\\\\SteamLibrary\\\\steamapps\\\\common\\\\"}'}</code>
       </p>
       <textarea

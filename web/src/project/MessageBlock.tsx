@@ -10,12 +10,8 @@ import type { OrderRelease, ProjectMessageInfo, ProjectNode } from "./types";
 function plain(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean")
-    return String(value);
-  if (Array.isArray(value))
-    return value
-      .map((v) => (typeof v === "string" ? v : JSON.stringify(v)))
-      .join("\n");
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return value.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join("\n");
   return JSON.stringify(value);
 }
 
@@ -27,10 +23,7 @@ function MessagePanel({ info }: { info: ProjectMessageInfo }) {
   const { t, i18n } = useTranslation();
   const spec = messageType(info.type);
   return (
-    <fieldset
-      className="project-extra project-message"
-      data-trust={info.trust ?? undefined}
-    >
+    <fieldset className="project-extra project-message" data-trust={info.trust ?? undefined}>
       <legend>{t("project.message")}</legend>
       <dl className="project-facts">
         <dt>{t("project.messageType")}</dt>
@@ -67,10 +60,7 @@ function MessagePanel({ info }: { info: ProjectMessageInfo }) {
         </p>
       )}
       {info.verification && (
-        <p
-          role="status"
-          className={info.verification.ok ? "project-ok" : "project-error"}
-        >
+        <p role="status" className={info.verification.ok ? "project-ok" : "project-error"}>
           {info.verification.ok
             ? t("project.verified")
             : t("project.notVerified", {
@@ -79,10 +69,7 @@ function MessagePanel({ info }: { info: ProjectMessageInfo }) {
         </p>
       )}
       {info.payload && Object.keys(info.payload).length > 0 && (
-        <dl
-          className="project-payload"
-          aria-label={t("project.messagePayload")}
-        >
+        <dl className="project-payload" aria-label={t("project.messagePayload")}>
           {Object.entries(info.payload).map(([key, value]) => (
             <div key={key}>
               <dt>{key}</dt>
@@ -117,10 +104,7 @@ function OrderCard({
   const [push, setPush] = useState(true);
   const order = (info.payload ?? {}) as { repo?: string; branch?: string };
   return (
-    <div
-      className="project-form project-order-card"
-      aria-label={t("project.orderCard")}
-    >
+    <div className="project-form project-order-card" aria-label={t("project.orderCard")}>
       <h4>{t("project.orderCard")}</h4>
       <dl className="project-facts">
         <dt>{t("project.mandateRepo")}</dt>
@@ -150,17 +134,11 @@ function OrderCard({
             min={1}
             max={90}
             value={days}
-            onChange={(e) =>
-              setDays(Math.min(90, Math.max(1, Number(e.target.value) || 1)))
-            }
+            onChange={(e) => setDays(Math.min(90, Math.max(1, Number(e.target.value) || 1)))}
           />
         </label>
         <label>
-          <input
-            type="checkbox"
-            checked={push}
-            onChange={(e) => setPush(e.target.checked)}
-          />
+          <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} />
           {t("project.mandatePush")}
         </label>
         <input
@@ -170,11 +148,7 @@ function OrderCard({
           maxLength={2000}
           onChange={(e) => setText(e.target.value)}
         />
-        <button
-          type="button"
-          data-node={node.id}
-          onClick={() => onRelease({ days, text, push })}
-        >
+        <button type="button" data-node={node.id} onClick={() => onRelease({ days, text, push })}>
           {t("project.mandateRelease")}
         </button>
       </fieldset>
@@ -199,59 +173,38 @@ export function MessageBlock({
   const { t } = useTranslation();
   const info = node.message;
   if (!info) return null;
-  const run = (call: () => Promise<unknown>) =>
-    void call().then(onChanged, onError);
+  const run = (call: () => Promise<unknown>) => void call().then(onChanged, onError);
   const waiting = info.state === "awaiting_click";
   const isRequest = info.type === ORDER || info.type.endsWith(".request");
   const isProposal = info.type.endsWith(".proposal");
   return (
     <>
       <MessagePanel info={info} />
-      {info.task_id && (
-        <p className="project-muted">
-          {t("project.queued", { task: info.task_id.slice(0, 8) })}
-        </p>
-      )}
+      {info.task_id && <p className="project-muted">{t("project.queued", { task: info.task_id.slice(0, 8) })}</p>}
       {waiting && info.type === ORDER && (
         <OrderCard
           node={node}
           info={info}
-          onRelease={(body) =>
-            run(() => api.releaseProjectOrder(node.id, body))
-          }
-          onDecide={(confirm) =>
-            run(() => api.decideProjectRequest(node.id, confirm))
-          }
+          onRelease={(body) => run(() => api.releaseProjectOrder(node.id, body))}
+          onDecide={(confirm) => run(() => api.decideProjectRequest(node.id, confirm))}
         />
       )}
       {waiting && isRequest && info.type !== ORDER && (
         <div className="project-actions">
-          <button
-            type="button"
-            onClick={() => run(() => api.decideProjectRequest(node.id, true))}
-          >
+          <button type="button" onClick={() => run(() => api.decideProjectRequest(node.id, true))}>
             {t("project.confirm")}
           </button>
-          <button
-            type="button"
-            onClick={() => run(() => api.decideProjectRequest(node.id, false))}
-          >
+          <button type="button" onClick={() => run(() => api.decideProjectRequest(node.id, false))}>
             {t("project.decline")}
           </button>
         </div>
       )}
       {waiting && isProposal && (
         <div className="project-actions">
-          <button
-            type="button"
-            onClick={() => run(() => api.decideProjectProposal(node.id, true))}
-          >
+          <button type="button" onClick={() => run(() => api.decideProjectProposal(node.id, true))}>
             {t("project.proposalAccept")}
           </button>
-          <button
-            type="button"
-            onClick={() => run(() => api.decideProjectProposal(node.id, false))}
-          >
+          <button type="button" onClick={() => run(() => api.decideProjectProposal(node.id, false))}>
             {t("project.decline")}
           </button>
         </div>

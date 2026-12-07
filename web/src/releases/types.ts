@@ -1,11 +1,6 @@
 // Administration → Releases (NS-01, ARCHITECTURE D80): what the hub sends about builds.
 
-export type BuildState =
-  | "requested"
-  | "building"
-  | "built"
-  | "failed"
-  | "published";
+export type BuildState = "requested" | "building" | "built" | "failed" | "published";
 export type BuildKind = "node_release" | "hub_image";
 export type BuildSource = "release_repo" | "dev_mirror";
 

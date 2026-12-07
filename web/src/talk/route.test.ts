@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  adminHash,
-  isAdminView,
-  nodeHref,
-  overviewHref,
-  parseRoute,
-} from "../route";
+import { adminHash, isAdminView, nodeHref, overviewHref, parseRoute } from "../route";
 
 describe("routes of the user area", () => {
   it("parses talk and more", () => {
@@ -26,16 +20,7 @@ describe("routes of the user area", () => {
       "#/care",
     ])
       expect(isAdminView(parseRoute(hash).view)).toBe(true);
-    for (const hash of [
-      "#/",
-      "#/talk",
-      "#/more",
-      "#/archive",
-      "#/tasks",
-      "#/library",
-      "#/memory",
-      "#/settings",
-    ])
+    for (const hash of ["#/", "#/talk", "#/more", "#/archive", "#/tasks", "#/library", "#/memory", "#/settings"])
       expect(isAdminView(parseRoute(hash).view)).toBe(false);
   });
 

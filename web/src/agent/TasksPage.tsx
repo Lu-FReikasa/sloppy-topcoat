@@ -23,7 +23,5 @@ export function TasksPage({ api, taskId, tick }: Props) {
         <p>{t("agent.noTaskHint")}</p>
       </section>
     );
-  return (
-    <TaskView api={api} id={taskId} tick={tick} onChanged={() => undefined} />
-  );
+  return <TaskView api={api} id={taskId} tick={tick} onChanged={() => undefined} />;
 }

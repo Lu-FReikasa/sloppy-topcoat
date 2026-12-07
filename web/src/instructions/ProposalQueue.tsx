@@ -138,15 +138,10 @@ function ProposalCard({
       )}
       {isFile && (
         <div className="stack" data-testid="proposal-markdown">
-          <p className="small">
-            {t("instructions.proposals.fileHint", { path: p.evidence.path ?? "" })}
-          </p>
+          <p className="small">{t("instructions.proposals.fileHint", { path: p.evidence.path ?? "" })}</p>
           <pre className="plain-pre">{p.evidence.markdown}</pre>
           <div className="row-actions">
-            <button
-              type="button"
-              onClick={() => void copyToClipboard(p.evidence.markdown ?? "").then(setCopied)}
-            >
+            <button type="button" onClick={() => void copyToClipboard(p.evidence.markdown ?? "").then(setCopied)}>
               {copied ? t("chat.copied") : t("instructions.proposals.copy")}
             </button>
           </div>

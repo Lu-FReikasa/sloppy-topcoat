@@ -38,14 +38,11 @@ describe("evidenceOf", () => {
 
   it("shows a mark as soon as the answer has a traffic light", () => {
     const e = evidenceOf(answer());
-    for (const light of ["waiting", "ok", "hint", "error"] as const)
-      expect(hasMark(e, light)).toBe(true);
+    for (const light of ["waiting", "ok", "hint", "error"] as const) expect(hasMark(e, light)).toBe(true);
   });
 
   it("lists the notes the model saw, without the deleted ones", () => {
-    const e = evidenceOf(
-      answer({ memory_refs: [ref(), ref({ id: "n2", status: "deleted" })] }),
-    );
+    const e = evidenceOf(answer({ memory_refs: [ref(), ref({ id: "n2", status: "deleted" })] }));
     expect(e.refs.map((r) => r.id)).toEqual(["n1"]);
   });
 
@@ -63,9 +60,7 @@ describe("evidenceOf", () => {
   });
 
   it("always names the node when another one than expected answered", () => {
-    const e = evidenceOf(
-      answer({ node: "node-laptop", fallback_from: "node-amd" }),
-    );
+    const e = evidenceOf(answer({ node: "node-laptop", fallback_from: "node-amd" }));
     expect(e.via).toBe("node-laptop");
     expect(e.viaFrom).toBe("node-amd");
     expect(hasMark(e, null)).toBe(true);

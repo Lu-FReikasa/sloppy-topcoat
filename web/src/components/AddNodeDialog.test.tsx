@@ -11,9 +11,7 @@ describe("AddNodeDialog", () => {
     expect(pairCommand({ hub, code: "ABCD-1234", os: "linux", fingerprint: fp })).toBe(
       `./topcoat-node-linux-amd64 pair --hub ${hub} --code ABCD-1234 --ca-fingerprint ${fp}`,
     );
-    expect(
-      pairCommand({ hub, code: "ABCD-1234", os: "linux", verb: "install", name: "node-nvidia" }),
-    ).toBe(
+    expect(pairCommand({ hub, code: "ABCD-1234", os: "linux", verb: "install", name: "node-nvidia" })).toBe(
       `sudo ./topcoat-node-linux-amd64 install --hub ${hub} --code ABCD-1234 --name node-nvidia`,
     );
     // PowerShell runs programs from the current folder only with an explicit .\ path.
@@ -64,9 +62,7 @@ describe("AddNodeDialog", () => {
     expect(screen.getByTestId("pair-command").textContent).toBe(
       ".\\topcoat-node-windows-amd64.exe pair --hub https://hub.example.lan --code ABCD-1234 --name node-amd",
     );
-    expect(screen.getByTestId("prepare-command").textContent).toBe(
-      "Unblock-File .\\topcoat-node-windows-amd64.exe",
-    );
+    expect(screen.getByTestId("prepare-command").textContent).toBe("Unblock-File .\\topcoat-node-windows-amd64.exe");
 
     // Names the hub would reject disable copying.
     fireEvent.change(screen.getByRole("textbox", { name: "Name des Nodes (optional)" }), {
@@ -98,16 +94,15 @@ describe("AddNodeDialog", () => {
       `sudo ./topcoat-node-linux-amd64 install --hub https://hub.example.lan --code ABCD-1234 --ca-fingerprint ${fp}`,
     );
     expect(screen.getByTestId("ca-info").textContent).toContain(fp);
-    expect(
-      screen.getByRole("link", { name: "Hub-Zertifikat (CA) herunterladen" }).getAttribute("href"),
-    ).toBe("/api/tls/ca.pem");
+    expect(screen.getByRole("link", { name: "Hub-Zertifikat (CA) herunterladen" }).getAttribute("href")).toBe(
+      "/api/tls/ca.pem",
+    );
     expect(screen.queryByTestId("insecure-warning")).toBeNull();
   });
 
   it("requests a pairing code and shows code, expiry and command", async () => {
     const mock = mockFetch({
-      "POST /api/pairing-codes": () =>
-        jsonResponse({ code: "ABCD-1234", expires_at: "2026-01-01T12:10:00Z" }, 201),
+      "POST /api/pairing-codes": () => jsonResponse({ code: "ABCD-1234", expires_at: "2026-01-01T12:10:00Z" }, 201),
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<AddNodeDialog api={api} onClose={() => undefined} />);

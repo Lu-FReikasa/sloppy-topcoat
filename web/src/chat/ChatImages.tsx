@@ -5,13 +5,7 @@ import type { ChatImageRef } from "../types";
 import { IMAGE_TYPES, MAX_IMAGES, useImageUrl, type DraftImage, type ImageProblem } from "./images";
 
 /** The composer's button that chooses image files (D125); paste and drop add to the same list. */
-export function ImageAttachButton({
-  onFiles,
-  disabled,
-}: {
-  onFiles: (files: File[]) => void;
-  disabled?: boolean;
-}) {
+export function ImageAttachButton({ onFiles, disabled }: { onFiles: (files: File[]) => void; disabled?: boolean }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   return (

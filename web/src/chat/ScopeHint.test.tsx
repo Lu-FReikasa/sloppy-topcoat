@@ -9,19 +9,17 @@ afterEach(cleanup);
 
 const overview = {
   groups: [],
-  nodes: [{ name: "node-amd", groups: ["host"] }, { name: "tools-host", groups: ["docker"] }],
+  nodes: [
+    { name: "node-amd", groups: ["host"] },
+    { name: "tools-host", groups: ["docker"] },
+  ],
   internet: { node: null },
 } as ChatToolsOverview;
 
 describe("scopeNodes", () => {
   it("is every machine with no choice, and only the chosen ones otherwise", () => {
-    expect(scopeNodes(overview, { nodes: null, groups: null, internet: null })).toEqual([
-      "node-amd",
-      "tools-host",
-    ]);
-    expect(scopeNodes(overview, { nodes: ["node-amd", "gone"], groups: null, internet: null })).toEqual([
-      "node-amd",
-    ]);
+    expect(scopeNodes(overview, { nodes: null, groups: null, internet: null })).toEqual(["node-amd", "tools-host"]);
+    expect(scopeNodes(overview, { nodes: ["node-amd", "gone"], groups: null, internet: null })).toEqual(["node-amd"]);
   });
 });
 

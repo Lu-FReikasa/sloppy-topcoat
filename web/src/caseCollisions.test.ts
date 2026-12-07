@@ -18,10 +18,12 @@ const stem = (path: string): string => path.replace(EXTENSION, "");
 
 /** The groups of importable paths whose names (without the last extension) differ only by case. */
 export function caseCollisions(paths: readonly string[]): string[][] {
-  const byName = paths.filter((path) => IMPORTABLE.test(path)).reduce<Map<string, string[]>>(
-    (groups, path) => groups.set(stem(path).toLowerCase(), [...(groups.get(stem(path).toLowerCase()) ?? []), path]),
-    new Map(),
-  );
+  const byName = paths
+    .filter((path) => IMPORTABLE.test(path))
+    .reduce<Map<string, string[]>>(
+      (groups, path) => groups.set(stem(path).toLowerCase(), [...(groups.get(stem(path).toLowerCase()) ?? []), path]),
+      new Map(),
+    );
   return [...byName.values()].filter((group) => new Set(group.map(stem)).size > 1);
 }
 

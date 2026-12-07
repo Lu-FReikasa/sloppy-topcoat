@@ -131,9 +131,12 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
   useEffect(() => {
     api.getBlockCatalogue().then(setCatalogue, () => undefined); // the editor works without it
   }, [api]);
-  useEffect(() => () => {
-    if (timer.current) clearInterval(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearInterval(timer.current);
+    },
+    [],
+  );
 
   const current = programs.find((p) => p.name === selected);
   const parsed = parse(text);
@@ -265,7 +268,9 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
     }
   }
 
-  const steps = (run?.steps ?? []).filter((s) => s.event === "step" && s.state === "done" || s.event === "pick" || s.event === "loop_end");
+  const steps = (run?.steps ?? []).filter(
+    (s) => (s.event === "step" && s.state === "done") || s.event === "pick" || s.event === "loop_end",
+  );
   // the live view: the state of every block of the program, from the run's events
   const live = liveByPath(run?.steps ?? [], run?.status === "failed");
   const progress = topLevelProgress(stack, live);
@@ -288,8 +293,7 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
             >
               <div className="chain-head">
                 <span className="chain-state">{t(`blocksPage.live.state.${l.state}`)}</span>{" "}
-                <span className="block-kind">{block.b}</span>{" "}
-                <span className="muted small">{summary(block)}</span>
+                <span className="block-kind">{block.b}</span> <span className="muted small">{summary(block)}</span>
                 {l.state === "done" && l.started !== undefined && l.ended !== undefined && (
                   <span className="muted small"> · {Math.max(0, l.ended - l.started).toFixed(1)} s</span>
                 )}
@@ -297,13 +301,9 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
               {active && (
                 <div className="chain-live small">
                   {(l.node || l.model) && (
-                    <span>
-                      {t("blocksPage.live.where", { node: l.node || "–", model: l.model || "–" })}
-                    </span>
+                    <span>{t("blocksPage.live.where", { node: l.node || "–", model: l.model || "–" })}</span>
                   )}
-                  {l.activity && (
-                    <span> · {t(`blocksPage.live.act.${l.activity.key}`, l.activity.values)}</span>
-                  )}
+                  {l.activity && <span> · {t(`blocksPage.live.act.${l.activity.key}`, l.activity.values)}</span>}
                 </div>
               )}
               {l.loop && (
@@ -418,8 +418,7 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
                 {t("blocksPage.validate")}
               </button>
               <label>
-                {t("blocksPage.saveAs")}{" "}
-                <input value={saveAs} onChange={(e) => setSaveAs(e.target.value)} />
+                {t("blocksPage.saveAs")} <input value={saveAs} onChange={(e) => setSaveAs(e.target.value)} />
               </label>
               <button type="button" className="primary" onClick={() => void save()}>
                 {t("blocksPage.save")}
@@ -446,7 +445,12 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
               </label>
             ))}
             <div className="actions">
-              <button type="button" className="primary" onClick={() => void start()} disabled={run?.status === "running"}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void start()}
+                disabled={run?.status === "running"}
+              >
                 {t("blocksPage.start")}
               </button>
               {run?.status === "running" && (
@@ -468,22 +472,24 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
                 ))}
                 <div className="chain-card" data-testid="block-chain">
                   <h3>{t("blocksPage.live.title")}</h3>
-                  <p className="small">{t("blocksPage.live.progress", { done: progress.done, total: progress.total })}</p>
+                  <p className="small">
+                    {t("blocksPage.live.progress", { done: progress.done, total: progress.total })}
+                  </p>
                   {renderChain(stack, "stack")}
                 </div>
                 <details>
                   <summary>{t("blocksPage.live.log")}</summary>
-                <ol className="block-steps">
-                  {steps.map((s, i) => (
-                    <li key={i} className="small">
-                      {s.event === "pick"
-                        ? `${t("blocksPage.picked")}: ${String(s.model)}${s.node ? ` @ ${String(s.node)}` : ""}`
-                        : s.event === "loop_end"
-                          ? `${String(s.path)}: ${t("blocksPage.loopEnd", { reason: String(s.reason), rounds: Number(s.rounds) })}`
-                          : `${String(s.path)} ${String(s.b)}${s.preview ? ` — ${String(s.preview)}` : ""}`}
-                    </li>
-                  ))}
-                </ol>
+                  <ol className="block-steps">
+                    {steps.map((s, i) => (
+                      <li key={i} className="small">
+                        {s.event === "pick"
+                          ? `${t("blocksPage.picked")}: ${String(s.model)}${s.node ? ` @ ${String(s.node)}` : ""}`
+                          : s.event === "loop_end"
+                            ? `${String(s.path)}: ${t("blocksPage.loopEnd", { reason: String(s.reason), rounds: Number(s.rounds) })}`
+                            : `${String(s.path)} ${String(s.b)}${s.preview ? ` — ${String(s.preview)}` : ""}`}
+                      </li>
+                    ))}
+                  </ol>
                 </details>
                 {Object.entries(run.variables).map(([name, value]) => (
                   <details key={name}>

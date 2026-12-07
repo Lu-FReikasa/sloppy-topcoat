@@ -1,11 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
@@ -45,11 +38,7 @@ describe("ProjectMenu", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
     const menu = screen.getByRole("menu", { name: "Actions" });
     expect(document.activeElement).toBe(within(menu).getByText("First"));
-    expect(
-      within(menu)
-        .getByRole("menuitemcheckbox", { name: "Second" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
+    expect(within(menu).getByRole("menuitemcheckbox", { name: "Second" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(within(menu).getByText("Third"));
@@ -136,16 +125,12 @@ describe("the open node as a side panel (#179)", () => {
     expect(tree.contains(side)).toBe(false);
     expect(side.closest(".project")?.classList.contains("has-side")).toBe(true);
     // the back button (narrow windows) and the close button (wide ones) both close it
-    fireEvent.click(
-      within(side).getByRole("button", { name: "← Back to the tree" }),
-    );
+    fireEvent.click(within(side).getByRole("button", { name: "← Back to the tree" }));
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
     // the focus goes back to the node's row, not to the page
     expect((document.activeElement as HTMLElement).dataset.nodeId).toBe("t1");
     fireEvent.click(screen.getByRole("button", { name: /Plan/ }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Close the details" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Close the details" }));
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
   });
 
@@ -156,14 +141,8 @@ describe("the open node as a side panel (#179)", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Plan/ }));
     const side = await screen.findByRole("complementary", { name: "Details" });
-    fireEvent.click(
-      within(side).getByRole("button", { name: "Move to trash" }),
-    );
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("complementary", { name: "Details" }),
-      ).toBeNull(),
-    );
+    fireEvent.click(within(side).getByRole("button", { name: "Move to trash" }));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull());
     // the button that had the focus is gone; the focus must not fall back to the page's body
     // (the fake hub still lists the node, so its row takes it; on the hub the tree does)
     // the focus moves in an effect after the panel is gone: under load that can be a tick later

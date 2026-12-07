@@ -1,21 +1,10 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { PreparedChanges } from "../chat/PreparedChanges";
 import { setOfChange } from "../test/changeSets";
-import {
-  chooseProjectAction,
-  fakeApi,
-  node,
-  project,
-} from "../test/projectFixtures";
+import { chooseProjectAction, fakeApi, node, project } from "../test/projectFixtures";
 import { ChangeSetCard } from "./ChangeSets";
 import { ProjectPage } from "./ProjectPage";
 import { facts, KIND_GROUPS } from "./Timeline";
@@ -111,10 +100,7 @@ describe("the timeline", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(await screen.findByText("Changed")).toBeTruthy();
-    expect(api.projectTimeline).toHaveBeenLastCalledWith(
-      "p1",
-      expect.objectContaining({ after: 1 }),
-    );
+    expect(api.projectTimeline).toHaveBeenLastCalledWith("p1", expect.objectContaining({ after: 1 }));
     expect(screen.getByText("Created")).toBeTruthy(); // the first page stays
 
     fireEvent.change(screen.getByLabelText("Kind"), {
@@ -130,10 +116,7 @@ describe("the timeline", () => {
       target: { value: "n1" },
     });
     await waitFor(() =>
-      expect(api.projectTimeline).toHaveBeenLastCalledWith(
-        "p1",
-        expect.objectContaining({ node: "n1" }),
-      ),
+      expect(api.projectTimeline).toHaveBeenLastCalledWith("p1", expect.objectContaining({ node: "n1" })),
     );
   });
 
@@ -141,27 +124,19 @@ describe("the timeline", () => {
     const api = fakeApi({ project: project(), nodes: [] });
     await open(api);
     fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Check the Akte" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Check the Akte" }));
     expect((await screen.findByRole("status")).textContent).toContain("intact");
     api.verifyProjectTimeline.mockResolvedValue({
       ok: false,
       problems: ["line 7 changed"],
     });
     fireEvent.click(screen.getByRole("button", { name: "Check the Akte" }));
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain(
-        "line 7 changed",
-      ),
-    );
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("line 7 changed"));
   });
 
   it("knows only the kinds the hub knows, and keeps long texts out of the facts", () => {
     expect(facts(null)).toEqual([]);
-    expect(
-      facts({ a: 1, b: { nested: true }, c: "x".repeat(81), d: "short" }),
-    ).toEqual([
+    expect(facts({ a: 1, b: { nested: true }, c: "x".repeat(81), d: "short" })).toEqual([
       ["a", "1"],
       ["d", "short"],
     ]);
@@ -199,12 +174,8 @@ describe("history and the way back", () => {
     fireEvent.click(screen.getByRole("button", { name: /Plan/ }));
     await screen.findByRole("group", { name: "History" });
     // the last two versions are chosen
-    expect(
-      (screen.getByLabelText("From version") as HTMLSelectElement).value,
-    ).toBe("3");
-    expect(
-      (screen.getByLabelText("To version") as HTMLSelectElement).value,
-    ).toBe("4");
+    expect((screen.getByLabelText("From version") as HTMLSelectElement).value).toBe("3");
+    expect((screen.getByLabelText("To version") as HTMLSelectElement).value).toBe("4");
     fireEvent.click(screen.getByRole("button", { name: "Show changes" }));
     const diff = await screen.findByTestId("diff");
     expect(api.projectNodeDiff).toHaveBeenCalledWith("t1", 3, 4);
@@ -215,18 +186,14 @@ describe("history and the way back", () => {
     fireEvent.change(screen.getByLabelText("From version"), {
       target: { value: "1" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Restore this version" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Restore this version" }));
     await waitFor(() =>
       expect(api.revertProjectNode).toHaveBeenCalledWith("t1", {
         revision: 4,
         to_rev: 1,
       }),
     );
-    expect((await screen.findByRole("status")).textContent).toContain(
-      "A new version was made",
-    );
+    expect((await screen.findByRole("status")).textContent).toContain("A new version was made");
   });
 
   it("says so when there is only one version", async () => {
@@ -237,9 +204,7 @@ describe("history and the way back", () => {
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: /Plan/ }));
     expect(await screen.findByText("There is only one version.")).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Restore this version" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restore this version" })).toBeNull();
   });
 });
 
@@ -263,16 +228,10 @@ describe("the trash", () => {
     });
     render(<ProjectPage api={api_(api)} />);
     fireEvent.click(await screen.findByRole("button", { name: "Trash" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Restore: Old project" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Restore: Old project" }));
     await waitFor(() => expect(api.restoreProject).toHaveBeenCalledWith("p9"));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Restore: Topcoat 3" }),
-    );
-    await waitFor(() =>
-      expect(api.restoreProjectNode).toHaveBeenCalledWith("n9"),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Restore: Topcoat 3" }));
+    await waitFor(() => expect(api.restoreProjectNode).toHaveBeenCalledWith("n9"));
   });
 
   it("deletes for good only after the title was typed, with the mode of a project", async () => {
@@ -288,9 +247,7 @@ describe("the trash", () => {
         name: "Delete for good: Old project",
       }),
     );
-    const field = screen.getByLabelText(
-      "Type the title to confirm: Old project",
-    );
+    const field = screen.getByLabelText("Type the title to confirm: Old project");
     const go = screen.getByRole("button", {
       name: "Delete for good",
     }) as HTMLButtonElement;
@@ -303,13 +260,7 @@ describe("the trash", () => {
     });
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
-    await waitFor(() =>
-      expect(api.purgeProject).toHaveBeenCalledWith(
-        "p9",
-        "Old project",
-        "remove_everything",
-      ),
-    );
+    await waitFor(() => expect(api.purgeProject).toHaveBeenCalledWith("p9", "Old project", "remove_everything"));
   });
 
   it("deletes an entry for good, always keeping the timeline", async () => {
@@ -325,18 +276,11 @@ describe("the trash", () => {
     });
     render(<ProjectPage api={api_(api)} />);
     fireEvent.click(await screen.findByRole("button", { name: "Trash" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Delete for good: Topcoat 3" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Delete for good: Topcoat 3" }));
     expect(screen.queryByLabelText("What stays")).toBeNull();
-    fireEvent.change(
-      screen.getByLabelText("Type the title to confirm: Old entry"),
-      { target: { value: "Old entry" } },
-    );
+    fireEvent.change(screen.getByLabelText("Type the title to confirm: Old entry"), { target: { value: "Old entry" } });
     fireEvent.click(screen.getByRole("button", { name: "Delete for good" }));
-    await waitFor(() =>
-      expect(api.purgeProjectNode).toHaveBeenCalledWith("n9", "Old entry"),
-    );
+    await waitFor(() => expect(api.purgeProjectNode).toHaveBeenCalledWith("n9", "Old entry"));
   });
 
   it("moves an entry and a project to the trash from the page", async () => {
@@ -347,9 +291,7 @@ describe("the trash", () => {
     await screen.findByRole("group", { name: "History" });
     // the entry's button is in its detail, the project's in the project's menu (#179)
     fireEvent.click(screen.getByRole("button", { name: "Move to trash" }));
-    await waitFor(() =>
-      expect(api.trashProjectNode).toHaveBeenCalledWith("t1"),
-    );
+    await waitFor(() => expect(api.trashProjectNode).toHaveBeenCalledWith("t1"));
     chooseProjectAction("Move to trash");
     await waitFor(() => expect(api.trashProject).toHaveBeenCalledWith("p1"));
     expect(await screen.findByText("Pick a project on the left.")).toBeTruthy(); // it left the page
@@ -385,29 +327,17 @@ describe("change sets", () => {
   function card(set: ProjectChangeSet = SET) {
     const api = fakeApi({ project: project(), nodes: [] });
     const onDecided = vi.fn();
-    render(
-      <ChangeSetCard
-        api={api_(api)}
-        set={set}
-        onDecided={onDecided}
-        onError={vi.fn()}
-      />,
-    );
+    render(<ChangeSetCard api={api_(api)} set={set} onDecided={onDecided} onError={vi.fn()} />);
     return { api, onDecided };
   }
-  const box = (name: RegExp) =>
-    screen.getByRole("checkbox", { name }) as HTMLInputElement;
+  const box = (name: RegExp) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 
   it("applies the ticked items with one click", async () => {
     const { api, onDecided } = card();
     expect(box(/1\. Create Release/).checked).toBe(true);
     fireEvent.click(box(/3\. Set the status of/)); // untick one
-    fireEvent.click(
-      screen.getByRole("button", { name: "Apply the ticked ones" }),
-    );
-    await waitFor(() =>
-      expect(api.applyProjectChangeSet).toHaveBeenCalledWith("s1", [0, 1]),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Apply the ticked ones" }));
+    await waitFor(() => expect(api.applyProjectChangeSet).toHaveBeenCalledWith("s1", [0, 1]));
     expect(onDecided).toHaveBeenCalled();
   });
 
@@ -422,29 +352,18 @@ describe("change sets", () => {
 
   it("does not apply an empty selection, and can be refused", async () => {
     const { api } = card();
-    for (const name of [/1\. Create Release/, /3\. Set the status of/])
-      fireEvent.click(box(name));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Apply the ticked ones" }),
-    );
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Tick at least one",
-    );
+    for (const name of [/1\. Create Release/, /3\. Set the status of/]) fireEvent.click(box(name));
+    fireEvent.click(screen.getByRole("button", { name: "Apply the ticked ones" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Tick at least one");
     expect(api.applyProjectChangeSet).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
-    await waitFor(() =>
-      expect(api.refuseProjectChangeSet).toHaveBeenCalledWith("s1"),
-    );
+    await waitFor(() => expect(api.refuseProjectChangeSet).toHaveBeenCalledWith("s1"));
   });
 
   it("shows a decided set without buttons", () => {
     card({ ...SET, status: "applied", applied: [0, 1] });
-    expect(
-      screen.queryByRole("button", { name: "Apply the ticked ones" }),
-    ).toBeNull();
-    expect(
-      (screen.getAllByRole("checkbox")[0] as HTMLInputElement).disabled,
-    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "Apply the ticked ones" })).toBeNull();
+    expect((screen.getAllByRole("checkbox")[0] as HTMLInputElement).disabled).toBe(true);
   });
 
   it("shows what an operation writes, and an operation that changes nothing", () => {
@@ -479,15 +398,10 @@ describe("change sets", () => {
   it("is a tab that lists only the waiting sets, the decided ones on request", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     api.projectChangeSets.mockResolvedValue({
-      change_sets: [
-        { ...SET, id: "s2", title: "Old one", status: "applied" },
-        SET,
-      ],
+      change_sets: [{ ...SET, id: "s2", title: "Old one", status: "applied" }, SET],
     });
     await open(api);
-    fireEvent.click(
-      await screen.findByRole("tab", { name: "Change sets (1)" }),
-    );
+    fireEvent.click(await screen.findByRole("tab", { name: "Change sets (1)" }));
     const shown = await screen.findAllByRole("article");
     expect(shown).toHaveLength(1);
     expect(shown[0]!.getAttribute("data-status")).toBe("pending");
@@ -544,10 +458,7 @@ describe("a single change a chat prepared (a change set of one, X4)", () => {
     await open(api);
     fireEvent.click(await screen.findByRole("tab", { name: "Change sets (2)" }));
     await screen.findByText("First step");
-    expect(screen.getAllByTestId("change-title").map((e) => e.textContent)).toEqual([
-      "First step",
-      "Second step",
-    ]);
+    expect(screen.getAllByTestId("change-title").map((e) => e.textContent)).toEqual(["First step", "Second step"]);
   });
 });
 

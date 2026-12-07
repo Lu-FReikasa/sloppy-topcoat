@@ -6,13 +6,7 @@ import { tagLabel } from "./TagTree";
 
 /** Which sensitive branches of the core this program may see (D74): a note about the person with a
  *  tag below `health` is hidden from every program until the person releases the branch for one. */
-export function SensitiveReleases({
-  api,
-  program,
-}: {
-  api: ApiClient;
-  program: string;
-}) {
+export function SensitiveReleases({ api, program }: { api: ApiClient; program: string }) {
   const { t } = useTranslation();
   const [tree, setTree] = useState<MemoryTagTree | null>(null);
   const [failed, setFailed] = useState(false);
@@ -22,9 +16,7 @@ export function SensitiveReleases({
   }, [api]);
 
   async function toggle(id: string, released: string[], on: boolean) {
-    const next = on
-      ? [...released, program]
-      : released.filter((p) => p !== program);
+    const next = on ? [...released, program] : released.filter((p) => p !== program);
     try {
       setTree(await api.updateMemoryTag(id, { released: next }));
     } catch {
@@ -56,9 +48,7 @@ export function SensitiveReleases({
                   <input
                     type="checkbox"
                     checked={released.includes(program)}
-                    onChange={(e) =>
-                      void toggle(tag.id, released, e.target.checked)
-                    }
+                    onChange={(e) => void toggle(tag.id, released, e.target.checked)}
                   />{" "}
                   {t("program.release", { tag: tagLabel(tag, t) })}
                 </label>

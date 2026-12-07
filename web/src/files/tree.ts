@@ -15,9 +15,7 @@ interface Row {
 
 function sorted(nodes: TreeNode[]): TreeNode[] {
   return nodes.sort(
-    (a, b) =>
-      Number(b.dir) - Number(a.dir) ||
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    (a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
   );
 }
 
@@ -56,16 +54,10 @@ export function parentsOf(path: string): string[] {
 
 /** The rows to draw: open folders show their children. A filter shows only the files whose path
  *  contains it (and the folders on the way, all open). */
-export function visibleRows(
-  root: TreeNode,
-  open: ReadonlySet<string>,
-  filter = "",
-): Row[] {
+export function visibleRows(root: TreeNode, open: ReadonlySet<string>, filter = ""): Row[] {
   const want = filter.trim().toLowerCase();
   const keeps = (node: TreeNode): boolean =>
-    node.dir
-      ? node.children.some(keeps)
-      : node.path.toLowerCase().includes(want);
+    node.dir ? node.children.some(keeps) : node.path.toLowerCase().includes(want);
   const rows: Row[] = [];
   const walk = (node: TreeNode, depth: number) => {
     for (const child of node.children) {

@@ -14,11 +14,7 @@ export function parseHubMessage(data: string): HubMessage | null {
       conversation_id?: unknown;
       message_id?: unknown;
     };
-    if (
-      typeof p.conversation_id !== "string" ||
-      typeof p.message_id !== "number"
-    )
-      return null;
+    if (typeof p.conversation_id !== "string" || typeof p.message_id !== "number") return null;
     return { conversationId: p.conversation_id, messageId: p.message_id };
   } catch {
     return null;
@@ -26,7 +22,5 @@ export function parseHubMessage(data: string): HubMessage | null {
 }
 
 export function announceHubMessage(message: HubMessage): void {
-  window.dispatchEvent(
-    new CustomEvent<HubMessage>(HUB_MESSAGE_EVENT, { detail: message }),
-  );
+  window.dispatchEvent(new CustomEvent<HubMessage>(HUB_MESSAGE_EVENT, { detail: message }));
 }

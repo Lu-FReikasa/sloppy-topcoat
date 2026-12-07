@@ -34,8 +34,15 @@ describe("the matrix and the answer", () => {
 
   it("offers the nine checks the capability's schema names", () => {
     expect(CHECKS).toEqual([
-      "page_scroll", "inner_scroll", "clipped_text", "overlap", "target_size", "font_size",
-      "contrast", "focus", "reduced_motion",
+      "page_scroll",
+      "inner_scroll",
+      "clipped_text",
+      "overlap",
+      "target_size",
+      "font_size",
+      "contrast",
+      "focus",
+      "reduced_motion",
     ]);
   });
 
@@ -56,7 +63,10 @@ describe("the matrix and the answer", () => {
 
 describe("the measurements", () => {
   it("finds click targets under 40 px and no others", () => {
-    const { violations } = audit(["target_size"], `<button data-box="0,0,20,20">a</button><button data-box="0,60,44,44">b</button>`);
+    const { violations } = audit(
+      ["target_size"],
+      `<button data-box="0,0,20,20">a</button><button data-box="0,60,44,44">b</button>`,
+    );
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatchObject({ check: "target_size", width: 20, height: 20, min: 40 });
     expect(violations[0].selector).toContain("button");
@@ -69,7 +79,10 @@ describe("the measurements", () => {
         `<label data-box="0,60,30,20"><input type="radio" id="r" data-box="4,62,16,16"> small</label>` +
         `<input type="checkbox" data-box="0,100,16,16" aria-label="no label">`,
     );
-    expect(violations.map((v) => [v.width, v.height])).toEqual([[30, 20], [16, 16]]);
+    expect(violations.map((v) => [v.width, v.height])).toEqual([
+      [30, 20],
+      [16, 16],
+    ]);
   });
 
   it("passes a checkbox that is large enough itself, even beside a wide, low label", () => {
@@ -96,7 +109,10 @@ describe("the measurements", () => {
       `<details><summary data-box="0,0,60,20">Options</summary><button data-box="0,30,20,20">hidden</button></details>` +
         `<details open><summary data-box="0,60,60,44">Open</summary><button data-box="0,110,20,20">shown</button></details>`,
     );
-    expect(violations.map((v) => [v.width, v.height])).toEqual([[60, 20], [20, 20]]);
+    expect(violations.map((v) => [v.width, v.height])).toEqual([
+      [60, 20],
+      [20, 20],
+    ]);
   });
 
   it("finds interactive elements that overlap, but not one inside another", () => {
@@ -128,7 +144,10 @@ describe("the measurements", () => {
   });
 
   it("flags text under the minimum size", () => {
-    const { violations } = audit(["font_size"], `<p style="font-size: 10px">tiny</p><p style="font-size: 16px">fine</p>`);
+    const { violations } = audit(
+      ["font_size"],
+      `<p style="font-size: 10px">tiny</p><p style="font-size: 16px">fine</p>`,
+    );
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatchObject({ check: "font_size", font_size: 10, min: 12 });
   });
@@ -151,7 +170,10 @@ describe("the measurements", () => {
   });
 
   it("flags a positive tabindex", () => {
-    const { violations } = audit(["focus"], `<button tabindex="3" style="outline-style: solid; outline-width: 2px">x</button>`);
+    const { violations } = audit(
+      ["focus"],
+      `<button tabindex="3" style="outline-style: solid; outline-width: 2px">x</button>`,
+    );
     expect(violations.map((v) => v.problem)).toContain("positive tabindex changes the focus order");
   });
 
@@ -219,8 +241,14 @@ describe("the snapshot", () => {
   });
 
   it("compares two trees by what they say", () => {
-    const a = treeLines([{ role: "button", name: "Save" }, { role: "text", name: "Old" }]);
-    const b = treeLines([{ role: "button", name: "Save" }, { role: "dialog", name: "Confirm", state: { expanded: true } }]);
+    const a = treeLines([
+      { role: "button", name: "Save" },
+      { role: "text", name: "Old" },
+    ]);
+    const b = treeLines([
+      { role: "button", name: "Save" },
+      { role: "dialog", name: "Confirm", state: { expanded: true } },
+    ]);
     const diff = treeDiff(a, b);
     expect(diff.added).toEqual(['dialog|Confirm|{"expanded":true}']);
     expect(diff.removed).toEqual(["text|Old"]);

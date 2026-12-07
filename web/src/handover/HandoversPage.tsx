@@ -52,11 +52,8 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
   }, [api, t]);
   useEffect(reload, [reload, tick]);
 
-  const proposed = id
-    ? list.find((h) => h.id === id && h.status === "proposed")
-    : undefined;
-  const draft =
-    prepared ?? (proposed && proposed.id !== dismissed ? proposed : null);
+  const proposed = id ? list.find((h) => h.id === id && h.status === "proposed") : undefined;
+  const draft = prepared ?? (proposed && proposed.id !== dismissed ? proposed : null);
   const canStart = from !== undefined || incognito !== undefined;
   const targets = APPLICATIONS.filter((a) => a !== from);
 
@@ -67,9 +64,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
     try {
       let conversation_id: string | undefined;
       if (incognito === undefined) {
-        const mine = (await api.listConversations()).filter(
-          (c) => (c.application ?? "chat") === from,
-        );
+        const mine = (await api.listConversations()).filter((c) => (c.application ?? "chat") === from);
         conversation_id = mine[0]?.id;
         if (!conversation_id) {
           setError(t("handover.nothing"));
@@ -152,15 +147,10 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
   const groups = groupHandovers(shown);
 
   const row = (h: Handover) => (
-    <li
-      key={h.id}
-      data-testid="handover"
-      aria-current={h.id === id ? "true" : undefined}
-    >
+    <li key={h.id} data-testid="handover" aria-current={h.id === id ? "true" : undefined}>
       <AppTag application={h.from_application} />
       {" → "}
-      <AppTag application={h.to_application} />{" "}
-      <strong>{h.dossier.question}</strong>
+      <AppTag application={h.to_application} /> <strong>{h.dossier.question}</strong>
       <div className="muted small">
         {t(`handover.status.${h.status}`)}
         {h.result_summary ? `: ${h.result_summary}` : ""}
@@ -171,14 +161,8 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
         <DossierFields dossier={h.dossier} />
       </details>
       <div className="handover-actions">
-        <button
-          type="button"
-          aria-expanded={file?.id === h.id}
-          onClick={() => void openFile(h.id)}
-        >
-          {file?.id === h.id
-            ? t("handover.fileClose")
-            : t("handover.fileOpen")}
+        <button type="button" aria-expanded={file?.id === h.id} onClick={() => void openFile(h.id)}>
+          {file?.id === h.id ? t("handover.fileClose") : t("handover.fileOpen")}
         </button>
         {(h.status === "proposed" || h.status === "sent") && (
           <button type="button" onClick={() => void withdraw(h.id)}>
@@ -189,22 +173,13 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
       {file?.id === h.id && (
         <div className="handover-file" data-testid="handover-file">
           <div className="handover-actions">
-            <button
-              type="button"
-              onClick={() =>
-                void copyToClipboard(file.markdown).then(setCopied)
-              }
-            >
+            <button type="button" onClick={() => void copyToClipboard(file.markdown).then(setCopied)}>
               {copied ? t("chat.copied") : t("handover.fileCopy")}
             </button>
             <button type="button" onClick={() => download(file)}>
               {t("handover.fileDownload")}
             </button>
-            {file.path && (
-              <span className="muted small">
-                {t("handover.filed", { path: file.path })}
-              </span>
-            )}
+            {file.path && <span className="muted small">{t("handover.filed", { path: file.path })}</span>}
           </div>
           <Markdown text={file.markdown} />
         </div>
@@ -221,11 +196,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
       )}
       {canStart && !draft && (
         <div className="handover-start">
-          <p>
-            {incognito !== undefined
-              ? t("handover.introIncognito")
-              : t("handover.intro")}
-          </p>
+          <p>{incognito !== undefined ? t("handover.introIncognito") : t("handover.intro")}</p>
           <div className="handover-targets" role="group">
             {targets.map((a) => (
               <button
@@ -246,12 +217,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
             placeholder={t("handover.note")}
             onChange={(e) => setNote(e.target.value)}
           />
-          <button
-            type="button"
-            className="primary"
-            disabled={!target || busy}
-            onClick={() => void prepare()}
-          >
+          <button type="button" className="primary" disabled={!target || busy} onClick={() => void prepare()}>
             {t("handover.prepare")}
           </button>
         </div>
@@ -259,8 +225,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
       {draft && (
         <div className="handover-dossier" data-testid="dossier">
           <h3>
-            {t("handover.dossier")}{" "}
-            <AppTag application={draft.from_application} />
+            {t("handover.dossier")} <AppTag application={draft.from_application} />
             {" → "}
             <AppTag application={draft.to_application} />
           </h3>
@@ -289,11 +254,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
             >
               {t("handover.send")}
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void withdraw(draft.id)}
-            >
+            <button type="button" disabled={busy} onClick={() => void withdraw(draft.id)}>
               {t("handover.discard")}
             </button>
           </div>
@@ -306,8 +267,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
         if (items.length === 0) return null;
         const heading = (
           <h4 className="handover-group-title">
-            {t(`handover.group.${g}`)}{" "}
-            <span className="muted small">({items.length})</span>
+            {t(`handover.group.${g}`)} <span className="muted small">({items.length})</span>
           </h4>
         );
         const body = <ul className="handover-list">{items.map(row)}</ul>;
@@ -323,11 +283,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
             {body}
           </details>
         ) : (
-          <div
-            key={g}
-            className="handover-group"
-            data-testid={`handover-group-${g}`}
-          >
+          <div key={g} className="handover-group" data-testid={`handover-group-${g}`}>
             {heading}
             {body}
           </div>
@@ -363,11 +319,7 @@ function DossierFields({ dossier }: { dossier: Handover["dossier"] }) {
         </>
       )}
       <dt>{t("handover.withheld")}</dt>
-      <dd>
-        {dossier.withheld.length > 0
-          ? dossier.withheld.join("; ")
-          : t("handover.withheldNone")}
-      </dd>
+      <dd>{dossier.withheld.length > 0 ? dossier.withheld.join("; ") : t("handover.withheldNone")}</dd>
     </dl>
   );
 }

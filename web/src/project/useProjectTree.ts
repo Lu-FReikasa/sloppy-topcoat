@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
 import { onProjectChanged } from "./liveProject";
-import type {
-  Project,
-  ProjectDetail,
-  ProjectNode,
-  ProjectSavedView,
-  ProjectTaskStatus,
-} from "./types";
+import type { Project, ProjectDetail, ProjectNode, ProjectSavedView, ProjectTaskStatus } from "./types";
 
 // changes that come in a burst (three new tasks) are one reload
 const LIVE_RELOAD_MS = 300;
@@ -25,13 +19,7 @@ export const TEMPLATES = "templates";
 export const SETTINGS = "settings";
 
 type Layout = "list" | "table" | "board" | "calendar" | "gantt";
-export const LAYOUTS: readonly Layout[] = [
-  "list",
-  "table",
-  "board",
-  "calendar",
-  "gantt",
-];
+export const LAYOUTS: readonly Layout[] = ["list", "table", "board", "calendar", "gantt"];
 
 type WipLimits = Partial<Record<ProjectTaskStatus, number>>;
 
@@ -76,9 +64,7 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
     }
   }, [api, fail]);
 
-  const isProject =
-    selected !== null &&
-    !([TODAY, TRASH, TEMPLATES, SETTINGS] as string[]).includes(selected);
+  const isProject = selected !== null && !([TODAY, TRASH, TEMPLATES, SETTINGS] as string[]).includes(selected);
 
   const loadDetail = useCallback(
     async (id: string) => {
@@ -155,11 +141,7 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
     if (!isProject || !selected) return;
     let alive = true;
     api.projectChangeSets({ project: selected }).then(
-      (r) =>
-        alive &&
-        setPendingSets(
-          r.change_sets.filter((c) => c.status === "pending").length,
-        ),
+      (r) => alive && setPendingSets(r.change_sets.filter((c) => c.status === "pending").length),
       () => undefined,
     );
     return () => {
@@ -186,8 +168,7 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
         },
         (err) => {
           if (!alive) return;
-          if (err instanceof ApiError && err.status === UNPROCESSABLE)
-            setFilterError(err.message);
+          if (err instanceof ApiError && err.status === UNPROCESSABLE) setFilterError(err.message);
           else fail(err);
         },
       );
@@ -240,8 +221,7 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
   };
 
   const pickView = (view: ProjectSavedView) => {
-    if ((LAYOUTS as readonly string[]).includes(view.type))
-      setLayout(view.type as Layout);
+    if ((LAYOUTS as readonly string[]).includes(view.type)) setLayout(view.type as Layout);
     const wip = (view.config?.wip ?? {}) as WipLimits;
     setLimits(wip);
     applyFilter(view.filter, view.sort);
@@ -261,19 +241,13 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
   const collapsed = useMemo(() => {
     const out = new Set<string>();
     for (const n of nodes) {
-      if (
-        nodes.filter((c) => c.parent_id === n.id).length >=
-          FOLD_FROM_CHILDREN &&
-        !opened.has(n.id)
-      )
-        out.add(n.id);
+      if (nodes.filter((c) => c.parent_id === n.id).length >= FOLD_FROM_CHILDREN && !opened.has(n.id)) out.add(n.id);
     }
     for (const id of closed) out.add(id);
     return out;
   }, [nodes, opened, closed]);
 
-  const toggleNode = (id: string) =>
-    collapsed.has(id) ? expandNode(id) : collapseNode(id);
+  const toggleNode = (id: string) => (collapsed.has(id) ? expandNode(id) : collapseNode(id));
 
   // keep the page current while a run is in progress (the node's status and the batch change on
   // the hub)
@@ -281,10 +255,7 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
   useEffect(() => {
     // only while a project is open: Today, Trash, Templates and Settings are no project address
     if (!running || !selected || !isProject) return;
-    const timer = window.setInterval(
-      () => void loadDetail(selected),
-      RUNNING_POLL_MS,
-    );
+    const timer = window.setInterval(() => void loadDetail(selected), RUNNING_POLL_MS);
     return () => window.clearInterval(timer);
   }, [running, selected, isProject, loadDetail]);
 
@@ -294,13 +265,8 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
     [nodes, showReplaced],
   );
   const hasReplaced = nodes.some((n) => n.current === false);
-  const visible = useMemo(
-    () => visibleNodes(currentNodes, collapsed),
-    [currentNodes, collapsed],
-  );
-  const project = isProject
-    ? (projects?.find((p) => p.id === selected) ?? detail?.project ?? null)
-    : null;
+  const visible = useMemo(() => visibleNodes(currentNodes, collapsed), [currentNodes, collapsed]);
+  const project = isProject ? (projects?.find((p) => p.id === selected) ?? detail?.project ?? null) : null;
   const filtering = !!(filter || sort);
   // what the table and the board show: the hub's answer to a filter, else the tasks of the tree
   const shown = filtering ? (found ?? []) : currentNodes;
@@ -352,10 +318,7 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
 }
 
 /** The nodes in their order, with the ones under a collapsed node left out. */
-export function visibleNodes(
-  nodes: ProjectNode[],
-  collapsed: Set<string>,
-): TreeRow[] {
+export function visibleNodes(nodes: ProjectNode[], collapsed: Set<string>): TreeRow[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const depthOf = (n: ProjectNode): number => {
     let depth = 0;

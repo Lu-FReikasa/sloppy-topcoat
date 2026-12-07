@@ -26,8 +26,7 @@ export function ArchivePage({ api, application }: { api: ApiClient; application?
 
   const fail = useCallback(
     (err: unknown) => {
-      if (!(err instanceof UnauthorizedError))
-        setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
     },
     [t, i18n],
   );
@@ -79,7 +78,9 @@ export function ArchivePage({ api, application }: { api: ApiClient; application?
               onClick={() => setApp(a.application)}
               style={{ ["--pg-hue" as string]: String(programHue(a.application)) }}
             >
-              {a.application === "all" ? t("archive.all") : t(`workspace.${a.application}`, { defaultValue: a.application })}{" "}
+              {a.application === "all"
+                ? t("archive.all")
+                : t(`workspace.${a.application}`, { defaultValue: a.application })}{" "}
               <span className="muted small">{a.count}</span>
             </button>
           ))}
@@ -88,9 +89,7 @@ export function ArchivePage({ api, application }: { api: ApiClient; application?
       {chats === null ? (
         <p className="muted">{t("app.loading")}</p>
       ) : chats.length === 0 ? (
-        <p className="muted">
-          {query ? t("archive.noMatch") : t("archive.none")}
-        </p>
+        <p className="muted">{query ? t("archive.noMatch") : t("archive.none")}</p>
       ) : (
         groups.map(({ group, items }) => (
           <div key={group}>
@@ -106,9 +105,7 @@ export function ArchivePage({ api, application }: { api: ApiClient; application?
                   />
                   <ChannelMark conversation={c} />
                   <a href={chatHref(c.id)}>{c.title || t("chat.untitled")}</a>{" "}
-                  <span className="muted small">
-                    {formatDateTime(c.updated_at, i18n.language)}
-                  </span>
+                  <span className="muted small">{formatDateTime(c.updated_at, i18n.language)}</span>
                 </li>
               ))}
             </ul>

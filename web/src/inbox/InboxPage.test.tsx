@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { INTENT_EVENT, takeIntent } from "../layout/intent";
@@ -82,8 +76,7 @@ describe("InboxPage", () => {
     });
     let looks = 0;
     const mock = mockFetch({
-      "GET /api/inbox": () =>
-        jsonResponse({ items: [lab], counts: counts([lab]) }),
+      "GET /api/inbox": () => jsonResponse({ items: [lab], counts: counts([lab]) }),
       "POST /api/inbox/l/open": () => jsonResponse({ ...lab, read: true }),
       "POST /api/lab-digest/look/l": () => {
         looks += 1;
@@ -94,9 +87,7 @@ describe("InboxPage", () => {
     const opened = vi.fn();
     window.addEventListener(INTENT_EVENT, opened);
     render(<InboxPage api={api} tick={0} />);
-    fireEvent.click(
-      await screen.findByText("Lab digest: 2 new findings on node-a"),
-    );
+    fireEvent.click(await screen.findByText("Lab digest: 2 new findings on node-a"));
     fireEvent.click(await screen.findByTestId("inbox-look"));
     await waitFor(() => expect(looks).toBe(1));
     await waitFor(() => expect(opened).toHaveBeenCalled());
@@ -106,9 +97,7 @@ describe("InboxPage", () => {
     });
     window.removeEventListener(INTENT_EVENT, opened);
     // the button now shows the task that was started
-    expect((await screen.findByTestId("inbox-look")).textContent).toBe(
-      "Untersuchung zeigen",
-    );
+    expect((await screen.findByTestId("inbox-look")).textContent).toBe("Untersuchung zeigen");
   });
 
   it("marks everything read in one click; what waits for an action stays", async () => {
@@ -121,10 +110,7 @@ describe("InboxPage", () => {
   });
 
   it("lists what waits, each with the application it comes from", async () => {
-    const { api } = hub([
-      item("a", { application: "admin", title: "Backup done" }),
-      item("b", { application: "dev" }),
-    ]);
+    const { api } = hub([item("a", { application: "admin", title: "Backup done" }), item("b", { application: "dev" })]);
     render(<InboxPage api={api} tick={0} />);
     expect(await screen.findByText("Backup done")).toBeTruthy();
     const tags = screen.getAllByTestId("app-tag").map((t) => t.textContent);
@@ -140,18 +126,12 @@ describe("InboxPage", () => {
   });
 
   it("opens an item on a click: it is read and leaves the list", async () => {
-    const { api, mock } = hub([
-      item("a", { title: "Backup done", summary: "All good." }),
-    ]);
+    const { api, mock } = hub([item("a", { title: "Backup done", summary: "All good." })]);
     render(<InboxPage api={api} tick={0} />);
     fireEvent.click(await screen.findByRole("button", { name: /Backup done/ }));
     const reading = await screen.findByTestId("inbox-reading");
     expect(within(reading).getByText("All good.")).toBeTruthy();
-    expect(
-      mock.calls.some(
-        (c) => c.method === "POST" && c.url === "/api/inbox/a/open",
-      ),
-    ).toBe(true);
+    expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/inbox/a/open")).toBe(true);
     await waitFor(() => expect(screen.getByTestId("inbox-empty")).toBeTruthy());
     expect(screen.getByTestId("inbox-reading")).toBeTruthy(); // still open until it is closed
     fireEvent.click(within(reading).getByRole("button", { name: "Schließen" }));
@@ -167,17 +147,11 @@ describe("InboxPage", () => {
     });
     const { api } = hub([urgent]);
     render(<InboxPage api={api} tick={0} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Needs a click/ }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: /Needs a click/ }));
     const reading = await screen.findByTestId("inbox-reading");
-    expect(
-      within(reading).getByText("braucht deine Aufmerksamkeit"),
-    ).toBeTruthy();
+    expect(within(reading).getByText("braucht deine Aufmerksamkeit")).toBeTruthy();
     expect(screen.queryByTestId("inbox-empty")).toBeNull(); // read, but it stays
-    fireEvent.click(
-      within(reading).getByRole("button", { name: "Als erledigt markieren" }),
-    );
+    fireEvent.click(within(reading).getByRole("button", { name: "Als erledigt markieren" }));
     await waitFor(() => expect(screen.getByTestId("inbox-empty")).toBeTruthy());
   });
 

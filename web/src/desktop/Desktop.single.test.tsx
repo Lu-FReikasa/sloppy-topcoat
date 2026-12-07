@@ -40,7 +40,11 @@ function desk(open: string[], theme: ThemeManifest | null = single("left"), look
   return {
     ...b,
     themes: theme ? [theme] : [],
-    prefs: { hue: HUE, look, desktop: { open, minimised: [], focus: open[open.length - 1] ?? null, maximised: null, views: {} } },
+    prefs: {
+      hue: HUE,
+      look,
+      desktop: { open, minimised: [], focus: open[open.length - 1] ?? null, maximised: null, views: {} },
+    },
   };
 }
 
@@ -70,7 +74,14 @@ function show(boot: UiBootstrap) {
     dispatch: () => undefined,
   };
   const { container } = render(
-    <Desktop api={api} ctx={ctx} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+    <Desktop
+      api={api}
+      ctx={ctx}
+      uiTick={0}
+      status="live"
+      onSaveLanguage={() => undefined}
+      onLogout={() => undefined}
+    />,
   );
   return { prefs: () => prefs, root: () => container.querySelector<HTMLElement>(".dt-root")! };
 }
@@ -168,7 +179,12 @@ describe("the single engine", () => {
     expect(h.root().classList.contains("dt-overlay")).toBe(true);
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
     const frame = archive.closest(".dt-single") as HTMLElement;
-    expect([frame.style.left, frame.style.top, frame.style.width, frame.style.height]).toEqual(["0%", "0%", "60%", "100%"]);
+    expect([frame.style.left, frame.style.top, frame.style.width, frame.style.height]).toEqual([
+      "0%",
+      "0%",
+      "60%",
+      "100%",
+    ]);
     expect(place(archive)).toEqual(["0%", "0%", "100%", "100%"]);
     expect(archive.querySelector(".dt-grip")).toBeNull();
     // the pin button's German name: "Archive an den Desktop heften" matches, "Archive schließen" does not
@@ -195,7 +211,11 @@ describe("the single engine", () => {
     vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (this: HTMLElement) {
       return this.parentElement;
     });
-    const { version: _v, engine: _e, ...windows } = { ...single("bottom"), key: "win", name: "Fenster", layout: { kind: "tile" as const } };
+    const {
+      version: _v,
+      engine: _e,
+      ...windows
+    } = { ...single("bottom"), key: "win", name: "Fenster", layout: { kind: "tile" as const } };
     const boot = desk(["archive"], single("left"), "win");
     show({ ...boot, themes: [windows, single("left")] });
     await screen.findByRole("region", { name: "Archive" });

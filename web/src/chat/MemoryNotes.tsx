@@ -29,18 +29,12 @@ export function MemoryUsed({ refs, api }: { refs: MemoryRef[]; api?: ApiClient }
         {refs.map((r) => (
           <li key={r.id}>
             <span className={`tag tag-${r.evidence}`}>[{r.evidence}]</span> {r.text}
-            {r.status === "disputed" && (
-              <span className="muted small"> ({t("memory.status.disputed")})</span>
-            )}
+            {r.status === "disputed" && <span className="muted small"> ({t("memory.status.disputed")})</span>}
             {api && (
               <span className="memory-feedback" data-testid="memory-feedback">
                 {rated[r.id] === "helped" || rated[r.id] === "unfit" ? (
                   <span className="muted small" role="status">
-                    {t(
-                      rated[r.id] === "helped"
-                        ? "memory.feedback.thanksHelped"
-                        : "memory.feedback.thanksUnfit",
-                    )}
+                    {t(rated[r.id] === "helped" ? "memory.feedback.thanksHelped" : "memory.feedback.thanksUnfit")}
                   </span>
                 ) : (
                   <>
@@ -106,8 +100,7 @@ export function RememberedNotes({
           </p>
           {n.contradicts?.map((c) => (
             <p key={c.id} className="notice-line" data-testid="memory-contradiction">
-              {t("memory.contradictsEarlier", { text: c.text })}{" "}
-              <a href={memoryHref}>{t("memory.decide")}</a>
+              {t("memory.contradictsEarlier", { text: c.text })} <a href={memoryHref}>{t("memory.decide")}</a>
             </p>
           ))}
         </div>

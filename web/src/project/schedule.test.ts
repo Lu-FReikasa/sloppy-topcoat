@@ -31,7 +31,11 @@ describe("moving dates by whole days", () => {
 
   it("moves every date a task has by the same number of days and leaves the others out", () => {
     expect(
-      shiftDates({ start_at: "2026-10-29T08:00:00+01:00", due_at: "2026-10-31T17:00:00+01:00", end_at: null }, 3, BERLIN),
+      shiftDates(
+        { start_at: "2026-10-29T08:00:00+01:00", due_at: "2026-10-31T17:00:00+01:00", end_at: null },
+        3,
+        BERLIN,
+      ),
     ).toEqual({ start_at: "2026-11-01T08:00:00+01:00", due_at: "2026-11-03T17:00:00+01:00" });
     expect(shiftDates({ start_at: null, due_at: null, end_at: null }, 3, BERLIN)).toEqual({});
   });
@@ -147,7 +151,11 @@ describe("the Gantt layout", () => {
 
 describe("the range of the Gantt chart", () => {
   it("is not stretched by a task that was finished long ago", () => {
-    const old = task("old", { status: "done", start_at: "2019-01-01T09:00:00+01:00", end_at: "2019-01-05T17:00:00+01:00" });
+    const old = task("old", {
+      status: "done",
+      start_at: "2019-01-01T09:00:00+01:00",
+      end_at: "2019-01-05T17:00:00+01:00",
+    });
     const soon = task("soon", { start_at: "2026-11-02T09:00:00+01:00", end_at: "2026-11-04T17:00:00+01:00" });
     const layout = ganttLayout([old, soon], BERLIN, 24);
     expect(layout.days).toBeLessThan(40);

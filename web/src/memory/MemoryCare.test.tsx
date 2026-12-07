@@ -1,22 +1,9 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { MemoryUsed } from "../chat/MemoryNotes";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
-import type {
-  CareChange,
-  MemoryItem,
-  MemoryOverview,
-  MemoryQuestion,
-  MemoryRun,
-} from "../types";
+import type { CareChange, MemoryItem, MemoryOverview, MemoryQuestion, MemoryRun } from "../types";
 import { MemoryPage } from "./MemoryPage";
 import { QuestionCards } from "./QuestionCard";
 
@@ -24,9 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function note(
-  overrides: Partial<MemoryItem> & { id: string; text: string },
-): MemoryItem {
+function note(overrides: Partial<MemoryItem> & { id: string; text: string }): MemoryItem {
   return {
     status: "active",
     evidence: "doc",
@@ -112,8 +97,7 @@ const CHANGES: CareChange[] = [
     text: "Dienst X ist down",
     kind: "operational",
     version: 2,
-    reason:
-      "care: expired on 2026-09-30 10:00 UTC (a volatile state is kept for a day at most)",
+    reason: "care: expired on 2026-09-30 10:00 UTC (a volatile state is kept for a day at most)",
     undo: "restore",
   },
   {
@@ -149,10 +133,7 @@ function run(overrides: Partial<MemoryRun> = {}): MemoryRun {
   };
 }
 
-function overview(
-  items: MemoryItem[],
-  extra: Partial<MemoryOverview> = {},
-): MemoryOverview {
+function overview(items: MemoryItem[], extra: Partial<MemoryOverview> = {}): MemoryOverview {
   const counts = {
     active: 0,
     disputed: 0,
@@ -176,18 +157,10 @@ function overview(
   };
 }
 
-function setupIn(
-  routes: Record<string, unknown>,
-  mode: "user" | "care" = "user",
-  application?: string,
-) {
+function setupIn(routes: Record<string, unknown>, mode: "user" | "care" = "user", application?: string) {
   const mock = mockFetch(routes);
   render(
-    <MemoryPage
-      api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-      mode={mode}
-      application={application}
-    />,
+    <MemoryPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} mode={mode} application={application} />,
   );
   return mock;
 }
@@ -207,30 +180,24 @@ describe("MemoryPage tabs (E3-05)", () => {
     expect(cards).toHaveLength(1);
     expect(cards[0]?.textContent).toContain("Wohnt in Hamburg");
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent?.replace(/\s+/g, " ").trim())).toEqual(
-      ["Über dich (Kern) (1)", "Archiv (0)", "Tags"],
-    );
+    expect(tabs.map((t) => t.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "Über dich (Kern) (1)",
+      "Archiv (0)",
+      "Tags",
+    ]);
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
-    expect(
-      mock.calls.some((c) => c.url === "/api/memory?application=admin"),
-    ).toBe(false);
+    expect(mock.calls.some((c) => c.url === "/api/memory?application=admin")).toBe(false);
   });
 
   it("shows a program its own memory only, and where the core is", async () => {
     setupIn({ [CORE_PAGE]: CORE, [ADMIN_PAGE]: ADMIN }, "user", "admin");
     const cards = await screen.findAllByTestId("memory-item");
     expect(cards).toHaveLength(1);
-    expect(cards[0]?.textContent).toContain(
-      "Der lil switch ist absichtlich aus",
-    );
+    expect(cards[0]?.textContent).toContain("Der lil switch ist absichtlich aus");
     expect(screen.queryByText("Wohnt in Hamburg")).toBeNull();
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent?.replace(/\s+/g, " ").trim())).toEqual(
-      ["Admin weiß (1)", "Archiv (0)"],
-    );
-    expect(screen.getByTestId("core-hint").textContent).toContain(
-      "Einstellungen",
-    );
+    expect(tabs.map((t) => t.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Admin weiß (1)", "Archiv (0)"]);
+    expect(screen.getByTestId("core-hint").textContent).toContain("Einstellungen");
   });
 
   it("asks the hub for the archive and lets a note be restored from it", async () => {
@@ -248,15 +215,9 @@ describe("MemoryPage tabs (E3-05)", () => {
     expect(card.textContent).toContain("Archiviert");
     // the status filter does not apply to the archive
     expect(screen.queryByLabelText("Status")).toBeNull();
-    fireEvent.click(
-      within(card).getByRole("button", { name: "Wiederherstellen" }),
-    );
+    fireEvent.click(within(card).getByRole("button", { name: "Wiederherstellen" }));
     await waitFor(() =>
-      expect(
-        mock.calls.some(
-          (c) => c.method === "POST" && c.url === "/api/memory/a/restore",
-        ),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/memory/a/restore")).toBe(true),
     );
   });
 
@@ -281,27 +242,17 @@ describe("per-note care facts (E3-05)", () => {
     await screen.findAllByTestId("memory-item");
     const person = screen.getByTestId("note-care");
     expect(within(person).getByTestId("note-stage").textContent).toBe("sicher");
-    expect(within(person).getByTestId("note-confirmations").textContent).toBe(
-      "2 Bestätigungen",
-    );
-    expect(within(person).getByTestId("note-usefulness").textContent).toContain(
-      "Nutzen 50 %",
-    );
+    expect(within(person).getByTestId("note-confirmations").textContent).toBe("2 Bestätigungen");
+    expect(within(person).getByTestId("note-usefulness").textContent).toContain("Nutzen 50 %");
 
     cleanup();
     setupIn({ [ADMIN_PAGE]: ADMIN }, "user", "admin");
     await screen.findByText("Der lil switch ist absichtlich aus");
     const infra = screen.getByTestId("note-care");
-    expect(within(infra).getByTestId("note-stage").textContent).toBe(
-      "veraltet, bitte prüfen",
-    );
+    expect(within(infra).getByTestId("note-stage").textContent).toBe("veraltet, bitte prüfen");
     // a live check counts: 0 statements + 1 check = 1, named as such
-    expect(within(infra).getByTestId("note-confirmations").textContent).toBe(
-      "1 Bestätigungen (1 per Live-Prüfung)",
-    );
-    expect(within(infra).getByTestId("note-usefulness").textContent).toBe(
-      "Nutzen 75 % (3 von 4 Malen benutzt)",
-    );
+    expect(within(infra).getByTestId("note-confirmations").textContent).toBe("1 Bestätigungen (1 per Live-Prüfung)");
+    expect(within(infra).getByTestId("note-usefulness").textContent).toBe("Nutzen 75 % (3 von 4 Malen benutzt)");
     expect(infra.textContent).toContain("zuletzt bestätigt");
     expect(infra.textContent).toContain("prüfbar mit net.check");
     // the numbers behind the stage are not shown
@@ -313,9 +264,7 @@ describe("per-note care facts (E3-05)", () => {
       [CORE_PAGE]: overview([note({ id: "n", text: "Mag Kaffee" })]),
     });
     await screen.findByTestId("memory-item");
-    expect(screen.getByTestId("note-care").textContent).toContain(
-      "seit dem Anlegen nicht erneut bestätigt",
-    );
+    expect(screen.getByTestId("note-care").textContent).toContain("seit dem Anlegen nicht erneut bestätigt");
   });
 
   it("archives an active note by hand", async () => {
@@ -330,11 +279,7 @@ describe("per-note care facts (E3-05)", () => {
     const card = await screen.findByTestId("memory-item");
     fireEvent.click(within(card).getByRole("button", { name: "Archivieren" }));
     await waitFor(() =>
-      expect(
-        mock.calls.some(
-          (c) => c.method === "POST" && c.url === "/api/memory/p/archive",
-        ),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/memory/p/archive")).toBe(true),
     );
   });
 });
@@ -358,12 +303,8 @@ describe("care history (E3-05)", () => {
     const changes = within(row).getAllByTestId("care-change");
     expect(changes).toHaveLength(3);
     expect(changes[0]?.textContent).toContain("Korrigiert");
-    expect(changes[0]?.textContent).toContain(
-      "Der Container web läuft auf Port 8081",
-    );
-    expect(changes[0]?.textContent).toContain(
-      "war: Der Container web läuft auf Port 8080",
-    );
+    expect(changes[0]?.textContent).toContain("Der Container web läuft auf Port 8081");
+    expect(changes[0]?.textContent).toContain("war: Der Container web läuft auf Port 8080");
     expect(changes[0]?.textContent).toContain("port is 8081");
     expect(changes[1]?.textContent).toContain("Gestrichen (abgelaufen)");
     expect(changes[2]?.textContent).toContain("Per Live-Prüfung bestätigt");
@@ -376,14 +317,10 @@ describe("care history (E3-05)", () => {
       }),
     );
     await waitFor(() => {
-      const call = mock.calls.find(
-        (c) => c.method === "POST" && c.url === "/api/memory/i/revert",
-      );
+      const call = mock.calls.find((c) => c.method === "POST" && c.url === "/api/memory/i/revert");
       expect(call?.body).toEqual({ version: 2 });
     });
-    expect(
-      await within(changes[0] as HTMLElement).findByText("Rückgängig gemacht."),
-    ).toBeTruthy();
+    expect(await within(changes[0] as HTMLElement).findByText("Rückgängig gemacht.")).toBeTruthy();
 
     fireEvent.click(
       within(changes[1] as HTMLElement).getByRole("button", {
@@ -391,33 +328,19 @@ describe("care history (E3-05)", () => {
       }),
     );
     await waitFor(() =>
-      expect(
-        mock.calls.some(
-          (c) => c.method === "POST" && c.url === "/api/memory/x/restore",
-        ),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/memory/x/restore")).toBe(true),
     );
   });
 
   it("starts a run and explains a refusal", async () => {
     const mock = setup({
       "GET /api/memory": CORE,
-      "POST /api/memory/care": () =>
-        jsonResponse(
-          { detail: { code: "no_node_available", message: "none" } },
-          409,
-        ),
+      "POST /api/memory/care": () => jsonResponse({ detail: { code: "no_node_available", message: "none" } }, 409),
     });
     const section = await screen.findByTestId("care-section");
-    fireEvent.click(
-      within(section).getByRole("button", { name: "Pflegelauf jetzt starten" }),
-    );
+    fireEvent.click(within(section).getByRole("button", { name: "Pflegelauf jetzt starten" }));
     expect(await screen.findByText(/Kein Node ist verfügbar/)).toBeTruthy();
-    expect(
-      mock.calls.some(
-        (c) => c.method === "POST" && c.url === "/api/memory/care",
-      ),
-    ).toBe(true);
+    expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/memory/care")).toBe(true);
   });
 
   it("starts the chat digest on request", async () => {
@@ -432,11 +355,7 @@ describe("care history (E3-05)", () => {
       }),
     );
     await waitFor(() =>
-      expect(
-        mock.calls.some(
-          (c) => c.method === "POST" && c.url === "/api/memory/digest",
-        ),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/memory/digest")).toBe(true),
     );
   });
 
@@ -447,17 +366,11 @@ describe("care history (E3-05)", () => {
       }),
     });
     const section = await screen.findByTestId("care-section");
-    expect(
-      within(section).getByRole("button", { name: "Pflegelauf läuft …" }),
-    ).toHaveProperty("disabled", true);
-    expect(within(section).getByTestId("care-empty").textContent).toBe(
-      "Noch kein Pflegelauf.",
-    );
+    expect(within(section).getByRole("button", { name: "Pflegelauf läuft …" })).toHaveProperty("disabled", true);
+    expect(within(section).getByTestId("care-empty").textContent).toBe("Noch kein Pflegelauf.");
     const numbers = within(section).getByTestId("care-settings");
     expect(numbers.textContent).toContain("03:00 Uhr");
-    expect(numbers.textContent).toContain(
-      "über dich 365 T, Vorlieben 180 T, deine Systeme 14 T",
-    );
+    expect(numbers.textContent).toContain("über dich 365 T, Vorlieben 180 T, deine Systeme 14 T");
     expect(numbers.textContent).toContain("Alter allein archiviert nie");
     expect(within(numbers).queryByRole("textbox")).toBeNull();
   });
@@ -470,9 +383,7 @@ describe("care history (E3-05)", () => {
     });
     await screen.findByTestId("care-section");
     expect(screen.queryByTestId("question-cards")).toBeNull();
-    expect(
-      mock.calls.filter((c) => c.url === "/api/memory/questions"),
-    ).toHaveLength(0);
+    expect(mock.calls.filter((c) => c.url === "/api/memory/questions")).toHaveLength(0);
   });
 });
 
@@ -511,15 +422,9 @@ describe("clarification question from a care check (E3-05)", () => {
     );
     const card = screen.getByTestId("question-card");
     expect(within(card).getByRole("heading").textContent).toBe("Notiz prüfen");
-    expect(card.textContent).toContain(
-      "Eine Prüfung meiner Systeme zeigt etwas anderes",
-    );
-    expect(within(card).getByTestId("care-observed").textContent).toContain(
-      "Port 8081",
-    );
-    expect(card.textContent).toContain(
-      "„Der Container web läuft auf Port 8080“",
-    );
+    expect(card.textContent).toContain("Eine Prüfung meiner Systeme zeigt etwas anderes");
+    expect(within(card).getByTestId("care-observed").textContent).toContain("Port 8081");
+    expect(card.textContent).toContain("„Der Container web läuft auf Port 8080“");
     fireEvent.click(
       within(card).getByRole("button", {
         name: "„Der Container web läuft auf Port 8080“ stimmt",
@@ -551,12 +456,7 @@ describe("feedback under 'n notes used' (E3-05)", () => {
       "POST /api/memory/n1/feedback": { id: "n1" },
       "POST /api/memory/n2/feedback": { id: "n2" },
     });
-    render(
-      <MemoryUsed
-        refs={REFS}
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-      />,
-    );
+    render(<MemoryUsed refs={REFS} api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
     const details = screen.getByTestId("memory-used") as HTMLDetailsElement;
     expect(details.open).toBe(false);
     expect(screen.getByText("2 Notizen verwendet")).toBeTruthy();
@@ -569,11 +469,7 @@ describe("feedback under 'n notes used' (E3-05)", () => {
       }),
     );
     await waitFor(() => expect(mock.calls[0]?.body).toEqual({ helped: true }));
-    expect(
-      await within(rows[0] as HTMLElement).findByText(
-        "Danke – als hilfreich vermerkt.",
-      ),
-    ).toBeTruthy();
+    expect(await within(rows[0] as HTMLElement).findByText("Danke – als hilfreich vermerkt.")).toBeTruthy();
     // the buttons of that note are gone (one word per note and session), the other's remain
     expect(within(rows[0] as HTMLElement).queryByRole("button")).toBeNull();
 
@@ -583,11 +479,7 @@ describe("feedback under 'n notes used' (E3-05)", () => {
       }),
     );
     await waitFor(() => expect(mock.calls[1]?.body).toEqual({ helped: false }));
-    expect(
-      await within(rows[1] as HTMLElement).findByText(
-        "Danke – als unpassend vermerkt.",
-      ),
-    ).toBeTruthy();
+    expect(await within(rows[1] as HTMLElement).findByText("Danke – als unpassend vermerkt.")).toBeTruthy();
   });
 
   it("offers no feedback without a client (a streaming answer is not stored yet)", () => {
@@ -597,23 +489,11 @@ describe("feedback under 'n notes used' (E3-05)", () => {
 
   it("says when the word could not be saved and keeps the buttons", async () => {
     const mock = mockFetch({
-      "POST /api/memory/n1/feedback": () =>
-        jsonResponse({ detail: { code: "x", message: "no" } }, 500),
+      "POST /api/memory/n1/feedback": () => jsonResponse({ detail: { code: "x", message: "no" } }, 500),
     });
-    render(
-      <MemoryUsed
-        refs={[REFS[0]!]}
-        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
-      />,
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Diese Notiz hat geholfen" }),
-    );
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Das ließ sich nicht speichern.",
-    );
-    expect(
-      screen.getByRole("button", { name: "Diese Notiz war unpassend" }),
-    ).toBeTruthy();
+    render(<MemoryUsed refs={[REFS[0]!]} api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Diese Notiz hat geholfen" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Das ließ sich nicht speichern.");
+    expect(screen.getByRole("button", { name: "Diese Notiz war unpassend" })).toBeTruthy();
   });
 });

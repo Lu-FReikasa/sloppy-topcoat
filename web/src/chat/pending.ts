@@ -7,10 +7,7 @@ const MAX_AGE_MS = 120_000; // two minutes
 
 export function setPendingPrompt(conversationId: string, text: string): void {
   try {
-    window.localStorage.setItem(
-      KEY,
-      JSON.stringify({ id: conversationId, text, at: Date.now() }),
-    );
+    window.localStorage.setItem(KEY, JSON.stringify({ id: conversationId, text, at: Date.now() }));
   } catch {
     /* storage blocked: the conversation opens empty and the user types again */
   }

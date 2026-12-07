@@ -120,7 +120,12 @@ export function Dashboard({ theme, programs, modules, ctx, boot, onOpen, covered
               <div className="dt-view">
                 <ModuleView
                   key={`${view.program}:${view.module}`}
-                  win={{ id: `board:${region.name}:${view.program}:${view.module}`, module: view.module, docked: false, props: {} }}
+                  win={{
+                    id: `board:${region.name}:${view.program}:${view.module}`,
+                    module: view.module,
+                    docked: false,
+                    props: {},
+                  }}
                   ctx={ctx}
                   winCtx={{ workspace: view.program, boot }}
                   info={modules.get(view.module)}

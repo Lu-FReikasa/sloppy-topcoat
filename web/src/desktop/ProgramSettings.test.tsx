@@ -58,9 +58,7 @@ describe("ProgramSettings", () => {
     render(<ProgramSettings api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} workspace="dev" />);
     const card = await screen.findByTestId("program-contract");
     expect(card.textContent).toContain("What Development is for");
-    expect(card.textContent).toContain(
-      "Read and explain code (for example: “Where does the hub load a model?”)",
-    );
+    expect(card.textContent).toContain("Read and explain code (for example: “Where does the hub load a model?”)");
     expect(card.textContent).toContain("What needs your click");
     expect(card.textContent).toContain("Administration: questions about the running system");
     expect(card.textContent).not.toContain("„");

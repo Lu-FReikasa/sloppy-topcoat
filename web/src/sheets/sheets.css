@@ -271,20 +271,41 @@
   text-decoration-thickness: 2px;
 }
 
-
 /* --- the parts of a song: one hue each ------------------------------------------------------ */
 
-.sheet-kind-intro { --part: #8b949e; }
-.sheet-kind-verse { --part: #4c8ef7; }
-.sheet-kind-pre_chorus { --part: #2fb9a8; }
-.sheet-kind-chorus { --part: #f0883e; }
-.sheet-kind-bridge { --part: #a371f7; }
-.sheet-kind-solo { --part: #57ab5a; }
-.sheet-kind-riff { --part: #db61a2; }
-.sheet-kind-interlude { --part: #57ab5a; }
-.sheet-kind-outro { --part: #8b949e; }
-.sheet-kind-tab { --part: #8b949e; }
-.sheet-kind-other { --part: #8b949e; }
+.sheet-kind-intro {
+  --part: #8b949e;
+}
+.sheet-kind-verse {
+  --part: #4c8ef7;
+}
+.sheet-kind-pre_chorus {
+  --part: #2fb9a8;
+}
+.sheet-kind-chorus {
+  --part: #f0883e;
+}
+.sheet-kind-bridge {
+  --part: #a371f7;
+}
+.sheet-kind-solo {
+  --part: #57ab5a;
+}
+.sheet-kind-riff {
+  --part: #db61a2;
+}
+.sheet-kind-interlude {
+  --part: #57ab5a;
+}
+.sheet-kind-outro {
+  --part: #8b949e;
+}
+.sheet-kind-tab {
+  --part: #8b949e;
+}
+.sheet-kind-other {
+  --part: #8b949e;
+}
 
 /* --- the open sheet ------------------------------------------------------------------------- */
 

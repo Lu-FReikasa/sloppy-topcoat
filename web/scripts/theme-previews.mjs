@@ -37,7 +37,12 @@ function loadPlaywright() {
 
 const HUB = (process.env.HUB ?? "").replace(/\/+$/, "");
 // an admin's token goes only over TLS (CLAUDE.md: plain HTTP is for local development, opted into)
-if (HUB && !HUB.startsWith("https://") && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(HUB) && process.env.ALLOW_HTTP !== "1") {
+if (
+  HUB &&
+  !HUB.startsWith("https://") &&
+  !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(HUB) &&
+  process.env.ALLOW_HTTP !== "1"
+) {
   console.error("HUB must be https:// (plain http only for 127.0.0.1/localhost, or with ALLOW_HTTP=1)");
   process.exit(2);
 }
@@ -62,7 +67,14 @@ const DESK_CSS = `html.tc-overlay{background:linear-gradient(rgba(8,10,14,.59),r
 // the hub's address of a theme image (nothing else of the hub is fetched with the token):
 // matches "/api/ui/assets/0123456789abcdef0123456789abcdef", rejects "/api/ui/assets/x/../../me"
 const ASSET_PATH = /^\/api\/ui\/assets\/[0-9a-f]{32}$/;
-const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 1 };
+const CLIENT = {
+  version: "0.2.0",
+  key: "ctrl+alt+Space",
+  allKey: "AltGr+F",
+  clipperKey: "ctrl+alt+C",
+  effect: "blur",
+  screens: 1,
+};
 
 async function hub(method, path, body) {
   const res = await fetch(`${HUB}${path}`, {
@@ -102,7 +114,11 @@ async function shoot(browser, base, theme, { kind, w, h, overlay }) {
     if (ASSET_PATH.test(path) && HUB && TOKEN) {
       // the theme's own images come from the hub it lives on
       const res = await fetch(`${HUB}${path}`, { headers: { Authorization: `Bearer ${TOKEN}` } });
-      return route.fulfill({ status: res.status, contentType: res.headers.get("content-type") ?? "", body: Buffer.from(await res.arrayBuffer()) });
+      return route.fulfill({
+        status: res.status,
+        contentType: res.headers.get("content-type") ?? "",
+        body: Buffer.from(await res.arrayBuffer()),
+      });
     }
     let body = JSON_ROUTES[path];
     if (path === "/api/me") body = { ...body, language: LANG };

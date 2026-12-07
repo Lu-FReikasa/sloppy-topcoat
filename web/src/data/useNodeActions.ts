@@ -14,10 +14,7 @@ export type ModelAction = "models.load" | "models.unload" | "models.delete";
 /** What a power action reports when it went through (the page says it in words). */
 export type NodeNotice = "wakeSent" | "sleepStarted";
 
-type NodeApi = Pick<
-  ApiClient,
-  "runAction" | "wakeNode" | "putResident" | "deleteResident" | "putNodeConfig"
->;
+type NodeApi = Pick<ApiClient, "runAction" | "wakeNode" | "putResident" | "deleteResident" | "putNodeConfig">;
 
 export interface NodeActions {
   /** What runs now: a model's name (load, unload, delete, resident) or "wake" / "sleep". The
@@ -82,9 +79,7 @@ export function useNodeActions(
         const before = data;
         if (before === undefined) return;
         const res =
-          entry === null
-            ? await api.deleteResident(nodeId, model)
-            : await api.putResident(nodeId, model, entry);
+          entry === null ? await api.deleteResident(nodeId, model) : await api.putResident(nodeId, model, entry);
         // the config the hub confirmed; node_updated carries none. A function, so it is put on
         // top of a load that is still on its way.
         mutate((cur) => ({ ...(cur ?? before), config: res.config, config_hash: res.config_hash }));

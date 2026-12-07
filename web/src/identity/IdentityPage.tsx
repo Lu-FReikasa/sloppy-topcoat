@@ -2,13 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
-import type {
-  IdentityApp,
-  IdentityGroup,
-  IdentityPerson,
-  IdentitySource,
-  IdentityView,
-} from "../types";
+import type { IdentityApp, IdentityGroup, IdentityPerson, IdentitySource, IdentityView } from "../types";
 import type { Translate } from "../i18n/translate";
 
 interface Props {
@@ -120,10 +114,7 @@ function Source({
       ),
     [s.people, needle],
   );
-  const apps = useMemo(
-    () => (s.apps ?? []).filter((a) => !a.builtin || a.people > 0),
-    [s.apps],
-  );
+  const apps = useMemo(() => (s.apps ?? []).filter((a) => !a.builtin || a.people > 0), [s.apps]);
 
   return (
     <article className="card" data-testid="identity-source">

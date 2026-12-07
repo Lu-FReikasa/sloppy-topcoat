@@ -55,9 +55,7 @@ const HANDOVER_LINK = /#\/handovers\/([0-9a-f-]{36})/i;
 
 /** What a stored conversation left waiting: the newest report's prepared changes, the newest
  *  answer's hand-over. */
-export function waitingOf(
-  messages: readonly ChatMessage[],
-): Pick<DockState, "changesFor" | "handoverId" | "offer"> {
+export function waitingOf(messages: readonly ChatMessage[]): Pick<DockState, "changesFor" | "handoverId" | "offer"> {
   let changesFor: string | null = null;
   let handoverId: string | null = null;
   let offer: DockState["offer"] = null;
@@ -188,7 +186,12 @@ export function dockReduce(s: DockState, a: DockAction): DockState {
             last: ev.message.status === "error" ? "error" : "done",
             bubbles: keep([
               ...s.bubbles,
-              { id: nextId(), who: "clipper", text: ev.message.content || s.answer, failed: ev.message.status === "error" },
+              {
+                id: nextId(),
+                who: "clipper",
+                text: ev.message.content || s.answer,
+                failed: ev.message.status === "error",
+              },
             ]),
           };
         case "stopped":
@@ -197,9 +200,10 @@ export function dockReduce(s: DockState, a: DockAction): DockState {
             running: false,
             answer: "",
             last: "done",
-            bubbles: s.answer || ev.message?.content
-              ? keep([...s.bubbles, { id: nextId(), who: "clipper", text: ev.message?.content || s.answer }])
-              : s.bubbles,
+            bubbles:
+              s.answer || ev.message?.content
+                ? keep([...s.bubbles, { id: nextId(), who: "clipper", text: ev.message?.content || s.answer }])
+                : s.bubbles,
           };
         case "error":
           return {

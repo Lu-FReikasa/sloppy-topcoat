@@ -24,9 +24,7 @@ describe("YieldSettings", () => {
   });
 
   it("shows off with a dedicated GPU", () => {
-    setup((api, onSaved) => (
-      <YieldSettings api={api} nodeId="n1" config={CONFIG} onSaved={onSaved} dedicatedGpu />
-    ));
+    setup((api, onSaved) => <YieldSettings api={api} nodeId="n1" config={CONFIG} onSaved={onSaved} dedicatedGpu />);
     expect(screen.getByText(/^Aus:/)).toBeTruthy();
   });
 
@@ -74,20 +72,15 @@ describe("YieldSettings", () => {
 
 describe("PowerSettings", () => {
   it("saves the profile and the sleep time in seconds", async () => {
-    const { mock, onSaved } = setup((api, cb) => (
-      <PowerSettings api={api} nodeId="n1" config={CONFIG} onSaved={cb} />
-    ));
+    const { mock, onSaved } = setup((api, cb) => <PowerSettings api={api} nodeId="n1" config={CONFIG} onSaved={cb} />);
     expect(screen.getByText(/^Ausgewogen:/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Einstellungen ändern" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Profil" }), {
       target: { value: "saver" },
     });
-    fireEvent.change(
-      screen.getByRole("spinbutton", { name: "Ruhezustand nach Leerlauf (min, 0 = nie)" }),
-      {
-        target: { value: "30" },
-      },
-    );
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Ruhezustand nach Leerlauf (min, 0 = nie)" }), {
+      target: { value: "30" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect((mock.calls[0]?.body as Record<string, unknown>).power).toEqual({

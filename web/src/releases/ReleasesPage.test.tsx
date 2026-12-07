@@ -1,11 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createPublicKey, verify } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
@@ -104,9 +97,7 @@ const PREVIEW: ReleasePreview = {
 function fakeApi(data: ReleasesOverview = overview()) {
   return {
     releases: vi.fn(async () => data),
-    startReleaseBuild: vi.fn(async () =>
-      build({ id: "b2", state: "requested" }),
-    ),
+    startReleaseBuild: vi.fn(async () => build({ id: "b2", state: "requested" })),
     releaseBuild: vi.fn(async () => build()),
     releaseManifests: vi.fn(async () => PREVIEW),
     publishRelease: vi.fn(async () => build({ state: "published" })),
@@ -114,9 +105,7 @@ function fakeApi(data: ReleasesOverview = overview()) {
   };
 }
 
-function fakeSigning(
-  keyId = "0123456789abcdef",
-): Signing & { signed: string[] } {
+function fakeSigning(keyId = "0123456789abcdef"): Signing & { signed: string[] } {
   const signed: string[] = [];
   return {
     signed,
@@ -137,16 +126,11 @@ function open(api = fakeApi(), signing: Signing = fakeSigning()) {
   return api;
 }
 
-const keyFile = (text = "topcoat-update-key-v1 AAAA") =>
-  new File([text], "release.key");
+const keyFile = (text = "topcoat-update-key-v1 AAAA") => new File([text], "release.key");
 
 async function prepare() {
-  fireEvent.click(
-    await screen.findByRole("button", { name: /Node release 0.3.0/ }),
-  );
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Show what will be signed" }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: /Node release 0.3.0/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Show what will be signed" }));
   await screen.findByLabelText("Key file");
 }
 
@@ -160,10 +144,7 @@ describe("ReleasesPage", () => {
     open(fakeApi(overview({ build_nodes: [], key_ids: [], builds: [] })));
     expect(await screen.findByText(/No build node is connected/)).toBeTruthy();
     expect(screen.getByText(/no update key/)).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Start build" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Start build" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("starts a node release only with a version and sends exactly what was typed", async () => {
@@ -227,9 +208,7 @@ describe("ReleasesPage", () => {
 
   it("shows the commit, the changes and the checksums of a build", async () => {
     open();
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Node release 0.3.0/ }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: /Node release 0.3.0/ }));
     const detail = await screen.findByLabelText("Build");
     expect(within(detail).getByText("c".repeat(40))).toBeTruthy();
     expect(within(detail).getByText(/Add paging/)).toBeTruthy();
@@ -253,12 +232,8 @@ describe("ReleasesPage", () => {
       ),
     );
     fireEvent.click(await screen.findByRole("button", { name: /failed/ }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "no such ref",
-    );
-    expect(
-      screen.queryByRole("button", { name: "Show what will be signed" }),
-    ).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toContain("no such ref");
+    expect(screen.queryByRole("button", { name: "Show what will be signed" })).toBeNull();
   });
 
   it("offers no signing for a hub image: it is rolled out, not published", async () => {
@@ -295,11 +270,7 @@ describe("signing", () => {
     const api = open();
     await prepare();
     expect(api.releaseManifests).toHaveBeenCalledWith("b1", "stable");
-    expect(
-      screen.getByText(
-        /Version 0.3.0 goes to the channel stable \(until now: 0.2.0\)/,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(/Version 0.3.0 goes to the channel stable \(until now: 0.2.0\)/)).toBeTruthy();
     expect(screen.getAllByText(SHA_L).length).toBeGreaterThan(0);
     expect(
       (
@@ -316,9 +287,7 @@ describe("signing", () => {
     fireEvent.change(screen.getByLabelText("Key file"), {
       target: { files: [keyFile()] },
     });
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "ffffffffffffffff",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain("ffffffffffffffff");
     fireEvent.click(screen.getByLabelText(/I checked/));
     expect(
       (
@@ -330,11 +299,7 @@ describe("signing", () => {
     fireEvent.change(screen.getByLabelText("Key file"), {
       target: { files: [keyFile("hello")] },
     });
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toContain(
-        "could not be read",
-      ),
-    );
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("could not be read"));
     expect(api.publishRelease).not.toHaveBeenCalled();
   });
 
@@ -345,9 +310,7 @@ describe("signing", () => {
     fireEvent.change(screen.getByLabelText("Key file"), {
       target: { files: [keyFile("topcoat-update-key-v1 SECRETSEED")] },
     });
-    expect((await screen.findByRole("status")).textContent).toContain(
-      "0123456789abcdef",
-    );
+    expect((await screen.findByRole("status")).textContent).toContain("0123456789abcdef");
     const go = screen.getByRole("button", {
       name: "Sign and publish",
     }) as HTMLButtonElement;
@@ -357,10 +320,7 @@ describe("signing", () => {
     fireEvent.click(go);
     await waitFor(() => expect(api.publishRelease).toHaveBeenCalledTimes(1));
     expect(signing.signed).toEqual(['{"os":"linux"}', '{"os":"windows"}']);
-    const [id, body] = api.publishRelease.mock.calls[0]! as unknown as [
-      string,
-      Record<string, unknown>,
-    ];
+    const [id, body] = api.publishRelease.mock.calls[0]! as unknown as [string, Record<string, unknown>];
     expect(id).toBe("b1");
     expect(body).toEqual({
       channel: "stable",
@@ -377,9 +337,7 @@ describe("signing", () => {
 
   it("shows the hub's refusal and keeps the build as it was", async () => {
     const api = fakeApi();
-    api.publishRelease.mockRejectedValueOnce(
-      new Error("bad_signature: key is not one of the update keys"),
-    );
+    api.publishRelease.mockRejectedValueOnce(new Error("bad_signature: key is not one of the update keys"));
     open(api);
     await prepare();
     fireEvent.change(screen.getByLabelText("Key file"), {
@@ -388,41 +346,26 @@ describe("signing", () => {
     await screen.findByRole("status");
     fireEvent.click(screen.getByLabelText(/I checked/));
     fireEvent.click(screen.getByRole("button", { name: "Sign and publish" }));
-    expect(
-      (await screen.findByText(/not one of the update keys/)).textContent,
-    ).toContain("bad_signature");
+    expect((await screen.findByText(/not one of the update keys/)).textContent).toContain("bad_signature");
     expect(screen.getByLabelText("Key file")).toBeTruthy();
   });
 
   it("tells a browser without Ed25519 to use topcoat-sign", async () => {
     open(fakeApi(), { ...fakeSigning(), supported: async () => false });
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Node release 0.3.0/ }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: /Node release 0.3.0/ }));
     expect(await screen.findByText(/cannot sign with Ed25519/)).toBeTruthy();
   });
 
   it("signs for real with Web Crypto and the hub could verify it", async () => {
-    const SEED =
-      "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
-    const PUB =
-      "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-    const digest = new Uint8Array(
-      await crypto.subtle.digest(
-        "SHA-256",
-        Uint8Array.from(Buffer.from(PUB, "hex")),
-      ),
-    );
-    const sha = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join(
-      "",
-    );
+    const SEED = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
+    const PUB = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(Buffer.from(PUB, "hex"))));
+    const sha = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
     const keyId = sha.slice(0, 16);
     const api = fakeApi(overview({ key_ids: [keyId] }));
     open(api, BROWSER_SIGNING);
     await prepare();
-    const file = keyFile(
-      `topcoat-update-key-v1 ${Buffer.from(SEED, "hex").toString("base64")}`,
-    );
+    const file = keyFile(`topcoat-update-key-v1 ${Buffer.from(SEED, "hex").toString("base64")}`);
     fireEvent.change(screen.getByLabelText("Key file"), {
       target: { files: [file] },
     });
@@ -430,27 +373,12 @@ describe("signing", () => {
     fireEvent.click(screen.getByLabelText(/I checked/));
     fireEvent.click(screen.getByRole("button", { name: "Sign and publish" }));
     await waitFor(() => expect(api.publishRelease).toHaveBeenCalled());
-    const body = (
-      api.publishRelease.mock.calls[0] as unknown as [
-        string,
-        { signatures: Record<string, string> },
-      ]
-    )[1];
+    const body = (api.publishRelease.mock.calls[0] as unknown as [string, { signatures: Record<string, string> }])[1];
     const [scheme, id, sig] = body.signatures["linux-amd64"]!.split(" ");
     expect([scheme, id]).toEqual(["topcoat-sig-v1", keyId]);
-    const spki = Buffer.concat([
-      Buffer.from("302a300506032b6570032100", "hex"),
-      Buffer.from(PUB, "hex"),
-    ]);
+    const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(PUB, "hex")]);
     const pub = createPublicKey({ key: spki, format: "der", type: "spki" });
-    expect(
-      verify(
-        null,
-        Buffer.from('topcoat-update-v1\n{"os":"linux"}'),
-        pub,
-        Buffer.from(sig!, "base64"),
-      ),
-    ).toBe(true);
+    expect(verify(null, Buffer.from('topcoat-update-v1\n{"os":"linux"}'), pub, Buffer.from(sig!, "base64"))).toBe(true);
   });
 });
 
@@ -478,10 +406,7 @@ describe("roll-out of a hub image", () => {
     output: "== checks done",
   });
 
-  async function openImage(
-    b: ReleaseBuild,
-    api = fakeApi(overview({ builds: [b] })),
-  ) {
+  async function openImage(b: ReleaseBuild, api = fakeApi(overview({ builds: [b] }))) {
     open(api);
     fireEvent.click(await screen.findByRole("button", { name: /Hub image/ }));
     await screen.findByLabelText("Roll out the hub");
@@ -495,12 +420,8 @@ describe("roll-out of a hub image", () => {
     }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
     expect(screen.getByText(/needs a passed check/)).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Check only (dry run)" }),
-    );
-    await waitFor(() =>
-      expect(api.rolloutRelease).toHaveBeenCalledWith("b1", true),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Check only (dry run)" }));
+    await waitFor(() => expect(api.rolloutRelease).toHaveBeenCalledWith("b1", true));
   });
 
   it("rolls out only after a passed check and the person's own confirmation", async () => {
@@ -512,40 +433,29 @@ describe("roll-out of a hub image", () => {
     fireEvent.click(screen.getByLabelText(/production hub to run this image/));
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
-    await waitFor(() =>
-      expect(api.rolloutRelease).toHaveBeenCalledWith("b1", false),
-    );
+    await waitFor(() => expect(api.rolloutRelease).toHaveBeenCalledWith("b1", false));
   });
 
   it("does not count a failed check", async () => {
     await openImage(image([attempt(true, false)]));
     fireEvent.click(screen.getByLabelText(/production hub to run this image/));
-    expect(
-      (screen.getByRole("button", { name: "Roll out" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Roll out" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/failed/)).toBeTruthy();
   });
 
   it("shows the hub's refusal", async () => {
     const api = fakeApi(overview({ builds: [image([attempt(true)])] }));
-    api.rolloutRelease.mockRejectedValueOnce(
-      new Error("dry_run_first: run the checks first"),
-    );
+    api.rolloutRelease.mockRejectedValueOnce(new Error("dry_run_first: run the checks first"));
     await openImage(image([attempt(true)]), api);
     fireEvent.click(screen.getByLabelText(/production hub to run this image/));
     fireEvent.click(screen.getByRole("button", { name: "Roll out" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "dry_run_first",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain("dry_run_first");
   });
 
   it("offers nothing when no node is named for the roll-out", async () => {
     open(fakeApi(overview({ rollout_node: null, builds: [image()] })));
     fireEvent.click(await screen.findByRole("button", { name: /Hub image/ }));
-    expect(
-      await screen.findByText(/rolled out on the production host/),
-    ).toBeTruthy();
+    expect(await screen.findByText(/rolled out on the production host/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Roll out" })).toBeNull();
   });
 });

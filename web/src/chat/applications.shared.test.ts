@@ -8,9 +8,9 @@ interface Entry {
   accent: string;
   hue: number;
 }
-const file = JSON.parse(
-  readFileSync(resolve(process.cwd(), "../proto/ui/applications.json"), "utf8"),
-) as { applications: Entry[] };
+const file = JSON.parse(readFileSync(resolve(process.cwd(), "../proto/ui/applications.json"), "utf8")) as {
+  applications: Entry[];
+};
 
 describe("the applications", () => {
   it("are the ones in proto/ui/applications.json, in the same order", () => {

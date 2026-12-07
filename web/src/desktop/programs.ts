@@ -40,7 +40,13 @@ const CODES: Record<string, string> = {
 };
 
 export function programCode(key: string): string {
-  return CODES[key] ?? key.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase();
+  return (
+    CODES[key] ??
+    key
+      .replace(/[^a-z0-9]/gi, "")
+      .slice(0, 3)
+      .toUpperCase()
+  );
 }
 
 /** The paper a program is written on in the desk look (docs/DESKTOP.md, section 4). */

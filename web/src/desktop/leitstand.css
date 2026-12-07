@@ -58,22 +58,11 @@
   --ok: var(--sig-green);
   --warn: var(--sig-amber);
   --bad: var(--sig-red);
-  --label:
-    "Bahnschrift", "DIN Alternate", "D-DIN", "Arial Narrow", "Roboto Condensed",
-    sans-serif;
+  --label: "Bahnschrift", "DIN Alternate", "D-DIN", "Arial Narrow", "Roboto Condensed", sans-serif;
   font-family: "Consolas", "B612 Mono", ui-monospace, monospace;
   background:
-    repeating-linear-gradient(
-      0deg,
-      transparent 0 39px,
-      hsl(var(--ws-hue) 20% 16% / 0.35) 39px 40px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 39px,
-      hsl(var(--ws-hue) 20% 16% / 0.35) 39px 40px
-    ),
-    var(--housing);
+    repeating-linear-gradient(0deg, transparent 0 39px, hsl(var(--ws-hue) 20% 16% / 0.35) 39px 40px),
+    repeating-linear-gradient(90deg, transparent 0 39px, hsl(var(--ws-hue) 20% 16% / 0.35) 39px 40px), var(--housing);
 }
 
 .dt-look-leitstand .dt-stage {
@@ -186,11 +175,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    0deg,
-    rgba(255, 255, 255, 0.022) 0 1px,
-    transparent 1px 3px
-  );
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px);
   pointer-events: none;
 }
 

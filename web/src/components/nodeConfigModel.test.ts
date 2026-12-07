@@ -99,9 +99,7 @@ describe("applyForm", () => {
 
   it("drops a per-model entry that has nothing to say", () => {
     const form = formFromConfig(CONFIG);
-    form.backends = [
-      { model: "empty", backend: "", layersMode: "fit", layers: 0, moeLayers: null, noHost: false },
-    ];
+    form.backends = [{ model: "empty", backend: "", layersMode: "fit", layers: 0, moeLayers: null, noHost: false }];
     const runner = applyForm(CONFIG, form).runner as Record<string, unknown>;
     expect(runner.model_backends).toEqual({});
   });
@@ -109,7 +107,10 @@ describe("applyForm", () => {
   it("removes reserve_mb when the reserve is automatic", () => {
     const withReserve = { ...CONFIG, runner: { ...CONFIG.runner, memory_guard: { mode: "warn", reserve_mb: 8192 } } };
     const auto = { ...formFromConfig(withReserve), memoryReserveMb: 0 };
-    const guard = (applyForm(withReserve, auto).runner as Record<string, unknown>).memory_guard as Record<string, unknown>;
+    const guard = (applyForm(withReserve, auto).runner as Record<string, unknown>).memory_guard as Record<
+      string,
+      unknown
+    >;
     expect(guard).toEqual({ mode: "warn" });
   });
 

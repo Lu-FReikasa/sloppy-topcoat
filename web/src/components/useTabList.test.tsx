@@ -8,19 +8,9 @@ function Row({ vertical = false }: { vertical?: boolean }) {
   const tabList = useTabList();
   return (
     <>
-      <div
-        role="tablist"
-        aria-orientation={vertical ? "vertical" : undefined}
-        {...tabList}
-      >
+      <div role="tablist" aria-orientation={vertical ? "vertical" : undefined} {...tabList}>
         {["a", "b", "c"].map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={tab === k}
-            onClick={() => setTab(k)}
-          >
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
             {k}
           </button>
         ))}
@@ -46,13 +36,9 @@ describe("tabStep", () => {
 describe("useTabList", () => {
   it("leaves one Tab stop, on the selected tab", () => {
     render(<Row />);
-    expect([tab("a").tabIndex, tab("b").tabIndex, tab("c").tabIndex]).toEqual([
-      0, -1, -1,
-    ]);
+    expect([tab("a").tabIndex, tab("b").tabIndex, tab("c").tabIndex]).toEqual([0, -1, -1]);
     fireEvent.click(tab("c"));
-    expect([tab("a").tabIndex, tab("b").tabIndex, tab("c").tabIndex]).toEqual([
-      -1, -1, 0,
-    ]);
+    expect([tab("a").tabIndex, tab("b").tabIndex, tab("c").tabIndex]).toEqual([-1, -1, 0]);
   });
 
   it("moves to the next tab with the arrow keys and opens it", () => {

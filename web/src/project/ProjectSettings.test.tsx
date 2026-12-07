@@ -2,12 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type ApiClient } from "../api/client";
 import i18n from "../i18n";
-import {
-  chooseProjectAction,
-  fakeApi,
-  node,
-  project,
-} from "../test/projectFixtures";
+import { chooseProjectAction, fakeApi, node, project } from "../test/projectFixtures";
 import * as download from "./download";
 import { ProjectPage } from "./ProjectPage";
 import type { ProjectTemplate } from "./types";
@@ -25,34 +20,22 @@ describe("reminders and time", () => {
   it("switches the person's own lab digest off and on (D133)", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Reminders and time" }),
-    );
-    const box = (await screen.findByLabelText(
-      "Lab digest in my inbox",
-    )) as HTMLInputElement;
+    fireEvent.click(await screen.findByRole("button", { name: "Reminders and time" }));
+    const box = (await screen.findByLabelText("Lab digest in my inbox")) as HTMLInputElement;
     expect(box.checked).toBe(true);
     fireEvent.click(box);
-    await waitFor(() =>
-      expect(api.putLabDigestSettings).toHaveBeenCalledWith(false),
-    );
+    await waitFor(() => expect(api.putLabDigestSettings).toHaveBeenCalledWith(false));
     await waitFor(() => expect(box.checked).toBe(false));
   });
 
   it("saves quiet hours and the hour of the daily list", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Reminders and time" }),
-    );
-    const start = (await screen.findByLabelText(
-      "Quiet from",
-    )) as HTMLInputElement;
+    fireEvent.click(await screen.findByRole("button", { name: "Reminders and time" }));
+    const start = (await screen.findByLabelText("Quiet from")) as HTMLInputElement;
     fireEvent.change(start, { target: { value: "22:00" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save" })[1]!);
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "a start and an end",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain("a start and an end");
     expect(api.putProjectNotificationSettings).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("until"), {
       target: { value: "07:00" },
@@ -74,40 +57,28 @@ describe("reminders and time", () => {
   it("stores the time zone the person chose, or none to follow the hub again", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Reminders and time" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Reminders and time" }));
     const field = await screen.findByLabelText("Time zone");
-    expect((field as HTMLInputElement).placeholder).toContain(
-      "Follow the hub (Europe/Berlin)",
-    );
+    expect((field as HTMLInputElement).placeholder).toContain("Follow the hub (Europe/Berlin)");
     fireEvent.change(field, { target: { value: "Asia/Tokyo" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]!);
-    await waitFor(() =>
-      expect(api.putMyTimezone).toHaveBeenCalledWith("Asia/Tokyo"),
-    );
+    await waitFor(() => expect(api.putMyTimezone).toHaveBeenCalledWith("Asia/Tokyo"));
     expect(await screen.findByText("Time zone saved.")).toBeTruthy();
     fireEvent.change(field, { target: { value: "" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]!);
-    await waitFor(() =>
-      expect(api.putMyTimezone).toHaveBeenLastCalledWith(null),
-    );
+    await waitFor(() => expect(api.putMyTimezone).toHaveBeenLastCalledWith(null));
   });
 
   it("says when the hub does not know the zone", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     api.putMyTimezone.mockRejectedValueOnce(new ApiError(422, "invalid", "no"));
     render(<ProjectPage api={as(api)} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Reminders and time" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Reminders and time" }));
     fireEvent.change(await screen.findByLabelText("Time zone"), {
       target: { value: "Mars/Olympus" },
     });
     fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]!);
-    expect(
-      await screen.findByText("That is not a time zone the hub knows."),
-    ).toBeTruthy();
+    expect(await screen.findByText("That is not a time zone the hub knows.")).toBeTruthy();
   });
 
   it("shows the dates in the zone of the person, not in the browser's", async () => {
@@ -138,34 +109,23 @@ describe("reminders and time", () => {
 
 describe("export", () => {
   it("hands the file the hub made to the browser", async () => {
-    const save = vi
-      .spyOn(download, "saveBlob")
-      .mockImplementation(() => undefined);
+    const save = vi.spyOn(download, "saveBlob").mockImplementation(() => undefined);
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
     await screen.findByRole("button", { name: "Project actions" });
     chooseProjectAction("Export (JSON)");
-    await waitFor(() =>
-      expect(api.downloadProjectExport).toHaveBeenCalledWith("p1", "json"),
-    );
+    await waitFor(() => expect(api.downloadProjectExport).toHaveBeenCalledWith("p1", "json"));
     expect(save).toHaveBeenCalledWith(expect.any(Blob), "project-topcoat.json");
     chooseProjectAction("Export (Markdown, zip)");
-    await waitFor(() =>
-      expect(api.downloadProjectExport).toHaveBeenCalledWith("p1", "markdown"),
-    );
-    expect(save).toHaveBeenLastCalledWith(
-      expect.any(Blob),
-      "project-topcoat.zip",
-    );
+    await waitFor(() => expect(api.downloadProjectExport).toHaveBeenCalledWith("p1", "markdown"));
+    expect(save).toHaveBeenLastCalledWith(expect.any(Blob), "project-topcoat.zip");
   });
 
   it("says when the export did not work", async () => {
     vi.spyOn(download, "saveBlob").mockImplementation(() => undefined);
     const api = fakeApi({ project: project(), nodes: [] });
-    api.downloadProjectExport.mockRejectedValueOnce(
-      new ApiError(404, "not_found", "gone"),
-    );
+    api.downloadProjectExport.mockRejectedValueOnce(new ApiError(404, "not_found", "gone"));
     render(<ProjectPage api={as(api)} />);
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
     await screen.findByRole("button", { name: "Project actions" });
@@ -250,12 +210,8 @@ describe("templates", () => {
       }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Delete template: Release" }),
-    );
-    await waitFor(() =>
-      expect(api.deleteProjectTemplate).toHaveBeenCalledWith("tpl1"),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Delete template: Release" }));
+    await waitFor(() => expect(api.deleteProjectTemplate).toHaveBeenCalledWith("tpl1"));
     expect(await screen.findByText("Template deleted.")).toBeTruthy();
   });
 
@@ -272,13 +228,7 @@ describe("opened from the inbox", () => {
     const task = node({ id: "t1", title: "Pay the invoice", number: "1" });
     const api = fakeApi({ project: project(), nodes: [task] });
     render(<ProjectPage api={as(api)} project="p1" node="t1" />);
-    expect(
-      await screen.findByRole("heading", { name: "Topcoat", level: 2 }),
-    ).toBeTruthy();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: /Pay the invoice/, level: 3 }),
-      ).toBeTruthy(),
-    );
+    expect(await screen.findByRole("heading", { name: "Topcoat", level: 2 })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("heading", { name: /Pay the invoice/, level: 3 })).toBeTruthy());
   });
 });

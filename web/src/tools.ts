@@ -17,9 +17,7 @@ export function parseInput(text: string): Record<string, unknown> | null {
   if (trimmed === "") return {};
   try {
     const v: unknown = JSON.parse(trimmed);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   } catch {
     return null;
   }
@@ -28,11 +26,7 @@ export function parseInput(text: string): Record<string, unknown> | null {
 type CapabilityStatus = "usable" | "not_granted" | "off" | "needs_confirmation";
 
 /** Where a capability stands for the signed-in user. */
-export function capabilityStatus(
-  cap: ToolCapability,
-  enabled: string[],
-  usable: string[],
-): CapabilityStatus {
+export function capabilityStatus(cap: ToolCapability, enabled: string[], usable: string[]): CapabilityStatus {
   if (!enabled.includes(cap.name)) return "off";
   if (!cap.read_only) return "needs_confirmation";
   return usable.includes(cap.name) ? "usable" : "not_granted";

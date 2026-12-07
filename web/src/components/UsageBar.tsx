@@ -6,13 +6,7 @@ import type { Gpu } from "../types";
  * "Von anderen Programmen belegt: 6.000 MB · GPU-Last anderer Programme: 95 %", if known.
  * A program in system memory is mentioned once its share reaches `sharedTriggerMb`.
  */
-export function ForeignUsage({
-  gpu,
-  sharedTriggerMb = 1024,
-}: {
-  gpu: Gpu;
-  sharedTriggerMb?: number;
-}) {
+export function ForeignUsage({ gpu, sharedTriggerMb = 1024 }: { gpu: Gpu; sharedTriggerMb?: number }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const parts: string[] = [];

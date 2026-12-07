@@ -140,12 +140,7 @@ describe("benchmarkFromEvents", () => {
 
 describe("bestTgPerModel", () => {
   it("marks the fastest generation per model", () => {
-    const rows = [
-      row("a", "cpu", 2, 10),
-      row("a", "cpu", 12, 14),
-      row("a", "vulkan", 6, 12),
-      row("b", "cpu", 2, 3),
-    ];
+    const rows = [row("a", "cpu", 2, 10), row("a", "cpu", 12, 14), row("a", "vulkan", 6, 12), row("b", "cpu", 2, 3)];
     const best = bestTgPerModel(rows);
     expect(best.size).toBe(2);
     expect(best.has(rowKey(rows[1] as BenchmarkRow))).toBe(true);
@@ -176,9 +171,9 @@ describe("config events", () => {
       "eventReason.pressure_cleared",
     );
     expect(eventDetailKey(ev("model_loaded", { model: "m" }))).toBeNull();
-    expect(
-      eventDetailKey(ev("config_changed", { source: "residents", resident: { model: "m" } })),
-    ).toBe("configSource.residentOn");
+    expect(eventDetailKey(ev("config_changed", { source: "residents", resident: { model: "m" } }))).toBe(
+      "configSource.residentOn",
+    );
     expect(eventDetailKey(ev("config_changed", { source: "residents", resident: null }))).toBe(
       "configSource.residentOff",
     );
@@ -223,9 +218,9 @@ describe("loadEventText", () => {
         }),
       ),
     ).toBe("models.load: boom");
-    expect(
-      loadEventText(ev("action_late_result", { name: "models.load", ok: true, error: null })),
-    ).toBe("models.load: ok");
+    expect(loadEventText(ev("action_late_result", { name: "models.load", ok: true, error: null }))).toBe(
+      "models.load: ok",
+    );
     expect(loadEventText(ev("model_loaded", { model: "big" }))).toBeNull();
   });
 });
@@ -289,23 +284,15 @@ describe("refusedLoads (#488)", () => {
 
   it("is the newest refusal of a model that is not loaded", () => {
     const got = refusedLoads([refusal("2026-12-05T10:00:00Z")], new Set());
-    expect(got).toEqual([
-      { model: "oss", needMb: 13615, freeMb: 15353, reserveMb: 4096, ts: "2026-12-05T10:00:00Z" },
-    ]);
+    expect(got).toEqual([{ model: "oss", needMb: 13615, freeMb: 15353, reserveMb: 4096, ts: "2026-12-05T10:00:00Z" }]);
   });
 
   it("ends with a later model_loaded or while the model is loaded", () => {
-    const events = [
-      at("2026-12-05T11:00:00Z", "model_loaded", { model: "oss" }),
-      refusal("2026-12-05T10:00:00Z"),
-    ];
+    const events = [at("2026-12-05T11:00:00Z", "model_loaded", { model: "oss" }), refusal("2026-12-05T10:00:00Z")];
     expect(refusedLoads(events, new Set())).toEqual([]);
     expect(refusedLoads([refusal("2026-12-05T10:00:00Z")], new Set(["oss"]))).toEqual([]);
     // loaded earlier, refused since: refused (events in any order)
-    const later = [
-      at("2026-12-05T09:00:00Z", "model_loaded", { model: "oss" }),
-      refusal("2026-12-05T10:00:00Z"),
-    ];
+    const later = [at("2026-12-05T09:00:00Z", "model_loaded", { model: "oss" }), refusal("2026-12-05T10:00:00Z")];
     expect(refusedLoads(later, new Set()).map((r) => r.model)).toEqual(["oss"]);
   });
 

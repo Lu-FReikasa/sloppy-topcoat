@@ -60,8 +60,7 @@ export function TaskKindsPage({ api }: { api: ApiClient }) {
               <h3>{t(`taskKinds.kind.${kind.key}`)}</h3>
               <p className="small muted">{t(`taskKinds.kindHint.${kind.key}`)}</p>
               <p className="small">
-                {t("taskKinds.loads")}:{" "}
-                {loads === null ? t("taskKinds.noLabel") : loads.toLocaleString(i18n.language)}
+                {t("taskKinds.loads")}: {loads === null ? t("taskKinds.noLabel") : loads.toLocaleString(i18n.language)}
               </p>
             </article>
           );

@@ -37,8 +37,7 @@ export function showFromInput(input: unknown): ShowRequest | null {
   if (!input || typeof input !== "object") return null;
   const o = input as Record<string, unknown>;
   if (typeof o.path !== "string" || o.path.trim() === "") return null;
-  const line = (v: unknown) =>
-    typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : undefined;
+  const line = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : undefined);
   return {
     repo: typeof o.repo === "string" ? o.repo : undefined,
     path: o.path.trim().replace(/\\/g, "/").replace(/^\/+/, ""),

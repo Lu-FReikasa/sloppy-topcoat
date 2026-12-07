@@ -82,8 +82,7 @@ export function ProjectSettings({
       onZone(me.timezone ?? null, me.effective_timezone ?? zone);
       setTzMessage(t("project.tzSaved"));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422)
-        setTzMessage(t("project.tzInvalid"));
+      if (err instanceof ApiError && err.status === 422) setTzMessage(t("project.tzInvalid"));
       else onError(err);
     }
   };
@@ -93,8 +92,7 @@ export function ProjectSettings({
     setSaved(null);
     setProblem(null);
     if (!prefs) return;
-    if (!!prefs.quiet_start !== !!prefs.quiet_end)
-      return setProblem(t("project.notifNeedsBoth"));
+    if (!!prefs.quiet_start !== !!prefs.quiet_end) return setProblem(t("project.notifNeedsBoth"));
     try {
       setPrefs(await api.putProjectNotificationSettings(prefs));
       setSaved(t("project.notifSaved"));
@@ -105,10 +103,7 @@ export function ProjectSettings({
 
   const names = zoneNames();
   return (
-    <section
-      className="project-settings"
-      aria-label={t("project.settingsTitle")}
-    >
+    <section className="project-settings" aria-label={t("project.settingsTitle")}>
       <h2>{t("project.settingsTitle")}</h2>
       <form className="project-form" onSubmit={saveZone}>
         <label>
@@ -139,9 +134,7 @@ export function ProjectSettings({
               <input
                 type="time"
                 value={prefs.quiet_start ?? ""}
-                onChange={(e) =>
-                  setPrefs({ ...prefs, quiet_start: e.target.value || null })
-                }
+                onChange={(e) => setPrefs({ ...prefs, quiet_start: e.target.value || null })}
               />
             </label>
             <label>
@@ -149,9 +142,7 @@ export function ProjectSettings({
               <input
                 type="time"
                 value={prefs.quiet_end ?? ""}
-                onChange={(e) =>
-                  setPrefs({ ...prefs, quiet_end: e.target.value || null })
-                }
+                onChange={(e) => setPrefs({ ...prefs, quiet_end: e.target.value || null })}
               />
             </label>
           </div>
@@ -163,8 +154,7 @@ export function ProjectSettings({
               onChange={(e) =>
                 setPrefs({
                   ...prefs,
-                  digest_hour:
-                    e.target.value === "" ? null : Number(e.target.value),
+                  digest_hour: e.target.value === "" ? null : Number(e.target.value),
                 })
               }
             >
@@ -188,18 +178,10 @@ export function ProjectSettings({
       {lab && (
         <div className="project-form" data-testid="lab-digest-switch">
           <label>
-            <input
-              type="checkbox"
-              checked={lab.on}
-              onChange={(e) => void switchLab(e.target.checked)}
-            />{" "}
+            <input type="checkbox" checked={lab.on} onChange={(e) => void switchLab(e.target.checked)} />{" "}
             {t("project.labDigest")}
           </label>
-          <p className="project-muted">
-            {lab.hub_on
-              ? t("project.labDigestHelp")
-              : t("project.labDigestHubOff")}
-          </p>
+          <p className="project-muted">{lab.hub_on ? t("project.labDigestHelp") : t("project.labDigestHubOff")}</p>
         </div>
       )}
     </section>

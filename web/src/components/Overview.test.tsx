@@ -22,9 +22,11 @@ describe("Overview (one row per machine)", () => {
     expect(meters[0]!.closest("[title]")!.getAttribute("title")).toBe("RAM: 8,0 / 32,0 GB");
     expect(row.textContent).not.toContain("MB");
     expect(within(row).getByText("llama-8b")).toBeTruthy();
-    expect(within(row).getByRole("link", { name: /node-nvidia/ }).getAttribute("href")).toBe(
-      "#/admin/nodes/n1",
-    );
+    expect(
+      within(row)
+        .getByRole("link", { name: /node-nvidia/ })
+        .getAttribute("href"),
+    ).toBe("#/admin/nodes/n1");
   });
 
   it.each([
@@ -60,15 +62,11 @@ describe("Overview (one row per machine)", () => {
   it("has a table with column headers and a row that can be reached by keyboard", () => {
     render(<Overview nodes={[makeNode()]} loaded error={null} />);
     const table = screen.getByRole("table");
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
-      "Maschine",
-      "Zustand",
-      "CPU",
-      "GPU",
-      "RAM",
-      "VRAM",
-      "Arbeit / Modelle",
-    ]);
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Maschine", "Zustand", "CPU", "GPU", "RAM", "VRAM", "Arbeit / Modelle"]);
     expect(within(table).getByRole("rowheader").textContent).toContain("node-nvidia");
     expect(within(table).getByRole("link", { name: /node-nvidia/ })).toBeTruthy(); // focusable
   });

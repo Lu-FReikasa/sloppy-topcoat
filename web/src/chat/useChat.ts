@@ -1,23 +1,10 @@
 import { announceConversations } from "./openChats";
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
-import {
-  ApiError,
-  UnauthorizedError,
-  type ApiClient,
-  type ChatEvent,
-  type StreamTrack,
-} from "../api/client";
+import { ApiError, UnauthorizedError, type ApiClient, type ChatEvent, type StreamTrack } from "../api/client";
 import type { Conversation, Quality, ToolScope, ToolsMode } from "../types";
 import { requestOpen } from "../layout/intent";
 import { announceMemoryChange } from "../memory/useQuestions";
-import {
-  chatReducer,
-  initialChatState,
-  localMessage,
-  type ChatState,
-  type NoteKind,
-  type StreamError,
-} from "./state";
+import { chatReducer, initialChatState, localMessage, type ChatState, type NoteKind, type StreamError } from "./state";
 import type { DraftImage } from "./images";
 
 interface ChatActions {
@@ -67,11 +54,7 @@ function toStreamError(err: unknown): StreamError {
 }
 
 /** Conversations and running answers. Stopping and leaving a conversation are independent. */
-export function useChat(
-  api: ApiClient,
-  newChatScope?: ToolScope | null,
-  application?: string,
-): ChatActions {
+export function useChat(api: ApiClient, newChatScope?: ToolScope | null, application?: string): ChatActions {
   const [state, dispatchNow] = useReducer(chatReducer, initialChatState);
   // An answer that arrives after unmount (a list or a detail still loading when the page closes)
   // is dropped: dispatching then reaches into a page that is gone, and in tests into a torn-down
@@ -163,8 +146,7 @@ export function useChat(
               // a note may have been written, corrected or questioned: look at the questions again
               if (event.type === "memory") announceMemoryChange();
               // the assistant prepared a hand-over: the inbox shows the dossier to send
-              if (event.type === "handover")
-                requestOpen({ module: "page.handovers", props: { id: event.id } });
+              if (event.type === "handover") requestOpen({ module: "page.handovers", props: { id: event.id } });
             }
           } catch (err) {
             if (err instanceof UnauthorizedError) return;
@@ -211,7 +193,14 @@ export function useChat(
       }
       dispatch({ type: "stream_start", id, userMessage: asked });
       run(id, (signal, track) =>
-        api.sendMessage(id, content, signal, tools, track, images.map((i) => i.data)),
+        api.sendMessage(
+          id,
+          content,
+          signal,
+          tools,
+          track,
+          images.map((i) => i.data),
+        ),
       );
     },
     [api, run, dispatch],
@@ -235,11 +224,7 @@ export function useChat(
   const continueAnswer = useCallback(
     (id: string) => {
       const last = state.details[id]?.messages.at(-1);
-      if (
-        !last ||
-        last.role !== "assistant" ||
-        (last.status !== "truncated" && last.status !== "interrupted")
-      ) {
+      if (!last || last.role !== "assistant" || (last.status !== "truncated" && last.status !== "interrupted")) {
         return;
       }
       dispatch({ type: "stream_start", id, userMessage: null, continues: last.id });
@@ -292,10 +277,13 @@ export function useChat(
     [api, newChatScope, application, dispatch],
   );
 
-  const adopt = useCallback((conversation: Conversation) => {
-    dispatch({ type: "conversation_upserted", conversation });
-    dispatch({ type: "detail_loaded", detail: { ...conversation, messages: [] } });
-  }, [dispatch]);
+  const adopt = useCallback(
+    (conversation: Conversation) => {
+      dispatch({ type: "conversation_upserted", conversation });
+      dispatch({ type: "detail_loaded", detail: { ...conversation, messages: [] } });
+    },
+    [dispatch],
+  );
 
   const update = useCallback(
     async (

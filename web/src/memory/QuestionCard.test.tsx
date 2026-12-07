@@ -116,17 +116,12 @@ describe("QuestionCard", () => {
   it("shows why an answer was refused and stays open", async () => {
     const { onDone } = setup({
       "POST /api/memory/questions/q1/answer": () =>
-        jsonResponse(
-          { detail: { code: "secret_blocked", message: "This text looks like a secret." } },
-          422,
-        ),
+        jsonResponse({ detail: { code: "secret_blocked", message: "This text looks like a secret." } }, 422),
     });
     fireEvent.click(screen.getByRole("button", { name: "Keins davon" }));
     expect((await screen.findByRole("alert")).textContent).toContain("looks like a secret");
     expect(onDone).not.toHaveBeenCalled();
-    expect(
-      (screen.getByRole("button", { name: "Keins davon" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
+    expect((screen.getByRole("button", { name: "Keins davon" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("shows nothing without questions", () => {

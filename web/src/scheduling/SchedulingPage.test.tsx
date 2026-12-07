@@ -1,19 +1,8 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import type { ApplicationsView, SchedulingView } from "../types";
-import {
-  SchedulingPage,
-  cleanRows,
-  problemsOf,
-} from "./SchedulingPage";
+import { SchedulingPage, cleanRows, problemsOf } from "./SchedulingPage";
 
 afterEach(cleanup);
 
@@ -79,10 +68,7 @@ const TABLE: ApplicationsView = {
   },
 };
 
-function api(
-  over: Partial<Record<keyof ApiClient, unknown>> = {},
-  view: SchedulingView = VIEW,
-) {
+function api(over: Partial<Record<keyof ApiClient, unknown>> = {}, view: SchedulingView = VIEW) {
   return {
     getScheduling: vi.fn().mockResolvedValue(view),
     getApplications: vi.fn().mockResolvedValue(TABLE),
@@ -90,9 +76,7 @@ function api(
     putScheduling: vi.fn().mockResolvedValue({ ...view, customised: true }),
     resetScheduling: vi.fn().mockResolvedValue(view),
     runBackgroundTask: vi.fn().mockResolvedValue({ started: true }),
-    pauseBackground: vi
-      .fn()
-      .mockResolvedValue({ ...view, paused_until: "2026-10-08T12:00:00Z" }),
+    pauseBackground: vi.fn().mockResolvedValue({ ...view, paused_until: "2026-10-08T12:00:00Z" }),
     ...over,
   } as unknown as ApiClient & {
     putApplications: ReturnType<typeof vi.fn>;
@@ -120,13 +104,9 @@ describe("the table of programs", () => {
   it("shows a row for every program and system row with what it comes to now", async () => {
     await shown(api());
     for (const key of TABLE.keys) screen.getByTestId(`row-${key}`);
-    expect(screen.getByTestId("row-research-now").textContent).toContain(
-      "gemma-12b @ node-amd",
-    );
+    expect(screen.getByTestId("row-research-now").textContent).toContain("gemma-12b @ node-amd");
     // a row that sets nothing says what the hub does then
-    expect(screen.getByTestId("row-admin-empty").textContent).toContain(
-      "größte Modell",
-    );
+    expect(screen.getByTestId("row-admin-empty").textContent).toContain("größte Modell");
     expect(screen.queryByTestId("row-research-empty")).toBeNull();
     // a priority alone decides nothing
     screen.getByTestId("row-dev-empty");
@@ -136,9 +116,7 @@ describe("the table of programs", () => {
     within(screen.getByTestId("row-voice")).getByText("Stimme");
     within(screen.getByTestId("row-voice")).getByText(/Zeile des Programms der Unterhaltung/);
     expect(screen.getByTestId("row-voice-empty").textContent).toContain("gesprochene Antwort nimmt");
-    expect(
-      within(screen.getByTestId("row-api")).queryByText("Modelle, das beste zuerst"),
-    ).toBeNull();
+    expect(within(screen.getByTestId("row-api")).queryByText("Modelle, das beste zuerst")).toBeNull();
   });
 
   it("adds a model and a machine and saves the whole table", async () => {
@@ -166,12 +144,8 @@ describe("the table of programs", () => {
     const a = api();
     await shown(a);
     const row = within(screen.getByTestId("row-research"));
-    fireEvent.click(
-      row.getByRole("button", { name: /Eintrag 2 von .*Modelle nach oben/ }),
-    );
-    fireEvent.click(
-      row.getByRole("button", { name: /Eintrag 1 von .*Maschinen entfernen/ }),
-    );
+    fireEvent.click(row.getByRole("button", { name: /Eintrag 2 von .*Modelle nach oben/ }));
+    fireEvent.click(row.getByRole("button", { name: /Eintrag 1 von .*Maschinen entfernen/ }));
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(a.putApplications).toHaveBeenCalled());
     expect(a.putApplications.mock.calls[0]![0].research).toEqual({
@@ -196,13 +170,9 @@ describe("the table of programs", () => {
   it("offers 'same as the answer' to the second look and not to a program", async () => {
     await shown(api());
     const check = within(screen.getByTestId("row-check"));
-    expect(
-      check.getByRole("option", { name: "dasselbe Modell wie die Antwort" }),
-    ).toBeTruthy();
+    expect(check.getByRole("option", { name: "dasselbe Modell wie die Antwort" })).toBeTruthy();
     const chat = within(screen.getByTestId("row-chat"));
-    expect(
-      chat.queryByRole("option", { name: "dasselbe Modell wie die Antwort" }),
-    ).toBeNull();
+    expect(chat.queryByRole("option", { name: "dasselbe Modell wie die Antwort" })).toBeNull();
   });
 
   it("warns when no machine of a row has a model", async () => {
@@ -218,33 +188,25 @@ describe("the table of programs", () => {
 
   it("shows the hub's refusal and keeps what was typed", async () => {
     const a = api({
-      putApplications: vi
-        .fn()
-        .mockRejectedValue(new Error("applications.chat: node-nowhere")),
+      putApplications: vi.fn().mockRejectedValue(new Error("applications.chat: node-nowhere")),
     });
     await shown(a);
-    fireEvent.change(
-      within(screen.getByTestId("row-chat")).getByLabelText(/^Priorität von/),
-      { target: { value: "high" } },
-    );
+    fireEvent.change(within(screen.getByTestId("row-chat")).getByLabelText(/^Priorität von/), {
+      target: { value: "high" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await screen.findByRole("alert");
     expect(screen.getByRole("alert").textContent).toContain("node-nowhere");
-    expect(
-      (screen.getByRole("button", { name: "Speichern" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect((screen.getByRole("button", { name: "Speichern" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("discards the draft", async () => {
     await shown(api());
-    const save = () =>
-      screen.getByRole("button", { name: "Speichern" }) as HTMLButtonElement;
+    const save = () => screen.getByRole("button", { name: "Speichern" }) as HTMLButtonElement;
     expect(save().disabled).toBe(true);
-    fireEvent.change(
-      within(screen.getByTestId("row-chat")).getByLabelText(/^Priorität von/),
-      { target: { value: "high" } },
-    );
+    fireEvent.change(within(screen.getByTestId("row-chat")).getByLabelText(/^Priorität von/), {
+      target: { value: "high" },
+    });
     expect(save().disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
     expect(save().disabled).toBe(true);
@@ -258,9 +220,7 @@ describe("the rules that stay", () => {
     fireEvent.change(screen.getByTestId("scheduling-embedding"), {
       target: { value: "bge-m3-q8_0" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Einbettungsmodell speichern" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Einbettungsmodell speichern" }));
     await waitFor(() => expect(a.putScheduling).toHaveBeenCalledTimes(1));
     expect(a.putScheduling.mock.calls[0]![0]).toEqual({
       embedding_model: "bge-m3-q8_0",
@@ -283,10 +243,7 @@ describe("the rules that stay", () => {
     cleanup();
     const paused = api({}, { ...VIEW, paused_until: "2026-10-08T12:00:00Z" });
     await shown(paused);
-    expect(
-      (screen.getByRole("button", { name: "Chats auswerten" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Chats auswerten" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("reads the history, with the change of the table in it, closed at first", async () => {
@@ -320,7 +277,7 @@ describe("helpers", () => {
       cleanRows({
         chat: { models: [], nodes: [] },
         dev: { priority: "high" },
-        
+
         admin: {},
       }),
     ).toEqual({ dev: { priority: "high" } });
@@ -328,12 +285,8 @@ describe("helpers", () => {
 
   it("finds the models that none of the row's machines has", () => {
     const nodes = VIEW.nodes;
-    expect(problemsOf({ models: ["gemma-12b"], nodes: ["node-laptop"] }, nodes)).toEqual([
-      "gemma-12b",
-    ]);
-    expect(problemsOf({ models: ["gemma-12b"], nodes: ["node-laptop", "all"] }, nodes)).toEqual(
-      [],
-    );
+    expect(problemsOf({ models: ["gemma-12b"], nodes: ["node-laptop"] }, nodes)).toEqual(["gemma-12b"]);
+    expect(problemsOf({ models: ["gemma-12b"], nodes: ["node-laptop", "all"] }, nodes)).toEqual([]);
     expect(problemsOf({ models: ["gemma-12b"] }, nodes)).toEqual([]);
     // the model of the answer is not a name to look for, and a tools machine has no models
     expect(problemsOf({ models: ["same_as_answer"], nodes: ["tools-alpha"] }, nodes)).toEqual([]);

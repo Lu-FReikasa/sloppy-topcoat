@@ -122,9 +122,18 @@ describe("the trusted shell's pages", () => {
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(
-      <Desktop api={api} ctx={ctx(api)} uiTick={0} status="live" onSaveLanguage={() => undefined} onLogout={() => undefined} />,
+      <Desktop
+        api={api}
+        ctx={ctx(api)}
+        uiTick={0}
+        status="live"
+        onSaveLanguage={() => undefined}
+        onLogout={() => undefined}
+      />,
     );
-    expect(await screen.findByRole("heading", { name: "Die Arbeitsbereiche konnten nicht geladen werden" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Die Arbeitsbereiche konnten nicht geladen werden" }),
+    ).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Details: database is gone");
   });
 

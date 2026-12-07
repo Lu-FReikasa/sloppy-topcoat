@@ -27,9 +27,7 @@ const list = (text: string, separator: string): string[] =>
 
 /** The form's texts for a task's run. */
 export function toDraft(run: TaskRun | null | undefined): RunDraft {
-  const models = Object.entries(run?.models ?? {}).map(
-    ([role, model]) => `${role}=${model}`,
-  );
+  const models = Object.entries(run?.models ?? {}).map(([role, model]) => `${role}=${model}`);
   return {
     application: run?.application ?? "",
     write: run?.mode === "write",
@@ -46,8 +44,7 @@ export function toDraft(run: TaskRun | null | undefined): RunDraft {
  *  checks every value and names the key it refuses. */
 export function fromDraft(draft: RunDraft): TaskRun | null {
   const run: TaskRun = {};
-  if (draft.application)
-    run.application = draft.application as TaskRun["application"];
+  if (draft.application) run.application = draft.application as TaskRun["application"];
   if (draft.write && WRITING.has(draft.application)) run.mode = "write";
   const result = list(draft.result, COLUMN_SEPARATOR);
   if (result.length > 0) run.result = result;
@@ -56,9 +53,7 @@ export function fromDraft(draft: RunDraft): TaskRun | null {
   // would lose it without a word, while the hub names the key it does not take
   const pairs = list(draft.models, LIST_SEPARATOR).map((pair) => {
     const at = pair.indexOf("=");
-    return at < 0
-      ? [pair, ""]
-      : [pair.slice(0, at).trim(), pair.slice(at + 1).trim()];
+    return at < 0 ? [pair, ""] : [pair.slice(0, at).trim(), pair.slice(at + 1).trim()];
   });
   if (pairs.length > 0) run.models = Object.fromEntries(pairs);
   if (draft.area.trim()) run.area = draft.area.trim();
@@ -69,10 +64,7 @@ export function fromDraft(draft: RunDraft): TaskRun | null {
 }
 
 /** Whether the form changed the run (compared as the hub would store it). */
-export function runChanged(
-  draft: RunDraft,
-  run: TaskRun | null | undefined,
-): boolean {
+export function runChanged(draft: RunDraft, run: TaskRun | null | undefined): boolean {
   const before = fromDraft(toDraft(run));
   return JSON.stringify(fromDraft(draft)) !== JSON.stringify(before);
 }
@@ -80,16 +72,9 @@ export function runChanged(
 /** The "Run" part of a task's form: where it is done, whether it may propose changes, the
  *  columns of its result and the program; the model per role and a repository task's part, files
  *  and wiki page under "More". */
-export function RunFields({
-  draft,
-  onChange,
-}: {
-  draft: RunDraft;
-  onChange: (draft: RunDraft) => void;
-}) {
+export function RunFields({ draft, onChange }: { draft: RunDraft; onChange: (draft: RunDraft) => void }) {
   const { t } = useTranslation();
-  const set = (key: keyof RunDraft, value: string | boolean) =>
-    onChange({ ...draft, [key]: value });
+  const set = (key: keyof RunDraft, value: string | boolean) => onChange({ ...draft, [key]: value });
   const text = (key: Exclude<keyof RunDraft, "write" | "application">) => (
     <label key={key}>
       {t(`project.run.${key}`)}
@@ -107,10 +92,7 @@ export function RunFields({
       <legend>{t("project.run.legend")}</legend>
       <label>
         {t("project.run.application")}
-        <select
-          value={draft.application}
-          onChange={(e) => set("application", e.target.value)}
-        >
+        <select value={draft.application} onChange={(e) => set("application", e.target.value)}>
           <option value="">{t("project.run.none")}</option>
           {APPLICATIONS.map((app) => (
             <option key={app} value={app}>

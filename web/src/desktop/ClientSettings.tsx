@@ -1,7 +1,15 @@
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { setTileNew, tileNew } from "./dwindle";
-import { accelerator, clientCommand, clientConfig, keyLabel, onClientResult, type ClientConfig, type ClientResult } from "./client";
+import {
+  accelerator,
+  clientCommand,
+  clientConfig,
+  keyLabel,
+  onClientResult,
+  type ClientConfig,
+  type ClientResult,
+} from "./client";
 
 /** Which key is recorded: the overlay's on the screen of the mouse, on every screen, Clipper's. */
 type Slot = "overlay" | "all" | "clipper";

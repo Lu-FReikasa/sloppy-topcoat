@@ -17,9 +17,7 @@ interface Evidence {
 export type Light = "waiting" | "ok" | "hint" | "error";
 
 export function evidenceOf(message: ChatMessage): Evidence {
-  const refs = (message.memory_refs ?? []).filter(
-    (r) => r.status !== "deleted",
-  );
+  const refs = (message.memory_refs ?? []).filter((r) => r.status !== "deleted");
   const verification = message.verification ?? null;
   const issues = verification && !verification.ok ? verification.issues : [];
   const via = message.fallback_from && message.node ? message.node : null;

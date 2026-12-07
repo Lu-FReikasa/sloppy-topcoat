@@ -120,10 +120,20 @@ export function PrintDialog({ api, songs, view = {}, collapse, onClose }: Dialog
               </label>
               {order.length > 1 && (
                 <span className="sheet-print-move">
-                  <button type="button" disabled={i === 0} onClick={() => setOrder((o) => move(o, i, -1))} aria-label={t("sheets.print.up", { title: s.title })}>
+                  <button
+                    type="button"
+                    disabled={i === 0}
+                    onClick={() => setOrder((o) => move(o, i, -1))}
+                    aria-label={t("sheets.print.up", { title: s.title })}
+                  >
                     ↑
                   </button>
-                  <button type="button" disabled={i === order.length - 1} onClick={() => setOrder((o) => move(o, i, 1))} aria-label={t("sheets.print.down", { title: s.title })}>
+                  <button
+                    type="button"
+                    disabled={i === order.length - 1}
+                    onClick={() => setOrder((o) => move(o, i, 1))}
+                    aria-label={t("sheets.print.down", { title: s.title })}
+                  >
                     ↓
                   </button>
                 </span>
@@ -132,14 +142,22 @@ export function PrintDialog({ api, songs, view = {}, collapse, onClose }: Dialog
           ))}
         </ol>
         <div className="sheets-row">
-          <select value={options.paper} onChange={(e) => setOptions({ ...options, paper: e.target.value as Paper })} aria-label={t("sheets.print.paper")}>
+          <select
+            value={options.paper}
+            onChange={(e) => setOptions({ ...options, paper: e.target.value as Paper })}
+            aria-label={t("sheets.print.paper")}
+          >
             {PAPERS.map((p) => (
               <option key={p} value={p}>
                 {t(`sheets.print.paperName.${p}`)}
               </option>
             ))}
           </select>
-          <select value={options.orientation} onChange={(e) => setOptions({ ...options, orientation: e.target.value as Orientation })} aria-label={t("sheets.print.orientation")}>
+          <select
+            value={options.orientation}
+            onChange={(e) => setOptions({ ...options, orientation: e.target.value as Orientation })}
+            aria-label={t("sheets.print.orientation")}
+          >
             {ORIENTATIONS.map((o) => (
               <option key={o} value={o}>
                 {t(`sheets.print.orientationName.${o}`)}
@@ -147,7 +165,11 @@ export function PrintDialog({ api, songs, view = {}, collapse, onClose }: Dialog
             ))}
           </select>
           <label className="check">
-            <input type="checkbox" checked={options.collapse} onChange={(e) => setOptions({ ...options, collapse: e.target.checked })} />{" "}
+            <input
+              type="checkbox"
+              checked={options.collapse}
+              onChange={(e) => setOptions({ ...options, collapse: e.target.checked })}
+            />{" "}
             {t("sheets.collapse")}
           </label>
         </div>
@@ -165,7 +187,12 @@ export function PrintDialog({ api, songs, view = {}, collapse, onClose }: Dialog
           <button type="button" className="link-button" onClick={onClose} disabled={busy}>
             {t(waiting ? "sheets.print.close" : "sheets.cancel")}
           </button>
-          <button type="button" onClick={() => void start()} disabled={busy || chosen.length === 0} data-testid="sheet-print-start">
+          <button
+            type="button"
+            onClick={() => void start()}
+            disabled={busy || chosen.length === 0}
+            data-testid="sheet-print-start"
+          >
             {t("sheets.print.start")}
           </button>
         </div>
@@ -263,7 +290,12 @@ function PrintPages({
         const v = s.view;
         const sections = v.sections;
         return (
-          <section key={i} className="sheet-print-page" style={{ width: `${box.width}px`, height: `${box.height}px` }} data-testid="sheet-print-page">
+          <section
+            key={i}
+            className="sheet-print-page"
+            style={{ width: `${box.width}px`, height: `${box.height}px` }}
+            data-testid="sheet-print-page"
+          >
             <header className="sheet-print-head">
               <strong>{v.title}</strong>
               {v.artist && <span>{v.artist}</span>}

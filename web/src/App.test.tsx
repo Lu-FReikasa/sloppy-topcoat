@@ -175,29 +175,20 @@ describe("App", () => {
 
   it("applies the language stored for the user", async () => {
     window.localStorage.setItem(TOKEN_KEY, "tok");
-    vi.stubGlobal(
-      "fetch",
-      mockFetch(hub({ id: "u1", name: "Admin", role: "admin", language: "en" })).fetch,
-    );
+    vi.stubGlobal("fetch", mockFetch(hub({ id: "u1", name: "Admin", role: "admin", language: "en" })).fetch);
     render(<App />);
     expect(await screen.findByRole("button", { name: /Applications/ })).toBeTruthy();
   });
 
   it("offers an admin to add a node in the palette, and a plain user not", async () => {
     window.localStorage.setItem(TOKEN_KEY, "tok");
-    vi.stubGlobal(
-      "fetch",
-      mockFetch(hub({ id: "u1", name: "Admin", role: "admin", language: "en" })).fetch,
-    );
+    vi.stubGlobal("fetch", mockFetch(hub({ id: "u1", name: "Admin", role: "admin", language: "en" })).fetch);
     const admin = render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /Applications/ }));
     expect(await screen.findByRole("option", { name: /Add node/ })).toBeTruthy();
     admin.unmount();
 
-    vi.stubGlobal(
-      "fetch",
-      mockFetch(hub({ id: "u2", name: "Gast", role: "user", language: "en" })).fetch,
-    );
+    vi.stubGlobal("fetch", mockFetch(hub({ id: "u2", name: "Gast", role: "user", language: "en" })).fetch);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /Applications/ }));
     expect((await screen.findAllByRole("option", { name: /Settings/ })).length).toBeGreaterThan(0);

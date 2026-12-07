@@ -31,26 +31,15 @@ describe("ArtifactView", () => {
         body: "**web** hat zu wenig Speicher.",
       }),
       "POST /api/artifacts/a1/read": new Response(null, { status: 204 }),
-      "POST /api/conversations": jsonResponse(
-        { id: "c9", title: "", messages: [] },
-        201,
-      ),
+      "POST /api/conversations": jsonResponse({ id: "c9", title: "", messages: [] }, 201),
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<ArtifactView api={api} id="a1" />);
     expect(await screen.findByTestId("library-open")).toBeTruthy();
-    expect(
-      screen.getAllByText("Warum startet web neu?").length,
-    ).toBeGreaterThan(0);
-    await waitFor(() =>
-      expect(
-        mock.calls.some((c) => c.url.endsWith("/api/artifacts/a1/read")),
-      ).toBe(true),
-    );
+    expect(screen.getAllByText("Warum startet web neu?").length).toBeGreaterThan(0);
+    await waitFor(() => expect(mock.calls.some((c) => c.url.endsWith("/api/artifacts/a1/read"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Dazu fragen" }));
     await waitFor(() => expect(window.location.hash).toBe("#/chat/c9"));
-    expect(window.localStorage.getItem("topcoat.pendingPrompt")).toContain(
-      "zu wenig Speicher",
-    );
+    expect(window.localStorage.getItem("topcoat.pendingPrompt")).toContain("zu wenig Speicher");
   });
 });

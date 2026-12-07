@@ -35,16 +35,14 @@ function fakeClient() {
       loads.push(answer);
       return answer.promise;
     }),
-    runAction: vi.fn(
-      (_id: string, _name: string, _args: Record<string, unknown>): Promise<ActionResult> =>
-        Promise.resolve({ ok: true }),
+    runAction: vi.fn((_id: string, _name: string, _args: Record<string, unknown>): Promise<ActionResult> =>
+      Promise.resolve({ ok: true }),
     ),
     wakeNode: vi.fn(() => Promise.resolve({ sent: 1, broadcast: "10.0.0.255", port: 9 })),
     putResident: vi.fn(() => Promise.resolve(resident({ residents: [{ model: "qwen-7b" }] }, "h2"))),
     deleteResident: vi.fn(() => Promise.resolve(resident({ residents: [] }, "h3"))),
-    putNodeConfig: vi.fn(
-      (_id: string, config: unknown): Promise<NodeConfigResponse> =>
-        Promise.resolve({ config: config as Record<string, unknown>, config_hash: "h4" }),
+    putNodeConfig: vi.fn((_id: string, config: unknown): Promise<NodeConfigResponse> =>
+      Promise.resolve({ config: config as Record<string, unknown>, config_hash: "h4" }),
     ),
   };
   return { api, loads };

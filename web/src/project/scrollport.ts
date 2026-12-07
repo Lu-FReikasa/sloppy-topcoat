@@ -15,11 +15,7 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
 /** While `active`, keeps the height of `ref`'s scrolling ancestor in the CSS variable `name` on
  *  `ref`, so a sticky side panel can be as tall as the visible part of the page and scroll on its
  *  own (taller, its lower part would stay out of reach while the tree scrolls). */
-export function useScrollportHeight(
-  ref: RefObject<HTMLElement | null>,
-  name: string,
-  active: boolean,
-) {
+export function useScrollportHeight(ref: RefObject<HTMLElement | null>, name: string, active: boolean) {
   useEffect(() => {
     const el = ref.current;
     if (!active || !el) return;
@@ -29,14 +25,9 @@ export function useScrollportHeight(
     // tree was scrolled to its end)
     const room = (p: HTMLElement) => {
       const { paddingTop, paddingBottom } = getComputedStyle(p);
-      return (
-        p.clientHeight -
-        (parseFloat(paddingTop) || 0) -
-        (parseFloat(paddingBottom) || 0)
-      );
+      return p.clientHeight - (parseFloat(paddingTop) || 0) - (parseFloat(paddingBottom) || 0);
     };
-    const measure = () =>
-      el.style.setProperty(name, `${port ? room(port) : window.innerHeight}px`);
+    const measure = () => el.style.setProperty(name, `${port ? room(port) : window.innerHeight}px`);
     measure();
     if (!port || typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", measure);

@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { Markdown } from "../chat/Markdown";
@@ -42,10 +36,7 @@ export function IncognitoPage({ api }: Props) {
   useGrowingTextarea(box, draft);
   // D125: images of the next question; the hub keeps them in the tab, in memory only
   const pictures = useImageDraft();
-  const loadImage = useCallback(
-    (imageId: string) => api.incognitoImage(current ?? "", imageId),
-    [api, current],
-  );
+  const loadImage = useCallback((imageId: string) => api.incognitoImage(current ?? "", imageId), [api, current]);
 
   function choose(id: string | null) {
     setMessages([]);
@@ -106,12 +97,13 @@ export function IncognitoPage({ api }: Props) {
     setError(null);
     sent.current += 1;
     const shown = images.map((i) => ({ id: i.key, width: 0, height: 0, src: i.preview }));
-    setMessages((m) => [
-      ...m,
-      { role: "user", content, ...(shown.length ? { images: shown } : {}) },
-    ]);
+    setMessages((m) => [...m, { role: "user", content, ...(shown.length ? { images: shown } : {}) }]);
     try {
-      const r = await api.sendIncognito(current, content, images.map((i) => i.data));
+      const r = await api.sendIncognito(
+        current,
+        content,
+        images.map((i) => i.data),
+      );
       setMessages((m) => [...m, r.message]);
       reload();
     } catch {
@@ -179,21 +171,13 @@ export function IncognitoPage({ api }: Props) {
           {error}
         </p>
       )}
-      {!tab && tabs.length === 0 && (
-        <p className="muted">{t("incognito.empty")}</p>
-      )}
-      {!tab && tabs.length > 0 && (
-        <p className="muted">{t("incognito.pick")}</p>
-      )}
+      {!tab && tabs.length === 0 && <p className="muted">{t("incognito.empty")}</p>}
+      {!tab && tabs.length > 0 && <p className="muted">{t("incognito.pick")}</p>}
       {tab && (
         <div className="incognito-tab" data-testid="incognito-tab">
           <div className="incognito-tools">
             <label className="check">
-              <input
-                type="checkbox"
-                checked={tab.internet}
-                onChange={() => void toggleInternet()}
-              />{" "}
+              <input type="checkbox" checked={tab.internet} onChange={() => void toggleInternet()} />{" "}
               {t("incognito.internet")}
             </label>
             <span className="spacer" />
@@ -209,12 +193,7 @@ export function IncognitoPage({ api }: Props) {
             >
               {t("incognito.handover")}
             </button>
-            <button
-              type="button"
-              className="danger"
-              onClick={() => void burn(tab.id)}
-              disabled={burning !== null}
-            >
+            <button type="button" className="danger" onClick={() => void burn(tab.id)} disabled={burning !== null}>
               {t("incognito.burn")}
             </button>
           </div>
@@ -223,17 +202,12 @@ export function IncognitoPage({ api }: Props) {
           ) : (
             <div className="incognito-messages" role="log" aria-live="polite">
               {messages.map((m, i) => (
-                <div
-                  key={i}
-                  className={`talk-msg ${m.role === "user" ? "talk-user" : "talk-assistant"}`}
-                >
+                <div key={i} className={`talk-msg ${m.role === "user" ? "talk-user" : "talk-assistant"}`}>
                   {m.role === "assistant" ? (
                     <Markdown text={m.content} />
                   ) : (
                     <>
-                      {m.images && m.images.length > 0 && (
-                        <MessageImages images={m.images} load={loadImage} />
-                      )}
+                      {m.images && m.images.length > 0 && <MessageImages images={m.images} load={loadImage} />}
                       {m.content}
                     </>
                   )}
@@ -244,17 +218,11 @@ export function IncognitoPage({ api }: Props) {
                   )}
                 </div>
               ))}
-              {busy && (
-                <p className="muted talk-thinking">{t("talk.thinking")}</p>
-              )}
+              {busy && <p className="muted talk-thinking">{t("talk.thinking")}</p>}
               <div ref={bottom} />
             </div>
           )}
-          <ImageDraftStrip
-            images={pictures.images}
-            problem={pictures.problem}
-            onRemove={pictures.remove}
-          />
+          <ImageDraftStrip images={pictures.images} problem={pictures.problem} onRemove={pictures.remove} />
           <form
             className="talk-composer"
             onSubmit={(e) => void send(e)}
@@ -283,11 +251,7 @@ export function IncognitoPage({ api }: Props) {
                 void pictures.add(files);
               }}
               onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.shiftKey &&
-                  !e.nativeEvent.isComposing
-                ) {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   void send(e as unknown as FormEvent);
                 }

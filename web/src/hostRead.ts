@@ -19,14 +19,7 @@ export const WINDOWS_CAPABILITIES = [
   "windows.processes",
 ] as const;
 
-type ReadRootProblem =
-  | "empty"
-  | "notAbsolute"
-  | "unc"
-  | "filesystemRoot"
-  | "dots"
-  | "stream"
-  | "tooLong";
+type ReadRootProblem = "empty" | "notAbsolute" | "unc" | "filesystemRoot" | "dots" | "stream" | "tooLong";
 
 /** Why a folder cannot be a read root (the node and the config schema refuse the same), or null. */
 export function readRootProblem(raw: string): ReadRootProblem | null {
@@ -54,9 +47,7 @@ export function isProfileRoot(raw: string): boolean {
 /** The folders the GUI suggests for a node. Only a suggestion: nothing is on until it is saved. */
 export function suggestedRoots(os: string): { key: "logs"; path: string }[] {
   if (os.toLowerCase().startsWith("windows")) {
-    return [
-      { key: "logs", path: "C:\\ProgramData\\topcoat-node\\logs" },
-    ];
+    return [{ key: "logs", path: "C:\\ProgramData\\topcoat-node\\logs" }];
   }
   return [{ key: "logs", path: "/var/lib/topcoat-node/logs" }];
 }
@@ -84,9 +75,7 @@ function withInvoke(config: Config): string[] {
  */
 export function withReadRoots(config: Config, roots: string[]): Config {
   const tools: Config = { ...((config.tools as Config | undefined) ?? {}) };
-  const caps = strings(config.capabilities).filter(
-    (c) => !(FILE_CAPABILITIES as readonly string[]).includes(c),
-  );
+  const caps = strings(config.capabilities).filter((c) => !(FILE_CAPABILITIES as readonly string[]).includes(c));
   if (roots.length === 0) {
     delete tools.read_roots;
     return { ...config, tools, capabilities: caps };
@@ -102,9 +91,7 @@ export function withReadRoots(config: Config, roots: string[]): Config {
 
 /** The config with the Windows read checks switched on or off. */
 export function withWindowsChecks(config: Config, on: boolean): Config {
-  const caps = strings(config.capabilities).filter(
-    (c) => !(WINDOWS_CAPABILITIES as readonly string[]).includes(c),
-  );
+  const caps = strings(config.capabilities).filter((c) => !(WINDOWS_CAPABILITIES as readonly string[]).includes(c));
   if (!on) return { ...config, capabilities: caps };
   return {
     ...config,

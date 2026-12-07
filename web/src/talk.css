@@ -220,7 +220,6 @@
 }
 
 @media (max-width: 700px) {
-
   .talk-msg {
     max-width: 90%;
   }
@@ -543,15 +542,21 @@
 }
 
 @keyframes voice-listen {
-  50% { transform: scale(0.8); }
+  50% {
+    transform: scale(0.8);
+  }
 }
 
 @keyframes voice-think {
-  to { transform: rotate(1turn); }
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 @keyframes voice-speak {
-  to { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 20%, transparent); }
+  to {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 20%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

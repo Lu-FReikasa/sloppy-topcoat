@@ -29,9 +29,26 @@ const VIEW: ParamsView = {
   groups: ["agent", "chat"],
   params: [
     param({}),
-    param({ key: "agent_tool_mode", kind: "enum", choices: ["auto", "native", "json"], value: "auto", default: "auto", low: null, high: null }),
+    param({
+      key: "agent_tool_mode",
+      kind: "enum",
+      choices: ["auto", "native", "json"],
+      value: "auto",
+      default: "auto",
+      low: null,
+      high: null,
+    }),
     param({ key: "review_enabled", group: "chat", kind: "bool", value: true, default: true, low: null, high: null }),
-    param({ key: "chat_sampling", group: "chat", kind: "json", value: { qwen: { temperature: 0.4 } }, default: {}, overridden: true, low: null, high: null }),
+    param({
+      key: "chat_sampling",
+      group: "chat",
+      kind: "json",
+      value: { qwen: { temperature: 0.4 } },
+      default: {},
+      overridden: true,
+      low: null,
+      high: null,
+    }),
   ],
 };
 
@@ -163,12 +180,12 @@ describe("ParamsPage", () => {
     const field = (await screen.findByLabelText("Voreinstellung (JSON)")) as HTMLTextAreaElement;
     await waitFor(() => expect(field.value).toContain('"agent_max_turns": 7'));
     fireEvent.click(screen.getByRole("button", { name: "Voreinstellung einspielen" }));
-    await waitFor(() =>
-      expect(api.importParams).toHaveBeenCalledWith({ version: 1, values: { agent_max_turns: 7 } }),
-    );
+    await waitFor(() => expect(api.importParams).toHaveBeenCalledWith({ version: 1, values: { agent_max_turns: 7 } }));
     expect(await screen.findByText("Übernommen: 1")).toBeTruthy();
     fireEvent.change(field, { target: { value: "nonsense" } });
     fireEvent.click(screen.getByRole("button", { name: "Voreinstellung einspielen" }));
-    expect((await screen.findAllByRole("alert")).some((a) => a.textContent === "Das ist keine Voreinstellung.")).toBe(true);
+    expect((await screen.findAllByRole("alert")).some((a) => a.textContent === "Das ist keine Voreinstellung.")).toBe(
+      true,
+    );
   });
 });

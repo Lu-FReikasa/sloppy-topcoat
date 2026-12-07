@@ -90,13 +90,28 @@ describe("the built-in Dashboard theme", () => {
       workspace("research", ["page.research"]),
       workspace("admin", ["page.overview"]),
     ];
-    const ids = ["page.home", "page.inbox", "page.chat", "page.handovers", "page.project", "page.research", "page.overview"];
+    const ids = [
+      "page.home",
+      "page.inbox",
+      "page.chat",
+      "page.handovers",
+      "page.project",
+      "page.research",
+      "page.overview",
+    ];
     const admin = new Map(ids.map((id) => [id, moduleInfo(id)] as const));
     const machines = (m: Map<string, ReturnType<typeof moduleInfo>>, p = programs) =>
-      boardRegions(theme, p, m).find((r) => r.name === "machines")?.views.map((v) => v.module);
+      boardRegions(theme, p, m)
+        .find((r) => r.name === "machines")
+        ?.views.map((v) => v.module);
     expect(machines(admin)).toEqual(["page.overview", "page.research"]);
     const person = new Map(admin).set("page.overview", moduleInfo("page.overview", { allowed: false }));
-    expect(machines(person, programs.filter((p) => p.key !== "admin"))).toEqual(["page.research"]);
+    expect(
+      machines(
+        person,
+        programs.filter((p) => p.key !== "admin"),
+      ),
+    ).toEqual(["page.research"]);
     expect(boardRegions(theme, programs, admin).every((r) => r.views.length > 0)).toBe(true);
   });
 });

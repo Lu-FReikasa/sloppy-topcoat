@@ -227,12 +227,7 @@ function Entry({
             />
           )}
           <div className="row-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={!text.trim()}
-              onClick={() => void save()}
-            >
+            <button type="button" className="primary" disabled={!text.trim()} onClick={() => void save()}>
               {t("instructions.save")}
             </button>
             <button type="button" onClick={() => setEditing(false)}>
@@ -243,8 +238,7 @@ function Entry({
       ) : (
         <>
           <p className="core-text">
-            {isInstruction && <span className="tag">{t(`instructions.kind.${i.kind}`)}</span>}{" "}
-            {i.text}
+            {isInstruction && <span className="tag">{t(`instructions.kind.${i.kind}`)}</span>} {i.text}
           </p>
           {isStyle && i.example && (
             <p className="small" data-testid="item-example">
@@ -254,12 +248,8 @@ function Entry({
           <p className="muted small core-flags">
             {i.core && <span data-testid="flag-pinned">{t("instructions.pinned")}</span>}
             {i.weak && <span data-testid="flag-weak"> · {t("instructions.weak")}</span>}
-            {i.source_type === "agent" && (
-              <span data-testid="flag-learned"> · {t("instructions.learnedByAgent")}</span>
-            )}
-            {i.in_core === false && (
-              <span data-testid="flag-cut"> · {t("instructions.notInCore")}</span>
-            )}
+            {i.source_type === "agent" && <span data-testid="flag-learned"> · {t("instructions.learnedByAgent")}</span>}
+            {i.in_core === false && <span data-testid="flag-cut"> · {t("instructions.notInCore")}</span>}
             {i.in_core === true && !isInstruction && (
               <span data-testid="flag-in-core"> · {t("instructions.inCore")}</span>
             )}
@@ -277,9 +267,7 @@ function Entry({
                   <input
                     type="checkbox"
                     checked={i.core === true}
-                    onChange={(e) =>
-                      void run(() => api.editCoreItem(i.id, { core: e.target.checked }))
-                    }
+                    onChange={(e) => void run(() => api.editCoreItem(i.id, { core: e.target.checked }))}
                   />
                   {t("instructions.pin")}
                 </label>
@@ -318,8 +306,7 @@ function Entry({
           {versions.map((v) => (
             <li key={v.version}>
               <span className="muted">
-                {t("memory.version", { value: v.version })} ·{" "}
-                {formatDateTime(v.created_at, i18n.language)} · {v.actor}
+                {t("memory.version", { value: v.version })} · {formatDateTime(v.created_at, i18n.language)} · {v.actor}
               </span>
               <br />
               {v.text}
@@ -328,10 +315,7 @@ function Entry({
               {editable && mode === "personal" && v.version !== i.version && (
                 <>
                   {" "}
-                  <button
-                    type="button"
-                    onClick={() => void run(() => api.revertMemory(i.id, v.version))}
-                  >
+                  <button type="button" onClick={() => void run(() => api.revertMemory(i.id, v.version))}>
                     {t("instructions.revert", { version: v.version })}
                   </button>
                 </>

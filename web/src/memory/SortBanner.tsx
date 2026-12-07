@@ -26,9 +26,7 @@ export function SortBanner({ api, tick, onDone }: Props) {
     api.memorySort().then(
       (r) => {
         setList(r.suggestions);
-        setChoice(
-          Object.fromEntries(r.suggestions.map((s) => [s.id, s.suggested])),
-        );
+        setChoice(Object.fromEntries(r.suggestions.map((s) => [s.id, s.suggested])));
       },
       () => undefined,
     );
@@ -40,9 +38,7 @@ export function SortBanner({ api, tick, onDone }: Props) {
 
   async function apply() {
     try {
-      await api.applyMemorySort(
-        accepted.map((s) => ({ id: s.id, application: choice[s.id] ?? null })),
-      );
+      await api.applyMemorySort(accepted.map((s) => ({ id: s.id, application: choice[s.id] ?? null })));
       setFailed(false);
       onDone();
       load();
@@ -55,11 +51,7 @@ export function SortBanner({ api, tick, onDone }: Props) {
     <section className="notice memory-sort" data-testid="memory-sort">
       <p>
         {t("memory.sort.intro", { count: list.length })}{" "}
-        <button
-          type="button"
-          className="linklike"
-          onClick={() => setOpen((o) => !o)}
-        >
+        <button type="button" className="linklike" onClick={() => setOpen((o) => !o)}>
           {open ? t("memory.sort.hide") : t("memory.sort.show")}
         </button>
       </p>
@@ -70,9 +62,7 @@ export function SortBanner({ api, tick, onDone }: Props) {
               <select
                 aria-label={t("memory.placement.label")}
                 value={choice[s.id] ?? ""}
-                onChange={(e) =>
-                  setChoice({ ...choice, [s.id]: e.target.value || null })
-                }
+                onChange={(e) => setChoice({ ...choice, [s.id]: e.target.value || null })}
               >
                 <option value="">{t("memory.sort.keep")}</option>
                 {APPLICATIONS.map((key) => (
@@ -92,12 +82,7 @@ export function SortBanner({ api, tick, onDone }: Props) {
         </p>
       )}
       <div className="actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={accepted.length === 0}
-          onClick={() => void apply()}
-        >
+        <button type="button" className="primary" disabled={accepted.length === 0} onClick={() => void apply()}>
           {t("memory.sort.apply", { count: accepted.length })}
         </button>
         <button type="button" onClick={() => setHidden(true)}>

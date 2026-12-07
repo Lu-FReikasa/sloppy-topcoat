@@ -33,8 +33,7 @@ const NODE = {
 const JOB = "0123456789abcdef01234567";
 
 const cap = (name: string, output: unknown) => ({
-  [`POST /api/nodes/n1/capabilities/${name}`]: () =>
-    jsonResponse({ ok: true, capability: name, output }),
+  [`POST /api/nodes/n1/capabilities/${name}`]: () => jsonResponse({ ok: true, capability: name, output }),
 });
 
 function api(mock: ReturnType<typeof mockFetch>) {
@@ -67,14 +66,10 @@ describe("DevWorkshop", () => {
       }),
     });
     render(<DevWorkshop api={api(mock)} nodes={[NODE]} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Stand und Änderung" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Stand und Änderung" }));
     expect(await screen.findByText(/\+x = 1/)).toBeTruthy();
     expect(screen.getByText(/topcoat\/fix/)).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Tests laufen lassen" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Tests laufen lassen" }));
     expect(await screen.findByText("Tests bestanden.")).toBeTruthy();
     expect(screen.getByText("3 passed")).toBeTruthy();
     const start = mock.calls.find((c) => c.url.endsWith("/repo.test_start"));
@@ -116,9 +111,7 @@ describe("DevWorkshop", () => {
       ...cap("repo.test_cancel", { state: "canceled" }),
     });
     render(<DevWorkshop api={api(mock)} nodes={[NODE]} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Tests laufen lassen" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tests laufen lassen" }));
     expect(await screen.findByText(/laufen seit 4 s/)).toBeTruthy();
     expect(screen.getByText("collecting …")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Lauf abbrechen" }));
@@ -149,9 +142,7 @@ describe("DevWorkshop", () => {
     });
     render(<DevWorkshop api={api(mock)} nodes={[NODE]} />);
     await screen.findAllByTestId("workshop-repo");
-    expect(
-      screen.getAllByRole("button", { name: "Tests laufen lassen" }),
-    ).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Tests laufen lassen" })).toHaveLength(1);
     fireEvent.change(screen.getByLabelText(/Version/), {
       target: { value: "0.1.6-dev1" },
     });
@@ -168,16 +159,8 @@ describe("DevWorkshop", () => {
     const mock = mockFetch({
       "GET /api/dev/repos": { repos: [repo({})], modes: [], templates: [] },
     });
-    render(
-      <DevWorkshop api={api(mock)} nodes={[{ ...NODE, connected: false }]} />,
-    );
+    render(<DevWorkshop api={api(mock)} nodes={[{ ...NODE, connected: false }]} />);
     expect(await screen.findByText(/offline/)).toBeTruthy();
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole("button", { name: "Abrufen" })
-          .hasAttribute("disabled"),
-      ).toBe(true),
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Abrufen" }).hasAttribute("disabled")).toBe(true));
   });
 });

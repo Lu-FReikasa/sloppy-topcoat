@@ -37,8 +37,7 @@ export function BudgetBars({ budget, context, onContext }: Props) {
         {PARTS.map((name) => {
           const part = budget.parts[name];
           if (!part) return null;
-          const pct =
-            part.budget > 0 ? Math.min(100, Math.round((part.used / part.budget) * 100)) : 0;
+          const pct = part.budget > 0 ? Math.min(100, Math.round((part.used / part.budget) * 100)) : 0;
           return (
             <li key={name} data-testid={`budget-${name}`}>
               <span className="budget-label">{t(`instructions.budget.part.${name}`)}</span>

@@ -235,7 +235,11 @@ export function ThemeWorkshop({
   const colourNames = [...new Set([...COLOUR_VARS, ...[...vars.keys()].filter((k) => asHex(vars.get(k)))])];
   const windowEl = () => root.current?.closest<HTMLElement>(".dt-program") ?? null;
   const setMotion = (patch: Partial<ThemeManifest["motion"]>, what: string) =>
-    change({ ...theme, motion: { ...theme.motion, ...patch } }, { message: `${t("themeWorkshop.control")}: ${what}`, reply: "" }, `${t("themeWorkshop.control")}: ${what.split("=")[0]}`);
+    change(
+      { ...theme, motion: { ...theme.motion, ...patch } },
+      { message: `${t("themeWorkshop.control")}: ${what}`, reply: "" },
+      `${t("themeWorkshop.control")}: ${what.split("=")[0]}`,
+    );
 
   return (
     <div className="workshop" ref={root} data-testid="theme-workshop">
@@ -272,7 +276,11 @@ export function ThemeWorkshop({
           {task ? t("themeWorkshop.saveIteration") : t("themeWorkshop.save")}
         </button>
       </header>
-      {notice && <p role="status" className="small">{notice}</p>}
+      {notice && (
+        <p role="status" className="small">
+          {notice}
+        </p>
+      )}
       {error && (
         <p className="error small" role="alert">
           {error}
@@ -406,7 +414,10 @@ export function ThemeWorkshop({
             <summary>{t("themeWorkshop.shape")}</summary>
             <label className="small">
               {t("themeWorkshop.base")}{" "}
-              <select value={theme.base ?? "terminal"} onChange={(e) => change({ ...theme, base: e.target.value as ThemeManifest["base"] })}>
+              <select
+                value={theme.base ?? "terminal"}
+                onChange={(e) => change({ ...theme, base: e.target.value as ThemeManifest["base"] })}
+              >
                 {BASES.map((b) => (
                   <option key={b}>{b}</option>
                 ))}
@@ -416,7 +427,9 @@ export function ThemeWorkshop({
               {t("themeWorkshop.layout")}{" "}
               <select
                 value={theme.layout.kind}
-                onChange={(e) => change({ ...theme, layout: { kind: e.target.value as ThemeManifest["layout"]["kind"] } })}
+                onChange={(e) =>
+                  change({ ...theme, layout: { kind: e.target.value as ThemeManifest["layout"]["kind"] } })
+                }
               >
                 {LAYOUTS.map((b) => (
                   <option key={b}>{b}</option>
@@ -428,7 +441,10 @@ export function ThemeWorkshop({
               <select
                 value={theme.bar.position}
                 onChange={(e) =>
-                  change({ ...theme, bar: { ...theme.bar, position: e.target.value as ThemeManifest["bar"]["position"] } })
+                  change({
+                    ...theme,
+                    bar: { ...theme.bar, position: e.target.value as ThemeManifest["bar"]["position"] },
+                  })
                 }
               >
                 {BARS.map((b) => (
