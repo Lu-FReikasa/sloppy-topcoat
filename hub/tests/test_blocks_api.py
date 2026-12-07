@@ -362,6 +362,30 @@ RULE_CASES: list[tuple[dict[str, Any], str | None]] = [
         },
         "one of text, texts",
     ),
+    # review of #704: a list can be avoided as its author and tested for items
+    (
+        {
+            "inputs": {"q": "text"},
+            "stack": [
+                {"b": "ask", "prompt": "{{q}}", "as": "texts", "out": "subs"},
+                {
+                    "b": "if",
+                    "cond": "not subs",
+                    "then": [{"b": "set", "value": "{{q}}", "out": "none"}],
+                    "else": [],
+                },
+                {"b": "ask", "prompt": "{{q}}", "pick": {"other_than": ["subs"]}, "out": "second"},
+            ],
+        },
+        None,
+    ),
+    (
+        {
+            "inputs": {"q": "text"},
+            "stack": [{"b": "ask", "prompt": "{{q}}", "max_items": 3, "out": "items"}],
+        },
+        "only for as: texts",
+    ),
 ]
 
 

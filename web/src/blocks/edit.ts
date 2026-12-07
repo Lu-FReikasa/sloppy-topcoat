@@ -163,7 +163,8 @@ class Checker {
       this.want(env, pick.same_as, ["text", "verdict", "compare"], `${path}.pick.same_as`);
     }
     for (const v of (pick.other_than as unknown[]) ?? []) {
-      this.want(env, v, ["text", "verdict", "compare"], `${path}.pick.other_than`);
+      // a list's author is the model that wrote it, as on the hub
+      this.want(env, v, ["text", "texts", "verdict", "compare"], `${path}.pick.other_than`);
     }
   }
 
@@ -173,10 +174,13 @@ class Checker {
     if (text.startsWith("not ")) text = text.slice(4).trim();
     const [variable, field = ""] = text.split(".");
     const have = env[variable ?? ""];
-    if (!have || !["bool", "verdict", "compare"].includes(have)) {
-      return this.bad(path, `${variable} is not a bool, verdict or compare defined before this block`);
+    // a list is true when it has items ("not files": the task named none), as on the hub
+    if (!have || !["bool", "verdict", "compare", "texts"].includes(have)) {
+      return this.bad(path, `${variable} is not a bool, verdict, compare or texts defined before this block`);
     }
-    const wanted = { bool: "", verdict: "ok", compare: "agree" }[have as "bool" | "verdict" | "compare"];
+    const wanted = { bool: "", texts: "", verdict: "ok", compare: "agree" }[
+      have as "bool" | "texts" | "verdict" | "compare"
+    ];
     if (field !== wanted) this.bad(path, `use ${variable}${wanted ? "." + wanted : ""} here`);
   }
 
@@ -219,6 +223,8 @@ class Checker {
         this.pick(envIn, b, path);
         // an ask that answers with a JSON list writes texts, as on the hub (#689)
         if ("as" in b && b.as !== "text" && b.as !== "texts") this.bad(`${path}.as`, "one of text, texts");
+        // the hub keeps a list's first items only for a list
+        if ("max_items" in b && b.as !== "texts") this.bad(`${path}.max_items`, "only for as: texts");
         setOut(b.as === "texts" ? "texts" : "text");
         break;
       case "agent":

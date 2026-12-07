@@ -311,7 +311,7 @@ function FieldEditor({
   const fields = [...(spec?.required ?? []), ...(spec?.optional ?? [])].filter((f) => !HIDDEN.has(f));
 
   const condChoices = Object.entries(env).flatMap(([name, type]) => {
-    if (type === "bool") return [name, `not ${name}`];
+    if (type === "bool" || type === "texts") return [name, `not ${name}`];
     if (type === "verdict") return [`${name}.ok`, `not ${name}.ok`];
     if (type === "compare") return [`${name}.agree`, `not ${name}.agree`];
     return [];
@@ -495,7 +495,7 @@ function PickEditor({
     else next[key] = v;
     onChange(Object.keys(next).length > 0 ? next : undefined);
   };
-  const others = namesOfType(env as never, ["text", "verdict", "compare"]);
+  const others = namesOfType(env as never, ["text", "texts", "verdict", "compare"]);
   const avoided = (pick.other_than as string[] | undefined) ?? [];
   return (
     <fieldset className="block-pick">
