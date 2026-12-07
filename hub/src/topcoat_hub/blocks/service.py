@@ -163,9 +163,10 @@ class HubBlockPorts:
                         rated.get((name, view.name), {}),
                     )
                 )
-        if policy.house and any(c.node not in policy.workers for c in out):
-            # a worker keeps its small model for background work, as in the resolver
-            out = [c for c in out if c.node not in policy.workers]
+        if policy.house:
+            # a worker keeps its small model for background work, as in the resolver: a pick
+            # takes it only when it asks for a worker or the pool has nothing else (pick.py)
+            out = [replace(c, worker=True) if c.node in policy.workers else c for c in out]
         return out
 
     async def place(self, picked: picks.Picked) -> picks.Picked:
@@ -217,7 +218,7 @@ class HubBlockPorts:
         if picked is None:
             return await self._house_target(without=node)
         for c in await self.candidates():
-            if c.model == model and c.node != node:
+            if c.model == model and c.node != node and c.worker == getattr(picked, "worker", False):
                 return f"{c.model}@{c.node}", c.model
         return None
 
