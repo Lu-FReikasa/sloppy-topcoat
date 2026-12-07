@@ -76,7 +76,6 @@ pg_start() {
     chown postgres "$PGDIR"
     as="su postgres -c"
   fi
-  local sh_run
   sh_run() { if [ -n "$as" ]; then su postgres -c "$*"; else bash -c "$*"; fi; }
   sh_run "$bin/initdb -D $PGDIR/data -U topcoat --auth=trust >/dev/null" || return 1
   sh_run "$bin/pg_ctl -D $PGDIR/data -o '-p $PGPORT -k $PGDIR -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off' -l $PGDIR/log -w start >/dev/null" || return 1
