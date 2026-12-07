@@ -46,6 +46,22 @@ def test_a_served_request_leaves_one_record(client: TestClient, connect, migrate
     assert row["created_at"] <= row["finished_at"]
 
 
+
+def test_the_record_says_whether_the_node_was_named(
+    client: TestClient, connect, migrated_db: str
+) -> None:
+    """Live u-d07i: a measured lane read ``source: picked`` for every request, pinned or not; the
+    record held the chosen model as ``requested`` and never set ``source``."""
+    online_node(client, connect, "node-a", loaded=["small"])
+    pinned = {**CHAT, "model": "small@node-a"}
+    assert client.post("/v1/chat/completions", headers=AUTH, json=pinned).status_code == 200
+    eventually(lambda: _assert(len(_rows(migrated_db)) == 1))
+    assert client.post("/v1/chat/completions", headers=AUTH, json=CHAT).status_code == 200
+    eventually(lambda: _assert(len(_rows(migrated_db)) == 2))
+    first, second = _rows(migrated_db)
+    assert (first["requested"], first["source"]) == ("small@node-a", "pinned")
+    assert (second["requested"], second["source"]) == ("small", "picked")
+
 def test_the_record_names_a_request_that_loaded_the_model(
     client: TestClient, connect, migrated_db: str
 ) -> None:

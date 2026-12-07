@@ -934,6 +934,24 @@ def foreign(node: str, model: str) -> list[str]:
     return [m["name"] for m in node_record(node).get("loaded", []) if m["name"] != model]
 
 
+def off_lane(lane: str, placed: dict, answer: dict) -> str:
+    """Why a turn measured something other than its lane, or "" (live u-d07i: a lane pinned to one
+    node ran every request on another node's model). A pick the hub cannot serve is answered by
+    the row of the program (D85); the answer then names the node it stood in for. Requests of
+    other models next to the lane's own (a step check, a second look) are no reason by themselves;
+    a turn with requests and none of them on the lane is."""
+    why = []
+    if answer.get("fallback_from"):
+        why.append(
+            f"the answer ran on {answer.get('node') or '?'} in place of {answer['fallback_from']}"
+            f" ({answer.get('fallback_state') or '?'})"
+        )
+    if placed and not placed.get(lane):
+        ran = ", ".join(f"{k} x{n}" for k, n in sorted(placed.items()))
+        why.append(f"no request ran on {lane} ({ran})")
+    return "; ".join(why)
+
+
 def clear(node: str, model: str) -> list[str]:
     """Unload every other model of the node: a measurement is of one model alone on its card."""
     others = foreign(node, model)
@@ -1041,6 +1059,8 @@ def _run_turns(
             problems += judge(body, m, state)
         if OFFERS.search(body):
             problems.append("offers to look instead of looking")
+        if elsewhere := off_lane(lane, m.get("placed") or {}, answer):
+            problems.append(f"not a measurement of the lane: {elsewhere}")
         during = foreign(node, model)
         try:  # #570: the slots and context the lane's model had on its node at the end of the turn
             slot = next(

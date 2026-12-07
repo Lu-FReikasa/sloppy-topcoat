@@ -336,6 +336,20 @@ def test_compare_skips_the_trace_file_of_a_round(
 # --- #570: placement, cache hits, guard counts, several runs ---------------------------------
 
 
+def test_a_turn_that_ran_off_its_lane_says_so() -> None:
+    """Live u-d07i: every request of a lane ran on another node's model and the turn was judged
+    like a measurement of the lane."""
+    cases = load("live_cases")
+    lane = "m@node-a"
+    assert cases.off_lane(lane, {lane: 3}, {"node": "node-a"}) == ""
+    assert cases.off_lane(lane, {lane: 3, "small@node-a": 2}, {}) == ""  # a step check
+    assert cases.off_lane(lane, {}, {}) == ""  # no request recorded: nothing to say
+    stood_in = {"node": "node-b", "fallback_from": "node-a", "fallback_state": "kept_free"}
+    why = cases.off_lane(lane, {"g@node-b": 4}, stood_in)
+    assert "ran on node-b in place of node-a (kept_free)" in why
+    assert "no request ran on m@node-a (g@node-b x4)" in why
+
+
 def test_placement_counts_requests_per_model_and_node_and_the_cached_share() -> None:
     cases = load("live_cases")
     rows = [
