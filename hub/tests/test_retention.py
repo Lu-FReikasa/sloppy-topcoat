@@ -66,7 +66,7 @@ def test_old_rows_go_and_recent_ones_stay(client: TestClient, connect) -> None:
     settings.retention_node_events_days = 90
     settings.retention_tool_calls_days = 365
     gone = client.portal.call(Retention(state.sessionmaker, settings).prune)
-    assert gone == {"node_events": 2, "tool_calls": 1, "node_benchmarks": 0}
+    assert gone == {"node_events": 2, "tool_calls": 1, "node_benchmarks": 0, "lab_digests": 0}
     events, calls = _rows(client, nid)
     assert events == before[0] + 1 and calls == before[1] + 2
 
@@ -87,7 +87,7 @@ def test_zero_days_keeps_for_ever(client: TestClient, connect) -> None:
     settings.retention_tool_calls_days = 0
     settings.retention_node_benchmarks_days = 0
     gone = client.portal.call(Retention(state.sessionmaker, settings).prune)
-    assert gone == {"node_events": 0, "tool_calls": 0, "node_benchmarks": 0}
+    assert gone == {"node_events": 0, "tool_calls": 0, "node_benchmarks": 0, "lab_digests": 0}
 
 
 def test_a_big_backlog_goes_in_batches(client: TestClient, connect, monkeypatch) -> None:

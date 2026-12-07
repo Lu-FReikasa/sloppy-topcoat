@@ -432,6 +432,34 @@ keep the strict rule; every other rule is unchanged. What the filter held back i
 silent: `blocked_files`, `GET /api/knowledge/status` and, for a section the directory pointed at,
 `directory.withheld = [{path, rule}]` in a search.
 
+### The lab digest (ARCHITECTURE D133 stage 2)
+
+Hub only: the scheduled run calls the node capabilities `logs.digest`, `health.check` and
+`kuma.monitors` through the normal tool path (`via = "digest"`); no node message changes. Migration
+`ld02_lab_digests` adds the table `lab_digests` (`user_id` on every row) and `users.lab_digest_off`.
+
+**A run** (background task `lab_digest`): every `TOPCOAT_LAB_DIGEST_IDLE_EVERY_HOURS` (1) while nobody
+chatted for `TOPCOAT_LAB_DIGEST_QUIET_SECONDS`, and once after `TOPCOAT_LAB_DIGEST_HOUR` (4, server time;
+-1 = none); `TOPCOAT_LAB_DIGEST_ENABLED` switches it off for the hub. Each section is read once per node and
+filed for every person whose grants cover it at run time (an admin: all; `logs.digest` needs a grant that
+names it); each of them gets their own `tool_calls` row. The window starts where the node's previous run
+ended, at most 24 h back. Rows go after `TOPCOAT_RETENTION_LAB_DIGESTS_DAYS` (30).
+
+**A digest** (one node, one run, one person): `id`, `node`, `run_at`, `window_start`, `window_end`,
+`sections` (`logs`, `health`, `monitors`; each `{status: "ok", data}` with the capability's answer, or
+`{status: "unavailable", reason}` / `{status: "offline"}`), `findings` (empty until stage 3),
+`tool_call_ids` (the person's own audit rows).
+
+| Request | Meaning |
+|---|---|
+| `GET /api/lab-digest?node=` | the caller's newest digest per machine (or the runs of one machine), with only the sections the caller's grants still cover |
+| `GET /api/lab-digest/settings` | `{on, hub_on}`: the caller's own switch and the hub's |
+| `PUT /api/lab-digest/settings` `{on: bool}` | switch the caller's own digest on or off; the next run follows it |
+
+The chat reads it with the hub's own read `lab_digest` (`{node?, since?, kind?}`, offered with the host
+tools): per machine the templates with their keys and counts, the events, the health problems and the
+monitors that are not up, cut to 6000 characters.
+
 ### Model gateway (E1-05, ARCHITECTURE D18)
 The hub reaches models only through the node session; `llama-server` binds to `127.0.0.1`.
 

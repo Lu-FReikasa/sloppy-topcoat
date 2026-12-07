@@ -8,6 +8,7 @@ view). The chat runs the calls and writes the answer (``chat_engine/answer.py``)
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from topcoat_hub import report
@@ -16,7 +17,8 @@ NODE_STATE = "node_state"
 MONITOR_STATE = "monitor_state"
 RECORD = "read_check_record"
 ABOUT = "about_abilities"  # the long self-description of the application's contract (1.9)
-LOCAL = (NODE_STATE, MONITOR_STATE, RECORD, ABOUT)
+LAB_DIGEST = "lab_digest"  # the person's scheduled lab digest (D133 stage 2)
+LOCAL = (NODE_STATE, MONITOR_STATE, RECORD, ABOUT, LAB_DIGEST)
 # the capabilities behind them; the scope decides whether they are offered at all
 NODE_STATE_CAPABILITY = "topcoat.state"
 MONITOR_CAPABILITY = "kuma.monitors"
@@ -24,6 +26,9 @@ NODE_STATE_CHARS = 1500
 MONITOR_LINES = 20
 RECORD_CHARS = 6000
 SECTIONS = ("evidence", "failed", "steps")
+DIGEST_CHARS = 6000
+DIGEST_TEMPLATES = 5  # per log source
+DIGEST_EVENTS = 5  # per log source
 
 
 def definitions(keys: set[str]) -> list[dict[str, Any]]:
@@ -58,6 +63,29 @@ def definitions(keys: set[str]) -> list[dict[str, Any]]:
                         "type": "boolean",
                         "description": "true (default) lists only monitors with a problem",
                     }
+                },
+            )
+        )
+    if "host" in keys:
+        out.append(
+            _function(
+                LAB_DIGEST,
+                "Read the lab digest the hub collected on its own (read only, no new check): per "
+                "machine the log templates with counts and the state events (restarts, failed "
+                "units) since the previous run, the health summary and the monitors. Read it first "
+                "for 'is anything wrong' or 'what happened overnight'; go to raw logs only for a "
+                "template it names (cite its key).",
+                {
+                    "node": {"type": "string", "description": "one machine's name; empty = all"},
+                    "since": {
+                        "type": "string",
+                        "description": "only runs from this time on (RFC 3339); empty = the "
+                        "newest run per machine",
+                    },
+                    "kind": {
+                        "type": "string",
+                        "description": "only findings of this kind (none are recorded yet)",
+                    },
                 },
             )
         )
@@ -166,3 +194,68 @@ def record_text(card: dict[str, Any] | None, ref: str = "", section: str = "") -
 def state_text(data: Any) -> str:
     """A state reply as one JSON line, cut to ``NODE_STATE_CHARS``."""
     return cut(json.dumps(data, ensure_ascii=False, default=str), NODE_STATE_CHARS)
+
+
+def digest_args(args: dict[str, Any]) -> tuple[str, datetime | None]:
+    """The node and the time of a ``lab_digest`` call; a time that is not RFC 3339 is ignored."""
+    node = str(args.get("node") or "").strip()[:63]
+    since = None
+    raw = str(args.get("since") or "").strip()
+    if raw:
+        try:
+            since = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            since = None
+        if since is not None and since.tzinfo is None:
+            since = since.replace(tzinfo=UTC)
+    return node, since
+
+
+def digest_text(rows: list[Any]) -> str:
+    """The person's digests as short lines: per machine and run the log templates (key, level,
+    count, template), the events, the health problems and the monitors that are not up."""
+    if not rows:
+        return "no lab digest yet (the hub collects one every hour while idle and once at night)"
+    lines: list[str] = []
+    for row in rows:
+        lines.append(
+            f"# {row.node} digest {row.id} run {row.run_at:%Y-%m-%d %H:%M}Z, window "
+            f"{row.window_start:%Y-%m-%d %H:%M}Z..{row.window_end:%H:%M}Z"
+        )
+        for name, sec in (row.sections or {}).items():
+            status = sec.get("status")
+            if status != "ok":
+                lines.append(f"{name}: {status} ({sec.get('reason') or 'no answer'})")
+                continue
+            data = sec.get("data") or {}
+            if name == "logs":
+                lines.extend(_log_lines(data))
+            elif name == "health":
+                problems = data.get("problems") or []
+                lines.append("health: ok" if not problems else "health problems:")
+                lines.extend(f"- {p}" for p in problems[:8])
+            elif name == "monitors":
+                lines.append(f"monitors: {monitor_text(data)}")
+    return cut("\n".join(lines), DIGEST_CHARS)
+
+
+def _log_lines(data: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for src in data.get("sources") or []:
+        head = f"logs {src.get('name')} ({src.get('kind')})"
+        if not src.get("ok"):
+            out.append(f"{head}: {src.get('not_offered') or src.get('error') or 'not read'}")
+            continue
+        totals = src.get("totals") or {}
+        out.append(
+            f"{head}: {src.get('templates_total', 0)} templates, "
+            + ", ".join(f"{k} {v}" for k, v in totals.items())
+        )
+        for t in (src.get("templates") or [])[:DIGEST_TEMPLATES]:
+            out.append(
+                f"- [{t.get('key')}] {t.get('level')} x{t.get('count')} "
+                f"{t.get('component') or ''} {t.get('template')}".replace("  ", " ")
+            )
+        for e in (src.get("events") or [])[:DIGEST_EVENTS]:
+            out.append(f"- event {e.get('kind')} {e.get('component') or ''} at {e.get('at')}")
+    return out
