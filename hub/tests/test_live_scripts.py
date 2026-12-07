@@ -293,6 +293,139 @@ def test_compare_skips_the_trace_file_of_a_round(
     assert len(lines) == 3 and "| r1 | m_n | 1/1 |" in lines[2]
 
 
+# --- #570: placement, cache hits, guard counts, several runs ---------------------------------
+
+
+def test_placement_counts_requests_per_model_and_node_and_the_cached_share() -> None:
+    cases = load("live_cases")
+    rows = [
+        ["m", "node-a", "pinned", "2", "1000", "800"],
+        ["m", "node-b", "picked", "1", "500", "0"],
+        ["m", "", "picked", "1", "0", "0"],  # refused before a node was chosen
+    ]
+    out = cases.placement(rows)
+    assert out["placed"] == {"m@node-a": 2, "m@node-b": 1, "m": 1}
+    assert out["sources"] == {"pinned": 2, "picked": 2} and out["requests"] == 4
+    assert out["cached_share"] == 0.53
+    assert cases.placement([])["cached_share"] is None  # no prompt, no share (not 0 %)
+
+
+def test_guards_leave_out_the_ones_that_did_not_fire() -> None:
+    cases = load("live_cases")
+    rows = [["code:repeat", "2"], ["sent_back", "0"], ["notes", "3"], ["code:repeat", "1"]]
+    assert cases.guards(rows) == {"code:repeat": 3, "notes": 3}
+
+
+def test_the_table_shows_cache_placement_guards_and_passes_per_case_over_runs() -> None:
+    cases = load("live_cases")
+    home = {"placed": {"m@n": 3}, "cached_share": 0.71, "guards": {"code:repeat": 2}}
+    away = {"placed": {"m@n": 1, "other@n2": 2}, "cached_share": None, "guards": {}}
+    rows = [
+        {"case": "U3", "lane": "m@n", "run": 1, "pass": True, "problems": [], "metrics": home},
+        {"case": "U3", "lane": "m@n", "run": 2, "pass": False, "problems": ["x"], "metrics": away},
+        {"case": "U3", "lane": "m@n", "run": 3, "pass": True, "problems": [], "metrics": home},
+        {"case": "U5", "lane": "m@n", "run": 1, "pass": True, "problems": [], "metrics": {}},
+    ]
+    text = cases.table({"m@n": rows})
+    lines = text.splitlines()
+    assert "| 71 % |  | " in lines[2] and "| repeat 2 |" in lines[2]
+    assert "| other@n2 2 |" in lines[3]  # a request that ran elsewhere than the lane is named
+    assert lines[-1].endswith("| U3 2/3, U5 1/1 |")
+    assert all(len(line.split("|")) == len(lines[0].split("|")) for line in lines)
+
+
+def test_a_round_without_runs_has_no_per_case_line_and_old_results_still_sum_up() -> None:
+    cases = load("live_cases")
+    old = [
+        {
+            "case": "F8",
+            "lane": "m@n",
+            "pass": True,
+            "seconds": 9,
+            "problems": [],
+            "metrics": {"calls": 2, "prompt_mean": 10},
+        }
+    ]
+    assert "per case" not in cases.table({"m@n": old})
+    s = cases.summary(old)
+    assert s["cached_share"] is None and s["elsewhere"] == 0 and s["guards"] == 0
+
+
+def test_a_seed_run_sets_the_hub_setting_and_puts_back_what_was_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = load("live_cases")
+    sent: list[tuple[str, str, object]] = []
+    params = [{"key": "measure_seed", "value": 0, "overridden": False}]
+
+    def fake_api(method: str, path: str, body: object = None, timeout: int = 0) -> bytes:
+        sent.append((method, path, body))
+        return cases.json.dumps({"params": params}).encode()
+
+    monkeypatch.setattr(cases, "api", fake_api)
+    cases.put_back_seed(cases.set_seed(7))
+    assert sent[1:] == [
+        ("PUT", "/api/admin/params/measure_seed", {"value": 7}),
+        ("DELETE", "/api/admin/params/measure_seed", None),
+    ]
+    sent.clear()
+    cases.put_back_seed({"key": "measure_seed", "value": 3, "overridden": True})
+    assert sent == [("PUT", "/api/admin/params/measure_seed", {"value": 3})]
+    params.clear()  # a hub from before #570
+    with pytest.raises(SystemExit, match="no measure_seed"):
+        cases.set_seed(7)
+
+
+def test_a_step_check_keeps_its_tool_name_and_the_head_of_its_note() -> None:
+    """#626 review: a step_check step names its tool as a string and writes under ``note``."""
+    cases = load("live_cases")
+    row = {"task_id": "t1", "seq": 5, "kind": "step_check", "at": 112.0}
+    step = cases._step({**row, "data": {"tool": "docker.ps", "note": "z" * 400}}, 100.0)
+    assert step["tool"] == {"cap": "docker.ps"} and step["chars"] == 400
+    assert step["head"] == "z" * cases.HEAD
+
+
+def test_a_seed_the_hub_does_not_know_stops_the_run_before_anything_is_changed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#635 review: --seed on a hub from before #570 must not leave pools moved or work paused."""
+    cases = load("live_cases")
+    sent: list[tuple[str, str]] = []
+
+    def fake_api(method: str, path: str, body: object = None, timeout: int = 0) -> bytes:
+        sent.append((method, path))
+        return cases.json.dumps({"params": []}).encode()
+
+    monkeypatch.setattr(cases, "api", fake_api)
+    monkeypatch.setattr(cases.sys, "argv", ["live_cases.py", "r1", "m@n", "--seed", "7"])
+    with pytest.raises(SystemExit, match="no measure_seed"):
+        cases.main()
+    assert sent == [("GET", "/api/admin/params")]
+
+
+def test_the_seed_goes_back_when_the_run_is_refused_after_it_was_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = load("live_cases")
+    sent: list[tuple[str, str]] = []
+    params = [{"key": "measure_seed", "value": 0, "overridden": False}]
+
+    def fake_api(method: str, path: str, body: object = None, timeout: int = 0) -> bytes:
+        sent.append((method, path))
+        return cases.json.dumps({"params": params}).encode()
+
+    def refuse(nodes: list[str], lanes: list[str]) -> None:
+        raise SystemExit("row x would have no node left")
+
+    monkeypatch.setattr(cases, "api", fake_api)
+    monkeypatch.setattr(cases, "keep_free", refuse)
+    monkeypatch.setattr(cases.sys, "argv", ["live_cases.py", "r1", "m@n", "--seed", "7"])
+    with pytest.raises(SystemExit, match="no node left"):
+        cases.main()
+    assert sent[-1] == ("DELETE", "/api/admin/params/measure_seed")
+    assert ("POST", "/api/scheduling/pause") not in sent
+
+
 def test_the_u12_judge_reads_a_power_loss_blame_within_one_sentence() -> None:
     """A right answer that rules a power loss out is no blame; a real blame still fails."""
     cases = load("live_cases")

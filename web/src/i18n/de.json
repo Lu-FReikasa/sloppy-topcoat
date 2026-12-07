@@ -1279,6 +1279,7 @@
       "chat_default_context_tokens": "Angenommener Kontext, wenn ein Node ihn nicht nennt.",
       "chat_sampling": "Sampling je Modellfamilie: {Familie: {temperature, top_p, …}}.",
       "chat_effort": "Denkaufwand je Modellfamilie und Qualitätsstufe.",
+      "measure_seed": "Fester Sampling-Seed für einen Messlauf (0 = keiner); Antworten unterscheiden sich trotzdem zwischen Läufen.",
       "segment_idle_seconds": "Eine so lange Pause beginnt einen neuen Abschnitt des Chats.",
       "review_enabled": "Ein zweites Modell liest fertige Antworten gegen.",
       "review_hours": "Wie alt eine Antwort für die Gegenprüfung höchstens sein darf.",
