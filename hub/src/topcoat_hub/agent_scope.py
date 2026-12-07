@@ -18,7 +18,7 @@ from topcoat_hub.question_time import Window
 Read = tuple[str, dict[str, Any]]
 
 _ABSENCE = re.compile(
-    r"\b(?:no|keine?[nmrs]?|nothing|nichts|none)\b[^.!?\n]{0,80}?\b(?:found|gefunden|recorded|"
+    r"\b(?:no|keine?[nmrs]?|nothing|nichts|none)\b(?!\s*[,:;])[^.!?\n]{0,80}?\b(?:found|gefunden|recorded|"
     r"verzeichnet|protokolliert|logged|shown|gezeigt|vorhanden|present|event\w*|entr\w*|"
     r"eintr\w*|ereignis\w*|error\w*|fehler\w*|crash\w*|absturz\w*|abstürz\w*|hinweis\w*)\b"
     r"|\bnot\s+found\b|\bnicht\s+gefunden\b",
@@ -26,17 +26,19 @@ _ABSENCE = re.compile(
 )
 _REF = re.compile(r"\bE\d+\b")
 _SENTENCE = re.compile(r"[^.!?\n]+(?:[.!?](?=\s|$)|$)")
-# reads that look at a time range, with or without a since in their input
-TIMED = (
-    "windows.events",
-    "files.search",
-    "logs.search",
-    "journal.logs",
-    "docker.logs",
-    "compose.logs",
-    "media.history",
-)
-DEFAULT_RANGE = timedelta(hours=24)  # what such a read covers without a since (their default)
+# reads that look at a time range, and what each covers without a since (its default on the
+# node). ``None``: without a since it reads the last N lines or rows at any age, so the hub
+# cannot tell which time it looked at
+TIMED: dict[str, timedelta | None] = {
+    "windows.events": timedelta(hours=24),
+    "logs.search": timedelta(hours=1),
+    "logs.digest": timedelta(hours=24),
+    "files.search": None,
+    "journal.logs": None,
+    "docker.logs": None,
+    "compose.logs": None,
+    "media.history": None,
+}
 _DURATION = re.compile(r"^(\d+)\s*([mhdw])$", re.I)
 _UNITS = {"m": "minutes", "h": "hours", "d": "days", "w": "weeks"}
 
@@ -60,10 +62,17 @@ def _when(text: Any, now: datetime) -> datetime | None:
     return at.replace(tzinfo=None)
 
 
-def searched(given: Mapping[str, Any], now: datetime) -> tuple[datetime, datetime] | None:
-    """The range a time-filtered read looked at; ``None`` when its since cannot be read."""
+def searched(
+    given: Mapping[str, Any], now: datetime, capability: str
+) -> tuple[datetime, datetime] | None:
+    """The range a time-filtered read looked at; ``None`` when the hub cannot tell (a since it
+    cannot read, or no since on a tool that then reads lines of any age)."""
     since, until = given.get("since"), given.get("until")
-    start = _when(since, now) if since else now - DEFAULT_RANGE
+    if since:
+        start = _when(since, now)
+    else:
+        default = TIMED.get(capability)
+        start = now - default if default is not None else None
     end = _when(until, now) if until else now
     if start is None or end is None:
         return None
@@ -97,7 +106,7 @@ def missed_range(
         }
         if not timed:
             continue
-        read = {r: searched(given, now) for r, (_cap, given) in timed.items()}
+        read = {r: searched(given, now, cap) for r, (cap, given) in timed.items()}
         ranges = {r: rg for r, rg in read.items() if rg is not None}
         if len(ranges) < len(read):
             continue  # a range the hub cannot read: it does not judge it

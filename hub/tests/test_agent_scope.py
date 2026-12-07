@@ -7,6 +7,7 @@ from datetime import date, datetime
 from fastapi.testclient import TestClient
 
 from tests.test_agent import finish, start, tool, use, vm, wait_for  # noqa: F401
+from tests.test_tools import tools_node
 from topcoat_hub.agent_scope import missed_range, searched
 from topcoat_hub.question_time import named_window
 
@@ -41,13 +42,33 @@ def test_no_absence_no_window_or_an_unreadable_range_says_nothing() -> None:
 
 
 def test_the_range_a_read_looked_at() -> None:
-    assert searched({}, NOW) == (datetime(2026, 12, 6, 20, 0), NOW)
-    assert searched({"since": "yesterday"}, NOW) == (datetime(2026, 12, 6), NOW)
-    assert searched({"since": "2026-12-06T13:47:00Z", "until": "2026-12-06T15:47:00"}, NOW) == (
+    ev = "windows.events"
+    assert searched({}, NOW, ev) == (datetime(2026, 12, 6, 20, 0), NOW)
+    assert searched({"since": "yesterday"}, NOW, ev) == (datetime(2026, 12, 6), NOW)
+    assert searched({"since": "2026-12-06T13:47:00Z", "until": "2026-12-06T15:47:00"}, NOW, ev) == (
         datetime(2026, 12, 6, 13, 47),
         datetime(2026, 12, 6, 15, 47),
     )
-    assert searched({"since": "sometime"}, NOW) is None
+    assert searched({"since": "sometime"}, NOW, ev) is None
+    # each tool's own default: logs.search reads the last hour
+    assert searched({}, NOW, "logs.search") == (datetime(2026, 12, 7, 19, 0), NOW)
+
+
+def test_a_read_without_since_that_reads_lines_of_any_age_is_not_judged() -> None:
+    # journal/docker/compose logs, files.search and media.history read the last N lines or rows
+    # without a since, at any age: "the last 24 hours" would send a sound answer back
+    for cap in ("journal.logs", "docker.logs", "compose.logs", "files.search", "media.history"):
+        assert searched({}, NOW, cap) is None
+        reads = {"E1": (cap, {"lines": 200})}
+        assert missed_range("No crash entries were found [E1].", [], reads, WINDOW, NOW) == ""
+    # with a since they are judged like any other read
+    reads = {"E1": ("journal.logs", {"since": "2h"})}
+    assert missed_range("No crash entries were found [E1].", [], reads, WINDOW, NOW)
+
+
+def test_a_no_that_answers_the_question_is_no_claim_of_absence() -> None:
+    text = "No, the crash came from the power supply: errors at 14:48 [E1]."
+    assert missed_range(text, [], CRASH, WINDOW, NOW) == ""
 
 
 # --- in a run -----------------------------------------------------------------------------------
@@ -96,10 +117,13 @@ def test_a_finish_after_only_failed_calls_is_sent_back_once(client: TestClient, 
     assert len(model.calls) == 3 and t["status"] == "done"
 
 
-def test_nothing_found_from_another_time_goes_back_once(client: TestClient, vm) -> None:  # noqa: F811
+def test_nothing_found_from_another_time_goes_back_once(client: TestClient, connect) -> None:
+    _, node = tools_node(client, connect, "vm-docker", files=True)
+    node.capability_answers["logs.search"] = {"matches": [], "files_searched": 3}
     model = use(
         client,
-        tool("vm-docker", "docker.logs", container="web", lines=3),
+        # the model's own since wins over the question's time, and looks at the last 2 hours
+        tool("vm-docker", "logs.search", pattern="crash", since="2h"),
         finish("No crash entries were found [E1]."),
         finish("No crash entries were found [E1]."),
         max_same_results=0,
