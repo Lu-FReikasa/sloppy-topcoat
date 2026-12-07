@@ -285,6 +285,11 @@ class Settings(BaseSettings):
     # it gets a larger frame; the prompt is still fitted to the loaded model's slot
     admin_observation_chars: int = 8000
     admin_context_chars: int = 48000
+    # a server check (Verwaltung or a chat's check) whose calls bring back, this many times in a
+    # row, what it already had is asked for its answer in one short turn without tools; 0 = off.
+    # (a live server check: the guards said "the same result", and the model kept searching
+    # variants of the same log search until the time budget ended the run)
+    agent_same_results_stop: int = 2
     agent_max_active_per_user: int = 3
     # block programs (an issue's investigation, its questions, a report) one person may run at once
     programs_max_active_per_user: int = 3

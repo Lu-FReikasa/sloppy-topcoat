@@ -58,7 +58,7 @@ from topcoat_hub import (
     wiki_tools,
 )
 from topcoat_hub.activity import CheckTrace, ThinkingTrace
-from topcoat_hub.agent_loop import admin_frame
+from topcoat_hub.agent_loop import CHECKLESS_APPLICATIONS, admin_frame
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
@@ -2365,6 +2365,15 @@ async def _local_answer(
             yield ev
 
 
+def same_results_stop(application: str | None, workshop: bool, settings: Any) -> int:
+    """The wrap-up after calls that bring back what the run had, for a chat's check: a server
+    check takes it from the settings; a Development chat or a workshop check is no server check
+    and keeps looking (a test run that fails the same way again is news there, #573)."""
+    if application in CHECKLESS_APPLICATIONS or workshop:
+        return 0
+    return int(getattr(settings, "agent_same_results_stop", 0))
+
+
 async def _checked_answer(
     request: Request,
     user: CurrentUser,
@@ -2387,6 +2396,11 @@ async def _checked_answer(
     workshop = tool_groups.may_use_workshop(turn.last_user_text, turn.scope)
     step_model = _step_model(state.settings, turn)
     limits = quality.check_limits(turn.quality, fallback, workshop, step_check_model=step_model)
+    # the check limits are a fixed table, not the settings: the wrap-up after calls that bring
+    # back what the run had comes from the settings like an agent task's (agent_loop.enough_seen)
+    limits = replace(
+        limits, max_same_results=same_results_stop(turn.application, workshop, state.settings)
+    )
     if not fallback and not workshop:  # a slow stand-in or the workshop keep their own room
         limits = turn.policy.apply_limits(limits)
     if order is not None and "host" in order.tools:
