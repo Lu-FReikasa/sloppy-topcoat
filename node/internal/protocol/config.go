@@ -66,6 +66,10 @@ type RunnerConfig struct {
 	ModelBackends map[string]ModelBackend `json:"model_backends,omitempty"`
 	// MemoryGuard checks free RAM before a load (E2-05, D27); nil = refuse with 1024 MB reserve.
 	MemoryGuard *MemoryGuard `json:"memory_guard,omitempty"`
+	// FitMarginMB is the device memory a load leaves free when llama.cpp fits the layers to the
+	// card (--fit-target, #673): small on a node that runs only Topcoat, larger on a desktop PC.
+	// 0 = automatic (llama.cpp's 1024 MB, a larger margin on an iGPU).
+	FitMarginMB int64 `json:"fit_margin_mb,omitempty"`
 }
 
 // ModelBackend is the per-model backend override (config.runner.model_backends).
@@ -213,7 +217,7 @@ const (
 // Equal reports whether two runner configs are the same.
 func (r RunnerConfig) Equal(o RunnerConfig) bool {
 	if r.Type != o.Type || r.Backend != o.Backend || r.LlamaCppRelease != o.LlamaCppRelease ||
-		r.Threads != o.Threads || len(r.ModelDirs) != len(o.ModelDirs) {
+		r.Threads != o.Threads || r.FitMarginMB != o.FitMarginMB || len(r.ModelDirs) != len(o.ModelDirs) {
 		return false
 	}
 	for i := range r.ModelDirs {

@@ -15,6 +15,7 @@ from topcoat_hub.model_fit import (
     Node,
     NotGGUF,
     estimate,
+    node_margin_mb,
     read_header,
 )
 
@@ -280,3 +281,16 @@ def test_without_a_header_the_kv_cache_is_memfits_guess() -> None:
     assert "guessed" in fit.reasons[0]
     no_layers = estimate(8 * GB, None, 16384, Node(vram_total_mb=4096))
     assert no_layers.verdict == "partial_offload" and "% of the layers" in no_layers.reasons[-1]
+
+
+def test_the_margin_is_the_nodes_own_or_300_mb() -> None:
+    # a node that runs only Topcoat may use almost the whole card, a desktop PC keeps more (#673)
+    assert node_margin_mb({"runner": {"type": "llamaserver", "fit_margin_mb": 128}}) == 128
+    assert node_margin_mb({"runner": {"type": "llamaserver", "fit_margin_mb": 3072}}) == 3072
+    for automatic in ({"runner": {"fit_margin_mb": 0}}, {"runner": {}}, {}, None, {"runner": 1}):
+        assert node_margin_mb(automatic) == 300
+    assert node_margin_mb({"runner": {"fit_margin_mb": True}}) == 300
+    tight = Node(vram_total_mb=6546 + 200)  # the 5 GB model of the cases above needs 6546 MB
+    margin = node_margin_mb({"runner": {"fit_margin_mb": 128}})
+    assert estimate(5 * GB, LLAMA, 8192, tight, margin_mb=margin).verdict == "fits"
+    assert estimate(5 * GB, LLAMA, 8192, tight).verdict == "partial_offload"

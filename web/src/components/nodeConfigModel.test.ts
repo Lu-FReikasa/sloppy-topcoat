@@ -26,7 +26,22 @@ describe("formFromConfig", () => {
     expect(form.parallel).toBe(1);
     expect(form.memoryMode).toBe("refuse");
     expect(form.memoryReserveMb).toBe(0);
+    expect(form.vramMarginMb).toBeNull();
     expect(form.backends).toEqual([]);
+  });
+
+  it("reads the VRAM margin, and writes automatic as no key (#673)", () => {
+    const config = { ...CONFIG, runner: { ...CONFIG.runner, fit_margin_mb: 256 } };
+    const form = formFromConfig(config);
+    expect(form.vramMarginMb).toBe(256);
+    expect(formFromConfig({ runner: { fit_margin_mb: 0 } }).vramMarginMb).toBeNull();
+    const runner = applyForm(config, { ...form, vramMarginMb: null }).runner as Record<string, unknown>;
+    expect("fit_margin_mb" in runner).toBe(false);
+    const set = applyForm(CONFIG, { ...formFromConfig(CONFIG), vramMarginMb: 3072 });
+    expect((set.runner as Record<string, unknown>).fit_margin_mb).toBe(3072);
+    // the node starts its runner again with the new --fit-target
+    expect(restartNeeded(CONFIG, set)).toBe(true);
+    expect(restartNeeded(config, applyForm(config, form))).toBe(false);
   });
 
   it("reads the rules and the per-model placement", () => {

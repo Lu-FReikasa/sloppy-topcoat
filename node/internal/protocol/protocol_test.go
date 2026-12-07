@@ -621,3 +621,17 @@ func TestNCPUMoeIsPartOfTheConfigFingerprint(t *testing.T) {
 		t.Fatalf("%+v", a.Runner.ModelBackends["m"])
 	}
 }
+
+// A changed fit margin (#673) is a changed runner config: the node starts its runner with the new
+// --fit-target instead of keeping the old one.
+func TestFitMarginIsPartOfTheRunnerConfig(t *testing.T) {
+	c, err := protocol.ParseNodeConfig([]byte(`{"runner":{"type":"llamaserver","fit_margin_mb":512}}`))
+	if err != nil || c.Runner.FitMarginMB != 512 {
+		t.Fatalf("%+v %v", c.Runner, err)
+	}
+	other := c.Runner
+	other.FitMarginMB = 2048
+	if c.Runner.Equal(other) || !c.Runner.Equal(c.Runner) {
+		t.Fatal("RunnerConfig.Equal ignores the fit margin")
+	}
+}
