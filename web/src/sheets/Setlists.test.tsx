@@ -147,4 +147,22 @@ describe("Setlists", () => {
     expect(((await screen.findByTestId("setlist-view")) as HTMLSelectElement).value).toBe("title");
     expect((screen.getByTestId("setlist-search") as HTMLInputElement).value).toBe("");
   });
+  it("forgets the view chosen for a setlist once it is deleted (#598)", async () => {
+    const list = [sheet("a", "Song A")];
+    const gig: Setlist = { id: "L1", name: "Gig", items: [{ sheet_id: "a", newest: false }], updated_at: null, created_at: null };
+    const other: Setlist = { ...gig, id: "L9", name: "Other" };
+    const setlistDelete = vi.fn(() => Promise.resolve());
+    const api = { setlists: () => Promise.resolve({ setlists: [gig, other] }), setlistDelete } as unknown as ApiClient;
+    window.localStorage.setItem("topcoat.sheets.setlist", "L1");
+    window.localStorage.setItem("topcoat.sheets.setlistView", JSON.stringify({ L1: "title", L9: "artist" }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<Setlists api={api} list={list} onOpen={() => undefined} onPlay={() => undefined} onPrint={() => undefined} onError={() => undefined} />);
+    await screen.findByTestId("setlist-items");
+    fireEvent.click(screen.getByRole("button", { name: /^(Delete setlist|Setliste löschen)$/ }));
+    await waitFor(() => expect(setlistDelete).toHaveBeenCalledWith("L1"));
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem("topcoat.sheets.setlistView") ?? "{}")).toEqual({ L9: "artist" }),
+    );
+    confirm.mockRestore();
+  });
 });
