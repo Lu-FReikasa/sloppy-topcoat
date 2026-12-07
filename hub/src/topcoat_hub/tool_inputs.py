@@ -8,12 +8,18 @@ Since node build 0.2.23, docker.logs failed on ``lines: 1000`` (the node takes a
   as text becomes the number. Each change is one note the model reads with the result.
 * ``logs_reroute``: docker.logs with a text filter is the call logs.search makes; when the same
   node offers logs.search in this run, that call is made instead, with a note.
+* ``events_fix``: windows.events with a ``preset`` and the ``log``, ``provider`` or ``ids`` the
+  preset sets itself (the node refuses that), or with a ``provider`` that is no event source name
+  (live Verwaltung runs: a model wrote its own reasoning, question marks included, into the
+  provider): those fields are left out, with a note. Leaving out a filter shows more of the same
+  read-only log, never anything another call could not show.
 
 Nothing here widens what a call may do: the input only gets narrower or moves to another read-only
 capability of the same node that the run already has, and the call then passes every check a
 model's own call passes (scope, grants, audit)."""
 
 import math
+import re
 from typing import Any
 
 # keys a model uses for a text filter of docker.logs
@@ -102,3 +108,34 @@ def logs_reroute(
     if "since" not in search:
         note += " (it looks back 1 h; give since for longer)"
     return "logs.search", search, note
+
+
+# what the node takes as a provider (cap_winread.go): letters, digits, space, . _ - *, max 100
+_PROVIDER = re.compile(r"[A-Za-z0-9 ._*-]{1,100}")
+_PRESET_SETS = ("log", "provider", "ids")
+# the node's preset enum; an unknown preset is left for the node to refuse, with the fields as given
+_PRESETS = {"app_crash", "kernel_power", "system_crash", "disk", "wlan", "windows_update"}
+
+
+def events_fix(capability: str, call_input: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """windows.events without the fields its node would refuse (see the module text)."""
+    if capability != "windows.events" or not isinstance(call_input, dict):
+        return call_input, []
+    out, notes = dict(call_input), []
+    preset = out.get("preset")
+    if preset in _PRESETS:
+        dropped = [k for k in _PRESET_SETS if out.get(k) not in (None, "", [])]
+        for k in _PRESET_SETS:
+            out.pop(k, None)
+        if dropped:
+            notes.append(f"left out {', '.join(dropped)}: the preset {preset} sets them itself")
+        return out, notes
+    provider = out.get("provider")
+    if provider is not None and not (isinstance(provider, str) and _PROVIDER.fullmatch(provider)):
+        del out["provider"]
+        if isinstance(provider, str) and provider.strip():
+            notes.append(
+                "left out the provider: it is no event source name (letters, digits, space and "
+                ". _ - * only, e.g. Microsoft-Windows-Kernel-Power); filter words with contains"
+            )
+    return out, notes

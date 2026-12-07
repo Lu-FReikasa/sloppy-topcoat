@@ -2112,6 +2112,8 @@ class AgentLoop:
             a.input, fitted = tool_inputs.fit_numbers(
                 a.capability, a.input, match.get("input_schema")
             )
+            a.input, events = tool_inputs.events_fix(a.capability, a.input)
+            fitted += events
             if fitted:
                 notes += fitted
                 info = {**info, "input": a.input}
