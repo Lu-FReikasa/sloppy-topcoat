@@ -153,6 +153,10 @@ def test_the_live_view_names_the_context_of_running_and_waiting_requests(
     run = seen["running"][0]
     assert run["node"] == "node-a" and run["conversation_id"] == str(conv)
     assert run["application"] == "chat"
+    # the nodes page gets it through the typed answer of /api/activity: nothing may be lost there
+    from topcoat_hub.api.gui_answers import Work
+
+    assert Work.model_validate(run).model_dump() == run
     waiting = seen["waiting"]
     assert len(waiting) == 1 and waiting[0]["conversation_id"] == str(conv)
     assert waiting[0]["kind"] == "chat" and waiting[0]["seconds"] >= 0 and waiting[0]["place"] == 0

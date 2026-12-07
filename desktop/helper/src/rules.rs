@@ -239,15 +239,28 @@ impl Rules {
         }
     }
 
-    /// May the frame be drawn while this window is in front? Never over a withheld window (the
-    /// deny list, Topcoat's own programs, a private or unverified browser window), a listed
-    /// browser's window (Topcoat's web GUI may be in it), or a browser-class window that names
-    /// Topcoat.
+    /// May the frame be drawn while this window is in front? Never over a window the frame
+    /// must not cover ([`Rules::frame_withheld`]).
     pub fn frame_allowed_over(&self, w: &Window) -> bool {
-        !(self.window_withheld(w)
+        !self.frame_withheld(w)
+    }
+
+    /// The one rule for every window the frame and its line could be drawn over, the window in
+    /// front as well as those meeting the frame's reach: a withheld window (the deny list,
+    /// Topcoat's own programs, a private or unverified browser window, a program that cannot be
+    /// named), any window of a listed browser (Topcoat's web GUI may be in it), a browser-class
+    /// window that names Topcoat, and a window owned by a listed browser, a denied program or a
+    /// program that cannot be named (an extension popup, a password manager's dialog), whatever
+    /// its own program.
+    pub fn frame_withheld(&self, w: &Window) -> bool {
+        self.window_withheld(w)
             || self.browsers.contains(&image(&w.process))
             || (self.needs_private_check(&w.process, &w.class)
-                && w.title.to_lowercase().contains("topcoat")))
+                && w.title.to_lowercase().contains("topcoat"))
+            || (w.owned
+                && (w.owner_process.is_empty()
+                    || self.browsers.contains(&image(&w.owner_process))
+                    || self.denied_process(&w.owner_process)))
     }
 }
 

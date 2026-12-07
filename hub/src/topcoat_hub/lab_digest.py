@@ -82,9 +82,15 @@ async def post_item(
         summary += f"\n… and {len(findings) - len(shown)} more"
     ref = {
         "findings": [
-            {k: f.get(k) for k in ("kind", "node", "source", "fingerprint", "evidence", "text")}
+            {
+                k: f.get(k)
+                for k in ("kind", "node", "source", "fingerprint", "evidence", "text", "params")
+            }
             for f in shown
         ],
+        # the web writes title and summary in the person's language from these (#695); the
+        # English ``title``/``summary`` stay for the API and older clients
+        "total": len(findings),
         "digests": sorted({str((f.get("evidence") or {}).get("digest")) for f in shown}),
     }
     item, _ = await InboxStore(db, user_id).add(
@@ -99,6 +105,18 @@ async def post_item(
         )
     )
     return item
+
+
+def _may_see(reader: Reader, node_id: uuid.UUID | None, finding: dict[str, Any]) -> bool:
+    """Whether the person may still read the section a finding rests on (``node_offline``: any
+    section of the node)."""
+    if node_id is None:
+        return False  # the node is gone
+    ev = finding.get("evidence")
+    section = ev.get("section") if isinstance(ev, dict) else None
+    if section in SECTIONS:
+        return reader.may(node_id, SECTIONS[section])
+    return any(reader.may(node_id, cap) for cap in SECTIONS.values())
 
 
 def utcnow() -> datetime:
@@ -300,14 +318,18 @@ class LabDigests:
         async with self.sessionmaker() as db:
             person = (
                 await db.execute(
-                    select(User.timezone, User.project_quiet_start, User.project_quiet_end).where(
-                        User.id == user_id
-                    )
+                    select(
+                        User.timezone, User.project_quiet_start, User.project_quiet_end, User.role
+                    ).where(User.id == user_id)
                 )
             ).first()
             if person is None:
                 return None
-            tz, q_start, q_end = person
+            tz, q_start, q_end = (
+                person.timezone,
+                person.project_quiet_start,
+                person.project_quiet_end,
+            )
             local = now.astimezone(clock.zone(tz, self.settings.hub_timezone))
             if in_quiet(local, q_start, q_end):
                 return None
@@ -316,16 +338,27 @@ class LabDigests:
                     select(LabDigest)
                     .where(LabDigest.user_id == user_id, LabDigest.run_at >= now - HISTORY)
                     # the findings only: a week of every node's sections is large and not read here
-                    .options(load_only(LabDigest.id, LabDigest.run_at, LabDigest.findings))
+                    .options(
+                        load_only(
+                            LabDigest.id, LabDigest.node_id, LabDigest.run_at, LabDigest.findings
+                        )
+                    )
                     .order_by(LabDigest.run_at.desc())
                 )
             )
+            # a finding held over quiet hours is told only while the person may still read what
+            # it rests on (#695), like LabDigestStore.newest; one they lost is marked told unsent
+            reader = await LabDigestStore(db, user_id, person.role == "admin")._reader()
             told: dict[str, dict[str, Any]] = {}
+            pending = False
             for row in rows:
                 for f in row.findings or []:
-                    if isinstance(f, dict) and f.get("new") is not None and not f.get("notified"):
+                    if not isinstance(f, dict) or f.get("notified"):
+                        continue
+                    pending = True
+                    if f.get("new") is not None and _may_see(reader, row.node_id, f):
                         told.setdefault(str(f.get("fingerprint")), f)
-            if not told:
+            if not pending:
                 return None
             for row in rows:
                 if any(isinstance(f, dict) and not f.get("notified") for f in row.findings or []):
@@ -333,7 +366,7 @@ class LabDigests:
                         {**f, "notified": True} if isinstance(f, dict) else f
                         for f in row.findings or []
                     ]
-            item = await post_item(db, user_id, list(told.values()), now)
+            item = await post_item(db, user_id, list(told.values()), now) if told else None
             await db.commit()
             return item
 

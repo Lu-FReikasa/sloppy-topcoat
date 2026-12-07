@@ -941,21 +941,24 @@ class AgentLoop:
             await store.set_status(task, status, **fields)
             research_done = status == "done" and task.application == research_profile.APPLICATION
             # a thorough research becomes a report (report_service), not a library copy as well;
-            # a part of a block program's research files none (#354)
-            files_report = research_done and research_profile.files_report(
-                task.prompt, task.origin == BLOCK_ORIGIN
+            # a block program's research is filed by the program itself (#610, blocks/service.py:
+            # one research, one report), and a part of it files none (#354)
+            files_report = (
+                research_done
+                and task.origin != BLOCK_ORIGIN
+                and research_profile.files_report(task.prompt, False)
             )
             if status == "done" and task.origin == "tasks" and not files_report:
                 await self._file_report(store, task)
             self._announce(task)
         if files_report:  # a thorough research ends as a report in the Ablage (D102)
             await report_service.try_file_for_task(
-                self.sessionmaker, user_id, task_id, self._titler(user_id, task_id)
+                self.sessionmaker, user_id, task_id, self.report_titler(user_id, task_id)
             )
         if status in ("done", "failed", "canceled"):
             await self.tell(user_id, task_id, status)
 
-    def _titler(self, user_id: uuid.UUID, task_id: uuid.UUID) -> report_service.Titler:
+    def report_titler(self, user_id: uuid.UUID, task_id: uuid.UUID) -> report_service.Titler:
         """A report's title from one short call to the model that ran the research."""
 
         async def make(
@@ -2114,6 +2117,10 @@ class AgentLoop:
             )
             a.input, events = tool_inputs.events_fix(a.capability, a.input)
             fitted += events
+            a.input, blanks = tool_inputs.blank_text(
+                a.capability, a.input, match.get("input_schema")
+            )
+            fitted += blanks
             if fitted:
                 notes += fitted
                 info = {**info, "input": a.input}
@@ -2490,7 +2497,9 @@ class AgentLoop:
             )
         s.tags[ev.ref] = tag
         s.texts[ev.ref] = full[:KEPT_OUTPUT_CHARS]  # what a finding's quote is checked against
-        if a.capability == "logs.search":  # shown as lines (agent_prompts.search_text)
+        # logs.search is shown as lines (agent_prompts.search_text), and a files.search of the
+        # hub's own checks can be longer than what a run keeps: the hub's parsers read the JSON
+        if a.capability in ("logs.search", "files.search"):
             s.json_texts[ev.ref] = json.dumps(
                 result.get("output"), ensure_ascii=False, separators=(",", ":")
             )
@@ -2696,7 +2705,15 @@ class AgentLoop:
     async def _conclude(self, s: "_Run", f: prompts.Finish, stop_reason: str | None) -> None:
         if s.stages is not None and s.task_prompt:
             s.prompt = s.task_prompt  # the checks below read the task, not the last step's text
-        diagnosis = prompts.check_findings(f, s.tags, s.texts)
+        # a quote may come from past what a run keeps of a long search (a hub note's example line
+        # is read from the whole JSON): the quote check reads that JSON too
+        quotable = {
+            ref: f"{text}\n{s.json_texts[ref]}"
+            if len(s.json_texts.get(ref, "")) > len(text)
+            else text
+            for ref, text in s.texts.items()
+        }
+        diagnosis = prompts.check_findings(f, s.tags, quotable)
         if "table" in diagnosis and not prompts.asks_for_table(s.prompt):
             # a table nobody asked for (live 2026-11-10: a one-column table with an empty row)
             diagnosis.pop("table")

@@ -185,7 +185,7 @@ describe("ProgramsPage", () => {
     // the loop reads the verdict of the check: the check cannot go
     fireEvent.click(await screen.findByTestId("block-check"));
     fireEvent.click(screen.getByRole("button", { name: "Entfernen" }));
-    expect(await screen.findByText(/Nicht ausgeführt: .*v is not a bool, verdict or compare/)).toBeTruthy();
+    expect(await screen.findByText(/Nicht ausgeführt: .*v is not a bool, verdict, compare or texts/)).toBeTruthy();
     expect((await source()).stack.map((b) => b.b)).toEqual(["agent", "check", "repeat_until"]);
     // the loop itself can go, and Undo brings it back
     fireEvent.click(screen.getAllByTestId("block-repeat_until")[0]!);

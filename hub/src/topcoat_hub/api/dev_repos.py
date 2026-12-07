@@ -10,6 +10,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub import card_nonce
+from topcoat_hub.api.dev_repo_answers import (
+    Repo,
+    RepoList,
+    WorkshopStep,
+)
+from topcoat_hub.api.proposal_answers import (
+    Proposal,
+)
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.devrepos import MODES, TEMPLATES, DevRepoStore, RepoError, view
 from topcoat_hub.proposals import ProposalError
@@ -57,7 +65,7 @@ def _fail(exc: RepoError) -> HTTPException:
     return HTTPException(exc.status, detail={"code": exc.code, "message": exc.message})
 
 
-@router.get("")
+@router.get("", response_model=RepoList)
 async def list_repos(
     request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -82,7 +90,7 @@ async def list_repos(
     }
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=Repo)
 async def add_repo(
     body: AddRepo, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -100,7 +108,7 @@ async def add_repo(
     return view(row)
 
 
-@router.patch("/{ref}")
+@router.patch("/{ref}", response_model=Repo)
 async def edit_repo(
     ref: str, body: EditRepo, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -117,7 +125,7 @@ async def edit_repo(
     return view(row)
 
 
-@router.post("/{ref}/refresh")
+@router.post("/{ref}/refresh", response_model=Repo)
 async def refresh_repo(
     ref: str, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -184,7 +192,7 @@ class Upstream(BaseModel):
     upstream: str | None = Field(default=None, max_length=200)
 
 
-@router.post("/local", status_code=201)
+@router.post("/local", status_code=201, response_model=Repo)
 async def create_local(
     body: CreateLocal, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -204,7 +212,7 @@ async def create_local(
     return view(row)
 
 
-@router.post("/{ref}/clone", status_code=201)
+@router.post("/{ref}/clone", status_code=201, response_model=Repo)
 async def clone_local(
     ref: str, body: CloneLocal, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -218,7 +226,7 @@ async def clone_local(
     return view(row)
 
 
-@router.get("/{ref}/branches")
+@router.get("/{ref}/branches", response_model=WorkshopStep, response_model_exclude_unset=True)
 async def branches(
     ref: str, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -228,7 +236,12 @@ async def branches(
         raise _fail(exc) from exc
 
 
-@router.post("/{ref}/branches", status_code=201)
+@router.post(
+    "/{ref}/branches",
+    status_code=201,
+    response_model=WorkshopStep,
+    response_model_exclude_unset=True,
+)
 async def create_branch(
     ref: str, body: NewBranch, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -238,7 +251,7 @@ async def create_branch(
         raise _fail(exc) from exc
 
 
-@router.post("/{ref}/merge")
+@router.post("/{ref}/merge", response_model=WorkshopStep, response_model_exclude_unset=True)
 async def merge_branch(
     ref: str, body: BranchStep, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -252,7 +265,7 @@ async def merge_branch(
         raise _fail(exc) from exc
 
 
-@router.post("/{ref}/publish")
+@router.post("/{ref}/publish", response_model=WorkshopStep, response_model_exclude_unset=True)
 async def publish_branch(
     ref: str, body: BranchStep, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -265,7 +278,7 @@ async def publish_branch(
         raise _fail(exc) from exc
 
 
-@router.post("/{ref}/pull")
+@router.post("/{ref}/pull", response_model=WorkshopStep, response_model_exclude_unset=True)
 async def pull_branch(
     ref: str, body: BranchStep, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -276,7 +289,7 @@ async def pull_branch(
         raise _fail(exc) from exc
 
 
-@router.put("/{ref}/upstream")
+@router.put("/{ref}/upstream", response_model=Repo)
 async def set_upstream(
     ref: str, body: Upstream, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -287,7 +300,7 @@ async def set_upstream(
         raise _fail(exc) from exc
 
 
-@router.post("/{ref}/push-proposal")
+@router.post("/{ref}/push-proposal", response_model=Proposal, response_model_exclude_unset=True)
 async def push_proposal(
     ref: str, body: PushRequest, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:

@@ -403,7 +403,11 @@ class _Walker:
         merged: dict[str, str] = {}
         for i, lane in enumerate(lanes):
             lane_env = self.stack(lane, env, f"{where}.lanes[{i}]", depth + 1)
-            for var in written(lane):
+            # a loop's item name counts too: a loop that runs its rounds one after the other
+            # writes it into the run's shared names, so two lanes with the same one race (#688)
+            names = written(lane)
+            names += [n for n in loop_names(lane) if n not in names]
+            for var in names:
                 if var in seen:
                     raise ProgramError(
                         f"{where}: lanes {seen[var]} and {i} both write {var}; "
@@ -592,6 +596,24 @@ def written(stack: list[dict[str, Any]]) -> list[str]:
             for key in ("stack", "then", "else"):
                 if key == "stack" and b.get("b") == "for_each" and "into" in b:
                     add(b["into"])  # what the loop gathers exists after it
+                if isinstance(b.get(key), list):
+                    walk(b[key])
+            for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
+                walk(lane)
+
+    walk(stack)
+    return out
+
+
+def loop_names(stack: list[dict[str, Any]]) -> list[str]:
+    """The item names (``as``) of the for_each loops in a stack, nested stacks included."""
+    out: list[str] = []
+
+    def walk(blocks: list[dict[str, Any]]) -> None:
+        for b in blocks:
+            if b.get("b") == "for_each" and isinstance(b.get("as"), str) and b["as"] not in out:
+                out.append(b["as"])
+            for key in ("stack", "then", "else"):
                 if isinstance(b.get(key), list):
                     walk(b[key])
             for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
