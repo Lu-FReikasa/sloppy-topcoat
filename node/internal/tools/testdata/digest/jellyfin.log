@@ -1,0 +1,12 @@
+[2026-12-06 23:10:00.001 +00:00] [ERR] [7] MediaBrowser.Providers.Manager.ProviderManager: Error before the window
+[2026-12-07 08:00:01.120 +00:00] [INF] [1] Main: Jellyfin version: 10.10.3
+[2026-12-07 08:00:12.540 +00:00] [INF] [1] Main: Startup complete 0:00:11.4
+[2026-12-07 09:15:00.010 +00:00] [WRN] [23] MediaBrowser.Controller.Entities.BaseItem: Unable to find linked item at path "/media/movies/Some Film (2019)/extra.mkv"
+[2026-12-07 09:16:00.010 +00:00] [WRN] [23] MediaBrowser.Controller.Entities.BaseItem: Unable to find linked item at path "/media/movies/Other Film (2021)/extra.mkv"
+[2026-12-07 09:17:00.010 +00:00] [WRN] [24] MediaBrowser.Controller.Entities.BaseItem: Unable to find linked item at path "/media/tv/Show/S01E02.mkv"
+[2026-12-07 10:33:38.908 +00:00] [ERR] [12] MediaBrowser.XbmcMetadata.Savers.MovieNfoSaver: Error saving metadata for /media/movies/Some Film (2019)/movie.nfo
+System.UnauthorizedAccessException: Access to the path '/media/movies/Some Film (2019)/movie.nfo' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath)
+[2026-12-07 10:40:02.001 +00:00] [ERR] [12] MediaBrowser.XbmcMetadata.Savers.MovieNfoSaver: Error saving metadata for /media/movies/Other Film (2021)/movie.nfo
+[2026-12-07 11:00:00.500 +00:00] [INF] [31] Emby.Server.Implementations.ScheduledTasks.TaskManager: Scan Media Library Completed after 0 minute(s) and 12 seconds
+[2026-12-07 11:05:00.000 +00:00] [INF] [40] Emby.Server.Implementations.HttpServer.WebSocketManager: WS "10.0.0.21" request

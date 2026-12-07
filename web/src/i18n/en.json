@@ -1063,6 +1063,7 @@
         "check": "The general state of this machine in one call: failed units, troubled containers, full disks, RAM, load and recent errors."
       },
       "logs": {
+        "digest": "A compact summary of the configured logs for a time range: counts per level, the kinds of lines with their counts, and events such as container restarts.",
         "search": "Search for a text in the logs of all containers and the journal at once."
       },
       "certs": {

@@ -412,6 +412,10 @@ type ToolsConfig struct {
 	// queries (#400): "plex" and/or "jellyfin" to the database file, each inside a read root. The
 	// caller never names a path; without an entry media.history is not offered.
 	MediaDatabases map[string]string `json:"media_databases,omitempty"`
+	// LogSources are the sources logs.digest reads (D133 stage 1): a name, a kind from a fixed
+	// list and, for the file kinds, globs inside a read root. Missing = docker and the journal, as
+	// logs.search reads them. The caller never names a path, a unit or a format.
+	LogSources []LogSource `json:"log_sources,omitempty"`
 	// DesktopDeny names programs (image names such as notes.exe) whose windows desktop.* never
 	// reads, beyond the fixed list of proto/desktop/deny.json (D131). It only lengthens that list.
 	DesktopDeny []string `json:"desktop_deny,omitempty"`
@@ -509,6 +513,16 @@ const WorkshopBrowser = "browser"
 
 func workshopKey(k string) bool {
 	return k == WorkshopBuildNode || k == WorkshopBrowser || slices.Contains(WorkshopTemplates, k)
+}
+
+// LogSource is one entry of tools.log_sources (D133). The schema checks its form; the node checks
+// at every call that the files lie inside a read root, and lists a source that does not as not
+// offered instead of refusing the whole config.
+type LogSource struct {
+	Name  string   `json:"name"`
+	Kind  string   `json:"kind"`
+	Files []string `json:"files,omitempty"`
+	Units []string `json:"units,omitempty"`
 }
 
 // NetTarget is a host net.check pings and connects to.
@@ -615,7 +629,7 @@ func (t *ToolsConfig) Equal(o *ToolsConfig) bool {
 		a.SearxngURL != b.SearxngURL || a.WebFetch != b.WebFetch || !sameStrings(a.PrivateNames, b.PrivateNames) ||
 		!sameStrings(a.ComposeRoots, b.ComposeRoots) || !sameStrings(a.DocsRoots, b.DocsRoots) ||
 		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
-		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) ||
+		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) || !reflect.DeepEqual(a.LogSources, b.LogSources) ||
 		!sameStrings(a.CertTargets, b.CertTargets) || !sameNetTargets(a.NetTargets, b.NetTargets) ||
 		!reflect.DeepEqual(a.Workshop, b.Workshop) || !reflect.DeepEqual(a.Voice, b.Voice) {
 		return false

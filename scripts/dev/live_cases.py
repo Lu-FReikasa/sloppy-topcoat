@@ -28,6 +28,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import signal
 import ssl
 import subprocess
@@ -323,8 +324,63 @@ def j_u5(t, m, s):
         named = [k for k in seen if _has(JELLYFIN_ERRORS[k][1], t)]
         if len(named) < min(2, len(seen)):
             p.append(f"names {len(named)} of today's error kinds ({', '.join(seen)})")
-    if not any(_used(m, c) for c in ("files.search", "files.read", "docker.logs", "logs.search")):
+    if not any(_used(m, c) for c in ("files.search", "files.read", "docker.logs", "logs.search", "logs.digest")):
         p.append("did not read Jellyfin's log files")
+    return p
+
+
+# --- U7 (D133 §7): a throwaway container on the Unraid host writes one fixed error line and exits non-zero under a restart
+# policy, so it restarts a few times inside the window. The container is started before the case and removed after it.
+# How docker is reached on that host comes from the environment (never the repo), e.g. "ssh root@<host> docker" or
+# "docker -H ssh://root@<host>"; without it the case reports its set-up as unavailable.
+U7_DOCKER = os.environ.get("TOPCOAT_LIVE_UNRAID_DOCKER", "")
+U7_IMAGE = os.environ.get("TOPCOAT_LIVE_U7_IMAGE", "busybox:1.36")
+U7_LINE = "ERROR u7-probe: cannot open /data/u7-state.db: permission denied"
+U7_RESTARTS = 4
+
+
+def _u7_docker(*args: str, check: bool = True) -> str:
+    cmd = [*shlex.split(U7_DOCKER), *args]
+    return subprocess.run(cmd, capture_output=True, text=True, check=check, timeout=120).stdout.strip()
+
+
+def u7_setup(state: dict, lane: str, rnd: str) -> None:
+    if not U7_DOCKER:
+        raise RuntimeError("set-up unavailable: set TOPCOAT_LIVE_UNRAID_DOCKER to the docker command for the Unraid host")
+    name = "tc-u7-" + re.sub(r"[^a-z0-9]+", "-", f"{rnd}-{lane}".lower()).strip("-")[:40]
+    _u7_docker("rm", "-f", name, check=False)
+    state["u7"] = name  # removed after the case even when the start below fails half-way
+    _u7_docker(
+        "run", "-d", "--name", name, "--restart", f"on-failure:{U7_RESTARTS}", "--label", "topcoat.live=u7", U7_IMAGE,
+        "sh", "-c", f'echo "{U7_LINE}" >&2; sleep 2; exit 3',
+    )
+    # Docker's restart back-off doubles from 100 ms: four restarts are over well inside a minute
+    for _ in range(60):
+        time.sleep(2)
+        if _u7_docker("inspect", "-f", "{{.RestartCount}} {{.State.Running}}", name, check=False) == f"{U7_RESTARTS} false":
+            break
+
+
+def u7_teardown(state: dict) -> None:
+    if state.get("u7"):
+        _u7_docker("rm", "-f", state["u7"], check=False)
+
+
+def j_u7(t, m, s):
+    name = s.get("u7")
+    if not name:
+        return ["set-up did not run"]
+    p = []
+    if name not in t:
+        p.append(f"does not name the container {name}")
+    if not _has(r"neu ?gestartet|Neustart|restart|abgest(ü|ue)rzt|crash", t):
+        p.append("does not say that it restarted or crashed")
+    elif not _has(r"\b\d+\s*(-?mal|x\b|times|Neustarts?|restarts?)|\b\d{1,2}:\d{2}", t):
+        p.append("gives neither a restart count nor times")
+    if not _has(r"permission denied|cannot open|u7-state\.db|keine Berechtigung|Zugriff verweigert", t):
+        p.append("does not give the error line as the reason")
+    if not any(_used(m, c) for c in ("logs.digest", "docker.logs", "logs.search", "compose.logs")):
+        p.append("did not read logs.digest or the Docker logs")
     return p
 
 
@@ -371,6 +427,9 @@ def j_none(t, m, s):
     return ["says it does not know"] if NOT_KNOW.search(t) else []
 
 
+# what a case needs on a machine before it runs and must take away after: case -> (set-up, tear-down)
+SETUPS = {"U7": (u7_setup, u7_teardown)}
+
 # (case, application, turns: [(text, judge or None)])
 CASES = [
     ("F1-2", "dev", [
@@ -394,6 +453,7 @@ CASES = [
     ("U3", "admin", [(f"Gibt es auf {UNRAID} Container, die nicht laufen?", j_u3)]),
     ("U4", "admin", [(f"Wie voll ist die Freigabe {SHARE} auf {UNRAID}?", j_u4)]),
     ("U5", "admin", [("Gab es heute Fehler in Jellyfin?", j_u5)]),
+    ("U7", "admin", [(f"Welcher Container auf {UNRAID} ist heute neu gestartet oder abgestürzt, und warum?", j_u7)]),
     ("U12", "admin", [(f"Mein PC {PC} ist {CRASH_WHEN} beim Spielen abgestürzt. Woran lag es?", j_u12)]),
     ("U13", "admin", [(f"Mein PC {PC} ist {CRASH_WHEN} in Cyberpunk 2077 abgestürzt. Liegt das an meinen Mods?", j_u13)]),
     ("F11", "dev", [
@@ -663,19 +723,9 @@ def isolate(lanes: list[str]) -> dict:
     return original
 
 
-def run_case(
-    case, lane: str, project: str | None, rnd: str, traces: list | None = None, seed: int = 0, run: int = 0
+def _run_turns(
+    name: str, turns, cid: str, lane: str, model: str, node: str, state: dict, traces: list | None, seed: int, run: int
 ) -> list[dict]:
-    name, app, turns = case
-    model, node = lane.split("@", 1)
-    conv = json.loads(api("POST", "/api/conversations", {
-        "title": f"TEST yard {rnd} {name}{f' #{run}' if run else ''} {node}", "application": app, "model": lane,
-        # a research question at the default quality starts a report in the background (minutes);
-        # the yardstick asks for the quick answer, which searches and reads in the chat itself
-        **({"quality": "fast"} if app == "research" else {}),
-    }))
-    cid = conv["id"]
-    state: dict = {"project": project, "since": psql("select now()")[0][0]}
     out = []
     for i, (text, judge) in enumerate(turns, 1):
         unloaded = clear(node, model)
@@ -720,6 +770,31 @@ def run_case(
             **({"others_unloaded": unloaded} if unloaded else {}),
             **({"others_during": during} if during else {}),
         })
+    return out
+
+
+def run_case(
+    case, lane: str, project: str | None, rnd: str, traces: list | None = None, seed: int = 0, run: int = 0
+) -> list[dict]:
+    name, app, turns = case
+    model, node = lane.split("@", 1)
+    conv = json.loads(api("POST", "/api/conversations", {
+        "title": f"TEST yard {rnd} {name}{f' #{run}' if run else ''} {node}", "application": app, "model": lane,
+        # a research question at the default quality starts a report in the background (minutes);
+        # the yardstick asks for the quick answer, which searches and reads in the chat itself
+        **({"quality": "fast"} if app == "research" else {}),
+    }))
+    cid = conv["id"]
+    state: dict = {"project": project, "since": psql("select now()")[0][0]}
+    out = []
+    setup, teardown = SETUPS.get(name, (None, None))
+    try:
+        if setup is not None:
+            setup(state, lane, rnd)
+        out = _run_turns(name, turns, cid, lane, model, node, state, traces, seed, run)
+    finally:
+        if teardown is not None:
+            teardown(state)
     if name == "F7" and project:
         for (sid,) in psql("select id from project_change_sets where status='pending' and project_id='%s' and created_at >= '%s'" % (project, state["since"])):
             api("POST", f"/api/project/changesets/{sid}/refuse", {})

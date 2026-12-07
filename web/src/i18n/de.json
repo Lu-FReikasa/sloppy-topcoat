@@ -1063,6 +1063,7 @@
         "check": "Der allgemeine Zustand dieses Rechners in einem Aufruf: fehlgeschlagene Units, Container mit Problemen, volle Platten, RAM, Last und letzte Fehler."
       },
       "logs": {
+        "digest": "Eine kurze Zusammenfassung der eingerichteten Logs für einen Zeitraum: Anzahl je Stufe, die Arten von Zeilen mit ihrer Anzahl und Ereignisse wie Container-Neustarts.",
         "search": "Einen Text in den Logs aller Container und im Journal auf einmal suchen."
       },
       "certs": {
