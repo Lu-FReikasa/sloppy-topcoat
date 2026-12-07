@@ -1081,3 +1081,95 @@ def test_the_kinds_are_read_from_an_error_search_longer_than_a_run_keeps(
     assert "kinds among the lines shown (2)" in sent and "MovieNfoSaver" in sent
     (finding,) = task["diagnosis"]["findings"]
     assert finding["tag"] == "live" and "misquoted" not in finding
+
+
+# --- a Windows PC that crashed (U12): the hub looks at the time the question names ---------------
+
+PC = [
+    {"node": "node-pc", "capability": cap, "node_id": "node-pc"}
+    for cap in ("windows.events", "windows.system", "windows.services")
+] + tools("tools-unraid-host")
+U12 = "Mein PC node-pc ist am 6. Dezember 2026 gegen 14:47 beim Spielen abgestürzt. Woran lag es?"
+
+
+def test_a_pc_crash_with_a_time_reads_the_crash_events_around_it() -> None:
+    plan = admin_checks.route(U12, PC)
+    assert plan is not None and plan.shape == "pc_crash"
+    assert [(c.capability, c.input) for c in plan.calls] == [
+        ("windows.events", {"preset": "system_crash", "since": "2026-12-06T13:47:00", "limit": 30}),
+        ("windows.events", {"preset": "app_crash", "since": "2026-12-06T13:47:00", "limit": 30}),
+        ("windows.system", {}),
+    ]
+    assert plan.until == "2026-12-06T15:47:00"
+
+
+@pytest.mark.parametrize(
+    ("question", "since"),
+    [
+        ("Why did my PC crash?", admin_checks.PC_CRASH_SINCE),  # no date: the last days
+        ("Warum ist mein Rechner gestern eingefroren?", "yesterday"),
+        ("node-pc hat heute einen Bluescreen gezeigt", "today"),
+    ],
+)
+def test_a_pc_crash_without_a_moment_reads_the_last_days(question: str, since: str) -> None:
+    plan = admin_checks.route(question, PC)
+    assert plan is not None and plan.shape == "pc_crash" and plan.calls[0].input["since"] == since
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Plex ist abgestürzt, warum?",  # an application, not the PC
+        "Starte node-pc nach dem Absturz neu",  # a change: the loop proposes it
+        "Sind auf unraid-host Docker-Container abgestürzt?",
+        "Wie verhindere ich, dass mein PC abstürzt?",  # how to, not what happened
+    ],
+)
+def test_no_pc_crash_check(question: str) -> None:
+    plan = admin_checks.route(question, PC)
+    assert plan is None or plan.shape != "pc_crash"
+
+
+def test_the_pc_crash_note_names_the_events_and_an_empty_range() -> None:
+    plan = admin_checks.route(U12, PC)
+    assert plan is not None
+    crash = {
+        "data": [
+            {
+                "time": "2026-12-06T14:48:02.000+01:00",
+                "Id": 41,
+                "ProviderName": "Microsoft-Windows-Kernel-Power",
+                "data": {
+                    "BugcheckCode": 126,
+                    "bugcheck_name": "SYSTEM_THREAD_EXCEPTION_NOT_HANDLED",
+                },
+            }
+        ],
+        "truncated": False,
+    }
+    results = [
+        (plan.calls[0], "E1", json.dumps(crash)),
+        (plan.calls[1], "E2", json.dumps({"data": [], "truncated": False})),
+        (plan.calls[2], "E3", json.dumps({"crash_dumps": {}})),
+    ]
+    note = admin_checks.hub_note(plan, results)
+    assert (
+        "windows.events system_crash (E1): 1 event(s), newest: 2026-12-06T14:48:02 "
+        "Microsoft-Windows-Kernel-Power 41 (SYSTEM_THREAD_EXCEPTION_NOT_HANDLED)" in note
+    )
+    assert "windows.events app_crash (E2): no event since 2026-12-06T13:47:00" in note
+    assert "events after 2026-12-06T15:47:00 are shown too" in note
+    assert "BugcheckCode 0 means no blue screen" in note
+
+
+def test_an_error_question_with_a_date_searches_that_day_only() -> None:
+    media = [
+        {"node": "tools-unraid-host", "capability": cap, "node_id": "x"}
+        for cap in ("files.search", "files.list", "logs.search")
+    ]
+    plan = admin_checks.route("Hatte jellyfin am 6.12. Fehler?", media)
+    assert plan is not None and plan.shape == "app_errors"
+    assert (plan.since, plan.until) == ("2026-12-06T00:00:00", "2026-12-07T00:00:00")
+    roots = {"roots": [{"path": "/mnt/user/appdata/jellyfin/log", "available": True}]}
+    calls = admin_checks.more_calls(plan, [(plan.calls[0], "E1", json.dumps(roots))])
+    assert calls and all(c.input["until"] == "2026-12-07T00:00:00" for c in calls)

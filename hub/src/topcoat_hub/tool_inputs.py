@@ -61,6 +61,31 @@ def blank_text(
     return out, notes
 
 
+_NOT_TIMED = ("github.", "web.", "repo.", "project.")
+
+
+def time_window(
+    capability: str, call_input: dict[str, Any], schema: Any, window: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """The time range the question names (``question_time.Window``), for a call to a time-filtered
+    read that gives none: without it the tool reads its default (often the last 24 hours) and a
+    look a day later finds nothing (live U12: a crash the question dated was "not found"). The
+    model's own since or until always wins."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if window is None or not isinstance(props, dict) or not isinstance(call_input, dict):
+        return call_input, []
+    if capability.startswith(_NOT_TIMED):
+        return call_input, []  # code and the web: a date in the question is no log window
+    if "since" not in props or call_input.get("since") or call_input.get("until"):
+        return call_input, []
+    out = {**call_input, "since": window.since_text()}
+    added = f"since={out['since']}"
+    if "until" in props:
+        out["until"] = window.until_text()
+        added += f", until={out['until']}"
+    return out, [f"added {added}: the question names {window.named}"]
+
+
 # keys a model uses for a text filter of docker.logs
 _FILTER_KEYS = ("pattern", "grep", "filter", "search", "query", "text", "match")
 # what logs.search takes from a docker.logs call besides the pattern

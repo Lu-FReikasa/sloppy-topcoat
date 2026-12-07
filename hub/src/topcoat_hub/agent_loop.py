@@ -43,6 +43,7 @@ from topcoat_hub import (
     message_tools,
     node_actions,
     project_write_tools,
+    question_time,
     recent_change,
     report,
     report_service,
@@ -2028,6 +2029,13 @@ class AgentLoop:
         s.transcript.append(item)
         await self._step(s.user_id, s.task_id, "observation", data)
 
+    def _named_window(self, s: "_Run") -> question_time.Window | None:
+        """The date or moment the person's question names, once per run (``None`` for none)."""
+        if s.window is False:
+            question = admin_checks.question_of(s.task_prompt or s.prompt)
+            s.window = question_time.named_window(question, s.clock.date())
+        return s.window if isinstance(s.window, question_time.Window) else None
+
     # --- a tool call -----------------------------------------------------------------------
 
     async def _tool(self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]) -> None:
@@ -2121,6 +2129,10 @@ class AgentLoop:
                 a.capability, a.input, match.get("input_schema")
             )
             fitted += blanks
+            a.input, timed = tool_inputs.time_window(
+                a.capability, a.input, match.get("input_schema"), self._named_window(s)
+            )
+            fitted += timed
             if fitted:
                 notes += fitted
                 info = {**info, "input": a.input}
@@ -3061,6 +3073,9 @@ class _Run:
     hits: agent_hits.Hits = field(default_factory=lambda: agent_hits.Hits())
     stages: agent_stages.Stages | None = None  # the plan of a check in steps (Phase 1)
     task_prompt: str = ""  # the task as asked, while ``prompt`` is the current step's text
+    window: Any = (
+        False  # the time the question names (question_time.Window), None, False = not read
+    )
     stage_refs: int = 0  # how many evidence marks there were when the current step began
     stage_shown: set[str] = field(default_factory=set)  # earlier steps' results shown again
     chars_per_token: float = CHARS_PER_TOKEN  # measured from the model's own count, see _fit
