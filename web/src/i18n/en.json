@@ -1327,7 +1327,6 @@
     }
   },
   "order": {
-    "steps": "Step {{n}} of at most {{max}}",
     "noGoal": "Check of the systems",
     "target": "Machine: {{target}}",
     "window": "Period: {{window}}",
@@ -1978,10 +1977,6 @@
     "karten": "Cards when nothing is open"
   },
   "library": {
-    "heading": "Library",
-    "intro": "Reports and documents the assistant made for you, apart from your chats. A chat only hands a task over; the result is kept here.",
-    "empty": "No reports yet. Hand the assistant a task and its report appears here.",
-    "new": "new",
     "madeBy": "Made {{when}}",
     "task": "Task",
     "fromChat": "Handed over in a chat",
@@ -3232,6 +3227,7 @@
     "palette": "Applications",
     "paletteHint": "Find and open anything (Ctrl+K)",
     "paletteSearch": "Application, view, setting …",
+    "paletteKey": "Ctrl+K",
     "paletteNothing": "Nothing found.",
     "programs": "Applications",
     "program": "application",
@@ -3969,10 +3965,6 @@
     "waiting": "Waiting work"
   },
   "reports": {
-    "heading": "Research reports",
-    "intro": "A thorough research ends as a report: a document with a foreword, contents, numbered citations, a list of sources and a note on how it was made. Read it, comment on it, release it, or have it revised.",
-    "empty": "No reports yet. Ask a question in Research at the level Gründlich and its report appears here.",
-    "new": "new",
     "status": {
       "draft": "Draft",
       "reviewed": "Reviewed",
@@ -4158,8 +4150,7 @@
       "meter": "Ctrl+Shift+F shows the frame meter (frames per second, graphics card).",
       "tileNew": "Tile windows",
       "tileHint": "Every window on a screen gets its share of it, new ones too; off, the windows float where they were.",
-      "clipperKey": "Key for the assistant at a window",
-      "keyClipperSaved": "Saved. The new key works at once."
+      "clipperKey": "Key for the assistant at a window"
     }
   },
   "herald": {
