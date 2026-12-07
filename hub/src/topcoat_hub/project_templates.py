@@ -12,6 +12,11 @@ Creating a project from a template runs in **one** transaction through the ordin
 failure leaves nothing behind. The new project's Akte starts with ``project.created`` followed by a
 ``project.from_template`` line that names the template.
 
+Screen-read mark (D131, #472): a template saved from a project that holds text of a run that
+read the screen (``screen_reads.projects_marked``) keeps ``screen_read``; a project created from
+it says so in its ``project.from_template`` line (``screen_read: true``), and the screen-read
+rules count that project as marked from its start.
+
 Known limit: a date is kept as a number of seconds after the anchor, so a copy that crosses a
 daylight-saving change shows the same instants, not the same wall-clock hours.
 """
@@ -24,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import clock
+from topcoat_hub import clock, screen_reads
 from topcoat_hub.models import (
     Project,
     ProjectLabel,
@@ -274,6 +279,7 @@ class TemplateStore:
                 name=name,
                 description=description,
                 content=await build_content(db, user_id, project_id),
+                screen_read=await screen_reads.projects_marked(db, user_id, {project_id}),
             )
             db.add(row)
             try:
@@ -316,7 +322,11 @@ class TemplateStore:
             row = await _get(db, user_id, template_id)
             project = await self._create_from(
                 db, user_id, row.content, title, start_at, identifier,
-                {"template_id": str(row.id), "template": row.name},
+                {
+                    "template_id": str(row.id),
+                    "template": row.name,
+                    **({"screen_read": True} if row.screen_read else {}),
+                },
             )  # fmt: skip
             await db.commit()
             return project.id
