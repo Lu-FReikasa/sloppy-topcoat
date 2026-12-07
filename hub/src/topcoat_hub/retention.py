@@ -7,7 +7,10 @@ Two tables grow with every heartbeat and every call and nothing read them after 
 * ``tool_calls`` -- the audit log of every capability call (D15, D29):
   ``retention_tool_calls_days`` (365) after the call. This is the record of what the assistant
   looked at, so it is kept for a year; an admin who needs it longer sets the number higher
-  (0 = keep for ever).
+  (0 = keep for ever);
+* ``node_benchmarks`` -- every llama-bench run a node reported: ``retention_node_benchmarks_days``
+  (365) after the run, but the newest one with a speed per node and model always stays (the
+  gateway's estimates read it, #607).
 
 Rows are deleted in batches so that one run never holds a lock for long. The chats, notes, tasks and
 their steps are the person's data and are not touched here."""
@@ -16,11 +19,12 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.config import Settings
-from topcoat_hub.models import NodeEvent, ToolCall
+from topcoat_hub.models import NodeBenchmark, NodeEvent, ToolCall
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +39,7 @@ class Retention:
     async def prune(self, now: datetime | None = None) -> dict[str, int]:
         """Delete what is older than the retention; returns how many rows went, per table."""
         now = now or datetime.now(UTC)
-        gone = {"node_events": 0, "tool_calls": 0}
+        gone = {"node_events": 0, "tool_calls": 0, "node_benchmarks": 0}
         days = self.settings.retention_node_events_days
         if days > 0:
             gone["node_events"] = await self._delete(
@@ -46,17 +50,50 @@ class Retention:
             gone["tool_calls"] = await self._delete(
                 ToolCall, ToolCall.id, ToolCall.created_at, now - timedelta(days=days)
             )
+        days = self.settings.retention_node_benchmarks_days
+        if days > 0:
+            # the rows the gateway reads (gateway.newest_benchmarks) stay, however old
+            newest = (
+                select(NodeBenchmark.id)
+                .where(NodeBenchmark.tg_tps > 0)
+                .ext(distinct_on(NodeBenchmark.node_id, NodeBenchmark.model))
+                .order_by(
+                    NodeBenchmark.node_id,
+                    NodeBenchmark.model,
+                    NodeBenchmark.ts.desc(),
+                    NodeBenchmark.id.desc(),
+                )
+            )
+            gone["node_benchmarks"] = await self._delete(
+                NodeBenchmark,
+                NodeBenchmark.id,
+                NodeBenchmark.ts,
+                now - timedelta(days=days),
+                NodeBenchmark.id.not_in(newest),
+            )
         if any(gone.values()):
             log.info("retention: removed %s", ", ".join(f"{n} {t}" for t, n in gone.items() if n))
         return gone
 
-    async def _delete(self, model: type, key: object, when: object, before: datetime) -> int:
+    async def _delete(
+        self,
+        model: type,
+        key: object,
+        when: object,
+        before: datetime,
+        keep: ColumnElement[bool] | None = None,
+    ) -> int:
+        """Delete the rows of ``model`` older than ``before``, in batches; ``keep``: a condition the
+        deleted rows must also meet (the rows it is false for stay)."""
         total = 0
         while True:
             async with self.sessionmaker() as db:
                 ids = (
                     await db.scalars(
-                        select(key).where(when < before).order_by(key).limit(BATCH)  # type: ignore[arg-type]
+                        select(key)  # type: ignore[call-overload]
+                        .where(when < before, *([] if keep is None else [keep]))
+                        .order_by(key)
+                        .limit(BATCH)
                     )
                 ).all()
                 if not ids:

@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from topcoat_hub import stop_reasons
+from topcoat_hub import citation_check, stop_reasons
 from topcoat_hub.message_result import findings_of
 
 LABELS: dict[str, dict[str, str]] = {
@@ -42,6 +42,7 @@ LABELS: dict[str, dict[str, str]] = {
         ),
         "limits_failed": "Nicht erreicht",
         "limits_unbacked": "Ohne wörtlichen Beleg",
+        "limits_not_in_source": "Nicht in der zitierten Quelle",
         "limits_stopped": "Der Lauf endete vorzeitig",
         "limits_uncovered": "Nicht abgedeckt",
         "stop_no_progress": "weil über mehrere Schritte keine neue Quelle und kein neuer Beleg dazukam",
@@ -120,6 +121,7 @@ LABELS: dict[str, dict[str, str]] = {
         ),
         "limits_failed": "Not reached",
         "limits_unbacked": "Without a literal quote",
+        "limits_not_in_source": "Not in the cited source",
         "limits_stopped": "The run ended early",
         "limits_uncovered": "Not covered",
         "stop_no_progress": "because several steps in a row brought no new source and no new evidence",
@@ -419,6 +421,9 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
     ]
     # the placeholder the loop writes when a run ended without a diagnosis is no text of the model
     summary = "" if data.summary.startswith("The run stopped (") else data.summary.strip()
+    # the chapters the model wrote are checked below; a list made from the key claims is not
+    # (the table of key claims checks those already, with their quotes)
+    written = [_without_source_list(text) for _, text in chapters]
     incomplete = bool(data.stop_reason) or not (chapters or summary or data.claims)
     why = _why(data, t) if incomplete else ""
     if not chapters:
@@ -456,6 +461,18 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         del missing
     backed, total = len(table), len(table) + len(unbacked)
 
+    # the chapters get the same mechanical check as a chat answer (citation_check.py, #609): a
+    # sentence that cites E2 while nothing literal of it stands in E2. A mark the run does not
+    # have is listed below already (cites.unknown); pooled S marks are not checked here. The box
+    # shows the marks as the numbers of the sources list, like the chapters do
+    excerpts = {ref: row.excerpt or "" for ref, row in rows.items()}
+    not_in_source: list[str] = []
+    for text in [_without_source_list(foreword), *written]:
+        for finding in citation_check.unbacked(text, excerpts):
+            claim = cites.convert(finding["claim"].lstrip("-*+ ").strip())
+            if finding["rule"] == "not_in_result" and claim not in not_in_source:
+                not_in_source.append(claim)
+
     # the box: what the run could not do. Written by the code, the model cannot reword it.
     limits: list[str] = []
     for call in data.failed:
@@ -465,6 +482,8 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         limits.append(f"{t['limits_failed']}: {_cell(target)} ({_cell(call.get('code', ''))})")
     for claim in unbacked + [p for p in data.open_points if p not in unbacked]:
         limits.append(f"{t['limits_unbacked']}: {_cell(claim)}")
+    for claim in not_in_source:
+        limits.append(f"{t['limits_not_in_source']}: {_cell(claim)}")
     for item in data.must_cover:
         if item not in data.covered:
             limits.append(f"{t['limits_uncovered']}: {_cell(item)}")
@@ -640,6 +659,7 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         "hosts": sorted(hosts),
         "claims_total": total,
         "claims_backed": backed,
+        "citations_not_in_source": len(not_in_source),
         "models": [dict(m) for m in data.models],
         "limits": limits,
         "stop_reason": data.stop_reason,

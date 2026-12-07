@@ -172,6 +172,26 @@ class WikiStore:
         )
         return [Page(p, r) for p, r in rows.all()]
 
+    async def page_texts(self) -> list[tuple[str, str]]:
+        """(path, text of the current version) of every page, in one query (the wiki excerpt of an
+        investigation reads them all, #606)."""
+        rows = await self.db.execute(
+            select(WikiPage.path, ReportVersion.body)
+            .join(Report, Report.id == WikiPage.report_id)
+            .join(
+                ReportVersion,
+                (ReportVersion.report_id == Report.id)
+                & (ReportVersion.version == Report.current_version),
+            )
+            .where(
+                WikiPage.user_id == self.user_id,
+                Report.user_id == self.user_id,
+                ReportVersion.user_id == self.user_id,
+            )
+            .order_by(WikiPage.section, WikiPage.title)
+        )
+        return [(path, body) for path, body in rows.all()]
+
     async def page(self, page_id: uuid.UUID) -> Page:
         row = await self.db.scalar(
             select(WikiPage).where(WikiPage.id == page_id, WikiPage.user_id == self.user_id)

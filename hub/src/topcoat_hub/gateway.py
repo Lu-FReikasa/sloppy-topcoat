@@ -21,7 +21,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import legacy_policy, model_profiles, node_rename
@@ -324,6 +325,22 @@ class Candidate:
     slots: int | None = None
     # the loaded model is a fill load (D135): heavy work needs no reload for more context
     fill: bool = False
+
+
+def newest_benchmarks() -> Select[uuid.UUID, str, float]:
+    """(node, model, tokens per second) of the newest benchmark with a speed, per node and model:
+    what the gateway estimates with. Retention keeps exactly these rows (retention.py)."""
+    return (
+        select(NodeBenchmark.node_id, NodeBenchmark.model, NodeBenchmark.tg_tps)
+        .where(NodeBenchmark.tg_tps > 0)
+        .ext(distinct_on(NodeBenchmark.node_id, NodeBenchmark.model))
+        .order_by(
+            NodeBenchmark.node_id,
+            NodeBenchmark.model,
+            NodeBenchmark.ts.desc(),
+            NodeBenchmark.id.desc(),
+        )
+    )
 
 
 @dataclass(frozen=True)
@@ -1165,14 +1182,10 @@ class Gateway:
             )
             out = []
             speeds: dict[uuid.UUID, dict[str, float]] = {}
-            bench = await db.execute(
-                select(NodeBenchmark.node_id, NodeBenchmark.model, NodeBenchmark.tg_tps).order_by(
-                    NodeBenchmark.ts.desc(), NodeBenchmark.id.desc()
-                )
-            )
+            # the newest measurement with a speed per node and model, not the whole history (#607)
+            bench = await db.execute(newest_benchmarks())
             for bnode, bmodel, tg in bench.all():
-                if tg and tg > 0:
-                    speeds.setdefault(bnode, {}).setdefault(bmodel, float(tg))  # newest wins
+                speeds.setdefault(bnode, {})[bmodel] = float(tg)
             load_speeds: dict[uuid.UUID, dict[str, float]] = {}
             for sp in (await db.scalars(select(NodeSpeed))).all():
                 if sp.tg_tps and sp.tg_tps > 0:  # measured in real answers: before the benchmark

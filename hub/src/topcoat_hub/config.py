@@ -176,12 +176,24 @@ class Settings(BaseSettings):
     # A read call whose node dropped its session a moment ago waits this long for the node to
     # be back and is then asked once more (#397); 0 = never wait.
     tool_reconnect_wait_seconds: float = 10.0
+    # The web.search gate (search_gate.py): searches of all runs go out one at a time with this
+    # gap, so a search engine does not take a burst for a bot and block the hub's address; an
+    # answer is kept this long for the same query; a failed or degraded search (its main engine
+    # blocked) is asked again after these waits (comma separated, seconds) instead of being dropped.
+    search_min_interval_seconds: float = 3.0
+    search_cache_seconds: float = 6 * 3600.0
+    search_retry_waits: str = "30,60,120,240"
+    # the engines whose outage makes a search "degraded" (asked again after a wait)
+    search_main_engines: str = "google cse"
     tool_audit_output_bytes: int = 16 * 1024
     # Old rows leave the tables that only grow (retention.py): what the nodes reported, and the
     # audit log of capability calls. 0 days = keep for ever; the tick is how often the hub looks
     # (0 = never on its own).
     retention_node_events_days: int = 90
     retention_tool_calls_days: int = 365
+    # node benchmark history (pp/tg per run): the newest one with a speed per node and model always
+    # stays, it is what the gateway estimates with (#607)
+    retention_node_benchmarks_days: int = 365
     retention_tick_seconds: float = 6 * 3600.0
     # The inventory of what runs on the nodes (E3-10): how often each connected node is read
     # (0 = only on demand), how long a container or service that vanished stays listed as gone.

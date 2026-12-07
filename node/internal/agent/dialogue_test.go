@@ -124,7 +124,15 @@ func dialogueMessages(t *testing.T, hc *hubConn, id string) ([]protocol.Dialogue
 
 func openDialogue(t *testing.T, hc *hubConn, options string) {
 	t.Helper()
-	hc.send(t, protocol.TypeDialogueOpen, protocol.DialogueOpen{StreamID: dialogueStream, Model: "Haru-4B-Q8_0",
+	openDialogueAs(t, hc, dialogueStream, options)
+}
+
+// openDialogueAs opens a dialogue on its own stream id. A second dialogue in one test needs a
+// new id, as the hub gives one (a UUID) to every dialogue: the node sends dialogue_end before it
+// frees the ended stream's id, so reusing it at once can meet the old one (ledger #586).
+func openDialogueAs(t *testing.T, hc *hubConn, id, options string) {
+	t.Helper()
+	hc.send(t, protocol.TypeDialogueOpen, protocol.DialogueOpen{StreamID: id, Model: "Haru-4B-Q8_0",
 		SampleRate: 48000, Options: json.RawMessage(options)})
 }
 
@@ -290,7 +298,7 @@ func TestNoReferenceIsMadeWithoutVoiceSpeakAssigned(t *testing.T) {
 	if end.Error == nil || end.Error.Code != protocol.ErrInvalidArgs || len(m.made) != 0 {
 		t.Fatalf("end %+v made %v", end, m.made)
 	}
-	openDialogue(t, hc, `{}`)
+	openDialogueAs(t, hc, "7b1e9f00-0000-4000-8000-00000000d1a2", `{}`)
 	hc.waitFor(t, "first frame", func(e protocol.Envelope) bool { return e.Type == protocol.TypeDialogueFrame })
 	if got := openedVoices(m); len(got) != 1 || got[0] != "" || len(m.made) != 0 {
 		t.Fatalf("opened %v made %v", got, m.made)

@@ -316,3 +316,22 @@ def test_nobody_else_moves_a_page(client: TestClient) -> None:
     _, other = make_user(TEST_DB_URL, "zoe")
     r = client.patch(f"/api/wiki/pages/{page['id']}", json={"folder": "Fremd"}, headers=other)
     assert r.status_code == 404
+
+
+def test_page_texts_reads_every_page_in_its_current_version_for_its_owner_only(
+    client: TestClient,
+) -> None:
+    """#606: the wiki excerpt of an investigation reads the pages in one query."""
+    doc, where = document(client)
+    assert client.post(f"/api/project/nodes/{doc}/wiki", headers=AUTH).status_code == 201
+    newer = another_document(client, where, BODY + "\nNeuer Absatz.\n")
+    assert client.post(f"/api/project/nodes/{newer}/wiki", headers=AUTH).json()["version"] == 2
+    other, _ = make_user(TEST_DB_URL, "Other")
+
+    async def read(user_id: uuid.UUID) -> list[tuple[str, str]]:
+        async with client.app.state.sessionmaker() as db:
+            return await WikiStore(db, user_id).page_texts()
+
+    [(path, body)] = client.portal.call(read, DEV_ADMIN_ID)
+    assert path == "B Hub/B12 Wissensbasis" and "Neuer Absatz" in body
+    assert client.portal.call(read, other) == []

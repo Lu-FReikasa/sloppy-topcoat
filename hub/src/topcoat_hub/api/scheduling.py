@@ -16,6 +16,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub import chat_policy, model_facts, model_profiles
 from topcoat_hub import model_switches as model_switches_view
 from topcoat_hub.api import memory as memory_api
+from topcoat_hub.api.scheduling_answers import (
+    ApplicationTable,
+    ChatPolicyView,
+    ChoiceMode,
+    Measurements,
+    ModelSwitches,
+    PoolsView,
+    ProbeResults,
+    QualityCounters,
+    QualityFloors,
+    SchedulingView,
+    TaskStarted,
+)
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
 from topcoat_hub.db import get_db
@@ -181,7 +194,7 @@ async def _view(request: Request, db: AsyncSession) -> dict[str, Any]:
     }
 
 
-@router.get("/scheduling")
+@router.get("/scheduling", response_model=SchedulingView)
 async def get_scheduling(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -208,7 +221,7 @@ async def _known_nodes(db: AsyncSession) -> set[str]:
     return set((await db.scalars(select(Node.name))).all())
 
 
-@router.put("/scheduling")
+@router.put("/scheduling", response_model=SchedulingView)
 async def put_scheduling(
     body: PolicyUpdate,
     request: Request,
@@ -295,14 +308,14 @@ async def _table_view(request: Request) -> dict[str, Any]:
     }
 
 
-@router.get("/scheduling/applications")
+@router.get("/scheduling/applications", response_model=ApplicationTable)
 async def get_table(request: Request, _user: CurrentUser = Depends(require_admin)) -> Any:
     """The table of applications (SCH-04): what is stored, what the older lists say as a table,
     and for every row what it would use right now and why."""
     return await _table_view(request)
 
 
-@router.put("/scheduling/applications")
+@router.put("/scheduling/applications", response_model=ApplicationTable)
 async def put_table(
     body: TableUpdate,
     request: Request,
@@ -391,14 +404,14 @@ async def _pools_view(request: Request) -> dict[str, Any]:
     }
 
 
-@router.get("/scheduling/pools")
+@router.get("/scheduling/pools", response_model=PoolsView)
 async def get_pools(request: Request, _user: CurrentUser = Depends(require_admin)) -> Any:
     """Per node: its models and which of them programs may use (PRG-00). A node that is not
     ``restricted`` offers all of its models."""
     return await _pools_view(request)
 
 
-@router.put("/scheduling/pools")
+@router.put("/scheduling/pools", response_model=PoolsView)
 async def put_pools(
     body: PoolsUpdate,
     request: Request,
@@ -422,7 +435,7 @@ async def put_pools(
     return await _pools_view(request)
 
 
-@router.put("/scheduling/house")
+@router.put("/scheduling/house", response_model=PoolsView)
 async def put_house(
     body: HouseUpdate,
     request: Request,
@@ -509,7 +522,7 @@ async def _sync_house_residents(
         await state.nodes.publish_node(node_id)
 
 
-@router.put("/scheduling/max-loaded")
+@router.put("/scheduling/max-loaded", response_model=PoolsView)
 async def put_max_loaded(
     body: MaxLoadedUpdate,
     request: Request,
@@ -535,7 +548,7 @@ async def put_max_loaded(
     return await _pools_view(request)
 
 
-@router.put("/scheduling/model-kinds")
+@router.put("/scheduling/model-kinds", response_model=PoolsView)
 async def put_model_kinds(
     body: KindsUpdate,
     request: Request,
@@ -566,7 +579,7 @@ class ProbeRequest(BaseModel):
     node: str = Field(min_length=1, max_length=255)
 
 
-@router.post("/scheduling/model-probes")
+@router.post("/scheduling/model-probes", response_model=ProbeResults)
 async def run_model_probes(
     body: ProbeRequest,
     request: Request,
@@ -614,7 +627,7 @@ def _chat_policy_view(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-@router.get("/scheduling/chat-policy")
+@router.get("/scheduling/chat-policy", response_model=ChatPolicyView)
 async def get_chat_policy(
     db: AsyncSession = Depends(get_db), _user: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -624,7 +637,7 @@ async def get_chat_policy(
     return _chat_policy_view(await chat_policy.stored(db))
 
 
-@router.put("/scheduling/chat-policy")
+@router.put("/scheduling/chat-policy", response_model=ChatPolicyView)
 async def put_chat_policy(
     body: ChatPolicyUpdate,
     request: Request,
@@ -662,7 +675,7 @@ async def _floors(db: AsyncSession) -> dict[str, float]:
     }
 
 
-@router.get("/scheduling/quality")
+@router.get("/scheduling/quality", response_model=QualityCounters)
 async def quality_counters(
     days: int = Query(30, ge=1, le=365),
     db: AsyncSession = Depends(get_db),
@@ -722,7 +735,7 @@ class FloorUpdate(BaseModel):
     floor: float | None = Field(None, ge=0, le=1)  # null = no floor
 
 
-@router.put("/scheduling/quality-floor")
+@router.put("/scheduling/quality-floor", response_model=QualityFloors)
 async def put_quality_floor(
     body: FloorUpdate,
     request: Request,
@@ -752,7 +765,7 @@ class ProfileUpdate(BaseModel):
     variant: str | None = Field(None, max_length=40)  # null = back to the model as it is
 
 
-@router.put("/scheduling/model-profile")
+@router.put("/scheduling/model-profile", response_model=PoolsView)
 async def put_model_profile(
     body: ProfileUpdate,
     request: Request,
@@ -792,7 +805,7 @@ def _rate(amount: Any, millis: Any) -> float | None:
     return round(float(amount) * 1000.0 / float(millis), 1)
 
 
-@router.get("/scheduling/measurements")
+@router.get("/scheduling/measurements", response_model=Measurements)
 async def measurements(
     days: int = Query(7, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
@@ -846,7 +859,7 @@ async def measurements(
     return {"days": days, "rows": out}
 
 
-@router.put("/scheduling/choice-mode")
+@router.put("/scheduling/choice-mode", response_model=ChoiceMode)
 async def put_choice_mode(
     body: dict[str, str],
     request: Request,
@@ -868,7 +881,7 @@ async def put_choice_mode(
     return {"mode": services(request).gateway.choice_mode}
 
 
-@router.get("/scheduling/model-switches")
+@router.get("/scheduling/model-switches", response_model=ModelSwitches)
 async def model_switches(
     request: Request,
     days: int = Query(7, ge=1, le=90),
@@ -896,7 +909,7 @@ async def model_switches(
     return {"days": days, "choice_mode": services(request).gateway.choice_mode, **summary}
 
 
-@router.delete("/scheduling")
+@router.delete("/scheduling", response_model=SchedulingView)
 async def reset_scheduling(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -908,7 +921,7 @@ async def reset_scheduling(
     return await _store(request, db, NodePolicy())
 
 
-@router.post("/scheduling/pause")
+@router.post("/scheduling/pause", response_model=SchedulingView)
 async def pause_background(
     body: PauseRequest,
     request: Request,
@@ -936,7 +949,7 @@ RUNNABLE = {
 }
 
 
-@router.post("/scheduling/run/{task}", status_code=202)
+@router.post("/scheduling/run/{task}", status_code=202, response_model=TaskStarted)
 async def run_background_task(
     task: str,
     request: Request,
