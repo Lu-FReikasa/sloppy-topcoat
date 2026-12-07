@@ -2386,6 +2386,9 @@ async def _checked_answer(
     workshop = tool_groups.may_use_workshop(turn.last_user_text, turn.scope)
     step_model = _step_model(state.settings, turn)
     limits = quality.check_limits(turn.quality, fallback, workshop, step_check_model=step_model)
+    # the check limits are a fixed table, not the settings: the wrap-up after calls that bring
+    # back what the run had comes from the settings like an agent task's (agent_loop.enough_seen)
+    limits = replace(limits, max_same_results=getattr(state.settings, "agent_same_results_stop", 0))
     if not fallback and not workshop:  # a slow stand-in or the workshop keep their own room
         limits = turn.policy.apply_limits(limits)
     if order is not None and "host" in order.tools:

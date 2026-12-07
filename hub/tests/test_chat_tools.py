@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import eventually, online_node
-from tests.test_agent import ScriptedModel, finish, use
+from tests.test_agent import ScriptedModel, finish, tool, use
 from tests.test_chat import (
     answer_text,
     new_conv,
@@ -851,3 +851,19 @@ def test_a_node_name_with_tools_in_it_is_no_question_about_abilities() -> None:
     assert chat_tools.names_a_node("Wie geht es alpha?", {"tools-alpha"} | {"x"})
     assert not chat_tools.names_a_node("Welche Tools hast du?", {"tools-alpha"})
     assert chat_tools.check_need(q, {"tools-alpha"}, admin=True) == "check"
+
+
+def test_a_chat_check_whose_calls_bring_back_what_it_had_is_asked_for_its_answer(
+    client: TestClient, world
+) -> None:
+    # the check limits are a table of their own: the setting must reach the chat's check too
+    _, tnode, _ = world
+    look = tool("vm-docker", "docker.logs", container="web", lines=50)
+    again = tool("vm-docker", "docker.logs", container="web", lines=60)  # the same log again
+    model = use(client, look, again, again, finish("web ran out of memory.", FINDINGS))
+    conv = new_conv(client)
+    _, events, _ = ask_with(client, conv, "Was ist mit web los?", "on")
+    assert events[-1][0] == "done"
+    # the first look, the same result, a refused repeat: the answer is asked for without tools
+    assert len(tnode.capability_calls) == 2
+    assert any("brought back what you already had" in str(c[-1]) for c in model.calls)
