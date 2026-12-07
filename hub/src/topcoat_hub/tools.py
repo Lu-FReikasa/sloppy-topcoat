@@ -27,7 +27,7 @@ import jsonschema
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import memory_filter, node_actions, screen_reads
+from topcoat_hub import memory_filter, node_actions, screen_reads, search_gate
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.config import Settings
@@ -242,6 +242,8 @@ class ToolService:
         self.input_guard = input_guard
         # hands a dev node the repository of a repo.* call (devrepos.DevRepoStore.call_spec)
         self.repo_spec = repo_spec
+        # web.search goes out one at a time, cached and asked again when blocked; None = straight
+        self.search_gate: search_gate.SearchGate | None = None
 
     # --- grants --------------------------------------------------------------------
 
@@ -583,16 +585,25 @@ class ToolService:
 
         started = time.monotonic()
         timeout = wait_seconds or self.settings.tool_timeout_seconds
-        try:
+
+        async def send() -> dict[str, Any]:
             try:
-                result = await self.sessions.dispatch(node_id, ACTION, args, timeout)
+                return await self.sessions.dispatch(node_id, ACTION, args, timeout)
             except NodeOffline:
                 # #397: a node that drops its session and is back within seconds (a reconnect, a
                 # replaced session) is asked once more instead of failing the call. Only a
                 # read-only call is repeated: it changes nothing, so a double run is harmless.
                 if info.get("read_only") is not True or not await self._back_soon(node_id):
                     raise
-                result = await self.sessions.dispatch(node_id, ACTION, args, timeout)
+                return await self.sessions.dispatch(node_id, ACTION, args, timeout)
+
+        try:
+            if capability == "web.search" and self.search_gate is not None:
+                # one at a time, cached, asked again when blocked (search_gate.py)
+                key = search_gate.cache_key(node_id, tool_input)
+                result = await self.search_gate.run(key, send)
+            else:
+                result = await send()
         except NodeOffline as exc:
             raise await refuse(409, "node_offline", self._offline_text(node_id, last_seen)) from exc
         except NodeReadOnly as exc:
