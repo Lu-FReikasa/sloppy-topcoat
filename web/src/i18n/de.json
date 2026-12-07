@@ -4449,6 +4449,7 @@
     "repeat": "Wiederholung",
     "collapse": "Wiederholungen kürzen",
     "asAbove": "wie oben",
+    "tabs": "Ansichten des Blatts",
     "tab": {
       "sheet": "Sheet",
       "sources": "Quellen ({{n}})",
