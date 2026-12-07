@@ -2932,8 +2932,10 @@ async def _revise(
 async def _pick_checker(state: Any, turn: Turn, node: str | None) -> str:
     """The model that checks: another model than the answering one when the nodes serve one, else
     the answering model itself (the same rule as ``_verify_answer``). Worker nodes, which keep a
-    small model for background work, never check, as for the review the person asks for (#603)."""
-    reviewer = turn.requested
+    small model for background work, never check, as for the review the person asks for (#603).
+    A pinned conversation starts from the pin (``turn.pinned``), also after a stand-in answered:
+    the check keeps the pin, as the revision does."""
+    reviewer = turn.pinned or turn.requested
     if split_model(reviewer)[0] == turn.model:
         try:
             other = chat_review.pick_reviewer(

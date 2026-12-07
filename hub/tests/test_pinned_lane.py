@@ -197,6 +197,15 @@ async def test_a_worker_node_never_checks_while_another_node_can() -> None:
     assert await answer._pick_checker(only_worker, loose, "node-a") == "small@node-a"
 
 
+async def test_the_checker_keeps_the_pin_after_a_stand_in_answered() -> None:
+    """The pinned node was away, so the row's stand-in ("other" on node-b) answered (D85,
+    pipeline.reserve). With nothing loaded on the pin the check still goes to the pin (where it
+    is refused, as every run of a pinned conversation), never to the stand-in's node."""
+    stand_in = _turn(requested="other@node-b", model="other")
+    away = SimpleNamespace(gateway=_Gateway(_fleet()[1:2]))
+    assert await answer._pick_checker(away, stand_in, "node-b") == "small@node-a"
+
+
 async def test_the_revision_of_a_pinned_answer_stays_on_the_pin() -> None:
     gw = _Gateway()
     state = SimpleNamespace(gateway=gw, settings=SimpleNamespace(agent_min_context=0))
