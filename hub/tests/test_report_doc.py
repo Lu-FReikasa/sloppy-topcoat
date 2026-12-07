@@ -417,3 +417,65 @@ def test_a_list_of_sources_the_model_wrote_in_a_chapter_is_dropped() -> None:
     # text after the list under a higher heading stays
     kept = _without_source_list("### Quellen\n[1] x\n\n## Ausblick\nWeiter.")
     assert kept.strip() == "## Ausblick\nWeiter."
+
+
+def test_a_chapter_sentence_whose_literal_parts_are_not_in_its_source_is_named() -> None:
+    """#609: the chapters get the citation check a chat answer gets (citation_check.unbacked)."""
+    body, meta = build_document(
+        data(
+            failed=[],
+            stop_reason=None,
+            claims=[],
+            sections=[
+                ("Vorwort", "Der Bericht behandelt systemd."),
+                ("Geschichte", "systemd startete 2014 [E2]. Es begann 2010 [E2]."),
+            ],
+        )
+    )
+    box = body[body.index("### Grenzen dieser Recherche") : body.index("## 1. Geschichte")]
+    # the mark reads as the number of the sources list, as in the chapter
+    assert "Nicht in der zitierten Quelle: systemd startete 2014 [1]." in box
+    assert "2010" not in box  # the sentence its source carries stays out of the box
+    assert meta["citations_not_in_source"] == 1
+
+
+def test_a_report_whose_chapters_stand_in_their_sources_names_nothing() -> None:
+    _, meta = build_document(data(failed=[], stop_reason=None, claims=[]))
+    assert meta["citations_not_in_source"] == 0
+    assert meta["limits"] == []
+    _, english = build_document(
+        data(
+            language="en",
+            sections=[("Foreword", "x"), ("History", "It started in 2014 [E2].")],
+        )
+    )
+    assert any(line.startswith("Not in the cited source: ") for line in english["limits"])
+
+
+def test_the_check_skips_what_the_document_drops_or_the_key_claims_check_already() -> None:
+    # a list of sources the model wrote is dropped from the chapter, so it is not checked either
+    _, meta = build_document(
+        data(
+            failed=[],
+            stop_reason=None,
+            claims=[],
+            sections=[
+                ("Vorwort", "x"),
+                (
+                    "Geschichte",
+                    "systemd startete 2010 [E2].\n\n### Quellen\n- Wikipedia, 2025 [E2]",
+                ),
+            ],
+        )
+    )
+    assert meta["citations_not_in_source"] == 0
+    # without chapters the document lists the key claims; their table checks them with quotes
+    _, meta = build_document(
+        data(
+            failed=[],
+            stop_reason=None,
+            sections=[],
+            claims=[{"claim": "systemd startete 2014", "evidence": ["E2"]}],
+        )
+    )
+    assert meta["citations_not_in_source"] == 0
