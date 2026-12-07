@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
+from topcoat_hub import wiki_tools
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.tool_groups import group_of
@@ -236,6 +237,30 @@ def test_wiki_list_with_a_query_names_the_pages_that_hold_its_words_best_first(
     for bad in ({"query": "!!"}, {"query": "x" * 201}, {"filter": "x"}):
         with pytest.raises(ToolError):
             invoke(client, "project", "wiki.list", bad)
+
+
+def test_a_natural_question_ranks_the_page_of_its_topic_above_pages_full_of_common_words() -> None:
+    """#618 review: words that stand on most pages ("was", "das", "wiki") must not lift them above
+    the one page that holds the topic, and the excerpt sits on the topic word."""
+    common = "Was der Hub hier tut, steht im Wiki; das Gateway wählt Knoten. " * 3
+    pages = {f"B{i} Teil {i}": f"# B{i} Teil {i}\n\n" + common for i in range(1, 7)}
+    pages["B9 Sicherung"] = (
+        "# B9 Sicherung\n\n"
+        + "Der Dienst läuft nachts. " * 12
+        + ("Ein Backup der Datenbank entsteht jede Nacht mit pg_dump.")
+    )
+    words = ["was", "sagt", "das", "wiki", "über", "backup"]
+    rarity = wiki_tools.rarities(words, [t + "\n" + x for t, x in pages.items()])
+    scored = {t: wiki_tools.matches(words, t, x, rarity) for t, x in pages.items()}
+    assert max(scored, key=lambda t: scored[t][0]) == "B9 Sicherung"
+    assert "Backup der Datenbank" in scored["B9 Sicherung"][1]
+
+
+def test_the_excerpt_sits_on_the_hit_when_lowering_changes_the_text_length() -> None:
+    """ "İ".lower() is two characters: an offset found in a lowered copy points past the hit."""
+    text = "İ" * 1000 + " the needle is here"
+    _, excerpt = wiki_tools.matches(["needle"], "Page", text)
+    assert "needle" in excerpt
 
 
 def test_the_seeds_give_the_wiki_group_to_projekte_verwaltung_chat_and_entwicklung() -> None:

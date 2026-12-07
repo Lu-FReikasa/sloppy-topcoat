@@ -14,6 +14,7 @@ holds its words, best first, each with the lines around the first hit, so "what 
 about X" is one look instead of a list of every page and a guess.
 """
 
+import math
 import re
 import uuid
 from typing import Any
@@ -79,26 +80,52 @@ READ_DESCRIPTION = (
 )
 
 
-def matches(words: list[str], title: str, text: str) -> tuple[tuple[int, int], str]:
-    """How well a page fits the words of a query: (how many of the words it holds, how often they
-    stand in it, a hit in the title counting three times) and the text around its first hit."""
-    low_title, low_text = title.lower(), text.lower()
+def matches(
+    words: list[str], title: str, text: str, rarity: dict[str, float] | None = None
+) -> tuple[tuple[float, int, int], str]:
+    """How well a page fits the words of a query: (how rare the words it holds are, how many of
+    them it holds, how often they stand in it, a hit in the title counting three times) and the
+    text around the first hit of its rarest word.
+
+    ``rarity`` weighs each word by how few pages hold it, so a word that stands on every page
+    ("das", "the", "wiki") does not lift a page above the one that holds the topic. Positions are
+    searched in ``text`` itself (not in a lowered copy, whose length can differ), so the excerpt
+    sits where the word is."""
+    rarity = rarity or {}
     found = 0
     weight = 0
+    score = 0.0
     first = -1
+    best = -1.0
     for w in words:
-        in_title, in_text = low_title.count(w), low_text.count(w)
-        if in_title or in_text:
-            found += 1
-            weight += 3 * in_title + min(in_text, 20)
-        at = low_text.find(w)
-        if at >= 0 and (first < 0 or at < first):
-            first = at
+        pattern = re.compile(re.escape(w), re.IGNORECASE)
+        in_title = len(pattern.findall(title))
+        hits = list(pattern.finditer(text))
+        if not (in_title or hits):
+            continue
+        found += 1
+        weight += 3 * in_title + min(len(hits), 20)
+        score += rarity.get(w, 1.0)
+        if hits and (
+            rarity.get(w, 1.0) > best or (rarity.get(w, 1.0) == best and hits[0].start() < first)
+        ):
+            best, first = rarity.get(w, 1.0), hits[0].start()
     if first < 0:
-        return (found, weight), text[:EXCERPT_CHARS].strip()
+        return (score, found, weight), " ".join(text[:EXCERPT_CHARS].split())
     start = max(0, first - EXCERPT_CHARS // 3)
     piece = " ".join(text[start : start + EXCERPT_CHARS].split())
-    return (found, weight), ("…" if start else "") + piece
+    return (score, found, weight), ("…" if start else "") + piece
+
+
+def rarities(words: list[str], docs: list[str]) -> dict[str, float]:
+    """How rare each word is across the pages (title and text): log((pages + 1) / pages holding it),
+    so a word on every page counts next to nothing and a word on one page counts most."""
+    low = [d.lower() for d in docs]
+    out: dict[str, float] = {}
+    for w in words:
+        held = sum(1 for d in low if w in d)
+        out[w] = math.log((len(docs) + 1) / held) if held else 0.0
+    return out
 
 
 def tools() -> list[dict[str, Any]]:
@@ -185,12 +212,13 @@ class WikiTools:
         words = list(dict.fromkeys(w.lower() for w in _WORD.findall(query)))
         if not words:
             raise ToolError(422, "invalid_input", "the query has no word to look for")
-        ranked: list[tuple[tuple[int, int], int, Page, str]] = []
+        rarity = rarities(words, [p.row.title + "\n" + texts.get(p.row.path, "") for p in pages])
+        ranked: list[tuple[tuple[float, int, int], int, Page, str]] = []
         for i, p in enumerate(pages):
-            score, excerpt = matches(words, p.row.title, texts.get(p.row.path, ""))
-            if score[0]:
+            score, excerpt = matches(words, p.row.title, texts.get(p.row.path, ""), rarity)
+            if score[1]:
                 ranked.append((score, i, p, excerpt))
-        ranked.sort(key=lambda r: (-r[0][0], -r[0][1], r[1]))
+        ranked.sort(key=lambda r: (-r[0][0], -r[0][1], -r[0][2], r[1]))
         out: dict[str, Any] = {
             "query": query,
             "pages": [{**entry(p), "excerpt": excerpt} for _, _, p, excerpt in ranked[:MAX_HITS]],
