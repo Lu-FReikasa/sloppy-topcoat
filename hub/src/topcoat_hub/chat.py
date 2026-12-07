@@ -544,6 +544,22 @@ NO_FAKE_ACTION_RULES = (
     "now: say what a check would look at and ask the user to confirm, or answer from what you "
     "have and mark it as not verified."
 )
+# a turn whose model may start the tools itself (``Capabilities.decider``): it looks instead of
+# asking. NO_FAKE_ACTION_RULES told such a model "you cannot run anything ... ask the user to
+# confirm", against the decider line before it; follow-up turns of a Development chat then ended
+# on "Soll ich im Repo nachsehen?" instead of a look (live u-d07d, F11: 6 of 7 fails)
+DECIDER_ACTION_RULES = (
+    'Never write a report card or a heading like "[Report card ...]" yourself and never write '
+    "a tool call as text. When the answer needs facts the tools can show (the user's systems, a "
+    f"repository, the notes), call {DECIDER_FUNCTION} in this reply: looking changes nothing and "
+    "needs no permission, so do not offer to look, do not ask whether you should look, and do "
+    "not answer from memory what a look would show. Never say you are searching or checking "
+    "without calling it."
+)
+DECIDER_ACTION_RULES_COMPACT = (
+    f"To look something up, call {DECIDER_FUNCTION} now; never offer to look or ask whether to. "
+    "Never write a report card or a tool call as text yourself."
+)
 REPORT_SHOWN_RULES_COMPACT = (
     'The block "Result of the server check" is already available to the user as a report card. '
     "Do not repeat it: answer what the user asked, directly and completely; no tables. "
@@ -639,7 +655,9 @@ def system_prompt(
         rules += " " + (REPORT_SHOWN_RULES_COMPACT if compact else REPORT_SHOWN_RULES)
     elif check:
         rules += " " + (CHECK_RULES_COMPACT if compact else CHECK_RULES)
-    if capabilities.tools and not check:
+    if capabilities.tools and not check and capabilities.decider:
+        rules += " " + (DECIDER_ACTION_RULES_COMPACT if compact else DECIDER_ACTION_RULES)
+    elif capabilities.tools and not check:
         rules += " " + NO_FAKE_ACTION_RULES
     # where the answer is made comes between the core and the fixed rules, so that the rules stay
     # the last block of the prompt

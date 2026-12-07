@@ -51,6 +51,11 @@ export interface NodeForm {
   memoryMode: MemoryMode;
   /** 0 = automatic: the larger of 4096 MB and 12 % of the RAM */
   memoryReserveMb: number;
+  /**
+   * VRAM a load leaves free when llama.cpp fits the layers to the card (runner.fit_margin_mb,
+   * --fit-target, #673); null = automatic (llama.cpp's 1024 MB; Topcoat's fit estimate 300 MB)
+   */
+  vramMarginMb: number | null;
   backends: BackendEntry[];
   graceSeconds: number;
   cooldownSeconds: number;
@@ -92,6 +97,7 @@ export function formFromConfig(config: Json | null): NodeForm {
     parallel: num(runner.n_parallel) ?? 1,
     memoryMode: mode === "refuse" || mode === "warn" || mode === "off" ? mode : "refuse",
     memoryReserveMb: num(guard.reserve_mb) ?? 0,
+    vramMarginMb: (num(runner.fit_margin_mb) ?? 0) > 0 ? num(runner.fit_margin_mb) : null,
     backends: Object.entries(obj(runner.model_backends)).map(([model, value]) => {
       const entry = obj(value);
       const layers = num(entry.gpu_layers);
@@ -136,6 +142,7 @@ export function applyForm(config: Json, form: NodeForm): Json {
   const guard: Json = { ...obj(runner.memory_guard), mode: form.memoryMode };
   setOrDelete(guard, "reserve_mb", form.memoryReserveMb > 0 ? form.memoryReserveMb : null);
   runner.memory_guard = guard;
+  setOrDelete(runner, "fit_margin_mb", form.vramMarginMb);
   runner.model_backends = Object.fromEntries(
     form.backends
       .filter((b) => b.model.trim())
@@ -195,7 +202,7 @@ export function formProblems(form: NodeForm): string[] {
 
 /**
  * True when the change makes the node restart its runner (the models are unloaded and loaded
- * again): the backend, the placement per model or the memory guard changed.
+ * again): the backend, the placement per model, the memory guard or the VRAM margin changed.
  */
 export function restartNeeded(before: Json | null, after: Json): boolean {
   return placementKey(obj(before?.runner)) !== placementKey(obj(after.runner));
@@ -209,5 +216,6 @@ function placementKey(runner: Json): string {
     obj(runner.model_backends),
     guard.mode ?? "refuse",
     guard.reserve_mb ?? null,
+    runner.fit_margin_mb || null,
   ]);
 }

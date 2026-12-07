@@ -26,7 +26,12 @@
           "architecture": "qwen3",
           "context_length": 40960,
           "embedding_length": 4096,
-          "chat_template": true
+          "chat_template": true,
+          "block_count": 36,
+          "head_count": 32,
+          "head_count_kv": 8,
+          "key_length": 128,
+          "value_length": 128
         }
       },
       {

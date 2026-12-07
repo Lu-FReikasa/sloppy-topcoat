@@ -96,6 +96,7 @@ from topcoat_hub.message_service import MessageService
 from topcoat_hub.message_tools import MessageTools
 from topcoat_hub.metrics import NodeMetrics
 from topcoat_hub.model_downloads import DownloadsService
+from topcoat_hub.model_fit_tool import FitService
 from topcoat_hub.model_transfers import TransferCoordinator
 from topcoat_hub.nodeauth import ChallengeStore
 from topcoat_hub.project_check import SecondLook
@@ -292,6 +293,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
             browser_shot=settings.browser_shot_allowed,
             wiki=WikiTools(s.sessionmaker),
             downloads=s.downloads,
+            fit=FitService(s.sessionmaker),  # will a model fit a node (#672)
         ),
         s.bus.publish,
         settings,

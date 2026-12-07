@@ -472,6 +472,10 @@
       "label": "RAM that stays free",
       "info": "Kept free after a load (MB). Automatic = the larger of 4096 MB and 12 % of the RAM."
     },
+    "vramMargin": {
+      "label": "VRAM that stays free",
+      "info": "Kept free on the graphics card when a model is fitted to it (MB). Small on a machine only Topcoat uses, larger on a desktop PC so programs on it keep room. Topcoat's \"will it fit\" estimate uses the same value. Automatic = llama.cpp's 1024 MB (more on an integrated GPU); the estimate then counts 300 MB."
+    },
     "backends": {
       "info": "Where each model runs. Without an entry the node's backend is used and llama.cpp fits the layers to the free device memory.",
       "add": "Add model",
@@ -4459,6 +4463,7 @@
     "repeat": "repeat",
     "collapse": "Collapse repeats",
     "asAbove": "as above",
+    "tabs": "Views of the sheet",
     "tab": {
       "sheet": "Sheet",
       "sources": "Sources ({{n}})",

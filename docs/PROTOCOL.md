@@ -212,6 +212,12 @@ new node version plus a hub config change. While the build downloads, the runner
   or `memory_guard` restarts the runner (its models are unloaded and reloaded by residents).
   An empty map (`{}`) is valid and means "no overrides" (removing the last entry in the GUI
   leaves one behind); the same holds for `model_context_lengths`.
+- `config.runner.fit_margin_mb` (0..65536, #673): the device memory a load leaves free when
+  llama.cpp fits the layers to the GPU, passed as `--fit-target`; the "at least" context choice and
+  the benchmark's fit runs use the same value, and so does the hub's fit estimate (`model_fit.py`).
+  0 or absent = automatic: llama.cpp's 1024 MB on a discrete GPU, the larger iGPU margin on an
+  iGPU (the hub's estimate then counts 300 MB). A node that runs only Topcoat can take a small
+  value, a desktop PC a larger one. Changing it restarts the runner, like `memory_guard`.
 - **Integrated GPU: the whole model or the CPU (E2-05 B).** An iGPU reports its shared *system*
   memory as free device memory, and llama.cpp's host/pinned buffers come out of the same budget as
   the offloaded layers, so a partial offload never worked on the real laptop (49/49 layers, and
@@ -1631,6 +1637,11 @@ Additive changes in v1 (no version bump):
   `insufficient_disk`, event `benchmark_error`, `benchmark_finished.failed_runs`.
 - E3-01c: `config.runner.jinja`, `config.runner.model_jinja`; hub `GET/PUT /api/agent/settings`.
 - D125 (#50): inventory `models[].projector`, `config.runner.projectors`.
+- #672: inventory `models[].gguf` gains the layer shapes (`block_count`, `head_count`,
+  `head_count_kv` or `head_count_kv_layers`, `key_length`, `value_length`, `sliding_window` with
+  `sliding_window_pattern` or `sliding_window_layers`, `key_length_swa`, `value_length_swa`,
+  `shared_kv_layers`, `expert_count`), read from the header the node already parses; the hub's fit
+  estimate sizes the KV cache from them (`models.fit`). #673: `config.runner.fit_margin_mb`.
 - D126 (#44): `config.images`, inventory `images`.
 - D127 (#53): `config.tools.voice`, capabilities `voice.transcribe`, `voice.speak`.
 - #109: `models.download.target_kind` (`stt`, `tts`), `kind` in its result and in `download_progress`.

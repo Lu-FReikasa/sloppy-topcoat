@@ -122,6 +122,14 @@ only after the signed-in user's click on that one proposal. Off by default
   node `models` (admins only): the newest `download_progress` per node, model and kind of the last
   24 hours with status, MB done and total, percent, speed, seconds left, the age of the last report
   and `stalled` (a running one silent for more than 90 s); running ones unless `include_ended`.
+  `models.fit {model, node?, context?, slots?}` (#672, same node, admins only) computes whether a
+  model a node lists fits each compute node (or the named one): `model_fit.estimate` from the
+  inventory's size and header facts (`models[].gguf`) and the last heartbeat (the biggest discrete
+  card's VRAM after other programs, the node's `runner.fit_margin_mb` or 300 MB, free RAM with
+  Topcoat's own loaded models counted as free, the guard's RAM reserve). Context and slots default
+  to the node's settings for the model, else 8192 and 1. Per node: `verdict` (`fits`,
+  `partial_offload`, `does_not_fit`), weights, KV cache, overhead, `layers_on_gpu`, the RAM the
+  spill needs and the reasons; `kv_from_header: false` when the node reports no layer shapes.
 - **Hub.** `agent_proposals` (per user, `user_id` on every row and query): node, capability, input,
   `reason`, `effect`, `who_notices`, `way_back`, evidence refs, `content_hash` (SHA-256 over all of
   it), `status` `pending | running | executed | failed | refused | expired`, `expires_at`
