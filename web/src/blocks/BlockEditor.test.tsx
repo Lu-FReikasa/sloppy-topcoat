@@ -39,3 +39,20 @@ describe("max_parallel", () => {
     expect(field.getAttribute("list")).toBeNull();
   });
 });
+
+describe("gathering in a for_each", () => {
+  it("offers what the loop writes to collect, a list name and the append switch", () => {
+    const onFields = vi.fn();
+    render(<BlockEditor program={PROGRAM} catalogue={null} onStructure={() => true} onFields={onFields} onRefuse={() => {}} />);
+    fireEvent.click(screen.getByTestId("block-for_each"));
+    const fields = within(screen.getByTestId("block-fields"));
+    const collect = fields.getByLabelText("Sammelt nach jeder Runde") as HTMLSelectElement;
+    expect([...collect.options].map((o) => o.value)).toEqual(["", "a"]);
+    fireEvent.change(collect, { target: { value: "a" } });
+    expect((onFields.mock.calls.at(-1)?.[0] as { stack: Record<string, unknown>[] }).stack[0]?.collect).toBe("a");
+    fireEvent.change(fields.getByLabelText("In die Liste"), { target: { value: "all" } });
+    expect((onFields.mock.calls.at(-1)?.[0] as { stack: Record<string, unknown>[] }).stack[0]?.into).toBe("all");
+    fireEvent.click(fields.getByLabelText("Hängt an die vorhandene Liste an"));
+    expect((onFields.mock.calls.at(-1)?.[0] as { stack: Record<string, unknown>[] }).stack[0]?.append).toBe(true);
+  });
+});
