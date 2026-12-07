@@ -302,3 +302,20 @@ def test_a_node_goes_back_to_an_earlier_version_as_a_new_revision(client: TestCl
         ).status_code
         == 404
     )
+
+
+def test_a_report_is_superseded_by_a_newer_one_and_keeps_only_its_own_keys(
+    client: TestClient,
+) -> None:
+    project = _project(client)
+    old = _node(client, project["id"], kind="report", report_kind="fact", title="Week 1").json()
+    new = _node(client, project["id"], kind="report", report_kind="fact", title="Week 2").json()
+    r = client.post(
+        f"/api/project/nodes/{old['id']}/supersede", json={"by_id": new["id"]}, headers=AUTH
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["supersedes_id"] == old["id"]
+    # the keys of a task (its run setting, requirements) stay off a report's answer
+    assert "requirements" not in r.json() and "run" not in r.json()
+    task = _node(client, project["id"], title="Step").json()
+    assert task["requirements"] == [] and task["mode"] == "read"

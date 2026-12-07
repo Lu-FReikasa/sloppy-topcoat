@@ -820,8 +820,10 @@ def tools_inventory(
                     pattern=text,
                     regex={"type": "boolean"},
                     since=text,
+                    until=text,
                     related={"type": "boolean"},
                     max_matches={"type": "integer"},
+                    max_files={"type": "integer"},
                 ),
             ),
             (

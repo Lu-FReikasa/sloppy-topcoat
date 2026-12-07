@@ -10,6 +10,9 @@ import type {
   Me,
 } from "../types";
 import { askConfirm } from "../components/askConfirm";
+import { usePoll } from "../data/usePoll";
+
+const INDEXING_POLL_MS = 2000;
 
 interface Props {
   api: ApiClient;
@@ -49,11 +52,7 @@ export function KnowledgePage({ api, me, mode = "user" }: Props) {
   const indexing =
     sources?.some((s) => s.status === "indexing" || s.status === "new") ??
     false;
-  useEffect(() => {
-    if (!indexing) return;
-    const timer = setInterval(load, 2000);
-    return () => clearInterval(timer);
-  }, [indexing, load]);
+  usePoll(load, INDEXING_POLL_MS, indexing);
 
   if (care) {
     return (

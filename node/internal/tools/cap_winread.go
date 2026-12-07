@@ -120,6 +120,8 @@ type winCap struct {
 	name, desc, schema, script string
 	// params validates the input and returns the TC_* variables of the script (nil = no input).
 	params func(raw json.RawMessage, o Options) (map[string]string, error)
+	// scoped is params for a filtered read that echoes what it searched (#753); used instead of params.
+	scoped func(raw json.RawMessage, o Options) (map[string]string, *eventScope, error)
 	// post shapes the parsed result (nil = as the script gave it).
 	post func(data any) any
 }
@@ -131,13 +133,22 @@ func (w winCap) capability(o Options) capability.Capability {
 		schema: w.schema,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			env := map[string]string{}
-			if w.params != nil {
+			var scope *eventScope
+			switch {
+			case w.scoped != nil:
+				var err error
+				if env, scope, err = w.scoped(raw, o); err != nil {
+					return nil, err
+				}
+			case w.params != nil:
 				var err error
 				if env, err = w.params(raw, o); err != nil {
 					return nil, err
 				}
-			} else if err := decodeInput(raw, &struct{}{}); err != nil {
-				return nil, err
+			default:
+				if err := decodeInput(raw, &struct{}{}); err != nil {
+					return nil, err
+				}
 			}
 			out, err := o.Windows.Run(ctx, w.script, env, windowsMaxBytes)
 			if err != nil {
@@ -151,12 +162,21 @@ func (w winCap) capability(o Options) capability.Capability {
 				cut, _ := headBytes(text, DefaultMaxOutputBytes)
 				res["text"], res["truncated"] = cut, true // cut JSON is not valid JSON: hand over as text
 			case json.Unmarshal([]byte(text), &data) == nil:
+				if scope != nil {
+					data = scope.take(data)
+					if note := scope.emptyNote(); note != "" {
+						res["note"] = note
+					}
+				}
 				if w.post != nil {
 					data = w.post(data)
 				}
 				res["data"], res["truncated"] = data, false
 			default:
 				res["text"], res["truncated"] = text, false
+			}
+			if scope != nil {
+				res["scope"] = scope.echo()
 			}
 			return res, nil
 		},
@@ -308,23 +328,23 @@ var winCaps = []winCap{
 			`"since":{"type":"string","maxLength":40,"description":"default 24h; a duration like 15m, 2h or 3d, today, yesterday, a date such as 2026-09-30 or an RFC 3339 timestamp"},` +
 			`"level":{"type":"string","enum":["critical","error","warning","information"],"description":"this severity and worse; default warning"},` +
 			`"provider":{"type":"string","maxLength":100,"description":"the exact event source name as Windows has it, wildcard * allowed, e.g. Microsoft-Windows-Kernel-Power, volmgr or Microsoft-Windows-Kernel-PnP. A word such as audio is not a source name: use contains for words (audio devices: provider Microsoft-Windows-Kernel-PnP, or contains audio)"},` +
-			`"contains":{"type":"string","maxLength":100,"description":"text that must appear in the message, case-insensitive, plain text (no regex). Only the newest 1000 events of the window are searched, so keep since short for text searches"},` +
+			`"contains":{"type":"string","maxLength":100,"description":"text that must appear in the message (not the source name: use provider or a preset for that), case-insensitive, plain text (no regex). Only the newest 1000 events of the window are searched, so keep since short for text searches"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":100,"description":"default 30"},` +
 			`"ids":{"type":"array","maxItems":10,"items":{"type":"integer","minimum":1,"maximum":65535},"description":"only these event ids"},` +
 			`"preset":{"type":"string","enum":["app_crash","kernel_power","system_crash","disk","wlan","windows_update"],"description":"a common fault: app_crash (one program crashed: Application Error 1000, Windows Error Reporting 1001), kernel_power (Kernel-Power 41 only, the PC lost power or hung), ` +
 			`system_crash (the whole PC crashed or rebooted: Kernel-Power 41, EventLog 6008 unexpected shutdown, BugCheck 1001 with the stop code, WHEA-Logger 17-20/47 hardware errors, Display 4101 and the GPU drivers nvlddmkm/amdkmdag (driver stopped responding), volmgr 161/162 crash dump written or failed), disk (disk, NTFS and volume errors), wlan (WLAN-AutoConfig, its own log), windows_update (WindowsUpdateClient 20 install failed, 31 download failed). It sets log, provider and ids; level defaults to information"}}}`,
-		params: func(raw json.RawMessage, o Options) (map[string]string, error) {
+		scoped: func(raw json.RawMessage, o Options) (map[string]string, *eventScope, error) {
 			var in struct {
 				Log, Since, Level, Provider, Contains, Preset string
 				Limit                                         int
 				IDs                                           []int `json:"ids"`
 			}
 			if err := decodeInput(raw, &in); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			preset, err := eventPreset(in.Preset, in.Log, in.Provider, in.IDs)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			logDefault, levelDefault := "System", "warning"
 			if in.Preset != "" {
@@ -332,61 +352,63 @@ var winCaps = []winCap{
 			}
 			log, err := oneOf("log", in.Log, logDefault, "System", "Application")
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			level, err := oneOf("level", in.Level, levelDefault, "critical", "error", "warning", "information")
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			idList := make([]string, 0, len(in.IDs))
 			for _, id := range in.IDs {
 				if id < 1 || id > 65535 {
-					return nil, inputErr("ids must be 1..65535")
+					return nil, nil, inputErr("ids must be 1..65535")
 				}
 				idList = append(idList, fmt.Sprint(id))
 			}
-			since := in.Since
-			if since == "" {
+			since, sinceDefault := in.Since, in.Since == ""
+			if sinceDefault {
 				since = "24h"
 			}
 			t, _, err := parseWhen(since, o.now())
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if in.Provider != "" && !winProviderRe.MatchString(in.Provider) {
-				return nil, inputErr("provider may hold letters, digits, space and . _ - * only")
+				return nil, nil, inputErr("provider may hold letters, digits, space and . _ - * only")
 			}
 			if in.Limit == 0 {
 				in.Limit = 30
 			}
 			if in.Limit < 1 || in.Limit > 100 {
-				return nil, inputErr("limit must be 1..100")
+				return nil, nil, inputErr("limit must be 1..100")
 			}
 			if in.Contains != "" && !winPlainRe.MatchString(in.Contains) {
-				return nil, inputErr("contains may hold letters, digits, space and . _ - only")
+				return nil, nil, inputErr("contains may hold letters, digits, space and . _ - only")
 			}
 			levels := map[string]string{"critical": "1", "error": "1,2", "warning": "1,2,3", "information": "1,2,3,4"}[level]
+			scope := &eventScope{log: log, level: level, preset: in.Preset, since: t, sinceDefault: sinceDefault,
+				groups: preset.groups, provider: in.Provider, ids: in.IDs, contains: in.Contains, limit: in.Limit, inWindow: -1}
 			// The text is passed only as an environment variable, never inside the script text.
 			return map[string]string{"TC_LOG": log, "TC_SINCE": t.UTC().Format("2006-01-02T15:04:05Z"), "TC_LEVELS": levels,
 				"TC_PROVIDER": in.Provider, "TC_GROUPS": groupsEnv(preset.groups), "TC_IDS": strings.Join(idList, ","),
-				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains, "TC_DATA": eventDataEnv()}, nil
+				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains, "TC_DATA": eventDataEnv()}, scope, nil
 		},
 		// A provider that never writes to this log makes Get-WinEvent fail with LogsAndProvidersDontOverlap;
 		// that means "no events", not an error. With contains, the newest 1000 events are scanned first.
 		script: `$b=@{LogName=$env:TC_LOG;StartTime=[datetime]::Parse($env:TC_SINCE,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind);` +
 			`Level=[int[]]($env:TC_LEVELS -split ',')};` +
-			`$scan=if($env:TC_CONTAINS){1000}else{[int]$env:TC_LIMIT};$q=@();` +
+			`$scan=if($env:TC_CONTAINS){1000}else{[int]$env:TC_LIMIT};$q=@();$miss=@();` +
 			// a preset (#317) is one query per provider (#541): only the providers this machine has, none = no events
 			`if($env:TC_GROUPS){foreach($g in ($env:TC_GROUPS -split ';')){$p,$i=$g -split '=',2;` +
-			`if(Get-WinEvent -ListProvider $p -ErrorAction SilentlyContinue){$f=$b.Clone();$f.ProviderName=$p;if($i){$f.Id=[int[]]($i -split ',')};$q+=,$f}}}` +
+			`if(Get-WinEvent -ListProvider $p -ErrorAction SilentlyContinue){$f=$b.Clone();$f.ProviderName=$p;if($i){$f.Id=[int[]]($i -split ',')};$q+=,$f}else{$miss+=$p}}}` +
 			// an unknown provider name (a word like "audio" given as a provider) is no events, not a failure (0.2.5)
 			`else{$known=$true;if($env:TC_PROVIDER -and -not $env:TC_PROVIDER.Contains('*')){$known=[bool](Get-WinEvent -ListProvider $env:TC_PROVIDER -ErrorAction SilentlyContinue)};` +
-			`if($known){$f=$b.Clone();if($env:TC_PROVIDER){$f.ProviderName=$env:TC_PROVIDER};if($env:TC_IDS){$f.Id=[int[]]($env:TC_IDS -split ',')};$q+=,$f}};` +
+			`if($known){$f=$b.Clone();if($env:TC_PROVIDER){$f.ProviderName=$env:TC_PROVIDER};if($env:TC_IDS){$f.Id=[int[]]($env:TC_IDS -split ',')};$q+=,$f}else{$miss+=$env:TC_PROVIDER}};` +
 			`$e=@();foreach($f in $q){try{$e+=@(Get-WinEvent -FilterHashtable $f -MaxEvents $scan)}` +
 			// a wildcard provider has no pre-check: no provider of that pattern is no events too (0.2.6)
 			`catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*' -or $_.FullyQualifiedErrorId -like 'LogsAndProvidersDontOverlap*' -or ` +
 			`$_.FullyQualifiedErrorId -like 'NoMatchingProvidersFound*'){}else{throw}}};` +
-			`$e=@($e|Sort-Object TimeCreated,RecordId -Descending|Select-Object -First $scan);` +
+			`$e=@($e|Sort-Object TimeCreated,RecordId -Descending|Select-Object -First $scan);$w=$e.Count;` +
 			`if($env:TC_CONTAINS){$e=@($e|Where-Object{([string]$_.Message) -like ('*'+$env:TC_CONTAINS+'*')}|Select-Object -First ([int]$env:TC_LIMIT))};` +
 			// EventData (#541): only for the provider/id pairs of TC_DATA and only the names listed there;
 			// a field without a name is named by its place, #0, #1 ...
@@ -394,8 +416,10 @@ var winCaps = []winCap{
 			`function D($ev){$n=$dk[$ev.ProviderName+'/'+$ev.Id];if(-not $n){return $null};$o=[ordered]@{};$x=([xml]$ev.ToXml()).Event.EventData;` +
 			`if($x){$j=0;foreach($el in @($x.GetElementsByTagName('Data'))){$k=$el.GetAttribute('Name');if(-not $k){$k='#'+$j};` +
 			`if($n -contains $k){$t=[string]$el.InnerText;if($t.Length -gt 200){$t=$t.Substring(0,200)};$o[$k]=$t};$j++}};$o};` +
-			`J @($e|Select-Object @{n='time';e={$_.TimeCreated.ToString('o')}},Id,ProviderName,LevelDisplayName,` +
-			`@{n='message';e={$m=[string]$_.Message;if($m.Length -gt 600){$m.Substring(0,600)}else{$m}}},@{n='data';e={D $_}})`,
+			// window (#753): the events before the contains filter, so an empty answer can say "0 of N";
+			// missing: the asked providers this machine does not have. UNVERIFIED on real hardware.
+			`J @{window=$w;missing=@($miss);events=@($e|Select-Object @{n='time';e={$_.TimeCreated.ToString('o')}},Id,ProviderName,LevelDisplayName,` +
+			`@{n='message';e={$m=[string]$_.Message;if($m.Length -gt 600){$m.Substring(0,600)}else{$m}}},@{n='data';e={D $_}})}`,
 		post: shapeEvents,
 	},
 	{

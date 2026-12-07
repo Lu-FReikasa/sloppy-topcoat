@@ -134,3 +134,101 @@ def test_the_measurement_seed_is_a_live_setting_off_by_default() -> None:
     param = BY_KEY["measure_seed"]
     assert param.kind == "int" and param.low == 0
     assert Settings.model_fields["measure_seed"].default == 0
+
+
+# --- reads that move on into the unread part of a long file ---------------------------------
+
+
+def test_first_unread_skips_every_shown_range() -> None:
+    shown = [(1, 100), (101, 180), (300, 400)]
+    assert agent_loop.first_unread(shown, 1) == 181
+    assert agent_loop.first_unread(shown, 350) == 401
+    assert agent_loop.first_unread(shown, 200) == 200
+    assert agent_loop.unread_parts(shown, 500) == [(181, 299), (401, 500)]
+    assert agent_loop.unread_parts([(1, 500)], 500) == []
+
+
+def test_a_read_is_new_only_where_it_asks_for_lines_not_shown_yet() -> None:
+    new = agent_loop.reads_unread_lines
+    shown = [(1, 250)]
+    assert new({"start_line": 1000}, shown, 2796)
+    assert new({"start_line": 200}, shown, 2796)  # starts in a shown part, goes on past it
+    assert not new({"start_line": 200, "end_line": 240}, shown, 2796)
+    assert not new({}, [(1, 2796)], 2796)
+    assert not new({"start_line": 1000}, shown, None)  # no line numbers: the count alone decides
+    assert not new({"start_line": "x"}, shown, 2796)
+    assert not new({"start_line": True}, shown, 2796)
+    # the window starts at start_line: creeping the start a line at a time shows nothing new
+    windows = [(1, 250), (251, 500), (501, 750), (751, 1000)]
+    assert not new({"start_line": 2}, windows, 2796)
+    assert not new({"start_line": 600, "end_line": 2796}, windows, 2796)
+    assert new({"start_line": 900}, windows, 2796)  # its window reaches past line 1000
+    assert new({"start_line": 1001}, windows, 2796)
+
+
+def _file(call_input: dict[str, Any], total: int = 1000) -> dict[str, Any]:
+    start = call_input.get("start_line", 1)
+    end = min(call_input.get("end_line", start + 399), total)
+    lines = [f"line {i:04d} " + "x" * 80 for i in range(start, end + 1)]
+    return {
+        "repo": "app",
+        "path": "a.py",
+        "start_line": start,
+        "end_line": end,
+        "total_lines": total,
+        "text": "\n".join(lines),
+    }
+
+
+def test_a_long_file_can_be_read_on_past_the_budget_but_not_read_again(
+    client: TestClient, connect, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live 2026-12-07: four windows of a 2796-line file, then every read from line 1000 was
+    refused with "will not show more" and the run ended repeated_calls. The fake tool node has no
+    workshop: a tool whose output is a file read (lines, total_lines) stands in for repo.read."""
+    from tests.conftest import AUTH
+    from tests.fakenode import eventually, pair, tools_inventory
+
+    real = agent_loop.file_read_key
+
+    def key(node_name: str, capability: str, call_input: dict[str, Any]) -> str | None:
+        if capability == "docker.logs":
+            return f"{node_name}/{call_input.get('container')}"
+        return real(node_name, capability, call_input)
+
+    monkeypatch.setattr(agent_loop, "file_read_key", key)
+    monkeypatch.setattr(agent_loop, "FILE_WINDOW_CAPABILITIES", ("repo.read", "docker.logs"))
+    node_id, secret = pair(client, "vm-docker", role="tools")
+    node = connect(node_id, secret)
+    inv = tools_inventory()
+    for cap in inv["capabilities"]:
+        if cap["name"] == "docker.logs":
+            lines = {"type": "integer", "minimum": 1}
+            cap["input_schema"]["properties"].update(start_line=lines, end_line=lines)
+    node.inventory = inv
+    node.capability_answers["docker.logs"] = _file
+    node.handshake()
+    node.serve()
+
+    def stored() -> None:
+        assert client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+
+    eventually(stored)
+    model = use(
+        client,
+        tool("vm-docker", "docker.logs", container="web"),
+        tool("vm-docker", "docker.logs", container="web", end_line=50),
+        tool("vm-docker", "docker.logs", container="web", end_line=40),  # shown: refused
+        tool("vm-docker", "docker.logs", container="web", start_line=600),  # not shown: read
+        finish("Enough."),
+        max_file_reads=2,
+        max_same_results=0,
+    )
+    wait_for(client, start(client).json()["id"], "done")
+    starts = [c["input"].get("start_line", 1) for c in node.capability_calls]
+    assert starts == [1, 1, 600], [m[-1]["content"][:600] for m in model.calls]
+    refused = model.calls[3][-1]["content"]
+    assert "You already read this file 2 times" in refused
+    first = int(refused.split("Lines ")[1].split("-")[0])
+    assert 50 < first < 200 and f'"start_line": {first}' in refused, refused
+    assert "will not show more" not in refused

@@ -11,6 +11,7 @@ import type {
   SchedulingView,
 } from "../types";
 import { askConfirm } from "../components/askConfirm";
+import { usePoll } from "../data/usePoll";
 
 const POLL_MS = 5000;
 /** Pause lengths offered next to "resume", in minutes. */
@@ -205,9 +206,8 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
   }, [load]);
+  usePoll(load, POLL_MS);
 
   async function run(call: () => Promise<unknown>, after?: () => void) {
     setBusy(true);

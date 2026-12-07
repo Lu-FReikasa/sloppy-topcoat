@@ -111,6 +111,43 @@ describe("InboxPage", () => {
     );
   });
 
+  it("writes a lab digest item in the person's language from its findings (#695)", async () => {
+    const lab = item("l", {
+      kind: "lab_finding",
+      application: "admin",
+      group: "errors",
+      title: "Lab digest: 4 new findings on node-a",
+      summary: "node-a: monitor_down: web",
+      ref: {
+        total: 4,
+        findings: [
+          { kind: "monitor_down", node: "node-a", text: "web", params: { monitor: "web" } },
+          { kind: "restart", node: "node-a", text: "app oom_killed", params: { component: "app", event: "oom_killed" } },
+          { kind: "error_burst", node: "node-a", text: "x", params: { label: "app: timeout", count: 13, usual: "2" } },
+        ],
+      },
+    });
+    const old = item("o", { kind: "lab_finding", application: "dev", title: "Lab digest: 1 new finding on node-b" });
+    const mock = mockFetch({
+      "GET /api/inbox": () => jsonResponse({ items: [lab, old], counts: counts([lab, old]) }),
+      "POST /api/inbox/l/open": () => jsonResponse({ ...lab, read: true }),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<InboxPage api={api} tick={0} />);
+    // an item made before #695 keeps the hub's text
+    expect(await screen.findByText("Lab digest: 1 new finding on node-b")).toBeTruthy();
+    fireEvent.click(await screen.findByText("Labor-Übersicht: 4 neue Befunde auf node-a"));
+    const summary = (await screen.findByTestId("inbox-reading")).querySelector(".inbox-summary");
+    expect(summary?.textContent).toBe(
+      [
+        "node-a: Monitor web ist ausgefallen",
+        "node-a: app wegen Speichermangel beendet",
+        "node-a: app: timeout: ×13, sonst ×2",
+        "… und 1 weitere",
+      ].join("\n"),
+    );
+  });
+
   it("marks everything read in one click; what waits for an action stays", async () => {
     const { api, mock } = hub([item("a"), item("b"), item("u", { urgent: true, unresolved: true, group: "decide" })]);
     render(<InboxPage api={api} tick={0} />);

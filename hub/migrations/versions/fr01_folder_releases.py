@@ -1,7 +1,7 @@
 """fr01: one-off folder releases (D137)
 
 Revision ID: fr01_folder_releases
-Revises: ld02_lab_digests
+Revises: rt01_reasoning_tokens
 Create Date: 2026-12-07
 
 ``folder_releases``: a folder of one node the person released by a click, for one task, read-only,
@@ -15,7 +15,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "fr01_folder_releases"
-down_revision: str | None = "ld02_lab_digests"
+down_revision: str | None = "rt01_reasoning_tokens"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

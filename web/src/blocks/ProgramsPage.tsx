@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -7,6 +7,9 @@ import type { BlockCatalogue, BlockProgramInfo, BlockRunView } from "../types";
 import { BlockEditor } from "./BlockEditor";
 import { checked, type Program } from "./edit";
 import { childGroups, liveByPath, topLevelProgress, type ChainState, type Live } from "./chain";
+import { usePoll } from "../data/usePoll";
+
+const RUN_POLL_MS = 2000;
 
 type Block = Record<string, unknown> & { b: string };
 
@@ -103,7 +106,8 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
   const [run, setRun] = useState<BlockRunView | null>(null);
   const [catalogue, setCatalogue] = useState<BlockCatalogue | null>(null);
   const [history, setHistory] = useState<string[]>([]); // earlier texts of the source, for Undo
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // the run being followed until it ends (its id), read every RUN_POLL_MS while shown
+  const [following, setFollowing] = useState<string | null>(null);
 
   const fail = useCallback(
     (err: unknown) => setMessage({ kind: "bad", text: describeError(toActionError(err), t, i18n) }),
@@ -131,9 +135,17 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
   useEffect(() => {
     api.getBlockCatalogue().then(setCatalogue, () => undefined); // the editor works without it
   }, [api]);
-  useEffect(() => () => {
-    if (timer.current) clearInterval(timer.current);
-  }, []);
+  const followRun = useCallback(() => {
+    if (!following) return;
+    api.getBlockRun(following).then(
+      (view) => {
+        setRun(view);
+        if (view.status !== "running") setFollowing(null);
+      },
+      () => setFollowing(null),
+    );
+  }, [api, following]);
+  usePoll(followRun, RUN_POLL_MS, following !== null);
 
   const current = programs.find((p) => p.name === selected);
   const parsed = parse(text);
@@ -241,16 +253,7 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
       const started = await api.startBlockRun(parsed.program, inputs);
       setRun(started);
       setMessage(null);
-      if (timer.current) clearInterval(timer.current);
-      timer.current = setInterval(() => {
-        api.getBlockRun(started.id).then(
-          (view) => {
-            setRun(view);
-            if (view.status !== "running" && timer.current) clearInterval(timer.current);
-          },
-          () => timer.current && clearInterval(timer.current),
-        );
-      }, 2000);
+      setFollowing(started.id);
     } catch (err) {
       fail(err);
     }

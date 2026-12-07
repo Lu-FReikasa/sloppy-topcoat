@@ -11,6 +11,7 @@ import { formatInt } from "../format";
 import { summarizeTestOutput } from "../summaries";
 import { fixHistory, fixReason, shortPrint, type FixRow } from "./fixHistory";
 import type { IssueFix, IssuePlan, ProjectMandate, ProjectNode } from "./types";
+import { usePoll } from "../data/usePoll";
 
 const BUSY = new Set(["applying", "testing", "queued"]);
 // the shape a plan has (hub fix_steps.parse_plan): what the person fills in when no plan exists yet
@@ -61,11 +62,7 @@ export function IssuePanel({
   }, [load, task.revision]);
 
   const following = fixes.some((f) => BUSY.has(f.state));
-  useEffect(() => {
-    if (!following) return;
-    const timer = window.setInterval(() => void load(), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [following, load]);
+  usePoll(load, POLL_MS, following);
 
   const act = async (run: () => Promise<unknown>) => {
     setBusy(true);
