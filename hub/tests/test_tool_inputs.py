@@ -97,6 +97,10 @@ def test_a_windows_events_preset_drops_the_fields_it_sets_itself() -> None:
     # an unknown preset is the node's to refuse, with the fields as the model gave them
     call = {"preset": "crash", "log": "System"}
     assert events_fix("windows.events", call) == (call, [])
+    # a preset that is no text (models write lists) is the node's to refuse too, not a hub error
+    for odd in (["app_crash"], {"name": "disk"}, 41):
+        call = {"preset": odd, "log": "System"}
+        assert events_fix("windows.events", call) == (call, [])
 
 
 def test_a_provider_that_is_no_source_name_is_left_out() -> None:

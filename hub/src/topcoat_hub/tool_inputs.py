@@ -123,7 +123,7 @@ def events_fix(capability: str, call_input: dict[str, Any]) -> tuple[dict[str, A
         return call_input, []
     out, notes = dict(call_input), []
     preset = out.get("preset")
-    if preset in _PRESETS:
+    if isinstance(preset, str) and preset in _PRESETS:  # a list or object preset is unhashable
         dropped = [k for k in _PRESET_SETS if out.get(k) not in (None, "", [])]
         for k in _PRESET_SETS:
             out.pop(k, None)
