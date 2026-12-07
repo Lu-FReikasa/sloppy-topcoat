@@ -148,3 +148,20 @@ def test_an_optional_text_that_says_nothing_is_left_out() -> None:
     call = {"container": "jellyfin", "node": "", "sort_by": "none"}
     assert blank_text("docker.stats", call, STATS_SCHEMA) == (call, [])
     assert blank_text("docker.stats", {"x": "null"}, {}) == ({"x": "null"}, [])
+
+
+def test_a_searched_or_typed_text_keeps_its_word_for_nothing() -> None:
+    """ "null" in a log line or a file is a real search, so only an empty one is left out."""
+    schema = {
+        "type": "object",
+        "properties": {
+            "contains": {"type": "string"},
+            "grep": {"type": "string"},
+            "value": {"type": "string"},
+        },
+    }
+    call = {"contains": "null", "grep": "None", "value": "nil"}
+    assert blank_text("compose.logs", call, schema) == (call, [])
+    out, notes = blank_text("compose.logs", {"contains": " ", "grep": None}, schema)
+    assert out == {}
+    assert len(notes) == 2
