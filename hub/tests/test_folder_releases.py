@@ -1,0 +1,415 @@
+"""D137: a folder the person released by a click, read by one task of that conversation.
+
+The path rules and the config the node is sent are pure; the binding, the sweep, the mark and the
+card run against a real hub and a protocol-level fake node."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import update
+
+from tests.conftest import AUTH
+from tests.fakenode import FakeNode, eventually, pair, tools_inventory
+from tests.test_tools import set_config, tools_node
+from topcoat_hub import folder_releases as fr
+from topcoat_hub import screen_reads
+from topcoat_hub.models import DEV_ADMIN_ID, AgentTask, Conversation, FolderRelease, ToolCall
+from topcoat_hub.tools import Caller, ToolError
+
+FOLDER = "D:\\Games\\Foo\\logs"
+
+# --- the path rules ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "D:\\Games\\Foo\\logs",
+        "E:\\SteamLibrary\\steamapps\\common\\Foo",
+        "C:\\ProgramData\\Foo\\logs",
+    ],
+)
+def test_a_plain_folder_may_go_on_a_card(path: str) -> None:
+    assert fr.path_refused(path) == ""
+
+
+@pytest.mark.parametrize(
+    "path, why",
+    [
+        ("D:\\", "whole drive"),
+        ("logs\\foo", "drive-letter"),
+        ("\\\\server\\share\\logs", "drive-letter"),
+        (None, "drive-letter"),
+        ("C:\\Windows\\Logs", "profiles"),
+        ("c:\\users\\someone\\AppData\\Local\\Foo", "profiles"),
+        ("C:\\ProgramData", "system folder"),
+        ("D:\\Games\\Foo\\Local Storage", "never released"),
+        ("D:\\Backup\\.ssh", "never released"),
+        ("D:\\Backup\\KeePass\\old", "never released"),
+    ],
+)
+def test_the_hub_refuses_what_it_can_tell_is_wrong(path: Any, why: str) -> None:
+    assert why in fr.path_refused(path)
+
+
+def test_a_release_covers_its_folder_and_below_only() -> None:
+    assert fr.covers(FOLDER, FOLDER)
+    assert fr.covers(FOLDER, "d:/games/foo/LOGS/crash.log")
+    assert not fr.covers(FOLDER, "D:\\Games\\Foo\\logs2\\a.log")  # a sibling with the same start
+    assert not fr.covers(FOLDER, "D:\\Games\\Foo")
+    assert not fr.covers(FOLDER, "D:\\Games\\Foo\\logs\\..\\save.dat")
+    assert not fr.covers(FOLDER, None)
+
+
+def test_the_sent_config_carries_the_releases_and_the_stored_one_never() -> None:
+    stored = {"tools": {"read_roots": ["/srv/logs"], "temp_read_roots": [{"id": "forged"}]}}
+    root = {"id": str(uuid.uuid4()), "path": FOLDER}
+    sent = fr.with_releases(stored, [root])
+    assert sent["tools"] == {"read_roots": ["/srv/logs"], "temp_read_roots": [root]}
+    assert "forged" in str(stored)  # the stored config is not changed
+    assert "temp_read_roots" not in fr.with_releases(stored, [])["tools"]
+    assert fr.with_releases({}, []) == {}
+    assert fr.config_refused({"tools": {"temp_read_roots": []}})
+    assert fr.config_refused({"tools": {"read_roots": []}}) == ""
+
+
+def test_the_card_speaks_the_hubs_words_in_the_persons_language() -> None:
+    en = fr.texts("node-amd", FOLDER, "en")
+    de = fr.texts("node-amd", FOLDER, "de")
+    assert FOLDER in en["effect"] and "30 minutes" in en["effect"] and "200 reads" in en["effect"]
+    assert "20 MB" in en["effect"] and "no web call" in en["who_notices"]
+    assert "30 Minuten" in de["effect"] and "Ordnerfreigaben" in de["way_back"]
+
+
+def test_the_hub_reads_the_same_deny_list_as_the_node() -> None:
+    dirs, globs = fr.deny()
+    assert "local storage" in dirs and ".ssh" in dirs
+    assert "*.kdbx" in globs
+
+
+# --- with a hub and a node --------------------------------------------------------------------
+
+
+def call(client: TestClient, fn: Any, *args: Any, **kw: Any) -> Any:
+    return client.portal.call(lambda: fn(*args, **kw))
+
+
+async def _add(client: TestClient, *rows: Any) -> None:
+    async with client.app.state.sessionmaker() as db:
+        db.add_all(rows)
+        await db.commit()
+
+
+def conversation(client: TestClient) -> uuid.UUID:
+    c = Conversation(id=uuid.uuid4(), user_id=DEV_ADMIN_ID, title="Foo crashes")
+    client.portal.call(_add, client, c)
+    return c.id
+
+
+def a_task(client: TestClient, conv: uuid.UUID | None, status: str = "running") -> uuid.UUID:
+    t = AgentTask(
+        id=uuid.uuid4(),
+        user_id=DEV_ADMIN_ID,
+        prompt="why does Foo crash?",
+        title="Foo",
+        origin="chat",
+        conversation_id=conv,
+        status=status,
+    )
+    client.portal.call(_add, client, t)
+    return t.id
+
+
+async def _set(client: TestClient, model: Any, ident: uuid.UUID, **values: Any) -> None:
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(update(model).where(model.id == ident).values(**values))
+        await db.commit()
+
+
+async def _get(client: TestClient, model: Any, ident: uuid.UUID) -> Any:
+    async with client.app.state.sessionmaker() as db:
+        return await db.get(model, ident)
+
+
+def released_inventory() -> dict[str, Any]:
+    inv = tools_inventory(files=True)
+    inv["capabilities"].append(
+        {
+            "name": "files.read",
+            "description": "files.read (test)",
+            "read_only": True,
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["path"],
+                "properties": {"path": {"type": "string"}},
+            },
+        }
+    )
+    for c in inv["capabilities"]:
+        if c["name"] in fr.READS:
+            c["release"] = True
+    return inv
+
+
+def released_node(client: TestClient, connect: Any, name: str) -> tuple[str, FakeNode]:
+    """A paired, connected tool node whose inventory says it takes folder releases."""
+    node_id, key = pair(client, name, role="tools")
+    node = connect(node_id, key)
+    node.inventory = released_inventory()
+    node.capability_answers["files.read"] = {"path": FOLDER + "\\crash.log", "text": "boom"}
+    node.capability_answers["files.list"] = {"entries": []}
+    node.handshake()
+    node.serve()
+
+    def stored() -> None:
+        caps = client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()
+        offered = {c["name"]: c for c in caps["offered"]}
+        assert offered.get("files.read", {}).get("release") is True, offered.get("files.read")
+
+    eventually(stored)
+    return node_id, node
+
+
+@pytest.fixture
+def windows(client: TestClient, connect) -> tuple[str, FakeNode]:
+    """A connected node that takes folder releases and whose whitelist has the file reads."""
+    node_id, node = released_node(client, connect, "node-amd")
+
+    def allow(c: dict[str, Any]) -> None:
+        caps = c.setdefault("capabilities", [])
+        caps.extend(n for n in fr.READS if n not in caps)
+
+    set_config(client, node_id, allow)
+    client.app.state.settings.proposals_enabled = True
+    return node_id, node
+
+
+def sent_roots(node: FakeNode) -> list[dict[str, Any]]:
+    body = node.configs[-1]["body"] if node.configs else {}
+    cfg = body.get("config", body)
+    return (cfg.get("tools") or {}).get("temp_read_roots") or []
+
+
+def test_an_admin_cannot_write_a_release_into_the_config(client: TestClient, windows) -> None:
+    node_id, _ = windows
+    cfg = client.get(f"/api/nodes/{node_id}", headers=AUTH).json()["config"]
+    root = {
+        "id": str(uuid.uuid4()),
+        "path": FOLDER,
+        "task": str(uuid.uuid4()),
+        "expires_at": "2026-12-07T20:00:00Z",
+        "max_reads": 200,
+        "max_bytes": 20 << 20,
+    }
+    cfg.setdefault("tools", {})["temp_read_roots"] = [root]
+    r = client.put(f"/api/nodes/{node_id}/config", headers=AUTH, json=cfg)
+    assert r.status_code == 400, r.text
+    assert "set by the hub from the person's clicks" in r.text
+
+
+def test_the_first_task_of_the_conversation_takes_the_release_and_only_it(
+    client: TestClient, windows
+) -> None:
+    node_id, node = windows
+    svc: fr.FolderReleases = client.app.state.folder_releases
+    conv = conversation(client)
+    asker = a_task(client, conv, status="done")
+    made = call(client, svc.create, DEV_ADMIN_ID, uuid.UUID(node_id), FOLDER, "crash", None, asker)
+    rid = uuid.UUID(made["id"])
+    assert made["conversation_id"] == str(conv) and made["task_id"] is None
+    # unbound: not sent to the node yet
+    assert call(client, svc.roots, uuid.UUID(node_id)) == []
+
+    first, second, elsewhere = a_task(client, conv), a_task(client, conv), a_task(client, None)
+    nid = uuid.UUID(node_id)
+    path = FOLDER + "\\crash.log"
+    assert call(client, svc.bind_for_call, DEV_ADMIN_ID, nid, elsewhere, path) is None
+    assert call(client, svc.bind_for_call, DEV_ADMIN_ID, nid, first, "D:\\Games\\Bar") is None
+    bound = call(client, svc.bind_for_call, DEV_ADMIN_ID, nid, first, path)
+    assert bound == fr.Bound(rid, first)
+    assert call(client, svc.bind_for_call, DEV_ADMIN_ID, nid, first, FOLDER) == bound
+    assert call(client, svc.bind_for_call, DEV_ADMIN_ID, nid, second, path) is None
+    # another person never reaches it
+    assert call(client, svc.bind_for_call, uuid.uuid4(), nid, first, path) is None
+
+    roots = call(client, svc.roots, nid)
+    assert [(r["id"], r["path"], r["task"]) for r in roots] == [(str(rid), FOLDER, str(first))]
+    assert roots[0]["max_reads"] == 200 and roots[0]["max_bytes"] == 20 << 20
+    eventually(lambda: sent_roots(node) == roots or pytest.fail(str(sent_roots(node))))
+
+    # the task ends: the sweep ends the release and sends the node a config without it
+    call(client, _set, client, AgentTask, first, status="done", finished_at=datetime.now(UTC))
+    assert call(client, svc.sweep) == 1
+    ended = client.portal.call(_get, client, FolderRelease, rid)
+    assert ended.end_reason == "task_ended" and ended.ended_at is not None
+    assert call(client, svc.roots, nid) == []
+    eventually(lambda: sent_roots(node) == [] or pytest.fail(str(sent_roots(node))))
+
+
+def test_an_expired_release_ends_and_a_revoked_one_too(client: TestClient, windows) -> None:
+    node_id, _ = windows
+    svc: fr.FolderReleases = client.app.state.folder_releases
+    nid = uuid.UUID(node_id)
+    a = call(client, svc.create, DEV_ADMIN_ID, nid, FOLDER, "r", None, None)
+    b = call(client, svc.create, DEV_ADMIN_ID, nid, "D:\\Games\\Bar", "r", None, None)
+    past = datetime.now(UTC) - timedelta(seconds=1)
+    call(client, _set, client, FolderRelease, uuid.UUID(a["id"]), expires_at=past)
+    assert call(client, svc.sweep) == 1
+    assert client.portal.call(_get, client, FolderRelease, uuid.UUID(a["id"])).end_reason == (
+        "expired"
+    )
+    listed = client.get("/api/folder-releases", headers=AUTH).json()
+    assert [r["id"] for r in listed["releases"]] == [b["id"]]
+    r = client.post(f"/api/folder-releases/{b['id']}/revoke", headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert r.json()["ended_at"] and r.json()["end_reason"] == "revoked"
+    assert client.get("/api/folder-releases", headers=AUTH).json()["releases"] == []
+    again = client.get("/api/folder-releases?all=true", headers=AUTH).json()["releases"]
+    assert {x["id"] for x in again} == {a["id"], b["id"]}
+
+
+def test_a_read_under_a_release_names_it_marks_the_task_and_is_audited(
+    client: TestClient, windows
+) -> None:
+    node_id, node = windows
+    svc: fr.FolderReleases = client.app.state.folder_releases
+    nid = uuid.UUID(node_id)
+    conv = conversation(client)
+    made = call(client, svc.create, DEV_ADMIN_ID, nid, FOLDER, "crash", None, a_task(client, conv))
+    reader = a_task(client, conv)
+    agent = Caller(DEV_ADMIN_ID, True, "agent")
+    out = call(
+        client,
+        client.app.state.tools.invoke,
+        agent,
+        nid,
+        "files.read",
+        {"path": FOLDER + "\\crash.log"},
+        task_id=reader,
+    )
+    assert out["ok"] is True, out
+    sent = node.capability_calls[-1]
+    assert sent["release"] == {"id": made["id"], "task": str(reader)}
+    assert "release" not in sent["input"]
+
+    async def check() -> tuple[bool, int, Any]:
+        async with client.app.state.sessionmaker() as db:
+            marked = await screen_reads.task_marked(db, DEV_ADMIN_ID, reader)
+            r = await db.get(FolderRelease, uuid.UUID(made["id"]))
+            from sqlalchemy import select
+
+            audit = await db.scalar(
+                select(ToolCall.folder_release_id).where(ToolCall.task_id == reader)
+            )
+        return marked, r.uses, audit
+
+    marked, uses, audit = client.portal.call(check)
+    assert marked is True and uses == 1 and audit == uuid.UUID(made["id"])
+
+    # an ordinary read of the same task elsewhere names no release
+    call(
+        client,
+        client.app.state.tools.invoke,
+        agent,
+        nid,
+        "files.list",
+        {"path": "/srv"},
+        task_id=reader,
+    )
+    assert "release" not in node.capability_calls[-1]
+
+
+def test_a_call_from_the_gui_never_reads_under_a_release(client: TestClient, windows) -> None:
+    node_id, node = windows
+    svc: fr.FolderReleases = client.app.state.folder_releases
+    nid = uuid.UUID(node_id)
+    conv = conversation(client)
+    call(client, svc.create, DEV_ADMIN_ID, nid, FOLDER, "crash", None, a_task(client, conv))
+    gui = Caller(DEV_ADMIN_ID, True, "gui")
+    call(
+        client,
+        client.app.state.tools.invoke,
+        gui,
+        nid,
+        "files.read",
+        {"path": FOLDER + "\\crash.log"},
+        task_id=a_task(client, conv),
+    )
+    assert "release" not in node.capability_calls[-1]
+
+
+# --- the card -----------------------------------------------------------------------------------
+
+
+def test_the_card_is_offered_only_where_the_node_takes_releases(
+    client: TestClient, windows, connect
+) -> None:
+    node_id, _ = windows
+    plain_id, _ = tools_node(client, connect, "node-nvidia", files=True)
+    tools = client.app.state.tools
+    admin = Caller(DEV_ADMIN_ID, True, "agent")
+    offered = call(client, tools.proposable_tools, admin)
+    takes = {t["node_id"] for t in offered if t["capability"] == fr.CAPABILITY}
+    assert node_id in takes and plain_id not in takes
+    # someone without a grant on the node gets no card
+    other = Caller(uuid.uuid4(), False, "agent")
+    assert all(
+        t["capability"] != fr.CAPABILITY for t in call(client, tools.proposable_tools, other)
+    )
+
+
+@pytest.mark.usefixtures("windows")
+def test_the_click_makes_a_release_bound_to_the_conversation(client: TestClient) -> None:
+    proposals = client.app.state.proposals
+    conv = conversation(client)
+    asker = a_task(client, conv)
+    admin = Caller(DEV_ADMIN_ID, True, "agent")
+    tool = next(
+        t
+        for t in call(client, client.app.state.tools.proposable_tools, admin)
+        if t["capability"] == fr.CAPABILITY
+    )
+    item = {"node": "node-amd", "capability": fr.CAPABILITY, "input": {"path": FOLDER}}
+    p, why = proposals._check_folder_release(admin, asker, item, tool, item["input"], "en")
+    assert p is None and "missing reason" in why
+    item["reason"] = "the crash log names the failing module"
+    p, why = proposals._check_folder_release(
+        admin, asker, item, tool, {"path": "C:\\Windows\\x"}, "en"
+    )
+    assert p is None and "Windows folder" in why
+    p, why = proposals._check_folder_release(admin, asker, item, tool, item["input"], "de")
+    assert why == "" and p is not None
+    assert p.kind == fr.FOLDER_RELEASE and p.input == {"path": FOLDER} and p.evidence == []
+    assert "30 Minuten" in p.effect
+    client.portal.call(_add, client, p)
+
+    r = client.post(f"/api/agent/proposals/{p.id}/execute", headers=AUTH)
+    assert r.status_code == 200, r.text
+    listed = client.get("/api/folder-releases", headers=AUTH).json()["releases"]
+    assert len(listed) == 1
+    assert listed[0]["path"] == FOLDER and listed[0]["conversation_id"] == str(conv)
+    assert listed[0]["reason"].startswith("the crash log")
+
+
+def test_the_click_fails_when_the_person_may_no_longer_read_files(
+    client: TestClient, windows
+) -> None:
+    node_id, _ = windows
+    proposals = client.app.state.proposals
+    stranger = Caller(uuid.uuid4(), False, "gui")
+    with pytest.raises(ToolError) as err:
+        call(
+            client,
+            proposals._folder_release,
+            stranger,
+            uuid.uuid4(),
+            uuid.UUID(node_id),
+            {"path": FOLDER},
+            None,
+            "r",
+        )
+    assert err.value.code == "not_granted"

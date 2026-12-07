@@ -1680,6 +1680,135 @@
     "title": "FloorUpdate",
     "type": "object"
    },
+   "FolderReleaseList": {
+    "properties": {
+     "releases": {
+      "items": {
+       "$ref": "#/components/schemas/FolderReleaseView"
+      },
+      "title": "Releases",
+      "type": "array"
+     }
+    },
+    "required": [
+     "releases"
+    ],
+    "title": "FolderReleaseList",
+    "type": "object"
+   },
+   "FolderReleaseView": {
+    "properties": {
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "end_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Reason"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "expires_at": {
+      "title": "Expires At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "max_bytes": {
+      "title": "Max Bytes",
+      "type": "integer"
+     },
+     "max_reads": {
+      "title": "Max Reads",
+      "type": "integer"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     },
+     "uses": {
+      "title": "Uses",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "node_id",
+     "node",
+     "path",
+     "reason",
+     "task_id",
+     "conversation_id",
+     "max_reads",
+     "max_bytes",
+     "uses",
+     "expires_at",
+     "ended_at",
+     "end_reason",
+     "created_at"
+    ],
+    "title": "FolderReleaseView",
+    "type": "object"
+   },
    "FolderRename": {
     "additionalProperties": false,
     "properties": {
@@ -14577,6 +14706,88 @@
      }
     },
     "summary": "Set Upstream"
+   }
+  },
+  "/api/folder-releases": {
+   "get": {
+    "description": "The person's folder releases: the live ones, or with ``all`` the last 100.",
+    "operationId": "list_releases_api_folder_releases_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "all",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "All",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FolderReleaseList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Releases"
+   }
+  },
+  "/api/folder-releases/{release_id}/revoke": {
+   "post": {
+    "description": "End a release now; the node is sent its config without it at once.",
+    "operationId": "revoke_release_api_folder_releases__release_id__revoke_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "release_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Release Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FolderReleaseView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Revoke Release"
    }
   },
   "/api/handovers": {
