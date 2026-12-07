@@ -23,7 +23,8 @@ Node.js ≥ 22.12, Docker (for the dev database), GNU make, golangci-lint v2 (on
 Windows, `-race`, golangci-lint, cross-compile), web (lint, typecheck, vitest, build, the layout
 checks incl. the desktop overlay), hub (ruff, mypy baseline, migrations up/down, pytest on 4
 parallel workers), the integration test, the desktop crates (cargo fmt, test, Windows clippy; each
-skipped with a line when cargo, the Windows target or the GTK packages are missing) and the
+skipped with a line when cargo, the Windows target or the GTK packages are missing), shellcheck
+over the tracked `*.sh` (warnings and errors; through `uvx`, so it needs uv) and the
 advisories (`make audit`, plus `make audit-desktop` when `cargo-audit` is installed; their hits are listed as
 `warn` and do not fail the run, like CI's advisories job). The layout checks need a Chromium
 (`CHROMIUM=<path>` for one that is not Playwright's own).

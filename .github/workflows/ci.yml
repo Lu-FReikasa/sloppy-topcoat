@@ -15,6 +15,7 @@ concurrency:
 env:
   UV_VERSION: "0.8.17"
   GOLANGCI_LINT_VERSION: "v2.14.0"
+  SHELLCHECK_VERSION: "0.11.0.1"
 
 jobs:
   hub:
@@ -226,6 +227,21 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: node
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  shell:
+    # shellcheck over every tracked *.sh, warnings and errors only (its notes and style hints stay
+    # advisory). The pinned PyPI wheel carries the binary, so CI and local-ci.sh run the same version.
+    name: shell (shellcheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: git ls-files -z '*.sh' | xargs -0 uvx --from "shellcheck-py==${SHELLCHECK_VERSION}" shellcheck -S warning
 
   web:
     name: web (eslint + vitest + build + layout)
