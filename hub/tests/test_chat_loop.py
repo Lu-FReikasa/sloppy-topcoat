@@ -2,6 +2,7 @@
 the same diagnosis twice, both ending with "Soll ich dir erklären, wie du das Logging
 aktivierst?"), and the closing answer that must not claim what was not prepared."""
 
+import time
 from types import SimpleNamespace
 
 from topcoat_hub import chat_loop, chat_tools
@@ -60,3 +61,23 @@ def test_the_closing_answer_is_told_when_nothing_was_prepared() -> None:
         _result(notes=["the project.plan.propose of the finish was prepared"]), True
     )
     assert "Never say that something is ready" in chat_tools.NOTHING_PREPARED
+
+
+def test_a_long_answer_full_of_offer_words_is_read_in_bounded_time() -> None:
+    """#591: from every offer phrase the pattern scans to the end; on the whole answer that was
+    quadratic (about a second for 200 KB). Only the end of the text is searched now."""
+    long = "soll ich das prüfen " * 10_000  # 200 KB, many offer phrases, no "?"
+    started = time.perf_counter()
+    assert chat_loop.closing_offer(long) == ""
+    assert not chat_loop.ends_with_offer(long)
+    assert chat_tools.accepted_offer([("user", "x"), ("assistant", long), ("user", "ja")]) is None
+    assert time.perf_counter() - started < 0.1
+    # an offer at the end of a long answer is still found
+    offer = "Soll ich prüfen, ob der Dienst wieder läuft?"
+    assert chat_loop.closing_offer(long + ". " + offer) == offer
+    assert (
+        chat_tools.accepted_offer(
+            [("user", "Warum?"), ("assistant", long + ". " + offer), ("user", "ja")]
+        )
+        is not None
+    )

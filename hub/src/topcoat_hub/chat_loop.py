@@ -9,12 +9,15 @@ own check of the answer."""
 
 import re
 
-# an offer at the end of an answer: "Soll ich …?", "Möchtest du, dass ich …?"
+# an offer at the end of an answer: "Soll ich …?", "Möchtest du, dass ich …?". Search it with
+# ends_with_offer, not on a whole answer: from every offer phrase ``[^?]*`` scans to the end, so a
+# long answer full of them and without a closing "?" takes quadratic time (#591)
 OFFER = re.compile(
     r"\b(?:soll ich|möchtest du,? dass ich|willst du,? dass ich|shall i|should i|do you want me to|"
     r"want me to)\b[^?]*\?\s*$",
     re.IGNORECASE,
 )
+OFFER_TAIL = 400  # characters at the end of a text an offer is looked for in (one sentence)
 SAME_OFFER = 0.6  # share of words two offers have in common to count as the same
 SAME_RESULT = 0.75  # the same for two report summaries
 
@@ -37,10 +40,16 @@ def last_sentence(text: str) -> str:
     return re.split(r"(?<=[.!?])\s+", text.strip())[-1].strip() if text.strip() else ""
 
 
+def ends_with_offer(text: str) -> bool:
+    """Does ``text`` end with an offer? Only its last ``OFFER_TAIL`` characters are searched, so
+    the time stays bounded however long the text is."""
+    return OFFER.search(text[-OFFER_TAIL:]) is not None
+
+
 def closing_offer(text: str) -> str:
     """The offer an answer ends with, or ""."""
     sentence = last_sentence(text)
-    return sentence if OFFER.search(sentence) else ""
+    return sentence if ends_with_offer(sentence) else ""
 
 
 def without_repeated_offer(text: str, earlier_answers: list[str]) -> str:

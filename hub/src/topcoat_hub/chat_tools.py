@@ -158,7 +158,6 @@ _YES = re.compile(
     r"tu das|das wäre gut)?[\s,.!]*$",
     re.IGNORECASE,
 )
-_OFFER = chat_loop.OFFER
 
 
 # What an offer is about. To explain or show how something is done needs no tool; to look or to
@@ -301,7 +300,7 @@ def accepted_offer(history: Sequence[tuple[str, str]]) -> AcceptedOffer | None:
     if len(history) < 3 or history[-1][0] != "user" or not _YES.match(history[-1][1]):
         return None
     role, offer = history[-2]
-    if role != "assistant" or not _OFFER.search(offer.strip()):
+    if role != "assistant" or not chat_loop.ends_with_offer(offer.strip()):
         return None
     asked = next((text for r, text in reversed(history[:-2]) if r == "user"), "")
     sentence = re.split(r"(?<=[.!])\s+", offer.strip())[-1].strip()
