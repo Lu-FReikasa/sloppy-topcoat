@@ -413,7 +413,8 @@ def test_repeating_a_call_is_answered_from_the_evidence_and_ends_in_a_wrap_up(
 ) -> None:
     _, node = vm
     same = tool("vm-docker", "docker.ps")
-    model = use(client, same, same, same, same, finish("Enough."))
+    # max_same_results=0: the repeat guard on its own, without the wrap-up of a server check
+    model = use(client, same, same, same, same, finish("Enough."), max_same_results=0)
     t = wait_for(client, start(client).json()["id"], "done")
     assert len(node.capability_calls) == 1 and t["stop_reason"] == "repeated_calls"
     assert "You already made this call: see [E1]" in model.calls[2][-1]["content"]
@@ -589,6 +590,35 @@ def test_a_restart_continues_a_task_from_its_last_finished_step(client: TestClie
     assert t["diagnosis"]["findings"][0]["tag"] == "live" and t["runs"] == 1
     assert [s["kind"] for s in t["steps"]][:3] == ["assistant", "observation", "assistant"]
     assert "[E1] live · docker.ps" in model.calls[0][-1]["content"]
+
+
+def test_two_writers_of_one_task_never_take_the_same_step_number(client: TestClient) -> None:
+    """#588: a cancel writes its note step through its own session while the running agent writes
+    its own. Both read step_count 1 in memory; the numbers must still be 2 and 3."""
+    from topcoat_hub.models import DEV_ADMIN_ID
+
+    async def race() -> list[int]:
+        maker = client.app.state.sessionmaker
+        async with maker() as db:
+            store = AgentStore(db, DEV_ADMIN_ID)
+            t = await store.create_task("why does web restart?", None, "gui")
+            await store.add_step(t, "note", {"text": "first"})
+        async with maker() as a, maker() as b:
+            sa, sb = AgentStore(a, DEV_ADMIN_ID), AgentStore(b, DEV_ADMIN_ID)
+            ta, tb = await sa.get(t.id), await sb.get(t.id)
+            assert ta is not None and tb is not None
+            assert ta.step_count == tb.step_count == 1
+            await asyncio.gather(
+                sa.add_step(ta, "assistant", {"content": "agent"}),
+                sb.add_step(tb, "note", {"text": "canceled by the user"}),
+            )
+        async with maker() as db:
+            store = AgentStore(db, DEV_ADMIN_ID)
+            again = await store.get(t.id)
+            assert again is not None and again.step_count == 3
+            return [s.seq for s in await store.steps(t.id)]
+
+    assert sorted(client.portal.call(race)) == [1, 2, 3]
 
 
 def test_a_restart_cuts_the_steps_of_block_programs_instead_of_starting_them(

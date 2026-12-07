@@ -1529,6 +1529,7 @@
       "refused": "Abgelehnt",
       "expired": "Abgelaufen"
     },
+    "nodeAction": "Eine Node-Aktion (nur für Admins): Sie geht so an den Node wie dein eigener Klick auf der Seite des Nodes, und der Node prüft sie noch einmal.",
     "preview": "Die Änderung, die committet wird"
   },
   "knowledge": {
@@ -3415,6 +3416,7 @@
     "programs": {
       "research_report": "Recherchebericht mit Überarbeitung",
       "research_team": "Recherchebericht von einem Team aus Recherchierenden",
+      "research_team_workers": "Recherchebericht von einem Team, die Formprüfung auf einem Worker",
       "theme_design": "Desktop-Theme aus einem Prompt: Recherche, Entwurf, Prüfung, Überarbeitung",
       "persona_design": "Persona aus einer Beschreibung: Text, Sätze je Stimmung, Prüfung, Überarbeitung, Probeantwort",
       "two_node_check": "Zwei Antworten, ein drittes Modell vergleicht",
