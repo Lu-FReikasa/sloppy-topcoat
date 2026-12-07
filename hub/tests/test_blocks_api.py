@@ -288,6 +288,57 @@ RULE_CASES: list[tuple[dict[str, Any], str | None]] = [
         },
         "both write a",
     ),
+    # #665: a lane with a for_each hands on the gathered list, not the names inside the loop
+    (
+        {
+            "inputs": {"q": "text", "items": "texts"},
+            "stack": [
+                {
+                    "b": "parallel",
+                    "lanes": [
+                        [
+                            {
+                                "b": "for_each",
+                                "in": "items",
+                                "as": "it",
+                                "collect": "row",
+                                "into": "rows",
+                                "stack": [{"b": "set", "value": "{{it}}", "out": "row"}],
+                            }
+                        ],
+                        [{"b": "set", "value": "{{q}}", "out": "other"}],
+                    ],
+                },
+                {"b": "set", "value": "{{rows}}", "out": "y"},
+            ],
+        },
+        None,
+    ),
+    (
+        {
+            "inputs": {"q": "text", "items": "texts"},
+            "stack": [
+                {
+                    "b": "parallel",
+                    "lanes": [
+                        [
+                            {
+                                "b": "for_each",
+                                "in": "items",
+                                "as": "it",
+                                "collect": "row",
+                                "into": "rows",
+                                "stack": [{"b": "set", "value": "{{it}}", "out": "row"}],
+                            }
+                        ],
+                        [{"b": "set", "value": "{{q}}", "out": "other"}],
+                    ],
+                },
+                {"b": "set", "value": "{{row}}", "out": "y"},
+            ],
+        },
+        "{{row}} is not defined",
+    ),
 ]
 
 
