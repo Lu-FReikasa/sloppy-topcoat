@@ -517,6 +517,16 @@ CHECK_RULES_COMPACT = (
     "result shows it."
 )
 
+# the answer after a check ends on what was found, not on "Soll ich weitere Ereignisse
+# durchsuchen?": the agent's own finish had no offer, the chat's closing answer added one (live
+# u-d07c, U12). A further look is named as a next step the person can ask for.
+NO_LOOK_OFFER_RULE = (
+    'Do not end with a question whether you should look further ("Shall I …?", "Soll ich …?"): '
+    "the check has already looked. If another look would help, name it in one plain sentence as "
+    "a next step the user can ask for."
+)
+NO_LOOK_OFFER_RULE_COMPACT = "Never end by asking whether to look further."
+
 # E3-07 D3: the report card is built by the hub and stands folded in the conversation; the model
 # writes the answer itself.
 REPORT_SHOWN_RULES = (
@@ -655,6 +665,8 @@ def system_prompt(
         rules += " " + (REPORT_SHOWN_RULES_COMPACT if compact else REPORT_SHOWN_RULES)
     elif check:
         rules += " " + (CHECK_RULES_COMPACT if compact else CHECK_RULES)
+    if check:
+        rules += " " + (NO_LOOK_OFFER_RULE_COMPACT if compact else NO_LOOK_OFFER_RULE)
     if capabilities.tools and not check and capabilities.decider:
         rules += " " + (DECIDER_ACTION_RULES_COMPACT if compact else DECIDER_ACTION_RULES)
     elif capabilities.tools and not check:
