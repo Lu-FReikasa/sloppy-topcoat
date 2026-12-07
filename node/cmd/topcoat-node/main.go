@@ -722,6 +722,15 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 			o.Desktop = deskhelper.Client{} // desktop.* asks the helper in the person's session (D131)
 			o.Registry = winreg.Local{}     // windows.registry reads HKLM itself, HKCU through the helper (#317)
 			o.ReleasesOn = true             // files.* read under a one-off folder release (D137)
+			// no release reaches the node's own folders: data (keys, config), install, connectors file
+			cf := connectorsFile
+			if cf == "" {
+				cf = tools.DefaultConnectorsFile()
+			}
+			o.NodeDirs = []string{dataDir, cf}
+			if exe, err := os.Executable(); err == nil {
+				o.NodeDirs = append(o.NodeDirs, filepath.Dir(exe))
+			}
 		}
 		// the credentials of the connector capabilities (Uptime Kuma, Omada) are in a file that is
 		// only read here; without it, or with a section missing, those capabilities are not offered

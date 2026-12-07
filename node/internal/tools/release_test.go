@@ -258,3 +258,55 @@ func TestReleaseDenyPersonLengthens(t *testing.T) {
 		t.Fatal("deny names")
 	}
 }
+
+// TestReleaseNeverReachesTheNodesOwnFolders: the node's data, install folder and connectors file
+// are closed to every release, as the released folder and as a place below a released parent.
+func TestReleaseNeverReachesTheNodesOwnFolders(t *testing.T) {
+	rel, _ := releaseTree(t)
+	own := filepath.Join(rel, "topcoat-node")
+	if err := os.MkdirAll(own, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(own, "node.log"), []byte("own\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{ReleasesOn: true, NodeDirs: []string{own}}
+	if o.releaseRootRefused(own) == nil || o.releaseRootRefused(filepath.Join(own, "logs")) == nil {
+		t.Fatal("the node's own folder was released")
+	}
+	l := NewReleaseLedger(nil)
+	l.Apply(nil)
+	l.Apply([]protocol.TempReadRoot{testRelease(rel, time.Now().Add(30*time.Minute))})
+	ctx := releaseCtx(t, l, relID, relTask)
+	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(own, "node.log")})); err == nil {
+		t.Fatal("a file of the node's own folder was read under a release of its parent")
+	}
+	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "crash.log")})); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestReleaseRootWithALinkRefused: a released folder reached through a link (on Windows also a
+// junction, which EvalSymlinks no longer follows) is refused, wherever the link leads.
+func TestReleaseRootWithALinkRefused(t *testing.T) {
+	rel, _ := releaseTree(t)
+	link := filepath.Join(filepath.Dir(rel), "via")
+	if err := os.Symlink(rel, link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	o := Options{ReleasesOn: true}
+	if o.releaseRootRefused(rel) != nil {
+		t.Fatal("the folder itself must be releasable")
+	}
+	if o.releaseRootRefused(link) == nil || o.releaseRootRefused(filepath.Join(link, "sub")) == nil {
+		t.Fatal("a folder reached through a link was released")
+	}
+}
+
+func TestReleaseDenySystemLeftovers(t *testing.T) {
+	for _, n := range []string{"Windows.old", "$Recycle.Bin", "System Volume Information"} {
+		if !releaseDenied(n, nil) {
+			t.Errorf("%s not denied", n)
+		}
+	}
+}

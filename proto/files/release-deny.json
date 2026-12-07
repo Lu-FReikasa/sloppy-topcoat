@@ -29,7 +29,10 @@
     "wallets",
     "electrum",
     "exodus",
-    "gh"
+    "gh",
+    "windows.old",
+    "$recycle.bin",
+    "system volume information"
   ],
   "file_globs": [
     "*.kdbx",
