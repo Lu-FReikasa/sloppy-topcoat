@@ -29,12 +29,12 @@ privacy of the repo stay strict; everything else is a default you may bend when 
   Postgres with pgvector and run on Linux or WSL, see "Tests and lint" in `docs/DEVELOPMENT.md`). The rules below
   about `remote-ci.sh`, `live_suite.py`, the overlay deploy and hand-overs are for the maintainer's sessions; skip them.
 - open a pull request against `main` with `Closes #<issue>`.
-- **Division of work.** Contributors build everything. Each piece gets one independent review session (never the
-  session that built it), and one more fresh review after a larger rework. The review session fixes what it finds on
-  the branch itself, records each finding with its change and the reason, and posts a verdict plus an overview on the
-  PR. Questions only the maintainer can decide stay open in the PR and make it not ready. A title prefix
-  `[ready to merge]` means reviewed, the review comment is on the PR, and nothing is open for the maintainer. The
-  maintainer merges, deploys and tests.
+- **Division of work.** Contributors build everything (issues labelled `maintainer` excepted, see issue #1). Each
+  piece gets one independent review session (never the session that built it), and one more fresh review after a
+  larger rework. The review session fixes what it finds on the branch itself, records each finding with its change and
+  the reason, and posts a verdict plus an overview on the PR. Questions only the maintainer can decide stay open in
+  the PR and make it not ready. A title prefix `[ready to merge]` means reviewed, the review comment is on the PR, and
+  nothing is open for the maintainer. The maintainer merges, deploys and tests.
 - Both sides watch the whole project, UI and UX included, and file an issue for any problem they notice.
 
 - **Read what you need, not everything.** Start with the newest hand-over in the private docs folder
