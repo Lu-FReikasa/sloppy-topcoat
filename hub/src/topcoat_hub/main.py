@@ -20,6 +20,7 @@ from topcoat_hub import (
     persona_plugins,
     plugin_registry,
     project_events,
+    search_gate,
     tls,
     web_access,
 )
@@ -201,6 +202,7 @@ async def wire_nodes(app: FastAPI, settings: Settings) -> None:
         # nothing private goes into a web search or URL, whoever makes the call
         web_access.make_guard(web_access.private_names_of(s.sessionmaker, settings)),
     )
+    s.tools.search_gate = search_gate.SearchGate.from_settings(settings)
     # the research profile "sheets": its web goes through a node like any other call
     s.sheet_research = SheetResearchService(s.sessionmaker, s.tools, s.gateway)
     s.releases = ReleaseService(

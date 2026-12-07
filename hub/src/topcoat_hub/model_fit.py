@@ -19,14 +19,15 @@ estimate.
 """
 
 import struct
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 MB = 1 << 20
 
-#: VRAM that stays free on the card after a fitting load (D134 section 3). The node's own runner fit
-#: leaves llama.cpp's ``--fit-target`` default (1024 MB) unless the model's plan names another
-#: margin; a caller that wants to predict the runner rather than the D134 rule passes that.
+#: VRAM that stays free on the card after a fitting load when the node's config names no margin
+#: (D134 section 3, #634). A node's own margin is ``runner.fit_margin_mb`` (#673): the node passes
+#: it to llama-server as ``--fit-target`` and the estimate uses it too (``node_margin_mb``).
 DEFAULT_MARGIN_MB = 300
 
 #: RAM a discrete-GPU load needs on the host besides the spill-over (staging, host buffers), as
@@ -54,6 +55,16 @@ _INT_FORMATS = {
     _I64: "<q",
 }
 _FLOAT_SIZES = {_F32: 4, _F64: 8}
+
+
+def node_margin_mb(config: Mapping[str, Any] | None) -> int:
+    """The VRAM margin of a node: its config's ``runner.fit_margin_mb`` (the value its runner
+    leaves free, #673), or ``DEFAULT_MARGIN_MB`` when the config names none (0 = automatic)."""
+    runner = config.get("runner") if isinstance(config, Mapping) else None
+    value = runner.get("fit_margin_mb") if isinstance(runner, Mapping) else None
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return DEFAULT_MARGIN_MB
 
 
 class NotGGUF(ValueError):

@@ -622,6 +622,7 @@ func realRunner(dataDir string, gpus gpu.GPUProvider, sys sysinfo.Provider, logg
 			GuardMode:      guardMode,
 			GuardReserveMB: guardReserve,
 			MaxContext:     c.MaxContextLength,
+			FitMarginMB:    c.FitMarginMB,
 		})
 	}
 }

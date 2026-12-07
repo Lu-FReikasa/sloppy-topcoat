@@ -239,6 +239,17 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
                 onChange={(mb) => update({ memoryReserveMb: mb ?? 0 })}
               />
             </Field>
+            <Field label={t("nodeConfig.vramMargin.label")} info={t("nodeConfig.vramMargin.info")}>
+              <AutoSlider
+                label={t("nodeConfig.vramMargin.label")}
+                value={form.vramMarginMb}
+                min={128}
+                max={8192}
+                step={128}
+                autoLabel={t("nodeConfig.auto")}
+                onChange={(vramMarginMb) => update({ vramMarginMb })}
+              />
+            </Field>
           </Section>
 
           <Section title={t("nodeConfig.section.perModel")}>
