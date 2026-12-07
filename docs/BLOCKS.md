@@ -47,7 +47,7 @@ After an `if`, only what both branches define exists.
 
 A pick chooses model and node from the pool (`pick.py`, pure): `fixed` (`model` or `model@node`), `same_as` (a variable's author),
 `other_than` (variables, lists included, whose authors are avoided; with no other model in the pool the best remaining one is used and the run says
-the result is not independent), `kind` (default `chat`), `rank` (`best`, `fastest`, `largest`, `loaded`, `rated`: the best score of the bench suite named by `suite`, default `answer`; with no current rating it falls back to `best` and the run notes say so), `node`, `min_tps`, `exclusive` (unload the other models of the node before the request: a small card holds one model at a time; skipped while the node answers somebody else).
+the result is not independent), `kind` (default `chat`), `rank` (`best`, `fastest`, `largest`, `loaded`, `rated`: the best score of the bench suite named by `suite`, default `answer`; with no current rating it falls back to `best` and the run notes say so), `node`, `min_tps`, `exclusive` (unload the other models of the node before the request: a small card holds one model at a time; skipped while the node answers somebody else). Unless the pick names its node (`fixed` with a node, or `node`), an exclusive pick keeps its model but first moves to a node that already holds that model loaded and has a free place, then to a node with nothing loaded and a free place, and unloads only when neither exists (#571); the `pick` step shows the node it ran on.
 Only models of the node pools are candidates (`NodePolicy.pools`).
 
 ## Run
