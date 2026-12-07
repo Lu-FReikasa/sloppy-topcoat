@@ -1039,6 +1039,17 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   the SQLite database file of each media server (`com.plexapp.plugins.library.db`, `jellyfin.db`), each inside one
   of `read_roots`. Only `media.history` reads them, with fixed queries; the caller never names a path. Absolute
   POSIX paths without `?`, `#` or `%`. Missing = `media.history` is not offered.
+- **`config.tools.log_sources`** (D133 stage 1, #577; additive, protocol version unchanged): at most 20 sources that
+  `logs.digest` reads, each `{name, kind, files?, units?}`. `name`: 1-32 of `a-z 0-9 _ -`, unique on the node; `kind`: one
+  of `docker`, `journald`, `plex`, `jellyfin` (a new format is a new parser in the node, never a pattern in the config).
+  `plex` and `jellyfin` need `files`: 1-10 absolute paths whose **last part only** may be a glob
+  (`/logs/jellyfin/log_*.log`), each inside one of `read_roots`; `journald` may name `units` (systemd unit names, no
+  leading `-`); `docker` takes neither. Missing = a `containers` source of kind `docker` (where `docker_host` is set)
+  and a `journal` source of kind `journald` (where the host has systemd), so a node offers `logs.digest` after an update
+  with no config change. The node checks every source at every call: a source whose files lie outside `read_roots`,
+  whose name repeats an earlier one or whose kind the host cannot read is listed in the answer as `not_offered` with
+  the reason, and the other sources still work (the config as a whole is never refused for it). The hub's schema
+  must know the section before a node config uses it: update the hub first.
 - **`config.tools.desktop_deny`** (D131; additive, protocol version unchanged): at most 50 program file names
   (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
   `proto/desktop/deny.json`. It can only lengthen that list.
@@ -1337,7 +1348,7 @@ IP/MAC/e-mail, node and user names, private and own domains): a hit is refused w
 `private_data` (naming the kinds, never the values, and the refused input is not stored) and the
 node is never asked.
 ### Collecting capabilities (E3-04)
-Four read-only capabilities of a tool node that replace several calls; none takes a command, a
+Five read-only capabilities of a tool node that replace several calls; none takes a command, a
 program or a host from the caller (every schema is `additionalProperties: false`).
 - **`health.check`** `{since (30m, 2h … default 1h), disk_warn_percent 50–99 (80), error_lines 1–5 (2)}`
   → `{ok, problems[] (one line each), host{load, memory_mb, swap_mb}, disks[] (over the threshold and
@@ -1354,6 +1365,37 @@ program or a host from the caller (every schema is `additionalProperties: false`
   at most 2000 lines per container and 3000 journal lines are read. `note` comes with a plain-text
   pattern that holds `|` and found nothing (the `|` was searched as a character, not as "or", so call
   again with `regex=true`), or with a level that kept no line although others matched.
+- **`logs.digest`** (D133 stage 1, #577) `{since (default 24h), until?, source? (one configured name), min_level
+  info|warning|error (warning), max_templates 1–50 (20)}` → `{since, until?, min_level, sources[], masked, trimmed?}`.
+  One part per source of `config.tools.log_sources`: `{name, kind, ok, totals{level: count} (every parsed line of the
+  window, by level), templates[{key, level, component?, template, count, first, last, sample, hint?}],
+  templates_total, events[{kind, at, component?, sample?, restart_count?, exit_code?, state?}] (oldest first, the
+  newest 20), events_total, scanned{files?|containers?, bytes?, lines, from?, to?}, cut? (bytes|lines|time),
+  problems[]?}`, or `{name, kind, ok: false, not_offered|error}`. Deterministic, no model, no state on the node:
+  - **Parsers** per kind, fixed in the node: `plex` (`Mon DD, YYYY HH:MM:SS.mmm [tid] LEVEL - text`, a `[Component]`
+    at the start of the text is the component), `jellyfin` (`[YYYY-MM-DD HH:MM:SS.mmm +TZ] [ERR] [n] Source: text`),
+    `docker` (the log API with time stamps; the level from the line's marker as in `logs.search`, and a line
+    without a marker that holds an error word is kept with `hint: "error word"`), `journald` (`journalctl -o json`
+    with fixed arguments, the level from `PRIORITY`). A line that does not parse (a stack-trace line) is skipped.
+  - **Mask, then template:** each message passes the node's mask first; then quoted strings, UUIDs, IP addresses,
+    paths, durations, hex runs, request ids and numbers become `<str>`, `<uuid>`, `<ip>`, `<path>`, `<dur>`,
+    `<hex>`, `#<hex>`, `<n>`. `key` is a hash of kind, component, level and template: the same line gives the same
+    key on every call and node. `sample` is the newest masked line of the template (≤300 characters).
+  - **Level filter:** `min_level` picks the templates (`warning` also keeps unmarked lines with an error word,
+    `info` keeps unmarked lines too); `totals` count every level regardless. Templates are sorted worst level
+    first, then by count.
+  - **Events** instead of counts: a container that started in the window (`restarted` when Docker counted
+    restarts; `restart_count` is Docker's total since the container was created), `exited` with a non-zero code,
+    `oom_killed`; `unit_failed` and `unit_restart` from systemd's own lines (`_PID=1`, any level); `server_start`
+    and `library_scan_finished` of Plex and Jellyfin.
+  - **Bounds:** files newest first, from their end, at most 20 files and 8 MiB per source, stopping at the window's
+    start; 2000 lines per container; 3000 journal lines (newest first, `-r`); 10 s for the call (later sources then
+    answer `cut: "time"`). `cut` says what was left out. The answer stays under 32 KiB: fewer templates, then fewer
+    events, then no samples (`trimmed` says so). File sources read only inside `read_roots`, with the checks of
+    `files.read`.
+  - **Grant:** named only (`tools.NAMED_ONLY_PREFIXES`): a `*` grant does not cover it, because it reads the
+    released folders like `files.*`. Real Plex and Jellyfin output is **UNVERIFIED on real hardware**: the parsers
+    follow the documented formats and placeholder fixtures.
 - **Log levels (`level`, #530)** of `logs.search` and `files.search`: a line's level is read from its
   marker where the usual formats put it, never from a word in the message: a bracket (`[ERR]`, `[WRN]`,
   `[FTL]`, `[error]`) or an upper-case word (`ERROR -`, `- WARNING -`) in the first 160 bytes, the

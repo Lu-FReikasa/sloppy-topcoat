@@ -55,7 +55,17 @@ ALL = "*"  # a grant for every read-only capability the node enables
 # desktop.* (D131) reads what is open on a person's own screen: named per node, never by "*".
 # github.* (the GitHub plug-in, D105 step 4) reads with the operator's token: the hub's own tool is
 # for admins only (D49), so another user needs a grant that names it, never "*".
-NAMED_ONLY_PREFIXES = ("shell.", "windows.", "repo.", "files.", "media.", "desktop.", "github.")
+NAMED_ONLY_PREFIXES = (
+    "shell.",
+    "windows.",
+    "repo.",
+    "files.",
+    "media.",
+    "desktop.",
+    "github.",
+    # reads the released folders like files.* (D133); a prefix of one capability
+    "logs.digest",
+)
 
 
 def granted(caller: "Caller", grants: set[str], capability: str) -> bool:
