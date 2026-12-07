@@ -1637,6 +1637,11 @@ Additive changes in v1 (no version bump):
   `insufficient_disk`, event `benchmark_error`, `benchmark_finished.failed_runs`.
 - E3-01c: `config.runner.jinja`, `config.runner.model_jinja`; hub `GET/PUT /api/agent/settings`.
 - D125 (#50): inventory `models[].projector`, `config.runner.projectors`.
+- #672: inventory `models[].gguf` gains the layer shapes (`block_count`, `head_count`,
+  `head_count_kv` or `head_count_kv_layers`, `key_length`, `value_length`, `sliding_window` with
+  `sliding_window_pattern` or `sliding_window_layers`, `key_length_swa`, `value_length_swa`,
+  `shared_kv_layers`, `expert_count`), read from the header the node already parses; the hub's fit
+  estimate sizes the KV cache from them (`models.fit`). #673: `config.runner.fit_margin_mb`.
 - D126 (#44): `config.images`, inventory `images`.
 - D127 (#53): `config.tools.voice`, capabilities `voice.transcribe`, `voice.speak`.
 - #109: `models.download.target_kind` (`stt`, `tts`), `kind` in its result and in `download_progress`.
