@@ -66,6 +66,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/tools/cap_winread.go` | the PowerShell of the `windows.*` capabilities; the event providers and ids of the presets | each `windows.*` capability once, `windows.events` with each preset |
 | `node/internal/tools/cap_wincrash.go` | provider names, event ids and the dump list of a crash | after a real bugcheck: `windows.system` with the crash preset |
 | `node/internal/tools/cap_files.go` | junctions, short names, case, alternate streams | `files.list` and `files.read` on such paths |
+| `node/internal/tools/release_windows.go` | fixed-drive check, Windows folder, profiles folder from ProfileList, link count of a released file; the refusal of a junction or mounted volume in a release path (`release.go`) | a folder release (D137) on a Windows node: read a game log folder, then try a path through a junction (`C:\Documents and Settings`), a hard-linked file, the profiles folder, a USB drive and a volume mounted into a folder |
 | `node/internal/tools/files_path.go` | the same path rules | same check |
 | `node/internal/tools/files_path_test.go` | the same rules, tests written without Windows | the Windows CI job plus the check above |
 | `node/internal/tools/cap_files_windows_test.go` | the same rules, tests written without Windows | same |

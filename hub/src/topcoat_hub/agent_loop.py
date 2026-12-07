@@ -39,6 +39,7 @@ from topcoat_hub import (
     agent_workshop,
     app_catalogue,
     context_fill,
+    folder_releases,
     machine_facts,
     message_tools,
     node_actions,
@@ -1718,13 +1719,14 @@ class AgentLoop:
             return []
         found = tool_groups.apply_scope(found, scope)
         if origin == "chat":
-            # the file changes of the workshop, and the node actions (D134 S2: the report card
-            # under the answer stops a download on the admin's click)
+            # the file changes of the workshop, the node actions (D134 S2: the report card
+            # under the answer stops a download on the admin's click) and a folder release (D137:
+            # the next question of the conversation may read the folder once it is clicked)
             return [
                 t
                 for t in found
                 if t.get("capability") in agent_workshop.CHANGES
-                or t.get("kind") == node_actions.NODE_ACTION
+                or t.get("kind") in (node_actions.NODE_ACTION, folder_releases.FOLDER_RELEASE)
             ]
         return found
 
