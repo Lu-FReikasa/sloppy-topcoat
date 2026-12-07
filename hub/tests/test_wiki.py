@@ -210,6 +210,34 @@ def test_projekte_verwaltung_chat_and_entwicklung_read_the_wiki_in_its_current_v
     assert "B Hub/B12 Wissensbasis" in missing.value.message
 
 
+def test_wiki_list_with_a_query_names_the_pages_that_hold_its_words_best_first(
+    client: TestClient,
+) -> None:
+    """#618: "what does the wiki say about X" is one look, not a list of every page and a guess."""
+    doc, _ = document(client, body=BODY + "\nDer Index nutzt pgvector und eine Volltextsuche.\n")
+    client.post(f"/api/project/nodes/{doc}/wiki", headers=AUTH)
+    other, _ = document(
+        client, body="# B7 Gateway\n\nDer Gateway wählt Knoten; pgvector kommt hier nicht vor.\n",
+        task="B7 Gateway",
+    )  # fmt: skip
+    client.post(f"/api/project/nodes/{other}/wiki", headers=AUTH)
+    assert len(invoke(client, "admin", "wiki.list", {})["pages"]) == 2  # no query: every page
+
+    out = invoke(client, "admin", "wiki.list", {"query": "pgvector Volltextsuche"})
+    # the page with both words first, then the one with one word
+    assert [p["title"] for p in out["pages"]] == ["B12 Wissensbasis", "B7 Gateway"]
+    assert "Volltextsuche" in out["pages"][0]["excerpt"]
+    assert out["pages"][0]["path"] and out["pages"][0]["version"] == 1
+    # a word in the title counts too
+    titled = invoke(client, "project", "wiki.list", {"query": "gateway"})
+    assert [p["title"] for p in titled["pages"]] == ["B7 Gateway"]
+    nothing = invoke(client, "project", "wiki.list", {"query": "kubernetes"})
+    assert nothing["pages"] == [] and "without a query" in nothing["note"]
+    for bad in ({"query": "!!"}, {"query": "x" * 201}, {"filter": "x"}):
+        with pytest.raises(ToolError):
+            invoke(client, "project", "wiki.list", bad)
+
+
 def test_the_seeds_give_the_wiki_group_to_projekte_verwaltung_chat_and_entwicklung() -> None:
     groups = {t["key"]: t["agent"]["tool_scope"]["groups"] for t in builtin_templates()}
     # Chat since 2026-11-12: Clipper at the Wiki window talks in Chat and reads its page
