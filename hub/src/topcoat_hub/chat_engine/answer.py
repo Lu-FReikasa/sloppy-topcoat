@@ -1199,10 +1199,11 @@ async def _write_events(
         except SetError as exc:
             error = str(exc)
             plan.operations = []
+        # inside the try: a stop that cuts this drop short has the line dropped again below
+        await _drop_message(request, user, turn, progress.id)
     except BaseException:  # a stop while it writes: the line goes, nothing shows it running
         await asyncio.shield(_drop_message(request, user, turn, progress.id))
         raise
-    await _drop_message(request, user, turn, progress.id)
     yield chat.sse("progress_done", {"message_id": progress.id})
     if error:
         text = (

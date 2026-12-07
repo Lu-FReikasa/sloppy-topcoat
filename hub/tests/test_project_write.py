@@ -8,6 +8,7 @@ import uuid
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
@@ -196,14 +197,18 @@ def test_asking_to_apply_a_waiting_set_points_to_its_button_and_starts_no_run(
     assert hints and "Angehakte anwenden" in hints[0] and "1.1: body, title «" in hints[0]
 
 
+@pytest.mark.parametrize("when", ["writing", "dropping"])
 def test_a_stop_while_the_tasks_are_written_takes_the_progress_line_away(
-    client: TestClient, connect
+    client: TestClient, connect, monkeypatch: pytest.MonkeyPatch, when: str
 ) -> None:
     """A stop during the writer's model call left 'Writing the tasks …' running in the chat for
-    good (no cleanup ran on a cancel; #586)."""
+    good (no cleanup ran on a cancel; #586). A stop that cuts the drop of the line short after
+    the model answered must not leave it either."""
+    import asyncio
     import threading
 
     from tests.fakenode import eventually
+    from topcoat_hub.chat_engine import answer as steps
 
     fake = online_node(client, connect, "node-a", loaded=["small"])
     use_model(client)
@@ -217,13 +222,26 @@ def test_a_stop_while_the_tasks_are_written_takes_the_progress_line_away(
         )
 
     client.portal.call(setup)
-    writing = threading.Event()
+    writing = threading.Event()  # the moment the stop comes
     release = threading.Event()
+    if when == "dropping":
+        drop = steps._drop_message
+        first = [True]
+
+        async def slow_drop(*args: Any) -> None:
+            if first[0]:  # the stop lands while the line is being dropped
+                first[0] = False
+                writing.set()
+                await asyncio.sleep(1.0)
+            await drop(*args)
+
+        monkeypatch.setattr(steps, "_drop_message", slow_drop)
 
     def answer(req: dict) -> str | None:
         if req["messages"][0]["content"].startswith("You write tasks"):
-            writing.set()
-            release.wait(15)  # the stop comes while the model writes
+            if when == "writing":
+                writing.set()
+                release.wait(15)  # the stop comes while the model writes
             return "### 1.1 Recherche\n- [ ] lesen"
         return None
 
