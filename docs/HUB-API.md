@@ -457,15 +457,17 @@ ended, at most 24 h back. Rows go after `TOPCOAT_RETENTION_LAB_DIGESTS_DAYS` (30
 | `PUT /api/lab-digest/settings` `{on: bool}` | switch the caller's own digest on or off; the next run follows it |
 
 **Findings (stage 3, `lab_rules.py`, no model):** each new digest gets `findings`: `{kind, node, source,
-fingerprint, evidence: {digest, section, template|event|problem|monitor}, text, first_seen, new, notified}`.
+fingerprint, evidence: {digest, section, template|event|problem|monitor}, text, params, first_seen, new, notified}`
+(`params`: the parts of the English `text`, from which the web writes the line in the person's language).
 Kinds: `new_error_template` (an error template not in the person's digests of the node of the last 7 days;
 the first of a person's digests of a node that reads a log source is that source's baseline), `error_burst` (over 5x the median count of its last 24
 runs, at least 3 runs), `restart` (a container restarted/exited/OOM-killed, a unit failed or restarted),
 `unhealthy` (container, RAM, swap, load from `health.check`), `disk`, `monitor_down`, `node_offline` (two
 runs in a row). A fingerprint open in the newest earlier digest that read its section is not new again (an offline
 run closes nothing). One inbox item `lab_finding`
-(application `admin`, group errors, `ref.findings`, `ref.digests`) per run names every finding not told yet;
-in the person's quiet hours (`users.project_quiet_*`) it waits for the first run after them.
+(application `admin`, group errors, `ref.findings` (at most 20), `ref.total`, `ref.digests`) per run names every
+finding not told yet; in the person's quiet hours (`users.project_quiet_*`) it waits for the first run after them,
+and a finding whose section the person may no longer read by then is dropped, not told.
 
 | Request | Meaning |
 |---|---|

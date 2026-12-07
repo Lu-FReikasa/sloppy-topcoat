@@ -2616,7 +2616,29 @@
       "results": "Results"
     },
     "look": "Look into it",
-    "lookShow": "Show the look into it"
+    "lookShow": "Show the look into it",
+    "lab": {
+      "titleOne": "Lab digest: 1 new finding on {{nodes}}",
+      "titleMany": "Lab digest: {{count}} new findings on {{nodes}}",
+      "machines": "{{count}} machines",
+      "more": "… and {{count}} more",
+      "line": {
+        "new_error_template": "new error {{label}} (×{{count}})",
+        "error_burst": "{{label}}: ×{{count}}, usually ×{{usual}}",
+        "restart": "{{component}} {{event}}",
+        "unhealthy": "not healthy: {{problem}}",
+        "disk": "disk nearly full: {{problem}}",
+        "monitor_down": "monitor {{monitor}} is down",
+        "node_offline": "offline for two runs"
+      },
+      "event": {
+        "restarted": "restarted",
+        "exited": "stopped",
+        "oom_killed": "stopped for lack of memory",
+        "unit_failed": "failed",
+        "unit_restart": "restarted"
+      }
+    }
   },
   "handover": {
     "class": {

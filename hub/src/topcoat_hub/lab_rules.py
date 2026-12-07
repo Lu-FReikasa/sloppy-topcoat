@@ -95,7 +95,14 @@ def seen(
     the baseline: no template is "new" in a person's first digest of a node."""
     out: list[dict[str, Any]] = []
 
-    def add(kind: str, source: str, subject: str, evidence: dict[str, Any], text: str) -> None:
+    def add(
+        kind: str,
+        source: str,
+        subject: str,
+        evidence: dict[str, Any],
+        text: str,
+        params: dict[str, Any] | None = None,
+    ) -> None:
         out.append(
             {
                 "kind": kind,
@@ -104,6 +111,9 @@ def seen(
                 "fingerprint": f"{kind}|{node}|{source}|{subject}",
                 "evidence": {"digest": digest_id, **evidence},
                 "text": text[:200],
+                # the parts of ``text`` without its English words: the inbox writes them in the
+                # person's language (``text`` stays for the model and older clients)
+                "params": params or {},
             }
         )
 
@@ -132,7 +142,14 @@ def seen(
             label = f"{t.get('component') or name}: {t.get('template') or ''}".strip()
             tpl_ev: dict[str, Any] = {"section": "logs", "template": key}
             if (name, key) not in seen_keys:
-                add("new_error_template", name, key, tpl_ev, f"new error {label} (x{count})")
+                add(
+                    "new_error_template",
+                    name,
+                    key,
+                    tpl_ev,
+                    f"new error {label} (x{count})",
+                    {"label": label[:160], "count": count},
+                )
                 continue
             usual = runs.get((name, key), [])
             if len(usual) >= BURST_MIN_RUNS and count > BURST_FACTOR * max(median(usual), 1):
@@ -142,13 +159,21 @@ def seen(
                     key,
                     tpl_ev,
                     f"{label}: x{count}, usually x{median(usual):g}",
+                    {"label": label[:160], "count": count, "usual": f"{median(usual):g}"},
                 )
         for e in _list(src.get("events")):
             if not isinstance(e, dict) or e.get("kind") not in RESTART_EVENTS:
                 continue
             comp = str(e.get("component") or name)
             ev: dict[str, Any] = {"section": "logs", "event": e.get("kind"), "at": e.get("at")}
-            add("restart", name, f"{comp}|{e.get('kind')}", ev, f"{comp} {e.get('kind')}")
+            add(
+                "restart",
+                name,
+                f"{comp}|{e.get('kind')}",
+                ev,
+                f"{comp} {e.get('kind')}",
+                {"component": comp[:160], "event": str(e.get("kind"))},
+            )
 
     health = _ok(sections, "health") or {}
     for line in _list(health.get("problems")):
@@ -159,13 +184,27 @@ def seen(
             continue
         kind, subject = found
         source = "journal" if kind == "restart" else "health"
-        add(kind, source, subject, {"section": "health", "problem": line[:200]}, line)
+        add(
+            kind,
+            source,
+            subject,
+            {"section": "health", "problem": line[:200]},
+            line,
+            {"problem": line[:200]},
+        )
 
     monitors = _ok(sections, "monitors") or {}
     for m in _list(monitors.get("monitors")):
         if isinstance(m, dict) and m.get("status") == "down":
             name = str(m.get("name") or "?")
-            add("monitor_down", "monitors", name, {"section": "monitors", "monitor": name}, name)
+            add(
+                "monitor_down",
+                "monitors",
+                name,
+                {"section": "monitors", "monitor": name},
+                name,
+                {"monitor": name[:160]},
+            )
 
     if _all_offline(sections) and previous is not None and _all_offline(previous):
         add("node_offline", "node", node, {"section": "node"}, f"{node} offline for two runs")
