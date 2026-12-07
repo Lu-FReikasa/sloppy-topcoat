@@ -129,4 +129,6 @@ on the same disk does not survive the disk.
 
 Retention of what only grows is the hub's own job (`retention.py`): node events after 90 days
 (`TOPCOAT_RETENTION_NODE_EVENTS_DAYS`), the audit log of capability calls after 365 days
-(`TOPCOAT_RETENTION_TOOL_CALLS_DAYS`, 0 keeps it for ever).
+(`TOPCOAT_RETENTION_TOOL_CALLS_DAYS`, 0 keeps it for ever), node benchmark runs after 365 days
+(`TOPCOAT_RETENTION_NODE_BENCHMARKS_DAYS`; the newest run with a speed per node and model always stays,
+the gateway estimates with it).
