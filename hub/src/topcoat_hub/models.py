@@ -2229,6 +2229,9 @@ class ProjectTemplate(Base):
     name: Mapped[str] = mapped_column(String(80))
     description: Mapped[str] = mapped_column(String(400), default="", server_default="")
     content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # the project it was saved from held text of a run that read the screen (D131, #472): a
+    # project created from it starts marked
+    screen_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=True
     )
