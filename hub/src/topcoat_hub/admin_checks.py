@@ -248,10 +248,11 @@ _NOT_AN_APP_WORDS = """
 _NOT_AN_APP = frozenset(_NOT_AN_APP_WORDS.split())
 _WORD = re.compile(r"[\wäöüß][\w.äöüß+-]*[\wäöüß]|[\wäöüß]", re.I)
 APP_ERROR_INSTRUCTION = (
-    "Answer from these results: say whether the application logged errors in that time, how "
-    "many, and what the newest and the most frequent ones are (quote a line or two exactly, with "
-    "the time); say plainly when there are none. A count of lines is not a count of problems: "
-    "the same error repeats."
+    "Answer from these results: say whether the application logged errors in that time and how "
+    "many; then name EVERY kind of error listed under 'kinds' (what it is about, how often), not "
+    "only the newest or the most frequent one, and quote one line of each exactly, with its time. "
+    "Say plainly when there are none. A count of lines is not a count of problems: the same "
+    "error repeats."
 )
 
 
@@ -799,6 +800,69 @@ def _containers_summary(results: list[Result]) -> str:
     return "\n".join(lines)
 
 
+# a log line's own prefix: [time] [level] [thread] (Jellyfin), "Mon DD, YYYY time [tid] LEVEL -"
+# (Plex), an ISO time; what follows is the message the kinds are made of
+_LINE_PREFIX = re.compile(
+    r"^(?:\s*\[[^\]]*\]\s*|\s*\d{4}-\d\d-\d\d[T ][\d:.,]+\S*\s*"
+    r"|\s*[A-Z][a-z]{2} \d\d?, \d{4} [\d:.]+\s*|\s*(?:ERROR|ERR|FATAL|CRITICAL|WARN\w*)\b\s*-?\s*)+"
+)
+_VARIABLE = (
+    (re.compile(r"\"[^\"]*\"|'[^']*'"), '"…"'),
+    (re.compile(r"(?:[A-Za-z]:\\|/)[^\s:,;]+"), "<path>"),
+    (re.compile(r"\b[0-9a-f]{8}-[0-9a-f-]{27,}\b|\b0x[0-9a-f]+\b", re.I), "#"),
+    (re.compile(r"\d+"), "#"),
+)
+MAX_KINDS = 6
+
+
+def error_kind(line: str) -> str:
+    """What an error line is about, without its time, level, numbers, paths and quoted parts: two
+    lines of the same kind (the same file failing again, another file failing the same way) get
+    the same key."""
+    text = _LINE_PREFIX.sub("", line, count=1)
+    for pattern, stand_in in _VARIABLE:
+        text = pattern.sub(stand_in, text)
+    return " ".join(text.split())[:80]
+
+
+def error_kinds(out: dict[str, Any], capability: str) -> list[tuple[str, int, str]]:
+    """The kinds among the error lines a search showed: (kind, how many lines, one of its lines),
+    the most frequent first. A search shows each line once with how often it repeated (files.search
+    ``repeats``), so a count is a count of lines, not of problems."""
+    lines: list[tuple[str, int]] = []
+    if capability == "files.search":
+        for f in out.get("files") or []:
+            for hit in (f.get("shown") or []) if isinstance(f, dict) else []:
+                if isinstance(hit, dict) and isinstance(hit.get("text"), str):
+                    lines.append((hit["text"], 1 + int(hit.get("repeats") or 0)))
+    elif capability == "logs.search":
+        for m in out.get("matches") or []:
+            if isinstance(m, dict) and isinstance(m.get("line"), str):
+                lines.append((m["line"], 1))
+    kinds: dict[str, list[Any]] = {}
+    for text, n in lines:
+        key = error_kind(text)
+        if not key:
+            continue
+        kind = kinds.setdefault(key, [0, text])
+        kind[0] += n
+        kind[1] = text  # one line of the kind, as the search showed it
+    ranked = sorted(kinds.items(), key=lambda kv: -kv[1][0])
+    return [(k, v[0], v[1]) for k, v in ranked]
+
+
+def _kinds_part(out: dict[str, Any], capability: str) -> str:
+    kinds = error_kinds(out, capability)
+    if not kinds:
+        return ""
+    shown = "; ".join(
+        f"{i}) {n}x, e.g. {' '.join(line.split())[:160]}"
+        for i, (_, n, line) in enumerate(kinds[:MAX_KINDS], 1)
+    )
+    more = f" (and {len(kinds) - MAX_KINDS} more kinds)" if len(kinds) > MAX_KINDS else ""
+    return f"\n  kinds among the lines shown ({len(kinds)}): {shown}{more}"
+
+
 def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
     lines = [f"- time range: since={plan.since}"]
     searched = False
@@ -821,7 +885,7 @@ def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
             part = f"- {node} files.search {where} ({ref}): "
             if n:
                 hit = [f for f in files if isinstance(f, dict) and f.get("matches")]
-                part += f"{n} error lines in {len(hit)} file(s)"
+                part += f"{n} error lines in {len(hit)} file(s)" + _kinds_part(out, cap)
             elif not out.get("files_searched") and not out.get("files_before_since"):
                 # the search is not recursive: an application folder keeps its logs a level down
                 part += (
@@ -842,7 +906,7 @@ def _app_errors_summary(plan: Plan, results: list[Result]) -> str:
             who = call.input.get("container", "")
             part = f"- {node} logs.search containers named like {who} ({ref}): "
             if n:
-                part += f"{n} error lines"
+                part += f"{n} error lines" + _kinds_part(out, cap)
             else:
                 part += _NO_MARKERS if _no_markers(out) else "no error lines in that time"
             part += _warnings_besides(out)

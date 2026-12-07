@@ -680,3 +680,97 @@ def test_the_hub_reads_the_totals_of_its_own_log_search(client: TestClient, conn
     )
     sent = json.dumps(model.calls[0], ensure_ascii=False)
     assert "containers named like jellyfin (E3): 3 error lines" in sent
+
+
+def _jf(time: str, source: str, text: str) -> str:
+    return f"[2026-12-07 {time}.123 +01:00] [ERR] [12] {source}: {text}"
+
+
+THREE_KINDS = {
+    "matches": 9,
+    "files": [
+        {
+            "path": "/mnt/user/appdata/jellyfin/log/log_20261207.log",
+            "matches": 9,
+            "shown": [
+                {
+                    "line": 1,
+                    "offset": 0,
+                    "repeats": 5,
+                    "text": _jf(
+                        "08:00:01",
+                        "MediaBrowser.Providers.MediaInfo.ProbeProvider",
+                        'Error probing file "/media/a.mkv": ffprobe exited with code 1',
+                    ),
+                },
+                {
+                    "line": 9,
+                    "offset": 900,
+                    "text": _jf(
+                        "09:10:00",
+                        "MediaBrowser.XbmcMetadata.Savers.MovieNfoSaver",
+                        "Error in metadata saver: Read-only file system : '/mnt/user/Media/x.nfo'",
+                    ),
+                },
+                {
+                    "line": 20,
+                    "offset": 2000,
+                    "text": _jf(
+                        "10:20:00",
+                        "MediaBrowser.Providers.MediaInfo.ProbeProvider",
+                        'Error probing file "/media/b.mkv": ffprobe exited with code 2',
+                    ),
+                },
+                {
+                    "line": 30,
+                    "offset": 3000,
+                    "text": _jf(
+                        "11:30:00",
+                        "MediaBrowser.Providers.Music.MusicTagsProvider",
+                        "TagLib could not read /music/x.mp3",
+                    ),
+                },
+            ],
+        }
+    ],
+}
+
+
+def test_the_errors_of_an_application_are_told_kind_by_kind() -> None:
+    # live u-d07 (U5): Jellyfin logged three kinds of error; told "the newest and the most
+    # frequent", both models named one. The hub lists every kind with its count
+    kinds = admin_checks.error_kinds(THREE_KINDS, "files.search")
+    assert [n for _, n, _ in kinds] == [7, 1, 1]  # the probe error twice, once with 5 repeats
+    assert "ProbeProvider: Error probing file" in kinds[0][0]
+    plan = admin_checks.route("Gab es heute Fehler in Jellyfin auf unraid-host?", FILES)
+    assert plan is not None
+    call = admin_checks.Call(
+        "tools-unraid-host", "files.search", {"path": "/mnt/user/appdata/jellyfin/log"}, "r"
+    )
+    summary = admin_checks.summary(plan, [(call, "E2", json.dumps(THREE_KINDS))])
+    assert "kinds among the lines shown (3)" in summary
+    for source in ("ProbeProvider", "MovieNfoSaver", "MusicTagsProvider"):
+        assert source in summary
+    assert "EVERY kind" in plan.instruction
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "same"),
+    [
+        (
+            "[10:00] [ERR] [1] X: cannot open '/a/b.nfo' (13)",
+            "[11:00] [ERR] [7] X: cannot open '/c.nfo' (2)",
+            True,
+        ),
+        (
+            "Dec 07, 2026 10:00:00.1 [0x7f] ERROR - Transcoder: failed",
+            "Dec 07, 2026 11:00:00.9 [0x80] ERROR - Transcoder: failed",
+            True,
+        ),
+        ("[10:00] [ERR] [1] X: cannot open '/a'", "[10:00] [ERR] [1] Y: cannot open '/a'", False),
+    ],
+)
+def test_an_error_kind_leaves_out_what_changes_from_line_to_line(
+    a: str, b: str, same: bool
+) -> None:
+    assert (admin_checks.error_kind(a) == admin_checks.error_kind(b)) is same
