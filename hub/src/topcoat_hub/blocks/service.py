@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
@@ -166,6 +167,26 @@ class HubBlockPorts:
             # a worker keeps its small model for background work, as in the resolver
             out = [c for c in out if c.node not in policy.workers]
         return out
+
+    async def place(self, picked: picks.Picked) -> picks.Picked:
+        """The node an ``exclusive`` pick runs on (#571, :func:`picks.place_exclusive`): a node
+        that already holds the model, then an empty one, before the pick's own node unloads its
+        other models. What is loaded comes from every model of a node, not only its pool."""
+        if not picked.exclusive or picked.pinned or not picked.node:
+            return picked
+        try:
+            candidates = await self.candidates()
+            chain = [(c.node, c.model) for c in candidates if c.model == picked.model]
+            loaded = {
+                v.name: {m for m, on in v.models.items() if on}
+                for v in await self.gateway.node_views(all_models=True)
+                if v.connected
+            }
+            free = await node_chain.free_places(self.gateway, chain)
+        except (GatewayError, SQLAlchemyError) as exc:  # no better place known: as before
+            log.warning("block step: no placement for %s (%s)", picked.requested, exc)
+            return picked
+        return picks.place_exclusive(picked, candidates, loaded, free)
 
     async def _house_target(self, without: str = "") -> tuple[str, str] | None:
         """``(model@node, model)`` for a step no pick decides, from the house models of the nodes

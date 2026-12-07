@@ -12,11 +12,13 @@ never reaches for the gateway here. A pick is a small dict:
 ``suite``      the bench suite ``rated`` looks at (``bench.suites.SUITES``)
 ``node``       only candidates on this node
 ``min_tps``    drop models measured slower than this (unmeasured ones stay)
-``exclusive``  unload the other models of the node first (a small card holds one model at a time)
+``exclusive``  unload the other models of the node first (a small card holds one model at a time);
+               unless the pick names its node, the model goes first to a node that already holds
+               it, then to an empty node, and only then unloads (#571, :func:`place_exclusive`)
 ``other_than`` names of variables: avoid the models that wrote them (the engine makes ``avoid``)
 """
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Set
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -48,6 +50,7 @@ class Picked:
     reason: str
     note: str = ""  # something the person should know (a judge that is not independent)
     exclusive: bool = False
+    pinned: bool = False  # the pick named the node (``fixed`` with a node, or ``node``)
 
     @property
     def requested(self) -> str:
@@ -119,7 +122,7 @@ def _evaluate(
     fixed = spec.get("fixed")
     if fixed:
         model, _, node = fixed.partition("@")
-        return Picked(model, node or None, "fixed")
+        return Picked(model, node or None, "fixed", pinned=bool(node))
     if same_as:
         model = same_as.partition("@")[0]
         return Picked(model, _node_of(model, candidates), "the same model as the author")
@@ -151,6 +154,7 @@ def _evaluate(
                 f"best rated for {suite} ({top.ratings[suite]:.0%})"
                 + (f" on {spec['node']}" if spec.get("node") else ""),
                 note,
+                pinned=bool(spec.get("node")),
             )
         rank = "best"
         note = note or f"no rating for {suite} yet: the best model of the pool by size and speed"
@@ -173,4 +177,39 @@ def _evaluate(
         top.node,
         f"{rank} of the pool" + (f" on {spec['node']}" if spec.get("node") else ""),
         note,
+        pinned=bool(spec.get("node")),
     )
+
+
+def place_exclusive(
+    picked: Picked,
+    candidates: list[Candidate],
+    loaded: Mapping[str, Set[str]],
+    free: Mapping[str, int],
+) -> Picked:
+    """Where an ``exclusive`` pick runs (#571). The model stays what the pick chose (so
+    ``other_than`` still holds); only its node may change, so that a check round does not throw
+    the author's model out of a small card while another node could take the check as it is:
+
+    1. a node that already holds the model loaded and has a free place;
+    2. a node with nothing loaded and a free place (it loads the model and unloads nothing);
+    3. else the pick's own node, whose other models are unloaded first, as before.
+
+    In 1 and 2 the result is no longer ``exclusive``: nothing needs to go. ``loaded`` holds the
+    loaded models per node, ``free`` the places free now per node that can take work now (a node
+    missing there cannot). A pick that named its node, or has none, is left as it is."""
+    if not picked.exclusive or picked.pinned or not picked.node:
+        return picked
+    hosts = sorted(
+        (c for c in candidates if c.model == picked.model),
+        key=lambda c: (c.node != picked.node, -(c.tps or 0.0), c.node),
+    )
+    nodes = list(dict.fromkeys(c.node for c in hosts))
+    open_ = [n for n in nodes if free.get(n, 0) > 0]
+    for found, why in (
+        ([n for n in open_ if picked.model in loaded.get(n, set())], "already loaded there"),
+        ([n for n in open_ if not loaded.get(n)], "a free node, nothing unloaded"),
+    ):
+        if found:
+            return replace(picked, node=found[0], exclusive=False, reason=f"{picked.reason}; {why}")
+    return picked

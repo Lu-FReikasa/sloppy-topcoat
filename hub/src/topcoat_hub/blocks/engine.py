@@ -162,6 +162,8 @@ class Ports(Protocol):
     # (``for_each`` with ``max_parallel: places``, #354 step 5)
     # optional too: ``async pool_part_texts(pool) -> list[str]``, each part that found something
     # as its own writer reads it (``pool`` with ``parts``, #354 step 3)
+    # optional too: ``async place(picked) -> Picked``, the node an ``exclusive`` pick runs on:
+    # one that holds the model or an empty one before unloading anything (#571)
 
     async def tool(
         self, capability: str, tool_input: dict[str, Any], node: str | None, application: str
@@ -416,6 +418,9 @@ class BlockEngine:
         found = picks.evaluate(spec, await self.ports.candidates(), avoid=avoid, same_as=same_as)
         if found is None:
             raise BlockFailure("the pool has no model for this pick")
+        place = getattr(self.ports, "place", None)
+        if found.exclusive and place is not None:  # where it runs without unloading (#571)
+            found = await place(found)
         if found.note and found.note not in self.result.notes:
             self.result.notes.append(found.note)
         self._event(
