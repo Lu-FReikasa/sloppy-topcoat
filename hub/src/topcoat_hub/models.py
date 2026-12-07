@@ -1382,6 +1382,9 @@ class DevRepo(Base):
     upstream_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("dev_repos.id", ondelete="SET NULL")
     )
+    # D131, #477: the workshop's scratch copy holds code of a run that read the screen
+    # (``screen_reads.worktree_marked``: ``changed``, ``branches``, ``current``); None = clean
+    screen_read_worktree: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class UiTheme(Base):

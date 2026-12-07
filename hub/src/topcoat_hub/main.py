@@ -265,6 +265,8 @@ async def wire_knowledge(app: FastAPI, settings: Settings) -> asyncio.Task[None]
     s.topcoat_self.trace = s.trace
     # the dev workshop gets the repository of a repo.* call from here
     s.tools.repo_spec = s.devrepos.call_spec
+    # the screen-read mark of each repository's scratch copy (D131, #477)
+    s.tools.worktrees = s.devrepos
     # the person's own steps on local repositories run through the tool service (D76)
     s.devrepos.tools = s.tools
     s.github = GitHubService(settings, s.devrepos)

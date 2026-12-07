@@ -464,8 +464,13 @@ class HubBlockPorts:
                 uuid.UUID(str(entry["node_id"])),
                 capability,
                 tool_input,
-                # a workshop run with a network is refused after a screen read (D131)
-                offline=self.screen_read and screen_reads.may_leave_network(capability),
+                # a workshop run with a network is refused after a screen read (D131); a change
+                # of the scratch copy marks it (#477)
+                offline=self.screen_read
+                and (
+                    screen_reads.may_leave_network(capability)
+                    or screen_reads.marks_worktree(capability)
+                ),
             )
         except ToolError as exc:
             raise BlockFailure(f"{capability}: {exc.message}") from exc
