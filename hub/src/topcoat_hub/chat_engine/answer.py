@@ -2258,7 +2258,7 @@ async def _lab_digest_text(
 ) -> str:
     """The person's newest lab digests as lines (D133 stage 2); ``available`` is the chat's scope
     (``turn.decide_available``): a machine or tool group the chat leaves out is not shown."""
-    machine, since = local_tools.digest_args(args)
+    machine, since, kind = local_tools.digest_args(args)
     scope = None
     if available is not None:
         scope = set()
@@ -2270,7 +2270,7 @@ async def _lab_digest_text(
     async with state.sessionmaker() as db:
         digests = LabDigestStore(db, user.uuid, admin=user.is_admin and not user.via_key)
         rows = await digests.newest(node=machine or None, since=since, scope=scope)
-    return local_tools.digest_text(rows)
+    return local_tools.digest_text(rows, kind)
 
 
 async def _local_result(

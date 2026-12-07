@@ -2088,6 +2088,25 @@
     "title": "LanguageRequest",
     "type": "object"
    },
+   "LookStarted": {
+    "additionalProperties": false,
+    "properties": {
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     },
+     "task_id": {
+      "title": "Task Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "task_id",
+     "started"
+    ],
+    "title": "LookStarted",
+    "type": "object"
+   },
    "MachinesBody": {
     "additionalProperties": false,
     "properties": {
@@ -13873,6 +13892,47 @@
      }
     },
     "summary": "Listing"
+   }
+  },
+  "/api/lab-digest/look/{item_id}": {
+   "post": {
+    "description": "The person's click on \"Look into it\" of a lab digest item (D133 §4, D15): one admin agent\ntask, seeded with the item's findings, read-only checks and proposals only. One task per item;\na second click shows the first task. Never started by the hub itself.",
+    "operationId": "look_into_it_api_lab_digest_look__item_id__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "item_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Item Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LookStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Look Into It"
    }
   },
   "/api/lab-digest/settings": {

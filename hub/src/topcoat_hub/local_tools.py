@@ -88,7 +88,8 @@ def definitions(keys: set[str]) -> list[dict[str, Any]]:
                     },
                     "kind": {
                         "type": "string",
-                        "description": "only findings of this kind (none are recorded yet)",
+                        "description": "only findings of this kind: new_error_template, "
+                        "error_burst, restart, unhealthy, disk, monitor_down, node_offline",
                     },
                 },
             )
@@ -200,8 +201,9 @@ def state_text(data: Any) -> str:
     return cut(json.dumps(data, ensure_ascii=False, default=str), NODE_STATE_CHARS)
 
 
-def digest_args(args: dict[str, Any]) -> tuple[str, datetime | None]:
-    """The node and the time of a ``lab_digest`` call; a time that is not RFC 3339 is ignored."""
+def digest_args(args: dict[str, Any]) -> tuple[str, datetime | None, str]:
+    """The node, the time and the finding kind of a ``lab_digest`` call; a time that is not RFC
+    3339 is ignored."""
     node = str(args.get("node") or "").strip()[:63]
     since = None
     raw = str(args.get("since") or "").strip()
@@ -212,12 +214,14 @@ def digest_args(args: dict[str, Any]) -> tuple[str, datetime | None]:
             since = None
         if since is not None and since.tzinfo is None:
             since = since.replace(tzinfo=UTC)
-    return node, since
+    kind = str(args.get("kind") or "").strip()[:40]
+    return node, since, kind
 
 
-def digest_text(rows: list[Any]) -> str:
-    """The person's digests as short lines: per machine and run the log templates (key, level,
-    count, template), the events, the health problems and the monitors that are not up."""
+def digest_text(rows: list[Any], kind: str = "") -> str:
+    """The person's digests as short lines: per machine and run the open findings, the log
+    templates (key, level, count, template), the events, the health problems and the monitors
+    that are not up. With ``kind``: only the findings of that kind."""
     if not rows:
         return "no lab digest yet (the hub collects one every hour while idle and once at night)"
     # log templates, error lines and node messages carry text anyone who reaches a service can
@@ -225,10 +229,25 @@ def digest_text(rows: list[Any]) -> str:
     # it reads as the hub speaking (the chat shows this block outside any data fence)
     lines: list[str] = [DIGEST_DATA_NOTE]
     for row in rows:
+        findings = [
+            f
+            for f in row.findings or []
+            if isinstance(f, dict) and (not kind or f.get("kind") == kind)
+        ]
+        if kind:
+            lines.extend(
+                f"{row.node} {row.run_at:%Y-%m-%d %H:%M}Z: {f.get('kind')}: {_q(f.get('text'))}"
+                f" (since {f.get('first_seen')})"
+                for f in findings
+            )
+            continue
         lines.append(
             f"# {row.node} digest {row.id} run {row.run_at:%Y-%m-%d %H:%M}Z, window "
             f"{row.window_start:%Y-%m-%d %H:%M}Z..{row.window_end:%H:%M}Z"
         )
+        for f in findings:
+            mark = "new" if f.get("new") else f"open since {f.get('first_seen')}"
+            lines.append(f"finding ({mark}) {f.get('kind')}: {_q(f.get('text'))}")
         for name, sec in (row.sections or {}).items():
             if not isinstance(sec, dict):
                 continue
@@ -247,6 +266,8 @@ def digest_text(rows: list[Any]) -> str:
                 lines.extend(f"- {_q(p)}" for p in problems[:8])
             elif name == "monitors":
                 lines.append(f"monitors: {monitor_text(data)}")
+    if kind and len(lines) == 1:
+        return f"no finding of kind {kind}"
     return cut("\n".join(lines), DIGEST_CHARS)
 
 

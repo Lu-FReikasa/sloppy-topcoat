@@ -45,7 +45,7 @@ OUTPUT = {
                         "count": 3,
                     }
                 ],
-                "events": [{"kind": "restart", "component": "app", "at": "2026-12-07T11:00:00Z"}],
+                "events": [{"kind": "restarted", "component": "app", "at": "2026-12-07T11:00:00Z"}],
             }
         ]
     },
@@ -162,7 +162,9 @@ def test_each_section_is_read_once_and_each_person_gets_what_their_grants_cover(
     assert set(rows[users["bob"]].sections) == {"health", "monitors"}
     assert rows[users["ann"]].sections["logs"]["status"] == "ok"
     assert rows[users["ann"]].sections["logs"]["data"] == OUTPUT["logs.digest"]
-    assert rows[users["ann"]].node_id == node_id and rows[users["ann"]].findings == []
+    assert rows[users["ann"]].node_id == node_id
+    # the rules see only what the person's sections hold (stage 3): ann has the logs only
+    assert [f["kind"] for f in rows[users["ann"]].findings] == ["restart"]
 
     async def owners() -> dict[int, tuple[uuid.UUID, str]]:
         async with client.app.state.sessionmaker() as db:
@@ -324,15 +326,14 @@ def test_the_chat_read_names_templates_events_problems_and_monitors(client: Test
     text = local_tools.digest_text(_run(client, read))
     assert "# node-a digest" in text
     assert '[a1b2c3d4e5f6] error x3 "app" "connection to <ip> refused"' in text
-    assert 'event restart "app"' in text
+    assert 'event restarted "app"' in text
     assert '- "app: restarting"' in text
     assert "web: down" in text
     assert local_tools.digest_text([]).startswith("no lab digest yet")
-    assert local_tools.digest_args({"node": "node-a", "since": "2026-12-07T10:00:00Z"}) == (
-        "node-a",
-        datetime(2026, 12, 7, 10, 0, tzinfo=UTC),
-    )
-    assert local_tools.digest_args({"since": "yesterday"}) == ("", None)
+    assert local_tools.digest_args(
+        {"node": "node-a", "since": "2026-12-07T10:00:00Z", "kind": "restart"}
+    ) == ("node-a", datetime(2026, 12, 7, 10, 0, tzinfo=UTC), "restart")
+    assert local_tools.digest_args({"since": "yesterday"}) == ("", None, "")
 
 
 @pytest.mark.parametrize("keys,offered", [({"host"}, True), ({"docker"}, False)])
