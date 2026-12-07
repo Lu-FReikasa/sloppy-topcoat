@@ -87,6 +87,122 @@
     "title": "ActionRequest",
     "type": "object"
    },
+   "ActionResult": {
+    "additionalProperties": false,
+    "description": "The node's ``action_result`` body (proto/v1/action_result.schema.json); ``error`` only when\n``ok`` is false (use the route's ``response_model_exclude_unset``).",
+    "properties": {
+     "error": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "result": {
+      "title": "Result"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "title": "ActionResult",
+    "type": "object"
+   },
+   "Activity": {
+    "additionalProperties": false,
+    "properties": {
+     "background_nodes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Background Nodes",
+      "type": "array"
+     },
+     "digest": {
+      "$ref": "#/components/schemas/DigestStatus"
+     },
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/ActivityNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "pool_waiting": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Pool Waiting",
+      "type": "array"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/StandingRole"
+      },
+      "title": "Roles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "nodes",
+     "roles",
+     "background_nodes",
+     "digest",
+     "pool_waiting"
+    ],
+    "title": "Activity",
+    "type": "object"
+   },
+   "ActivityNode": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "queued": {
+      "$ref": "#/components/schemas/Queued"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "waiting": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Waiting",
+      "type": "array"
+     },
+     "work": {
+      "items": {
+       "$ref": "#/components/schemas/Work"
+      },
+      "title": "Work",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "state",
+     "work",
+     "queued",
+     "waiting"
+    ],
+    "title": "ActivityNode",
+    "type": "object"
+   },
    "AddRepo": {
     "additionalProperties": false,
     "properties": {
@@ -801,6 +917,31 @@
     "title": "CompleteBody",
     "type": "object"
    },
+   "ConfigChange": {
+    "additionalProperties": false,
+    "properties": {
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "config": {
+      "additionalProperties": true,
+      "title": "Config",
+      "type": "object"
+     },
+     "config_hash": {
+      "title": "Config Hash",
+      "type": "string"
+     }
+    },
+    "required": [
+     "config",
+     "config_hash",
+     "changed"
+    ],
+    "title": "ConfigChange",
+    "type": "object"
+   },
    "ConfirmBody": {
     "additionalProperties": false,
     "properties": {
@@ -1176,6 +1317,30 @@
      "deleted"
     ],
     "title": "Deleted",
+    "type": "object"
+   },
+   "DevNode": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "online": {
+      "title": "Online",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "online"
+    ],
+    "title": "DevNode",
     "type": "object"
    },
    "DigestList": {
@@ -2222,6 +2387,136 @@
      "language"
     ],
     "title": "LanguageRequest",
+    "type": "object"
+   },
+   "ListedRepo": {
+    "additionalProperties": false,
+    "properties": {
+     "checked_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked At"
+     },
+     "clones": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Clones",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "default_branch": {
+      "title": "Default Branch",
+      "type": "string"
+     },
+     "full_name": {
+      "title": "Full Name",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "mode": {
+      "title": "Mode",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Id"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     },
+     "test_template": {
+      "title": "Test Template",
+      "type": "string"
+     },
+     "token_set": {
+      "title": "Token Set",
+      "type": "boolean"
+     },
+     "upstream_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upstream Id"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "node_id",
+     "upstream_id",
+     "name",
+     "full_name",
+     "default_branch",
+     "mode",
+     "test_template",
+     "token_set",
+     "state",
+     "checked_at",
+     "created_at",
+     "node",
+     "clones"
+    ],
+    "title": "ListedRepo",
     "type": "object"
    },
    "LookStarted": {
@@ -4010,6 +4305,90 @@
     "title": "NewBranch",
     "type": "object"
    },
+   "NodeBenchmark": {
+    "additionalProperties": false,
+    "properties": {
+     "backend": {
+      "title": "Backend",
+      "type": "string"
+     },
+     "benchmark_id": {
+      "title": "Benchmark Id",
+      "type": "string"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "n_gpu_layers": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "N Gpu Layers"
+     },
+     "pp_tps": {
+      "title": "Pp Tps",
+      "type": "number"
+     },
+     "tg_tps": {
+      "title": "Tg Tps",
+      "type": "number"
+     },
+     "threads": {
+      "title": "Threads",
+      "type": "integer"
+     },
+     "ts": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ts"
+     }
+    },
+    "required": [
+     "benchmark_id",
+     "model",
+     "backend",
+     "threads",
+     "n_gpu_layers",
+     "pp_tps",
+     "tg_tps",
+     "ts"
+    ],
+    "title": "NodeBenchmark",
+    "type": "object"
+   },
+   "NodeConfig": {
+    "additionalProperties": false,
+    "description": "The node's desired config (validated against node_config.schema.json) and its hash.",
+    "properties": {
+     "config": {
+      "additionalProperties": true,
+      "title": "Config",
+      "type": "object"
+     },
+     "config_hash": {
+      "title": "Config Hash",
+      "type": "string"
+     }
+    },
+    "required": [
+     "config",
+     "config_hash"
+    ],
+    "title": "NodeConfig",
+    "type": "object"
+   },
    "NodeCreate": {
     "additionalProperties": false,
     "description": "A topic, a task or a report. A report needs ``report_kind``; a topic or task does not.",
@@ -4236,6 +4615,309 @@
      "title"
     ],
     "title": "NodeCreate",
+    "type": "object"
+   },
+   "NodeDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "addresses": {
+      "items": {},
+      "title": "Addresses",
+      "type": "array"
+     },
+     "agent_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Version"
+     },
+     "allowed_actions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Allowed Actions",
+      "type": "array"
+     },
+     "arch": {
+      "title": "Arch",
+      "type": "string"
+     },
+     "benchmarks": {
+      "items": {
+       "$ref": "#/components/schemas/NodeBenchmark"
+      },
+      "title": "Benchmarks",
+      "type": "array"
+     },
+     "capabilities": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Capabilities",
+      "type": "array"
+     },
+     "config": {
+      "additionalProperties": true,
+      "title": "Config",
+      "type": "object"
+     },
+     "config_hash": {
+      "title": "Config Hash",
+      "type": "string"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "cpu": {
+      "title": "Cpu"
+     },
+     "cpu_util": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cpu Util"
+     },
+     "disk_free_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disk Free Mb"
+     },
+     "disk_total_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disk Total Mb"
+     },
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/NodeEvent"
+      },
+      "title": "Events",
+      "type": "array"
+     },
+     "gpu_problem": {
+      "title": "Gpu Problem"
+     },
+     "gpus": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Gpus",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "last_seen": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Seen"
+     },
+     "loaded": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Loaded",
+      "type": "array"
+     },
+     "loading": {
+      "items": {},
+      "title": "Loading",
+      "type": "array"
+     },
+     "models": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "network": {
+      "items": {},
+      "title": "Network",
+      "type": "array"
+     },
+     "os": {
+      "title": "Os",
+      "type": "string"
+     },
+     "ram_total_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ram Total Mb"
+     },
+     "ram_used_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ram Used Mb"
+     },
+     "roles": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+     },
+     "runner": {
+      "title": "Runner"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "update": {
+      "$ref": "#/components/schemas/NodeUpdate"
+     },
+     "voice": {
+      "title": "Voice"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "os",
+     "arch",
+     "state",
+     "connected",
+     "last_seen",
+     "agent_version",
+     "cpu",
+     "ram_total_mb",
+     "ram_used_mb",
+     "cpu_util",
+     "disk_total_mb",
+     "disk_free_mb",
+     "network",
+     "addresses",
+     "gpu_problem",
+     "voice",
+     "allowed_actions",
+     "roles",
+     "capabilities",
+     "gpus",
+     "runner",
+     "models",
+     "loaded",
+     "loading",
+     "update",
+     "config",
+     "config_hash",
+     "events",
+     "benchmarks"
+    ],
+    "title": "NodeDetail",
+    "type": "object"
+   },
+   "NodeEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "additionalProperties": true,
+      "title": "Data",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "received_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Received At"
+     },
+     "ts": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ts"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "data",
+     "ts",
+     "received_at"
+    ],
+    "title": "NodeEvent",
     "type": "object"
    },
    "NodeLabelsBody": {
@@ -4492,6 +5174,309 @@
      "revision"
     ],
     "title": "NodePatch",
+    "type": "object"
+   },
+   "NodeSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "addresses": {
+      "items": {},
+      "title": "Addresses",
+      "type": "array"
+     },
+     "agent_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Version"
+     },
+     "allowed_actions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Allowed Actions",
+      "type": "array"
+     },
+     "arch": {
+      "title": "Arch",
+      "type": "string"
+     },
+     "capabilities": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Capabilities",
+      "type": "array"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "cpu": {
+      "title": "Cpu"
+     },
+     "cpu_util": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cpu Util"
+     },
+     "disk_free_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disk Free Mb"
+     },
+     "disk_total_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disk Total Mb"
+     },
+     "gpu_problem": {
+      "title": "Gpu Problem"
+     },
+     "gpus": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Gpus",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "last_seen": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Seen"
+     },
+     "loaded": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Loaded",
+      "type": "array"
+     },
+     "loading": {
+      "items": {},
+      "title": "Loading",
+      "type": "array"
+     },
+     "models": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "network": {
+      "items": {},
+      "title": "Network",
+      "type": "array"
+     },
+     "os": {
+      "title": "Os",
+      "type": "string"
+     },
+     "ram_total_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ram Total Mb"
+     },
+     "ram_used_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ram Used Mb"
+     },
+     "roles": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+     },
+     "runner": {
+      "title": "Runner"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "update": {
+      "$ref": "#/components/schemas/NodeUpdate"
+     },
+     "voice": {
+      "title": "Voice"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "os",
+     "arch",
+     "state",
+     "connected",
+     "last_seen",
+     "agent_version",
+     "cpu",
+     "ram_total_mb",
+     "ram_used_mb",
+     "cpu_util",
+     "disk_total_mb",
+     "disk_free_mb",
+     "network",
+     "addresses",
+     "gpu_problem",
+     "voice",
+     "allowed_actions",
+     "roles",
+     "capabilities",
+     "gpus",
+     "runner",
+     "models",
+     "loaded",
+     "loading",
+     "update"
+    ],
+    "title": "NodeSummary",
+    "type": "object"
+   },
+   "NodeUpdate": {
+    "additionalProperties": false,
+    "description": "Signed updates (E2-06): what the node reports and the newest release the hub holds.",
+    "properties": {
+     "action_allowed": {
+      "title": "Action Allowed",
+      "type": "boolean"
+     },
+     "available": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Available"
+     },
+     "capable": {
+      "title": "Capable",
+      "type": "boolean"
+     },
+     "channel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Channel"
+     },
+     "key_ids": {
+      "items": {},
+      "title": "Key Ids",
+      "type": "array"
+     },
+     "newer": {
+      "title": "Newer",
+      "type": "boolean"
+     },
+     "updater": {
+      "title": "Updater"
+     },
+     "updater_behind": {
+      "title": "Updater Behind",
+      "type": "boolean"
+     },
+     "updater_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updater Version"
+     }
+    },
+    "required": [
+     "channel",
+     "capable",
+     "updater",
+     "updater_version",
+     "updater_behind",
+     "key_ids",
+     "available",
+     "newer",
+     "action_allowed"
+    ],
+    "title": "NodeUpdate",
     "type": "object"
    },
    "NotificationPrefs": {
@@ -5512,6 +6497,170 @@
     "title": "ProjectPatch",
     "type": "object"
    },
+   "Proposal": {
+    "additionalProperties": false,
+    "description": "A proposed action as its card shows it. ``input``, ``result`` and ``preview`` are what the\ncapability takes and gave back; ``guide_sensitive`` is there only on a guide's card (use the\nroute's ``response_model_exclude_unset``).",
+    "properties": {
+     "capability": {
+      "title": "Capability",
+      "type": "string"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "decided_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided At"
+     },
+     "effect": {
+      "title": "Effect",
+      "type": "string"
+     },
+     "evidence": {
+      "items": {},
+      "title": "Evidence",
+      "type": "array"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "guide_sensitive": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SensitivePage"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Guide Sensitive"
+     },
+     "hash": {
+      "title": "Hash",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "input": {
+      "additionalProperties": true,
+      "title": "Input",
+      "type": "object"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "origin": {
+      "title": "Origin",
+      "type": "string"
+     },
+     "preview": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Result"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     },
+     "way_back": {
+      "title": "Way Back",
+      "type": "string"
+     },
+     "who_notices": {
+      "title": "Who Notices",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "task_id",
+     "origin",
+     "kind",
+     "node",
+     "capability",
+     "input",
+     "reason",
+     "effect",
+     "who_notices",
+     "way_back",
+     "evidence",
+     "preview",
+     "hash",
+     "status",
+     "expires_at",
+     "decided_at",
+     "result",
+     "created_at"
+    ],
+    "title": "Proposal",
+    "type": "object"
+   },
    "ProposalDecision": {
     "additionalProperties": false,
     "properties": {
@@ -5744,6 +6893,30 @@
     "title": "QualityRow",
     "type": "object"
    },
+   "Queued": {
+    "additionalProperties": false,
+    "properties": {
+     "answer": {
+      "title": "Answer",
+      "type": "integer"
+     },
+     "chat": {
+      "title": "Chat",
+      "type": "integer"
+     },
+     "idle": {
+      "title": "Idle",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "chat",
+     "answer",
+     "idle"
+    ],
+    "title": "Queued",
+    "type": "object"
+   },
    "RelationBody": {
     "additionalProperties": false,
     "properties": {
@@ -5858,6 +7031,190 @@
      "name"
     ],
     "title": "RenameRequest",
+    "type": "object"
+   },
+   "Renamed": {
+    "additionalProperties": false,
+    "properties": {
+     "from": {
+      "title": "From",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "rewritten": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Rewritten",
+      "type": "object"
+     },
+     "to": {
+      "title": "To",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "from",
+     "to",
+     "rewritten"
+    ],
+    "title": "Renamed",
+    "type": "object"
+   },
+   "Repo": {
+    "additionalProperties": false,
+    "description": "A registered repository (``devrepos.view``); the token is never part of it.",
+    "properties": {
+     "checked_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked At"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "default_branch": {
+      "title": "Default Branch",
+      "type": "string"
+     },
+     "full_name": {
+      "title": "Full Name",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "mode": {
+      "title": "Mode",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Id"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     },
+     "test_template": {
+      "title": "Test Template",
+      "type": "string"
+     },
+     "token_set": {
+      "title": "Token Set",
+      "type": "boolean"
+     },
+     "upstream_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upstream Id"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "node_id",
+     "upstream_id",
+     "name",
+     "full_name",
+     "default_branch",
+     "mode",
+     "test_template",
+     "token_set",
+     "state",
+     "checked_at",
+     "created_at"
+    ],
+    "title": "Repo",
+    "type": "object"
+   },
+   "RepoList": {
+    "additionalProperties": false,
+    "properties": {
+     "modes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Modes",
+      "type": "array"
+     },
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/DevNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "repos": {
+      "items": {
+       "$ref": "#/components/schemas/ListedRepo"
+      },
+      "title": "Repos",
+      "type": "array"
+     },
+     "templates": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Templates",
+      "type": "array"
+     }
+    },
+    "required": [
+     "repos",
+     "modes",
+     "templates",
+     "nodes"
+    ],
+    "title": "RepoList",
     "type": "object"
    },
    "ReportNote": {
@@ -6440,6 +7797,25 @@
     "title": "Send",
     "type": "object"
    },
+   "SensitivePage": {
+    "additionalProperties": false,
+    "properties": {
+     "page": {
+      "title": "Page",
+      "type": "string"
+     },
+     "why": {
+      "title": "Why",
+      "type": "string"
+     }
+    },
+    "required": [
+     "page",
+     "why"
+    ],
+    "title": "SensitivePage",
+    "type": "object"
+   },
    "SetlistCreate": {
     "additionalProperties": false,
     "properties": {
@@ -6845,6 +8221,44 @@
      "name"
     ],
     "title": "SourceCreate",
+    "type": "object"
+   },
+   "StandingRole": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     }
+    },
+    "required": [
+     "key",
+     "model",
+     "node"
+    ],
+    "title": "StandingRole",
     "type": "object"
    },
    "Started": {
@@ -7997,6 +9411,30 @@
     "title": "ViewPatch",
     "type": "object"
    },
+   "WakeSent": {
+    "additionalProperties": false,
+    "properties": {
+     "broadcast": {
+      "title": "Broadcast",
+      "type": "string"
+     },
+     "port": {
+      "title": "Port",
+      "type": "integer"
+     },
+     "sent": {
+      "title": "Sent",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sent",
+     "broadcast",
+     "port"
+    ],
+    "title": "WakeSent",
+    "type": "object"
+   },
    "WizardState": {
     "additionalProperties": false,
     "properties": {
@@ -8013,6 +9451,189 @@
      "state"
     ],
     "title": "WizardState",
+    "type": "object"
+   },
+   "Work": {
+    "additionalProperties": true,
+    "description": "A request or load running now (``Gateway.activity``), with what it is for when known.",
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "seconds": {
+      "title": "Seconds",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "node",
+     "model",
+     "kind",
+     "seconds"
+    ],
+    "title": "Work",
+    "type": "object"
+   },
+   "WorkshopStep": {
+    "additionalProperties": true,
+    "description": "What a dev node answered to a step on a local repository.",
+    "properties": {
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Branch"
+     },
+     "branches": {
+      "anyOf": [
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Branches"
+     },
+     "commit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commit"
+     },
+     "conflicts": {
+      "anyOf": [
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conflicts"
+     },
+     "created": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created"
+     },
+     "default_branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Branch"
+     },
+     "fast_forward": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fast Forward"
+     },
+     "into": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Into"
+     },
+     "merged": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Merged"
+     },
+     "published": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "repo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Repo"
+     },
+     "updated": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated"
+     }
+    },
+    "title": "WorkshopStep",
     "type": "object"
    },
    "Workspace": {
@@ -8660,9 +10281,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Activity Api Activity Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Activity"
         }
        }
       },
@@ -12370,9 +13989,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Repos Api Dev Repos Get",
-         "type": "object"
+         "$ref": "#/components/schemas/RepoList"
         }
        }
       },
@@ -12398,9 +14015,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Add Repo Api Dev Repos Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Repo"
         }
        }
       },
@@ -12439,9 +14054,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Local Api Dev Repos Local Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Repo"
         }
        }
       },
@@ -12521,9 +14134,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Edit Repo Api Dev Repos  Ref  Patch",
-         "type": "object"
+         "$ref": "#/components/schemas/Repo"
         }
        }
       },
@@ -12562,9 +14173,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Branches Api Dev Repos  Ref  Branches Get",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkshopStep"
         }
        }
       },
@@ -12611,9 +14220,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Branch Api Dev Repos  Ref  Branches Post",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkshopStep"
         }
        }
       },
@@ -12663,9 +14270,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Clone Local Api Dev Repos  Ref  Clone Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Repo"
         }
        }
       },
@@ -12715,9 +14320,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Merge Branch Api Dev Repos  Ref  Merge Post",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkshopStep"
         }
        }
       },
@@ -12767,9 +14370,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Publish Branch Api Dev Repos  Ref  Publish Post",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkshopStep"
         }
        }
       },
@@ -12819,9 +14420,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Pull Branch Api Dev Repos  Ref  Pull Post",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkshopStep"
         }
        }
       },
@@ -12871,9 +14470,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Push Proposal Api Dev Repos  Ref  Push Proposal Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Proposal"
         }
        }
       },
@@ -12912,9 +14509,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Refresh Repo Api Dev Repos  Ref  Refresh Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Repo"
         }
        }
       },
@@ -12964,9 +14559,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Set Upstream Api Dev Repos  Ref  Upstream Put",
-         "type": "object"
+         "$ref": "#/components/schemas/Repo"
         }
        }
       },
@@ -16388,8 +17981,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/NodeSummary"
          },
          "title": "Response List Nodes Api Nodes Get",
          "type": "array"
@@ -16443,9 +18035,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Node Api Nodes  Node Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/NodeDetail"
         }
        }
       },
@@ -16495,9 +18085,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Trigger Action Api Nodes  Node Id  Actions Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ActionResult"
         }
        }
       },
@@ -16538,8 +18126,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/NodeBenchmark"
          },
          "title": "Response Node Benchmarks Api Nodes  Node Id  Benchmarks Get",
          "type": "array"
@@ -16688,9 +18275,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Put Node Config Api Nodes  Node Id  Config Put",
-         "type": "object"
+         "$ref": "#/components/schemas/NodeConfig"
         }
        }
       },
@@ -16743,8 +18328,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/NodeEvent"
          },
          "title": "Response Node Events Api Nodes  Node Id  Events Get",
          "type": "array"
@@ -16906,9 +18490,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Rename Node Api Nodes  Node Id  Rename Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Renamed"
         }
        }
       },
@@ -16960,9 +18542,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Delete Resident Api Nodes  Node Id  Residents  Model  Delete",
-         "type": "object"
+         "$ref": "#/components/schemas/ConfigChange"
         }
        }
       },
@@ -17022,9 +18602,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Put Resident Api Nodes  Node Id  Residents  Model  Put",
-         "type": "object"
+         "$ref": "#/components/schemas/ConfigChange"
         }
        }
       },
@@ -17065,9 +18643,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Wake Node Api Nodes  Node Id  Wake Post",
-         "type": "object"
+         "$ref": "#/components/schemas/WakeSent"
         }
        }
       },
@@ -24433,8 +26009,10 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
-        "schema": {}
+       "text/event-stream": {
+        "schema": {
+         "type": "string"
+        }
        }
       },
       "description": "Successful Response"
@@ -24483,8 +26061,10 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
-        "schema": {}
+       "application/x-pem-file": {
+        "schema": {
+         "type": "string"
+        }
        }
       },
       "description": "Successful Response"

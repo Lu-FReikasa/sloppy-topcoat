@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from tests.test_agent import finish, start, use, wait_for
 from tests.test_tools import set_config, tools_node
-from topcoat_hub import admin_checks
+from topcoat_hub import admin_checks, agent_loop
 
 
 def tools(*nodes: str) -> list[dict[str, Any]]:
@@ -828,6 +828,30 @@ def test_the_errors_of_an_application_are_told_kind_by_kind() -> None:
     assert "EVERY kind" in plan.instruction
 
 
+def test_the_kinds_say_when_older_error_lines_were_not_shown() -> None:
+    plan = admin_checks.route("Gab es heute Fehler in Jellyfin auf unraid-host?", FILES)
+    assert plan is not None
+    call = admin_checks.Call(
+        "tools-unraid-host", "files.search", {"path": "/mnt/user/appdata/jellyfin/log"}, "r"
+    )
+    cut = {**THREE_KINDS, "matches": 12}  # 9 lines shown (repeats counted), 3 older ones not
+    summary = admin_checks.summary(plan, [(call, "E2", json.dumps(cut))])
+    assert "3 older error lines were not shown and are not in these kinds" in summary
+    assert "older error lines" not in admin_checks.summary(
+        plan, [(call, "E2", json.dumps(THREE_KINDS))]
+    )
+
+
+def test_the_error_search_brings_back_enough_lines_for_every_kind() -> None:
+    """Live u-d07c (U5): the 30 newest error lines were 29 of one plugin's; 61 media-probe and 6
+    saver errors of the same day never reached the kinds."""
+    plan = admin_checks.route("Gab es heute Fehler in Jellyfin auf unraid-host?", FILES)
+    assert plan is not None
+    more = admin_checks.more_calls(plan, [(plan.calls[0], "E1", json.dumps(ROOTS))])
+    assert {c.capability for c in more} == {"files.search", "logs.search"}
+    assert all(c.input["max_matches"] == admin_checks.ERROR_SEARCH_LINES == 200 for c in more)
+
+
 @pytest.mark.parametrize(
     ("a", "b", "same"),
     [
@@ -1015,3 +1039,45 @@ def test_the_share_fill_note_flags_two_named_mounts_and_keeps_node_text_on_its_l
     assert lines[-1] == (
         "- tools-unraid-host /x - the mount the question names: /y (E2): ? % used, ? free of ?"
     )
+
+
+def test_the_kinds_are_read_from_an_error_search_longer_than_a_run_keeps(
+    client: TestClient, connect
+) -> None:
+    # 200 long error lines are more than KEPT_OUTPUT_CHARS of JSON: the hub groups the whole
+    # result (json_texts), not the cut text the model pages through
+    node_id, node = tools_node(client, connect, "tools-unraid-host", files=True)
+    set_config(client, node_id, lambda c: c["capabilities"].extend(["files.list", "files.search"]))
+    node.capability_answers["files.list"] = ROOTS
+    pad = "x" * 300
+    shown = [
+        {
+            "line": i,
+            "offset": i * 400,
+            "text": _jf("10:00:00", "Plugin.MusicTags", f"tag {i} {pad}"),
+        }
+        for i in range(199)
+    ]
+    shown.append({"line": 999, "offset": 0, "text": _jf("08:00:00", "MovieNfoSaver", "read-only")})
+    node.capability_answers["files.search"] = {
+        "matches": 200,
+        "files": [
+            {"path": "/mnt/user/appdata/jellyfin/log/log.log", "matches": 200, "shown": shown}
+        ],
+    }
+    node.capability_answers["logs.search"] = {"total_matches": 0, "matches": [], "counts": {}}
+    # the model quotes the example line the hub's note gave for the saver kind: it lies past
+    # what the run keeps of the result, and the quote still counts (the finding stays live)
+    quote = "MovieNfoSaver read-only"
+    saver = {"claim": "The saver failed", "tag": "live", "evidence": ["E2"], "quote": quote}
+    model = use(client, finish("Two kinds.", findings=[saver]))
+    task = wait_for(
+        client,
+        start(client, "Gab es heute Fehler in Jellyfin auf unraid-host?").json()["id"],
+        "done",
+    )
+    assert len(json.dumps(node.capability_answers["files.search"])) > agent_loop.KEPT_OUTPUT_CHARS
+    sent = json.dumps(model.calls[0], ensure_ascii=False)
+    assert "kinds among the lines shown (2)" in sent and "MovieNfoSaver" in sent
+    (finding,) = task["diagnosis"]["findings"]
+    assert finding["tag"] == "live" and "misquoted" not in finding

@@ -14,6 +14,18 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import __version__, clock, node_rename
+from topcoat_hub.api.gui_answers import (
+    ActionResult,
+    Activity,
+    ConfigChange,
+    NodeBenchmark,
+    NodeConfig,
+    NodeDetail,
+    NodeEvent,
+    NodeSummary,
+    Renamed,
+    WakeSent,
+)
 from topcoat_hub.api.node import create_pairing_code
 from topcoat_hub.api.scheduling import standing_roles
 from topcoat_hub.auth import CurrentUser, api_user, require_admin, sign_in_check
@@ -137,7 +149,7 @@ async def put_my_timezone(
     return await _me(db, user, services(request).settings.hub_timezone)
 
 
-@router.get("/nodes")
+@router.get("/nodes", response_model=list[NodeSummary])
 async def list_nodes(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -162,7 +174,7 @@ def _role(key: str, requested: str | None) -> dict[str, str | None]:
     return {"key": key, "model": model, "node": node}
 
 
-@router.get("/activity")
+@router.get("/activity", response_model=Activity)
 async def activity(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -201,7 +213,7 @@ async def activity(
     }
 
 
-@router.get("/nodes/{node_id}")
+@router.get("/nodes/{node_id}", response_model=NodeDetail)
 async def get_node(
     node_id: uuid.UUID,
     request: Request,
@@ -223,7 +235,7 @@ async def get_node(
     }
 
 
-@router.get("/nodes/{node_id}/benchmarks")
+@router.get("/nodes/{node_id}/benchmarks", response_model=list[NodeBenchmark])
 async def node_benchmarks(
     node_id: uuid.UUID,
     request: Request,
@@ -235,7 +247,7 @@ async def node_benchmarks(
     return await _service(request).recent_benchmarks(db, node_id, 200)
 
 
-@router.put("/nodes/{node_id}/config")
+@router.put("/nodes/{node_id}/config", response_model=NodeConfig)
 async def put_node_config(
     node_id: uuid.UUID,
     request: Request,
@@ -286,7 +298,7 @@ async def _change_config(
         raise _error(400, "invalid_config", str(exc)) from exc
 
 
-@router.put("/nodes/{node_id}/residents/{model}")
+@router.put("/nodes/{node_id}/residents/{model}", response_model=ConfigChange)
 async def put_resident(
     node_id: uuid.UUID,
     model: ModelName,
@@ -327,7 +339,7 @@ async def put_resident(
     return {"config": config, "config_hash": new_hash, "changed": changed}
 
 
-@router.delete("/nodes/{node_id}/residents/{model}")
+@router.delete("/nodes/{node_id}/residents/{model}", response_model=ConfigChange)
 async def delete_resident(
     node_id: uuid.UUID,
     model: ModelName,
@@ -398,7 +410,7 @@ async def _follow_manual_action(
         await service.publish_node(node_id)
 
 
-@router.get("/nodes/{node_id}/events")
+@router.get("/nodes/{node_id}/events", response_model=list[NodeEvent])
 async def node_events(
     node_id: uuid.UUID,
     request: Request,
@@ -419,7 +431,9 @@ def _action_timeout(settings: Settings, name: str) -> float:
     return settings.action_timeout_seconds
 
 
-@router.post("/nodes/{node_id}/actions")
+@router.post(
+    "/nodes/{node_id}/actions", response_model=ActionResult, response_model_exclude_unset=True
+)
 async def trigger_action(
     node_id: uuid.UUID,
     action: ActionRequest,
@@ -468,7 +482,7 @@ class RenameRequest(BaseModel):
     name: str = Field(min_length=1, max_length=63)
 
 
-@router.post("/nodes/{node_id}/rename")
+@router.post("/nodes/{node_id}/rename", response_model=Renamed)
 async def rename_node(
     node_id: uuid.UUID,
     body: RenameRequest,
@@ -486,7 +500,7 @@ async def rename_node(
     return result
 
 
-@router.post("/nodes/{node_id}/wake")
+@router.post("/nodes/{node_id}/wake", response_model=WakeSent)
 async def wake_node(
     node_id: uuid.UUID,
     request: Request,
@@ -550,7 +564,19 @@ async def tls_info(request: Request) -> dict[str, str | bool | None]:
     }
 
 
-@router.get("/tls/ca.pem")
+class PemResponse(Response):
+    """A certificate file, not JSON: the OpenAPI document says so instead of an empty JSON body."""
+
+    media_type = "application/x-pem-file"
+
+
+class EventStream(StreamingResponse):
+    """Server-sent events, not JSON."""
+
+    media_type = "text/event-stream"
+
+
+@router.get("/tls/ca.pem", response_class=PemResponse)
 async def tls_ca(request: Request) -> Response:
     """The hub CA certificate, for installing it in a browser or OS trust store."""
     material = services(request).tls
@@ -622,7 +648,7 @@ async def sse_stream(
         bus.unsubscribe(queue)
 
 
-@router.get("/stream")
+@router.get("/stream", response_class=EventStream)
 async def stream(request: Request, user: CurrentUser = Depends(require_admin)) -> StreamingResponse:
     state = services(request)
     # the admin stream: only a session or the admin token (no key) reaches it

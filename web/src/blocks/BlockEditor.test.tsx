@@ -77,3 +77,16 @@ describe("gathering in a for_each", () => {
     expect([...collect.options].map((o) => o.value)).toEqual(["", "a"]);
   });
 });
+
+describe("what an ask answers with", () => {
+  it("offers text or a list of texts, under its own label (#689)", () => {
+    const onFields = vi.fn();
+    const program = { inputs: { q: "text" }, stack: [{ b: "ask", prompt: "{{q}}", out: "items" }] } as unknown as Program;
+    render(<BlockEditor program={program} catalogue={null} onStructure={() => true} onFields={onFields} onRefuse={() => {}} />);
+    fireEvent.click(screen.getByTestId("block-ask"));
+    const as = within(screen.getByTestId("block-fields")).getByLabelText("Antwortet als") as HTMLSelectElement;
+    expect([...as.options].map((o) => o.value)).toEqual(["", "text", "texts"]);
+    fireEvent.change(as, { target: { value: "texts" } });
+    expect((onFields.mock.calls.at(-1)?.[0] as { stack: Record<string, unknown>[] }).stack[0]?.as).toBe("texts");
+  });
+});
