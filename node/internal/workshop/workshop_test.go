@@ -270,14 +270,15 @@ func TestReadListAndSearchHideSecrets(t *testing.T) {
 		t.Fatalf("the .env file was searched: %v", secret)
 	}
 
-	// the search path is a name, not a pattern (#650): `*.py` and `:(glob)app/**` search nothing
+	// the search path is a name, not a pattern (#650): `*.py`, `:(glob)app/**` and `:!README.md`
+	// (every file but README.md) search nothing
 	found := func(query, path string) float64 {
 		return f.must(t, "repo.search", repoIn{"repo": "demo", "query": query, "path": path})["matches"].(float64)
 	}
 	if found("twice", "app") == 0 {
 		t.Fatal("a real directory as path finds nothing")
 	}
-	for _, pattern := range []string{"*.py", ":(glob)app/**"} {
+	for _, pattern := range []string{"*.py", ":(glob)app/**", ":!README.md"} {
 		if n := found("twice", pattern); n != 0 {
 			t.Fatalf("search path %q is a pattern: %v matches", pattern, n)
 		}
