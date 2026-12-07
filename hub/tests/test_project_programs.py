@@ -143,10 +143,13 @@ async def _child_with_read(client: TestClient, excerpt: str) -> str:
 
 
 async def _settle(runs: Any) -> None:
-    for _ in range(50):
+    """Wait until the program watchers are done. It gave up silently after 0.5 s before, and on
+    a busy CI runner the test then read a task the watcher had not settled yet (#586)."""
+    for _ in range(1000):
         if not runs._watchers:
             return
         await asyncio.sleep(0.01)
+    raise AssertionError("the program watchers did not end within 10 s")
 
 
 @pytest.mark.asyncio

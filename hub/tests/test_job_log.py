@@ -216,6 +216,31 @@ def test_the_tail_keeps_only_the_end_and_never_grows() -> None:
     assert tail.stats()["tokens"] == 212
 
 
+def test_the_tail_counts_the_streamed_pieces_of_thinking_also_across_chunks() -> None:
+    from topcoat_hub.gateway import StatsTail
+
+    piece = b'data: {"choices":[{"delta":{"reasoning_content":"hm"}}]}\n\n'
+    tail = StatsTail()
+    for _ in range(300):  # more than the tail keeps: counted as they pass
+        tail.feed(piece)
+    whole = piece * 5
+    cut = whole.index(b"reasoning_content") + 6  # a marker split across two chunks
+    tail.feed(whole[:cut])
+    tail.feed(whole[cut:])
+    tail.feed(b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n')
+    assert tail.stats()["reasoning_tokens"] == 305
+    reported = StatsTail()
+    reported.feed(piece + b'{"usage":{"completion_tokens":9,"reasoning_tokens":7}}')
+    assert reported.stats()["reasoning_tokens"] == 7  # what the server says wins
+    assert "reasoning_tokens" not in StatsTail().stats()
+    # a whole (non-streamed) answer holds all its thinking in one field: that is no count of 1
+    whole_answer = StatsTail()
+    whole_answer.feed(
+        b'{"choices":[{"message":{"content":"ok","reasoning_content":"long thought"}}]}'
+    )
+    assert "reasoning_tokens" not in whole_answer.stats()
+
+
 def test_an_answer_without_numbers_leaves_them_empty() -> None:
     from topcoat_hub.gateway import StatsTail
 

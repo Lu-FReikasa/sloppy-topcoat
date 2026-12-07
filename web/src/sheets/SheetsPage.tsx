@@ -33,6 +33,7 @@ import { setlistGroups } from "./setlist";
 import { Setlists } from "./Setlists";
 import "./sheets.css";
 import { useTabList } from "../components/useTabList";
+import { usePoll } from "../data/usePoll";
 
 export { artistsOf, groupSheets } from "./group";
 
@@ -170,16 +171,13 @@ export function SheetsPage({ api, id }: Props) {
 
   // while a research runs, its progress is read every few seconds; a finished one refreshes the list
   const running = jobs.some((j) => j.status === "running");
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => {
-      api.sheetResearchJobs().then((r) => {
-        setJobs(r.jobs);
-        if (!r.jobs.some((j) => j.status === "running")) reload();
-      }, () => undefined);
-    }, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [api, running, reload]);
+  const followJobs = useCallback(() => {
+    api.sheetResearchJobs().then((r) => {
+      setJobs(r.jobs);
+      if (!r.jobs.some((j) => j.status === "running")) reload();
+    }, () => undefined);
+  }, [api, reload]);
+  usePoll(followJobs, POLL_MS, running);
 
   // keys of the normal view: Esc goes back to the library; "/" or Ctrl+F finds the search
   const shell = useRef<HTMLElement>(null);

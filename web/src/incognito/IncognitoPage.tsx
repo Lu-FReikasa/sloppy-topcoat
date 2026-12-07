@@ -151,7 +151,11 @@ export function IncognitoPage({ api }: Props) {
   }
 
   return (
-    <section className="incognito" aria-label={t("incognito.title")}>
+    <section className="incognito" aria-labelledby="incognito-heading">
+      {/* the page's heading for screen readers' heading navigation; the design shows none (#621) */}
+      <h1 id="incognito-heading" className="sr-only">
+        {t("incognito.title")}
+      </h1>
       <p className="muted small" data-testid="incognito-notice">
         {t("incognito.notice")}
       </p>

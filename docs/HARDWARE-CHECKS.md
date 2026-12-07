@@ -63,7 +63,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/winreg/local_windows.go` | everything (written without a Windows machine) | `windows.programs` and `windows.startup` |
 | `node/internal/diskfree/diskfree_windows.go` | free space of the path's drive | a model download near a full disk |
 | `node/internal/transfer/transfer.go` | routing between real nodes and the Windows firewall | a direct model transfer between two nodes |
-| `node/internal/tools/cap_winread.go` | the PowerShell of the `windows.*` capabilities; the event providers and ids of the presets | each `windows.*` capability once, `windows.events` with each preset |
+| `node/internal/tools/cap_winread.go` | the PowerShell of the `windows.*` capabilities; the event providers and ids of the presets; the `windows.events` answer object with `window` and `missing` (#753) | each `windows.*` capability once, `windows.events` with each preset, and once with `contains` that matches nothing (the note says "0 of N") |
 | `node/internal/tools/cap_wincrash.go` | provider names, event ids and the dump list of a crash | after a real bugcheck: `windows.system` with the crash preset |
 | `node/internal/tools/cap_files.go` | junctions, short names, case, alternate streams | `files.list` and `files.read` on such paths |
 | `node/internal/tools/release_windows.go` | fixed-drive check, Windows folder, profiles folder from ProfileList, link count of a released file; the refusal of a junction or mounted volume in a release path (`release.go`) | a folder release (D137) on a Windows node: read a game log folder, then try a path through a junction (`C:\Documents and Settings`), a hard-linked file, the profiles folder, a USB drive and a volume mounted into a folder |
@@ -86,7 +86,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `desktop/src-tauri/src/devtools.rs` | WebView2 reading its extra browser arguments | open the dev tools in a debug build |
 | `desktop/src-tauri/src/lib.rs` | the sign-in redirect inside WebView2 | sign in through the identity provider |
 | `desktop/README.md` | the overlay key, the WebView2 prompts, the arranger, the window fixes | the steps of the README once |
-| `desktop/helper/src/win.rs` | everything (type-checked without Windows) | a desktop read through the helper |
+| `desktop/helper/src/win.rs` | everything (type-checked without Windows); that a browser's extension popups are owned windows the frame check sees with their owner (#563) | a desktop read through the helper; one guide step with an extension popup open over the target |
 | `desktop/helper/src/guide_win.rs` | everything (type-checked without Windows) | one guide ("show me") from start to end |
 | `web/scripts/overlay-capture.mjs` | attaching to the client's WebView2, the shot of a see-through window | `npm run overlay-capture` |
 

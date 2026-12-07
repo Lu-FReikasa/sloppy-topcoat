@@ -197,6 +197,7 @@ class GatewayModel:
                 node=self._bound_node(name),
             ) from exc
         text, tokens, calls, finish_reason, prompt_tokens = "", 0, None, "", 0
+        reasoning = 0
         choices = data.get("choices")
         if isinstance(choices, list) and choices and isinstance(choices[0], dict):
             if isinstance(choices[0].get("finish_reason"), str):
@@ -205,6 +206,8 @@ class GatewayModel:
             if isinstance(message, dict):
                 if isinstance(message.get("content"), str):
                     text = message["content"]
+                if isinstance(message.get("reasoning_content"), str):
+                    reasoning = len(message["reasoning_content"])
                 raw_calls = message.get("tool_calls")
                 if isinstance(raw_calls, list):
                     calls = [c for c in raw_calls if isinstance(c, dict)] or None
@@ -226,6 +229,7 @@ class GatewayModel:
             context_length=context_length,
             node=node,
             prompt_tokens=prompt_tokens,
+            reasoning_chars=reasoning,
         )
 
     async def _loaded_context(self, name: str) -> tuple[int | None, str | None]:

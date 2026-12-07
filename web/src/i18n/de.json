@@ -2620,7 +2620,29 @@
       "results": "Ergebnisse"
     },
     "look": "Untersuchen",
-    "lookShow": "Untersuchung zeigen"
+    "lookShow": "Untersuchung zeigen",
+    "lab": {
+      "titleOne": "Labor-Übersicht: 1 neuer Befund auf {{nodes}}",
+      "titleMany": "Labor-Übersicht: {{count}} neue Befunde auf {{nodes}}",
+      "machines": "{{count}} Maschinen",
+      "more": "… und {{count}} weitere",
+      "line": {
+        "new_error_template": "neuer Fehler {{label}} (×{{count}})",
+        "error_burst": "{{label}}: ×{{count}}, sonst ×{{usual}}",
+        "restart": "{{component}} {{event}}",
+        "unhealthy": "nicht in Ordnung: {{problem}}",
+        "disk": "Platte fast voll: {{problem}}",
+        "monitor_down": "Monitor {{monitor}} ist ausgefallen",
+        "node_offline": "seit zwei Läufen offline"
+      },
+      "event": {
+        "restarted": "neu gestartet",
+        "exited": "beendet",
+        "oom_killed": "wegen Speichermangel beendet",
+        "unit_failed": "fehlgeschlagen",
+        "unit_restart": "neu gestartet"
+      }
+    }
   },
   "handover": {
     "class": {
