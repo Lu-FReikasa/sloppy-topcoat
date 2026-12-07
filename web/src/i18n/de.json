@@ -472,6 +472,10 @@
       "label": "RAM, der frei bleibt",
       "info": "Bleibt nach einem Laden frei (MB). Automatisch = der größere Wert aus 4096 MB und 12 % des RAM."
     },
+    "vramMargin": {
+      "label": "VRAM, der frei bleibt",
+      "info": "Bleibt auf der Grafikkarte frei, wenn ein Modell an sie angepasst wird (MB). Klein auf einem Rechner nur für Topcoat, größer auf einem Desktop-PC, damit Programme dort Platz behalten. Topcoats Schätzung „passt es?“ nutzt denselben Wert. Automatisch = die 1024 MB von llama.cpp (mehr auf einer integrierten GPU); die Schätzung rechnet dann mit 300 MB."
+    },
     "backends": {
       "info": "Wo jedes Modell läuft. Ohne Eintrag gilt das Backend des Nodes, und llama.cpp verteilt die Schichten auf den freien Gerätespeicher.",
       "add": "Modell hinzufügen",
@@ -3426,6 +3430,7 @@
       "report": "Legt einen eigenen Bericht ab",
       "mode": "Art",
       "rule": "Regel",
+      "askAs": "Antwortet als",
       "as": "Jedes Element heißt",
       "collect": "Sammelt nach jeder Runde",
       "into": "In die Liste",
@@ -4481,6 +4486,7 @@
     "repeat": "Wiederholung",
     "collapse": "Wiederholungen kürzen",
     "asAbove": "wie oben",
+    "tabs": "Ansichten des Blatts",
     "tab": {
       "sheet": "Sheet",
       "sources": "Quellen ({{n}})",

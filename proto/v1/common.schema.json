@@ -194,6 +194,73 @@
             "chat_template": {
               "type": "boolean",
               "description": "true = the file carries a chat template; absent = no"
+            },
+            "block_count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "transformer layers; with the fields below the hub sizes the KV cache for a fit estimate (D134 S4); absent = not stated"
+            },
+            "head_count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "attention heads per layer"
+            },
+            "head_count_kv": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "KV heads per layer when the file states one value (grouped-query attention); absent with head_count_kv_layers = one value per layer"
+            },
+            "head_count_kv_layers": {
+              "type": "array",
+              "maxItems": 4096,
+              "items": {"type": "integer", "minimum": 0},
+              "description": "KV heads of each layer, when the file states them per layer"
+            },
+            "key_length": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "key size per head; absent = embedding_length / head_count"
+            },
+            "value_length": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "value size per head; absent = key_length"
+            },
+            "sliding_window": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "tokens a sliding-window layer keeps (Gemma and others); absent = no sliding window"
+            },
+            "sliding_window_pattern": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "every n-th layer is a full-attention layer, the others slide (llama.cpp set_swa_pattern)"
+            },
+            "sliding_window_layers": {
+              "type": "array",
+              "maxItems": 4096,
+              "items": {"type": "boolean"},
+              "description": "one flag per layer, true = a sliding-window layer"
+            },
+            "key_length_swa": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "key size per head of a sliding layer; absent = key_length"
+            },
+            "value_length_swa": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "value size per head of a sliding layer; absent = value_length"
+            },
+            "shared_kv_layers": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "the last n layers reuse the KV cache of earlier ones"
+            },
+            "expert_count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "experts of a mixture-of-experts model; absent = a dense model"
             }
           }
         }

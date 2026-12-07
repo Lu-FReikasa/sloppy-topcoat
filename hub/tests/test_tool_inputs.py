@@ -1,7 +1,7 @@
 """Inputs a model gets slightly wrong are put right before the call (live Verwaltung data
 2026-12-06: docker.logs with lines 1000 and with a pattern)."""
 
-from topcoat_hub.tool_inputs import fit_numbers, logs_reroute
+from topcoat_hub.tool_inputs import blank_text, events_fix, fit_numbers, logs_reroute
 
 LOGS_SCHEMA = {
     "type": "object",
@@ -84,3 +84,84 @@ def test_no_reroute_without_a_filter_or_without_logs_search_there() -> None:
         TOOLS[1],
     ]
     assert logs_reroute("tools-a", "docker.logs", given, known) is None
+
+
+def test_a_windows_events_preset_drops_the_fields_it_sets_itself() -> None:
+    out, notes = events_fix(
+        "windows.events", {"preset": "system_crash", "log": "System", "ids": [41], "since": "7d"}
+    )
+    assert out == {"preset": "system_crash", "since": "7d"}
+    assert notes == ["left out log, ids: the preset system_crash sets them itself"]
+    out, notes = events_fix("windows.events", {"preset": "disk", "provider": ""})
+    assert out == {"preset": "disk"} and notes == []  # an empty field goes quietly
+    # an unknown preset is the node's to refuse, with the fields as the model gave them
+    call = {"preset": "crash", "log": "System"}
+    assert events_fix("windows.events", call) == (call, [])
+    # a preset that is no text (models write lists) is the node's to refuse too, not a hub error
+    for odd in (["app_crash"], {"name": "disk"}, 41):
+        call = {"preset": odd, "log": "System"}
+        assert events_fix("windows.events", call) == (call, [])
+
+
+def test_a_provider_that_is_no_source_name_is_left_out() -> None:
+    out, notes = events_fix(
+        "windows.events",
+        {"provider": "Microsoft-Windows-Winlogon? maybe not needed?", "since": "1d"},
+    )
+    assert out == {"since": "1d"}
+    assert notes[0].startswith("left out the provider: it is no event source name")
+    for bad in ("x" * 101, "Kernel-Power\n", 41):
+        assert "provider" not in events_fix("windows.events", {"provider": bad})[0]
+    for good in (
+        "Microsoft-Windows-Kernel-Power",
+        "volmgr",
+        "Microsoft-Windows-*",
+        "Application Error",
+    ):
+        assert events_fix("windows.events", {"provider": good}) == ({"provider": good}, [])
+    # other capabilities are not touched
+    call = {"provider": "what? no"}
+    assert events_fix("windows.system", call) == (call, [])
+
+
+STATS_SCHEMA = {
+    "type": "object",
+    "required": ["node"],
+    "properties": {
+        "node": {"type": "string"},
+        "container": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+        "sort_by": {"type": "string", "enum": ["memory", "cpu", "none"]},
+    },
+}
+
+
+def test_an_optional_text_that_says_nothing_is_left_out() -> None:
+    """Live u-d07c: docker.stats with container "null", then "", failed twice; the run ended
+    without progress."""
+    for nothing in ("null", "", "  ", "None", "undefined", None):
+        out, notes = blank_text(
+            "docker.stats", {"container": nothing, "sort_by": "memory"}, STATS_SCHEMA
+        )
+        assert out == {"sort_by": "memory"}
+        assert notes == ["left out the empty container: docker.stats without it uses its default"]
+    # a real value, a required field and a word the tool's enum offers stay as given
+    call = {"container": "jellyfin", "node": "", "sort_by": "none"}
+    assert blank_text("docker.stats", call, STATS_SCHEMA) == (call, [])
+    assert blank_text("docker.stats", {"x": "null"}, {}) == ({"x": "null"}, [])
+
+
+def test_a_searched_or_typed_text_keeps_its_word_for_nothing() -> None:
+    """ "null" in a log line or a file is a real search, so only an empty one is left out."""
+    schema = {
+        "type": "object",
+        "properties": {
+            "contains": {"type": "string"},
+            "grep": {"type": "string"},
+            "value": {"type": "string"},
+        },
+    }
+    call = {"contains": "null", "grep": "None", "value": "nil"}
+    assert blank_text("compose.logs", call, schema) == (call, [])
+    out, notes = blank_text("compose.logs", {"contains": " ", "grep": None}, schema)
+    assert out == {}
+    assert len(notes) == 2

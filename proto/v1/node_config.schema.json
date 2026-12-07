@@ -171,6 +171,12 @@
             }
           }
         },
+        "fit_margin_mb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536,
+          "description": "device memory a load leaves free when llama.cpp fits the layers to the GPU (--fit-target, #673); the hub's fit estimate uses the same value; 0 or absent = automatic (the node: llama.cpp's 1024 MB, a larger margin on an iGPU; the hub's estimate: 300 MB)"
+        },
         "memory_guard": {
           "type": "object",
           "additionalProperties": false,

@@ -82,9 +82,8 @@ class Turn:
     internet: bool = True
     # the node the web search of this answer comes from (the hub's pick; None = no node offers it)
     internet_node: str | None = None
-    # quality level of this answer and the models it uses (E3-04, quality.py)
+    # quality level of this answer (E3-04, quality.py)
     quality: str = "balanced"
-    verify_model: str | None = None
     # the chat policy at this answer's effort (the setting, chat_policy.py)
     policy: chat_policy.ChatPolicy = chat_policy.DEFAULT
     second_look: bool = False
@@ -329,10 +328,6 @@ async def prepare(
     )
     memory_on = tool_groups.memory_on(scope, d["user"]["memory_enabled"])
     second_look = policy.wants_second_look(level)
-    verify_model = None
-    if second_look:
-        # a pinned conversation's second look stays on the pin (the person chose that machine)
-        verify_model = f"{model}@{conv.node}" if conv.node else model
     turn = Turn(
         replaces=replaces,
         conversation_id=conversation_id,
@@ -350,7 +345,6 @@ async def prepare(
         last_refs=last_refs,
         care_asked=care_asked,
         quality=level,
-        verify_model=verify_model,
         policy=policy,
         second_look=second_look,
         scope=scope,

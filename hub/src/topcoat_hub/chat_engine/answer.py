@@ -238,9 +238,8 @@ def _meta_event(
                 **({"internet_node": turn.internet_node} if turn.internet_node else {}),
                 "quality": turn.quality,
                 # the model only: a pin's node is no part of the name the person sees
-                **(
-                    {"verify_model": split_model(turn.verify_model)[0]} if turn.verify_model else {}
-                ),
+                # the answering model; the checker is picked after the answer (_pick_checker)
+                **({"verify_model": turn.model} if turn.second_look else {}),
                 **({"vision": turn.vision} if turn.vision else {}),
             },
         )
@@ -2739,7 +2738,7 @@ async def _checked_answer(
                 )
             return
         after_done = None
-        if turn.second_look and turn.verify_model and check.task_id is not None:
+        if turn.second_look and check.task_id is not None:
 
             def after_done(message: dict[str, Any]) -> AsyncIterator[str]:
                 return _verify_answer(request, user, turn, message, block)
@@ -2910,7 +2909,7 @@ class Held:
 def _held_for(turn: Turn, prompt: chat.Prompt, on_tool: Any, settings: Any) -> Held | None:
     """An answer is held back when it has a second look and no tool call can turn it into a server
     check (``on_tool``), at a stage with revisions (``effort_stages``, the live setting)."""
-    if on_tool is not None or not turn.second_look or not turn.verify_model:
+    if on_tool is not None or not turn.second_look:
         return None
     if effort_stages.stage_for(turn.quality, settings).second_look_rounds <= 0:
         return None
@@ -2957,9 +2956,12 @@ async def _revise(
 
 
 async def _pick_checker(state: Any, turn: Turn, node: str | None) -> str:
-    """The model that checks: the second look's own model, or another model than the answering one
-    when the nodes serve one (the same rule as ``_verify_answer``)."""
-    reviewer = turn.verify_model or turn.requested
+    """The model that checks: another model than the answering one when the nodes serve one, else
+    the answering model itself (the same rule as ``_verify_answer``). Worker nodes, which keep a
+    small model for background work, never check, as for the review the person asks for (#603).
+    A pinned conversation starts from the pin (``turn.pinned``), also after a stand-in answered:
+    the check keeps the pin, as the revision does."""
+    reviewer = turn.pinned or turn.requested
     if split_model(reviewer)[0] == turn.model:
         try:
             other = chat_review.pick_reviewer(
@@ -2970,6 +2972,7 @@ async def _pick_checker(state: Any, turn: Turn, node: str | None) -> str:
                 node,
                 # a pinned conversation's check stays on the pinned node(s): the person chose them
                 allowed=pin_nodes(turn.pin),
+                workers=state.gateway.policy.workers,
             )
         except Exception:
             other = None

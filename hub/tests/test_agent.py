@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from tests.conftest import AUTH, TEST_DB_URL
-from tests.fakenode import FakeNode, eventually
+from tests.fakenode import FakeNode, eventually, pair, tools_inventory
 from tests.test_tools import grant, set_config, tools_node
 from tests.users import make_user
 from topcoat_hub import agent_loop
@@ -242,6 +242,69 @@ def test_a_number_above_the_tools_maximum_is_cut_to_it(client: TestClient, vm) -
     assert calls[0]["input"]["lines"] == 500
     obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
     assert "lines 1000 is more than docker.logs takes: 500 used" in obs[0]["text"]
+
+
+def test_a_windows_events_preset_with_the_fields_it_sets_itself_still_runs(
+    client: TestClient, connect
+) -> None:
+    # live Verwaltung runs: preset plus log/provider, and a provider holding the model's own words;
+    # the node refuses both, so the hub leaves those fields out and says so
+    text = {"type": "string"}
+    node_id, key = pair(client, "pc", role="tools")
+    node = connect(node_id, key)
+    node.inventory = tools_inventory()
+    node.inventory["capabilities"].append(
+        {
+            "name": "windows.events",
+            "description": "windows.events (test)",
+            "read_only": True,
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "log": text,
+                    "provider": text,
+                    "contains": text,
+                    "since": text,
+                    "preset": text,
+                    "ids": {"type": "array", "items": {"type": "integer"}},
+                },
+            },
+        }
+    )
+    node.handshake()
+    node.serve()
+
+    def stored() -> None:
+        offered = client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
+        assert "windows.events" in json.dumps(offered)
+
+    eventually(stored)
+    node.capability_answers["windows.events"] = {"events": []}
+    set_config(client, node_id, lambda c: c["capabilities"].append("windows.events"))
+    use(
+        client,
+        tool("pc", "windows.events", preset="app_crash", log="Application", provider="Game"),
+        tool("pc", "windows.events", provider="Microsoft-Windows-Winlogon? maybe not", since="24h"),
+        finish(),
+        max_same_results=0,
+    )
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c["input"] for c in node.capability_calls if c["capability"] == "windows.events"]
+    assert calls == [{"preset": "app_crash"}, {"since": "24h"}]
+    obs = " ".join(s["data"]["text"] for s in t["steps"] if s["kind"] == "observation")
+    assert "left out log, provider: the preset app_crash sets them itself" in obs
+    assert "left out the provider: it is no event source name" in obs
+
+
+def test_an_optional_text_that_says_nothing_is_left_out_of_the_call(client: TestClient, vm) -> None:
+    _, node = vm
+    use(client, tool("vm-docker", "docker.ps", name="null"), finish())
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c for c in node.capability_calls if c["capability"] == "docker.ps"]
+    assert calls[0]["input"] == {}
+    obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
+    assert "left out the empty name: docker.ps without it uses its default" in obs[0]["text"]
 
 
 # --- what a log says is data ----------------------------------------------------------------
