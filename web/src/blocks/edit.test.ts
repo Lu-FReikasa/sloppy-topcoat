@@ -353,6 +353,7 @@ describe("agrees with the hub", () => {
       { inputs: { q: "text" }, stack: [{ b: "ask", prompt: "{{q}}", max_items: 3, out: "items" }] },
       "only for as: texts",
     ],
+    [
       // #688: two lanes whose loops use the same item name share it at run time
       {
         inputs: { items: "texts" },
