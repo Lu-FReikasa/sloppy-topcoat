@@ -2540,6 +2540,7 @@ async def _checked_answer(
         application=run_app,
         person_text=turn.person_text,
         screen_read=screen_read,
+        conversation_id=turn.conversation_id,
     )
     # E3-07 D3: a request that needs a finding is a confirmation bubble, a progress line that
     # lives while the tools run, the report card the hub builds from the check, and a closing
