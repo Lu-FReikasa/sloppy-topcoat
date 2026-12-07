@@ -2114,6 +2114,10 @@ class AgentLoop:
             )
             a.input, events = tool_inputs.events_fix(a.capability, a.input)
             fitted += events
+            a.input, blanks = tool_inputs.blank_text(
+                a.capability, a.input, match.get("input_schema")
+            )
+            fitted += blanks
             if fitted:
                 notes += fitted
                 info = {**info, "input": a.input}

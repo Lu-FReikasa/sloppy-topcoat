@@ -6,6 +6,10 @@ Since node build 0.2.23, docker.logs failed on ``lines: 1000`` (the node takes a
 * ``fit_numbers``: a number above the schema's ``maximum`` (or below its ``minimum``) becomes that
   bound, an empty value of an optional number is left out (the tool's default), a number written
   as text becomes the number. Each change is one note the model reads with the result.
+* ``blank_text``: an optional text input that is empty or a model's word for nothing ("null",
+  "none", "undefined") is left out, so the tool uses its default (live u-d07c: docker.stats with
+  ``container: "null"`` failed, the model's retry with ``""`` failed on the name pattern, and the
+  run ended without progress). An enum that names such a word keeps it.
 * ``logs_reroute``: docker.logs with a text filter is the call logs.search makes; when the same
   node offers logs.search in this run, that call is made instead, with a note.
 * ``events_fix``: windows.events with a ``preset`` and the ``log``, ``provider`` or ``ids`` the
@@ -21,6 +25,31 @@ model's own call passes (scope, grants, audit)."""
 import math
 import re
 from typing import Any
+
+_NOTHING = frozenset({"", "null", "none", "undefined", "nil"})
+
+
+def blank_text(
+    capability: str, call_input: dict[str, Any], schema: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """The input without its optional text fields that say nothing (see the module text)."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict) or not isinstance(call_input, dict):
+        return call_input, []
+    required = set(schema.get("required") or [])
+    out, notes = dict(call_input), []
+    for key, value in call_input.items():
+        spec = props.get(key)
+        if key in required or not isinstance(spec, dict) or spec.get("type") != "string":
+            continue
+        if value is not None and not (isinstance(value, str) and value.strip().lower() in _NOTHING):
+            continue
+        if isinstance(spec.get("enum"), list) and value in spec["enum"]:
+            continue  # a word the tool itself offers
+        del out[key]
+        notes.append(f"left out the empty {key}: {capability} without it uses its default")
+    return out, notes
+
 
 # keys a model uses for a text filter of docker.logs
 _FILTER_KEYS = ("pattern", "grep", "filter", "search", "query", "text", "match")
