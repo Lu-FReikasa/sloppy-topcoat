@@ -1580,7 +1580,7 @@ class RunService:
         try:
             async with self._sessionmaker() as db:
                 store = WikiStore(db, user_id)
-                pages = [(p.row.path, (await store.current(p)).body) for p in await store.pages()]
+                pages = await store.page_texts()
         except Exception:  # the wiki is a help, never a reason for the investigation to fail
             log.info("project runs: the wiki was not read for an investigation", exc_info=True)
             return ""

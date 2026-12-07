@@ -29,6 +29,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -122,7 +123,10 @@ AUTO_RETRIES = 2
 # the same failure (failure_print.py) this many times in a row: no further automatic draft
 SAME_FAILURE_STOP = 2
 KIND_BLOCKED = "fix_blocked"  # the inbox item when the automatic drafts stop
-TEST_POLL_LIMIT = 60 * 60  # seconds the hub follows a test run
+TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
+# a node that answers repo.test_status at once (no long poll) is asked again after this pause at
+# the earliest, not in a busy loop
+TEST_POLL_PAUSE = 5.0
 STATES_OPEN = ("draft", "applying", "testing", "passed", "queued")
 
 
@@ -944,18 +948,23 @@ class FixService:
         await self._follow(caller, fix.id, node, job)
 
     async def _follow(self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str) -> None:
-        waited = 0
+        # wall-clock time, not 15 s per call: a node that answers at once would otherwise end
+        # the follow after TEST_POLL_LIMIT / 15 quick calls (#606)
+        started = time.monotonic()
         out: dict[str, Any] = {}
-        while waited < TEST_POLL_LIMIT:
+        while True:
+            asked = time.monotonic()
             out = await self._read(
                 caller,
                 node,
                 "repo.test_status",
                 {"repo": LIVE_REPO, "job_id": job, "wait_seconds": 15},
             )
-            if not out.get("running"):
+            if not out.get("running") or time.monotonic() - started >= TEST_POLL_LIMIT:
                 break
-            waited += 15
+            rest = TEST_POLL_PAUSE - (time.monotonic() - asked)
+            if rest > 0:
+                await asyncio.sleep(rest)
         fix = await self.get(caller.user_id, fix_id)
         state = str(out.get("state") or "unknown")
         tests = {
