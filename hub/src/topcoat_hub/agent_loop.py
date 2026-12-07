@@ -48,6 +48,7 @@ from topcoat_hub import (
     report_service,
     research_profile,
     screen_reads,
+    search_gate,
     step_check,
     tool_groups,
     tool_hints,
@@ -1236,6 +1237,8 @@ class AgentLoop:
                 await self._wrap_up(state, ANSWERED, deadline)
                 return
             deadline += await self._steer(state)  # a pause does not use up the time budget
+            # nor does a wait for the search gate (throttle, retry of a blocked engine)
+            deadline += search_gate.take_waited(state.task_id)
             if state.turns >= lim.max_turns:
                 await self._wrap_up(state, "max_turns", deadline)
                 return
