@@ -43,6 +43,8 @@ from topcoat_hub.job_log import job_context
 from topcoat_hub.knowledge import KNOWLEDGE_NODE_ID, READ_CAPABILITY, KnowledgeService
 from topcoat_hub.message_tools import MESSAGES_NODE_ID, MessageTools
 from topcoat_hub.model_downloads import MODELS_NODE_ID, DownloadsService
+from topcoat_hub.model_fit_tool import CAPABILITY as FIT_CAPABILITY
+from topcoat_hub.model_fit_tool import FitService
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import APPLICATION
 from topcoat_hub.project_tools import PROJECT_NODE_ID, ProjectTools
@@ -315,6 +317,7 @@ class ToolsAdapter:
         browser_shot: bool = False,
         wiki: WikiTools | None = None,
         downloads: DownloadsService | None = None,
+        fit: FitService | None = None,
     ) -> None:
         self.browser_shot = browser_shot
         self.tools = tools
@@ -327,6 +330,7 @@ class ToolsAdapter:
         self.messages = messages
         self.wiki = wiki  # read-only, released pages, Projekte and Verwaltung only (wiki_tools.py)
         self.downloads = downloads  # the nodes' model downloads, admins only (D134 S2)
+        self.fit = fit  # will a model fit a node, computed, admins only (#672)
 
     async def available(self, caller: Caller) -> list[dict[str, Any]]:
         """What the caller is offered; a run with an allow-list is offered nothing outside it."""
@@ -366,6 +370,8 @@ class ToolsAdapter:
             usable = [*usable, *await self.identity.offer(caller)]
         if usable and self.downloads is not None:  # admins: model downloads (D134 S2)
             usable = [*usable, *await self.downloads.offer(caller)]
+        if usable and self.fit is not None:  # admins: will a model fit (#672)
+            usable = [*usable, *await self.fit.offer(caller)]
         if self.topcoat is not None:  # Topcoat explains itself even with no node connected
             usable = [*usable, *await self.topcoat.offer(caller)]
         if self.github is not None and not github_plugins(usable):
@@ -470,6 +476,8 @@ class ToolsAdapter:
             return await self.messages.run_tool(caller, capability, tool_input)
         if node_id == WIKI_NODE_ID and self.wiki is not None:
             return await self.wiki.run_tool(caller, capability, tool_input)
+        if node_id == MODELS_NODE_ID and capability == FIT_CAPABILITY and self.fit is not None:
+            return await self.fit.run_tool(caller, tool_input)
         if node_id == MODELS_NODE_ID and self.downloads is not None:
             return await self.downloads.run_tool(caller, tool_input)
         return await self.tools.invoke(
