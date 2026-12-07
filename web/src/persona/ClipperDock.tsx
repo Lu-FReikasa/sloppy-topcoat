@@ -1,5 +1,5 @@
 import { announceConversations } from "../chat/openChats";
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient, ChatEvent } from "../api/client";
 import { asOrder, minSteps, progressOf, stepsAfter, StepBar, summarize } from "../chat/ActivityTimeline";
@@ -12,6 +12,9 @@ import type { FigureData } from "./figures";
 import { TASK_EVENT, type TaskSignal } from "./heraldNews";
 import { applicationFor, dockMood, dockReduce, EMPTY_DOCK, shortText } from "./dock";
 import "./clipper.css";
+import { usePoll } from "../data/usePoll";
+
+const FOLLOW_POLL_MS = 4000;
 
 interface Props {
   api: ApiClient;
@@ -181,10 +184,9 @@ export function ClipperDock({
   const [followResearch, setFollowResearch] = useState(false);
   const following = followResearch && s.running;
   const convId = s.conversationId;
-  useEffect(() => {
-    if (!following || !convId) return;
-    const timer = window.setInterval(() => {
-      api.getConversation(convId).then(
+  const followOnce = useCallback(() => {
+    if (!convId) return;
+    api.getConversation(convId).then(
         (conv) =>
           dispatch({
             type: "loaded",
@@ -194,9 +196,8 @@ export function ClipperDock({
           }),
         () => undefined,
       );
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [api, following, convId]);
+  }, [api, convId]);
+  usePoll(followOnce, FOLLOW_POLL_MS, following && !!convId);
   const startOffer = () => {
     const offer = s.offer;
     if (!offer || !convId) return;

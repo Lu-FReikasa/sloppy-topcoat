@@ -851,15 +851,16 @@ fn overlap(a: &Bounds, b: &Bounds) -> Bounds {
     }
 }
 
-/// Would a frame reaching `area` around an element of `target` be drawn over a withheld window
-/// where that window can be seen? `over` are the windows meeting `area`, the front one first. A
+/// Would a frame reaching `area` around an element of `target` be drawn over a window the frame
+/// must not cover ([`Rules::frame_withheld`], the same rule as for the window in front) where
+/// that window can be seen? `over` are the windows meeting `area`, the front one first. A
 /// withheld window above the target counts wherever it meets the area; one behind it only where
 /// the area leaves the target window (spike e: a maximised browser behind everything kept almost
 /// every frame hidden). When the target is not in the list, every window counts as above it.
 pub fn over_withheld(target: &Window, area: &Bounds, over: &[Window], rules: &Rules) -> bool {
     let at = over.iter().position(|o| o.handle == target.handle);
     over.iter().enumerate().any(|(i, o)| {
-        if Some(i) == at || !rules.window_withheld(o) {
+        if Some(i) == at || !rules.frame_withheld(o) {
             return false;
         }
         let behind = at.is_some_and(|t| i > t);
@@ -1029,6 +1030,7 @@ impl Guides {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::CLEAR;
     use std::cell::RefCell;
     use std::collections::HashMap;
 
@@ -1474,6 +1476,73 @@ mod tests {
         screen.windows.borrow_mut()[0] = keepass(5000, 3000);
         assert!(matches!(g.tick(400, &screen).draw, Draw::Frame { .. }));
         assert!(!g.ended(), "hiding is not losing");
+    }
+
+    #[test]
+    fn a_window_owned_by_a_browser_hides_the_frame_whatever_its_own_program() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        assert!(matches!(g.tick(100, &screen).draw, Draw::Frame { .. }));
+        // an untitled popup of a helper program that a verified browser owns (an extension's
+        // popup, a native host's dialog), in front of the target where the frame's line goes
+        let popup = Window {
+            handle: "0x40".into(),
+            process: "nativehost.exe".into(),
+            class: "Chrome_WidgetWin_1".into(),
+            owned: true,
+            owner_process: "msedge.exe".into(),
+            private_check: CLEAR.into(),
+            bounds: Bounds {
+                x: 300,
+                y: 120,
+                w: 200,
+                h: 200,
+            },
+            ..Window::default()
+        };
+        screen.windows.borrow_mut().insert(0, popup.clone());
+        assert_eq!(g.tick(200, &screen).draw, Draw::Hidden);
+        // owned by a program that cannot be named: hidden too
+        screen.windows.borrow_mut()[0].owner_process = String::new();
+        assert_eq!(g.tick(300, &screen).draw, Draw::Hidden);
+        // owned by an ordinary program, it is that program's dialog: the frame may cover it
+        screen.windows.borrow_mut()[0] = Window {
+            process: "notepad.exe".into(),
+            class: "#32770".into(),
+            owner_process: "notepad.exe".into(),
+            private_check: String::new(),
+            ..popup
+        };
+        assert!(matches!(g.tick(400, &screen).draw, Draw::Frame { .. }));
+    }
+
+    #[test]
+    fn a_window_in_the_reach_follows_the_same_rule_as_the_window_in_front() {
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let mut g = guide(vec![step("Display", Expect::Focused { target: None })]);
+        // a browser-class window of an unlisted program, its private check clear, that shows
+        // Topcoat: `windows` would list it, but the frame may not be drawn over it in front, so
+        // not over it in the frame's reach either
+        let edge = Window {
+            handle: "0x50".into(),
+            process: "webshell.exe".into(),
+            class: "Chrome_WidgetWin_1".into(),
+            title: "Topcoat - Inbox".into(),
+            private_check: CLEAR.into(),
+            bounds: Bounds {
+                x: 300,
+                y: 120,
+                w: 400,
+                h: 300,
+            },
+            ..Window::default()
+        };
+        let rules = Rules::new(&[]);
+        assert!(!rules.window_withheld(&edge) && !rules.frame_allowed_over(&edge));
+        screen.windows.borrow_mut().insert(0, edge);
+        assert_eq!(g.tick(100, &screen).draw, Draw::Hidden);
     }
 
     #[test]

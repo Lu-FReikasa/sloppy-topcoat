@@ -6,6 +6,7 @@ import { ChannelMark } from "../voice/ChannelMark";
 import { requestOpen } from "../layout/intent";
 import type { Conversation } from "../types";
 import { CONVERSATIONS_EVENT, openGroups } from "./openChats";
+import { usePoll } from "../data/usePoll";
 
 /** How often the list looks again without a reason (a day ends, another device talked). */
 const REFRESH_MS = 60_000;
@@ -34,12 +35,9 @@ export function OpenChatsList({
   useEffect(load, [load, tick]);
   useEffect(() => {
     window.addEventListener(CONVERSATIONS_EVENT, load);
-    const timer = window.setInterval(load, REFRESH_MS);
-    return () => {
-      window.removeEventListener(CONVERSATIONS_EVENT, load);
-      window.clearInterval(timer);
-    };
+    return () => window.removeEventListener(CONVERSATIONS_EVENT, load);
   }, [load]);
+  usePoll(load, REFRESH_MS);
 
   async function change(c: Conversation, patch: { pinned?: boolean; done?: boolean }) {
     try {

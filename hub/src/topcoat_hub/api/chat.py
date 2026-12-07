@@ -25,7 +25,6 @@ from topcoat_hub import (
     chat,
     chat_images,
     conversation_context,
-    research_chat,
     screen_reads,
     secretary,
     tool_groups,
@@ -50,16 +49,12 @@ from topcoat_hub.api.chat_answers import (
     ToolsOverview,
     WorkCard,
 )
+from topcoat_hub.api.research import may_research
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.blocks.service import BlockError
 from topcoat_hub.chat_engine import pipeline
 from topcoat_hub.chat_engine import turn as turn_prep
-from topcoat_hub.chat_engine.answer import (
-    _RESEARCH_LINE,
-    _WATCHERS,
-    _launch,
-    _research_watch,
-)
+from topcoat_hub.chat_engine.answer import _launch, start_research_job
 from topcoat_hub.chat_engine.common import (
     _chain_ids,
     _defaults,
@@ -1180,10 +1175,8 @@ async def start_research_in_chat(
     """The person clicked "Als Recherche starten": the research runs as a job of its own, its
     progress is written into a message of this conversation and its end brings the chat's summary
     (the same as a thorough research the chat starts itself, ``_research_start_events``)."""
-    from topcoat_hub.api.research import _may_research
-
     state = services(request)
-    await _may_research(request, user)
+    await may_research(request, user)
     async with state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         if await store.get_conversation(conversation_id) is None:
@@ -1199,8 +1192,6 @@ async def start_research_in_chat(
         # a question the live voice heard is not what the person wrote (D127): no URL of it is
         # fetched without a search hit
         spoken = {"spoken": True} if stored.get("spoken") else {}
-        # a conversation that read the screen sends nothing of it to the internet: the research
-        # runs marked, without the web (D131, maintainer on the #462 review)
         marked = await screen_reads.conversation_marked(db, user.uuid, conversation_id)
         # claimed before the run starts, so a second click gets 409 instead of a second run
         await store.update_message(
@@ -1209,15 +1200,27 @@ async def start_research_in_chat(
             report={"research_offer": {"question": question, **spoken, "started": "starting"}},
         )
         await db.commit()
-    language = hub_language("", question)
+
+    async def store_line(text: str) -> dict[str, Any]:
+        async with state.sessionmaker() as db:
+            msg = await ChatStore(db, user.uuid).add_message(
+                conversation_id, "assistant", text, status="running"
+            )
+            await db.commit()
+            await db.refresh(msg)
+            return message_view(msg)
+
     try:
-        run = await state.blocks.start_function(
+        run_id, view = await start_research_job(
+            request.app,
             user,
-            research_chat.PROGRAM,
-            {"question": question},
+            conversation_id,
+            question,
             # the person's own words, as the hub stored them
             person_text="" if spoken else question,
             screen_read=marked,
+            language=hub_language("", question),
+            store_line=store_line,
         )
     except BlockError as exc:
         async with state.sessionmaker() as db:  # the offer stays open for another click
@@ -1229,25 +1232,10 @@ async def start_research_in_chat(
             await db.commit()
         return _error(exc.status, exc.code, exc.message)
     async with state.sessionmaker() as db:
-        store = ChatStore(db, user.uuid)
-        await store.update_message(
+        await ChatStore(db, user.uuid).update_message(
             conversation_id,
             offer.id,
-            report={"research_offer": {"question": question, **spoken, "started": str(run.run_id)}},
-        )
-        msg = await store.add_message(
-            conversation_id, "assistant", _RESEARCH_LINE[language], status="running"
+            report={"research_offer": {"question": question, **spoken, "started": str(run_id)}},
         )
         await db.commit()
-        await db.refresh(msg)
-        view = message_view(msg)
-    watch = asyncio.ensure_future(
-        _research_watch(request.app, user, conversation_id, msg.id, run.run_id, language, question)
-    )
-    _WATCHERS.add(watch)
-    watch.add_done_callback(_WATCHERS.discard)
-    state.bus.publish(
-        "chat_message",
-        {"conversation_id": str(conversation_id), "message_id": msg.id, "_user": str(user.uuid)},
-    )
     return view
