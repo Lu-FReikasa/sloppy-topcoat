@@ -45,6 +45,9 @@ type Info struct {
 	// ones the hub vouches for as the person's own (the action argument url_origin "person";
 	// security audit 2026-11-27, finding 03). The hub learns from it that it may send that argument.
 	URLOrigin bool
+	// Release is true for files.list, files.read and files.search on a node that reads under a
+	// one-off folder release (D137): the hub may then name a release in capability.invoke.
+	Release bool
 }
 
 // MaxOutputCeiling bounds MaxOutputBytes: a result of this size plus its envelope stays well
