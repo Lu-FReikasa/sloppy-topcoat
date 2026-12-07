@@ -168,6 +168,35 @@ def test_a_broken_or_foreign_manifest_is_refused_with_its_problems(client: TestC
     assert client.get("/api/plugins/notes-board", headers=AUTH).status_code == 404
 
 
+@pytest.mark.parametrize(
+    ("extra", "name"),
+    [
+        ({"agent": {"instructions": "Answer in rhymes."}}, "agent.instructions"),
+        ({"agent": {"persona": "butler"}}, "agent.persona"),
+        ({"steps": ["read_logs"]}, "steps"),
+        ({"programs": ["research_report"]}, "programs"),
+        ({"settings_schema": {"type": "object"}}, "settings_schema"),
+        ({"i18n": {"en": {"plugins.notes-board": "Board"}}}, "i18n"),
+    ],
+)
+def test_a_field_the_hub_does_not_apply_yet_is_refused(
+    client: TestClient, extra: dict[str, Any], name: str
+) -> None:
+    """#613: a new version with new instructions or programs must not look installed while
+    nothing changes."""
+    r = client.post("/api/plugins/check", headers=AUTH, json=manifest(**extra))
+    assert r.json()["problems"] == [f"{name}: not supported yet, the hub does not apply it"]
+    r = client.post("/api/plugins", headers=AUTH, json=manifest(**extra))
+    assert r.status_code == 422
+    assert client.get("/api/plugins/notes-board", headers=AUTH).status_code == 404
+
+
+def test_the_fields_the_hub_applies_stay_allowed(client: TestClient) -> None:
+    ceiling = {"agent": {"tools_ceiling": []}, "icon": "board", "requires_role": "admin"}
+    r = client.post("/api/plugins/check", headers=AUTH, json=manifest(**ceiling))
+    assert r.json() == {"problems": []}
+
+
 def test_a_built_in_program_cannot_be_removed_or_switched_off(client: TestClient) -> None:
     r = client.delete("/api/plugins/chat", headers=AUTH)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "builtin"

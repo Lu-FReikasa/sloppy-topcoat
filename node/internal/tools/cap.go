@@ -64,6 +64,9 @@ type Options struct {
 	// NoSystemd marks a host without systemd (Unraid, a container): journal.logs and service.* are
 	// not offered, and inventory, health.check and logs.search say so instead of failing.
 	NoSystemd bool
+	// LogSources are the sources logs.digest reads (D133); empty = the containers (with Docker)
+	// and the journal (with systemd), as logs.search reads them.
+	LogSources []LogSource
 	// Media reads the metadata of media files with ffprobe (media.probe); nil = not offered. It
 	// works only inside ReadRoots, like files.read.
 	Media MediaProber
@@ -101,6 +104,8 @@ type Options struct {
 	StatFS func(path string) (FSStat, error)
 	// Now is the clock (tests).
 	Now func() time.Time
+	// digestTime is the time budget of one logs.digest call (tests); 0 = 10 s.
+	digestTime time.Duration
 	// searchTime is the time budget of one files.search call (tests); 0 = FilesSearchTime, below 0
 	// a budget that is over before the call starts.
 	searchTime time.Duration
@@ -198,6 +203,10 @@ func NewRegistry(o Options) *capability.Registry {
 	if len(o.DocsRoots) > 0 {
 		mustRegister(r, docsListCap(o))
 		mustRegister(r, docsReadCap(o))
+	}
+	// logs.digest exists where it has a source: Docker, the journal or a configured one (D133)
+	if len(o.digestSources()) > 0 {
+		mustRegister(r, logsDigest(o))
 	}
 	// Reading files of the host exists only where a person released folders (default deny)
 	// (or, on a node that takes folder releases, D137, for reads under a release only)

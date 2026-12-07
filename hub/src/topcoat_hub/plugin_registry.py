@@ -11,6 +11,10 @@ the hub or the GUI. What a manifest changes today:
   that is not a program has no contract and so no tools. The person's grants (D20) narrow it
   further where a turn's scope is settled (``app_scope.ceiling``), as before.
 
+The schema already has fields the hub does not apply yet (``NOT_APPLIED``): a manifest that carries
+one is refused, so that a new version with new instructions or programs does not look installed
+while nothing changes (#613). Each field leaves that list when it is wired.
+
 The built-in programs are registered as version ``1.0.0`` at start, derived from their rows in
 ``ui_templates``; that version belongs to the code and follows it. An admin's versions are never
 edited. The plug-ins the hub ships that are no program (``plugin_data/*.json``, Clipper first,
@@ -141,6 +145,28 @@ def diff(old: dict[str, Any] | None, new: dict[str, Any] | None, a: str, b: str)
         return [] if m is None else json.dumps(m, indent=2, sort_keys=True).splitlines()
 
     return list(difflib.unified_diff(lines(old), lines(new), a, b, lineterm="", n=2))
+
+
+# fields of the manifest schema that nothing reads yet: (where in the manifest, the field)
+NOT_APPLIED: tuple[tuple[str | None, str], ...] = (
+    ("agent", "instructions"),
+    ("agent", "persona"),
+    (None, "steps"),
+    (None, "programs"),
+    (None, "settings_schema"),
+    (None, "i18n"),
+)
+
+
+def unapplied(manifest: dict[str, Any]) -> list[str]:
+    """The fields of a manifest the hub would store and version but never apply (#613)."""
+    out: list[str] = []
+    for parent, field in NOT_APPLIED:
+        holder = manifest.get(parent) if parent else manifest
+        if isinstance(holder, dict) and field in holder:
+            name = f"{parent}.{field}" if parent else field
+            out.append(f"{name}: not supported yet, the hub does not apply it")
+    return out
 
 
 def persona_problems(manifest: dict[str, Any]) -> list[str]:
@@ -279,6 +305,7 @@ class Registry:
                 "agent.tools_ceiling: a plug-in may only narrow the tools of its program, "
                 f"never add: {', '.join(beyond)}"
             )
+        found.extend(unapplied(manifest))
         found.extend(persona_problems(manifest))
         found.extend(await self._sprite_problems(manifest))
         found.extend(await self._persona_taken(manifest))

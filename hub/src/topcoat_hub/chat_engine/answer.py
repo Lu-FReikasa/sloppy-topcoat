@@ -87,6 +87,7 @@ from topcoat_hub.gateway import (
     split_model,
 )
 from topcoat_hub.knowledge_rules import keywords
+from topcoat_hub.lab_digest import LabDigestStore
 from topcoat_hub.memory import Recalled, explicit_request, is_personal
 from topcoat_hub.memory import _answer_text as memory_answer_text
 from topcoat_hub.models import (
@@ -237,9 +238,8 @@ def _meta_event(
                 **({"internet_node": turn.internet_node} if turn.internet_node else {}),
                 "quality": turn.quality,
                 # the model only: a pin's node is no part of the name the person sees
-                **(
-                    {"verify_model": split_model(turn.verify_model)[0]} if turn.verify_model else {}
-                ),
+                # the answering model; the checker is picked after the answer (_pick_checker)
+                **({"verify_model": turn.model} if turn.second_look else {}),
                 **({"vision": turn.vision} if turn.vision else {}),
             },
         )
@@ -2249,6 +2249,29 @@ def _order_of(turn: Turn, arguments: str) -> tuple[check_order.Order | None, str
     return resolved, focus
 
 
+async def _lab_digest_text(
+    state: Any,
+    user: CurrentUser,
+    args: dict[str, Any],
+    available: tuple[dict[str, Any], ...] | None = None,
+) -> str:
+    """The person's newest lab digests as lines (D133 stage 2); ``available`` is the chat's scope
+    (``turn.decide_available``): a machine or tool group the chat leaves out is not shown."""
+    machine, since, kind = local_tools.digest_args(args)
+    scope = None
+    if available is not None:
+        scope = set()
+        for t in available:
+            try:
+                scope.add((uuid.UUID(str(t.get("node_id"))), str(t.get("capability"))))
+            except ValueError:
+                continue
+    async with state.sessionmaker() as db:
+        digests = LabDigestStore(db, user.uuid, admin=user.is_admin and not user.via_key)
+        rows = await digests.newest(node=machine or None, since=since, scope=scope)
+    return local_tools.digest_text(rows, kind)
+
+
 async def _local_result(
     state: Any, user: CurrentUser, turn: Turn, name: str, args: dict[str, Any]
 ) -> str:
@@ -2270,6 +2293,8 @@ async def _local_result(
         return local_tools.record_text(
             card, str(args.get("ref") or ""), str(args.get("section") or "")
         )
+    if name == local_tools.LAB_DIGEST:  # the person's own digests, grants checked again (D133)
+        return await _lab_digest_text(state, user, args, turn.decide_available)
     caller = replace(Caller.of(user, "agent"), application=turn.application, scope=turn.scope)
     try:
         if name == local_tools.NODE_STATE:
@@ -2713,7 +2738,7 @@ async def _checked_answer(
                 )
             return
         after_done = None
-        if turn.second_look and turn.verify_model and check.task_id is not None:
+        if turn.second_look and check.task_id is not None:
 
             def after_done(message: dict[str, Any]) -> AsyncIterator[str]:
                 return _verify_answer(request, user, turn, message, block)
@@ -2884,7 +2909,7 @@ class Held:
 def _held_for(turn: Turn, prompt: chat.Prompt, on_tool: Any, settings: Any) -> Held | None:
     """An answer is held back when it has a second look and no tool call can turn it into a server
     check (``on_tool``), at a stage with revisions (``effort_stages``, the live setting)."""
-    if on_tool is not None or not turn.second_look or not turn.verify_model:
+    if on_tool is not None or not turn.second_look:
         return None
     if effort_stages.stage_for(turn.quality, settings).second_look_rounds <= 0:
         return None
@@ -2931,9 +2956,12 @@ async def _revise(
 
 
 async def _pick_checker(state: Any, turn: Turn, node: str | None) -> str:
-    """The model that checks: the second look's own model, or another model than the answering one
-    when the nodes serve one (the same rule as ``_verify_answer``)."""
-    reviewer = turn.verify_model or turn.requested
+    """The model that checks: another model than the answering one when the nodes serve one, else
+    the answering model itself (the same rule as ``_verify_answer``). Worker nodes, which keep a
+    small model for background work, never check, as for the review the person asks for (#603).
+    A pinned conversation starts from the pin (``turn.pinned``), also after a stand-in answered:
+    the check keeps the pin, as the revision does."""
+    reviewer = turn.pinned or turn.requested
     if split_model(reviewer)[0] == turn.model:
         try:
             other = chat_review.pick_reviewer(
@@ -2944,6 +2972,7 @@ async def _pick_checker(state: Any, turn: Turn, node: str | None) -> str:
                 node,
                 # a pinned conversation's check stays on the pinned node(s): the person chose them
                 allowed=pin_nodes(turn.pin),
+                workers=state.gateway.policy.workers,
             )
         except Exception:
             other = None

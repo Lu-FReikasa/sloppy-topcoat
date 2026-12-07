@@ -29,7 +29,6 @@ def state_with(gateway):
 def turn(**over):
     base = dict(
         second_look=True,
-        verify_model="qwen-4b",
         quality="thorough",
         model="gemma",
         last_user_text="what is up?",
@@ -65,7 +64,6 @@ def test_gruendlich_holds_the_answer_and_the_other_stages_do_not():
 
 def test_no_held_answer_without_a_second_look_or_with_a_tool_call_path():
     assert _held_for(turn(second_look=False), prompt(), None, SETTINGS) is None
-    assert _held_for(turn(verify_model=None), prompt(), None, SETTINGS) is None
     assert _held_for(turn(), prompt(), lambda focus: None, SETTINGS) is None
 
 

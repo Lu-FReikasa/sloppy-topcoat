@@ -231,6 +231,7 @@ def test_a_forced_check_shows_its_steps_and_the_answer_rests_on_the_evidence(
     # the report card says it all (E3-07 D3): the model is told not to copy it, and answers
     assert "do NOT copy it" in sent[0]["content"] and "only look" in sent[0]["content"]
     assert "[assumption]" in sent[-1]["content"]  # but it has the findings to say what matters
+    assert "whether you should look further" in sent[0]["content"]  # u-d07c, U12
 
     message = events[-1][1]["message"]
     assert message["agent_task_id"] == done_tools["task_id"] and message["status"] == "complete"
@@ -448,6 +449,8 @@ def test_the_model_is_offered_the_function_and_answers_directly_when_it_needs_no
     assert "Docker containers" in fn["description"] and "host health" in fn["description"]
     system = req["messages"][0]["content"]
     assert "look_at_my_systems" in system and "Never say you have no access" in system
+    # the turn that may look is told to look, never to offer a look (u-d07d, F11)
+    assert "do not offer to look" in system and "ask the user to confirm" not in system
 
 
 def test_when_the_model_calls_the_function_the_answer_becomes_a_check(
@@ -577,6 +580,29 @@ def test_a_report_card_the_model_wrote_itself_is_cut_from_the_answer() -> None:
 def test_a_chat_without_a_check_is_told_not_to_announce_a_search() -> None:
     caps = chat.Capabilities(tools=("shell.read",))
     assert "cannot run anything" in chat.system_prompt(caps=caps)
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_a_model_that_may_look_itself_is_told_to_look_not_to_offer(compact: bool) -> None:
+    """Live u-d07d (F11): follow-up turns of a Development chat ended on "Soll ich nachsehen?";
+    the decider's prompt also said "you cannot run anything ... ask the user to confirm"."""
+    caps = chat.Capabilities(tools=("repository",), decider=True)
+    prompt = chat.system_prompt(caps=caps, compact=compact)
+    assert "cannot run anything" not in prompt and "ask the user to confirm" not in prompt
+    assert "never offer to look" in prompt.lower() or "do not offer to look" in prompt
+    assert prompt.count(chat.DECIDER_FUNCTION) >= 2  # the capability line and this rule
+    # a check's own reply and a reply under a report card keep their rules
+    assert "do not offer to look" not in chat.system_prompt(caps=caps, check=True)
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_a_model_that_may_look_still_proposes_changes_for_a_click(compact: bool) -> None:
+    """The look rule covers looking only: a change keeps its click (D15, D83), and the short
+    prompt still forbids a self-written report card (the rule it replaced said so)."""
+    caps = chat.Capabilities(tools=("repository",), decider=True, actions=("restart a container",))
+    prompt = chat.system_prompt(caps=caps, compact=compact)
+    assert ("the user clicks to run each" if compact else "after the user's click") in prompt
+    assert "report card" in prompt
 
 
 def test_the_check_has_room_for_a_code_search() -> None:
@@ -923,3 +949,17 @@ def test_a_verwaltung_check_on_a_slow_stand_in_keeps_its_small_frame(
     assert events[0][1]["fallback_from"] == "node-a" and events[-1][0] == "done"
     seen = next(str(c[-1]["content"]) for c in model.calls if "[E1]" in str(c[-1]))
     assert "END-OF-OUTPUT" not in seen
+
+
+@pytest.mark.parametrize("compact", [False, True])
+@pytest.mark.parametrize("report_shown", [False, True])
+def test_the_answer_after_a_check_is_told_not_to_offer_another_look(
+    compact: bool, report_shown: bool
+) -> None:
+    """Live u-d07c (U12): the agent's finish had no offer; the chat's closing answer ended on
+    "Soll ich versuchen, weitere Systemereignisse ... zu durchsuchen?"."""
+    caps = chat.Capabilities(tools=("host",))
+    prompt = chat.system_prompt(caps=caps, compact=compact, check=True, report_shown=report_shown)
+    assert "whether to look further" in prompt or "whether you should look further" in prompt
+    # a reply without a check has its own rules
+    assert "look further" not in chat.system_prompt(caps=caps, compact=compact)

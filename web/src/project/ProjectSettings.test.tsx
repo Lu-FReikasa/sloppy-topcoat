@@ -22,6 +22,23 @@ beforeEach(async () => {
 const as = (a: ReturnType<typeof fakeApi>) => a as unknown as ApiClient;
 
 describe("reminders and time", () => {
+  it("switches the person's own lab digest off and on (D133)", async () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    render(<ProjectPage api={as(api)} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reminders and time" }),
+    );
+    const box = (await screen.findByLabelText(
+      "Lab digest in my inbox",
+    )) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(api.putLabDigestSettings).toHaveBeenCalledWith(false),
+    );
+    await waitFor(() => expect(box.checked).toBe(false));
+  });
+
   it("saves quiet hours and the hour of the daily list", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);

@@ -98,6 +98,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/tools/cap_keycloak.go` | the admin API of a real Keycloak | `keycloak.snapshot`, `keycloak.user` |
 | `node/internal/tools/cap_kuma.go` | a running Uptime Kuma | `kuma.monitors` |
 | `node/internal/tools/cap_omada.go` | the Omada firmware's logs and events | `omada.events`, `omada.alerts`, `omada.audit_logs` |
+| `node/internal/tools/cap_digest_test.go` | the Plex, Jellyfin, Docker and journal line formats of `logs.digest` (placeholder fixtures, D133 §9) | `logs.digest` on a node with each source; live case U7 |
 | `node/internal/workshop/docker.go` | reading a watched run's log (needs a readable log driver) | `repo.test` with an idle timeout on the dev node |
 | `node/internal/workshop/browser.go` | starting the browser session container | a `browser.audit` run |
 | `deploy/workshop/browser/helper.mjs` | the Playwright side of the browser helper | same run |

@@ -39,6 +39,7 @@ from topcoat_hub.api import inbox as inbox_api
 from topcoat_hub.api import incognito as incognito_api
 from topcoat_hub.api import inventory as inventory_api
 from topcoat_hub.api import knowledge as knowledge_api
+from topcoat_hub.api import lab_digest as lab_digest_api
 from topcoat_hub.api import machines as machines_api
 from topcoat_hub.api import mandates as mandates_api
 from topcoat_hub.api import messages as messages_api
@@ -85,6 +86,7 @@ from topcoat_hub.inventory import InventoryService
 from topcoat_hub.issue_fixes import FixService
 from topcoat_hub.job_log import JobLog
 from topcoat_hub.knowledge import KnowledgeService
+from topcoat_hub.lab_digest import LabDigests
 from topcoat_hub.live import EventBus, NodeSessions
 from topcoat_hub.live_settings import LiveSettings
 from topcoat_hub.memory import MemoryService
@@ -94,6 +96,7 @@ from topcoat_hub.message_service import MessageService
 from topcoat_hub.message_tools import MessageTools
 from topcoat_hub.metrics import NodeMetrics
 from topcoat_hub.model_downloads import DownloadsService
+from topcoat_hub.model_fit_tool import FitService
 from topcoat_hub.model_transfers import TransferCoordinator
 from topcoat_hub.nodeauth import ChallengeStore
 from topcoat_hub.project_check import SecondLook
@@ -290,6 +293,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
             browser_shot=settings.browser_shot_allowed,
             wiki=WikiTools(s.sessionmaker),
             downloads=s.downloads,
+            fit=FitService(s.sessionmaker),  # will a model fit a node (#672)
         ),
         s.bus.publish,
         settings,
@@ -397,6 +401,14 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
         settings,
         digester=s.digester,
     )
+    # D133 stage 2: the lab digest reads the machines with no model, while nobody chats
+    s.lab_digests = LabDigests(
+        s.sessionmaker,
+        s.tools,
+        s.sessions.is_connected,
+        settings,
+        idle=lambda: s.memory.activity.idle_for(settings.lab_digest_quiet_seconds),
+    )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -420,6 +432,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         care_scheduler = None
         if settings.memory_care_interval_seconds > 0:
             care_scheduler = asyncio.create_task(s.memory_care.scheduler())
+        lab_digest_scheduler = None
+        if settings.lab_digest_tick_seconds > 0:
+            lab_digest_scheduler = asyncio.create_task(s.lab_digests.scheduler())
         inventory_scheduler = None
         if settings.inventory_interval_seconds > 0:
             inventory_scheduler = asyncio.create_task(s.inventory.scheduler())
@@ -521,6 +536,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if inventory_scheduler is not None:
                 inventory_scheduler.cancel()
                 await asyncio.gather(inventory_scheduler, return_exceptions=True)
+            if lab_digest_scheduler is not None:
+                lab_digest_scheduler.cancel()
+                await asyncio.gather(lab_digest_scheduler, return_exceptions=True)
             if retention_scheduler is not None:
                 retention_scheduler.cancel()
                 await asyncio.gather(retention_scheduler, return_exceptions=True)
@@ -574,6 +592,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(blocks_api.router)
     app.include_router(bench_api.router)
     app.include_router(inbox_api.router)
+    app.include_router(lab_digest_api.router)
     app.include_router(project_api.router)
     app.include_router(messages_api.router)
     app.include_router(mandates_api.router)

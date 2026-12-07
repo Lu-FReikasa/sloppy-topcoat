@@ -562,4 +562,20 @@ type ModelGGUF struct {
 	// PoolingType: 0 none, 1 mean, 2 cls, 3 last token, 4 rank (a reranker).
 	PoolingType  int  `json:"pooling_type,omitempty"`
 	ChatTemplate bool `json:"chat_template,omitempty"`
+
+	// The shapes the hub sizes the KV cache from for a fit estimate before a load (D134 S4,
+	// hub model_fit.py), with the same meaning as in package gguf.
+	BlockCount          int    `json:"block_count,omitempty"`
+	HeadCount           int    `json:"head_count,omitempty"`
+	HeadCountKV         int    `json:"head_count_kv,omitempty"`
+	HeadCountKVLayers   []int  `json:"head_count_kv_layers,omitempty"`
+	KeyLength           int    `json:"key_length,omitempty"`
+	ValueLength         int    `json:"value_length,omitempty"`
+	SlidingWindow       int    `json:"sliding_window,omitempty"`
+	SlidingWindowPat    int    `json:"sliding_window_pattern,omitempty"`
+	SlidingWindowLayers []bool `json:"sliding_window_layers,omitempty"`
+	KeyLengthSWA        int    `json:"key_length_swa,omitempty"`
+	ValueLengthSWA      int    `json:"value_length_swa,omitempty"`
+	SharedKVLayers      int    `json:"shared_kv_layers,omitempty"`
+	ExpertCount         int    `json:"expert_count,omitempty"`
 }

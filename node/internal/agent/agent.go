@@ -809,7 +809,34 @@ func protoGGUF(m *gguf.Meta) *protocol.ModelGGUF {
 		EmbeddingLength: m.EmbeddingLength,
 		PoolingType:     m.PoolingType,
 		ChatTemplate:    m.ChatTemplate,
+		// layer shapes for the hub's fit estimate (D134 S4); negative values (a corrupt file) are
+		// dropped, the schema allows none
+		BlockCount:          max(m.BlockCount, 0),
+		HeadCount:           max(m.HeadCount, 0),
+		HeadCountKV:         max(m.HeadCountKV, 0),
+		HeadCountKVLayers:   nonNegative(m.HeadCountKVLayers),
+		KeyLength:           max(m.KeyLength, 0),
+		ValueLength:         max(m.ValueLength, 0),
+		SlidingWindow:       max(m.SlidingWindow, 0),
+		SlidingWindowPat:    max(m.SWAPattern, 0),
+		SlidingWindowLayers: m.SWALayers,
+		KeyLengthSWA:        max(m.KeyLengthSWA, 0),
+		ValueLengthSWA:      max(m.ValueLengthSWA, 0),
+		SharedKVLayers:      max(m.SharedKVLayers, 0),
+		ExpertCount:         max(m.ExpertCount, 0),
 	}
+}
+
+// nonNegative is the list with negative entries set to 0 (nil stays nil).
+func nonNegative(in []int) []int {
+	if in == nil {
+		return nil
+	}
+	out := make([]int, len(in))
+	for i, v := range in {
+		out[i] = max(v, 0)
+	}
+	return out
 }
 
 // imagesInfo is the inventory's view of the image runner (D126); nil when it is off.

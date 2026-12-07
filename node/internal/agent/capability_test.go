@@ -60,7 +60,8 @@ func inventoryNames(inv protocol.Inventory) map[string]bool {
 }
 
 // baseCapabilities is what every node offers whatever its config says: the read capabilities of
-// E2-04 plus system.memory and compose.logs (E3-11), the collecting health.check and logs.search,
+// E2-04 plus system.memory and compose.logs (E3-11), the collecting health.check, logs.search and
+// logs.digest (its default sources are the containers and the journal, D133),
 // and inventory.snapshot. None of them needs a released directory, a target or a connectors file
 // (compose.file does: it is offered only with tools.compose_roots, #394).
 var baseCapabilities = []string{
@@ -68,7 +69,7 @@ var baseCapabilities = []string{
 	"docker.ps", "docker.inspect", "docker.logs", "docker.stats",
 	"compose.projects", "compose.logs",
 	"journal.logs", "service.status", "service.failed",
-	"health.check", "logs.search",
+	"health.check", "logs.search", "logs.digest",
 	"inventory.snapshot",
 }
 
