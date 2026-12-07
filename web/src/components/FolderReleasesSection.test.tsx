@@ -56,6 +56,20 @@ describe("FolderReleasesSection", () => {
     ).toEqual(["/api/folder-releases/r1/revoke"]);
   });
 
+  it("says a release still waits for its question on a line of its own", async () => {
+    const mock = mockFetch({
+      "GET /api/folder-releases": {
+        releases: [release({ task_id: null, uses: 0 })],
+      },
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<FolderReleasesSection api={api} node={node} />);
+    const waiting = await screen.findByText(
+      "Wartet auf die nächste Frage im Gespräch.",
+    );
+    expect(waiting.tagName).toBe("P");
+  });
+
   it("shows nothing when no folder is released", async () => {
     const mock = mockFetch({ "GET /api/folder-releases": { releases: [] } });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });

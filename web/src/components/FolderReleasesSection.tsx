@@ -56,9 +56,11 @@ export function FolderReleasesSection({ api, node }: Props) {
                 when: formatDateTime(r.expires_at, i18n.language),
                 uses: r.uses,
                 reads: r.max_reads,
-              })}{" "}
-              {r.task_id === null && t("folderRelease.waiting")}
+              })}
             </p>
+            {r.task_id === null && (
+              <p className="muted small">{t("folderRelease.waiting")}</p>
+            )}
             <button
               type="button"
               disabled={busy === r.id}

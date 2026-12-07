@@ -2620,7 +2620,6 @@ export class ApiClient {
     );
   }
 
-  /** The one click (E3-01b): runs this proposal, once. Never an API key's job. */
   /** The person's folder releases (D137): the live ones, or with `all` the last 100. */
   listFolderReleases(all = false): Promise<{ releases: FolderRelease[] }> {
     return this.request<{ releases: FolderRelease[] }>(
@@ -2637,6 +2636,7 @@ export class ApiClient {
     );
   }
 
+  /** The one click (E3-01b): runs this proposal, once. Never an API key's job. */
   async executeProposal(id: string): Promise<AgentProposal> {
     return this.request<AgentProposal>(
       "POST",

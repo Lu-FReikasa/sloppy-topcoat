@@ -4747,3 +4747,9 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
   background: var(--track, rgba(127, 127, 127, 0.2));
 }
 .theme-previews:not(:has(.theme-preview-small)) { grid-template-columns: 1fr; }
+
+/* D137 folder releases: a released folder's path is one long word; break it anywhere on a phone */
+.folder-release-path code,
+.folder-releases code {
+  overflow-wrap: anywhere;
+}
