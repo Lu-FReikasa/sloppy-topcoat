@@ -63,9 +63,10 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/winreg/local_windows.go` | everything (written without a Windows machine) | `windows.programs` and `windows.startup` |
 | `node/internal/diskfree/diskfree_windows.go` | free space of the path's drive | a model download near a full disk |
 | `node/internal/transfer/transfer.go` | routing between real nodes and the Windows firewall | a direct model transfer between two nodes |
-| `node/internal/tools/cap_winread.go` | the PowerShell of the `windows.*` capabilities; the event providers and ids of the presets | each `windows.*` capability once, `windows.events` with each preset |
+| `node/internal/tools/cap_winread.go` | the PowerShell of the `windows.*` capabilities; the event providers and ids of the presets; the `windows.events` answer object with `window` and `missing` (#753) | each `windows.*` capability once, `windows.events` with each preset, and once with `contains` that matches nothing (the note says "0 of N") |
 | `node/internal/tools/cap_wincrash.go` | provider names, event ids and the dump list of a crash | after a real bugcheck: `windows.system` with the crash preset |
 | `node/internal/tools/cap_files.go` | junctions, short names, case, alternate streams | `files.list` and `files.read` on such paths |
+| `node/internal/tools/release_windows.go` | fixed-drive check, Windows folder, profiles folder from ProfileList, link count of a released file; the refusal of a junction or mounted volume in a release path (`release.go`) | a folder release (D137) on a Windows node: read a game log folder, then try a path through a junction (`C:\Documents and Settings`), a hard-linked file, the profiles folder, a USB drive and a volume mounted into a folder |
 | `node/internal/tools/files_path.go` | the same path rules | same check |
 | `node/internal/tools/files_path_test.go` | the same rules, tests written without Windows | the Windows CI job plus the check above |
 | `node/internal/tools/cap_files_windows_test.go` | the same rules, tests written without Windows | same |
@@ -94,7 +95,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | File | Unverified | Live check |
 |---|---|---|
 | `node/internal/tools/cap_media.go` | `media.probe` beyond one Unraid host | `media.probe` on files of another host |
-| `node/internal/tools/cap_mediahistory.go` | the table and column names of the media servers | `media.history` against Plex and Jellyfin |
+| `node/internal/tools/cap_mediahistory.go` | the table and column names of the media servers; the read of a running server's WAL database through a read-only folder mount that is no read root (#755) | `media.history` against Plex and Jellyfin, with the Databases folder mounted `:ro` and not in `read_roots`; `files.list` on that folder is refused |
 | `node/internal/tools/cap_keycloak.go` | the admin API of a real Keycloak | `keycloak.snapshot`, `keycloak.user` |
 | `node/internal/tools/cap_kuma.go` | a running Uptime Kuma | `kuma.monitors` |
 | `node/internal/tools/cap_omada.go` | the Omada firmware's logs and events | `omada.events`, `omada.alerts`, `omada.audit_logs` |

@@ -4,7 +4,7 @@
 # hand; see remote-ci.sh. Needs Docker. Extra arguments go to pytest.
 set -uo pipefail
 base="${TOPCOAT_CI_DIR:-$HOME/tc-ci}"
-cd "$base/src/hub"
+cd "$base/src/hub" || exit 1
 if ! docker image inspect tc-ci-uv >/dev/null 2>&1; then
   mkdir -p "$base/img"
   printf 'FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim\nRUN apt-get update -qq && apt-get install -y -qq git >/dev/null && git config --system --add safe.directory "*"\n' > "$base/img/Dockerfile"

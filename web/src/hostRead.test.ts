@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   isProfileRoot,
+  mediaDatabaseProblem,
+  mediaDatabasesOf,
   readRootProblem,
   readRootsOf,
   suggestedRoots,
   windowsChecksOn,
+  withMediaDatabases,
   withReadRoots,
   withWindowsChecks,
 } from "./hostRead";
@@ -83,5 +86,41 @@ describe("config changes", () => {
     expect(on.allowed_actions).toEqual(["capability.invoke"]);
     expect(windowsChecksOn(withWindowsChecks(on, false))).toBe(false);
     expect(withWindowsChecks(on, false).capabilities).toEqual(["docker.ps"]);
+  });
+});
+
+describe("media databases (#755)", () => {
+  it("checks a database path like a read root, as a Linux file path without URI characters", () => {
+    expect(mediaDatabaseProblem("/db/plex/com.plexapp.plugins.library.db")).toBeNull();
+    expect(mediaDatabaseProblem("plex.db")).toBe("notFile");
+    expect(mediaDatabaseProblem("/")).toBe("notFile");
+    expect(mediaDatabaseProblem("C:\\db\\x.db")).toBe("notFile");
+    expect(mediaDatabaseProblem("//server/x.db")).toBe("unc");
+    expect(mediaDatabaseProblem("/a/../x.db")).toBe("dots");
+    expect(mediaDatabaseProblem("/a/x.db#y")).toBe("uriChars");
+  });
+
+  it("reads and writes the entries without touching the read roots", () => {
+    const config = {
+      capabilities: ["files.list"],
+      tools: { read_roots: ["/logs"] },
+    };
+    expect(mediaDatabasesOf(config)).toEqual({ plex: "", jellyfin: "" });
+    const on = withMediaDatabases(config, {
+      plex: "",
+      jellyfin: "/db/jellyfin.db",
+    });
+    expect(on.tools).toEqual({
+      read_roots: ["/logs"],
+      media_databases: { jellyfin: "/db/jellyfin.db" },
+    });
+    expect(on.capabilities).toEqual(["files.list", "media.history"]);
+    expect(mediaDatabasesOf(on)).toEqual({
+      plex: "",
+      jellyfin: "/db/jellyfin.db",
+    });
+    const off = withMediaDatabases(on, { plex: " ", jellyfin: "" });
+    expect(off.tools).toEqual({ read_roots: ["/logs"] });
+    expect(off.capabilities).toEqual(["files.list"]);
   });
 });

@@ -136,7 +136,12 @@ fn spots(app: &AppHandle) -> Result<Vec<Spot>, String> {
         out.push(Spot {
             label: format!("{PREFIX}{id}"),
             id,
-            geometry: (m.position().x, m.position().y, m.size().width, m.size().height),
+            geometry: (
+                m.position().x,
+                m.position().y,
+                m.size().width,
+                m.size().height,
+            ),
             scale: m.scale_factor(),
             primary: i == 0,
         });
@@ -148,7 +153,10 @@ fn spots(app: &AppHandle) -> Result<Vec<Spot>, String> {
 fn here(app: &AppHandle) -> Result<Spot, String> {
     let all = spots(app)?;
     let geometry: Vec<nav::Screen> = all.iter().map(|s| s.geometry).collect();
-    let at = app.cursor_position().ok().and_then(|p| nav::screen_at((p.x, p.y), &geometry));
+    let at = app
+        .cursor_position()
+        .ok()
+        .and_then(|p| nav::screen_at((p.x, p.y), &geometry));
     Ok(all[at.unwrap_or(0)].clone())
 }
 
@@ -158,7 +166,12 @@ fn front(app: &AppHandle) -> Option<WebviewWindow> {
     if let Some(w) = all.iter().find(|w| w.is_focused().unwrap_or(false)) {
         return Some(w.clone());
     }
-    let last = app.state::<Overlay>().last.lock().ok().and_then(|l| l.clone());
+    let last = app
+        .state::<Overlay>()
+        .last
+        .lock()
+        .ok()
+        .and_then(|l| l.clone());
     if let Some(w) = last.and_then(|l| all.iter().find(|w| w.label() == l).cloned()) {
         return Some(w);
     }
@@ -173,9 +186,10 @@ pub fn toggle(app: &AppHandle, all: bool) {
     tauri::async_runtime::spawn(async move {
         let result = if all {
             spots(&app).and_then(|every| {
-                let up = every
-                    .iter()
-                    .all(|s| app.get_webview_window(&s.label).is_some_and(|w| visible(&w)));
+                let up = every.iter().all(|s| {
+                    app.get_webview_window(&s.label)
+                        .is_some_and(|w| visible(&w))
+                });
                 if up {
                     leave(&app);
                     Ok(())
@@ -203,11 +217,7 @@ fn leave(app: &AppHandle) {
     const JS: &str = "(function(c){if(c&&typeof c.leave==='function'){c.leave();}\
 else{window.location.assign('?client=hide');}})(window.topcoatClient);";
     // every shown window is asked (no short cut after the first that took it)
-    let asked_any = shown(app)
-        .iter()
-        .filter(|w| w.eval(JS).is_ok())
-        .count()
-        > 0;
+    let asked_any = shown(app).iter().filter(|w| w.eval(JS).is_ok()).count() > 0;
     if !asked_any {
         return hide(app);
     }
@@ -316,9 +326,14 @@ fn build_if_needed(app: &AppHandle, s: &Spot) -> Result<WebviewWindow, String> {
     let url = WebviewUrl::External(nav::overlay_url(&hub, &s.id, !s.primary, config.fps));
     let blur = nav::Effect::parse(&config.effect) != Some(nav::Effect::None);
     // no lock is held here: building waits for the main thread, whose events take the lock
-    let w = guard(app, &hub, &s.label, base(app, &s.label, url, s.geometry, s.scale, blur))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let w = guard(
+        app,
+        &hub,
+        &s.label,
+        base(app, &s.label, url, s.geometry, s.scale, blur),
+    )
+    .build()
+    .map_err(|e| e.to_string())?;
     place(&w, s.geometry);
     watch(app, &w);
     if let Ok(mut built) = app.state::<Overlay>().built.lock() {
@@ -470,13 +485,21 @@ fn on_client(app: &AppHandle, from: &str, cmd: nav::ClientCmd) {
         nav::ClientCmd::Send(module) => {
             let result = (|| {
                 let all = spots(app)?;
-                let i = all.iter().position(|s| s.label == from).ok_or("not an overlay window")?;
+                let i = all
+                    .iter()
+                    .position(|s| s.label == from)
+                    .ok_or("not an overlay window")?;
                 let j = nav::next_screen(i, all.len()).ok_or("there is no other screen")?;
                 let target = all[j].clone();
-                if !app.get_webview_window(&target.label).is_some_and(|w| visible(&w)) {
+                if !app
+                    .get_webview_window(&target.label)
+                    .is_some_and(|w| visible(&w))
+                {
                     show(app, std::slice::from_ref(&target))?;
                 }
-                let w = app.get_webview_window(&target.label).ok_or("the window is gone")?;
+                let w = app
+                    .get_webview_window(&target.label)
+                    .ok_or("the window is gone")?;
                 // the module is checked (nav::module_ok): letters, digits, dots and dashes only
                 open_in(&w, &format!("{{module:'{module}',props:{{}}}}"));
                 let _ = w.set_focus();
@@ -507,7 +530,10 @@ fn on_client(app: &AppHandle, from: &str, cmd: nav::ClientCmd) {
                 let again: Vec<Spot> = spots(app)
                     .unwrap_or_default()
                     .into_iter()
-                    .filter(|s| app.get_webview_window(&s.label).is_some_and(|w| visible(&w)))
+                    .filter(|s| {
+                        app.get_webview_window(&s.label)
+                            .is_some_and(|w| visible(&w))
+                    })
                     .collect();
                 app.state::<Overlay>().stale.store(true, Ordering::SeqCst);
                 hide(app);
@@ -529,14 +555,16 @@ fn guard<'a>(
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let (nav_app, nav_hub, nav_label) = (app.clone(), hub.clone(), label.to_string());
     let (pop_app, pop_hub, pop_label) = (app.clone(), hub.clone(), label.to_string());
-    w.on_navigation(move |to| sign_in_stays(&nav_hub, to) || follow(&nav_app, &nav_hub, &nav_label, to))
-        .on_new_window(move |to, _features| {
-            if follow(&pop_app, &pop_hub, &pop_label, &to) {
-                NewWindowResponse::Allow // a file of the hub, with the same sign-in
-            } else {
-                NewWindowResponse::Deny
-            }
-        })
+    w.on_navigation(move |to| {
+        sign_in_stays(&nav_hub, to) || follow(&nav_app, &nav_hub, &nav_label, to)
+    })
+    .on_new_window(move |to, _features| {
+        if follow(&pop_app, &pop_hub, &pop_label, &to) {
+            NewWindowResponse::Allow // a file of the hub, with the same sign-in
+        } else {
+            NewWindowResponse::Deny
+        }
+    })
 }
 
 /// Popups come here directly, never through the sign-in (see `crate::follow`).
@@ -578,7 +606,10 @@ fn place_of(app: &AppHandle, label: &str, r: nav::Rect) -> Option<Place> {
     let scale = w.scale_factor().ok()?;
     let px = |v: f64| (v * scale).round();
     Some(Place {
-        pos: PhysicalPosition::new(origin.x + px(r.x as f64) as i32, origin.y + px(r.y as f64) as i32),
+        pos: PhysicalPosition::new(
+            origin.x + px(r.x as f64) as i32,
+            origin.y + px(r.y as f64) as i32,
+        ),
         size: PhysicalSize::new(px(r.w as f64) as u32, px(r.h as f64) as u32),
     })
 }
@@ -665,7 +696,9 @@ fn hide_herald_later(app: &AppHandle) {
 }
 
 fn place_herald(app: &AppHandle, h: &WebviewWindow) {
-    let Ok(Some(m)) = app.primary_monitor() else { return };
+    let Ok(Some(m)) = app.primary_monitor() else {
+        return;
+    };
     let area = m.work_area();
     let scale = m.scale_factor();
     let (w, hgt) = ((HERALD_W * scale) as i32, (HERALD_H * scale) as i32);
@@ -708,4 +741,3 @@ pub fn build_herald(app: &AppHandle) -> Result<(), String> {
     place_herald(app, &w);
     Ok(())
 }
-

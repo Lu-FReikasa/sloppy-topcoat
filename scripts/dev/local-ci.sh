@@ -4,10 +4,11 @@
 #
 #   scripts/dev/local-ci.sh [--fast] [part ...]
 #
-# parts: node web hub e2e desktop audit
+# parts: node web hub e2e desktop shell audit
 #   (default: all; --fast skips the slow ones: -race, layout checks, full pytest, e2e, desktop clippy and
 #   client tests, audit)
 #
+# shell runs shellcheck (version as in ci.yml) through uvx, so it needs uv.
 # desktop needs cargo (skipped with a line without it); its client tests need the GTK/WebKit dev packages
 # CI installs, its Windows clippy the x86_64-pc-windows-gnu target (rustup) and for the client MinGW.
 # audit needs network to the advisory databases; the desktop crates are checked when cargo-audit is installed.
@@ -25,11 +26,11 @@ PARTS=()
 for a in "$@"; do
   case "$a" in
     --fast) FAST=1 ;;
-    node | web | hub | e2e | desktop | audit) PARTS+=("$a") ;;
+    node | web | hub | e2e | desktop | shell | audit) PARTS+=("$a") ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
-[ ${#PARTS[@]} -eq 0 ] && PARTS=(node web hub e2e desktop audit)
+[ ${#PARTS[@]} -eq 0 ] && PARTS=(node web hub e2e desktop shell audit)
 
 FAILED=()
 WARNED=()
@@ -76,7 +77,6 @@ pg_start() {
     chown postgres "$PGDIR"
     as="su postgres -c"
   fi
-  local sh_run
   sh_run() { if [ -n "$as" ]; then su postgres -c "$*"; else bash -c "$*"; fi; }
   sh_run "$bin/initdb -D $PGDIR/data -U topcoat --auth=trust >/dev/null" || return 1
   sh_run "$bin/pg_ctl -D $PGDIR/data -o '-p $PGPORT -k $PGDIR -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off' -l $PGDIR/log -w start >/dev/null" || return 1
@@ -165,6 +165,7 @@ for part in "${PARTS[@]}"; do
       fi
       run "desktop helper: cargo fmt --check" desktop/helper cargo fmt --check
       run "desktop helper: cargo test" desktop/helper cargo test --locked
+      run "desktop client: cargo fmt --check" desktop/src-tauri cargo fmt --check
       if [ $FAST -eq 1 ]; then
         SUMMARY+=("skip  -     desktop: windows clippy, client tests (--fast)")
         continue
@@ -187,6 +188,15 @@ for part in "${PARTS[@]}"; do
           cargo clippy --locked --target x86_64-pc-windows-gnu -- -D warnings
       else
         SUMMARY+=("skip  -     desktop client: windows clippy (needs the windows target and gcc-mingw-w64-x86-64)")
+      fi
+      ;;
+    shell)
+      if command -v uvx >/dev/null; then
+        sc_version="$(sed -n 's/^  SHELLCHECK_VERSION: "\(.*\)"$/\1/p' "$ROOT/.github/workflows/ci.yml")"
+        run "shell: shellcheck" . bash -c \
+          "git ls-files -z '*.sh' | xargs -0 uvx -q --from 'shellcheck-py==$sc_version' shellcheck -S warning"
+      else
+        SUMMARY+=("skip  -     shell: shellcheck (needs uv: https://docs.astral.sh/uv/)")
       fi
       ;;
     audit)

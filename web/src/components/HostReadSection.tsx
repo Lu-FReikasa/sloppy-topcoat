@@ -12,6 +12,7 @@ import {
   withWindowsChecks,
 } from "../hostRead";
 import type { NodeDetail } from "../types";
+import { MediaDatabasesSection } from "./MediaDatabasesSection";
 
 interface Props {
   api: ApiClient;
@@ -161,6 +162,8 @@ export function HostReadSection({ api, node, onSaved }: Props) {
           {error}
         </p>
       )}
+
+      {!isWindows && <MediaDatabasesSection api={api} node={node} onSaved={onSaved} />}
 
       {isWindows && (
         <div className="windows-checks">
