@@ -6,6 +6,7 @@ import { requestOpen } from "../layout/intent";
 import { INBOX_GROUPS, type InboxCounts, type InboxItem } from "../types";
 import { APPLICATIONS, AppTag } from "./AppTag";
 import type { Translate } from "../i18n/translate";
+import { LAB_FINDING, labSummary, labTitle } from "./labFinding";
 
 const POLL_MS = 30_000;
 
@@ -40,11 +41,9 @@ export function rowsOf(items: readonly InboxItem[]): Row[] {
 /** What an item is called: the hub's titles of the second look are fixed English words, the kind
  *  says the same in the person's language. */
 function titleOf(item: InboxItem, t: Translate): string {
+  if (item.kind === LAB_FINDING) return labTitle(item, t);
   return REVIEW_KINDS.includes(item.kind) ? t(`inbox.kind.${item.kind}`, { defaultValue: item.title }) : item.title;
 }
-
-/** A lab digest item (D133): its button starts one admin task that looks into its findings. */
-const LAB_FINDING = "lab_finding";
 
 /** Show the thing an item is about: the window that owns it. */
 function showItem(item: InboxItem): void {
@@ -285,7 +284,9 @@ export function InboxPage({ api, tick }: Props) {
               : ""}
           </p>
           {reading.summary && (
-            <p className="inbox-summary">{reading.summary}</p>
+            <p className="inbox-summary">
+              {reading.kind === LAB_FINDING ? labSummary(reading, t) : reading.summary}
+            </p>
           )}
           <div className="actions">
             {reading.kind === LAB_FINDING && (
