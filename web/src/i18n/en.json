@@ -2740,6 +2740,7 @@
     "scopeAction": "Action",
     "scopeLevel": "Grant",
     "grantNone": "not allowed",
+    "grantFor": "{{target}}: {{action}}",
     "grantFree": "free (no question)",
     "grantConfirm": "after my confirmation",
     "targets": {
