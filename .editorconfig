@@ -21,6 +21,10 @@ indent_size = 4
 [{Makefile,*.mk,go.mod,go.sum}]
 indent_style = tab
 
+# These scripts are indented with tabs throughout; keep new lines in step with them
+[{deploy/readshell/setup-readshell.sh,deploy/unraid/topcoat-snapshot.sh,scripts/dev/tools-docker-move.sh}]
+indent_style = tab
+
 # .gitattributes checks these out with CRLF for Windows
 [*.{ps1,bat}]
 end_of_line = crlf
