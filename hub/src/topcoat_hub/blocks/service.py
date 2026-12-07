@@ -406,11 +406,12 @@ class HubBlockPorts:
         found = findings_text((task.diagnosis or {}).get("findings"))
         if found:  # what the run found, each with the sources (E1 ...) it kept for it
             text = f"{text}\n\nFindings:\n{found}"
-        # a thorough research of the program becomes its report here, filed by the program
-        # (#610): the agent task of a block files none itself (agent_loop._finish), so one
-        # research gives one report, without waiting for a task that files it a moment later
-        wanted = application == research_profile.APPLICATION and depth == "thorough" and report
-        if wanted:
+        # a research of the program becomes its report here, filed by the program (#610): the
+        # agent task of a block files none itself (agent_loop._finish), so one research gives one
+        # report, without waiting for a task that files it a moment later. Every depth but a quick
+        # look files one (``research_profile.files_report``, read by ``file_for_task``), as the
+        # task did before
+        if application == research_profile.APPLICATION and report:
             loop = getattr(self.agents, "loop", None)
             titler = loop.report_titler(self.user.uuid, task.id) if loop is not None else None
             await report_service.try_file_for_task(

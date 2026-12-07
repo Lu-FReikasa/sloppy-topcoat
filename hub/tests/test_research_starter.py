@@ -103,14 +103,16 @@ def test_the_offer_starts_through_the_same_starter(
 THOROUGH = "depth: thorough\nWhat is X?"
 
 
-async def _task(client: TestClient, origin: str, status: str = "running") -> uuid.UUID:
+async def _task(
+    client: TestClient, origin: str, status: str = "running", prompt: str = THOROUGH
+) -> uuid.UUID:
     task_id = uuid.uuid4()
     async with client.app.state.sessionmaker() as db:
         db.add(
             AgentTask(
                 id=task_id,
                 user_id=DEV_ADMIN_ID,
-                prompt=THOROUGH,
+                prompt=prompt,
                 title="X",
                 status=status,
                 application="research",
@@ -142,13 +144,17 @@ def test_only_a_research_outside_a_block_program_files_its_report_when_it_ends(
     assert (client.portal.call(go) is not None) is files
 
 
+@pytest.mark.parametrize(
+    ("depth", "files"), [("thorough", True), ("default", True), ("quick", False)]
+)
 def test_the_block_program_files_its_research_itself(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, depth: str, files: bool
 ) -> None:
+    """Every depth but a quick look files a report, as the task itself did before #610."""
     from topcoat_hub.blocks import service
 
     async def seed() -> uuid.UUID:
-        return await _task(client, "block", status="done")
+        return await _task(client, "block", status="done", prompt=f"depth: {depth}\nWhat is X?")
 
     task_id = client.portal.call(seed)
 
@@ -169,10 +175,11 @@ def test_the_block_program_files_its_research_itself(
     ports = service.HubBlockPorts(None, state.agents, state.sessionmaker, state.settings, user)  # type: ignore[arg-type]
 
     async def go() -> Any:
-        out = await ports.agent("What is X?", "research", "thorough", None)
+        out = await ports.agent("What is X?", "research", depth, None)
         return out, await _report_of(client, task_id)
 
     out, report = client.portal.call(go)
-    assert out.ok and report is not None
-    assert ports.report_id == report.id  # the program's own report is the next version of it
+    assert out.ok and (report is not None) is files
+    if report is not None:
+        assert ports.report_id == report.id  # the program's own report is the next version of it
     assert "X is a letter." in out.text
