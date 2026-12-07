@@ -346,7 +346,8 @@
     margin-left: 0;
   }
 
-  .project-inline > * {
+  /* :is() keeps the specificity of the input and select rules above, so these win too */
+  .project-inline > :is(input, select, button) {
     flex: 1 1 100%;
     max-width: none;
   }
