@@ -326,6 +326,7 @@ var winCaps = []winCap{
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"log":{"type":"string","enum":["System","Application"],"description":"default System"},` +
 			`"since":{"type":"string","maxLength":40,"description":"default 24h; a duration like 15m, 2h or 3d, today, yesterday, a date such as 2026-09-30 or an RFC 3339 timestamp"},` +
+			`"until":{"type":"string","maxLength":40,"description":"as since; end of the range (default now)"},` +
 			`"level":{"type":"string","enum":["critical","error","warning","information"],"description":"this severity and worse; default warning"},` +
 			`"provider":{"type":"string","maxLength":100,"description":"the exact event source name as Windows has it, wildcard * allowed, e.g. Microsoft-Windows-Kernel-Power, volmgr or Microsoft-Windows-Kernel-PnP. A word such as audio is not a source name: use contains for words (audio devices: provider Microsoft-Windows-Kernel-PnP, or contains audio)"},` +
 			`"contains":{"type":"string","maxLength":100,"description":"text that must appear in the message (not the source name: use provider or a preset for that), case-insensitive, plain text (no regex). Only the newest 1000 events of the window are searched, so keep since short for text searches"},` +
@@ -335,9 +336,9 @@ var winCaps = []winCap{
 			`system_crash (the whole PC crashed or rebooted: Kernel-Power 41, EventLog 6008 unexpected shutdown, BugCheck 1001 with the stop code, WHEA-Logger 17-20/47 hardware errors, Display 4101 and the GPU drivers nvlddmkm/amdkmdag (driver stopped responding), volmgr 161/162 crash dump written or failed), disk (disk, NTFS and volume errors), wlan (WLAN-AutoConfig, its own log), windows_update (WindowsUpdateClient 20 install failed, 31 download failed). It sets log, provider and ids; level defaults to information"}}}`,
 		scoped: func(raw json.RawMessage, o Options) (map[string]string, *eventScope, error) {
 			var in struct {
-				Log, Since, Level, Provider, Contains, Preset string
-				Limit                                         int
-				IDs                                           []int `json:"ids"`
+				Log, Since, Until, Level, Provider, Contains, Preset string
+				Limit                                                int
+				IDs                                                  []int `json:"ids"`
 			}
 			if err := decodeInput(raw, &in); err != nil {
 				return nil, nil, err
@@ -373,6 +374,18 @@ var winCaps = []winCap{
 			if err != nil {
 				return nil, nil, err
 			}
+			// until (#754): files.search, logs.search and the other time-filtered reads take it too
+			until, hasUntil, err := parseWhen(in.Until, o.now())
+			if err != nil {
+				return nil, nil, err
+			}
+			untilEnv := ""
+			if hasUntil {
+				if !until.After(t) {
+					return nil, nil, inputErr("until must be later than since")
+				}
+				untilEnv = until.UTC().Format("2006-01-02T15:04:05Z")
+			}
 			if in.Provider != "" && !winProviderRe.MatchString(in.Provider) {
 				return nil, nil, inputErr("provider may hold letters, digits, space and . _ - * only")
 			}
@@ -386,10 +399,10 @@ var winCaps = []winCap{
 				return nil, nil, inputErr("contains may hold letters, digits, space and . _ - only")
 			}
 			levels := map[string]string{"critical": "1", "error": "1,2", "warning": "1,2,3", "information": "1,2,3,4"}[level]
-			scope := &eventScope{log: log, level: level, preset: in.Preset, since: t, sinceDefault: sinceDefault,
+			scope := &eventScope{log: log, level: level, preset: in.Preset, since: t, sinceDefault: sinceDefault, until: until, hasUntil: hasUntil,
 				groups: preset.groups, provider: in.Provider, ids: in.IDs, contains: in.Contains, limit: in.Limit}
 			// The text is passed only as an environment variable, never inside the script text.
-			return map[string]string{"TC_LOG": log, "TC_SINCE": t.UTC().Format("2006-01-02T15:04:05Z"), "TC_LEVELS": levels,
+			return map[string]string{"TC_LOG": log, "TC_SINCE": t.UTC().Format("2006-01-02T15:04:05Z"), "TC_UNTIL": untilEnv, "TC_LEVELS": levels,
 				"TC_PROVIDER": in.Provider, "TC_GROUPS": groupsEnv(preset.groups), "TC_IDS": strings.Join(idList, ","),
 				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains, "TC_DATA": eventDataEnv()}, scope, nil
 		},
@@ -397,6 +410,7 @@ var winCaps = []winCap{
 		// that means "no events", not an error. With contains, the newest 1000 events are scanned first.
 		script: `$b=@{LogName=$env:TC_LOG;StartTime=[datetime]::Parse($env:TC_SINCE,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind);` +
 			`Level=[int[]]($env:TC_LEVELS -split ',')};` +
+			`if($env:TC_UNTIL){$b.EndTime=[datetime]::Parse($env:TC_UNTIL,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind)};` +
 			`$scan=if($env:TC_CONTAINS){1000}else{[int]$env:TC_LIMIT};$q=@();$miss=@();` +
 			// a preset (#317) is one query per provider (#541): only the providers this machine has, none = no events
 			`if($env:TC_GROUPS){foreach($g in ($env:TC_GROUPS -split ';')){$p,$i=$g -split '=',2;` +

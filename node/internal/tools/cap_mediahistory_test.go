@@ -128,6 +128,8 @@ func TestMediaHistoryFilters(t *testing.T) {
 		{`{"source":"plex","kind":"views","account":"BOB"}`, []string{"A Film"}},
 		{`{"source":"plex","kind":"views","title":"show"}`, []string{"An Episode"}},
 		{`{"source":"plex","kind":"views","since":"2025-12-04"}`, []string{"An Episode"}},
+		{`{"source":"plex","kind":"views","until":"2025-12-04"}`, []string{"A Film", "Old Film"}}, // #754
+		{`{"source":"plex","kind":"views","since":"2025-11-01","until":"2025-12-04"}`, []string{"A Film"}},
 		{`{"source":"plex","kind":"views","limit":1}`, []string{"An Episode"}},
 		// the caller's text is a literal, never SQL
 		{`{"source":"plex","kind":"views","title":"x' OR 1=1 --"}`, nil},
@@ -146,7 +148,19 @@ func TestMediaHistoryFilters(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.in, got, c.want)
 		}
 	}
-	out, err := invoke(t, o, "media.history", `{"source":"plex","kind":"views","limit":1}`)
+	out, err := invoke(t, o, "media.history", `{"source":"plex","kind":"views","since":"2025-12-04","until":"2025-12-10T12:00:00Z"}`)
+	if err != nil || out["since"] != "2025-12-04T00:00:00Z" || out["until"] != "2025-12-10T12:00:00Z" {
+		t.Errorf("the answer does not echo the resolved window: %v %v", out, err)
+	}
+	for _, in := range []string{
+		`{"source":"plex","kind":"views","since":"2025-12-04","until":"2025-12-01"}`, // until before since
+		`{"source":"plex","kind":"accounts","until":"2025-12-04"}`,                   // no time column
+	} {
+		if _, err := invoke(t, o, "media.history", in); err == nil {
+			t.Errorf("%s: want an input error", in)
+		}
+	}
+	out, err = invoke(t, o, "media.history", `{"source":"plex","kind":"views","limit":1}`)
 	if err != nil || out["more"] == nil {
 		t.Errorf("a full page does not say there may be more: %v %v", out, err)
 	}

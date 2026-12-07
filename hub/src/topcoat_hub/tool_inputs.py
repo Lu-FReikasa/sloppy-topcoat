@@ -19,6 +19,10 @@ Since node build 0.2.23, docker.logs failed on ``lines: 1000`` (the node takes a
   (live Verwaltung runs: a model wrote its own reasoning, question marks included, into the
   provider): those fields are left out, with a note. Leaving out a filter shows more of the same
   read-only log, never anything another call could not show.
+* ``until_fix`` (#754): a tool that takes ``since`` but not ``until`` (windows.events and
+  media.history on nodes before 0.2.29) refused a call with ``until`` although its intent is
+  clear. ``until`` is left out and the note says the read runs from since to now, so later
+  entries may be in the answer. A tool that takes ``until`` is left alone.
 
 Nothing here widens what a call may do: the input only gets narrower or moves to another read-only
 capability of the same node that the run already has, and the call then passes every check a
@@ -147,6 +151,29 @@ def logs_reroute(
     if "since" not in search:
         note += " (it looks back 1 h; give since for longer)"
     return "logs.search", search, note
+
+
+def until_fix(
+    capability: str, call_input: dict[str, Any], schema: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """The input without an ``until`` its tool does not take (see the module text)."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if (
+        not isinstance(props, dict)
+        or not isinstance(call_input, dict)
+        or "until" not in call_input
+        or "until" in props
+        or "since" not in props
+    ):
+        return call_input, []
+    out = dict(call_input)
+    until = out.pop("until")
+    if until in (None, ""):
+        return out, []
+    return out, [
+        f"left out until {until!r}: {capability} on this node takes since but no until, so it "
+        "read from since to now; entries after that time can be in the answer, check their times"
+    ]
 
 
 # what the node takes as a provider (cap_winread.go): letters, digits, space, . _ - *, max 100

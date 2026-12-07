@@ -15,6 +15,8 @@ type eventScope struct {
 	log, level, preset string
 	since              time.Time
 	sinceDefault       bool
+	until              time.Time
+	hasUntil           bool
 	groups             []eventGroup // a preset's providers and ids
 	provider           string
 	ids                []int
@@ -71,7 +73,7 @@ func (s *eventScope) echo() map[string]any {
 		"log":   s.log,
 		"level": s.level + " and worse",
 		"since": s.since.UTC().Format(time.RFC3339),
-		"until": "now",
+		"until": s.untilText(),
 		"limit": s.limit,
 	}
 	if s.sinceDefault {
@@ -114,7 +116,7 @@ func (s *eventScope) emptyNote() string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "No events in the %s log at level %s and worse from %s to now", s.log, s.level, s.since.UTC().Format(time.RFC3339))
+	fmt.Fprintf(&b, "No events in the %s log at level %s and worse from %s to %s", s.log, s.level, s.since.UTC().Format(time.RFC3339), s.untilText())
 	switch {
 	case s.preset != "":
 		fmt.Fprintf(&b, " from the sources of preset %s", s.preset)
@@ -139,7 +141,14 @@ func (s *eventScope) emptyNote() string {
 		b.WriteString(" contains searches the message text, not the source name: for a source use provider or a preset.")
 	}
 	if s.sinceDefault {
-		b.WriteString(" since was not given, so the window is the last 24 hours: give since for the time asked about.")
+		b.WriteString(" since was not given, so the window is the last 24 hours: give since (and until) for the time asked about.")
 	}
 	return b.String()
+}
+
+func (s *eventScope) untilText() string {
+	if !s.hasUntil {
+		return "now"
+	}
+	return s.until.UTC().Format(time.RFC3339)
 }
