@@ -456,8 +456,22 @@ ended, at most 24 h back. Rows go after `TOPCOAT_RETENTION_LAB_DIGESTS_DAYS` (30
 | `GET /api/lab-digest/settings` | `{on, hub_on}`: the caller's own switch and the hub's |
 | `PUT /api/lab-digest/settings` `{on: bool}` | switch the caller's own digest on or off; the next run follows it |
 
+**Findings (stage 3, `lab_rules.py`, no model):** each new digest gets `findings`: `{kind, node, source,
+fingerprint, evidence: {digest, section, template|event|problem|monitor}, text, first_seen, new, notified}`.
+Kinds: `new_error_template` (an error template not in the person's digests of the node of the last 7 days;
+a person's first digest of a node is the baseline), `error_burst` (over 5x the median count of its last 24
+runs, at least 3 runs), `restart` (a container restarted/exited/OOM-killed, a unit failed or restarted),
+`unhealthy` (container, RAM, swap, load from `health.check`), `disk`, `monitor_down`, `node_offline` (two
+runs in a row). A fingerprint open in the previous digest is not new again. One inbox item `lab_finding`
+(application `admin`, group errors, `ref.findings`, `ref.digests`) per run names every finding not told yet;
+in the person's quiet hours (`users.project_quiet_*`) it waits for the first run after them.
+
+| Request | Meaning |
+|---|---|
+| `POST /api/lab-digest/look/{item_id}` → `{task_id, started}` | the person's click on "Look into it" (a sign-in, never a key: `403 needs_person`): one admin task (origin `tasks`) seeded with the item's findings quoted as data; a second click returns the same task (`started: false`). The hub never starts it on its own |
+
 The chat reads it with the hub's own read `lab_digest` (`{node?, since?, kind?}`, offered with the host
-tools): per machine the templates with their keys and counts, the events, the health problems and the
+tools): per machine the open findings (only those of `kind` when given), the templates with their keys and counts, the events, the health problems and the
 monitors that are not up, cut to 6000 characters.
 
 ### Model gateway (E1-05, ARCHITECTURE D18)
