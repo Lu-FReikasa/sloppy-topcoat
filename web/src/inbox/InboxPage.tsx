@@ -43,6 +43,9 @@ function titleOf(item: InboxItem, t: Translate): string {
   return REVIEW_KINDS.includes(item.kind) ? t(`inbox.kind.${item.kind}`, { defaultValue: item.title }) : item.title;
 }
 
+/** A lab digest item (D133): its button starts one admin task that looks into its findings. */
+const LAB_FINDING = "lab_finding";
+
 /** Show the thing an item is about: the window that owns it. */
 function showItem(item: InboxItem): void {
   const module = item.ref.module;
@@ -69,6 +72,7 @@ export function InboxPage({ api, tick }: Props) {
   // the bundles that are open
   const [openBundles, setOpenBundles] = useState<string[]>([]);
   const [settling, setSettling] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
 
   const load = useCallback(() => {
     api.inbox(application ?? undefined).then(
@@ -102,6 +106,21 @@ export function InboxPage({ api, tick }: Props) {
       load();
     } catch {
       setFailed(true);
+    }
+  }
+
+  /** The person's click (D15): the hub starts one task per item and opens it in Tasks. */
+  async function look(item: InboxItem) {
+    setLooking(true);
+    try {
+      const { task_id } = await api.lookIntoLabFinding(item.id);
+      setReading({ ...item, read: true, ref: { ...item.ref, task_id } });
+      requestOpen({ module: "page.tasks", props: { id: task_id } });
+      load();
+    } catch {
+      setFailed(true);
+    } finally {
+      setLooking(false);
     }
   }
 
@@ -269,6 +288,17 @@ export function InboxPage({ api, tick }: Props) {
             <p className="inbox-summary">{reading.summary}</p>
           )}
           <div className="actions">
+            {reading.kind === LAB_FINDING && (
+              <button
+                type="button"
+                className="primary"
+                data-testid="inbox-look"
+                disabled={looking}
+                onClick={() => void look(reading)}
+              >
+                {reading.ref.task_id ? t("inbox.lookShow") : t("inbox.look")}
+              </button>
+            )}
             {reading.ref.module && (
               <button
                 type="button"

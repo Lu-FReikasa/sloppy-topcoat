@@ -2599,7 +2599,8 @@
       "project_digest": "Your overdue tasks",
       "fix_blocked": "A fix waits for you: its drafts keep failing",
       "handover_result": "An answer came back",
-      "handover_failed": "A hand-over failed"
+      "handover_failed": "A hand-over failed",
+      "lab_finding": "Lab digest"
     },
     "bundle": {
       "title": "{{count}} notes of the second look",
@@ -2613,7 +2614,9 @@
       "decide": "Decide",
       "errors": "Errors",
       "results": "Results"
-    }
+    },
+    "look": "Look into it",
+    "lookShow": "Show the look into it"
   },
   "handover": {
     "class": {
@@ -3188,7 +3191,10 @@
       "filesHint": "main.py, config.py, bench/",
       "page": "Wiki page",
       "pageHint": "Hub Aufbau~abc.md"
-    }
+    },
+    "labDigest": "Lab digest in my inbox",
+    "labDigestHelp": "Every hour while nobody chats and once at night the hub reads the logs, health and monitors of the machines you may read, and puts what is new in your inbox (held back in the quiet hours).",
+    "labDigestHubOff": "The lab digest is switched off for the whole hub."
   },
   "incognito": {
     "title": "Incognito",

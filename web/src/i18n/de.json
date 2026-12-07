@@ -2599,7 +2599,8 @@
       "project_digest": "Deine überfälligen Aufgaben",
       "fix_blocked": "Ein Fix wartet auf dich: die Entwürfe scheitern immer wieder",
       "handover_result": "Eine Antwort ist zurück",
-      "handover_failed": "Eine Übergabe ist gescheitert"
+      "handover_failed": "Eine Übergabe ist gescheitert",
+      "lab_finding": "Labor-Übersicht"
     },
     "bundle": {
       "title": "{{count}} Hinweise vom zweiten Blick",
@@ -2613,7 +2614,9 @@
       "decide": "Entscheiden",
       "errors": "Fehler",
       "results": "Ergebnisse"
-    }
+    },
+    "look": "Untersuchen",
+    "lookShow": "Untersuchung zeigen"
   },
   "handover": {
     "class": {
@@ -3188,7 +3191,10 @@
       "filesHint": "main.py, config.py, bench/",
       "page": "Wiki-Seite",
       "pageHint": "Hub Aufbau~abc.md"
-    }
+    },
+    "labDigest": "Labor-Übersicht in meinem Posteingang",
+    "labDigestHelp": "Stündlich, solange niemand chattet, und einmal nachts liest der Hub Logs, Zustand und Monitore der Maschinen, die du lesen darfst, und legt Neues in deinen Posteingang (in den Ruhezeiten zurückgehalten).",
+    "labDigestHubOff": "Die Labor-Übersicht ist für den ganzen Hub ausgeschaltet."
   },
   "incognito": {
     "title": "Inkognito",

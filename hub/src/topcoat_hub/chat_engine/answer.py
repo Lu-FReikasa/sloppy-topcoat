@@ -2252,11 +2252,11 @@ def _order_of(turn: Turn, arguments: str) -> tuple[check_order.Order | None, str
 
 async def _lab_digest_text(state: Any, user: CurrentUser, args: dict[str, Any]) -> str:
     """The person's newest lab digests as lines (D133 stage 2)."""
-    machine, since = local_tools.digest_args(args)
+    machine, since, kind = local_tools.digest_args(args)
     async with state.sessionmaker() as db:
         digests = LabDigestStore(db, user.uuid, admin=user.is_admin and not user.via_key)
         rows = await digests.newest(node=machine or None, since=since)
-    return local_tools.digest_text(rows)
+    return local_tools.digest_text(rows, kind)
 
 
 async def _local_result(

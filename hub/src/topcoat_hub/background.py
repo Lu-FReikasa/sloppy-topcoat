@@ -155,7 +155,8 @@ TASKS: dict[str, TaskSpec] = {
             "The lab digest",
             "Every hour while nobody chats and once at night the hub reads the logs (as templates "
             "with counts), the health and the monitors of every machine, with no model, and keeps "
-            "a digest for each person whose grants cover them (D133).",
+            "a digest for each person whose grants cover them; fixed rules mark what is new and "
+            "one inbox item tells the person (D133).",
             lambda s: {
                 "on": s.lab_digest_enabled,
                 "hour": s.lab_digest_hour,
@@ -168,6 +169,18 @@ TASKS: dict[str, TaskSpec] = {
                     "Read the machines",
                     "logs.digest, health.check and kuma.monitors once per machine and run; each "
                     "person gets the sections their grants cover.",
+                ),
+                StepSpec(
+                    "rules",
+                    "Find what is new",
+                    "Fixed rules, no model: a new error template, a burst, a restart, an unhealthy "
+                    "container, a full disk, a monitor down, a machine offline twice.",
+                ),
+                StepSpec(
+                    "notify",
+                    "Tell the person",
+                    "One inbox item per run with every new finding, outside the person's quiet "
+                    "hours, with the button that starts a look into it.",
                 ),
             ),
         ),
