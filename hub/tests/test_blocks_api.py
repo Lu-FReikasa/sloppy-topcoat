@@ -339,6 +339,29 @@ RULE_CASES: list[tuple[dict[str, Any], str | None]] = [
         },
         "{{row}} is not defined",
     ),
+    # #689: an ask that answers with a list feeds a for_each, in the editor too
+    (
+        {
+            "inputs": {"q": "text"},
+            "stack": [
+                {"b": "ask", "prompt": "{{q}}", "as": "texts", "out": "items"},
+                {
+                    "b": "for_each",
+                    "in": "items",
+                    "as": "it",
+                    "stack": [{"b": "set", "value": "{{it}}", "out": "row"}],
+                },
+            ],
+        },
+        None,
+    ),
+    (
+        {
+            "inputs": {"q": "text"},
+            "stack": [{"b": "ask", "prompt": "{{q}}", "as": "list", "out": "items"}],
+        },
+        "one of text, texts",
+    ),
 ]
 
 

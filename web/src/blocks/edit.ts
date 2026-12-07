@@ -32,7 +32,7 @@ const STACK_KEYS = ["then", "else", "stack"] as const;
 
 /** The block kinds and the fields of each, as the hub's catalogue lists them. */
 export const KINDS: Record<string, { required: string[]; optional: string[] }> = {
-  ask: { required: ["prompt", "out"], optional: ["system", "pick", "max_tokens", "temperature"] },
+  ask: { required: ["prompt", "out"], optional: ["system", "pick", "max_tokens", "temperature", "as"] },
   agent: { required: ["prompt", "out"], optional: ["app", "depth", "report", "pick", "hooks"] },
   check: { required: ["in", "out"], optional: ["question", "pick"] },
   revise: { required: ["draft", "out"], optional: ["issues", "instruction", "pick"] },
@@ -217,7 +217,9 @@ class Checker {
         this.template(envIn, b.prompt, `${path}.prompt`);
         if ("system" in b) this.template(envIn, b.system, `${path}.system`);
         this.pick(envIn, b, path);
-        out();
+        // an ask that answers with a JSON list writes texts, as on the hub (#689)
+        if ("as" in b && b.as !== "text" && b.as !== "texts") this.bad(`${path}.as`, "one of text, texts");
+        setOut(b.as === "texts" ? "texts" : "text");
         break;
       case "agent":
         this.template(envIn, b.prompt, `${path}.prompt`);

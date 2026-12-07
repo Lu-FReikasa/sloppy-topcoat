@@ -303,7 +303,11 @@ function FieldEditor({
   const spec = KINDS[block.b];
   const env = variablesAt(program, sel.path, sel.index);
   const set = (field: string, value: unknown) => onChange(setField(program, sel.path, sel.index, field, value));
-  const label = (field: string) => t(`blocksPage.field.${field}`, { defaultValue: field });
+  // an ask's "as" is what it answers with; a for_each's is the name of its item
+  const label = (field: string) =>
+    field === "as" && block.b === "ask"
+      ? t("blocksPage.field.askAs")
+      : t(`blocksPage.field.${field}`, { defaultValue: field });
   const fields = [...(spec?.required ?? []), ...(spec?.optional ?? [])].filter((f) => !HIDDEN.has(f));
 
   const condChoices = Object.entries(env).flatMap(([name, type]) => {
@@ -374,6 +378,9 @@ function FieldEditor({
           const stack = Array.isArray(block.stack) ? (block.stack as Block[]) : [];
           const end = variablesAt(program, [...sel.path, sel.index, "stack"], stack.length);
           control = select(field, written(stack).filter((name) => end[name] === "text"), value, true);
+        } else if (field === "as" && block.b === "ask") {
+          // its answer as one text, or as a JSON list of texts (a planner's sub-questions)
+          control = select(field, ["text", "texts"], value, true);
         } else if (field === "append" && block.b === "for_each") {
           // add to the list `into` instead of starting it new (kept off unless switched on)
           control = (

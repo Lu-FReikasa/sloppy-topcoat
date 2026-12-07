@@ -14,7 +14,7 @@ EDIT_TS = Path(__file__).resolve().parents[2] / "web" / "src" / "blocks" / "edit
 NOT_IN_EDITOR = {"pool", "join", "tool", "choose", "ranges"}
 # optional fields of offered kinds that the editor does not show yet
 FIELDS_NOT_IN_EDITOR = {
-    "ask": {"think", "as", "role", "on_fail", "schema", "max_items"},
+    "ask": {"think", "role", "on_fail", "schema", "max_items"},
     "agent": {"on_fail", "role"},
     "check": {"think", "lint", "decides", "max_tokens"},
     "revise": {"think", "max_tokens", "schema"},

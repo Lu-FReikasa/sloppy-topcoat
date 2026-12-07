@@ -325,6 +325,18 @@ describe("agrees with the hub", () => {
       },
       "{{row}} is not defined",
     ],
+    [
+      // #689: an ask that answers with a list feeds a for_each, in the editor too
+      {
+        inputs: { q: "text" },
+        stack: [
+          { b: "ask", prompt: "{{q}}", as: "texts", out: "items" },
+          { b: "for_each", in: "items", as: "it", stack: [{ b: "set", value: "{{it}}", out: "row" }] },
+        ],
+      },
+      null,
+    ],
+    [{ inputs: { q: "text" }, stack: [{ b: "ask", prompt: "{{q}}", as: "list", out: "items" }] }, "one of text, texts"],
   ];
   it.each(cases)("gives the verdict of the hub for case %#", (program, problem) => {
     const messages = analyze(program).map((i) => i.message);
