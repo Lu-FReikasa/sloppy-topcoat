@@ -1,6 +1,7 @@
 """The date or moment a question names, as the window a time-filtered read looks at (U12)."""
 
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -44,10 +45,35 @@ def test_a_date_alone_is_the_whole_day_and_without_a_year_the_last_one() -> None
         "Kernel 6.12 crashed",
         "warum transkodiert Plex LA.mkv?",
         "am 31.02.2026",  # no such day
+        "show the errors of the 3 decoders",  # a word that starts like a month is none
+        "ich habe 10 Mails bekommen, warum Fehler?",
+        "it may 3 times fail",  # the verb
+        "Kernel 6.12. Seitdem stürzt er ab",  # a version at the end of a sentence
+        "nach dem Treiber 5.10. hängt er",
     ],
 )
 def test_no_date_no_window(question: str) -> None:
     assert named_window(question, TODAY) is None
+
+
+def test_a_version_number_before_the_date_is_no_time() -> None:
+    w = named_window("updated to kernel 6.12 and it crashed on 6 December", TODAY)
+    assert w is not None and w.named == "2026-12-06"  # the whole day, not 06:12
+
+
+def test_a_month_with_a_capital_may_is_a_date() -> None:
+    w = named_window("crashed on May 3 at 14:00", TODAY)
+    assert w is not None and w.named == "2026-05-03 14:00"
+
+
+def test_with_the_persons_zone_the_window_carries_its_offset() -> None:
+    berlin = ZoneInfo("Europe/Berlin")
+    winter = named_window("am 6.12.2026 um 14:47", TODAY, berlin)
+    assert winter is not None and winter.since_text() == "2026-12-06T13:47:00+01:00"
+    summer = named_window("am 6.7.2026 um 14:47", TODAY, berlin)
+    assert summer is not None and summer.until_text() == "2026-07-06T15:47:00+02:00"
+    day = named_window("am 6.12.2026", TODAY, berlin)
+    assert day is not None and day.since_text() == "2026-12-06T00:00:00+01:00"
 
 
 SCHEMA = {

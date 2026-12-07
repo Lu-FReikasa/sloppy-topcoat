@@ -6,6 +6,7 @@ import dataclasses
 import json
 import re
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1096,11 +1097,20 @@ def test_a_pc_crash_with_a_time_reads_the_crash_events_around_it() -> None:
     plan = admin_checks.route(U12, PC)
     assert plan is not None and plan.shape == "pc_crash"
     assert [(c.capability, c.input) for c in plan.calls] == [
-        ("windows.events", {"preset": "system_crash", "since": "2026-12-06T13:47:00", "limit": 30}),
-        ("windows.events", {"preset": "app_crash", "since": "2026-12-06T13:47:00", "limit": 30}),
+        (
+            "windows.events",
+            {"preset": "system_crash", "since": "2026-12-06T13:47:00", "limit": 100},
+        ),
+        ("windows.events", {"preset": "app_crash", "since": "2026-12-06T13:47:00", "limit": 100}),
         ("windows.system", {}),
     ]
     assert plan.until == "2026-12-06T15:47:00"
+
+
+def test_the_named_time_is_on_the_persons_clock() -> None:
+    plan = admin_checks.route(U12, PC, ZoneInfo("Europe/Berlin"))
+    assert plan is not None and plan.calls[0].input["since"] == "2026-12-06T13:47:00+01:00"
+    assert plan.until == "2026-12-06T15:47:00+01:00"
 
 
 @pytest.mark.parametrize(
@@ -1109,6 +1119,8 @@ def test_a_pc_crash_with_a_time_reads_the_crash_events_around_it() -> None:
         ("Why did my PC crash?", admin_checks.PC_CRASH_SINCE),  # no date: the last days
         ("Warum ist mein Rechner gestern eingefroren?", "yesterday"),
         ("node-pc hat heute einen Bluescreen gezeigt", "today"),
+        ("Mein PC stürzt ständig ab, warum?", admin_checks.PC_CRASH_SINCE),  # present tense
+        ("Why does my PC keep rebooting?", admin_checks.PC_CRASH_SINCE),
     ],
 )
 def test_a_pc_crash_without_a_moment_reads_the_last_days(question: str, since: str) -> None:
@@ -1123,6 +1135,7 @@ def test_a_pc_crash_without_a_moment_reads_the_last_days(question: str, since: s
         "Starte node-pc nach dem Absturz neu",  # a change: the loop proposes it
         "Sind auf unraid-host Docker-Container abgestürzt?",
         "Wie verhindere ich, dass mein PC abstürzt?",  # how to, not what happened
+        "Reboot node-pc please",  # a request, not a crash
     ],
 )
 def test_no_pc_crash_check(question: str) -> None:
@@ -1135,6 +1148,11 @@ def test_the_pc_crash_note_names_the_events_and_an_empty_range() -> None:
     assert plan is not None
     crash = {
         "data": [
+            {  # a later one comes first (newest first) but is not the asked moment
+                "time": "2026-12-07T09:12:00.000+01:00",
+                "Id": 4101,
+                "ProviderName": "Display",
+            },
             {
                 "time": "2026-12-06T14:48:02.000+01:00",
                 "Id": 41,
@@ -1143,7 +1161,7 @@ def test_the_pc_crash_note_names_the_events_and_an_empty_range() -> None:
                     "BugcheckCode": 126,
                     "bugcheck_name": "SYSTEM_THREAD_EXCEPTION_NOT_HANDLED",
                 },
-            }
+            },
         ],
         "truncated": False,
     }
@@ -1154,7 +1172,8 @@ def test_the_pc_crash_note_names_the_events_and_an_empty_range() -> None:
     ]
     note = admin_checks.hub_note(plan, results)
     assert (
-        "windows.events system_crash (E1): 1 event(s), newest: 2026-12-06T14:48:02 "
+        "windows.events system_crash (E1): 2 event(s), 1 up to 2026-12-06T15:47:00 and 1 after "
+        "it, newest up to then: 2026-12-06T14:48:02 "
         "Microsoft-Windows-Kernel-Power 41 (SYSTEM_THREAD_EXCEPTION_NOT_HANDLED)" in note
     )
     assert "windows.events app_crash (E2): no event since 2026-12-06T13:47:00" in note
@@ -1167,7 +1186,7 @@ def test_an_error_question_with_a_date_searches_that_day_only() -> None:
         {"node": "tools-unraid-host", "capability": cap, "node_id": "x"}
         for cap in ("files.search", "files.list", "logs.search")
     ]
-    plan = admin_checks.route("Hatte jellyfin am 6.12. Fehler?", media)
+    plan = admin_checks.route("Hatte jellyfin am 6.12.2026 Fehler?", media)
     assert plan is not None and plan.shape == "app_errors"
     assert (plan.since, plan.until) == ("2026-12-06T00:00:00", "2026-12-07T00:00:00")
     roots = {"roots": [{"path": "/mnt/user/appdata/jellyfin/log", "available": True}]}
