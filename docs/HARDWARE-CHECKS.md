@@ -63,7 +63,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/winreg/local_windows.go` | everything (written without a Windows machine) | `windows.programs` and `windows.startup` |
 | `node/internal/diskfree/diskfree_windows.go` | free space of the path's drive | a model download near a full disk |
 | `node/internal/transfer/transfer.go` | routing between real nodes and the Windows firewall | a direct model transfer between two nodes |
-| `node/internal/tools/cap_winread.go` | the PowerShell of the `windows.*` capabilities; the event providers and ids of the presets | each `windows.*` capability once, `windows.events` with each preset |
+| `node/internal/tools/cap_winread.go` | the PowerShell of the `windows.*` capabilities; the event providers and ids of the presets; the `windows.events` answer object with `window` and `missing` (#753) | each `windows.*` capability once, `windows.events` with each preset, and once with `contains` that matches nothing (the note says "0 of N") |
 | `node/internal/tools/cap_wincrash.go` | provider names, event ids and the dump list of a crash | after a real bugcheck: `windows.system` with the crash preset |
 | `node/internal/tools/cap_files.go` | junctions, short names, case, alternate streams | `files.list` and `files.read` on such paths |
 | `node/internal/tools/files_path.go` | the same path rules | same check |
