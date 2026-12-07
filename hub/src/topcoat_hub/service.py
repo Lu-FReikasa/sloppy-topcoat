@@ -211,7 +211,9 @@ class NodeService:
         """The config a session is sent: hub mode (D129) and the node's live folder releases
         (D137, never stored). Returns the config and its hash when it differs from the stored."""
         roots = await self.release_roots(node_id) if self.release_roots is not None else []
-        sent = with_releases(config, roots) if roots else config
+        stored_roots = "temp_read_roots" in ((config.get("tools") or {}) if config else {})
+        # a release in the stored config (written there by any path) is never sent: only live ones
+        sent = with_releases(config, roots) if roots or stored_roots else config
         sent, mode_hash = session_config(sent, features)
         if mode_hash is None and sent is not config:
             mode_hash = config_hash(sent)
