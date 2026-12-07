@@ -178,9 +178,14 @@ def test_rules_without_a_check_call_are_core_too(path: str) -> None:
 
 class FakeTools:
     def __init__(
-        self, test_state: str = "passed", edit_fails: bool = False, log: str = "1 passed"
+        self,
+        test_state: str = "passed",
+        edit_fails: bool = False,
+        log: str = "1 passed",
+        running_calls: int = 0,
     ) -> None:
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
+        self.running_calls = running_calls  # repo.test_status answers "running" this many times
         self.test_state = test_state
         self.log = log
         self.edit_fails = edit_fails
@@ -199,7 +204,11 @@ class FakeTools:
         elif cap == "repo.test_start":
             out = {"job_id": "a" * 24, "state": "running"}
         elif cap == "repo.test_status":
-            out = {"running": False, "state": self.test_state, "log": self.log}
+            if self.running_calls > 0:
+                self.running_calls -= 1
+                out = {"running": True, "state": "running", "log": ""}
+            else:
+                out = {"running": False, "state": self.test_state, "log": self.log}
         return {"ok": True, "output": out}
 
     async def execute_confirmed(
@@ -782,3 +791,32 @@ async def test_the_rollout_endpoint_needs_the_print_of_the_diff(
         assert done.status_code == 200 and done.json()["state"] == "queued"
     finally:
         client.app.state.fixes = before
+
+
+@pytest.mark.asyncio
+async def test_the_follow_of_a_test_run_counts_wall_clock_time_not_calls(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#606: a node that answers repo.test_status at once is followed for TEST_POLL_LIMIT seconds,
+    not for TEST_POLL_LIMIT / 15 calls (300 quick answers used to end the follow at 240)."""
+    monkeypatch.setattr(fx, "TEST_POLL_PAUSE", 0.0)
+    issue = await _issue(client)
+    tools = FakeTools(running_calls=300)
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    assert (await service.get(USER, fix.id)).state == "passed"
+    assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 301
+
+    # the limit is wall-clock time: a run that never ends is left after it
+    monkeypatch.setattr(fx, "TEST_POLL_LIMIT", 0.2)
+    monkeypatch.setattr(fx, "TEST_POLL_PAUSE", 0.05)
+    tools = FakeTools(running_calls=10**6)
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.wait_for(asyncio.gather(*service._tasks), 10)
+    polls = sum(1 for c in tools.calls if c[1] == "repo.test_status")
+    assert 2 <= polls <= 10  # paused between quick answers, stopped after the limit
+    assert (await service.get(USER, fix.id)).state == "failed"

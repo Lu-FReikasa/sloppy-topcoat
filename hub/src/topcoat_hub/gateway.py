@@ -17,11 +17,12 @@ import sys
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import legacy_policy, model_profiles, node_rename
@@ -326,6 +327,53 @@ class Candidate:
     fill: bool = False
 
 
+def newest_benchmarks() -> Select[uuid.UUID, str, float]:
+    """(node, model, tokens per second) of the newest benchmark with a speed, per node and model:
+    what the gateway estimates with. Retention keeps exactly these rows (retention.py)."""
+    return (
+        select(NodeBenchmark.node_id, NodeBenchmark.model, NodeBenchmark.tg_tps)
+        .where(NodeBenchmark.tg_tps > 0)
+        .ext(distinct_on(NodeBenchmark.node_id, NodeBenchmark.model))
+        .order_by(
+            NodeBenchmark.node_id,
+            NodeBenchmark.model,
+            NodeBenchmark.ts.desc(),
+            NodeBenchmark.id.desc(),
+        )
+    )
+
+
+@dataclass(frozen=True)
+class LoadDone:
+    """A load of a model this hub saw the node answer ``ok`` (#589)."""
+
+    mono: float  # monotonic end of the load
+    wall: datetime  # the same moment on the clock the node's heartbeats are stored with
+    # the context it has at least: the floor or the fixed context the load asked for (None: the
+    # node's own config, unknown to the hub)
+    context: int | None = None
+    fill: bool = False  # asked as a fill load (D135)
+
+
+def load_done(
+    args: Mapping[str, Any], min_context: int = 0, answer: Mapping[str, Any] | None = None
+) -> LoadDone:
+    """What a ``models.load`` with ``args`` for a use that needs ``min_context`` left on the node
+    once it answered ``ok``. The node's answer names the load it runs (``result.loaded``: the
+    context it sized, whether it is a fill load); without one, the floor the load asked for. An
+    older node asked without a floor got none because its own config gives at least that much
+    (``Gateway._load_args``)."""
+    result = (answer or {}).get("result")
+    loaded = result.get("loaded") if isinstance(result, Mapping) else None
+    have = loaded.get("context_length") if isinstance(loaded, Mapping) else None
+    if isinstance(loaded, Mapping) and isinstance(have, int) and have > 0:
+        return LoadDone(time.monotonic(), utcnow(), have, bool(loaded.get("fill")))
+    floor = max(
+        int(args.get("context_length") or 0), int(args.get("min_context_length") or 0), min_context
+    )
+    return LoadDone(time.monotonic(), utcnow(), floor or None, bool(args.get("fill")))
+
+
 @dataclass
 class Route:
     """Where a request for a model can go, best first, and which node the user would
@@ -587,6 +635,8 @@ class _NodeView:
     # the node's live dialogue holds its graphics card (warm, loading or talking on a GPU,
     # inventory ``voice.dialogue``, D127): it loads no model there until the voice lets go
     voice_holds_gpu: bool = False
+    # when the hub last stored the node's heartbeat or inventory (None: never)
+    seen_at: datetime | None = None
 
     def slots(self) -> int | None:
         """Requests this node serves at once: the sum of ``n_parallel`` over its loaded models."""
@@ -708,7 +758,7 @@ class Gateway:
         # (node, model) -> monotonic end of the last load this hub saw succeed. The node's
         # heartbeat that shows the model loaded comes a moment after the action's answer: a
         # request that waited for its place meanwhile must not load it a second time.
-        self._load_done: dict[tuple[uuid.UUID, str], float] = {}
+        self._load_done: dict[tuple[uuid.UUID, str], LoadDone] = {}
         self._last_used: dict[
             tuple[str, str], float
         ] = {}  # (node, model) -> monotonic end of the last request
@@ -996,7 +1046,7 @@ class Gateway:
                 key, future, tracked, err.get("code", "load_failed"), err.get("message", "")
             )
             return False
-        self._load_done[key] = time.monotonic()
+        self._load_done[key] = load_done({"model": model}, answer=result)
         self._end_load(key, future, tracked)
         log.info("resident %s loaded on %s (the node said it fits)", model, node)
         return True
@@ -1132,14 +1182,10 @@ class Gateway:
             )
             out = []
             speeds: dict[uuid.UUID, dict[str, float]] = {}
-            bench = await db.execute(
-                select(NodeBenchmark.node_id, NodeBenchmark.model, NodeBenchmark.tg_tps).order_by(
-                    NodeBenchmark.ts.desc(), NodeBenchmark.id.desc()
-                )
-            )
+            # the newest measurement with a speed per node and model, not the whole history (#607)
+            bench = await db.execute(newest_benchmarks())
             for bnode, bmodel, tg in bench.all():
-                if tg and tg > 0:
-                    speeds.setdefault(bnode, {}).setdefault(bmodel, float(tg))  # newest wins
+                speeds.setdefault(bnode, {})[bmodel] = float(tg)
             load_speeds: dict[uuid.UUID, dict[str, float]] = {}
             for sp in (await db.scalars(select(NodeSpeed))).all():
                 if sp.tg_tps and sp.tg_tps > 0:  # measured in real answers: before the benchmark
@@ -1203,6 +1249,7 @@ class Gateway:
                         },
                         configured_parallel=configured_slots(node.config, summary["models"]),
                         voice_holds_gpu=voice_holds_gpu(summary.get("voice")),
+                        seen_at=inv.updated_at if inv is not None else None,
                     )
                 )
             return out
@@ -1389,8 +1436,9 @@ class Gateway:
             if n.state != "available":
                 skipped.append(f"{n.name}: {n.state}")
                 continue
-            if n.models.get(model):
-                rank = RANK_LOADED
+            fresh = self._fresh_load(n, model)
+            if n.models.get(model) or fresh is not None:
+                rank = RANK_LOADED  # a load this hub saw end counts before the heartbeat shows it
             elif model in n.loading:
                 rank = RANK_LOADING
             else:
@@ -1410,11 +1458,11 @@ class Gateway:
                     n.name,
                     rank,
                     can_load,
-                    n.contexts.get(model),
+                    fresh.context if fresh is not None else n.contexts.get(model),
                     self._estimate(n, model, rank),
                     n.sizes_mb.get(model),
                     n.slots(),
-                    model in n.fills,
+                    fresh.fill if fresh is not None else model in n.fills,
                 )
             )
         if len(out) > 1 and all(c.est_seconds is not None for c in out):
@@ -1675,10 +1723,12 @@ class Gateway:
             view = next((n for n in await self._nodes() if n.id == cand.node_id), None)
             if view is None or not view.connected or view.state != "available":
                 return False
-            have = view.contexts.get(model)
+            fresh = self._fresh_load(view, model)
+            have = fresh.context if fresh is not None else view.contexts.get(model)
             if not have:
                 return False  # unknown
-            unfilled = fill and model not in view.fills and cand.node_id not in self._no_fill_nodes
+            filled = fresh.fill if fresh is not None else model in view.fills
+            unfilled = fill and not filled and cand.node_id not in self._no_fill_nodes
             if have >= min_context and not unfilled:
                 return False  # somebody was quicker
             if not {"models.load", "models.unload"} <= view.allowed:
@@ -1888,7 +1938,7 @@ class Gateway:
                 raise GatewayError(
                     503, err.get("code", "load_failed"), err.get("message", "load failed")
                 )
-            self._load_done[key] = time.monotonic()
+            self._load_done[key] = load_done(args, min_context, result)
             future.set_result(None)
         except asyncio.CancelledError:
             future.cancel()
@@ -2299,10 +2349,17 @@ class Gateway:
             try:
                 if attempt == 0 and self.needs_upsize(cand, min_context, fill):
                     await self.upsize(cand, model, min_context, fill)
-                if (cand.rank != RANK_LOADED or attempt > 0) and not (
-                    attempt == 0 and await self._loaded_meanwhile(cand, model, listed_at)
-                ):
-                    await self.ensure_loaded(cand, model, min_context, fill)
+                if cand.rank != RANK_LOADED or attempt > 0:
+                    meanwhile = (
+                        await self._loaded_meanwhile(cand, model, listed_at)
+                        if attempt == 0
+                        else None
+                    )
+                    if meanwhile is None:
+                        await self.ensure_loaded(cand, model, min_context, fill)
+                    elif self.needs_upsize(meanwhile, min_context, fill):
+                        # loaded meanwhile for a use that needed less context (#589)
+                        await self.upsize(meanwhile, model, min_context, fill)
                 handed = True
                 started = await self._start(
                     cand, model, method, path, body, accept, place, asked_mono
@@ -2362,18 +2419,37 @@ class Gateway:
             reason=reasons[0] if reasons else "",
         )
 
-    async def _loaded_meanwhile(self, cand: Candidate, model: str, since: float) -> bool:
+    async def _loaded_meanwhile(
+        self, cand: Candidate, model: str, since: float
+    ) -> Candidate | None:
         """Did another request load the model on this node while this one waited for its place?
         (The candidates were made before the wait, at ``since``; the load is then done, not to be
         asked again.) A load this hub saw end after ``since`` counts even before the node's
-        heartbeat shows it."""
+        heartbeat shows it. Returns ``cand`` as a loaded candidate with the context that load
+        has, for the caller's upsize check (#589: that load may have been for less context), or
+        None when it is not loaded."""
+        view = next((v for v in await self._nodes() if v.id == cand.node_id), None)
         done = self._load_done.get((cand.node_id, model))
-        if done is not None and done >= since:
-            return True
-        for view in await self._nodes():
-            if view.id == cand.node_id:
-                return bool(view.models.get(model))
-        return False
+        fresh = self._fresh_load(view, model) if view is not None else None
+        if done is not None and done.mono >= since and (view is None or fresh is not None):
+            return replace(cand, rank=RANK_LOADED, context_length=done.context, fill=done.fill)
+        if view is not None and view.models.get(model):
+            return replace(
+                cand,
+                rank=RANK_LOADED,
+                context_length=view.contexts.get(model),
+                fill=model in view.fills,
+            )
+        return None
+
+    def _fresh_load(self, view: _NodeView, model: str) -> LoadDone | None:
+        """A load of ``model`` this hub saw end on the node after the node's last stored
+        heartbeat: the node runs it, but the node view does not show it yet (#589). A heartbeat
+        stored after the load is the truth again (it may show the model unloaded since)."""
+        done = self._load_done.get((view.id, model))
+        if done is None or (view.seen_at is not None and view.seen_at >= done.wall):
+            return None
+        return done
 
     def _has_room(self, cand: Candidate) -> bool:
         """Would a request of the current place start on this node right now?"""

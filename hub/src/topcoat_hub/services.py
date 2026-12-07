@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from topcoat_hub.memory_care_service import MemoryCare
     from topcoat_hub.message_tools import MessageTools
     from topcoat_hub.metrics import NodeMetrics
+    from topcoat_hub.model_downloads import DownloadsService
     from topcoat_hub.model_transfers import TransferCoordinator
     from topcoat_hub.nodeauth import ChallengeStore
     from topcoat_hub.oidc import Issuer
@@ -117,6 +118,7 @@ class Services(State):
     trace: TraceService
     github: GitHubService
     # wire_agents: the agent, projects, fixes, proposals
+    downloads: DownloadsService
     project_tools: ProjectTools
     message_tools: MessageTools
     agents: AgentService

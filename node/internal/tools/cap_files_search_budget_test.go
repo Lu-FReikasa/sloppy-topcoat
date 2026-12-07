@@ -171,8 +171,9 @@ func TestFilesSearchStopsAtItsTimeBudgetAndSaysWhereToGoOn(t *testing.T) {
 		"c.log": "2026-12-03 08:00:00 needle newest\n2026-12-03 09:00:00 more\n",
 	}
 	dir, o := logDir(t, files)
-	o.searchTime = 50 * time.Millisecond
-	o.searchAfterFile = func() { time.Sleep(80 * time.Millisecond) }
+	// the budget ends right after the first file; a 50 ms budget with an 80 ms sleep ran out before
+	// the first file on a slow Windows runner (CI on #564's base)
+	o.searchAfterFile = func(endBudget func()) { endBudget() }
 	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": dir, "pattern": "needle"}))
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +187,7 @@ func TestFilesSearchStopsAtItsTimeBudgetAndSaysWhereToGoOn(t *testing.T) {
 		t.Fatalf("next: %q", next)
 	}
 	// the next call with that until skips the newest file unread and goes on with the older ones
-	o.searchTime, o.searchAfterFile = 0, nil
+	o.searchAfterFile = nil
 	until := strings.Fields(strings.TrimPrefix(next, "until="))[0]
 	out, err = invoke(t, o, "files.search", mustJSON(map[string]any{"path": dir, "pattern": "needle", "until": until}))
 	if err != nil {
@@ -223,7 +224,10 @@ func TestFilesSearchUntilLookupStopsAtTheTimeBudget(t *testing.T) {
 		files[fmt.Sprintf("f%02d.log", i)] = "2026-12-03 08:00:00 needle\n"
 	}
 	dir, o := logDir(t, files)
-	o.searchTime = time.Nanosecond
+	// a budget that is over before the call starts: a budget of 1ns raced the context's timer, which
+	// fires on its own goroutine, and Windows' coarse clock often had not moved past it yet, so the
+	// first stamp was read before the cut (CI on #564)
+	o.searchTime = -1
 	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": dir, "pattern": "needle", "until": "2026-12-01T00:00:00Z"}))
 	if err != nil {
 		t.Fatal(err)

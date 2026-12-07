@@ -1,9 +1,14 @@
 """The read-only shell's setup script writes a systemd unit that real hosts reject if a listed
 path is missing or written as a glob (systemd 255: status=226/NAMESPACE). Guard against it."""
 
+import os
 import re
+import shlex
 import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "readshell" / "setup-readshell.sh"
 
@@ -28,3 +33,47 @@ def test_unit_paths_are_optional_and_have_no_globs() -> None:
 def test_hide_paths_get_the_optional_prefix() -> None:
     text = SCRIPT.read_text()
     assert 'case $p in -*) ;; *) p="-$p" ;; esac' in text
+
+
+def _bind_socket(path: Path) -> None:
+    subprocess.run(
+        [sys.executable, "-c", f"import socket; socket.socket(socket.AF_UNIX).bind({str(path)!r})"],
+        check=True,
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix sockets and bash")
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="root may write every file")
+def test_audit_lists_the_sockets_the_read_user_may_connect_to(tmp_path: Path) -> None:
+    """The audit names every socket the read user can write (connect), and only those."""
+    open_sock = tmp_path / "open.sock"
+    closed_sock = tmp_path / "closed.sock"
+    _bind_socket(open_sock)
+    _bind_socket(closed_sock)
+    open_sock.chmod(0o666)
+    closed_sock.chmod(0o444)
+    script = (
+        f"source {shlex.quote(str(SCRIPT))}\n"
+        # in the test the read user is the current user, and ss stays out of it
+        'as_user() { shift; "$@"; }\n'
+        "ss() { return 1; }\n"
+        f"SOCKET_DIRS={shlex.quote(str(tmp_path))}\n"
+        "writable_sockets nobody\n"
+    )
+    out = subprocess.run(["bash", "-c", script], check=True, capture_output=True, text=True).stdout
+    lines = [ln.strip() for ln in re.split(r"\r?\n", out) if ln.strip()]
+    assert str(open_sock) in lines
+    assert str(closed_sock) not in lines
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash")
+def test_audit_says_none_when_no_socket_is_writable(tmp_path: Path) -> None:
+    script = (
+        f"source {shlex.quote(str(SCRIPT))}\n"
+        'as_user() { shift; "$@"; }\n'
+        "ss() { return 1; }\n"
+        f"SOCKET_DIRS={shlex.quote(str(tmp_path))}\n"
+        "writable_sockets nobody\n"
+    )
+    out = subprocess.run(["bash", "-c", script], check=True, capture_output=True, text=True).stdout
+    assert out.strip() == "none"

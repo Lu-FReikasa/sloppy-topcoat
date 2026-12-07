@@ -10,7 +10,7 @@ name: topcoat
 
 services:
   db:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     environment:
       POSTGRES_USER: topcoat
       POSTGRES_PASSWORD: ${TOPCOAT_DB_PASSWORD:?set TOPCOAT_DB_PASSWORD in deploy/hub.env}

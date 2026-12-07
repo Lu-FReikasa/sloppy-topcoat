@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi.testclient import TestClient
 
 from tests.fakenode import online_node
-from topcoat_hub.models import DEV_ADMIN_ID, Node, NodeEvent, ToolCall
+from topcoat_hub.models import DEV_ADMIN_ID, Node, NodeBenchmark, NodeEvent, ToolCall
 from topcoat_hub.retention import Retention
 
 
@@ -66,7 +66,7 @@ def test_old_rows_go_and_recent_ones_stay(client: TestClient, connect) -> None:
     settings.retention_node_events_days = 90
     settings.retention_tool_calls_days = 365
     gone = client.portal.call(Retention(state.sessionmaker, settings).prune)
-    assert gone == {"node_events": 2, "tool_calls": 1}
+    assert gone == {"node_events": 2, "tool_calls": 1, "node_benchmarks": 0}
     events, calls = _rows(client, nid)
     assert events == before[0] + 1 and calls == before[1] + 2
 
@@ -85,8 +85,9 @@ def test_zero_days_keeps_for_ever(client: TestClient, connect) -> None:
     settings = state.settings
     settings.retention_node_events_days = 0
     settings.retention_tool_calls_days = 0
+    settings.retention_node_benchmarks_days = 0
     gone = client.portal.call(Retention(state.sessionmaker, settings).prune)
-    assert gone == {"node_events": 0, "tool_calls": 0}
+    assert gone == {"node_events": 0, "tool_calls": 0, "node_benchmarks": 0}
 
 
 def test_a_big_backlog_goes_in_batches(client: TestClient, connect, monkeypatch) -> None:
@@ -105,3 +106,54 @@ def test_a_big_backlog_goes_in_batches(client: TestClient, connect, monkeypatch)
     _seed(client, nid, [500] * 8)
     gone = client.portal.call(Retention(state.sessionmaker, state.settings).prune)
     assert gone["node_events"] == 8 and gone["tool_calls"] == 8
+
+
+def test_old_benchmarks_go_but_the_newest_with_a_speed_per_node_and_model_stays(
+    client: TestClient, connect
+) -> None:
+    """#607: the benchmark history gets a retention; the row the gateway reads for its estimates
+    (the newest with a speed per node and model) stays however old it is."""
+    from sqlalchemy import select
+
+    from topcoat_hub.gateway import newest_benchmarks
+
+    online_node(client, connect, "node-a")
+    state = client.app.state
+    now = datetime.now(UTC)
+
+    async def seed() -> uuid.UUID:
+        async with state.sessionmaker() as db:
+            nid = (await db.scalars(select(Node.id).where(Node.name == "node-a"))).one()
+            rows = [  # (model, days ago, tg): small has a recent run; big only old ones
+                ("small", 5, 40.0), ("small", 400, 35.0), ("small", 500, 30.0),
+                ("big", 400, 0.0), ("big", 450, 12.0), ("big", 600, 10.0),
+            ]  # fmt: skip
+            for model, days, tg in rows:
+                db.add(
+                    NodeBenchmark(
+                        node_id=nid, benchmark_id=uuid.uuid4(), model=model, backend="cpu",
+                        threads=4, n_gpu_layers=None, pp_tps=100.0, tg_tps=tg,
+                        ts=now - timedelta(days=days),
+                    )
+                )  # fmt: skip
+            await db.commit()
+            return nid
+
+    nid = client.portal.call(seed)
+    state.settings.retention_node_benchmarks_days = 365
+    gone = client.portal.call(Retention(state.sessionmaker, state.settings).prune)
+    assert gone["node_benchmarks"] == 4  # small 400 + 500, big 400 (no speed) + 600
+
+    async def left() -> tuple[list[tuple[str, float]], dict[str, float]]:
+        async with state.sessionmaker() as db:
+            rows = await db.execute(
+                select(NodeBenchmark.model, NodeBenchmark.tg_tps)
+                .where(NodeBenchmark.node_id == nid)
+                .order_by(NodeBenchmark.model)
+            )
+            newest = await db.execute(newest_benchmarks())
+            return [(m, t) for m, t in rows.all()], {m: t for n, m, t in newest.all() if n == nid}
+
+    rows, newest = client.portal.call(left)
+    assert rows == [("big", 12.0), ("small", 40.0)]
+    assert newest == {"big": 12.0, "small": 40.0}

@@ -81,3 +81,15 @@ def test_the_settings_of_the_hub_change_what_is_sent(client: TestClient, connect
     client.app.state.settings.chat_sampling = {"gemma": {"repeat_penalty": 1.25}}
     body = asked_with(client, connect, "gemma-4-12b-it")
     assert body["repeat_penalty"] == 1.25
+
+
+def test_a_measurement_seed_goes_with_the_chat_request(client: TestClient, connect: Any) -> None:
+    """#570: a measurement run fixes the seed; without one the request carries none."""
+    node = online_node(client, connect, "node-a", loaded=["qwen2.5-7b-instruct"])
+    use_model(client, "qwen2.5-7b-instruct")
+    question = "Erkläre mir bitte kurz, was ein Router macht"
+    ask_chat(client, new_conv(client), question)
+    assert "seed" not in chat_requests(node)[-1]
+    client.app.state.settings.measure_seed = 4242
+    ask_chat(client, new_conv(client), question)
+    assert chat_requests(node)[-1]["seed"] == 4242

@@ -17,6 +17,7 @@ import {
   setField,
   stackAt,
   variablesAt,
+  written,
   type Block,
   type Program,
   type StackPath,
@@ -368,6 +369,21 @@ function FieldEditor({
           control = select(field, catalogue?.applications ?? [], value, true);
         } else if (field === "depth") {
           control = select(field, catalogue?.depths ?? [], value, true);
+        } else if (field === "collect" && block.b === "for_each") {
+          // the text a round leaves: one the loop's own stack writes (a verdict or list is no text)
+          const stack = Array.isArray(block.stack) ? (block.stack as Block[]) : [];
+          const end = variablesAt(program, [...sel.path, sel.index, "stack"], stack.length);
+          control = select(field, written(stack).filter((name) => end[name] === "text"), value, true);
+        } else if (field === "append" && block.b === "for_each") {
+          // add to the list `into` instead of starting it new (kept off unless switched on)
+          control = (
+            <input
+              type="checkbox"
+              checked={value === true}
+              onChange={(e) => set(field, e.target.checked ? true : undefined)}
+              aria-label={label(field)}
+            />
+          );
         } else if (field === "report") {
           // a part of a larger research files no report of its own (#354): on unless switched off
           control = (

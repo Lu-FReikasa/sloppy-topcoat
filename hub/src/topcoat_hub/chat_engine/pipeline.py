@@ -311,6 +311,7 @@ async def pipeline_events(
             if turn.temperature is not None:
                 payload["temperature"] = turn.temperature
             payload.update(chat.sampling_params(turn.model, state.settings.chat_sampling))
+            payload.update(chat.seed_params(state.settings.measure_seed))
             payload.update(chat.effort_params(turn.model, turn.quality, state.settings.chat_effort))
             upstream = await state.gateway.forward(
                 turn.requested,

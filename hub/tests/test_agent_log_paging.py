@@ -1,6 +1,7 @@
 """#530 remainder: paging a long log is capped (the next ask points to logs.search), and a claim
 that cites a read of another source than the one it names goes back to the model once."""
 
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -88,7 +89,14 @@ def test_the_run_caps_log_pages_over_all_its_log_calls(client: TestClient, vm) -
     b = tool("vm-docker", "docker.logs", container="proxy", lines=499)
     c = tool("vm-docker", "docker.logs", container="proxy", lines=498)
     model = use(
-        client, a, a, a, a, b, b, b, b, c, c, finish("Only access lines."), observation_chars=500
+        client,
+        *[a] * 4,
+        *[b] * 4,
+        c,
+        c,
+        finish("Only access lines."),
+        observation_chars=500,
+        max_same_results=0,  # the fake answers every range with the same log
     )
     tid = start(client).json()["id"]
     wait_for(client, tid, "done")
@@ -205,3 +213,70 @@ def test_the_cap_names_the_level_filter_where_the_search_has_one() -> None:
     note = log_page_cap("vm", "journal.logs", {"unit": "proxy.service"}, "E1", kept, 6, tools)
     assert '"where": "journal"' in note and '"unit": "proxy.service"' in note
     assert '"level": "error"' in note and "docker.inspect" not in note
+
+
+# --- a log search is shown newest first with its totals in front (#569) ---------------------------
+
+
+def _search(n: int) -> dict:
+    lines = [
+        {"source": "plex", "line": f"2026-12-06T10:{i:02d}:00Z error number {i}"} for i in range(n)
+    ]
+    return {
+        "counts": {"plex": n},
+        "matches": lines,  # oldest first, as the node sends them
+        "scanned": {"containers": 1, "container_lines": 90000},
+        "total_matches": n + 40,
+        "truncated": True,
+    }
+
+
+def test_a_log_search_shows_its_totals_and_the_newest_match_first() -> None:
+    from topcoat_hub.agent_prompts import cut, output_text
+
+    text = output_text(_search(50), "logs.search")
+    head, first = text.split("\n")[0], text.split("\n")[2]
+    assert head.startswith('{"total_matches":90,"truncated":true')
+    assert first == "plex | 2026-12-06T10:49:00Z error number 49"
+    shown, was_cut = cut(text, 600, newest=False)
+    assert was_cut and "error number 49" in shown and "error number 0\n" not in shown
+    assert '"total_matches":90' in shown
+    # anything else, and a search of another shape, stays JSON
+    assert output_text({"matches": [1, 2]}, "logs.search") == '{"matches":[1,2]}'
+    assert output_text(_search(1), "files.search").startswith("{")
+
+
+def test_the_next_part_of_a_log_search_goes_on_to_older_matches(
+    client: TestClient,
+    vm,
+) -> None:
+    _, node = vm
+    node.capability_answers["logs.search"] = _search(60)
+    search = tool("vm-docker", "logs.search", pattern="error")
+    model = use(client, search, search, finish("Errors since 10:00."), observation_chars=600)
+    tid = start(client).json()["id"]
+    wait_for(client, tid, "done")
+    first, second = _observations(model)[:2]
+    assert "error number 59" in first and '"total_matches":100' in first
+    numbers = [[int(x) for x in re.findall(r"error number (\d+)", o)] for o in (first, second)]
+    assert numbers[1] and max(numbers[1]) < min(numbers[0])  # the next part: older matches
+
+
+@pytest.mark.parametrize(
+    ("claim", "digest_input", "flagged"),
+    [
+        ("The container log shows two restarts [E9].", {}, False),
+        ("The journal shows a failed mount [E9].", {"since": "24h"}, False),
+        ("The journal shows a failed mount [E9].", {"source": "journal"}, False),
+        ("The container log shows two restarts [E9].", {"source": "containers"}, False),
+        # a digest of another source (an app's own log files) is no read of the journal
+        ("The journal shows a failed mount [E9].", {"source": "plex"}, True),
+        ("The journal shows a failed mount [E9].", {"source": "containers"}, True),
+    ],
+)
+def test_a_log_digest_counts_as_a_read_of_the_sources_it_summed_up(
+    claim: str, digest_input: dict, flagged: bool
+) -> None:
+    # from the #641 review: an answer backed by a digest was sent back once as "another source"
+    reads = {**READS, "E9": ("logs.digest", digest_input)}
+    assert bool(agent_sources.mismatched(claim, [], reads)) is flagged

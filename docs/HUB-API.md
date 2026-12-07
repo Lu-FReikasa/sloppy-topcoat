@@ -106,6 +106,22 @@ only after the signed-in user's click on that one proposal. Off by default
   `docker.restart`, `compose.restart` and `service.restart`. `GET /api/inventory` adds `can:
   {read: [...], change: [...]}` per node: the log and change capabilities *this caller* may use
   there right now (connected node, grants, proposals on, node allows `capability.execute`).
+- **Node actions (D134 S2).** A proposal can also name one of the node's own whitelisted actions
+  instead of a capability (`kind: "node_action"`, column `agent_proposals.kind`, default
+  `capability`; the hash covers the kind). The list is fixed in `node_actions.py`; it holds
+  `models.cancel_download {model, kind?}` only. Offered to admins only, for every connected node
+  whose `allowed_actions` contains the action, also to a check of a chat (the report card under the
+  answer). Ground: a `models.downloads` result of the same run shows that download running on that
+  node. The card's `effect`/`who_notices`/`way_back` are the hub's templates in the user's language;
+  only `reason` is the model's. The click: signed-in admin only (`403 admin_only` otherwise, the
+  card stays pending), claimed and hash-checked like any proposal, then the node's whitelist and the
+  hub's events (the download still `running`, else `failed` with `not_running` and nothing is sent),
+  then one `sessions.dispatch` of the action, written to the node's events as `action` with `via:
+  "proposal"`. The node gets no proposal id.
+  `models.downloads {node?, include_ended?}` is the Verwaltung agent's read tool on the hub's virtual
+  node `models` (admins only): the newest `download_progress` per node, model and kind of the last
+  24 hours with status, MB done and total, percent, speed, seconds left, the age of the last report
+  and `stalled` (a running one silent for more than 90 s); running ones unless `include_ended`.
 - **Hub.** `agent_proposals` (per user, `user_id` on every row and query): node, capability, input,
   `reason`, `effect`, `who_notices`, `way_back`, evidence refs, `content_hash` (SHA-256 over all of
   it), `status` `pending | running | executed | failed | refused | expired`, `expires_at`
@@ -599,8 +615,9 @@ picks the voice: the persona of that conversation of this person (else their def
 `defaults.voice`; a voice the node does not have falls back to the node's own.
 
 **What is kept:** nothing of the audio. Each node call is audited like any capability call, but its
-input and output are withheld (`{"withheld": "voice: …"}`, no excerpt); with `incognito` no audit row
-is written at all. **The hub writes no message here**: the client posts the transcript as the
+input and output are withheld (`{"withheld": "voice: …"}`, no excerpt), and so is the text of a
+refusal (a schema refusal keeps only the rule it broke, a node's error only its code). `incognito` on
+`listen`/`speak` changes nothing here: the row says that a call happened, never what was said. **The hub writes no message here**: the client posts the transcript as the
 person's message through the normal chat (`POST /api/conversations/{id}/messages`, or the incognito
 tab), so it goes through every rule of the chat. A spoken "yes" is only text: it never confirms an
 action, approval cards stay click or key (D15, D83); the socket has no message that reaches one.
