@@ -1,0 +1,10 @@
+# Commits that only reformat code. `git blame` skips them with
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub's blame view reads this file on its own). Add a reformat commit's full hash here
+# in the PR that makes it; merge commits keep the hash.
+
+# cargo fmt desktop/src-tauri (#738)
+5ad61b637f5673fe3fee6ea13f9d350b8ca58e94
+
+# ruff format scripts/ and node/scripts/ (#739)
+09f6a9b7d7259296a7f570da0c729e756f01ab79

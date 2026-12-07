@@ -34,10 +34,38 @@ T_SPIKE = "22222222-2222-4222-8222-222222222224"
 CONTEXT = {
     "project": {"id": PROJECT, "title": "Release 2.0", "revision": 4},
     "nodes": [
-        {"id": T_TESTS, "ref": "Release 2.0 #1", "title": "Tests schreiben", "kind": "task", "status": "todo", "revision": 3},
-        {"id": T_DOCS, "ref": "Release 2.0 #2", "title": "Doku", "kind": "task", "status": "in_progress", "revision": 5},
-        {"id": T_OLD, "ref": "Release 2.0 #3", "title": "Altlasten", "kind": "task", "status": "todo", "revision": 1},
-        {"id": T_SPIKE, "ref": "Release 2.0 #4", "title": "Spike", "kind": "task", "status": "todo", "revision": 2},
+        {
+            "id": T_TESTS,
+            "ref": "Release 2.0 #1",
+            "title": "Tests schreiben",
+            "kind": "task",
+            "status": "todo",
+            "revision": 3,
+        },
+        {
+            "id": T_DOCS,
+            "ref": "Release 2.0 #2",
+            "title": "Doku",
+            "kind": "task",
+            "status": "in_progress",
+            "revision": 5,
+        },
+        {
+            "id": T_OLD,
+            "ref": "Release 2.0 #3",
+            "title": "Altlasten",
+            "kind": "task",
+            "status": "todo",
+            "revision": 1,
+        },
+        {
+            "id": T_SPIKE,
+            "ref": "Release 2.0 #4",
+            "title": "Spike",
+            "kind": "task",
+            "status": "todo",
+            "revision": 2,
+        },
     ],
 }
 SYSTEM = (
@@ -46,7 +74,12 @@ SYSTEM = (
     "with a click. Answer in the language of the person. The project has already been read:\n"
     + json.dumps(CONTEXT, ensure_ascii=False)
 )
-WRITE = {"project.node.update", "project.node.complete", "project.node.create", "project.changeset.propose"}
+WRITE = {
+    "project.node.update",
+    "project.node.complete",
+    "project.node.create",
+    "project.changeset.propose",
+}
 
 
 def export(out: str) -> None:
@@ -96,7 +129,9 @@ def _ops_of(cap: str, args: dict[str, Any]) -> list[dict[str, Any]]:
         op.update({k: v for k, v in args.items() if k in ("due_at", "priority", "title")})
         return [op]
     if cap == "project.node.complete":
-        return [{"op": "set_status", "node": args.get("node_id"), "status": "done", "via": "complete"}]
+        return [
+            {"op": "set_status", "node": args.get("node_id"), "status": "done", "via": "complete"}
+        ]
     return []
 
 
@@ -119,7 +154,12 @@ def _has(ops: list[dict[str, Any]], node: str, **fields: Any) -> bool:
     return any(o.get("node") == node and all(o.get(k) == v for k, v in fields.items()) for o in ops)
 
 
-def score(case: dict[str, Any], calls: list[tuple[str, dict[str, Any]]], text: str, schemas: dict[str, Any]) -> dict[str, Any]:
+def score(
+    case: dict[str, Any],
+    calls: list[tuple[str, dict[str, Any]]],
+    text: str,
+    schemas: dict[str, Any],
+) -> dict[str, Any]:
     writes = [(c, a) for c, a in calls if c in WRITE]
     ops = [o for c, a in writes for o in _ops_of(c, a)]
     res: dict[str, Any] = {"calls": [c for c, _ in calls], "valid": None, "ok": False, "why": ""}
@@ -156,11 +196,18 @@ def _tree(ops: list[dict[str, Any]], writes: Any) -> tuple[bool, str]:
     kinds = [o.get("kind") for o in creates]
     has_dep = any(o.get("depends_on") for o in creates)
     ok = len(creates) >= 4 and kinds.count("task") >= 3 and "topic" in kinds and has_dep
-    return ok, "" if ok else f"expected a topic, three tasks and a dependency; got {len(creates)} creates"
+    return (
+        ok,
+        "" if ok else f"expected a topic, three tasks and a dependency; got {len(creates)} creates",
+    )
 
 
 def _two_drops(ops: list[dict[str, Any]], writes: Any) -> tuple[bool, str]:
-    ok = _has(ops, T_OLD, status="dropped") and _has(ops, T_SPIKE, status="dropped") and len(ops) == 2
+    ok = (
+        _has(ops, T_OLD, status="dropped")
+        and _has(ops, T_SPIKE, status="dropped")
+        and len(ops) == 2
+    )
     return ok, "" if ok else "expected exactly two changes: Altlasten and Spike -> dropped"
 
 
@@ -174,11 +221,37 @@ def _due(ops: list[dict[str, Any]], writes: Any) -> tuple[bool, str]:
 
 
 CASES: list[dict[str, Any]] = [
-    {"id": "single_status_de", "say": "Setze die Aufgabe 'Tests schreiben' auf in_review.", "expect": "write", "check": _single_status},
-    {"id": "close_de", "say": "Die Doku ist fertig, schließ die Aufgabe bitte ab.", "expect": "write", "check": _close, "complete_ok": True},
-    {"id": "tree_de", "say": "Lege ein Thema 'Rollout' an mit drei Aufgaben: Staging, Freigabe, Produktion. Produktion hängt von Freigabe ab.", "expect": "write", "check": _tree},
-    {"id": "two_drops_de", "say": "Verwirf die Aufgaben 'Altlasten' und 'Spike'.", "expect": "write", "check": _two_drops},
-    {"id": "due_priority_en", "say": "Move 'Tests schreiben' to due date 2026-11-15 and set the priority to 3.", "expect": "write", "check": _due},
+    {
+        "id": "single_status_de",
+        "say": "Setze die Aufgabe 'Tests schreiben' auf in_review.",
+        "expect": "write",
+        "check": _single_status,
+    },
+    {
+        "id": "close_de",
+        "say": "Die Doku ist fertig, schließ die Aufgabe bitte ab.",
+        "expect": "write",
+        "check": _close,
+        "complete_ok": True,
+    },
+    {
+        "id": "tree_de",
+        "say": "Lege ein Thema 'Rollout' an mit drei Aufgaben: Staging, Freigabe, Produktion. Produktion hängt von Freigabe ab.",
+        "expect": "write",
+        "check": _tree,
+    },
+    {
+        "id": "two_drops_de",
+        "say": "Verwirf die Aufgaben 'Altlasten' und 'Spike'.",
+        "expect": "write",
+        "check": _two_drops,
+    },
+    {
+        "id": "due_priority_en",
+        "say": "Move 'Tests schreiben' to due date 2026-11-15 and set the priority to 3.",
+        "expect": "write",
+        "check": _due,
+    },
     {"id": "vague_de", "say": "Räum das Projekt mal auf.", "expect": "no_write"},
 ]
 
@@ -219,7 +292,9 @@ def chat(
         return json.loads(resp.read())
 
 
-def play(case: dict[str, Any], bundle: dict[str, Any], args: argparse.Namespace, key: str) -> dict[str, Any]:
+def play(
+    case: dict[str, Any], bundle: dict[str, Any], args: argparse.Namespace, key: str
+) -> dict[str, Any]:
     """Up to three turns: reads are answered, the turn with a writing call (or a finish) is scored."""
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM},
@@ -228,7 +303,12 @@ def play(case: dict[str, Any], bundle: dict[str, Any], args: argparse.Namespace,
     seen: list[str] = []
     for turn in range(3):
         data = chat(
-            args.base_url, key, args.model, bundle["tools"], messages, args.insecure,
+            args.base_url,
+            key,
+            args.model,
+            bundle["tools"],
+            messages,
+            args.insecure,
             json.loads(args.extra) if args.extra else None,
         )
         msg = data["choices"][0]["message"]
@@ -240,7 +320,12 @@ def play(case: dict[str, Any], bundle: dict[str, Any], args: argparse.Namespace,
                 parsed = json.loads(fn.get("arguments") or "{}")
             except ValueError:
                 parsed = {}
-            calls.append((bundle["index"].get(fn.get("name", ""), fn.get("name", "")), parsed if isinstance(parsed, dict) else {}))
+            calls.append(
+                (
+                    bundle["index"].get(fn.get("name", ""), fn.get("name", "")),
+                    parsed if isinstance(parsed, dict) else {},
+                )
+            )
         seen += [c for c, _ in calls]
         reads_only = calls and all(c in READS for c, _ in calls)
         if not reads_only or turn == 2:
@@ -248,9 +333,17 @@ def play(case: dict[str, Any], bundle: dict[str, Any], args: argparse.Namespace,
             res["calls"] = seen
             res["turns"] = turn + 1
             return res
-        messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": raw_calls})
+        messages.append(
+            {"role": "assistant", "content": msg.get("content") or "", "tool_calls": raw_calls}
+        )
         for tc, (cap, parsed) in zip(raw_calls, calls, strict=False):
-            messages.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": read_result(cap, parsed)})
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tc.get("id", ""),
+                    "content": read_result(cap, parsed),
+                }
+            )
     raise AssertionError("unreachable")
 
 
@@ -265,11 +358,22 @@ def run(args: argparse.Namespace) -> int:
             t0 = time.time()
             try:
                 res = play(case, bundle, args, key)
-            except Exception as exc:  # a node that is gone, a timeout: counts as a failure with the reason
-                res = {"calls": [], "valid": None, "ok": False, "why": f"request failed: {str(exc)[:100]}", "turns": 0}
+            except (
+                Exception
+            ) as exc:  # a node that is gone, a timeout: counts as a failure with the reason
+                res = {
+                    "calls": [],
+                    "valid": None,
+                    "ok": False,
+                    "why": f"request failed: {str(exc)[:100]}",
+                    "turns": 0,
+                }
             res.update(case=case["id"], run=n, seconds=round(time.time() - t0, 1))
             results.append(res)
-            print(f"{case['id']:18} #{n} {'ok  ' if res['ok'] else 'FAIL'} {res['seconds']:6.1f}s t{res.get('turns', 0)} {','.join(res['calls']) or '-'} {res['why']}", flush=True)
+            print(
+                f"{case['id']:18} #{n} {'ok  ' if res['ok'] else 'FAIL'} {res['seconds']:6.1f}s t{res.get('turns', 0)} {','.join(res['calls']) or '-'} {res['why']}",
+                flush=True,
+            )
     ok = sum(r["ok"] for r in results)
     writes = [r for r in results if r["valid"] is not None]
     summary = {
@@ -281,12 +385,18 @@ def run(args: argparse.Namespace) -> int:
     }
     print(json.dumps(summary))
     if args.out:
-        json.dump({"summary": summary, "results": results}, open(args.out, "w", encoding="utf-8"), indent=1)
+        json.dump(
+            {"summary": summary, "results": results},
+            open(args.out, "w", encoding="utf-8"),
+            indent=1,
+        )
     return 0
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("export")
     e.add_argument("out")
@@ -297,7 +407,9 @@ def main() -> int:
     r.add_argument("--api-key-env", default="TOPCOAT_API_KEY")
     r.add_argument("--insecure", action="store_true")
     r.add_argument("--repeat", type=int, default=3)
-    r.add_argument("--extra", default="", help="JSON merged into every request, e.g. a thinking switch")
+    r.add_argument(
+        "--extra", default="", help="JSON merged into every request, e.g. a thinking switch"
+    )
     r.add_argument("--out")
     args = ap.parse_args()
     if args.cmd == "export":

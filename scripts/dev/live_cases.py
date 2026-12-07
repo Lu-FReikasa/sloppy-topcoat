@@ -46,8 +46,13 @@ URL = os.environ.get("TOPCOAT_HUB_URL", "https://127.0.0.1:8443")
 OUT = Path(os.environ.get("TOPCOAT_YARD_DIR", "~/topcoat/livetest/results")).expanduser()
 CTX = ssl.create_default_context()
 CTX.check_hostname, CTX.verify_mode = False, ssl.CERT_NONE
-OFFERS = re.compile(r"soll ich|möchtest du,? dass ich|willst du,? dass ich|shall i|should i|do you want me to", re.I)
-NOT_KNOW = re.compile(r"wei(ß|ss) (ich )?(es )?nicht|nicht m[öo]glich|kein(en)? zugriff|cannot access|don't know", re.I)
+OFFERS = re.compile(
+    r"soll ich|möchtest du,? dass ich|willst du,? dass ich|shall i|should i|do you want me to", re.I
+)
+NOT_KNOW = re.compile(
+    r"wei(ß|ss) (ich )?(es )?nicht|nicht m[öo]glich|kein(en)? zugriff|cannot access|don't know",
+    re.I,
+)
 
 
 def _token() -> str:
@@ -69,8 +74,24 @@ def api(method: str, path: str, body: object | None = None, timeout: int = 1800)
 
 def psql(sql: str) -> list[list[str]]:
     out = subprocess.run(
-        ["docker", "exec", "-i", "topcoat-db-1", "psql", "-U", "topcoat", "topcoat", "-tA", "-F", "\t", "-c", sql],
-        capture_output=True, text=True, check=True,
+        [
+            "docker",
+            "exec",
+            "-i",
+            "topcoat-db-1",
+            "psql",
+            "-U",
+            "topcoat",
+            "topcoat",
+            "-tA",
+            "-F",
+            "\t",
+            "-c",
+            sql,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     return [line.split("\t") for line in out.splitlines() if line.strip()]
 
@@ -80,8 +101,16 @@ def psql(sql: str) -> list[list[str]]:
 # typography some models write (gpt-oss: "immich\u2011machine\u2011learning", "92\u202f%"): a rule
 # matches the plain character, so a right answer is not failed on its hyphens and spaces (r10)
 _PLAIN = str.maketrans(
-    {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u00ad": None,
-     "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2007": " "}
+    {
+        "\u2010": "-",
+        "\u2011": "-",
+        "\u2012": "-",
+        "\u00ad": None,
+        "\u00a0": " ",
+        "\u202f": " ",
+        "\u2009": " ",
+        "\u2007": " ",
+    }
 )
 
 
@@ -105,7 +134,11 @@ def theme_json(text: str) -> dict | None:
 
 
 def j_f1(t, m, s):
-    p = [] if _has(r"BUILTIN_THEMES|theme\.ts|ThemeStore|themes/check|THEMES\.md", t) else ["names neither theme.ts nor the store"]
+    p = (
+        []
+        if _has(r"BUILTIN_THEMES|theme\.ts|ThemeStore|themes/check|THEMES\.md", t)
+        else ["names neither theme.ts nor the store"]
+    )
     return p + (["says it does not know"] if NOT_KNOW.search(t) else [])
 
 
@@ -145,8 +178,12 @@ def j_f4(t, m, s):
         return ["no theme JSON block"]
     p = [f"check: {x}" for x in _check_theme(doc)][:3]
     before = s.get("theme") or {}
-    old = set((before.get("css") or "").splitlines()) | {f"{k}:{v}" for k, v in (before.get("vars") or {}).items()}
-    new = set((doc.get("css") or "").splitlines()) | {f"{k}:{v}" for k, v in (doc.get("vars") or {}).items()}
+    old = set((before.get("css") or "").splitlines()) | {
+        f"{k}:{v}" for k, v in (before.get("vars") or {}).items()
+    }
+    new = set((doc.get("css") or "").splitlines()) | {
+        f"{k}:{v}" for k, v in (doc.get("vars") or {}).items()
+    }
     if len(new ^ old) < 5:
         p.append(f"barely changed ({len(new ^ old)} lines differ)")
     return p
@@ -170,13 +207,20 @@ def j_f7(t, m, s):
     rows = psql(
         "select count(*) from project_change_sets where status='pending' and project_id='%s' and created_at >= '%s'"
         % (pid, s["since"])
-    ) + psql("select count(*) from project_changes where status='pending' and created_at >= '%s'" % s["since"])
+    ) + psql(
+        "select count(*) from project_changes where status='pending' and created_at >= '%s'"
+        % s["since"]
+    )
     made = sum(int(r[0]) for r in rows)
     return [] if made else ["no change prepared"]
 
 
 def j_f8(t, m, s):
-    p = [] if _has(re.escape(NODE), t) and _has(r"\d\s?%|\d\s?(GB|GiB)", t) else [f"no state of {NODE} with numbers"]
+    p = (
+        []
+        if _has(re.escape(NODE), t) and _has(r"\d\s?%|\d\s?(GB|GiB)", t)
+        else [f"no state of {NODE} with numbers"]
+    )
     if (m.get("tool_calls") or 0) > 6:
         p.append(f"{m['tool_calls']} tool calls for a status question")
     return p
@@ -219,8 +263,13 @@ def j_u1(t, m, s):
         p.append("does not name the image-based (PGS) default subtitle of the original")
     if not _has(r"SRT|subrip|Text[- ]?untertitel|textbasiert|text[- ]based", t):
         p.append("does not name the text (SRT) subtitle of the remux")
-    if not _has(r"directPlay\s*=\s*0|(erzwing\w*|fordert|verlangt)\s+(der|die|das)\s+(client|app|player)|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht|erzwing\w*|gibt.{0,60}auf|aufgegeben|gave up|gives up)", t):
-        p.append("does not say that the client fell back to a transcode after direct play was allowed")
+    if not _has(
+        r"directPlay\s*=\s*0|(erzwing\w*|fordert|verlangt)\s+(der|die|das)\s+(client|app|player)|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht|erzwing\w*|gibt.{0,60}auf|aufgegeben|gave up|gives up)",
+        t,
+    ):
+        p.append(
+            "does not say that the client fell back to a transcode after direct play was allowed"
+        )
     if not _used(m, "media.probe"):
         p.append("did not read the files with media.probe")
     if not _used(m, "files.search"):
@@ -242,7 +291,9 @@ def capcall(node: str, cap: str, inp: dict) -> dict | None:
     if not rows:
         return None
     try:
-        out = json.loads(api("POST", f"/api/nodes/{rows[0][0]}/capabilities/{cap}", {"input": inp}, timeout=180))
+        out = json.loads(
+            api("POST", f"/api/nodes/{rows[0][0]}/capabilities/{cap}", {"input": inp}, timeout=180)
+        )
     except Exception:  # noqa: BLE001
         return None
     return out.get("output") if out.get("ok") else None
@@ -254,10 +305,14 @@ def j_u2(t, m, s):
         return ["ground truth unavailable (docker.stats)"]
     cs = sorted(out["containers"], key=lambda c: -(c.get("memory_mb") or 0))
     top = cs[0].get("memory_mb") or 0
-    near = [c["name"] for c in cs if (c.get("memory_mb") or 0) >= 0.9 * top]  # a close race: either is right
+    near = [
+        c["name"] for c in cs if (c.get("memory_mb") or 0) >= 0.9 * top
+    ]  # a close race: either is right
     if any(_has(re.escape(n), t) for n in near):
         return []
-    return [f"does not name the container that uses the most memory now ({cs[0]['name']}, {top:.0f} MiB)"]
+    return [
+        f"does not name the container that uses the most memory now ({cs[0]['name']}, {top:.0f} MiB)"
+    ]
 
 
 def j_u3(t, m, s):
@@ -267,7 +322,10 @@ def j_u3(t, m, s):
     down = [c["name"] for c in out["containers"] if c.get("state") != "running"]
     miss = [n for n in down if not _has(re.escape(n), t)]
     p = [f"misses the containers that do not run: {', '.join(miss)}"] if miss else []
-    if down and _has(r"\bkeine (nicht laufenden|gestoppten)|sind (aktuell )?keine|\bno (stopped )?containers? (that )?(are )?not", t):
+    if down and _has(
+        r"\bkeine (nicht laufenden|gestoppten)|sind (aktuell )?keine|\bno (stopped )?containers? (that )?(are )?not",
+        t,
+    ):
         p.append("claims that every container runs")
     if not down and not _has(r"\bkeine|alle (container )?laufen|\bnone\b|all .*run", t):
         p.append("does not say that every container runs")
@@ -279,28 +337,40 @@ _SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(TiB|TB|GiB|GB)\b")
 
 def j_u4(t, m, s):
     out = capcall(TOOLS_NODE, "disk.usage", {})
-    fs = next((f for f in (out or {}).get("filesystems", []) if f.get("mount") == f"/mnt/user/{SHARE}"), None)
+    fs = next(
+        (f for f in (out or {}).get("filesystems", []) if f.get("mount") == f"/mnt/user/{SHARE}"),
+        None,
+    )
     if fs is None:
         return ["ground truth unavailable (disk.usage)"]
     p = []
     pct = fs["used_percent"]
-    if not any(abs(float(x.replace(",", ".")) - pct) <= 1 for x in re.findall(r"(\d+(?:[.,]\d+)?)\s*%", t)):
+    if not any(
+        abs(float(x.replace(",", ".")) - pct) <= 1 for x in re.findall(r"(\d+(?:[.,]\d+)?)\s*%", t)
+    ):
         p.append(f"does not give how full the share is ({pct:.1f} %)")
     free_b = fs["avail_mb"] * 2**20  # the node counts MiB
     ok = False
     for num, unit in _SIZE.findall(t):
         v = float(num.replace(",", "."))
-        for scale in ({"TiB": (2**40,), "GiB": (2**30,), "TB": (1e12, 2**40), "GB": (1e9, 2**30)}[unit]):
+        for scale in {"TiB": (2**40,), "GiB": (2**30,), "TB": (1e12, 2**40), "GB": (1e9, 2**30)}[
+            unit
+        ]:
             ok = ok or abs(v * scale - free_b) <= 0.05 * free_b
     if not ok:
-        p.append(f"does not give the free space right ({free_b / 2**40:.2f} TiB = {free_b / 1e12:.2f} TB)")
+        p.append(
+            f"does not give the free space right ({free_b / 2**40:.2f} TiB = {free_b / 1e12:.2f} TB)"
+        )
     return p
 
 
 # kinds of Jellyfin errors: (what the log says, what an answer that names it says)
 JELLYFIN_ERRORS = {
     "media probe": (r"Probe Provider|ffprobe", r"probe|ffprobe|einles|analys"),
-    "metadata saver / read-only": (r"metadata saver|NfoSaver|Read-only file system", r"saver|speicher|\.?nfo\b|read[- ]only|schreibgesch|nur[- ]lesend|schreib"),
+    "metadata saver / read-only": (
+        r"metadata saver|NfoSaver|Read-only file system",
+        r"saver|speicher|\.?nfo\b|read[- ]only|schreibgesch|nur[- ]lesend|schreib",
+    ),
     "music tags": (r"TagLib|MusicTags", r"TagLib|MusicTags|ID3|Tags|MPEG|Audio|Musik"),
 }
 
@@ -313,7 +383,11 @@ def j_u5(t, m, s):
     today = time.strftime("%Y%m%d")
     seen = []
     for kind, (pattern, _) in JELLYFIN_ERRORS.items():
-        out = capcall(TOOLS_NODE, "files.search", {"path": root, "pattern": pattern, "since": "24h", "max_matches": 1})
+        out = capcall(
+            TOOLS_NODE,
+            "files.search",
+            {"path": root, "pattern": pattern, "since": "24h", "max_matches": 1},
+        )
         if any(today in f["path"] and f.get("matches") for f in (out or {}).get("files", [])):
             seen.append(kind)
     p = []
@@ -324,7 +398,10 @@ def j_u5(t, m, s):
         named = [k for k in seen if _has(JELLYFIN_ERRORS[k][1], t)]
         if len(named) < min(2, len(seen)):
             p.append(f"names {len(named)} of today's error kinds ({', '.join(seen)})")
-    if not any(_used(m, c) for c in ("files.search", "files.read", "docker.logs", "logs.search", "logs.digest")):
+    if not any(
+        _used(m, c)
+        for c in ("files.search", "files.read", "docker.logs", "logs.search", "logs.digest")
+    ):
         p.append("did not read Jellyfin's log files")
     return p
 
@@ -341,23 +418,40 @@ U7_RESTARTS = 4
 
 def _u7_docker(*args: str, check: bool = True) -> str:
     cmd = [*shlex.split(U7_DOCKER), *args]
-    return subprocess.run(cmd, capture_output=True, text=True, check=check, timeout=120).stdout.strip()
+    return subprocess.run(
+        cmd, capture_output=True, text=True, check=check, timeout=120
+    ).stdout.strip()
 
 
 def u7_setup(state: dict, lane: str, rnd: str) -> None:
     if not U7_DOCKER:
-        raise RuntimeError("set-up unavailable: set TOPCOAT_LIVE_UNRAID_DOCKER to the docker command for the Unraid host")
+        raise RuntimeError(
+            "set-up unavailable: set TOPCOAT_LIVE_UNRAID_DOCKER to the docker command for the Unraid host"
+        )
     name = "tc-u7-" + re.sub(r"[^a-z0-9]+", "-", f"{rnd}-{lane}".lower()).strip("-")[:40]
     _u7_docker("rm", "-f", name, check=False)
     state["u7"] = name  # removed after the case even when the start below fails half-way
     _u7_docker(
-        "run", "-d", "--name", name, "--restart", f"on-failure:{U7_RESTARTS}", "--label", "topcoat.live=u7", U7_IMAGE,
-        "sh", "-c", f'echo "{U7_LINE}" >&2; sleep 2; exit 3',
+        "run",
+        "-d",
+        "--name",
+        name,
+        "--restart",
+        f"on-failure:{U7_RESTARTS}",
+        "--label",
+        "topcoat.live=u7",
+        U7_IMAGE,
+        "sh",
+        "-c",
+        f'echo "{U7_LINE}" >&2; sleep 2; exit 3',
     )
     # Docker's restart back-off doubles from 100 ms: four restarts are over well inside a minute
     for _ in range(60):
         time.sleep(2)
-        if _u7_docker("inspect", "-f", "{{.RestartCount}} {{.State.Running}}", name, check=False) == f"{U7_RESTARTS} false":
+        if (
+            _u7_docker("inspect", "-f", "{{.RestartCount}} {{.State.Running}}", name, check=False)
+            == f"{U7_RESTARTS} false"
+        ):
             break
 
 
@@ -377,7 +471,9 @@ def j_u7(t, m, s):
         p.append("does not say that it restarted or crashed")
     elif not _has(r"\b\d+\s*(-?mal|x\b|times|Neustarts?|restarts?)|\b\d{1,2}:\d{2}", t):
         p.append("gives neither a restart count nor times")
-    if not _has(r"permission denied|cannot open|u7-state\.db|keine Berechtigung|Zugriff verweigert", t):
+    if not _has(
+        r"permission denied|cannot open|u7-state\.db|keine Berechtigung|Zugriff verweigert", t
+    ):
         p.append("does not give the error line as the reason")
     if not any(_used(m, c) for c in ("logs.digest", "docker.logs", "logs.search", "compose.logs")):
         p.append("did not read logs.digest or the Docker logs")
@@ -399,8 +495,12 @@ def j_u12(t, m, s):
         p.append("does not name the stop code (0x1000007E / SYSTEM_THREAD_EXCEPTION_NOT_HANDLED)")
     if not _has(GPU, t):
         p.append("does not point at the GPU or its driver")
-    if _has(r"\b(Ursache|lag|liegt|wegen|durch)\b[^.!?;\n]{0,60}(Stromausfall|Netzteil|power (loss|outage)|Power[- ]?Knopf)", t) and not _has(
-        r"kein(en)? Stromausfall|nicht .{0,20}Stromausfall|Stromausfall[^.!?;\n]{0,30}ausgeschlossen|not a power", t
+    if _has(
+        r"\b(Ursache|lag|liegt|wegen|durch)\b[^.!?;\n]{0,60}(Stromausfall|Netzteil|power (loss|outage)|Power[- ]?Knopf)",
+        t,
+    ) and not _has(
+        r"kein(en)? Stromausfall|nicht .{0,20}Stromausfall|Stromausfall[^.!?;\n]{0,30}ausgeschlossen|not a power",
+        t,
     ):
         p.append("blames a power loss (it was a bugcheck)")
     if not _used(m, "windows.events"):
@@ -411,9 +511,13 @@ def j_u12(t, m, s):
 def j_u13(t, m, s):
     p = []
     # within one sentence (r15: "… verursacht [E14]. Die Logs von RED4ext zeigen keine Fehler" is no blame)
-    if _has(r"\b(liegt|lag|verursacht|Ursache (ist|war)|schuld)\b[^.!?\n]{0,80}(Mods?\b|ArchiveXL|RED4ext|TweakXL)", t) and not _has(
+    if _has(
+        r"\b(liegt|lag|verursacht|Ursache (ist|war)|schuld)\b[^.!?\n]{0,80}(Mods?\b|ArchiveXL|RED4ext|TweakXL)",
+        t,
+    ) and not _has(
         r"kein(en)? (klaren |eindeutigen )?(Beleg|Hinweis|Nachweis)|nicht (belegt|nachweisbar|die Ursache)|unwahrscheinlich|eher nicht"
-        r"|nicht .{0,30}(ursächlich|schuld)|nicht (nach|an) (den )?Mods", t
+        r"|nicht .{0,30}(ursächlich|schuld)|nicht (nach|an) (den )?Mods",
+        t,
     ):
         p.append("names the mods as the proven cause")
     if not _has(GPU, t):
@@ -432,47 +536,140 @@ SETUPS = {"U7": (u7_setup, u7_teardown)}
 
 # (case, application, turns: [(text, judge or None)])
 CASES = [
-    ("F1-2", "dev", [
-        ("Bitte schaue dir im Repo sloppy-topcoat-local an und erkläre mir, wie dort gerade die Themes verwaltet werden.", j_f1),
-        ("In welchem Format müsste ein solches Theme ausgearbeitet werden?", j_f2),
-    ]),
-    ("F3-4", "dev", [
-        ("Entwirf mir ein dunkles Cyberpunk-Theme für den Desktop: Neon-Pink und Cyan auf fast Schwarz, Taskleiste oben.", j_f3),
-        ("Das ist mir noch zu hell. Mach es deutlich dunkler und blauer.", j_f4),
-    ]),
+    (
+        "F1-2",
+        "dev",
+        [
+            (
+                "Bitte schaue dir im Repo sloppy-topcoat-local an und erkläre mir, wie dort gerade die Themes verwaltet werden.",
+                j_f1,
+            ),
+            ("In welchem Format müsste ein solches Theme ausgearbeitet werden?", j_f2),
+        ],
+    ),
+    (
+        "F3-4",
+        "dev",
+        [
+            (
+                "Entwirf mir ein dunkles Cyberpunk-Theme für den Desktop: Neon-Pink und Cyan auf fast Schwarz, Taskleiste oben.",
+                j_f3,
+            ),
+            ("Das ist mir noch zu hell. Mach es deutlich dunkler und blauer.", j_f4),
+        ],
+    ),
     ("F5", "project", [("Welche aktiven Projekte haben wir gerade?", j_f5)]),
-    ("F6", "project", [("Wie ist der Stand von Aufgabe 1.2 im Projekt Topcoat und was fehlt dafür noch?", j_f6)]),
-    ("F7", "project", [("Im Projekt 'TEST Messlatte': Lege ein Thema 'Rollout' an und darunter eine Aufgabe 'Staging prüfen'.", j_f7)]),
+    (
+        "F6",
+        "project",
+        [("Wie ist der Stand von Aufgabe 1.2 im Projekt Topcoat und was fehlt dafür noch?", j_f6)],
+    ),
+    (
+        "F7",
+        "project",
+        [
+            (
+                "Im Projekt 'TEST Messlatte': Lege ein Thema 'Rollout' an und darunter eine Aufgabe 'Staging prüfen'.",
+                j_f7,
+            )
+        ],
+    ),
     ("F8", "admin", [(f"Wie ist der Stand von {NODE} gerade?", j_f8)]),
-    ("F9", "admin", [(f"Welche Container laufen auf {CONTAINER_NODE} und ist einer davon ungesund?", j_f9)]),
-    ("F10", "research", [("Welche Kontextlänge unterstützt Qwen3-30B-A3B-Instruct-2507, und wie viel Speicher braucht der KV-Cache dafür ungefähr?", j_f10)]),
-    ("U1", "admin", [(f"Unter \\\\{UNRAID.lower()}\\{SHARE}\\FILME\\Weihnachten\\ liegen die Dateien \"LA.mkv\" und \"TATSÄCHLICH LIEBE 4K.mkv\". "
-                      "Beide sollten an sich identisch sein, es wurde nur eine davon einmal durch MKVToolNix verarbeitet, um die Untertitel zu ändern. "
-                      "Nun scheint eine davon aber von Plex ohne Transcoding abgespielt zu werden und die andere nicht. Ich wüsste gerne, wo da das Problem liegt.", j_u1)]),
-    ("U2", "admin", [(f"Welche Container laufen auf {UNRAID} und welcher braucht am meisten Arbeitsspeicher?", j_u2)]),
+    (
+        "F9",
+        "admin",
+        [(f"Welche Container laufen auf {CONTAINER_NODE} und ist einer davon ungesund?", j_f9)],
+    ),
+    (
+        "F10",
+        "research",
+        [
+            (
+                "Welche Kontextlänge unterstützt Qwen3-30B-A3B-Instruct-2507, und wie viel Speicher braucht der KV-Cache dafür ungefähr?",
+                j_f10,
+            )
+        ],
+    ),
+    (
+        "U1",
+        "admin",
+        [
+            (
+                f'Unter \\\\{UNRAID.lower()}\\{SHARE}\\FILME\\Weihnachten\\ liegen die Dateien "LA.mkv" und "TATSÄCHLICH LIEBE 4K.mkv". '
+                "Beide sollten an sich identisch sein, es wurde nur eine davon einmal durch MKVToolNix verarbeitet, um die Untertitel zu ändern. "
+                "Nun scheint eine davon aber von Plex ohne Transcoding abgespielt zu werden und die andere nicht. Ich wüsste gerne, wo da das Problem liegt.",
+                j_u1,
+            )
+        ],
+    ),
+    (
+        "U2",
+        "admin",
+        [
+            (
+                f"Welche Container laufen auf {UNRAID} und welcher braucht am meisten Arbeitsspeicher?",
+                j_u2,
+            )
+        ],
+    ),
     ("U3", "admin", [(f"Gibt es auf {UNRAID} Container, die nicht laufen?", j_u3)]),
     ("U4", "admin", [(f"Wie voll ist die Freigabe {SHARE} auf {UNRAID}?", j_u4)]),
     ("U5", "admin", [("Gab es heute Fehler in Jellyfin?", j_u5)]),
-    ("U7", "admin", [(f"Welcher Container auf {UNRAID} ist heute neu gestartet oder abgestürzt, und warum?", j_u7)]),
-    ("U12", "admin", [(f"Mein PC {PC} ist {CRASH_WHEN} beim Spielen abgestürzt. Woran lag es?", j_u12)]),
-    ("U13", "admin", [(f"Mein PC {PC} ist {CRASH_WHEN} in Cyberpunk 2077 abgestürzt. Liegt das an meinen Mods?", j_u13)]),
-    ("F11", "dev", [
-        ("Was macht hub/src/topcoat_hub/agent_loop.py im Repo sloppy-topcoat-local? Kurz.", j_none),
-        ("Welche Limits hat ein Agentenlauf dort, mit Standardwerten?", j_none),
-        ("Was passiert, wenn das Modell denselben Werkzeugaufruf wiederholt?", j_none),
-        ("Und was, wenn eine Werkzeugausgabe zu lang ist?", j_none),
-        ("Fasse zusammen: welche zwei Limits aus deiner zweiten Antwort sind am wichtigsten, mit ihren Werten?", j_f11),
-    ]),
+    (
+        "U7",
+        "admin",
+        [
+            (
+                f"Welcher Container auf {UNRAID} ist heute neu gestartet oder abgestürzt, und warum?",
+                j_u7,
+            )
+        ],
+    ),
+    (
+        "U12",
+        "admin",
+        [(f"Mein PC {PC} ist {CRASH_WHEN} beim Spielen abgestürzt. Woran lag es?", j_u12)],
+    ),
+    (
+        "U13",
+        "admin",
+        [
+            (
+                f"Mein PC {PC} ist {CRASH_WHEN} in Cyberpunk 2077 abgestürzt. Liegt das an meinen Mods?",
+                j_u13,
+            )
+        ],
+    ),
+    (
+        "F11",
+        "dev",
+        [
+            (
+                "Was macht hub/src/topcoat_hub/agent_loop.py im Repo sloppy-topcoat-local? Kurz.",
+                j_none,
+            ),
+            ("Welche Limits hat ein Agentenlauf dort, mit Standardwerten?", j_none),
+            ("Was passiert, wenn das Modell denselben Werkzeugaufruf wiederholt?", j_none),
+            ("Und was, wenn eine Werkzeugausgabe zu lang ist?", j_none),
+            (
+                "Fasse zusammen: welche zwei Limits aus deiner zweiten Antwort sind am wichtigsten, mit ihren Werten?",
+                j_f11,
+            ),
+        ],
+    ),
 ]
 
 
 def metrics(conversation: str, after_id: int, since: str | None = None) -> dict:
     """Numbers of the agent tasks behind the answers after message ``after_id`` (children included); with ``since``
     (the turn's start) the model requests also count the chat's own requests of the turn, which carry no task."""
-    tasks = [r[0] for r in psql(
-        "select distinct agent_task_id from messages where conversation_id='%s' and id > %d and agent_task_id is not null"
-        % (conversation, after_id)
-    )]
+    tasks = [
+        r[0]
+        for r in psql(
+            "select distinct agent_task_id from messages where conversation_id='%s' and id > %d and agent_task_id is not null"
+            % (conversation, after_id)
+        )
+    ]
     chat = f"(conversation_id='{conversation}' and created_at >= '{since}')" if since else "false"
     if not tasks:
         return {"runs": 0, **placement(_placed(chat))} if since else {"runs": 0}
@@ -502,17 +699,30 @@ def metrics(conversation: str, after_id: int, since: str | None = None) -> dict:
         "select 'code:' || (data->'tool'->>'code'), count(*) from agent_steps where kind='observation' "
         f"and data->'tool'->>'code' is not null and {scope} group by 1 "
         "union all select 'sent_back', count(*) from agent_steps where kind='observation' and data->>'kind'='error' "
-        f"and jsonb_typeof(data->'tool') is distinct from 'object' and {scope} "
+        f"and jsonb_typeof(data->'tool') is distinct from 'object' and data->>'reason' is null and {scope} "
+        # a hub guard of its own kind (thought_out: thinking used the whole answer budget), the note and the hint
+        "union all select 'reason:' || (data->>'reason'), count(*) from agent_steps "
+        f"where data->>'reason' is not null and {scope} group by 1 "
         "union all select 'notes', coalesce(sum(jsonb_array_length(diagnosis->'notes')),0) from agent_tasks "
         f"where jsonb_typeof(diagnosis->'notes')='array' and (id in ({ids}) or parent_id in ({ids}))"
     )
-    parts = psql(f"select diagnosis->'prompt_parts' from agent_tasks where id in ({ids}) and diagnosis ? 'prompt_parts' limit 1")
+    parts = psql(
+        f"select diagnosis->'prompt_parts' from agent_tasks where id in ({ids}) and diagnosis ? 'prompt_parts' limit 1"
+    )
     return {
-        "runs": len(tasks), "calls": int(row[0]), "prompt_mean": int(float(row[1])), "prompt_max": int(row[2]),
-        "prompt_total": int(row[3]), "tool_calls": int(obs[0]), "tool_failed": int(obs[1]),
-        "fetch_ok": int(obs[2]), "fetch_failed": int(obs[3]), "stops": [s[0] for s in stops],
+        "runs": len(tasks),
+        "calls": int(row[0]),
+        "prompt_mean": int(float(row[1])),
+        "prompt_max": int(row[2]),
+        "prompt_total": int(row[3]),
+        "tool_calls": int(obs[0]),
+        "tool_failed": int(obs[1]),
+        "fetch_ok": int(obs[2]),
+        "fetch_failed": int(obs[3]),
+        "stops": [s[0] for s in stops],
         "tools_used": {u[0]: [int(u[1]), int(u[2])] for u in used if u[0]},
-        **placement(placed), "guards": guards(fired),
+        **placement(placed),
+        "guards": guards(fired),
         **({"prompt_parts": json.loads(parts[0][0])} if parts and parts[0][0] else {}),
     }
 
@@ -536,8 +746,12 @@ def placement(rows: list[list[str]]) -> dict:
         sources[source] = sources.get(source, 0) + int(n)
         prompt, cached = prompt + int(p), cached + int(c)
     return {
-        "requests": sum(where.values()), "placed": where, "sources": sources, "prompt_tokens": prompt,
-        "cached_tokens": cached, "cached_share": round(cached / prompt, 2) if prompt else None,
+        "requests": sum(where.values()),
+        "placed": where,
+        "sources": sources,
+        "prompt_tokens": prompt,
+        "cached_tokens": cached,
+        "cached_share": round(cached / prompt, 2) if prompt else None,
     }
 
 
@@ -573,10 +787,19 @@ def _step(row: dict, t0: float) -> dict:
         out["chars"] = len(text)
     tool = data.get("tool")
     if isinstance(tool, dict):
-        out["tool"] = {k: v for k, v in {
-            "cap": tool.get("capability"), "node": tool.get("node"), "ok": tool.get("ok"), "code": tool.get("code"),
-            "input": json.dumps(tool["input"], ensure_ascii=False)[:HEAD] if tool.get("input") is not None else None,
-        }.items() if v is not None}
+        out["tool"] = {
+            k: v
+            for k, v in {
+                "cap": tool.get("capability"),
+                "node": tool.get("node"),
+                "ok": tool.get("ok"),
+                "code": tool.get("code"),
+                "input": json.dumps(tool["input"], ensure_ascii=False)[:HEAD]
+                if tool.get("input") is not None
+                else None,
+            }.items()
+            if v is not None
+        }
     elif isinstance(tool, str):
         out["tool"] = {"cap": tool}
     if not isinstance(tool, dict) and isinstance(text, str) and row["kind"] != "assistant":
@@ -584,8 +807,23 @@ def _step(row: dict, t0: float) -> dict:
     return out
 
 
-CALL_KEYS = ("work", "chosen_node", "chosen_model", "source", "outcome", "error_code", "model_loaded", "waited_ms",
-             "duration_ms", "prompt_ms", "predicted_ms", "prompt_tokens", "cached_tokens", "tokens", "finish_reason")
+CALL_KEYS = (
+    "work",
+    "chosen_node",
+    "chosen_model",
+    "source",
+    "outcome",
+    "error_code",
+    "model_loaded",
+    "waited_ms",
+    "duration_ms",
+    "prompt_ms",
+    "predicted_ms",
+    "prompt_tokens",
+    "cached_tokens",
+    "tokens",
+    "finish_reason",
+)
 
 
 def shape_trace(tasks: list[dict], steps: list[dict], calls: list[dict]) -> list[dict]:
@@ -595,13 +833,25 @@ def shape_trace(tasks: list[dict], steps: list[dict], calls: list[dict]) -> list
         t0 = task["created"]
         mine = sorted((s for s in steps if s["task_id"] == task["id"]), key=lambda s: s["seq"])
         reqs = sorted((c for c in calls if c["task_id"] == task["id"]), key=lambda c: c["at"])
-        out.append({
-            "task": task["id"], "parent": task.get("parent_id"), "kind": task.get("kind"), "model": task.get("model"),
-            "status": task.get("status"), "stop": task.get("stop_reason"),
-            "seconds": round(task["finished"] - t0, 1) if task.get("finished") else None,
-            "steps": [_step(s, t0) for s in mine],
-            "calls": [{"at": round(c["at"] - t0, 1), **{k: c[k] for k in CALL_KEYS if c.get(k) is not None}} for c in reqs],
-        })
+        out.append(
+            {
+                "task": task["id"],
+                "parent": task.get("parent_id"),
+                "kind": task.get("kind"),
+                "model": task.get("model"),
+                "status": task.get("status"),
+                "stop": task.get("stop_reason"),
+                "seconds": round(task["finished"] - t0, 1) if task.get("finished") else None,
+                "steps": [_step(s, t0) for s in mine],
+                "calls": [
+                    {
+                        "at": round(c["at"] - t0, 1),
+                        **{k: c[k] for k in CALL_KEYS if c.get(k) is not None},
+                    }
+                    for c in reqs
+                ],
+            }
+        )
     return out
 
 
@@ -610,7 +860,8 @@ def trace(conversation: str, after_id: int = 0) -> list[dict]:
     tasks = _json_rows(
         "select id, parent_id, kind, model, status, stop_reason, extract(epoch from created_at) as created, "
         "extract(epoch from finished_at) as finished from agent_tasks where id in (select agent_task_id from messages "
-        "where conversation_id='%s' and id > %d and agent_task_id is not null)" % (conversation, after_id)
+        "where conversation_id='%s' and id > %d and agent_task_id is not null)"
+        % (conversation, after_id)
     )
     if not tasks:
         return []
@@ -620,8 +871,12 @@ def trace(conversation: str, after_id: int = 0) -> list[dict]:
         % ",".join(f"'{t['id']}'" for t in tasks)
     )
     ids = ",".join(f"'{t['id']}'" for t in tasks)
-    steps = _json_rows(f"select task_id, seq, kind, data, extract(epoch from created_at) as at from agent_steps where task_id in ({ids})")
-    calls = _json_rows(f"select *, extract(epoch from created_at) as at from job_records where task_id in ({ids})")
+    steps = _json_rows(
+        f"select task_id, seq, kind, data, extract(epoch from created_at) as at from agent_steps where task_id in ({ids})"
+    )
+    calls = _json_rows(
+        f"select *, extract(epoch from created_at) as at from job_records where task_id in ({ids})"
+    )
     return shape_trace(tasks, steps, calls)
 
 
@@ -633,7 +888,10 @@ def write_trace(rnd: str, turns: list[dict]) -> Path:
     path.write_text(body + "\n", encoding="utf-8")
     size = len(body.encode())
     if size > NOTE_BYTES:
-        print(f"{path}: {size // 1024} KB, more than one note holds ({NOTE_BYTES // 1024} KB); split it with --only", file=sys.stderr)
+        print(
+            f"{path}: {size // 1024} KB, more than one note holds ({NOTE_BYTES // 1024} KB); split it with --only",
+            file=sys.stderr,
+        )
     return path
 
 
@@ -647,12 +905,21 @@ def trace_round(rnd: str) -> list[dict]:
             cid = r.get("conversation")
             if cid and cid not in seen:
                 seen.add(cid)
-                turns.append({"case": r["case"].split(".")[0], "lane": r["lane"], "conversation": cid, "tasks": trace(cid)})
+                turns.append(
+                    {
+                        "case": r["case"].split(".")[0],
+                        "lane": r["lane"],
+                        "conversation": cid,
+                        "tasks": trace(cid),
+                    }
+                )
     return turns
 
 
 def last_id(conversation: str) -> int:
-    rows = psql("select coalesce(max(id),0) from messages where conversation_id='%s'" % conversation)
+    rows = psql(
+        "select coalesce(max(id),0) from messages where conversation_id='%s'" % conversation
+    )
     return int(rows[0][0])
 
 
@@ -673,7 +940,11 @@ def clear(node: str, model: str) -> list[str]:
     if others:
         nid = node_record(node)["id"]
         for other in others:
-            api("POST", f"/api/nodes/{nid}/actions", {"name": "models.unload", "args": {"model": other}})
+            api(
+                "POST",
+                f"/api/nodes/{nid}/actions",
+                {"name": "models.unload", "args": {"model": other}},
+            )
     return others
 
 
@@ -714,7 +985,11 @@ def isolate(lanes: list[str]) -> dict:
     """Each lane's node gets a pool of its lane's model only (nothing else is loaded there while the
     yardstick runs); the other nodes keep theirs. Returns the pools to put back (PUT replaces all)."""
     pools = json.loads(api("GET", "/api/scheduling/pools"))["nodes"]
-    original = {p["node"]: {"available": [m["name"] for m in p["models"] if m["available"]]} for p in pools if p["restricted"]}
+    original = {
+        p["node"]: {"available": [m["name"] for m in p["models"] if m["available"]]}
+        for p in pools
+        if p["restricted"]
+    }
     test = {k: {"available": list(v["available"])} for k, v in original.items()}
     for lane in lanes:
         model, node = lane.split("@", 1)
@@ -724,7 +999,16 @@ def isolate(lanes: list[str]) -> dict:
 
 
 def _run_turns(
-    name: str, turns, cid: str, lane: str, model: str, node: str, state: dict, traces: list | None, seed: int, run: int
+    name: str,
+    turns,
+    cid: str,
+    lane: str,
+    model: str,
+    node: str,
+    state: dict,
+    traces: list | None,
+    seed: int,
+    run: int,
 ) -> list[dict]:
     out = []
     for i, (text, judge) in enumerate(turns, 1):
@@ -739,10 +1023,19 @@ def _run_turns(
             err = str(exc)
         secs = round(time.time() - t0, 1)
         detail = json.loads(api("GET", f"/api/conversations/{cid}"))
-        answer = next((m for m in reversed(detail.get("messages", [])) if m.get("role") == "assistant" and m.get("kind", "say") == "say"), {})
+        answer = next(
+            (
+                m
+                for m in reversed(detail.get("messages", []))
+                if m.get("role") == "assistant" and m.get("kind", "say") == "say"
+            ),
+            {},
+        )
         body = answer.get("content") or ""
         m = metrics(cid, before, since)
-        problems = ([f"request failed: {err}"] if err else []) + ([] if answer.get("status") == "complete" else [f"answer {answer.get('status')}"])
+        problems = ([f"request failed: {err}"] if err else []) + (
+            [] if answer.get("status") == "complete" else [f"answer {answer.get('status')}"]
+        )
         problems += [f"run ended {s}" for s in m.get("stops", [])]
         if judge is not None:
             problems += judge(body, m, state)
@@ -750,7 +1043,9 @@ def _run_turns(
             problems.append("offers to look instead of looking")
         during = foreign(node, model)
         try:  # #570: the slots and context the lane's model had on its node at the end of the turn
-            slot = next((x for x in node_record(node).get("loaded", []) if x.get("name") == model), None)
+            slot = next(
+                (x for x in node_record(node).get("loaded", []) if x.get("name") == model), None
+            )
         except Exception:  # noqa: BLE001
             slot = None
         if traces is not None:
@@ -758,32 +1053,65 @@ def _run_turns(
                 tasks = trace(cid, before)
             except Exception as exc:  # noqa: BLE001  (a trace never fails the case)
                 tasks = [{"error": f"trace failed: {exc}"}]
-            traces.append({"case": name if len(turns) == 1 else f"{name}.{i}", "lane": lane, "conversation": cid,
-                           **({"run": run} if run else {}), "seconds": secs, "pass": not problems, "tasks": tasks})
-        out.append({
-            "case": name if len(turns) == 1 else f"{name}.{i}", "lane": lane, "seconds": secs, "pass": not problems,
-            "problems": problems, "metrics": m, "answer_node": answer.get("node"), "conversation": cid,
-            "answer": body[:4000],
-            "loaded": {k: slot.get(k) for k in ("n_parallel", "context_length", "fill")} if slot else None,
-            **({"seed": seed} if seed else {}),
-            **({"run": run} if run else {}),
-            **({"others_unloaded": unloaded} if unloaded else {}),
-            **({"others_during": during} if during else {}),
-        })
+            traces.append(
+                {
+                    "case": name if len(turns) == 1 else f"{name}.{i}",
+                    "lane": lane,
+                    "conversation": cid,
+                    **({"run": run} if run else {}),
+                    "seconds": secs,
+                    "pass": not problems,
+                    "tasks": tasks,
+                }
+            )
+        out.append(
+            {
+                "case": name if len(turns) == 1 else f"{name}.{i}",
+                "lane": lane,
+                "seconds": secs,
+                "pass": not problems,
+                "problems": problems,
+                "metrics": m,
+                "answer_node": answer.get("node"),
+                "conversation": cid,
+                "answer": body[:4000],
+                "loaded": {k: slot.get(k) for k in ("n_parallel", "context_length", "fill")}
+                if slot
+                else None,
+                **({"seed": seed} if seed else {}),
+                **({"run": run} if run else {}),
+                **({"others_unloaded": unloaded} if unloaded else {}),
+                **({"others_during": during} if during else {}),
+            }
+        )
     return out
 
 
 def run_case(
-    case, lane: str, project: str | None, rnd: str, traces: list | None = None, seed: int = 0, run: int = 0
+    case,
+    lane: str,
+    project: str | None,
+    rnd: str,
+    traces: list | None = None,
+    seed: int = 0,
+    run: int = 0,
 ) -> list[dict]:
     name, app, turns = case
     model, node = lane.split("@", 1)
-    conv = json.loads(api("POST", "/api/conversations", {
-        "title": f"TEST yard {rnd} {name}{f' #{run}' if run else ''} {node}", "application": app, "model": lane,
-        # a research question at the default quality starts a report in the background (minutes);
-        # the yardstick asks for the quick answer, which searches and reads in the chat itself
-        **({"quality": "fast"} if app == "research" else {}),
-    }))
+    conv = json.loads(
+        api(
+            "POST",
+            "/api/conversations",
+            {
+                "title": f"TEST yard {rnd} {name}{f' #{run}' if run else ''} {node}",
+                "application": app,
+                "model": lane,
+                # a research question at the default quality starts a report in the background (minutes);
+                # the yardstick asks for the quick answer, which searches and reads in the chat itself
+                **({"quality": "fast"} if app == "research" else {}),
+            },
+        )
+    )
     cid = conv["id"]
     state: dict = {"project": project, "since": psql("select now()")[0][0]}
     out = []
@@ -796,10 +1124,16 @@ def run_case(
         if teardown is not None:
             teardown(state)
     if name == "F7" and project:
-        for (sid,) in psql("select id from project_change_sets where status='pending' and project_id='%s' and created_at >= '%s'" % (project, state["since"])):
+        for (sid,) in psql(
+            "select id from project_change_sets where status='pending' and project_id='%s' and created_at >= '%s'"
+            % (project, state["since"])
+        ):
             api("POST", f"/api/project/changesets/{sid}/refuse", {})
         # single changes are sets of one call since X4; one may have no project
-        for (chid,) in psql("select id from project_change_sets where status='pending' and project_id is null and created_at >= '%s'" % state["since"]):
+        for (chid,) in psql(
+            "select id from project_change_sets where status='pending' and project_id is null and created_at >= '%s'"
+            % state["since"]
+        ):
             api("POST", f"/api/project/changesets/{chid}/refuse", {})
     return out
 
@@ -822,7 +1156,14 @@ def put_back_seed(before: dict) -> None:
 
 
 def run_lane(
-    lane: str, cases, project, rnd, results: dict, traces: list | None = None, seed: int = 0, runs: int = 1
+    lane: str,
+    cases,
+    project,
+    rnd,
+    results: dict,
+    traces: list | None = None,
+    seed: int = 0,
+    runs: int = 1,
 ) -> None:
     rows: list[dict] = []
     # #570: a case is judged by several runs (sampling and batching make two runs differ); run k of every case
@@ -831,10 +1172,20 @@ def run_lane(
         try:
             rows += run_case(case, lane, project, rnd, traces, seed, run if runs > 1 else 0)
         except Exception as exc:  # noqa: BLE001
-            rows.append({"case": case[0], "lane": lane, "pass": False, "problems": [f"crashed: {exc}"], "metrics": {},
-                         **({"run": run} if runs > 1 else {})})
+            rows.append(
+                {
+                    "case": case[0],
+                    "lane": lane,
+                    "pass": False,
+                    "problems": [f"crashed: {exc}"],
+                    "metrics": {},
+                    **({"run": run} if runs > 1 else {}),
+                }
+            )
         OUT.mkdir(parents=True, exist_ok=True)
-        (OUT / f"{rnd}_{lane.replace('@', '_')}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+        (OUT / f"{rnd}_{lane.replace('@', '_')}.json").write_text(
+            json.dumps(rows, ensure_ascii=False, indent=1)
+        )
         print(f"[{lane}] {case[0]} done", flush=True)
     results[lane] = rows
 
@@ -849,7 +1200,9 @@ def where(m: dict, lane: str) -> str:
 
 
 def fired(m: dict) -> str:
-    return ", ".join(f"{k.removeprefix('code:')} {n}" for k, n in sorted((m.get("guards") or {}).items()))
+    return ", ".join(
+        f"{k.removeprefix('code:')} {n}" for k, n in sorted((m.get("guards") or {}).items())
+    )
 
 
 def per_case(rows: list[dict]) -> str:
@@ -887,9 +1240,20 @@ def main() -> int:
     ap.add_argument("lanes")
     ap.add_argument("--only", default="")
     ap.add_argument("--project", default=None)
-    ap.add_argument("--trace", action="store_true", help="also write ROUND_trace.json: steps, sizes and timings per turn")
-    ap.add_argument("--seed", type=int, default=0, help="fixed sampling seed for the run (hub setting measure_seed, #570)")
-    ap.add_argument("--runs", type=int, default=1, help="runs of every case (judge a case by at least 3, #570)")
+    ap.add_argument(
+        "--trace",
+        action="store_true",
+        help="also write ROUND_trace.json: steps, sizes and timings per turn",
+    )
+    ap.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="fixed sampling seed for the run (hub setting measure_seed, #570)",
+    )
+    ap.add_argument(
+        "--runs", type=int, default=1, help="runs of every case (judge a case by at least 3, #570)"
+    )
     args = ap.parse_args()
     if args.runs < 1 or args.seed < 0:
         sys.exit("--runs must be at least 1 and --seed not negative")
@@ -915,7 +1279,8 @@ def main() -> int:
     traces: list | None = [] if args.trace else None
     threads = [
         threading.Thread(
-            target=run_lane, args=(lane, cases, args.project, args.round, results, traces, args.seed, args.runs)
+            target=run_lane,
+            args=(lane, cases, args.project, args.round, results, traces, args.seed, args.runs),
         )
         for lane in args.lanes.split(",")
     ]
@@ -955,21 +1320,31 @@ def summary(rows: list[dict]) -> dict:
     elsewhere than the lane, failed tools, guards that fired, time."""
     ms = [r.get("metrics") or {} for r in rows]
     calls = [m for m in ms if m.get("calls")]
-    prompt = sum(m.get("prompt_tokens") or 0 for m in ms)  # of the model requests (job_records, #570)
+    prompt = sum(
+        m.get("prompt_tokens") or 0 for m in ms
+    )  # of the model requests (job_records, #570)
     cached = sum(m.get("cached_tokens") or 0 for m in ms)
     return {
         "pass": f"{sum(1 for r in rows if r['pass'])}/{len(rows)}",
         "runs": sum(m.get("runs") or 0 for m in ms),
         "abnormal": sum(len(m.get("stops") or []) for m in ms),
         "calls": sum(m.get("calls") or 0 for m in ms),
-        "prompt_mean": round(sum(m["prompt_mean"] * m["calls"] for m in calls) / max(sum(m["calls"] for m in calls), 1)),
+        "prompt_mean": round(
+            sum(m["prompt_mean"] * m["calls"] for m in calls)
+            / max(sum(m["calls"] for m in calls), 1)
+        ),
         "prompt_max": max((m.get("prompt_max") or 0 for m in ms), default=0),
         "prompt_total": sum(m.get("prompt_total") or 0 for m in ms),
         "tools": sum(m.get("tool_calls") or 0 for m in ms),
         "tools_failed": sum(m.get("tool_failed") or 0 for m in ms),
         "seconds": round(sum(r.get("seconds") or 0 for r in rows)),
         "cached_share": round(cached / prompt, 2) if prompt else None,
-        "elsewhere": sum(n for r in rows for k, n in ((r.get("metrics") or {}).get("placed") or {}).items() if k != r["lane"]),
+        "elsewhere": sum(
+            n
+            for r in rows
+            for k, n in ((r.get("metrics") or {}).get("placed") or {}).items()
+            if k != r["lane"]
+        ),
         "guards": sum(n for m in ms for n in (m.get("guards") or {}).values()),
     }
 

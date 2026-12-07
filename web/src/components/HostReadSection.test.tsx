@@ -104,6 +104,74 @@ describe("HostReadSection", () => {
     expect(body.allowed_actions).toContain("capability.invoke");
   });
 
+  it("saves a media database as its own entry, not a read root, and switches media.history on (#755)", async () => {
+    const config = {
+      ...CONFIG,
+      capabilities: ["files.list", "files.read"],
+      tools: { read_roots: ["/var/log/app"] },
+    };
+    const { mock, onSaved } = setup("linux", config);
+    fireEvent.change(screen.getByRole("textbox", { name: "Plex-Datenbankdatei" }), {
+      target: { value: " /media-db/plex/com.plexapp.plugins.library.db " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Datenbanken speichern" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const body = mock.calls[0]?.body as Body;
+    expect(body.tools).toEqual({
+      read_roots: ["/var/log/app"],
+      media_databases: {
+        plex: "/media-db/plex/com.plexapp.plugins.library.db",
+      },
+    });
+    expect(body.capabilities).toEqual(["files.list", "files.read", "media.history"]);
+    expect(body.allowed_actions).toContain("capability.invoke");
+  });
+
+  it("emptying the media databases switches media.history off and keeps the folders", async () => {
+    const config = {
+      ...CONFIG,
+      capabilities: ["files.list", "media.history"],
+      tools: {
+        read_roots: ["/var/log/app"],
+        media_databases: { jellyfin: "/db/jellyfin.db" },
+      },
+    };
+    const { mock, onSaved } = setup("linux", config);
+    const field = screen.getByRole("textbox", {
+      name: "Jellyfin-Datenbankdatei",
+    }) as HTMLInputElement;
+    expect(field.value).toBe("/db/jellyfin.db");
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Datenbanken speichern" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const body = mock.calls[0]?.body as Body;
+    expect(body.tools).toEqual({ read_roots: ["/var/log/app"] });
+    expect(body.capabilities).toEqual(["files.list"]);
+  });
+
+  it.each([
+    ["plex.db", /absoluten Linux-Pfad/],
+    ["C:\\db\\plex.db", /absoluten Linux-Pfad/],
+    ["/db/../plex.db", /\.\./],
+    ["/db/plex.db?mode=rw", /\?, # oder %/],
+  ])("refuses the media database %s before it reaches the hub", (value, message) => {
+    const { mock } = setup("linux");
+    fireEvent.change(screen.getByRole("textbox", { name: "Plex-Datenbankdatei" }), {
+      target: { value },
+    });
+    expect(screen.getByRole("alert").textContent).toMatch(message);
+    const save = screen.getByRole("button", {
+      name: "Datenbanken speichern",
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  it("shows no media databases on Windows", () => {
+    setup("Windows 11");
+    expect(screen.queryByRole("textbox", { name: "Plex-Datenbankdatei" })).toBeNull();
+  });
+
   it("shows no Windows switch on Linux", () => {
     setup("linux");
     expect(screen.queryByRole("checkbox", { name: /Windows-Lesechecks/ })).toBeNull();

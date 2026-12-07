@@ -38,7 +38,10 @@ def verdict(config: dict[str, Any], events: list[dict[str, Any]]) -> tuple[str, 
         for e in events
     )
     if host is None:
-        return "(default daemon socket)", "reads docker.sock directly: set up the read proxy (INSTALL-NODE section 4)"
+        return (
+            "(default daemon socket)",
+            "reads docker.sock directly: set up the read proxy (INSTALL-NODE section 4)",
+        )
     if not isinstance(host, str):
         return repr(host), "not a string: fix the config"
     if host.startswith("tcp://"):

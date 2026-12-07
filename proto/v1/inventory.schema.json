@@ -227,6 +227,10 @@
                 "type": "boolean",
                 "description": "true = web.fetch / web.image that read only a URL this node handed out as a hit (web.search, web.images, a page's final address and pictures) or one the hub vouches for with the capability.invoke argument url_origin \"person\" (security audit 2026-11-27)"
               },
+              "release": {
+                "type": "boolean",
+                "description": "true = files.list / files.read / files.search of a node that reads under a one-off folder release (D137): the hub may name one with the capability.invoke argument release"
+              },
               "input_schema": {
                 "type": "object",
                 "description": "JSON Schema of the capability input"

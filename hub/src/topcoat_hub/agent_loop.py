@@ -22,7 +22,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any, Protocol
 
 from sqlalchemy import select
@@ -33,6 +33,7 @@ from topcoat_hub import (
     agent_done,
     agent_hits,
     agent_hooks,
+    agent_scope,
     agent_sources,
     agent_stages,
     agent_tests,
@@ -43,6 +44,7 @@ from topcoat_hub import (
     message_tools,
     node_actions,
     project_write_tools,
+    question_time,
     recent_change,
     report,
     report_service,
@@ -56,6 +58,7 @@ from topcoat_hub import (
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
+from topcoat_hub import clock as hub_clock
 from topcoat_hub.agent_events import task_event
 from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
@@ -72,6 +75,7 @@ from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_tools import MESSAGES_NODE, REPORT_SECTION
 from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import AgentTask, DevRepo, User
+from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_tools import PROJECT_NODE, PROJECT_NODE_ID
 from topcoat_hub.report_doc import WRITE_UP_KEY
 from topcoat_hub.steering import SteeringBoard
@@ -99,6 +103,12 @@ NOTE_FROM_PERSON = (
 # why a node could not load the model (the node's error code), shown as the task's stop reason
 MODEL_REASONS = ("insufficient_memory", "insufficient_disk")
 MAX_PART_MOVES = 3  # how often a part of a research team may move off a busy node (#354)
+# what a turn whose thinking used the whole answer budget may get on top of it, once
+REASONING_ALLOWANCE_TOKENS = 2048
+THOUGHT_OUT_HINT = (
+    "Your thinking used the whole output budget, so no answer came: think briefly, then answer "
+    "with one action."
+)
 TOO_LONG_HINT = (
     "Your answer was too long and was cut off at the output limit — it is not a format error. "
     "Answer again, much shorter: for a function call keep the arguments short; for finish give "
@@ -270,15 +280,25 @@ WORKSHOP_CHANGES = frozenset(
 )
 
 
-def _repeat_hint(capability: str) -> str:
-    """What the agent may do instead of repeating a call: only what this capability offers."""
+REPEAT_HINT_INPUTS = 8  # the inputs a repeat refusal names
+
+
+def _repeat_hint(capability: str, schema: Any = None) -> str:
+    """What the agent may do instead of repeating a call: only what this capability offers, by
+    the inputs its schema names (live U12: a filtered event read was told to change start_line,
+    an input it does not have)."""
     if capability == READ_CAPABILITY:
         return "Read the next piece with its next_offset, or finish."
     if capability == SEARCH_CAPABILITY:
         return "Ask a different question, or read a document by its path, or finish."
-    return (
-        "Make a different call (a long file: other start_line/end_line, or find=<text>) or finish."
-    )
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if isinstance(props, dict) and props:
+        names = list(props)[:REPEAT_HINT_INPUTS]
+        return (
+            f"Make a different call: change what {capability} is asked "
+            f"({', '.join(names)}), or finish."
+        )
+    return "Make a different call or finish."
 
 
 def refusal_reason(
@@ -462,11 +482,22 @@ def _without_counters(value: Any) -> Any:
     return value
 
 
+# Results that echo what they searched (#753: windows.events `scope`, and its `note` on an empty
+# answer): the echo holds the resolved window, which moves with the clock ("since 24h" is another
+# time stamp on every call), so the same events would never count as "the same result". The
+# events alone are compared, as before the echo.
+SCOPE_ECHO = {"windows.events": frozenset({"scope", "note"})}
+
+
 def result_digest(capability: str, output: Any, full: str) -> str:
     """What two results must share to be "the same result": the text shown, or for a line search
     its matches without the counters that grow with a log still being written."""
     if capability in LINE_SEARCHES and isinstance(output, dict):
         kept = _without_counters(output)
+        full = json.dumps(kept, sort_keys=True, ensure_ascii=False, default=str)
+    elif capability in SCOPE_ECHO and isinstance(output, dict):
+        echo = SCOPE_ECHO[capability]
+        kept = {k: v for k, v in output.items() if k not in echo}
         full = json.dumps(kept, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(full.encode("utf-8", "replace")).hexdigest()
 
@@ -686,6 +717,59 @@ def file_read_key(node: str, capability: str, call_input: dict[str, Any]) -> str
     return None
 
 
+def first_unread(shown: list[tuple[int, int]], start: int) -> int:
+    """The first line at or after ``start`` that no read of the run has shown yet."""
+    line = start
+    for first, last in sorted(shown):
+        if first <= line <= last:
+            line = last + 1
+    return line
+
+
+def unread_parts(shown: list[tuple[int, int]], total: int) -> list[tuple[int, int]]:
+    """The line ranges of a file of ``total`` lines that no read of the run has shown yet."""
+    parts: list[tuple[int, int]] = []
+    line = first_unread(shown, 1)
+    while line <= total:
+        end = min([first - 1 for first, _ in shown if first > line] + [total])
+        parts.append((line, end))
+        line = first_unread(shown, end + 1)
+    return parts
+
+
+def reads_unread_lines(
+    call_input: dict[str, Any], shown: list[tuple[int, int]], total: int | None
+) -> bool:
+    """Whether a file read would show lines the run has not seen yet. A read that moves on into
+    the unread part of a long file is no search (live 2026-12-07: a 2796-line file, read in four
+    windows, was refused at line 1000 and the answer said the rest was "not read").
+
+    The read shows one window from ``start_line`` (``end_line`` alone does not move it), so the
+    unread line must lie within a window's reach of the start, else a model that moves the start
+    by a line at a time (2, 3, 4, ...) would read shown lines again past the budget. A window is
+    taken to be as long as the longest one the run has seen of this file."""
+    if total is None or not shown:
+        return False
+    start, end = call_input.get("start_line", 1), call_input.get("end_line")
+    if not isinstance(start, int) or isinstance(start, bool) or start < 1:
+        return False
+    if not isinstance(end, int) or isinstance(end, bool) or end > total:
+        end = total
+    reach = max(last - first + 1 for first, last in shown)
+    return first_unread(shown, start) <= min(end, start + reach - 1)
+
+
+def window_lines(output: Any, nxt: int | None) -> tuple[tuple[int, int], int] | None:
+    """The lines a windowed file read showed (``read_window``: up to the line before ``nxt``, or to
+    the end) and the file's number of lines; None for an output without line numbers."""
+    if not isinstance(output, dict):
+        return None
+    start, total = output.get("start_line"), output.get("total_lines")
+    if not isinstance(start, int) or not isinstance(total, int):
+        return None
+    return (start, nxt - 1 if nxt is not None else total), total
+
+
 def range_hint(full: str, shown: str) -> str:
     """The note after an output that was cut: which lines are shown, how many there are, and how
     to read the next range (``sed -n``) instead of asking for the whole file again."""
@@ -785,6 +869,21 @@ class Completion:
     context_length: int | None = None
     node: str | None = None
     prompt_tokens: int = 0  # what the model counted for the prompt of this request (0 = unknown)
+    reasoning_chars: int = 0  # what a reasoning model thought before its answer (characters)
+
+
+def thought_out(c: Completion) -> bool:
+    """The model stopped at ``max_tokens`` while still thinking: no answer, no call, only
+    reasoning. llama-server counts the thinking against the same limit as the answer, so asking
+    for a shorter answer misreads it (live U2/U5: 4 of 7 requests ended so, each ~52 s)."""
+    if c.finish_reason != "length" or c.tool_calls:
+        return False
+    text = (c.text or "").strip()
+    if not text:
+        return c.reasoning_chars > 0
+    # a server that leaves the thinking in the answer (no reasoning split): a ``<think>`` block
+    # that never closed is the same case, whatever the model
+    return text.startswith("<think>") and "</think>" not in text
 
 
 class ModelFailure(Exception):
@@ -941,21 +1040,24 @@ class AgentLoop:
             await store.set_status(task, status, **fields)
             research_done = status == "done" and task.application == research_profile.APPLICATION
             # a thorough research becomes a report (report_service), not a library copy as well;
-            # a part of a block program's research files none (#354)
-            files_report = research_done and research_profile.files_report(
-                task.prompt, task.origin == BLOCK_ORIGIN
+            # a block program's research is filed by the program itself (#610, blocks/service.py:
+            # one research, one report), and a part of it files none (#354)
+            files_report = (
+                research_done
+                and task.origin != BLOCK_ORIGIN
+                and research_profile.files_report(task.prompt, False)
             )
             if status == "done" and task.origin == "tasks" and not files_report:
                 await self._file_report(store, task)
             self._announce(task)
         if files_report:  # a thorough research ends as a report in the Ablage (D102)
             await report_service.try_file_for_task(
-                self.sessionmaker, user_id, task_id, self._titler(user_id, task_id)
+                self.sessionmaker, user_id, task_id, self.report_titler(user_id, task_id)
             )
         if status in ("done", "failed", "canceled"):
             await self.tell(user_id, task_id, status)
 
-    def _titler(self, user_id: uuid.UUID, task_id: uuid.UUID) -> report_service.Titler:
+    def report_titler(self, user_id: uuid.UUID, task_id: uuid.UUID) -> report_service.Titler:
         """A report's title from one short call to the model that ran the research."""
 
         async def make(
@@ -1149,6 +1251,10 @@ class AgentLoop:
         if any(str(t["capability"]).startswith("repo.") for t in tools):
             state.repos = await self._repos(user_id)
         state.name_notes = await self._name_notes(user_id, application, prompt)
+        # a date or moment in the question is on the person's wall clock (question_time)
+        state.zone = hub_clock.zone(
+            await user_zone(self.sessionmaker, user_id, getattr(self.settings, "hub_timezone", ""))
+        )
         if research_depth is not None and user is not None and user.role == "admin":
             # the same reach as topcoat.state: every machine's hardware only for an admin
             state.machine_facts = await self._machine_facts()
@@ -1304,9 +1410,14 @@ class AgentLoop:
             except prompts.ActionError as exc:
                 call = exc.call if isinstance(exc, (CallError, Truncated)) else None
                 await self._assistant(state, completion, call, None)
-                format_errors += 1
-                state.cut_replies += isinstance(exc, Truncated)
-                if isinstance(exc, Truncated):
+                thought = isinstance(exc, Truncated) and thought_out(completion)
+                # thinking that used the whole budget is no format error: counted on its own
+                # (thought_out), and "shorter" would mislead, the answer was never started
+                format_errors += not thought
+                state.cut_replies += isinstance(exc, Truncated) and not thought
+                if thought:
+                    hint = THOUGHT_OUT_HINT
+                elif isinstance(exc, Truncated):
                     hint = TOO_LONG_HINT
                 elif state.mode == "native" and call is None:
                     hint = (
@@ -1319,7 +1430,7 @@ class AgentLoop:
                         if state.mode == "native"
                         else "Reply with exactly one JSON object as described in the instructions."
                     )
-                await self._observe(state, "error", hint)
+                await self._observe(state, "error", hint, reason="thought_out" if thought else None)
                 if state.auto and state.mode == "native" and format_errors >= 2:
                     await self._to_json(state, "the model does not make native tool calls")
                     format_errors = state.cut_replies = 0
@@ -1349,17 +1460,27 @@ class AgentLoop:
                 await self._end_stage(state, action)  # a step's result, not the answer yet
                 continue
             if isinstance(action, prompts.Finish):
-                if not state.tags and not state.nudged and state.calls == 0:
-                    # a diagnosis nobody looked for: send the model to look first, once
+                if not state.tags and not state.nudged and not state.refused_writes:
+                    # (a refused proposal has its own, more exact note in _sent_back)
+                    # a diagnosis nobody looked for: send the model to look first, once. "Looked"
+                    # is a result, not an attempt (live U12: the only call was refused for an
+                    # input, and the answer said nothing was found)
                     state.nudged = True
                     await self._observe(
                         state,
                         "error",
-                        "You finished without looking at anything, so nothing you say can be "
-                        "tagged live. Look first: make at least one tool call that can show "
-                        "whether your suspicion is true. Finish without looking only if no "
-                        "available tool could possibly help, and then tag every claim "
-                        '"assumption".',
+                        (
+                            "None of your calls brought back a result (each was refused or "
+                            "failed: see the errors), so nothing you say can be tagged live and "
+                            "nothing was shown to be absent. Make the call again with the fix "
+                            "the error names, or another call that can show it. "
+                            if state.calls
+                            else "You finished without looking at anything, so nothing you say "
+                            "can be tagged live. Look first: make at least one tool call that "
+                            "can show whether your suspicion is true. "
+                        )
+                        + "Finish without looking only if no available tool could possibly "
+                        'help, and then tag every claim "assumption".',
                     )
                     continue
                 if await self._sent_back(state, action):
@@ -1377,7 +1498,7 @@ class AgentLoop:
         it, each like a call of the model (stored, audited, evidence), and tells the model what
         stands out and what to say. Returns whether it did. The model then has one short turn
         with the shape's tools; if it looks further, the run goes on as the full loop."""
-        plan = admin_checks.route(s.prompt, tools)
+        plan = admin_checks.route(s.prompt, tools, s.zone)
         if plan is None:
             return False
         await self._step(
@@ -1546,6 +1667,19 @@ class AgentLoop:
                     await self._observe(s, "error", problem)
                     return True
                 s.hints.append("a claim cites a read of another source than the one it names")
+            # "nothing was found" from reads of another time than the question names (U12)
+            problem = agent_scope.missed_range(
+                f.summary, f.findings, reads, self._named_window(s), s.clock.replace(tzinfo=None)
+            )
+            if problem:
+                if not s.scope_nudged:
+                    s.scope_nudged = True
+                    await self._observe(s, "error", problem)
+                    return True
+                s.hints.append(
+                    "a claim that something was not there rests on reads of another time range "
+                    "than the question names"
+                )
         problem = prompts.blanket_evidence(f)
         if problem and not s.blanket_nudged:
             s.blanket_nudged = True  # once: a second draft like it is delivered (and checked)
@@ -1920,6 +2054,36 @@ class AgentLoop:
                 "mode": s.mode,
             }
         max_tokens = s.limits.native_output_tokens if defs else s.limits.max_output_tokens
+        completion = await self._complete(s, messages, defs, max_tokens)
+        if not thought_out(completion):
+            return completion
+        s.thought_out += 1
+        more = max_tokens + REASONING_ALLOWANCE_TOKENS
+        if completion.context_length and completion.prompt_tokens:
+            # inside the slot: the prompt as the model counted it, the answer, the margin
+            room = completion.context_length - completion.prompt_tokens - CONTEXT_MARGIN_TOKENS
+            more = min(more, room)
+        if more <= max_tokens:
+            return completion
+        await self._step(
+            s.user_id,
+            s.task_id,
+            "note",
+            {
+                "text": f"The model's thinking used the whole answer budget ({max_tokens} tokens) "
+                f"and no answer came: asked once more with {more}.",
+                "reason": "thought_out",
+            },
+        )
+        return await self._complete(s, messages, defs, more)
+
+    async def _complete(
+        self,
+        s: "_Run",
+        messages: list[dict[str, Any]],
+        defs: list[dict[str, Any]] | None,
+        max_tokens: int,
+    ) -> Completion:
         last = "no answer"
         for attempt in range(3):
             timeout = s.limits.model_timeout_seconds or None
@@ -2016,14 +2180,25 @@ class AgentLoop:
         text: str,
         evidence: str | None = None,
         tool: dict[str, Any] | None = None,
+        reason: str | None = None,
     ) -> None:
         item: dict[str, Any] = {"role": "user", "content": text}
         data: dict[str, Any] = {"kind": kind, "text": text, "evidence": evidence, "tool": tool}
+        if reason:  # a hub guard of its own kind, counted apart from the rest (live_cases.py)
+            data["reason"] = reason
         if s.pending_call:  # the answer to a native call
             item["call_id"] = data["tool_call_id"] = s.pending_call
             s.pending_call = None
         s.transcript.append(item)
         await self._step(s.user_id, s.task_id, "observation", data)
+
+    def _named_window(self, s: "_Run") -> question_time.Window | None:
+        """The date or moment the person's question names, once per run (``None`` for none)."""
+        if s.window is False:
+            question = admin_checks.question_of(s.task_prompt or s.prompt)
+            today = s.clock.astimezone(s.zone).date() if s.zone else s.clock.date()
+            s.window = question_time.named_window(question, today, s.zone)
+        return s.window if isinstance(s.window, question_time.Window) else None
 
     # --- a tool call -----------------------------------------------------------------------
 
@@ -2099,24 +2274,45 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "unknown_tool"},
             )
             return
+        changed: list[str] = []  # what the hub changed in the call's input (said with a repeat)
+        # the call as the model wrote it: sent again word for word, it is a real repeat, also
+        # when the hub changed it (review of #748)
+        raw_key = call_key(a.node, a.capability, a.input) if isinstance(a.input, dict) else None
+        sent_before = raw_key is not None and raw_key in s.raw_calls
+        if raw_key is not None:
+            s.raw_calls.add(raw_key)
         if isinstance(a.input, dict):
             a.input, dropped = drop_stray_keys(
                 a.node, a.capability, a.input, match.get("input_schema")
             )
             if dropped:
-                notes.append(
+                changed.append(
                     f"left out the input {', '.join(repr(k) for k in dropped)}: it names the "
                     "tool, it is no input of it"
                 )
+                notes += changed
                 info = {**info, "input": a.input}
             a.input, fitted = tool_inputs.fit_numbers(
                 a.capability, a.input, match.get("input_schema")
             )
             a.input, events = tool_inputs.events_fix(a.capability, a.input)
             fitted += events
+            a.input, untils = tool_inputs.until_fix(
+                a.capability, a.input, match.get("input_schema")
+            )
+            fitted += untils
+            a.input, blanks = tool_inputs.blank_text(
+                a.capability, a.input, match.get("input_schema")
+            )
+            fitted += blanks
+            a.input, timed = tool_inputs.time_window(
+                a.capability, a.input, match.get("input_schema"), self._named_window(s)
+            )
+            fitted += timed
             if fitted:
                 notes += fitted
                 info = {**info, "input": a.input}
+            changed += fitted
         raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
         if _ID_START.search(raw_input):
             seen = "\n".join(str(m.get("content") or "") for m in s.transcript)
@@ -2148,7 +2344,8 @@ class AgentLoop:
                 s,
                 "error",
                 f"This exact call failed a moment ago ({s.failed_keys[key]}). The same call "
-                f"gives the same answer: change the input or finish. {_repeat_hint(a.capability)}",
+                "gives the same answer: change the input or finish. "
+                + _repeat_hint(a.capability, match.get("input_schema")),
                 tool={**info, "ok": False, "code": "repeat"},
             )
             return
@@ -2228,13 +2425,42 @@ class AgentLoop:
                     tool={**info, "ok": True, "code": "shown_again"},
                 )
                 return
+            if changed and kept and not sent_before and key not in s.changed_shown:
+                # the hub changed the input (a field a preset sets itself, an empty value) and
+                # what is left asks the same as an earlier call: the model did not ask the same,
+                # so it gets that result again with the reason, once (live U12 2026-12-07: a
+                # dropped `provider` made two "repeat" refusals the model could not understand,
+                # then no_progress)
+                s.changed_shown.add(key)
+                s.same_results.append(f"[{ref}] shown again")  # the run had it: no news
+                await self._observe(
+                    s,
+                    "tool",
+                    prompts.observation(
+                        ref,
+                        label,
+                        kept.first,
+                        note=f"{'; '.join(changed)}: so this call asks the same as [{ref}], "
+                        "and this is its result again. Answer from it, or change what you ask "
+                        "for (another preset, other text, another time)",
+                    ),
+                    evidence=ref,
+                    tool={**info, "ok": True, "code": "shown_again"},
+                )
+                return
             s.repeats += 1
             s.same_results.append(f"a repeat of [{s.seen[key]}]")
+            why = (
+                f"The hub changed your call ({'; '.join(changed)}), so it asks the same as "
+                f"[{s.seen[key]}]. "
+                if changed
+                else ""
+            )
             await self._observe(
                 s,
                 "error",
-                f"You already made this call: see [{s.seen[key]}]. A call that asks the same "
-                f"counts as this one. {_repeat_hint(a.capability)}"
+                f"{why}You already made this call: see [{s.seen[key]}]. A call that asks the same "
+                f"counts as this one. {_repeat_hint(a.capability, match.get('input_schema'))}"
                 + _asked_before(s.seen, a.node, a.capability),
                 tool={**info, "ok": False, "code": "repeat"},
             )
@@ -2252,16 +2478,33 @@ class AgentLoop:
             file_key
             and not reads_on
             and len(s.file_reads.get(file_key, [])) >= s.limits.max_file_reads
+            and not reads_unread_lines(
+                a.input, s.file_shown.get(file_key, []), s.file_total.get(file_key)
+            )
         ):
             s.repeats += 1
             refs = ", ".join(f"[{r}]" for r in s.file_reads[file_key])
             s.same_results.append(f"another read of {refs}")
+            total = s.file_total.get(file_key)
+            unread = unread_parts(s.file_shown.get(file_key, []), total) if total else []
+            if unread:  # the lines asked for were shown; others were not
+                read_hint = (
+                    "Lines "
+                    + ", ".join(f"{a_}-{b_}" if a_ != b_ else str(a_) for a_, b_ in unread[:5])
+                    + (" and more" if len(unread) > 5 else "")
+                    + f' are not read yet: read on with "start_line": {unread[0][0]}, or work '
+                    "with what you have and finish."
+                )
+            else:
+                read_hint = (
+                    "Reading another range of it will not show more than that. Work with what "
+                    "you have, say what is missing in your finding, or finish."
+                )
             await self._observe(
                 s,
                 "error",
                 f"You already read this file {len(s.file_reads[file_key])} times: see {refs}. "
-                "Reading another range of it will not show more than that. Work with what you "
-                "have, say what is missing in your finding, or finish.",
+                + read_hint,
                 tool={**info, "ok": False, "code": "repeat"},
             )
             return
@@ -2455,6 +2698,10 @@ class AgentLoop:
             shown, was_cut = full, False
             if file_key:
                 s.file_next[file_key] = nxt
+                lines = window_lines(result.get("output"), nxt)
+                if lines:
+                    s.file_shown.setdefault(file_key, []).append(lines[0])
+                    s.file_total[file_key] = lines[1]
         else:
             shown, was_cut = prompts.cut(
                 full, s.limits.observation_chars, newest=a.capability in LOG_CAPABILITIES
@@ -2494,19 +2741,25 @@ class AgentLoop:
             )
         s.tags[ev.ref] = tag
         s.texts[ev.ref] = full[:KEPT_OUTPUT_CHARS]  # what a finding's quote is checked against
-        if a.capability == "logs.search":  # shown as lines (agent_prompts.search_text)
+        # logs.search is shown as lines (agent_prompts.search_text), and a files.search of the
+        # hub's own checks can be longer than what a run keeps: the hub's parsers read the JSON
+        if a.capability in ("logs.search", "files.search"):
             s.json_texts[ev.ref] = json.dumps(
                 result.get("output"), ensure_ascii=False, separators=(",", ":")
             )
         # a result that brings nothing new (empty, or the same as an earlier one) is counted; after
         # a few in a row the model is told so (live 2026-11-09: the answer was in E2, the run went
         # on with eleven more variants of the same search until it was stopped for repeats)
+        empty = says_nothing(result.get("output"))
+        # two calls that both find nothing are no repeat of each other: they asked different
+        # things (live U12: two event reads with other filters, both empty, were called "the
+        # same result as [E1]")
         digest = result_digest(a.capability, result.get("output"), full)
-        same_as = s.digests.get(digest)
-        s.digests.setdefault(digest, ev.ref)
+        same_as = None if empty else s.digests.get(digest)
+        if not empty:
+            s.digests.setdefault(digest, ev.ref)
         if same_as:
             notes.append(f"the same result as [{same_as}]")
-        empty = says_nothing(result.get("output"))
         nothing_new = bool(same_as) or empty
         s.nothing_new = s.nothing_new + 1 if nothing_new else 0
         if same_as and not empty:  # content the run already had: one more toward the wrap-up
@@ -2530,6 +2783,8 @@ class AgentLoop:
             s.seen = {k: v for k, v in s.seen.items() if not k.startswith(prefix)}
             reads = json.dumps([a.node, "repo.read"])[:-1]
             s.file_reads = {k: v for k, v in s.file_reads.items() if not k.startswith(reads)}
+            s.file_shown = {k: v for k, v in s.file_shown.items() if not k.startswith(reads)}
+            s.file_total = {k: v for k, v in s.file_total.items() if not k.startswith(reads)}
         s.seen[key] = ev.ref
         s.outputs[key] = KeptOutput.kept(full, shown, a.capability in LOG_CAPABILITIES)
         if file_key:
@@ -2700,7 +2955,15 @@ class AgentLoop:
     async def _conclude(self, s: "_Run", f: prompts.Finish, stop_reason: str | None) -> None:
         if s.stages is not None and s.task_prompt:
             s.prompt = s.task_prompt  # the checks below read the task, not the last step's text
-        diagnosis = prompts.check_findings(f, s.tags, s.texts)
+        # a quote may come from past what a run keeps of a long search (a hub note's example line
+        # is read from the whole JSON): the quote check reads that JSON too
+        quotable = {
+            ref: f"{text}\n{s.json_texts[ref]}"
+            if len(s.json_texts.get(ref, "")) > len(text)
+            else text
+            for ref, text in s.texts.items()
+        }
+        diagnosis = prompts.check_findings(f, s.tags, quotable)
         if "table" in diagnosis and not prompts.asks_for_table(s.prompt):
             # a table nobody asked for (live 2026-11-10: a one-column table with an empty row)
             diagnosis.pop("table")
@@ -3014,8 +3277,13 @@ class _Run:
     turns: int = 0
     calls: int = 0
     repeats: int = 0
+    thought_out: int = 0  # turns whose thinking used the whole answer budget (no answer came)
     file_reads: dict[str, list[str]] = field(default_factory=dict)  # file key -> refs of its reads
+    changed_shown: set[str] = field(default_factory=set)  # repeats made by a hub input change
+    raw_calls: set[str] = field(default_factory=set)  # call keys of inputs as the model wrote
     file_next: dict[str, int | None] = field(default_factory=dict)  # file key -> next start line
+    file_shown: dict[str, list[tuple[int, int]]] = field(default_factory=dict)  # lines shown
+    file_total: dict[str, int] = field(default_factory=dict)  # file key -> its number of lines
     failed_keys: dict[str, str] = field(default_factory=dict)  # call key -> "code: message"
     outputs: dict[str, "KeptOutput"] = field(default_factory=dict)  # call key -> its output
     dropped: set[str] = field(default_factory=set)  # refs whose output left the prompt
@@ -3048,6 +3316,10 @@ class _Run:
     hits: agent_hits.Hits = field(default_factory=lambda: agent_hits.Hits())
     stages: agent_stages.Stages | None = None  # the plan of a check in steps (Phase 1)
     task_prompt: str = ""  # the task as asked, while ``prompt`` is the current step's text
+    window: Any = (
+        False  # the time the question names (question_time.Window), None, False = not read
+    )
+    zone: tzinfo | None = None  # the person's time zone (their own, else the hub's)
     stage_refs: int = 0  # how many evidence marks there were when the current step began
     stage_shown: set[str] = field(default_factory=set)  # earlier steps' results shown again
     chars_per_token: float = CHARS_PER_TOKEN  # measured from the model's own count, see _fit
@@ -3068,6 +3340,7 @@ class _Run:
     log_pages: int = 0  # next parts of logs shown in this run (LOG_PAGES_PER_RUN)
     log_capped: set[str] = field(default_factory=set)  # log calls told to search instead
     source_nudged: bool = False  # a draft citing a read of another source was sent back once
+    scope_nudged: bool = False  # a "nothing found" from another time range was sent back once
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
     prechecked: bool = False

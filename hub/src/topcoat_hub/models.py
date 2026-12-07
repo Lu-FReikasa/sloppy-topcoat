@@ -1316,6 +1316,8 @@ class JobRecord(Base):
     prompt_ms: Mapped[int | None] = mapped_column(Integer)
     predicted_ms: Mapped[int | None] = mapped_column(Integer)
     finish_reason: Mapped[str | None] = mapped_column(String(16))
+    # the part of ``tokens`` a reasoning model spent thinking (reported, or its streamed pieces)
+    reasoning_tokens: Mapped[int | None] = mapped_column(Integer)
 
 
 class ModelTransfer(Base):

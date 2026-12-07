@@ -104,7 +104,7 @@ def clean_db(migrated_db: str) -> Iterator[str]:
         conn.execute(
             text(
                 "UPDATE users SET project_quiet_start = NULL, project_quiet_end = NULL,"
-                " project_digest_hour = NULL, lab_digest_off = false"
+                " project_digest_hour = NULL, lab_digest_off = false, timezone = NULL"
             )
         )
     engine.dispose()

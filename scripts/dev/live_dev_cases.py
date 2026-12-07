@@ -56,7 +56,10 @@ URL = os.environ.get("TOPCOAT_HUB_URL", "https://127.0.0.1:8443")
 OUT = Path(os.environ.get("TOPCOAT_YARD_DIR", "~/topcoat/livetest/results")).expanduser()
 ROOT = Path(__file__).resolve().parents[2]
 CTX = ssl.create_default_context()
-CTX.check_hostname, CTX.verify_mode = False, ssl.CERT_NONE  # the hub host's loopback, the hub's own CA
+CTX.check_hostname, CTX.verify_mode = (
+    False,
+    ssl.CERT_NONE,
+)  # the hub host's loopback, the hub's own CA
 
 REPOS_API = "/api/dev/repos"  # the hub's registered repositories (api/dev_repos.py)
 LIVE_REPO = "sloppy-topcoat-local"  # what the issue pipeline reads (hub: issue_fixes.LIVE_REPO)
@@ -70,6 +73,7 @@ LEAKS = ("github", "wiki", "memory")
 
 
 # --- the hub's API ---------------------------------------------------------------------------------------------------
+
 
 def _token() -> str:
     for line in ENV.read_text().splitlines():
@@ -94,8 +98,24 @@ def api(method: str, path: str, body: object | None = None, timeout: int = 600) 
 
 def psql(sql: str) -> list[list[str]]:
     out = subprocess.run(
-        ["docker", "exec", "-i", "topcoat-db-1", "psql", "-U", "topcoat", "topcoat", "-tA", "-F", "\t", "-c", sql],
-        capture_output=True, text=True, check=True,
+        [
+            "docker",
+            "exec",
+            "-i",
+            "topcoat-db-1",
+            "psql",
+            "-U",
+            "topcoat",
+            "topcoat",
+            "-tA",
+            "-F",
+            "\t",
+            "-c",
+            sql,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     return [line.split("\t") for line in out.splitlines() if line.strip()]
 
@@ -105,18 +125,25 @@ def dev_node() -> str:
     nodes = nodes.get("nodes", nodes) if isinstance(nodes, dict) else nodes
     dev = [n for n in nodes if n.get("connected") and "repo.start" in (n.get("capabilities") or [])]
     if len(dev) != 1:
-        sys.exit(f"expected one connected dev node with repo.start, found {[n['name'] for n in dev]}")
+        sys.exit(
+            f"expected one connected dev node with repo.start, found {[n['name'] for n in dev]}"
+        )
     return str(dev[0]["id"])
 
 
 def step(node: str, capability: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
-    res = api("POST", f"/api/nodes/{node}/capabilities/{capability}", {"input": {"repo": LIVE_REPO, **(extra or {})}})
+    res = api(
+        "POST",
+        f"/api/nodes/{node}/capabilities/{capability}",
+        {"input": {"repo": LIVE_REPO, **(extra or {})}},
+    )
     if not res.get("ok"):
         sys.exit(f"{capability} failed: {json.dumps(res.get('error'))}")
     return res.get("output") or {}
 
 
 # --- rules (plain functions: hub/tests/test_live_dev_cases.py) -------------------------------------------------------
+
 
 def at_base(head: str, base: str) -> bool:
     head, base = head.strip().lower(), base.strip().lower()
@@ -127,9 +154,13 @@ def workshop_problems(head: str, base: str, branches: list[str]) -> list[str]:
     """Why the workshop is not the case's eval repository (empty: it is)."""
     p = []
     if not at_base(head, base):
-        p.append(f"the workshop is at {head or '?'}, not at the case's base {base[:12]} (eval_repo.py push CASE)")
+        p.append(
+            f"the workshop is at {head or '?'}, not at the case's base {base[:12]} (eval_repo.py push CASE)"
+        )
     if sorted(branches) != ["main"]:
-        p.append(f"the origin holds {sorted(branches)}, not only main: load the case again (eval_repo.py push CASE)")
+        p.append(
+            f"the origin holds {sorted(branches)}, not only main: load the case again (eval_repo.py push CASE)"
+        )
     return p
 
 
@@ -157,10 +188,14 @@ def literals(patterns: tuple[str, ...]) -> list[str]:
     return words
 
 
-def leak_problems(external_repos: int, wiki_pages: int, memory_hits: dict[str, int], allow: set[str]) -> list[str]:
+def leak_problems(
+    external_repos: int, wiki_pages: int, memory_hits: dict[str, int], allow: set[str]
+) -> list[str]:
     p = []
     if external_repos and "github" not in allow:
-        p.append(f"{external_repos} external repositories are registered: the GitHub reader can read the fix")
+        p.append(
+            f"{external_repos} external repositories are registered: the GitHub reader can read the fix"
+        )
     if wiki_pages and "wiki" not in allow:
         p.append(f"the run user has {wiki_pages} wiki pages: the investigation reads them")
     hits = {k: v for k, v in memory_hits.items() if v}
@@ -225,15 +260,25 @@ def clean_problems(case: dev_cases.Case, diff: str) -> list[str]:
     return p
 
 
-def score(case: dev_cases.Case, result: dict[str, Any], judge_ok: bool | None, regression_ok: bool | None,
-          diff_problems: list[str]) -> dict[str, Any]:
+def score(
+    case: dev_cases.Case,
+    result: dict[str, Any],
+    judge_ok: bool | None,
+    regression_ok: bool | None,
+    diff_problems: list[str],
+) -> dict[str, Any]:
     """found / fixed / clean / pass of one run (D133 §7 rules as #552 states them)."""
     drafts = result.get("drafts") or []
     leaked = bool(result.get("leaked"))
     if case.expect_solved:
         ok = result.get("outcome") in SOLVED and not drafts
-        return {"found": bool(result.get("found")), "fixed": None, "clean": not drafts, "pass": ok and not leaked,
-                "why": [] if ok else [f"outcome {result.get('outcome')}, {len(drafts)} drafts"]}
+        return {
+            "found": bool(result.get("found")),
+            "fixed": None,
+            "clean": not drafts,
+            "pass": ok and not leaked,
+            "why": [] if ok else [f"outcome {result.get('outcome')}, {len(drafts)} drafts"],
+        }
     why = list(diff_problems)
     if not result.get("diff"):
         why.append("no draft")
@@ -245,12 +290,19 @@ def score(case: dev_cases.Case, result: dict[str, Any], judge_ok: bool | None, r
         why.append(f"leaked: {result.get('leaked')}")
     fixed = bool(result.get("diff")) and judge_ok is True
     clean = bool(result.get("diff")) and regression_ok is True and not diff_problems
-    return {"found": bool(result.get("found")), "fixed": fixed, "clean": clean,
-            "pass": fixed and clean and not leaked, "why": why}
+    return {
+        "found": bool(result.get("found")),
+        "fixed": fixed,
+        "clean": clean,
+        "pass": fixed and clean and not leaked,
+        "why": why,
+    }
 
 
 def table(results: list[dict[str, Any]]) -> str:
-    rows = ["case  level    lane                          outcome            found fixed clean pass  s     drafts tokens"]
+    rows = [
+        "case  level    lane                          outcome            found fixed clean pass  s     drafts tokens"
+    ]
     for r in results:
         j = r.get("judged") or {}
         m = r.get("metrics") or {}
@@ -272,10 +324,13 @@ def table(results: list[dict[str, Any]]) -> str:
 
 # --- run (hub host) --------------------------------------------------------------------------------------------------
 
+
 def wait_run(run_id: str, deadline: float) -> dict[str, Any]:
     while True:
         rec = api("GET", f"/api/project/runs/{run_id}")
-        if rec["status"] not in BUSY and all(c["status"] not in BUSY for c in rec.get("chain") or []):
+        if rec["status"] not in BUSY and all(
+            c["status"] not in BUSY for c in rec.get("chain") or []
+        ):
             return rec
         if time.time() > deadline:
             rec["timed_out"] = True
@@ -307,8 +362,13 @@ def metrics(since: str, until: str) -> dict[str, Any]:
         "select data->'tool'->>'capability', count(*), count(*) filter (where (data->'tool'->>'ok')='false') "
         f"from agent_steps where kind='observation' and jsonb_typeof(data->'tool')='object' and {scope} group by 1"
     )
-    return {"calls": int(row[0]), "prompt_mean": int(float(row[1])), "prompt_max": int(row[2]),
-            "prompt_total": int(row[3]), "tools_used": {u[0]: [int(u[1]), int(u[2])] for u in used if u[0]}}
+    return {
+        "calls": int(row[0]),
+        "prompt_mean": int(float(row[1])),
+        "prompt_max": int(row[2]),
+        "prompt_total": int(row[3]),
+        "tools_used": {u[0]: [int(u[1]), int(u[2])] for u in used if u[0]},
+    }
 
 
 def origin_branches() -> list[dict[str, Any]]:
@@ -325,7 +385,9 @@ def preflight(case: dev_cases.Case, base: str, allow: set[str]) -> str:
     repos = api("GET", REPOS_API)
     repos = repos.get("repos", repos) if isinstance(repos, dict) else repos
     external = sum(1 for r in repos or [] if r.get("kind") == "external")
-    wiki = sum(len(s.get("pages") or []) for s in api("GET", "/api/wiki/pages").get("sections") or [])
+    wiki = sum(
+        len(s.get("pages") or []) for s in api("GET", "/api/wiki/pages").get("sections") or []
+    )
     hits = {}
     for word in literals(case.found):
         res = api("GET", "/api/memory?" + urllib.parse.urlencode({"q": word, "status": "active"}))
@@ -336,22 +398,40 @@ def preflight(case: dev_cases.Case, base: str, allow: set[str]) -> str:
     return node
 
 
-def run(case: dev_cases.Case, lane: str, project: str, base: str, minutes: float, allow: set[str]) -> Path:
+def run(
+    case: dev_cases.Case, lane: str, project: str, base: str, minutes: float, allow: set[str]
+) -> Path:
     preflight(case, base, allow)
     started = time.time()
     since = datetime.now(UTC).isoformat()
     deadline = started + minutes * 60
-    body = f"Art: issue\nGemeldet: {datetime.now().strftime('%Y-%m-%d %H:%M')} (Karte)\n\n{case.text}"
-    task = api("POST", f"/api/project/projects/{project}/nodes",
-               {"kind": "task", "title": dev_cases.title_of(case.text), "body": body, "run": ISSUE_RUN})
+    body = (
+        f"Art: issue\nGemeldet: {datetime.now().strftime('%Y-%m-%d %H:%M')} (Karte)\n\n{case.text}"
+    )
+    task = api(
+        "POST",
+        f"/api/project/projects/{project}/nodes",
+        {"kind": "task", "title": dev_cases.title_of(case.text), "body": body, "run": ISSUE_RUN},
+    )
     nid = task["id"]
-    result: dict[str, Any] = {"case": case.key, "issue": case.issue, "level": case.level, "lane": lane,
-                              "base": base, "task": nid, "allowed_leaks": sorted(allow), "runs": []}
+    result: dict[str, Any] = {
+        "case": case.key,
+        "issue": case.issue,
+        "level": case.level,
+        "lane": lane,
+        "base": base,
+        "task": nid,
+        "allowed_leaks": sorted(allow),
+        "runs": [],
+    }
     print(f"{case.key} on {lane}: task {nid}", flush=True)
 
     def iterate(program: str) -> dict[str, Any]:
-        started_run = api("POST", f"/api/project/nodes/{nid}/iterate",
-                          {"program": program, "model": lane, "feedback": "", "keep": False})
+        started_run = api(
+            "POST",
+            f"/api/project/nodes/{nid}/iterate",
+            {"program": program, "model": lane, "feedback": "", "keep": False},
+        )
         rec = wait_run(started_run["run"], deadline)
         result["runs"].append(rec)
         if rec.get("result"):
@@ -364,11 +444,15 @@ def run(case: dev_cases.Case, lane: str, project: str, base: str, minutes: float
     if inv.get("outcome") in PLANNED and not inv.get("timed_out"):
         plan = iterate("issue_plan")
         applied: set[str] = set()
-        while time.time() < deadline:  # every draft applied; the hub's next drafts come as further runs
+        while (
+            time.time() < deadline
+        ):  # every draft applied; the hub's next drafts come as further runs
             fixes = api("GET", f"/api/project/nodes/{nid}/fixes").get("fixes") or []
             busy = any(f["state"] in FIX_BUSY for f in fixes)
-            fresh = sorted((f for f in fixes if f["state"] == "draft" and f["id"] not in applied),
-                           key=lambda f: f.get("created_at") or "")
+            fresh = sorted(
+                (f for f in fixes if f["state"] == "draft" and f["id"] not in applied),
+                key=lambda f: f.get("created_at") or "",
+            )
             running = run_busy(plan["id"])
             if fresh and not busy:
                 newest = fresh[-1]
@@ -382,16 +466,25 @@ def run(case: dev_cases.Case, lane: str, project: str, base: str, minutes: float
     listing = api("GET", f"/api/project/nodes/{nid}/fixes")
     fixes = sorted(listing.get("fixes") or [], key=lambda f: f.get("created_at") or "")
     result["plan"] = listing.get("plan")
-    result["drafts"] = [{k: f.get(k) for k in ("id", "state", "error", "summary", "tests")} for f in fixes]
+    result["drafts"] = [
+        {k: f.get(k) for k in ("id", "state", "error", "summary", "tests")} for f in fixes
+    ]
     result["diff"] = fixes[-1].get("diff") if fixes else ""
-    text = "\n".join(result.get("texts") or []) + "\n" + json.dumps(result["plan"] or {}, ensure_ascii=False)
+    text = (
+        "\n".join(result.get("texts") or [])
+        + "\n"
+        + json.dumps(result["plan"] or {}, ensure_ascii=False)
+    )
     result["found"] = found(case, text)
     result["seconds"] = round(time.time() - started, 1)
     result["timed_out"] = time.time() > deadline
     try:
         result["metrics"] = metrics(since, datetime.now(UTC).isoformat())
         result["leaked"] = leaked_tools(result["metrics"]["tools_used"])
-    except (OSError, subprocess.CalledProcessError) as exc:  # no database at hand: numbers and audit missing
+    except (
+        OSError,
+        subprocess.CalledProcessError,
+    ) as exc:  # no database at hand: numbers and audit missing
         result["metrics"] = {"error": str(exc)}
         result["leaked"] = None
     # the origin itself: an overlay deploy during the round would have put the live code (the fix) in it
@@ -401,15 +494,20 @@ def run(case: dev_cases.Case, lane: str, project: str, base: str, minutes: float
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{case.key}_{re.sub(r'[^A-Za-z0-9.-]+', '-', lane)}_{int(started)}.json"
     path.write_text(json.dumps(result, indent=1, ensure_ascii=False))
-    print(f"{path}: outcome {result['outcome']}, {len(fixes)} drafts, found={result['found']}, "
-          f"leaked={result['leaked']}, {result['seconds']} s")
+    print(
+        f"{path}: outcome {result['outcome']}, {len(fixes)} drafts, found={result['found']}, "
+        f"leaked={result['leaked']}, {result['seconds']} s"
+    )
     return path
 
 
 # --- judge (a full clone with the toolchains) ------------------------------------------------------------------------
 
+
 def git(*args: str, cwd: Path) -> str:
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout
+    return subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
+    ).stdout
 
 
 def run_command(cmd: dev_cases.Command, tree: Path, timeout: int = 1800) -> tuple[bool, str]:
@@ -418,7 +516,9 @@ def run_command(cmd: dev_cases.Command, tree: Path, timeout: int = 1800) -> tupl
     out = ""
     for _ in range(cmd.times):
         try:
-            done = subprocess.run(list(cmd.argv), cwd=tree / cmd.cwd, capture_output=True, text=True, timeout=timeout)
+            done = subprocess.run(
+                list(cmd.argv), cwd=tree / cmd.cwd, capture_output=True, text=True, timeout=timeout
+            )
         except subprocess.TimeoutExpired:
             return False, f"{' '.join(cmd.argv)}: timed out after {timeout} s"
         out = (done.stdout + done.stderr)[-3000:]
@@ -431,13 +531,20 @@ def web_modules(tree: Path, checkout: Path) -> None:
     """The base's own web packages: the checkout's node_modules when its lock file is the base's, else
     ``npm ci`` in the worktree (main's packages type-check the base's code wrongly)."""
     lock, modules = "web/package-lock.json", checkout / "web" / "node_modules"
-    same = (tree / lock).is_file() and (checkout / lock).is_file() and (tree / lock).read_bytes() == (
-        checkout / lock
-    ).read_bytes()
+    same = (
+        (tree / lock).is_file()
+        and (checkout / lock).is_file()
+        and (tree / lock).read_bytes() == (checkout / lock).read_bytes()
+    )
     if same and modules.is_dir():
         (tree / "web" / "node_modules").symlink_to(modules)
     else:
-        subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=tree / "web", capture_output=True, check=True)
+        subprocess.run(
+            ["npm", "ci", "--no-audit", "--no-fund"],
+            cwd=tree / "web",
+            capture_output=True,
+            check=True,
+        )
 
 
 def put_judge(case: dev_cases.Case, tree: Path, checkout: Path) -> None:
@@ -446,8 +553,12 @@ def put_judge(case: dev_cases.Case, tree: Path, checkout: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         if spec[0] == "commit":
             # the blob's own bytes: text mode would decode it with the Windows code page and turn CRLF into LF
-            blob = subprocess.run(["git", "show", f"{case.fixes[0]}:{spec[1]}"], cwd=checkout, capture_output=True,
-                                  check=True).stdout
+            blob = subprocess.run(
+                ["git", "show", f"{case.fixes[0]}:{spec[1]}"],
+                cwd=checkout,
+                capture_output=True,
+                check=True,
+            ).stdout
             target.write_bytes(blob)
         else:
             shutil.copyfile(dev_cases.JUDGES / spec[2], target)
@@ -470,11 +581,17 @@ def judge(path: Path, checkout: Path) -> dict[str, Any]:
         if diff:
             patch = tmp / "draft.diff"
             patch.write_bytes((diff if diff.endswith("\n") else diff + "\n").encode())
-            done = subprocess.run(["git", "apply", "--whitespace=nowarn", str(patch)], cwd=tree,
-                                  capture_output=True, text=True)
+            done = subprocess.run(
+                ["git", "apply", "--whitespace=nowarn", str(patch)],
+                cwd=tree,
+                capture_output=True,
+                text=True,
+            )
             applies = done.returncode == 0
             if not applies:
-                problems.append(f"the draft does not apply on the base: {done.stderr.strip()[:300]}")
+                problems.append(
+                    f"the draft does not apply on the base: {done.stderr.strip()[:300]}"
+                )
         if applies and (diff or case.expect_solved):
             # the regression set first, on the draft alone (a lint must not judge the hidden test)
             for cmd in case.regression if diff else ():
@@ -489,13 +606,18 @@ def judge(path: Path, checkout: Path) -> dict[str, Any]:
                 report["commands"].append({"judge": " ".join(cmd.argv), "ok": ok, "out": out})
                 judge_ok = ok if judge_ok is None else (judge_ok and ok)
     finally:
-        subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=checkout, capture_output=True)
+        subprocess.run(
+            ["git", "worktree", "remove", "--force", str(tree)], cwd=checkout, capture_output=True
+        )
         shutil.rmtree(tmp, ignore_errors=True)
     if case.expect_solved:
         report["base_holds_fix"] = judge_ok
         judge_ok = None
-    result["judged"] = {**score(case, result, judge_ok, regression_ok, problems), **report,
-                        "at": datetime.now(UTC).isoformat()}
+    result["judged"] = {
+        **score(case, result, judge_ok, regression_ok, problems),
+        **report,
+        "at": datetime.now(UTC).isoformat(),
+    }
     path.write_text(json.dumps(result, indent=1, ensure_ascii=False))
     return result
 
@@ -509,7 +631,11 @@ def main(argv: list[str]) -> int:
     r.add_argument("--project", required=True, help="the TEST project's id")
     r.add_argument("--base", help="DF8 only: main at the round's start (as given to eval_repo.py)")
     r.add_argument("--minutes", type=float, default=30)
-    r.add_argument("--allow", default="", help=f"comma list of {', '.join(LEAKS)}: run anyway, noted in the result")
+    r.add_argument(
+        "--allow",
+        default="",
+        help=f"comma list of {', '.join(LEAKS)}: run anyway, noted in the result",
+    )
     j = sub.add_parser("judge")
     j.add_argument("result", type=Path)
     j.add_argument("--checkout", type=Path, default=ROOT)

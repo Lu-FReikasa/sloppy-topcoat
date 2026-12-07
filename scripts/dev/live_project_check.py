@@ -29,7 +29,21 @@ CASES = {
 
 def psql(sql: str) -> list[list[str]]:
     out = subprocess.run(
-        ["docker", "exec", "-i", "topcoat-db-1", "psql", "-U", "topcoat", "topcoat", "-tA", "-F", "|", "-c", sql],
+        [
+            "docker",
+            "exec",
+            "-i",
+            "topcoat-db-1",
+            "psql",
+            "-U",
+            "topcoat",
+            "topcoat",
+            "-tA",
+            "-F",
+            "|",
+            "-c",
+            sql,
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -69,12 +83,16 @@ def main() -> int:
     args = ap.parse_args()
     names = list(CASES) if args.case == "all" else [args.case]
     since = psql("select now()")[0][0]
-    before = psql("select (select count(*) from project_change_sets where status='pending' "
-                  "and operations->0->>'op' = 'call'), "
-                  "(select count(*) from project_change_sets where status='pending' "
-                  "and operations->0->>'op' is distinct from 'call')")[0]
+    before = psql(
+        "select (select count(*) from project_change_sets where status='pending' "
+        "and operations->0->>'op' = 'call'), "
+        "(select count(*) from project_change_sets where status='pending' "
+        "and operations->0->>'op' is distinct from 'call')"
+    )[0]
     if before != ["0", "0"]:
-        sys.exit(f"something is pending already ({before}): decide it first, this run refuses only its own")
+        sys.exit(
+            f"something is pending already ({before}): decide it first, this run refuses only its own"
+        )
     results = []
     for name in names:
         t0 = time.time()
@@ -91,9 +109,13 @@ def main() -> int:
             )
         )
         text = f"Im Projekt 'TEST Wegwerf-Projekt (nur Tests)': {CASES[name]}"
-        lc.call("POST", f"/api/conversations/{conv['id']}/messages", {"content": text, "tools": "on"})
+        lc.call(
+            "POST", f"/api/conversations/{conv['id']}/messages", {"content": text, "tools": "on"}
+        )
         detail = json.loads(lc.call("GET", f"/api/conversations/{conv['id']}"))
-        answer = next((m for m in reversed(detail.get("messages", [])) if m.get("role") == "assistant"), {})
+        answer = next(
+            (m for m in reversed(detail.get("messages", [])) if m.get("role") == "assistant"), {}
+        )
         changes, sets = pending(args.project_id, since)
         results.append(
             {
@@ -108,7 +130,13 @@ def main() -> int:
         )
         refuse_all(args.project_id, since)
     left = pending(args.project_id, since)
-    print(json.dumps({"results": results, "left_pending_after_refusal": [len(left[0]), len(left[1])]}, ensure_ascii=False, indent=1))
+    print(
+        json.dumps(
+            {"results": results, "left_pending_after_refusal": [len(left[0]), len(left[1])]},
+            ensure_ascii=False,
+            indent=1,
+        )
+    )
     return 0
 
 

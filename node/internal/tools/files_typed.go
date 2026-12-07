@@ -142,7 +142,7 @@ func (o Options) relativePath(in string, roots []releasedRoot) (string, string, 
 	if len(segs) == 0 {
 		return "", "", inputErr("the path must be absolute%s", o.rootsList())
 	}
-	if secretBelow(segs) {
+	if o.secretBelow(segs) {
 		return "", "", errFilesSecret // not even which folder holds it
 	}
 	var found []string
@@ -156,7 +156,7 @@ func (o Options) relativePath(in string, roots []releasedRoot) (string, string, 
 		if err != nil || seen[real] {
 			return
 		}
-		if _, below, ok := o.rootOf(real, roots); !ok || secretBelow(below) {
+		if _, below, ok := o.rootOf(real, roots); !ok || o.secretBelow(below) {
 			return // a link out of the folder or onto a secret: as if it did not exist
 		}
 		seen[real] = true

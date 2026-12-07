@@ -12,7 +12,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -1156,49 +1156,54 @@ async def _write_events(
         if lang == "de"
         else f"Writing the tasks {', '.join(wanted)} …"
     )
-    progress = await _new_message(request, user, turn, line, kind="progress", status="running")
-    yield chat.sse("progress", {"message_id": progress.id, "text": line})
-    by_number = {str(n.number): n for n in nodes}
-    tasks = [by_number[w] for w in wanted]
-    others = [n for n in nodes if n.kind == "task" and str(n.number) not in wanted][:40]
-    messages = project_write.writer_messages(
-        chat_tools.conversation_for_task(turn.task_history),
-        tasks,
-        turn.last_user_text,
-        others,
-    )
-    payload = {
-        "model": turn.requested,
-        "messages": messages,
-        "stream": False,
-        "temperature": 0.4,
-        "max_tokens": WRITE_OUTPUT_TOKENS_ONE_CALL,
-    }
-    draft_id = uuid.uuid4()  # the change set's task id: the card reads the set by it
-    plan = project_write.Plan()
-    error = ""
+    progress = await _new_progress(request, user, turn, line)
     try:
-        data = await state.gateway.call(
-            turn.requested, "/v1/chat/completions", payload, label="chat"
+        yield chat.sse("progress", {"message_id": progress.id, "text": line})
+        by_number = {str(n.number): n for n in nodes}
+        tasks = [by_number[w] for w in wanted]
+        others = [n for n in nodes if n.kind == "task" and str(n.number) not in wanted][:40]
+        messages = project_write.writer_messages(
+            chat_tools.conversation_for_task(turn.task_history),
+            tasks,
+            turn.last_user_text,
+            others,
         )
-        written = memory_answer_text(data)[0]
-        plan = project_write.build(project_write.parse_sections(written), nodes, wanted)
-        if plan.operations:
-            await ChangeSetStore(state.sessionmaker, state.settings.hub_timezone).propose(
-                user.uuid,
-                project.id,
-                plan.operations,
-                title=f"Aufgaben neu geschrieben: {', '.join(plan.touched)}"[:200],
-                summary=turn.last_user_text[:500],
-                task_id=draft_id,
-                agent_plan=True,
+        payload = {
+            "model": turn.requested,
+            "messages": messages,
+            "stream": False,
+            "temperature": 0.4,
+            "max_tokens": WRITE_OUTPUT_TOKENS_ONE_CALL,
+        }
+        draft_id = uuid.uuid4()  # the change set's task id: the card reads the set by it
+        plan = project_write.Plan()
+        error = ""
+        try:
+            data = await state.gateway.call(
+                turn.requested, "/v1/chat/completions", payload, label="chat"
             )
-    except GatewayError as exc:
-        error = exc.message
-    except SetError as exc:
-        error = str(exc)
-        plan.operations = []
-    await _drop_message(request, user, turn, progress.id)
+            written = memory_answer_text(data)[0]
+            plan = project_write.build(project_write.parse_sections(written), nodes, wanted)
+            if plan.operations:
+                await ChangeSetStore(state.sessionmaker, state.settings.hub_timezone).propose(
+                    user.uuid,
+                    project.id,
+                    plan.operations,
+                    title=f"Aufgaben neu geschrieben: {', '.join(plan.touched)}"[:200],
+                    summary=turn.last_user_text[:500],
+                    task_id=draft_id,
+                    agent_plan=True,
+                )
+        except GatewayError as exc:
+            error = exc.message
+        except SetError as exc:
+            error = str(exc)
+            plan.operations = []
+        # inside the try: a stop that cuts this drop short has the line dropped again below
+        await _drop_message(request, user, turn, progress.id)
+    except BaseException:  # a stop while it writes: the line goes, nothing shows it running
+        await asyncio.shield(_drop_message(request, user, turn, progress.id))
+        raise
     yield chat.sse("progress_done", {"message_id": progress.id})
     if error:
         text = (
@@ -1298,21 +1303,70 @@ async def _write_research_message(
     )
 
 
+async def start_research_job(
+    app: Any,
+    user: CurrentUser,
+    conversation_id: uuid.UUID,
+    question: str,
+    *,
+    person_text: str | None,
+    screen_read: bool,
+    language: str,
+    store_line: Callable[[str], Awaitable[dict[str, Any]]],
+) -> tuple[uuid.UUID, dict[str, Any]]:
+    """Start a research from a conversation as a job of its own (#610: the one starter of the
+    chat's thorough research and of the "start as a research" offer): the run starts, the
+    conversation gets the line that says so (``store_line`` stores it and returns its view),
+    a watcher writes the job's progress into that line and its end brings the chat's summary.
+    Raises :class:`BlockError` when the run cannot start; then nothing is stored.
+
+    ``person_text``: what the person wrote themselves (URLs in it may be fetched without a search
+    hit); ``screen_read``: the conversation read the screen, so the research runs marked, without
+    the web (D131, maintainer on the #462 review)."""
+    state = services_of(app)
+    run = await state.blocks.start_function(
+        user,
+        research_chat.PROGRAM,
+        {"question": question},
+        person_text=person_text,
+        screen_read=screen_read,
+    )
+    message = await store_line(_RESEARCH_LINE[language])
+    watch = asyncio.ensure_future(
+        _research_watch(app, user, conversation_id, message["id"], run.run_id, language, question)
+    )
+    _WATCHERS.add(watch)
+    watch.add_done_callback(_WATCHERS.discard)
+    state.bus.publish(
+        "chat_message",
+        {
+            "conversation_id": str(conversation_id),
+            "message_id": message["id"],
+            "_user": str(user.uuid),
+        },
+    )
+    return run.run_id, message
+
+
 async def _research_start_events(
     request: Request, user: CurrentUser, turn: Turn
 ) -> AsyncIterator[str]:
     """The chat starts the research as a job, says so in the message, and the person goes on."""
-    state = services(request)
     language = hub_language(turn.language, turn.last_user_text)
+
+    async def store_line(text: str) -> dict[str, Any]:
+        return await _store_answer(request, user, turn, text, status="running", error=None)
+
     try:
-        # a conversation that read the screen sends nothing of it to the internet: its research
-        # job runs marked, without the web (D131, maintainer on the #462 review)
-        run = await state.blocks.start_function(
+        _run_id, message = await start_research_job(
+            request.app,
             user,
-            research_chat.PROGRAM,
-            {"question": turn.last_user_text},
+            turn.conversation_id,
+            turn.last_user_text,
             person_text=turn.person_text,
             screen_read=await _screen_read(request, user, turn),
+            language=language,
+            store_line=store_line,
         )
     except BlockError as exc:
         text = research_chat.failed_line(exc.message, language)
@@ -1321,22 +1375,7 @@ async def _research_start_events(
         yield chat.sse("done", {"message": message})
         return
     turn.research_job = True
-    text = _RESEARCH_LINE[language]
-    message = await _store_answer(request, user, turn, text, status="running", error=None)
-    watch = asyncio.ensure_future(
-        _research_watch(
-            request.app,
-            user,
-            turn.conversation_id,
-            message["id"],
-            run.run_id,
-            language,
-            turn.last_user_text,
-        )
-    )
-    _WATCHERS.add(watch)
-    watch.add_done_callback(_WATCHERS.discard)
-    yield chat.sse("delta", {"text": text})
+    yield chat.sse("delta", {"text": message["content"]})
     yield chat.sse("done", {"message": message})
 
 
@@ -2154,6 +2193,20 @@ async def _new_message(
         return msg
 
 
+async def _new_progress(request: Request, user: CurrentUser, turn: Turn, content: str) -> Message:
+    """A running progress line. A stop can land after the row is committed but before its id is
+    back with the caller, who then cannot drop it, and the chat would show a tool running that
+    no longer is: the row is written to the end, dropped again, and the stop goes on (#586)."""
+    creating = spawn(_new_message(request, user, turn, content, kind="progress", status="running"))
+    try:
+        return await asyncio.shield(creating)
+    except asyncio.CancelledError:
+        with contextlib.suppress(Exception):
+            row = await creating
+            await _drop_message(request, user, turn, row.id)
+        raise
+
+
 async def _drop_message(request: Request, user: CurrentUser, turn: Turn, message_id: int) -> None:
     try:
         async with services(request).sessionmaker() as db:
@@ -2578,9 +2631,7 @@ async def _checked_answer(
                 if event == "tools_start":
                     line = _RESEARCH_LINE[chat.hub_language(turn.language, turn.last_user_text)]
                     text = line if research else ""
-                    progress = await _new_message(
-                        request, user, turn, text, kind="progress", status="running"
-                    )
+                    progress = await _new_progress(request, user, turn, text)
                     progress_id = progress.id
                     state.runs.alias(turn.run_key, progress_id)  # a reload sees it "running"
                     yield chat.sse("progress", {"message_id": progress_id, "text": text})

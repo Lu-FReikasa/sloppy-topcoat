@@ -336,15 +336,33 @@ def test_the_migration_marks_everything_that_exists_as_say(client: TestClient, w
     assert {m["kind"] for m in messages} == {"say"} and all(m["report"] is None for m in messages)
 
 
+@pytest.mark.parametrize("slow_line", [False, True])
 def test_stopping_during_the_check_leaves_the_confirmation_and_no_progress_line(
     client: TestClient,
     world,
+    monkeypatch: pytest.MonkeyPatch,
+    slow_line: bool,
 ) -> None:
+    import asyncio
     import json as _json
     import threading
 
     from tests.fakenode import eventually
     from tests.test_agent import BLOCK
+    from topcoat_hub.chat_engine import answer
+
+    if slow_line:
+        # the stop lands after the progress line is committed but before its id is back with the
+        # answer (the hub was busy): the line must still go (#586, a full run saw it stay)
+        new_message = answer._new_message
+
+        async def slow(*args: Any, **meta: Any) -> Any:
+            row = await new_message(*args, **meta)
+            if meta.get("kind") == "progress":
+                await asyncio.sleep(1.0)
+            return row
+
+        monkeypatch.setattr(answer, "_new_message", slow)
 
     look = _json.dumps(
         {

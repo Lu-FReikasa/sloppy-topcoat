@@ -13,13 +13,13 @@
 //! (`overlay.rs`): the whole web desktop on a blurred backdrop, without native program windows.
 //! `"mode": "windows"` keeps the selector and a native window per program.
 
-mod nav;
-mod lang;
-mod devtools;
-mod overlay;
 mod arrange;
 #[cfg(windows)]
 mod arrange_win;
+mod devtools;
+mod lang;
+mod nav;
+mod overlay;
 mod wm;
 #[cfg(windows)]
 mod wm_win;
@@ -127,7 +127,10 @@ fn overlay_mode(app: &AppHandle) -> bool {
 }
 
 fn config_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("client.json"))
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join("client.json"))
 }
 
 /// The hub's address: TOPCOAT_HUB_URL, else client.json in the app's config folder, else none.
@@ -165,7 +168,10 @@ pub(crate) fn set_key(app: &AppHandle, slot: nav::KeySlot, key: &str) -> Result<
         nav::KeySlot::All => (&config.all_key, [&config.key, &config.clipper_key]),
         nav::KeySlot::Clipper => (&config.clipper_key, [&config.key, &config.all_key]),
     };
-    if others.iter().any(|o| o.parse::<Shortcut>().ok() == Some(new)) {
+    if others
+        .iter()
+        .any(|o| o.parse::<Shortcut>().ok() == Some(new))
+    {
         return Err("that key already does another thing".into());
     }
     let old: Option<Shortcut> = current.parse().ok();
@@ -180,7 +186,9 @@ pub(crate) fn set_key(app: &AppHandle, slot: nav::KeySlot, key: &str) -> Result<
         if let Some(o) = old {
             let _ = keys.register(o);
         }
-        return Err(format!("the key could not be registered (another program may hold it): {e}"));
+        return Err(format!(
+            "the key could not be registered (another program may hold it): {e}"
+        ));
     }
     match slot {
         nav::KeySlot::Overlay => config.key = key.to_string(),
@@ -192,18 +200,24 @@ pub(crate) fn set_key(app: &AppHandle, slot: nav::KeySlot, key: &str) -> Result<
 
 /// Is `shortcut` the configured Clipper key?
 fn is_clipper_key(app: &AppHandle, shortcut: &Shortcut) -> bool {
-    let key = load_config(app).map(|c| c.clipper_key).unwrap_or_else(default_clipper_key);
+    let key = load_config(app)
+        .map(|c| c.clipper_key)
+        .unwrap_or_else(default_clipper_key);
     key.parse::<Shortcut>().ok().as_ref() == Some(shortcut)
 }
 
 /// Is `shortcut` the configured key for the overlay on every screen?
 fn is_all_key(app: &AppHandle, shortcut: &Shortcut) -> bool {
-    let key = load_config(app).map(|c| c.all_key).unwrap_or_else(default_all_key);
+    let key = load_config(app)
+        .map(|c| c.all_key)
+        .unwrap_or_else(default_all_key);
     key.parse::<Shortcut>().ok().as_ref() == Some(shortcut)
 }
 
 fn hub_url(app: &AppHandle) -> Result<Url, String> {
-    let hub = load_config(app).map(|c| c.hub).ok_or("no hub address set")?;
+    let hub = load_config(app)
+        .map(|c| c.hub)
+        .ok_or("no hub address set")?;
     let parsed = Url::parse(&hub).map_err(|e| e.to_string())?;
     if parsed.scheme() != "https" && std::env::var("TOPCOAT_ALLOW_HTTP").is_err() {
         // all hub traffic is encrypted (D11); plain HTTP only with an explicit opt-in
@@ -290,7 +304,9 @@ fn show_program(
         .title(format!("Topcoat · {key}"))
         .inner_size(1100.0, 780.0)
         .focused(focus)
-        .on_navigation(move |to| sign_in_stays(&nav_hub, to) || follow(&nav_app, &nav_hub, &nav_own, to))
+        .on_navigation(move |to| {
+            sign_in_stays(&nav_hub, to) || follow(&nav_app, &nav_hub, &nav_own, to)
+        })
         .on_new_window(move |to, _features| {
             if follow(&pop_app, &pop_hub, &pop_own, &to) {
                 NewWindowResponse::Allow // a page of the hub itself (a file), with the same sign-in
@@ -319,7 +335,9 @@ static SIGN_IN: Mutex<nav::SignIn> = Mutex::new(nav::SignIn::new());
 /// UNVERIFIED on real hardware (WebView2 on Windows): the issuer's redirect is seen here as a
 /// navigation of its own.
 pub(crate) fn sign_in_stays(hub: &Url, to: &Url) -> bool {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     let mut state = SIGN_IN.lock().unwrap_or_else(|e| e.into_inner());
     state.route(hub, to, now) == Some(true)
 }
@@ -361,9 +379,12 @@ const TRAY: &str = "tray";
 
 /// The direction of an Alt+Shift+arrow key, or None for any other key.
 fn focus_dir(shortcut: &Shortcut) -> Option<wm::Dir> {
-    wm::Dir::ALL
-        .into_iter()
-        .find(|d| d.key().parse::<Shortcut>().map(|s| s == *shortcut).unwrap_or(false))
+    wm::Dir::ALL.into_iter().find(|d| {
+        d.key()
+            .parse::<Shortcut>()
+            .map(|s| s == *shortcut)
+            .unwrap_or(false)
+    })
 }
 
 /// Registers Alt+Shift+arrow and starts following the windows (Windows only).
@@ -435,8 +456,14 @@ pub(crate) fn say_in_tray(app: &AppHandle, say: &str) {
 }
 
 fn is_arrange_key(app: &AppHandle, shortcut: &Shortcut) -> bool {
-    let key = load_config(app).map(|c| c.arrange_key).unwrap_or_else(default_arrange_key);
-    !key.is_empty() && key.parse::<Shortcut>().map(|s| s == *shortcut).unwrap_or(false)
+    let key = load_config(app)
+        .map(|c| c.arrange_key)
+        .unwrap_or_else(default_arrange_key);
+    !key.is_empty()
+        && key
+            .parse::<Shortcut>()
+            .map(|s| s == *shortcut)
+            .unwrap_or(false)
 }
 
 /// "Arrange my windows" (#321): opens the arranger over the screen of the window in front.
@@ -513,7 +540,9 @@ pub fn run() {
     // take screenshots of the real overlay; set before the first web view starts
     devtools::enable_from_env();
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| on_key(app, false)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            on_key(app, false)
+        }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(
@@ -559,18 +588,26 @@ pub fn run() {
         .manage(overlay::Overlay::default())
         .setup(|app| {
             let handle = app.handle().clone();
-            let key = load_config(&handle).map(|c| c.key).unwrap_or_else(default_key);
+            let key = load_config(&handle)
+                .map(|c| c.key)
+                .unwrap_or_else(default_key);
             if let Err(e) = handle.global_shortcut().register(key.as_str()) {
                 eprintln!("the key {key} could not be registered: {e}");
             }
             if overlay_mode(&handle) {
-                let ck = load_config(&handle).map(|c| c.clipper_key).unwrap_or_else(default_clipper_key);
+                let ck = load_config(&handle)
+                    .map(|c| c.clipper_key)
+                    .unwrap_or_else(default_clipper_key);
                 if let Err(e) = handle.global_shortcut().register(ck.as_str()) {
                     eprintln!("the Clipper key {ck} could not be registered: {e}");
                 }
-                let ak = load_config(&handle).map(|c| c.all_key).unwrap_or_else(default_all_key);
+                let ak = load_config(&handle)
+                    .map(|c| c.all_key)
+                    .unwrap_or_else(default_all_key);
                 if let Err(e) = handle.global_shortcut().register(ak.as_str()) {
-                    eprintln!("the key {ak} (overlay on every screen) could not be registered: {e}");
+                    eprintln!(
+                        "the key {ak} (overlay on every screen) could not be registered: {e}"
+                    );
                 }
                 // the herald waits at the screen's corner, hidden, until a task of the person ends
                 let h = handle.clone();
@@ -594,10 +631,14 @@ pub fn run() {
                         eprintln!("the arranger could not be built: {e}");
                     }
                 });
-                let ak = load_config(&handle).map(|c| c.arrange_key).unwrap_or_else(default_arrange_key);
+                let ak = load_config(&handle)
+                    .map(|c| c.arrange_key)
+                    .unwrap_or_else(default_arrange_key);
                 if !ak.is_empty() {
                     if let Err(e) = handle.global_shortcut().register(ak.as_str()) {
-                        eprintln!("the key {ak} (arrange the windows) could not be registered: {e}");
+                        eprintln!(
+                            "the key {ak} (arrange the windows) could not be registered: {e}"
+                        );
                     }
                 }
             }
@@ -607,7 +648,9 @@ pub fn run() {
             let tidy = MenuItem::with_id(app, "arrange", say.arrange, cfg!(windows), None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", say.quit, true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &open, &tidy, &quit])?;
-            let mut tray = TrayIconBuilder::with_id(TRAY).menu(&menu).tooltip("Topcoat");
+            let mut tray = TrayIconBuilder::with_id(TRAY)
+                .menu(&menu)
+                .tooltip("Topcoat");
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }

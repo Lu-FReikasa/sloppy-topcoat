@@ -23,7 +23,9 @@ from topcoat_hub.models import SheetRow
 from topcoat_hub.sheets import chordpro, rules
 from topcoat_hub.sheets.store import SheetError, SheetStore
 
-NOTE = "tidy rules (#145): chords as text, tab blocks, header"  # kept: the written versions carry it
+NOTE = (
+    "tidy rules (#145): chords as text, tab blocks, header"  # kept: the written versions carry it
+)
 
 
 def _plain(text: str) -> str:
@@ -39,7 +41,9 @@ def _shape(sheet: chordpro.Sheet) -> tuple[int, int, int]:
 
 async def retidy(db, user_id, apply: bool, out: defaultdict) -> None:
     rows = (
-        await db.scalars(select(SheetRow).where(SheetRow.user_id == user_id).order_by(SheetRow.created_at))
+        await db.scalars(
+            select(SheetRow).where(SheetRow.user_id == user_id).order_by(SheetRow.created_at)
+        )
     ).all()
     newest: dict[str, SheetRow] = {}
     for r in rows:  # oldest first: the last one per song wins
@@ -88,7 +92,9 @@ async def retidy(db, user_id, apply: bool, out: defaultdict) -> None:
 
 async def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--apply", action="store_true", help="write new versions (default: dry run)")
+    parser.add_argument(
+        "--apply", action="store_true", help="write new versions (default: dry run)"
+    )
     args = parser.parse_args()
     sessionmaker = make_sessionmaker(make_engine(Settings().database_url))
     out: defaultdict = defaultdict(int)

@@ -389,6 +389,23 @@
       "tooLong": "Der Pfad ist zu lang (höchstens 512 Zeichen).",
       "duplicate": "Dieser Ordner steht schon in der Liste."
     },
+    "media": {
+      "heading": "Wiedergabeverlauf von Medienservern",
+      "hint": "Die Datenbankdatei von Plex oder Jellyfin, die media.history mit festen Abfragen liest: wer was auf welchem Gerät abgespielt hat, und die Wiedergabeeinstellungen. Passwörter und Tokens werden nie gelesen. Die Datei ist kein freigegebener Ordner: Die Dateiwerkzeuge sehen weder sie noch die Dateien daneben. Binden Sie den Ordner der Datenbank schreibgeschützt in den Node ein und nennen Sie hier die Datei.",
+      "plexLabel": "Plex-Datenbankdatei",
+      "jellyfinLabel": "Jellyfin-Datenbankdatei",
+      "plexPlaceholder": "/…/Plug-in Support/Databases/com.plexapp.plugins.library.db",
+      "jellyfinPlaceholder": "/…/data/jellyfin.db",
+      "save": "Datenbanken speichern",
+      "saveNote": "Das Speichern einer Datei schaltet media.history für diesen Node ein und erlaubt auch Capability-Aufrufe (capability.invoke), die es braucht. Leeren Sie beide Felder, um es auszuschalten.",
+      "problem": {
+        "notFile": "Verwenden Sie den absoluten Linux-Pfad der Datenbankdatei, beginnend mit /.",
+        "unc": "Netzwerkpfade (UNC) und Gerätepfade werden nicht angenommen.",
+        "dots": "Ein Pfad mit .- oder ..-Segmenten wird nicht angenommen.",
+        "tooLong": "Der Pfad ist zu lang (höchstens 512 Zeichen).",
+        "uriChars": "Der Pfad darf kein ?, # oder % enthalten."
+      }
+    },
     "windowsHeading": "Windows-Prüfungen",
     "windowsHint": "Ereignisprotokoll, Dienste, Treiber, Datenträger, Netzwerk, Autostart und mehr: feste Nur-Lese-Skripte des Node. Niemand kann ihm einen Befehl mitgeben. Aus, bis Sie sie einschalten.",
     "windowsToggle": "Windows-Lesechecks (windows.*) für diesen Node einschalten"
@@ -2620,7 +2637,29 @@
       "results": "Ergebnisse"
     },
     "look": "Untersuchen",
-    "lookShow": "Untersuchung zeigen"
+    "lookShow": "Untersuchung zeigen",
+    "lab": {
+      "titleOne": "Labor-Übersicht: 1 neuer Befund auf {{nodes}}",
+      "titleMany": "Labor-Übersicht: {{count}} neue Befunde auf {{nodes}}",
+      "machines": "{{count}} Maschinen",
+      "more": "… und {{count}} weitere",
+      "line": {
+        "new_error_template": "neuer Fehler {{label}} (×{{count}})",
+        "error_burst": "{{label}}: ×{{count}}, sonst ×{{usual}}",
+        "restart": "{{component}} {{event}}",
+        "unhealthy": "nicht in Ordnung: {{problem}}",
+        "disk": "Platte fast voll: {{problem}}",
+        "monitor_down": "Monitor {{monitor}} ist ausgefallen",
+        "node_offline": "seit zwei Läufen offline"
+      },
+      "event": {
+        "restarted": "neu gestartet",
+        "exited": "beendet",
+        "oom_killed": "wegen Speichermangel beendet",
+        "unit_failed": "fehlgeschlagen",
+        "unit_restart": "neu gestartet"
+      }
+    }
   },
   "handover": {
     "class": {
@@ -3408,6 +3447,7 @@
       "report": "Legt einen eigenen Bericht ab",
       "mode": "Art",
       "rule": "Regel",
+      "askAs": "Antwortet als",
       "as": "Jedes Element heißt",
       "collect": "Sammelt nach jeder Runde",
       "into": "In die Liste",

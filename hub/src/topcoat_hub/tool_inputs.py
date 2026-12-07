@@ -6,6 +6,12 @@ Since node build 0.2.23, docker.logs failed on ``lines: 1000`` (the node takes a
 * ``fit_numbers``: a number above the schema's ``maximum`` (or below its ``minimum``) becomes that
   bound, an empty value of an optional number is left out (the tool's default), a number written
   as text becomes the number. Each change is one note the model reads with the result.
+* ``blank_text``: an optional text input that is empty or a model's word for nothing ("null",
+  "none", "undefined") is left out, so the tool uses its default (live u-d07c: docker.stats with
+  ``container: "null"`` failed, the model's retry with ``""`` failed on the name pattern, and the
+  run ended without progress). An enum that names such a word keeps it, and so does a text the
+  tool searches for or types (``contains``, ``grep``, ``query``: "null" in a log line is a real
+  search); there only an empty value is left out.
 * ``logs_reroute``: docker.logs with a text filter is the call logs.search makes; when the same
   node offers logs.search in this run, that call is made instead, with a note.
 * ``events_fix``: windows.events with a ``preset`` and the ``log``, ``provider`` or ``ids`` the
@@ -13,6 +19,10 @@ Since node build 0.2.23, docker.logs failed on ``lines: 1000`` (the node takes a
   (live Verwaltung runs: a model wrote its own reasoning, question marks included, into the
   provider): those fields are left out, with a note. Leaving out a filter shows more of the same
   read-only log, never anything another call could not show.
+* ``until_fix`` (#754): a tool that takes ``since`` but not ``until`` (windows.events and
+  media.history on nodes before 0.2.29) refused a call with ``until`` although its intent is
+  clear. ``until`` is left out and the note says the read runs from since to now, so later
+  entries may be in the answer. A tool that takes ``until`` is left alone.
 
 Nothing here widens what a call may do: the input only gets narrower or moves to another read-only
 capability of the same node that the run already has, and the call then passes every check a
@@ -21,6 +31,64 @@ model's own call passes (scope, grants, audit)."""
 import math
 import re
 from typing import Any
+
+_NOTHING = frozenset({"", "null", "none", "undefined", "nil"})
+# inputs whose text is searched for, matched or typed: the word "null" there is a real value
+_FREE_TEXT = frozenset(
+    {"contains", "grep", "query", "find", "name_contains", "value", "text", "pattern", "match"}
+)
+
+
+def blank_text(
+    capability: str, call_input: dict[str, Any], schema: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """The input without its optional text fields that say nothing (see the module text)."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict) or not isinstance(call_input, dict):
+        return call_input, []
+    required = set(schema.get("required") or [])
+    out, notes = dict(call_input), []
+    for key, value in call_input.items():
+        spec = props.get(key)
+        if key in required or not isinstance(spec, dict) or spec.get("type") != "string":
+            continue
+        if value is not None:
+            if not isinstance(value, str):
+                continue
+            word = value.strip().lower()
+            if word and (key in _FREE_TEXT or word not in _NOTHING):
+                continue
+        if isinstance(spec.get("enum"), list) and value in spec["enum"]:
+            continue  # a word the tool itself offers
+        del out[key]
+        notes.append(f"left out the empty {key}: {capability} without it uses its default")
+    return out, notes
+
+
+_NOT_TIMED = ("github.", "web.", "repo.", "project.")
+
+
+def time_window(
+    capability: str, call_input: dict[str, Any], schema: Any, window: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """The time range the question names (``question_time.Window``), for a call to a time-filtered
+    read that gives none: without it the tool reads its default (often the last 24 hours) and a
+    look a day later finds nothing (live U12: a crash the question dated was "not found"). The
+    model's own since or until always wins."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if window is None or not isinstance(props, dict) or not isinstance(call_input, dict):
+        return call_input, []
+    if capability.startswith(_NOT_TIMED):
+        return call_input, []  # code and the web: a date in the question is no log window
+    if "since" not in props or call_input.get("since") or call_input.get("until"):
+        return call_input, []
+    out = {**call_input, "since": window.since_text()}
+    added = f"since={out['since']}"
+    if "until" in props:
+        out["until"] = window.until_text()
+        added += f", until={out['until']}"
+    return out, [f"added {added}: the question names {window.named}"]
+
 
 # keys a model uses for a text filter of docker.logs
 _FILTER_KEYS = ("pattern", "grep", "filter", "search", "query", "text", "match")
@@ -108,6 +176,31 @@ def logs_reroute(
     if "since" not in search:
         note += " (it looks back 1 h; give since for longer)"
     return "logs.search", search, note
+
+
+def until_fix(
+    capability: str, call_input: dict[str, Any], schema: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """The input without an ``until`` its tool does not take (see the module text)."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if (
+        not isinstance(props, dict)
+        or not isinstance(call_input, dict)
+        or "until" not in call_input
+        or "until" in props
+        or "since" not in props
+    ):
+        return call_input, []
+    out = dict(call_input)
+    until = out.pop("until")
+    if until in (None, ""):
+        return out, []
+    # the model's own text: cut like the node's 40-character until, never echoed at length
+    shown = until[:40] if isinstance(until, str) else "(not a time)"
+    return out, [
+        f"left out until {shown!r}: {capability} on this node takes since but no until, so it "
+        "read from since to now; entries after that time can be in the answer, check their times"
+    ]
 
 
 # what the node takes as a provider (cap_winread.go): letters, digits, space, . _ - *, max 100
