@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -131,6 +132,17 @@ func releaseTree(t *testing.T) (rel, lasting string) {
 	return rel, lasting
 }
 
+// releaseOpts switches releases on with a fixed volume and a Windows and profiles folder on a drive
+// the test's temporary folders are not on, so the tests read the same on a Windows runner (whose
+// temporary folder lies inside a profile) as on Linux.
+func releaseOpts(o Options) Options {
+	o.ReleasesOn = true
+	o.FixedVolume = func(string) bool { return true }
+	o.SystemRoot = `Q:\Windows`
+	o.ProfilesDir = func() string { return `Q:\Users` }
+	return o
+}
+
 func releaseCtx(t *testing.T, l *ReleaseLedger, id, task string) context.Context {
 	t.Helper()
 	r, err := l.Begin(id, task)
@@ -147,7 +159,7 @@ func TestFilesUnderARelease(t *testing.T) {
 	r := testRelease(rel, time.Now().Add(30*time.Minute))
 	r.MaxReads = 4
 	l.Apply([]protocol.TempReadRoot{r})
-	o := Options{ReleasesOn: true, ReadRoots: []string{lasting}}
+	o := releaseOpts(Options{ReadRoots: []string{lasting}})
 	ctx := releaseCtx(t, l, relID, relTask)
 
 	out, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "crash.log")}))
@@ -194,7 +206,7 @@ func TestReleaseByteCap(t *testing.T) {
 	r.MaxBytes = 3000 // big.log is 4097 bytes
 	l.Apply([]protocol.TempReadRoot{r})
 	ctx := releaseCtx(t, l, relID, relTask)
-	o := Options{ReleasesOn: true}
+	o := releaseOpts(Options{})
 	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "big.log")})); err == nil || !strings.Contains(err.Error(), "caps") {
 		t.Fatalf("over the byte cap: %v", err)
 	}
@@ -218,14 +230,17 @@ func TestReleaseNotTakenWhereOff(t *testing.T) {
 }
 
 func TestReleaseRootsNeverReleased(t *testing.T) {
-	linux := Options{ReleasesOn: true, evalRoot: func(p string) string { return p }}
-	for _, p := range []string{"/", "/proc", "/proc/1", "/sys/kernel", "/dev", "/home/someone", "/etc/ssl", "/var/lib/topcoat-node/logs", "/srv/app/.ssh", "/srv/app/Local Storage"} {
-		if linux.releaseRootRefused(p) == nil {
-			t.Errorf("released %s", p)
+	// the POSIX rules (a Windows node always takes the Windows ones)
+	if runtime.GOOS != "windows" {
+		linux := Options{ReleasesOn: true, evalRoot: func(p string) string { return p }}
+		for _, p := range []string{"/", "/proc", "/proc/1", "/sys/kernel", "/dev", "/home/someone", "/etc/ssl", "/var/lib/topcoat-node/logs", "/srv/app/.ssh", "/srv/app/Local Storage"} {
+			if linux.releaseRootRefused(p) == nil {
+				t.Errorf("released %s", p)
+			}
 		}
-	}
-	if err := linux.releaseRootRefused("/srv/game/logs"); err != nil {
-		t.Fatal(err)
+		if err := linux.releaseRootRefused("/srv/game/logs"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	win := Options{ReleasesOn: true, winRules: true, SystemRoot: `C:\Windows`, ProfilesDir: func() string { return `C:\Users` },
 		FixedVolume: func(p string) bool { return strings.EqualFold(p[:1], "C") }, evalRoot: func(p string) string { return p }}
@@ -270,7 +285,7 @@ func TestReleaseNeverReachesTheNodesOwnFolders(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(own, "node.log"), []byte("own\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o := Options{ReleasesOn: true, NodeDirs: []string{own}}
+	o := releaseOpts(Options{NodeDirs: []string{own}})
 	if o.releaseRootRefused(own) == nil || o.releaseRootRefused(filepath.Join(own, "logs")) == nil {
 		t.Fatal("the node's own folder was released")
 	}
@@ -294,7 +309,7 @@ func TestReleaseRootWithALinkRefused(t *testing.T) {
 	if err := os.Symlink(rel, link); err != nil {
 		t.Skip("no symlinks here:", err)
 	}
-	o := Options{ReleasesOn: true}
+	o := releaseOpts(Options{})
 	if o.releaseRootRefused(rel) != nil {
 		t.Fatal("the folder itself must be releasable")
 	}
