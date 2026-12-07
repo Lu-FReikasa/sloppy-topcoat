@@ -134,8 +134,10 @@ def evaluate(
             found = replace(found, reason=f"{found.reason}, on a worker", worker=True)
     if found is None:
         # without ``worker`` (or none fits) a worker's model is a candidate only when the pool
-        # has nothing else, as before
-        found = _evaluate(spec, staff or candidates, avoid=avoid, same_as=same_as)
+        # has nothing else, as before; a worker pick's ``min_tps`` is the workers' floor and
+        # does not follow it there (the lane then runs as without ``worker``)
+        rest = {k: v for k, v in spec.items() if k != "min_tps"} if spec.get("worker") else spec
+        found = _evaluate(rest, staff or candidates, avoid=avoid, same_as=same_as)
     if found is not None and spec.get("exclusive"):
         found = replace(found, exclusive=True)
     return found
@@ -214,6 +216,16 @@ def _evaluate(
     )
 
 
+def same_side(picked: Picked, candidates: list[Candidate]) -> list[Candidate]:
+    """The candidates a picked step may move to (another node for #571, a retry after a cut
+    answer): a worker's pick stays on the workers, any other off them, unless the pool holds
+    only workers (every other node is gone): then the workers are what the pick came from."""
+    side = [c for c in candidates if c.worker == picked.worker]
+    if side or picked.worker:
+        return side
+    return list(candidates)
+
+
 def place_exclusive(
     picked: Picked,
     candidates: list[Candidate],
@@ -234,8 +246,7 @@ def place_exclusive(
     if not picked.exclusive or picked.pinned or not picked.node:
         return picked
     hosts = sorted(
-        # a worker's pick stays on the workers, any other off them
-        (c for c in candidates if c.model == picked.model and c.worker == picked.worker),
+        (c for c in same_side(picked, candidates) if c.model == picked.model),
         key=lambda c: (c.node != picked.node, -(c.tps or 0.0), c.node),
     )
     nodes = list(dict.fromkeys(c.node for c in hosts))

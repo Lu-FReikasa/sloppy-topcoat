@@ -219,3 +219,37 @@ async def test_a_pinned_request_waits_in_the_gateway_for_room(monkeypatch) -> No
             fake, "m@node-amd", "POST", "/v1/chat/completions", {}, wait_pinned=True
         )  # type: ignore[arg-type]
     assert slept == []
+
+
+@pytest.mark.asyncio
+async def test_a_cut_answer_moves_between_workers_when_only_workers_are_left(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """#636 review: every GPU node gone, the pool holds only workers (marked as such); a pick
+    without ``worker`` landed on one of them and its retry still finds the other."""
+    gw = Gateway(NodePolicy(), [cut(), OK])
+    p = ports(gw)
+    pool = [
+        picks.Candidate("small", "node-laptop", worker=True),
+        picks.Candidate("small", "node-cpu", worker=True),
+    ]
+
+    async def candidates() -> list[picks.Candidate]:
+        return pool
+
+    monkeypatch.setattr(p, "candidates", candidates)
+    picked = picks.evaluate({}, pool)
+    assert picked and not picked.worker
+    assert await p.ask(MSGS, picked, 100, 0.0) == ("ok", "small")
+    assert len(gw.sent) == 2 and gw.sent[0] != gw.sent[1]
+    # a worker pick's retry stays on the workers; a staff pick's never goes there
+    staff = [picks.Candidate("small", "node-a"), *pool]
+    gw2 = Gateway(NodePolicy(), [cut(), cut()])
+    p2 = ports(gw2)
+
+    async def mixed() -> list[picks.Candidate]:
+        return staff
+
+    monkeypatch.setattr(p2, "candidates", mixed)
+    on_a = picks.Picked("small", "node-a", "best of the pool")
+    with pytest.raises(BlockFailure):
+        await p2.ask(MSGS, on_a, 100, 0.0)
+    assert gw2.sent == ["small@node-a"]  # no other non-worker node: no retry onto a worker

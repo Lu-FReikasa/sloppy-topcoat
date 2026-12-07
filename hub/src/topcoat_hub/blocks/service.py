@@ -217,8 +217,10 @@ class HubBlockPorts:
             return requested, model
         if picked is None:
             return await self._house_target(without=node)
-        for c in await self.candidates():
-            if c.model == model and c.node != node and c.worker == getattr(picked, "worker", False):
+        found = await self.candidates()
+        side = picks.same_side(picked, found) if isinstance(picked, picks.Picked) else found
+        for c in side:
+            if c.model == model and c.node != node:
                 return f"{c.model}@{c.node}", c.model
         return None
 

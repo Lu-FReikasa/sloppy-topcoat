@@ -759,6 +759,12 @@ def test_a_worker_pick_takes_the_workers_model_and_others_never_do() -> None:
 def test_a_worker_pick_falls_back_to_the_pool_when_no_worker_fits() -> None:
     slow = pick.evaluate({"worker": True, "min_tps": 20}, WITH_WORKER, avoid={"big"})
     assert slow and (slow.model, slow.worker) == ("small", False)  # the worker is too slow
+    # the floor is the workers': the fallback does not drop a slow measured pool model
+    slow_pool = [*WITH_WORKER[:2], pick.Candidate("crawl", "node-c", tps=3)]
+    fell = pick.evaluate({"worker": True, "min_tps": 20, "rank": "largest"}, slow_pool)
+    assert fell and fell.model == "big"
+    only_slow = pick.evaluate({"worker": True, "min_tps": 20}, slow_pool[2:])
+    assert only_slow and only_slow.model == "crawl"
     none = pick.evaluate({"worker": True}, WITH_WORKER[:2], avoid={"big"})
     assert none and none.model == "small"
     # the worker wrote the text: it is no independent check, the pool's other model is
@@ -777,6 +783,18 @@ def test_an_exclusive_pick_stays_on_its_side_of_the_workers() -> None:
     loaded = {"node-a": {"other"}, "node-laptop": {"m"}}
     got = pick.place_exclusive(picked, pool, loaded, {"node-a": 1, "node-laptop": 1})
     assert got == picked  # never onto the worker, although it holds the model
+
+    # every other node gone: the pool holds only workers, and a pick without ``worker`` that
+    # landed on one still moves to the worker that holds its model (#636 review)
+    workers = [
+        pick.Candidate("small", "lap", tps=20, worker=True),
+        pick.Candidate("small", "cpu", tps=10, loaded=True, worker=True),
+        pick.Candidate("other", "lap", tps=20, loaded=True, worker=True),
+    ]
+    on_lap = pick.Picked("small", "lap", "best of the pool", exclusive=True)
+    loaded = {"lap": {"other"}, "cpu": {"small"}}
+    got = pick.place_exclusive(on_lap, workers, loaded, {"lap": 1, "cpu": 1})
+    assert (got.node, got.exclusive) == ("cpu", False)
 
 
 def test_the_team_with_workers_differs_only_in_its_form_check() -> None:
