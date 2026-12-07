@@ -162,6 +162,64 @@
     "title": "AppGroupsRequest",
     "type": "object"
    },
+   "ApplicationTable": {
+    "additionalProperties": false,
+    "properties": {
+     "channel_keys": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Channel Keys",
+      "type": "array"
+     },
+     "keys": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Keys",
+      "type": "array"
+     },
+     "preview": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/RowPreview"
+      },
+      "title": "Preview",
+      "type": "object"
+     },
+     "priorities": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Priorities",
+      "type": "array"
+     },
+     "rows": {
+      "additionalProperties": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Rows",
+      "type": "object"
+     },
+     "system_keys": {
+      "items": {
+       "type": "string"
+      },
+      "title": "System Keys",
+      "type": "array"
+     }
+    },
+    "required": [
+     "keys",
+     "system_keys",
+     "channel_keys",
+     "priorities",
+     "rows",
+     "preview"
+    ],
+    "title": "ApplicationTable",
+    "type": "object"
+   },
    "ApplyBody": {
     "additionalProperties": false,
     "description": "``selection``: the items (0-based) that stay ticked; none = all of them.",
@@ -417,6 +475,42 @@
     "title": "ChatPolicyUpdate",
     "type": "object"
    },
+   "ChatPolicyView": {
+    "additionalProperties": false,
+    "description": "The stored chat policy and what it comes to at each effort level.",
+    "properties": {
+     "levels": {
+      "additionalProperties": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Levels",
+      "type": "object"
+     },
+     "numbers": {
+      "additionalProperties": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "title": "Numbers",
+      "type": "object"
+     },
+     "policy": {
+      "additionalProperties": true,
+      "title": "Policy",
+      "type": "object"
+     }
+    },
+    "required": [
+     "policy",
+     "levels",
+     "numbers"
+    ],
+    "title": "ChatPolicyView",
+    "type": "object"
+   },
    "ChatSettingsUpdate": {
     "additionalProperties": false,
     "description": "The user's three settings; a missing or null value resets it to the default.",
@@ -517,6 +611,20 @@
      "project_id"
     ],
     "title": "CheckIssuesBody",
+    "type": "object"
+   },
+   "ChoiceMode": {
+    "additionalProperties": false,
+    "properties": {
+     "mode": {
+      "title": "Mode",
+      "type": "string"
+     }
+    },
+    "required": [
+     "mode"
+    ],
+    "title": "ChoiceMode",
     "type": "object"
    },
    "CloneLocal": {
@@ -1944,6 +2052,113 @@
      "max_loaded"
     ],
     "title": "MaxLoadedUpdate",
+    "type": "object"
+   },
+   "MeasurementRow": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "title": "Application",
+      "type": "string"
+     },
+     "cached_share": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached Share"
+     },
+     "cancelled": {
+      "title": "Cancelled",
+      "type": "integer"
+     },
+     "cut_off": {
+      "title": "Cut Off",
+      "type": "integer"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "generated_tps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generated Tps"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "prompt_tps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt Tps"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     },
+     "waited_seconds": {
+      "title": "Waited Seconds",
+      "type": "number"
+     }
+    },
+    "required": [
+     "application",
+     "model",
+     "node",
+     "requests",
+     "failed",
+     "cancelled",
+     "cut_off",
+     "waited_seconds",
+     "generated_tps",
+     "prompt_tps",
+     "cached_share"
+    ],
+    "title": "MeasurementRow",
+    "type": "object"
+   },
+   "Measurements": {
+    "additionalProperties": false,
+    "properties": {
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/MeasurementRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     }
+    },
+    "required": [
+     "days",
+     "rows"
+    ],
+    "title": "Measurements",
     "type": "object"
    },
    "MemoryItemOut": {
@@ -3389,6 +3604,49 @@
     "title": "MessageFeedback",
     "type": "object"
    },
+   "ModelSwitches": {
+    "additionalProperties": false,
+    "properties": {
+     "cells": {
+      "items": {
+       "$ref": "#/components/schemas/SwitchCell"
+      },
+      "title": "Cells",
+      "type": "array"
+     },
+     "choice_mode": {
+      "title": "Choice Mode",
+      "type": "string"
+     },
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "review_load_share": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Review Load Share"
+     },
+     "totals": {
+      "$ref": "#/components/schemas/SwitchTotals"
+     }
+    },
+    "required": [
+     "days",
+     "choice_mode",
+     "totals",
+     "cells",
+     "review_load_share"
+    ],
+    "title": "ModelSwitches",
+    "type": "object"
+   },
    "MoveBody": {
     "additionalProperties": false,
     "description": "``parent_id: null`` moves a node to the top of its project.",
@@ -4252,6 +4510,181 @@
     "title": "PolicyUpdate",
     "type": "object"
    },
+   "PoolModel": {
+    "additionalProperties": false,
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "capabilities": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Capabilities",
+      "type": "object"
+     },
+     "kinds": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Kinds",
+      "type": "array"
+     },
+     "kinds_source": {
+      "title": "Kinds Source",
+      "type": "string"
+     },
+     "loaded": {
+      "title": "Loaded",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "profile": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Profile",
+      "type": "object"
+     },
+     "size_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size Mb"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+     },
+     "tps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tps"
+     }
+    },
+    "required": [
+     "name",
+     "loaded",
+     "available",
+     "kinds",
+     "tags",
+     "kinds_source",
+     "capabilities",
+     "profile",
+     "size_mb",
+     "tps"
+    ],
+    "title": "PoolModel",
+    "type": "object"
+   },
+   "PoolNode": {
+    "additionalProperties": false,
+    "properties": {
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "house": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "House"
+     },
+     "house_rank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "House Rank"
+     },
+     "max_loaded": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Loaded"
+     },
+     "models": {
+      "items": {
+       "$ref": "#/components/schemas/PoolModel"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "on_demand": {
+      "title": "On Demand",
+      "type": "boolean"
+     },
+     "restricted": {
+      "title": "Restricted",
+      "type": "boolean"
+     },
+     "worker": {
+      "title": "Worker",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "node",
+     "node_id",
+     "connected",
+     "restricted",
+     "max_loaded",
+     "house",
+     "house_rank",
+     "worker",
+     "on_demand",
+     "models"
+    ],
+    "title": "PoolNode",
+    "type": "object"
+   },
    "PoolsUpdate": {
     "additionalProperties": false,
     "description": "The pools of all nodes: a node left out has no pool (every model).",
@@ -4269,6 +4702,35 @@
      "pools"
     ],
     "title": "PoolsUpdate",
+    "type": "object"
+   },
+   "PoolsView": {
+    "additionalProperties": false,
+    "properties": {
+     "default_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Model"
+     },
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/PoolNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "nodes",
+     "default_model"
+    ],
+    "title": "PoolsView",
     "type": "object"
    },
    "PrefsBody": {
@@ -4385,6 +4847,34 @@
      "node"
     ],
     "title": "ProbeRequest",
+    "type": "object"
+   },
+   "ProbeResults": {
+    "additionalProperties": false,
+    "properties": {
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "results": {
+      "additionalProperties": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Results",
+      "type": "object"
+     }
+    },
+    "required": [
+     "model",
+     "node",
+     "results"
+    ],
+    "title": "ProbeResults",
     "type": "object"
    },
    "ProfileBody": {
@@ -4722,6 +5212,126 @@
      "message"
     ],
     "title": "PushRequest",
+    "type": "object"
+   },
+   "QualityCounters": {
+    "additionalProperties": false,
+    "properties": {
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "floors": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Floors",
+      "type": "object"
+     },
+     "min_looks": {
+      "title": "Min Looks",
+      "type": "integer"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/QualityRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     }
+    },
+    "required": [
+     "days",
+     "min_looks",
+     "floors",
+     "rows"
+    ],
+    "title": "QualityCounters",
+    "type": "object"
+   },
+   "QualityFloors": {
+    "additionalProperties": false,
+    "properties": {
+     "floors": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Floors",
+      "type": "object"
+     }
+    },
+    "required": [
+     "floors"
+    ],
+    "title": "QualityFloors",
+    "type": "object"
+   },
+   "QualityRow": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "title": "Application",
+      "type": "string"
+     },
+     "below_floor": {
+      "title": "Below Floor",
+      "type": "boolean"
+     },
+     "error": {
+      "title": "Error",
+      "type": "integer"
+     },
+     "floor": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Floor"
+     },
+     "hint": {
+      "title": "Hint",
+      "type": "integer"
+     },
+     "looks": {
+      "title": "Looks",
+      "type": "integer"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "integer"
+     },
+     "ok_share": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ok Share"
+     }
+    },
+    "required": [
+     "application",
+     "model",
+     "looks",
+     "ok",
+     "hint",
+     "error",
+     "ok_share",
+     "floor",
+     "below_floor"
+    ],
+    "title": "QualityRow",
     "type": "object"
    },
    "RelationBody": {
@@ -5064,6 +5674,56 @@
     "title": "RolloutBody",
     "type": "object"
    },
+   "RowPreview": {
+    "additionalProperties": false,
+    "description": "What a row of the table would use now, and why (``why`` is a code for the GUI's words).",
+    "properties": {
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "why": {
+      "title": "Why",
+      "type": "string"
+     },
+     "why_args": {
+      "additionalProperties": true,
+      "title": "Why Args",
+      "type": "object"
+     }
+    },
+    "required": [
+     "model",
+     "node",
+     "reason",
+     "why",
+     "why_args"
+    ],
+    "title": "RowPreview",
+    "type": "object"
+   },
    "RunList": {
     "additionalProperties": false,
     "properties": {
@@ -5174,6 +5834,147 @@
      "program"
     ],
     "title": "SaveRequest",
+    "type": "object"
+   },
+   "SchedulingEvent": {
+    "additionalProperties": false,
+    "description": "One entry of the in-memory history of scheduling changes (``SchedulingLog``).",
+    "properties": {
+     "actor": {
+      "title": "Actor",
+      "type": "string"
+     },
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "ts": {
+      "title": "Ts",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ts",
+     "kind",
+     "actor",
+     "detail",
+     "ok"
+    ],
+    "title": "SchedulingEvent",
+    "type": "object"
+   },
+   "SchedulingNode": {
+    "additionalProperties": false,
+    "properties": {
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "loaded": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Loaded",
+      "type": "array"
+     },
+     "models": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "state",
+     "connected",
+     "kind",
+     "loaded",
+     "models"
+    ],
+    "title": "SchedulingNode",
+    "type": "object"
+   },
+   "SchedulingView": {
+    "additionalProperties": false,
+    "description": "``GET /api/scheduling`` and every change of the policy that answers with it.",
+    "properties": {
+     "customised": {
+      "title": "Customised",
+      "type": "boolean"
+     },
+     "embedding_choices": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Embedding Choices",
+      "type": "array"
+     },
+     "embedding_model": {
+      "title": "Embedding Model",
+      "type": "string"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/SchedulingEvent"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/SchedulingNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "paused_until": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Paused Until"
+     }
+    },
+    "required": [
+     "embedding_model",
+     "embedding_choices",
+     "nodes",
+     "paused_until",
+     "customised",
+     "history"
+    ],
+    "title": "SchedulingView",
     "type": "object"
    },
    "ScopeBody": {
@@ -5717,6 +6518,109 @@
     "title": "SupersedeBody",
     "type": "object"
    },
+   "SwitchCell": {
+    "additionalProperties": false,
+    "description": "Loads and switches of one node on one day.",
+    "properties": {
+     "date": {
+      "title": "Date",
+      "type": "string"
+     },
+     "loads": {
+      "title": "Loads",
+      "type": "integer"
+     },
+     "loads_by_work": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Loads By Work",
+      "type": "object"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     },
+     "review_loads": {
+      "title": "Review Loads",
+      "type": "integer"
+     },
+     "switches": {
+      "title": "Switches",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "date",
+     "node",
+     "requests",
+     "loads",
+     "switches",
+     "review_loads",
+     "loads_by_work"
+    ],
+    "title": "SwitchCell",
+    "type": "object"
+   },
+   "SwitchTotals": {
+    "additionalProperties": false,
+    "properties": {
+     "loads": {
+      "title": "Loads",
+      "type": "integer"
+     },
+     "loads_by_reason": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Loads By Reason",
+      "type": "object"
+     },
+     "loads_by_work": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Loads By Work",
+      "type": "object"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     },
+     "review_loads": {
+      "title": "Review Loads",
+      "type": "integer"
+     },
+     "review_requests": {
+      "title": "Review Requests",
+      "type": "integer"
+     },
+     "switches": {
+      "title": "Switches",
+      "type": "integer"
+     },
+     "waited_seconds_on_loads": {
+      "title": "Waited Seconds On Loads",
+      "type": "number"
+     }
+    },
+    "required": [
+     "requests",
+     "loads",
+     "switches",
+     "review_requests",
+     "review_loads",
+     "waited_seconds_on_loads",
+     "loads_by_work",
+     "loads_by_reason"
+    ],
+    "title": "SwitchTotals",
+    "type": "object"
+   },
    "SystemUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -5913,6 +6817,28 @@
      }
     },
     "title": "TagUpdate",
+    "type": "object"
+   },
+   "TaskStarted": {
+    "additionalProperties": false,
+    "description": "A background job started by hand: ``started`` is what its own start answers (the digest\ncounts the chats it queued, the others say yes).",
+    "properties": {
+     "started": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "integer"
+       }
+      ],
+      "title": "Started"
+     }
+    },
+    "required": [
+     "started"
+    ],
+    "title": "TaskStarted",
     "type": "object"
    },
    "TemplateBody": {
@@ -21303,7 +22229,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Reset Scheduling Api Scheduling Delete"
+         "$ref": "#/components/schemas/SchedulingView"
         }
        }
       },
@@ -21319,7 +22245,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Scheduling Api Scheduling Get"
+         "$ref": "#/components/schemas/SchedulingView"
         }
        }
       },
@@ -21345,7 +22271,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Scheduling Api Scheduling Put"
+         "$ref": "#/components/schemas/SchedulingView"
         }
        }
       },
@@ -21374,7 +22300,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Table Api Scheduling Applications Get"
+         "$ref": "#/components/schemas/ApplicationTable"
         }
        }
       },
@@ -21401,7 +22327,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Table Api Scheduling Applications Put"
+         "$ref": "#/components/schemas/ApplicationTable"
         }
        }
       },
@@ -21430,7 +22356,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Chat Policy Api Scheduling Chat Policy Get"
+         "$ref": "#/components/schemas/ChatPolicyView"
         }
        }
       },
@@ -21457,7 +22383,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Chat Policy Api Scheduling Chat Policy Put"
+         "$ref": "#/components/schemas/ChatPolicyView"
         }
        }
       },
@@ -21500,7 +22426,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Choice Mode Api Scheduling Choice Mode Put"
+         "$ref": "#/components/schemas/ChoiceMode"
         }
        }
       },
@@ -21539,7 +22465,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put House Api Scheduling House Put"
+         "$ref": "#/components/schemas/PoolsView"
         }
        }
       },
@@ -21578,7 +22504,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Max Loaded Api Scheduling Max Loaded Put"
+         "$ref": "#/components/schemas/PoolsView"
         }
        }
       },
@@ -21621,7 +22547,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Measurements Api Scheduling Measurements Get"
+         "$ref": "#/components/schemas/Measurements"
         }
        }
       },
@@ -21660,7 +22586,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Model Kinds Api Scheduling Model Kinds Put"
+         "$ref": "#/components/schemas/PoolsView"
         }
        }
       },
@@ -21699,7 +22625,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Run Model Probes Api Scheduling Model Probes Post"
+         "$ref": "#/components/schemas/ProbeResults"
         }
        }
       },
@@ -21738,7 +22664,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Model Profile Api Scheduling Model Profile Put"
+         "$ref": "#/components/schemas/PoolsView"
         }
        }
       },
@@ -21781,7 +22707,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Model Switches Api Scheduling Model Switches Get"
+         "$ref": "#/components/schemas/ModelSwitches"
         }
        }
       },
@@ -21820,7 +22746,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Pause Background Api Scheduling Pause Post"
+         "$ref": "#/components/schemas/SchedulingView"
         }
        }
       },
@@ -21849,7 +22775,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Pools Api Scheduling Pools Get"
+         "$ref": "#/components/schemas/PoolsView"
         }
        }
       },
@@ -21876,7 +22802,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Pools Api Scheduling Pools Put"
+         "$ref": "#/components/schemas/PoolsView"
         }
        }
       },
@@ -21919,7 +22845,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Quality Counters Api Scheduling Quality Get"
+         "$ref": "#/components/schemas/QualityCounters"
         }
        }
       },
@@ -21958,7 +22884,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Quality Floor Api Scheduling Quality Floor Put"
+         "$ref": "#/components/schemas/QualityFloors"
         }
        }
       },
@@ -21998,7 +22924,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Run Background Task Api Scheduling Run  Task  Post"
+         "$ref": "#/components/schemas/TaskStarted"
         }
        }
       },

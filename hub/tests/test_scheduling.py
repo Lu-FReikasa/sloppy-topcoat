@@ -191,6 +191,56 @@ def test_a_background_task_can_be_started_by_hand(client: TestClient, connect, m
     assert [(h["detail"], h["ok"]) for h in runs] == [("care", False), ("care", True)]
 
 
+def test_a_digest_started_by_hand_answers_the_count_it_queued(
+    client: TestClient, monkeypatch
+) -> None:
+    """The digest's ``started`` is a count (the memory page shows it), the other starts say yes:
+    the typed answer must keep both as they are (#654)."""
+    from topcoat_hub.api import scheduling
+
+    async def digest(request, db, user):
+        return {"started": 3}
+
+    monkeypatch.setitem(scheduling.RUNNABLE, "digest", digest)
+    r = client.post("/api/scheduling/run/digest", headers=AUTH)
+    assert r.status_code == 202 and r.json() == {"started": 3}
+    monkeypatch.setitem(scheduling.RUNNABLE, "digest", lambda *a: _started(1))
+    r = client.post("/api/scheduling/run/digest", headers=AUTH)
+    assert r.json() == {"started": 1} and type(r.json()["started"]) is int
+
+
+async def _started(n: int) -> dict[str, int]:
+    return {"started": n}
+
+
+def test_the_probes_of_a_model_are_stored_and_answered(
+    client: TestClient, connect, monkeypatch
+) -> None:
+    from topcoat_hub.api import scheduling
+
+    online_node(client, connect, "node-a", loaded=["small"])
+    seen = []
+
+    async def probes(call, pinned, node=""):
+        seen.append(pinned)
+        return {"tools": {"ok": True, "node": node, "at": "2026-12-07T00:00:00+00:00"}}
+
+    monkeypatch.setattr(scheduling, "run_probes", probes)
+    r = client.post(
+        "/api/scheduling/model-probes", headers=AUTH, json={"model": "small", "node": "node-a"}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json() == {
+        "model": "small",
+        "node": "node-a",
+        "results": {"tools": {"ok": True, "node": "node-a", "at": "2026-12-07T00:00:00+00:00"}},
+    }
+    assert seen == ["small@node-a"]
+    pools = client.get("/api/scheduling/pools", headers=AUTH).json()["nodes"]
+    small = next(m for m in pools[0]["models"] if m["name"] == "small")
+    assert small["capabilities"]["tools"] is True
+
+
 def test_manual_start_failures_are_logged_and_unknown_tasks_refused(
     client: TestClient,
 ) -> None:
