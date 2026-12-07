@@ -47,7 +47,7 @@ After an `if`, only what both branches define exists.
 
 A pick chooses model and node from the pool (`pick.py`, pure): `fixed` (`model` or `model@node`), `same_as` (a variable's author),
 `other_than` (variables, lists included, whose authors are avoided; with no other model in the pool the best remaining one is used and the run says
-the result is not independent), `kind` (default `chat`), `rank` (`best`, `fastest`, `largest`, `loaded`, `rated`: the best score of the bench suite named by `suite`, default `answer`; with no current rating it falls back to `best` and the run notes say so), `node`, `min_tps`, `exclusive` (unload the other models of the node before the request: a small card holds one model at a time; skipped while the node answers somebody else).
+the result is not independent), `kind` (default `chat`), `rank` (`best`, `fastest`, `largest`, `loaded`, `rated`: the best score of the bench suite named by `suite`, default `answer`; with no current rating it falls back to `best` and the run notes say so), `node`, `min_tps`, `worker` (`true`: a worker node's model first, when one fits the rest of the pick, else the pick as without it, `min_tps` then being the workers' floor only; without `worker` a worker's model is a candidate only when the pool has nothing else; #354 step 6), `exclusive` (unload the other models of the node before the request: a small card holds one model at a time; skipped while the node answers somebody else). Unless the pick names its node (`fixed` with a node, or `node`), an exclusive pick keeps its model but first moves to a node that already holds that model loaded and has a free place, then to a node with nothing loaded and a free place, and unloads only when neither exists (#571); the `pick` step shows the node it ran on.
 Only models of the node pools are candidates (`NodePolicy.pools`).
 
 ## Run
@@ -77,6 +77,13 @@ foreword and the closing chapters, three checks side by side (facts against the 
 sub-questions, the form of D101) are merged by the rule `all`, revisions follow (at most 3), and `file_report … sources`
 files one report. It takes the inputs of `research_report` and writes `draft`, so an admin tries it by saving a copy and
 binding `research_report` to it; whether it becomes the default is decided by a measurement first (#354 step 4).
+
+`research_team_workers` (#354 step 6, not the default) is `research_team` with its form check on a worker: the `form` lane's
+pick says `worker: true` and `min_tps: 8`, so with house models it goes to the small model a worker node keeps (D117) and the
+GPU nodes take the facts and coverage checks side by side. With no worker that fits (none in the pool, too slow, or the
+worker's model wrote the text), the lane runs as in `research_team`; a worker that cannot take the step (context, a stall,
+the node left) hands it back once, off the workers, and the run notes it. `research_ab.py run --candidate research_team_workers`
+compares it; an admin tries it as above, by binding `research_report` to a saved copy.
 
 ## A task's run settings (`run`, X2)
 

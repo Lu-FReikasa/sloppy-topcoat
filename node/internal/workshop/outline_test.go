@@ -3,6 +3,7 @@ package workshop
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -286,6 +287,22 @@ func TestRepoOutline(t *testing.T) {
 	remarshal(t, raw, &got)
 	if wide := got.Files[0]; len(wide.Symbols) == 0 || wide.Left == 0 || len(wide.Symbols)+wide.Left != 200 {
 		t.Fatalf("wide.css: %d names, %d left", len(wide.Symbols), wide.Left)
+	}
+
+	// the path is a name, not a pattern (#592): `app/*` and `:(glob)app/**` list nothing here
+	for _, pattern := range []string{"app/*", ":(glob)app/**", "*.py"} {
+		got.Files = nil
+		remarshal(t, f.must(t, "repo.outline", repoIn{"repo": "demo", "path": pattern}), &got)
+		if len(got.Files) != 0 {
+			t.Fatalf("path %q is a pattern: %+v", pattern, got.Files)
+		}
+	}
+	if runtime.GOOS != "windows" { // no `*` in a file name there
+		write(t, dir, "app/*/star.py", "def star():\n    return 1\n")
+		remarshal(t, f.must(t, "repo.outline", repoIn{"repo": "demo", "path": "app/*"}), &got)
+		if len(got.Files) != 1 || got.Files[0].Path != "app/*/star.py" {
+			t.Fatalf("literal app/*: %+v", got.Files)
+		}
 	}
 
 	_, err := f.call(t, "repo.outline", repoIn{"repo": "demo", "path": "../up"})

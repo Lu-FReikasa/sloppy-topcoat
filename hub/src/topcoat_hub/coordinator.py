@@ -35,6 +35,7 @@ from topcoat_hub.github_access import GITHUB_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
 from topcoat_hub.knowledge import KNOWLEDGE_NODE
 from topcoat_hub.memory import parse_json_object
+from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import User
 from topcoat_hub.tools import Caller
 from topcoat_hub.topcoat_self import TOPCOAT_NODE
@@ -104,7 +105,8 @@ class Coordinator:
             {
                 t["node"]
                 for t in available
-                if t.get("node") not in (KNOWLEDGE_NODE, INVENTORY_NODE, TOPCOAT_NODE, GITHUB_NODE)
+                if t.get("node")
+                not in (KNOWLEDGE_NODE, INVENTORY_NODE, TOPCOAT_NODE, GITHUB_NODE, MODELS_NODE)
                 and not web_access.is_web(str(t["capability"]))
                 and not tool_groups.is_github(t)  # the GitHub plug-in node is no machine to ask
             }

@@ -13,7 +13,9 @@ The gateway picks a node for every request. What an admin sets in the GUI is sto
   every kind of text work with. When nodes have one, the model lists of the rows no longer decide:
   a request goes to the house models of the nodes its row allows, the loaded one first, and nothing
   is unloaded for another model of the same kind. A node in ``workers`` keeps a small model for
-  background work (summaries, notes, titles), which goes there first;
+  background work (summaries, notes, titles), which goes there first. A node in ``on_demand``
+  keeps its house role (work goes there first) but does not hold the model loaded: it loads it when
+  work comes and unloads it when idle, for a PC its owner also uses (videos, games);
 * the embedding model the notes and the knowledge base use.
 
 Nothing here loads or unloads a model: it only narrows the choice of node.
@@ -108,6 +110,8 @@ class NodePolicy:
     # the house model per node (see the module text) and the nodes that are background workers
     house: dict[str, str] = field(default_factory=dict)
     workers: tuple[str, ...] = ()
+    # house nodes whose house model is loaded on demand, not kept loaded (house_residents)
+    on_demand: tuple[str, ...] = ()
     extra: dict[str, Any] = field(default_factory=dict, compare=False)
 
     def paused(self, now: datetime | None = None) -> bool:
@@ -147,7 +151,13 @@ class NodePolicy:
                 out["house_order"] = list(self.house)
         if self.workers:
             out["workers"] = list(self.workers)
+        if self.on_demand:
+            out["on_demand"] = list(self.on_demand)
         return out
+
+    def keeps_house_loaded(self, node: str) -> bool:
+        """Does ``node`` hold its house model loaded (an auto-reloading resident)?"""
+        return node in self.house and node not in self.on_demand
 
 
 def row_keys() -> tuple[str, ...]:
@@ -314,6 +324,7 @@ def parse_policy(raw: Any) -> NodePolicy:
         "house",
         "house_order",
         "workers",
+        "on_demand",
     }
     if unknown:
         raise PolicyError(f"unknown setting: {sorted(unknown)[0]}")
@@ -325,6 +336,10 @@ def parse_policy(raw: Any) -> NodePolicy:
             raise PolicyError("paused_until must be an ISO timestamp") from exc
         if paused.tzinfo is None:
             paused = paused.replace(tzinfo=UTC)
+    house = _house(raw.get("house"), raw.get("house_order"))
+    on_demand = _row_list(raw.get("on_demand"), "on_demand", "")
+    if stray := [n for n in on_demand if n not in house]:
+        raise PolicyError(f"on_demand: {stray[0]} has no house model")
     return NodePolicy(
         paused_until=paused,
         embedding_model=_model_name(raw.get("embedding_model")),
@@ -332,8 +347,9 @@ def parse_policy(raw: Any) -> NodePolicy:
         pools=_pools(raw.get("pools")),
         model_kinds=_model_kinds(raw.get("model_kinds")),
         max_loaded=_max_loaded(raw.get("max_loaded")),
-        house=_house(raw.get("house"), raw.get("house_order")),
+        house=house,
         workers=_row_list(raw.get("workers"), "workers", ""),
+        on_demand=on_demand,
     )
 
 
@@ -349,6 +365,7 @@ def check_nodes(policy: NodePolicy, known: set[str]) -> None:
     """Every node named in a submitted policy exists (a typo would silently do nothing)."""
     named = {n for row in policy.applications.values() for n in row.nodes if n != ALL_NODES}
     named |= set(policy.pools) | set(policy.max_loaded) | set(policy.house) | set(policy.workers)
+    named |= set(policy.on_demand)
     missing = sorted(named - known)
     if missing:
         raise PolicyError(f"unknown node: {missing[0]}")

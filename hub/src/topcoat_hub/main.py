@@ -93,6 +93,7 @@ from topcoat_hub.memory_store import sweep_orphaned_runs
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.message_tools import MessageTools
 from topcoat_hub.metrics import NodeMetrics
+from topcoat_hub.model_downloads import DownloadsService
 from topcoat_hub.model_transfers import TransferCoordinator
 from topcoat_hub.nodeauth import ChallengeStore
 from topcoat_hub.project_check import SecondLook
@@ -271,6 +272,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
     """The agent, project runs, fixes, proposals, steering, live settings."""
     s = services_of(app)
     # the project agent's tools: its own rows only (PPH-01b)
+    s.downloads = DownloadsService(s.sessionmaker)  # the nodes' model downloads (D134 S2)
     s.project_tools = ProjectTools(s.sessionmaker, settings.hub_timezone)
     s.message_tools = MessageTools(s.sessionmaker, settings.hub_timezone)
     s.agents = AgentService(
@@ -287,6 +289,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
             messages=s.message_tools,
             browser_shot=settings.browser_shot_allowed,
             wiki=WikiTools(s.sessionmaker),
+            downloads=s.downloads,
         ),
         s.bus.publish,
         settings,
@@ -312,6 +315,8 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
     s.agents.loop.lifecycle = _answer_requests  # a finished task answers its request
     # the changes the agent may propose and the user may confirm (E3-01b); off by default
     s.proposals = ProposalService(s.sessionmaker, s.tools, settings, s.bus.publish)
+    s.proposals.downloads = s.downloads  # a node action's re-check on the click (D134 S2)
+    s.proposals.record_event = s.nodes.record_event
     s.agents.loop.proposals = s.proposals
     s.message_tools.proposals = s.proposals  # a push under a mandate
     # notes and pauses the person sends into a running check (E7-01)

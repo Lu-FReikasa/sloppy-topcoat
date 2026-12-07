@@ -109,3 +109,63 @@ def test_saving_the_house_moves_the_resident(client: TestClient, connect) -> Non
     assert [x["model"] for x in _residents(client, a_id)] == ["m3"]
     assert _residents(client, b_id) == []
     assert _sources(client, b_id) == ["house", "house"]
+
+
+def test_an_on_demand_node_holds_no_house_resident() -> None:
+    config: dict[str, Any] = {
+        "residents": [
+            {"model": "big", "priority": 50, "auto_reload": True},
+            {"model": "embed", "priority": 50, "auto_reload": True},
+        ]
+    }
+    assert house_mutation("big", keep=False)(config) is True
+    assert [r["model"] for r in config["residents"]] == ["embed"]
+    assert house_mutation("big", keep=False)(config) is False  # nothing left to take away
+
+
+def test_on_demand_survives_a_reconnect_and_can_be_switched_back(
+    client: TestClient, connect
+) -> None:
+    """The live case of 2026-12-06: a house model kept loaded on a PC its owner also uses took
+    11 of 16 GB of the card and made video playback stutter. On demand, a reconnect must not
+    bring the resident back, and the node keeps its house role."""
+    node_id, key = pair(client, "node-a")
+    r = client.put("/api/scheduling/house", json={"house": {"node-a": "big"}}, headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert [x["model"] for x in _residents(client, node_id)] == ["big"]
+
+    r = client.put(
+        "/api/scheduling/house",
+        json={"house": {"node-a": "big"}, "on_demand": ["node-a"]},
+        headers=AUTH,
+    )
+    assert r.status_code == 200, r.text
+    assert _residents(client, node_id) == []
+    view = next(n for n in r.json()["nodes"] if n["node"] == "node-a")
+    assert view["house"] == "big" and view["on_demand"] is True
+
+    node = connect(node_id, key)
+    assert not node.handshake()["body"]["config"].get("residents")
+    node.close()
+
+    # saving the house without on_demand keeps it; naming none switches it back
+    r = client.put("/api/scheduling/house", json={"house": {"node-a": "big"}}, headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert _residents(client, node_id) == []
+    r = client.put(
+        "/api/scheduling/house", json={"house": {"node-a": "big"}, "on_demand": []}, headers=AUTH
+    )
+    assert r.status_code == 200, r.text
+    assert [x["auto_reload"] for x in _residents(client, node_id)] == [True]
+
+
+def test_on_demand_needs_a_house_model(client: TestClient) -> None:
+    pair(client, "node-a")
+    pair(client, "node-b")
+    r = client.put(
+        "/api/scheduling/house",
+        json={"house": {"node-a": "big"}, "on_demand": ["node-b"]},
+        headers=AUTH,
+    )
+    assert r.status_code == 400
+    assert "on_demand" in r.text

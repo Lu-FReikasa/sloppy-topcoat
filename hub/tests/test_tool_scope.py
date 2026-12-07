@@ -147,7 +147,8 @@ def test_the_hub_picks_one_node_for_the_web() -> None:
 
 def test_the_user_sees_what_can_be_chosen(client: TestClient, world) -> None:
     tools = client.get("/api/chat/tools", headers=AUTH).json()
-    assert [g["key"] for g in tools["groups"]] == ["docker", "host"]
+    # "topcoat": the admin's view of the model node's downloads (D134 S2), the hub's own
+    assert [g["key"] for g in tools["groups"]] == ["docker", "host", "topcoat"]
     assert tools["groups"][0]["label"].startswith("Docker containers")
     by_name = {n["name"]: n for n in tools["nodes"]}
     assert by_name["vm-docker"]["groups"] == ["docker", "host"]
@@ -159,7 +160,8 @@ def test_the_user_sees_what_can_be_chosen(client: TestClient, world) -> None:
     assert by_name["node-a"]["groups"] == []
     assert by_name["node-a"]["capabilities"] == {}
     assert by_name["node-a"]["state"] == "available"
-    assert [g["via"] for g in tools["groups"]] == ["node", "hub+node"]  # host: + the inventory
+    # host: + the inventory
+    assert [g["via"] for g in tools["groups"]] == ["node", "hub+node", "hub"]
 
 
 def test_the_choice_is_per_conversation_and_the_last_one_is_the_start_of_the_next(

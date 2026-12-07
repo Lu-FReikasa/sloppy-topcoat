@@ -33,12 +33,15 @@ from topcoat_hub import (
     agent_done,
     agent_hits,
     agent_hooks,
+    agent_sources,
     agent_stages,
     agent_tests,
     agent_workshop,
     app_catalogue,
     context_fill,
+    machine_facts,
     message_tools,
+    node_actions,
     project_write_tools,
     recent_change,
     report,
@@ -67,6 +70,7 @@ from topcoat_hub.knowledge import KNOWLEDGE_NODE, READ_CAPABILITY, SEARCH_CAPABI
 from topcoat_hub.memory_scope import scope_for
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_tools import MESSAGES_NODE, REPORT_SECTION
+from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import AgentTask, DevRepo, User
 from topcoat_hub.project_tools import PROJECT_NODE, PROJECT_NODE_ID
 from topcoat_hub.report_doc import WRITE_UP_KEY
@@ -115,6 +119,12 @@ LOG_CAPABILITIES = (
     "journal.logs",
     agent_tests.STATUS,
 )  # long output: keep the newest lines
+# logs read on page by page (#530, live 2026-12-06: 20 more pages of the same docker.logs, back
+# through access lines a logs.search had already ruled out, until the time budget ran out): after
+# a few pages of one call, or a few more in all, the next ask points to a search instead
+PAGED_LOGS = ("docker.logs", "compose.logs", "journal.logs")
+LOG_PAGES_PER_CALL = 3
+LOG_PAGES_PER_RUN = 6
 
 
 def _virtual(tool: dict[str, Any]) -> bool:
@@ -129,6 +139,7 @@ def _virtual(tool: dict[str, Any]) -> bool:
             GITHUB_NODE,
             PROJECT_NODE,
             MESSAGES_NODE,
+            MODELS_NODE,
         )
         or web_access.is_web(str(tool.get("capability")))
         or tool_groups.is_github(tool)
@@ -420,6 +431,46 @@ NOTHING_NEW_HINT = (
     "If what you have answers the question, finish now and say what you looked at; otherwise "
     "make a different kind of look, not another variant of the same search."
 )
+# A line search over a log that is still being written answers the same lines with other counters
+# (live U1 r14: four files.search results with the same three matches differed only in
+# scanned_bytes, because Plex kept writing its log, so none counted as "the same result" and the
+# run ended in repeats). For these searches the counters stay out of the comparison.
+LINE_SEARCHES = ("files.search", "logs.search")
+SEARCH_COUNTERS = frozenset(
+    {
+        "scanned",
+        "scanned_bytes",
+        "took_ms",
+        "bytes",
+        "size",
+        "mtime",
+        "files_searched",
+        "files_not_searched",
+        "files_without_match",
+        "files_after_until",
+        "files_before_since",
+        "related_ids",
+    }
+)
+
+
+def _without_counters(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_counters(v) for k, v in value.items() if k not in SEARCH_COUNTERS}
+    if isinstance(value, list):
+        return [_without_counters(v) for v in value]
+    return value
+
+
+def result_digest(capability: str, output: Any, full: str) -> str:
+    """What two results must share to be "the same result": the text shown, or for a line search
+    its matches without the counters that grow with a log still being written."""
+    if capability in LINE_SEARCHES and isinstance(output, dict):
+        kept = _without_counters(output)
+        full = json.dumps(kept, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(full.encode("utf-8", "replace")).hexdigest()
+
+
 _EMPTY_KEYS = ("data", "hits", "items", "results", "events", "matches", "lines")
 # the workshop's answer to a range after the end of a file (node/internal/workshop/caps.go)
 _PAST_THE_END = re.compile(r"(\S+) has only (\d+) lines")
@@ -452,6 +503,18 @@ class KeptOutput:
     newest: bool
     total: int
     pos: int = -1  # forward: next start; backward (a log): end of the part not yet shown
+    parts: int = 0  # how many next parts were shown
+    # next parts shown since the first look or the last rewind, and the most there ever were: a
+    # part the model saw before the result left the prompt is no news when it is shown again
+    since_rewind: int = 0
+    furthest: int = 0
+    last_new: bool = True  # the part just shown was never shown before
+
+    def left(self) -> int:
+        """Characters not shown yet (the kept part that is still to come, and what was not kept)."""
+        if self.newest:
+            return self.pos + self.total - len(self.text)
+        return max(0, len(self.text) - self.pos) + self.total - len(self.text)
 
     def __post_init__(self) -> None:
         if self.pos >= 0:
@@ -463,10 +526,23 @@ class KeptOutput:
             cut = self.first.endswith(_START_CUT)
             self.pos = len(self.first) - len(_START_CUT) if cut else len(self.text)
 
+    def rewind(self) -> bool:
+        """Start the parts again after the first one; whether there is a next part to ask for."""
+        self.pos = -1
+        self.since_rewind = 0
+        self.__post_init__()
+        return self.pos > 0 if self.newest else self.pos < len(self.text)
+
     @classmethod
     def kept(cls, full: str, shown: str, newest: bool) -> "KeptOutput":
         text = full[-KEPT_OUTPUT_CHARS:] if newest else full[:KEPT_OUTPUT_CHARS]
         return cls(text, shown, newest, len(full))
+
+    def _count_part(self) -> None:
+        self.parts += 1
+        self.since_rewind += 1
+        self.last_new = self.since_rewind > self.furthest
+        self.furthest = max(self.furthest, self.since_rewind)
 
     def next_part(self, limit: int) -> tuple[str, str] | None:
         """The next part not yet shown and a note for its header, or ``None`` when all is shown."""
@@ -476,8 +552,9 @@ class KeptOutput:
                 return None
             start = max(0, self.pos - limit)
             part, self.pos = self.text[start : self.pos], start
+            self._count_part()
             more = (
-                "\n[… earlier lines: ask the same again]"
+                f"\n[… earlier lines: about {-(-start // limit)} more part(s); ask the same again]"
                 if start > 0
                 else "\n[the earliest lines: all of it has been shown now; do not ask again]"
             )
@@ -486,6 +563,7 @@ class KeptOutput:
             return None
         part = self.text[self.pos : self.pos + limit]
         first, self.pos = self.pos + 1, self.pos + len(part)
+        self._count_part()
         if self.pos < len(self.text):
             part += "\n[… cut; ask the same again for the next part]"
         elif len(self.text) < self.total:
@@ -493,6 +571,62 @@ class KeptOutput:
         else:
             part += "\n[end: this was the last part, all of it has been shown; do not ask again]"
         return part, f"continued: characters {first}-{self.pos} of {self.total}"
+
+
+def log_page_cap(
+    node: str,
+    capability: str,
+    call_input: Any,
+    ref: str,
+    kept: KeptOutput,
+    pages: int,
+    tools: list[dict[str, Any]],
+) -> str:
+    """Why the next page of a log is not shown, and what finds the answer instead (#530)."""
+    given = call_input if isinstance(call_input, dict) else {}
+    offered = {t["capability"] for t in tools if t.get("node") == node}
+    search_props = next(
+        (
+            (t.get("input_schema") or {}).get("properties") or {}
+            for t in tools
+            if t.get("node") == node and t["capability"] == "logs.search"
+        ),
+        {},
+    )
+    why = (
+        f"you have read {kept.parts} more part(s) of this log after [{ref}]"
+        if kept.parts >= LOG_PAGES_PER_CALL
+        else f"this run has read {pages} log parts already"
+    )
+    text = (
+        f"No next part: {why}, and about {kept.left()} characters are still not shown. Paging "
+        "back through a log rarely finds the cause and costs a step per part."
+    )
+    if "logs.search" in offered:
+        search: dict[str, Any] = {
+            "pattern": "<the error or word you look for>",
+            "since": "<how far back>",
+        }
+        if capability == "journal.logs":
+            search["where"] = "journal"
+            if isinstance(given.get("unit"), str) and given["unit"]:
+                search["unit"] = given["unit"]
+        else:
+            search["where"] = "containers"
+            if isinstance(given.get("container"), str) and given["container"]:
+                search["container"] = given["container"]
+        text += (
+            f" Search the log instead: logs.search {json.dumps(search, ensure_ascii=False)} on "
+            f"{node}; it reads further back and shows only the matching lines."
+        )
+        if "level" in search_props:
+            text += ' For the error lines without a word to look for: "level": "error".'
+    if capability in ("docker.logs", "compose.logs") and "docker.inspect" in offered:
+        text += (
+            " Why a container stops or restarts: docker.inspect shows its exit code, OOM flag, "
+            "restart count and health."
+        )
+    return text + " Or finish with what you have and say how far back you read."
 
 
 CUT_CALL_SHOWN = 300
@@ -599,6 +733,10 @@ class Limits:
     # row (no new evidence) ends; 0 = off. The web budget can stop asking for an answer at the
     # first usable page (a server check) or let the run read on (research).
     max_stalled_turns: int = 0
+    # a server check: results in a row that were the same as an earlier one before the model is
+    # asked for its answer (``agent_same_results_stop``); 0 = off. Research, Development and
+    # Projects keep looking (a test run that fails the same way again is news there)
+    max_same_results: int = 0
     # hooks a block program may switch (agent_hooks.py): the rules on the answer before it is
     # delivered, and the second model that reads the draft against the tool results
     check_claims: bool = True
@@ -620,6 +758,7 @@ class Limits:
             min_context=s.agent_min_context,
             max_web_searches=s.agent_max_web_searches,
             max_web_fetches=s.agent_max_web_fetches,
+            max_same_results=s.agent_same_results_stop,
         )
 
 
@@ -1006,6 +1145,9 @@ class AgentLoop:
         if any(str(t["capability"]).startswith("repo.") for t in tools):
             state.repos = await self._repos(user_id)
         state.name_notes = await self._name_notes(user_id, application, prompt)
+        if research_depth is not None and user is not None and user.role == "admin":
+            # the same reach as topcoat.state: every machine's hardware only for an admin
+            state.machine_facts = await self._machine_facts()
         state.scope = scope
         # Topcoat's own state reads the chat's scope from the caller (pruefauftrag T2.3)
         state.caller = replace(caller, scope=scope)
@@ -1117,6 +1259,10 @@ class AgentLoop:
                     return
             if time.monotonic() > deadline:
                 await self._wrap_up(state, "time_budget", deadline)
+                return
+            if enough_seen(state):
+                # the last calls brought back what the run had: it answers with that now
+                await self._wrap_up(state, SAME_RESULTS, deadline)
                 return
             tools = await self._available(caller, scope) or tools
             offered = (
@@ -1284,7 +1430,8 @@ class AgentLoop:
             await self._tool(s, action, tools)
             new = [r for r in s.texts if r not in refs]
             ref = new[-1] if new else ""
-            results.append((c, ref, s.texts.get(ref) if ref else None))
+            # the hub's own reading of a result takes its JSON (a log search is shown as lines)
+            results.append((c, ref, (s.json_texts.get(ref) or s.texts.get(ref)) if ref else None))
 
     async def _plan(self, s: "_Run", tools: list[dict[str, Any]]) -> None:
         """One model call that splits the check into steps; a plan that cannot be used leaves the
@@ -1383,6 +1530,18 @@ class AgentLoop:
                 await self._observe(s, "error", problem)
                 return True
             s.hints.append("the branch named in the answer was not shown by a repo result")
+        if claims:
+            # a claim about one source that cites a read of another (#530, live 2026-12-06:
+            # "access to the journal failed [E3]", E3 a logs.search, the journal never read)
+            async with self._store(s.user_id) as store:
+                reads = agent_sources.reads_of(await store.evidence(s.task_id))
+            problem = agent_sources.wrong_source(f.summary, f.findings, reads)
+            if problem:
+                if not s.source_nudged:
+                    s.source_nudged = True
+                    await self._observe(s, "error", problem)
+                    return True
+                s.hints.append("a claim cites a read of another source than the one it names")
         problem = prompts.blanket_evidence(f)
         if problem and not s.blanket_nudged:
             s.blanket_nudged = True  # once: a second draft like it is delivered (and checked)
@@ -1494,6 +1653,15 @@ class AgentLoop:
             log.exception("agent: could not list the registered repositories")
             return []
 
+    async def _machine_facts(self) -> str:
+        """The block of machine facts a Research run reads first (machine_facts.py, #551)."""
+        try:
+            async with self.sessionmaker() as db:
+                return machine_facts.hint(await machine_facts.read(db))
+        except Exception:  # a hint must never cost the run
+            log.exception("agent: could not read the machine facts for a research run")
+            return ""
+
     async def _name_notes(
         self, user_id: uuid.UUID, application: str | None, prompt: str
     ) -> dict[str, list[str]]:
@@ -1546,7 +1714,14 @@ class AgentLoop:
             return []
         found = tool_groups.apply_scope(found, scope)
         if origin == "chat":
-            return [t for t in found if t.get("capability") in agent_workshop.CHANGES]
+            # the file changes of the workshop, and the node actions (D134 S2: the report card
+            # under the answer stops a download on the admin's click)
+            return [
+                t
+                for t in found
+                if t.get("capability") in agent_workshop.CHANGES
+                or t.get("kind") == node_actions.NODE_ACTION
+            ]
         return found
 
     async def _more_calls(self, s: "_Run", c: Completion, tools: list[dict[str, Any]]) -> None:
@@ -1690,6 +1865,7 @@ class AgentLoop:
                             prompts.wifi_hint(s.prompt, tools),
                             prompts.settings_change_hint(s.prompt, tools),
                             prompts.names_hint(s.name_notes),
+                            s.machine_facts,
                         )
                         if h
                     ),
@@ -1961,6 +2137,7 @@ class AgentLoop:
             # the same call failed a moment ago; running it again gives the same error (live
             # 2026-11-08: twelve reads of one wrong path, each one a real call, until no_progress)
             s.repeats += 1
+            s.same_results.append("a repeat of a failed call")  # the run had that error
             await self._observe(
                 s,
                 "error",
@@ -1985,14 +2162,39 @@ class AgentLoop:
                     tool={**info, "ok": True, "code": "shown_again"},
                 )
                 return
+            if (
+                kept
+                and a.capability in PAGED_LOGS
+                and kept.left() > 0
+                and (kept.parts >= LOG_PAGES_PER_CALL or s.log_pages >= LOG_PAGES_PER_RUN)
+            ):
+                # no next page: a search finds what paging would look for (#530)
+                if key in s.log_capped:
+                    s.repeats += 1  # asked again after being told: a real repeat
+                    s.same_results.append(f"a repeat of [{ref}]")
+                s.log_capped.add(key)
+                await self._observe(
+                    s,
+                    "error",
+                    log_page_cap(a.node, a.capability, a.input, ref, kept, s.log_pages, tools),
+                    tool={**info, "ok": False, "code": "page_cap"},
+                )
+                return
             more = kept.next_part(s.limits.observation_chars) if kept else None
             if more is not None:
                 # the result was cut for the prompt: asking again shows its next part instead of
                 # a refusal (live: project.get asked three times for the rest it never got)
                 text, note = more
+                if a.capability in PAGED_LOGS:
+                    s.log_pages += 1
                 # reading on is progress (live 2026-11-17: three parts of a client list and one
-                # repeat ended the run as no_progress before the phone in part four was seen)
-                s.informative += 1
+                # repeat ended the run as no_progress before the phone in part four was seen);
+                # a part read before the result left the prompt is shown again, not news
+                if kept is not None and kept.last_new:
+                    s.informative += 1
+                    s.same_results.clear()
+                else:
+                    s.same_results.append(f"a part of [{ref}] again")
                 await self._observe(
                     s,
                     "tool",
@@ -2004,15 +2206,24 @@ class AgentLoop:
             if kept and ref in s.dropped and ref not in s.reshown:
                 # the result was dropped from the prompt to save room: show it once more
                 s.reshown.add(ref)
+                s.same_results.append(f"[{ref}] shown again")  # the run had it: no news
+                # its next parts can be asked for again: they left the prompt with it (live U1
+                # r15: the second part of a media.probe was read, dropped, and then refused as a
+                # repeat, so the subtitle tracks of the second file were out of reach)
+                again = kept.rewind()
+                note = "shown again"
+                if again:
+                    note += "; the same call again shows the next part"
                 await self._observe(
                     s,
                     "tool",
-                    prompts.observation(ref, label, kept.first, note="shown again"),
+                    prompts.observation(ref, label, kept.first, note=note),
                     evidence=ref,
                     tool={**info, "ok": True, "code": "shown_again"},
                 )
                 return
             s.repeats += 1
+            s.same_results.append(f"a repeat of [{s.seen[key]}]")
             await self._observe(
                 s,
                 "error",
@@ -2038,6 +2249,7 @@ class AgentLoop:
         ):
             s.repeats += 1
             refs = ", ".join(f"[{r}]" for r in s.file_reads[file_key])
+            s.same_results.append(f"another read of {refs}")
             await self._observe(
                 s,
                 "error",
@@ -2218,7 +2430,7 @@ class AgentLoop:
                     s.web.screen_read = True
         if writes(a.capability):
             s.wrote = True
-        full = prompts.output_text(prompts.readable_sizes(result.get("output")))
+        full = prompts.output_text(prompts.readable_sizes(result.get("output")), a.capability)
         window = (
             prompts.read_window(
                 result.get("output"),
@@ -2272,16 +2484,27 @@ class AgentLoop:
             )
         s.tags[ev.ref] = tag
         s.texts[ev.ref] = full[:KEPT_OUTPUT_CHARS]  # what a finding's quote is checked against
+        if a.capability == "logs.search":  # shown as lines (agent_prompts.search_text)
+            s.json_texts[ev.ref] = json.dumps(
+                result.get("output"), ensure_ascii=False, separators=(",", ":")
+            )
         # a result that brings nothing new (empty, or the same as an earlier one) is counted; after
         # a few in a row the model is told so (live 2026-11-09: the answer was in E2, the run went
         # on with eleven more variants of the same search until it was stopped for repeats)
-        digest = hashlib.sha256(full.encode("utf-8", "replace")).hexdigest()
+        digest = result_digest(a.capability, result.get("output"), full)
         same_as = s.digests.get(digest)
         s.digests.setdefault(digest, ev.ref)
         if same_as:
             notes.append(f"the same result as [{same_as}]")
-        nothing_new = bool(same_as) or says_nothing(result.get("output"))
+        empty = says_nothing(result.get("output"))
+        nothing_new = bool(same_as) or empty
         s.nothing_new = s.nothing_new + 1 if nothing_new else 0
+        if same_as and not empty:  # content the run already had: one more toward the wrap-up
+            s.same_results.append(f"[{ev.ref}] = [{same_as}]")
+        elif not nothing_new:  # something new: the count starts again
+            s.same_results.clear()
+        # an empty result is not news either, and it does not end the count (a search of another
+        # log that finds nothing is a look of its own, not a repeat)
         # only a result with something new is progress for the progress guard (live 2026-11-20:
         # a Development check searched 49 steps for function names that do not exist; each empty
         # search counted as progress, so the guard never ended it)
@@ -2620,6 +2843,24 @@ class AgentLoop:
                 "Your answer was delivered to the request; it cannot be sent again or changed. "
                 'Reply now with a "finish" action: the summary you sent, your findings and advice.'
             )
+        if reason == SAME_RESULTS:
+            refs = ", ".join(s.same_results)
+            ask = (
+                f"(hub) Your last {len(s.same_results)} calls brought back what you already "
+                f"had ({refs}). Another variant of the same look will not show more. Reply now "
+                'with a "finish" action from the results you have: summary, findings (tag what '
+                'you did not see as "assumption") and advice, and name plainly what is still '
+                "unknown and which different look would show it."
+            )
+            await self._step(
+                s.user_id,
+                s.task_id,
+                "note",
+                {
+                    "text": f"The hub asked for the answer: {len(s.same_results)} calls in a row "
+                    f"brought back what the run had ({refs})."
+                },
+            )
         if reason == "repeated_calls":
             ask += (
                 " You asked the same thing again, so do not ask it a third time: say what the "
@@ -2631,7 +2872,9 @@ class AgentLoop:
             # 2026-11-18: gpt-oss searched again at the stop, and the run ended without findings)
             completion = await self._ask(s, [], max(deadline, time.monotonic()), extra=ask)
         except ModelFailure as exc:
-            await self._model_failed(s, exc, stop_reason=reason)
+            # "same_results" is no stop code of the card (stop_reasons.py): the run had stalled
+            stop = "no_progress" if reason == SAME_RESULTS else reason
+            await self._model_failed(s, exc, stop_reason=stop)
             return
         await self._observe(s, "note", ask)
         try:
@@ -2644,7 +2887,8 @@ class AgentLoop:
         else:
             await self._assistant(s, completion, call, action)
         # an answer step that used its calls and a delivered answer are no early stop
-        quiet = reason in (STAGE_ANSWER, ANSWERED)
+        # nor is an answer the hub asked for after repeats: the run had what it found
+        quiet = reason in (STAGE_ANSWER, ANSWERED, SAME_RESULTS)
         if isinstance(action, prompts.Finish):
             await self._conclude(s, action, None if quiet else reason)
             return
@@ -2662,22 +2906,43 @@ class AgentLoop:
                     REPORT_SECTION: {"title": WRITE_UP_KEY, "text": written[:WRITE_UP_MAX_CHARS]},
                 },
             )
+        # no answer after the hub asked for one: that is a stall, and the card says so
+        early = "no_progress" if reason == SAME_RESULTS else reason
         fallback = prompts.Finish(
             "The answer was delivered to the request; the run wrote no closing summary of it."
             if reason == ANSWERED
-            else f"The run stopped ({reason}) before a diagnosis was written. The evidence "
+            else f"The run stopped ({early}) before a diagnosis was written. The evidence "
             "collected so far is listed with the task; Continue starts a new run with fresh "
             "limits.",
             [],
             "",
         )
-        await self._conclude(s, fallback, None if quiet else reason)
+        await self._conclude(s, fallback, None if reason in (STAGE_ANSWER, ANSWERED) else early)
 
 
 PLAN_TOKENS = 700  # the plan is a short JSON object
 TITLE_TOKENS = 1500  # a report title: a reasoning model thinks first (400 were used up live)
 STAGE_ANSWER = "stage_answer"  # the answer step of a check in steps used its calls (no stop)
 ANSWERED = "answered"  # the run's request got its answer (no stop)
+# a server check's last calls brought back what it had: it was asked for its answer (no stop)
+SAME_RESULTS = "same_results"
+
+
+def enough_seen(s: "_Run") -> bool:
+    """A server check whose last ``max_same_results`` calls (in a row; empty results neither count
+    nor break it) brought back what it had (a result the same as an earlier one, a result or part
+    shown again, a refused repeat): its looks are used up, its answer is due. Live: after the
+    hub's own search the model searched variants of it, each marked "the same result", until the
+    time budget ended the run; the answer was right, the time was lost."""
+    limit = s.limits.max_same_results
+    return bool(limit) and (
+        s.caller.application not in CHECKLESS_APPLICATIONS
+        and s.research_depth is None
+        and s.stages is None  # a check in steps has its own budget per step
+        and len(s.same_results) >= limit
+    )
+
+
 # the kinds of ``<app>.message.send`` that answer the request a run was started for; a
 # request, a changelog or a proposal is sent on the way and the run goes on
 ANSWER_KINDS = ("result", "failure", "clarification")
@@ -2747,7 +3012,13 @@ class _Run:
     reshown: set[str] = field(default_factory=set)  # refs shown again after they left it
     digests: dict[str, str] = field(default_factory=dict)  # output hash -> first ref
     texts: dict[str, str] = field(default_factory=dict)  # ref -> its output (for quotes)
+    # ref -> the output as JSON where it is shown otherwise (a log search), for the hub's checks
+    json_texts: dict[str, str] = field(default_factory=dict)
     nothing_new: int = 0  # results in a row that were empty or the same as an earlier one
+    # calls since the last new result that brought back what the run had (a result the same as
+    # an earlier one, a result or part shown again, a refused repeat), each as a short text for
+    # the ask; enough_seen() asks for the answer once there are enough
+    same_results: list[str] = field(default_factory=list)
     nudged: bool = False
     # capability -> why its change was refused; a change that went through later is removed
     refused_writes: dict[str, str] = field(default_factory=dict)
@@ -2781,7 +3052,12 @@ class _Run:
     repos: list[tuple[str, str]] = field(default_factory=list)  # (name, mode) the user registered
     # the person's notes about names the question quotes ("Luxel" -> which device that is)
     name_notes: dict[str, list[str]] = field(default_factory=dict)
+    # Research: what the nodes report about the person's machines, read first (#551)
+    machine_facts: str = ""
     branch_nudged: bool = False
+    log_pages: int = 0  # next parts of logs shown in this run (LOG_PAGES_PER_RUN)
+    log_capped: set[str] = field(default_factory=set)  # log calls told to search instead
+    source_nudged: bool = False  # a draft citing a read of another source was sent back once
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
     prechecked: bool = False

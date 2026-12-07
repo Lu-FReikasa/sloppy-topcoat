@@ -3,6 +3,7 @@ package voice
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,6 +89,14 @@ func NewInstallers(dataDir string) (whisper, piper *llamacpp.Installer) {
 	return whisper, piper
 }
 
+// WhisperThreads is the -t of whisper-cli for a machine with cpus logical CPUs: all but two (the
+// dialogue worker, Piper and the node keep some), at least 4 and at most 8. Measured on a 12-thread
+// Ryzen with ggml-small (3.5 s of speech): 3.0 s at 4 threads, 2.2 s at 8, 2.0 s at 12; the encoder
+// is what costs, so a few more threads beyond 8 buy little and take the CPU from the rest.
+func WhisperThreads(cpus int) int {
+	return min(max(cpus-2, 4), 8)
+}
+
 // WhisperBackend picks the whisper.cpp build: CUDA only on Windows with an NVIDIA GPU (there is
 // neither a Linux GPU build nor a Vulkan one), otherwise the CPU.
 func WhisperBackend(goos, configured string, vendors []string) string {
@@ -161,7 +170,11 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, model, language st
 		language = "auto"
 	}
 	args := []string{"-m", filepath.Join(w.dir(), model+".bin"), "-f", in, "-l", language,
-		"-oj", "-of", filepath.Join(tmp, "out"), "-nt", "-np", "-t", fmt.Sprint(w.o.Threads)}
+		"-oj", "-of", filepath.Join(tmp, "out"), "-nt", "-np", "-t", fmt.Sprint(w.o.Threads),
+		"-bs", "1", "-bo", "1"} // greedy: same words as the beam on short turns, ~10 % faster
+	if n := audioContext(wav); n > 0 {
+		args = append(args, "-ac", fmt.Sprint(n))
+	}
 	ctx, cancel := context.WithTimeout(ctx, w.o.Timeout)
 	defer cancel()
 	if stderr, err := w.o.Exec(ctx, inst.Server, args, inst.Dir, libEnv(inst.Dir), nil); err != nil {
@@ -172,6 +185,36 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, model, language st
 		return Transcript{}, fmt.Errorf("whisper-cli wrote no result: %w", err)
 	}
 	return parseWhisperJSON(raw)
+}
+
+// Whisper's encoder always works on a 30-second window (1500 positions, 50 per second), however
+// short the recording: that is most of the time a short turn costs. audioContext fits the window
+// to the recording, with a margin, so a 2-second question is encoded in ~0.4 s instead of ~1.5 s.
+// Measured on 8 German turns of 1.6–5.2 s (ggml-small, 8 threads): 0.63–0.97 s instead of
+// 2.0–2.3 s with the same words as the full window; without the margin (or with a fixed small
+// window) words go wrong.
+const (
+	whisperFullContext = 1500
+	whisperPerSecond   = 50
+	whisperMargin      = 256
+)
+
+// audioContext is the -ac for a WAV: its length in encoder positions plus whisperMargin, rounded
+// up to 64; 0 (the full window) when it would not be smaller or the header cannot be read.
+func audioContext(wav []byte) int {
+	if !isWAV(wav) {
+		return 0
+	}
+	byteRate := int(binary.LittleEndian.Uint32(wav[28:32]))
+	if byteRate <= 0 {
+		return 0
+	}
+	positions := ((len(wav)-44)*whisperPerSecond + byteRate - 1) / byteRate
+	n := (positions + whisperMargin + 63) / 64 * 64
+	if n >= whisperFullContext {
+		return 0
+	}
+	return n
 }
 
 // parseWhisperJSON reads whisper-cli's -oj output.

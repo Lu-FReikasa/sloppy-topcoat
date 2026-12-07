@@ -58,6 +58,7 @@ from topcoat_hub import (
     wiki_tools,
 )
 from topcoat_hub.activity import CheckTrace, ThinkingTrace
+from topcoat_hub.agent_loop import CHECKLESS_APPLICATIONS
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
@@ -1583,6 +1584,17 @@ def _no_decider(request: Request) -> set[str]:
 
 PROJECT_GROUP = "project"
 _ABOUT_PROJECTS = re.compile(r"\b(?:projekt\w*|aufgabe\w*|project\w*|tasks?)\b", re.I)
+# in a conversation with the workshop (Development) "the project" is the repository: there only
+# words that name the project system itself redirect (live_dev r10, 2026-12-06: "the main language
+# of the project" went to Projects before any model saw it)
+# Tasks count only next to a project ("the tasks of project X", not "which tasks fail in CI"), and
+# topics not at all: "themen?" also matched the English "theme", and Development builds themes.
+_ABOUT_PROJECT_SYSTEM = re.compile(
+    r"\b(?:projekte|projects)\b"
+    r"|\b(?:aufgabe\w*|tasks?)\b.*\b(?:projekt\w*|project\w*)\b"
+    r"|\b(?:projekt\w*|project\w*)\b.*\b(?:aufgabe\w*|tasks?)\b",
+    re.I | re.S,
+)
 
 
 def project_owner(turn: Turn) -> str | None:
@@ -1592,7 +1604,8 @@ def project_owner(turn: Turn) -> str | None:
     groups = (turn.scope or {}).get("groups")
     if groups is None or PROJECT_GROUP in groups:
         return None  # every group, or the project tools are here: the check can answer
-    if not _ABOUT_PROJECTS.search(turn.last_user_text):
+    pattern = _ABOUT_PROJECT_SYSTEM if "workshop" in groups else _ABOUT_PROJECTS
+    if not pattern.search(turn.last_user_text):
         return None
     label = next(iter(tool_groups.labels([PROJECT_GROUP])), PROJECT_GROUP)
     for key, what in turn.handover_targets:
@@ -2352,6 +2365,15 @@ async def _local_answer(
             yield ev
 
 
+def same_results_stop(application: str | None, workshop: bool, settings: Any) -> int:
+    """The wrap-up after calls that bring back what the run had, for a chat's check: a server
+    check takes it from the settings; a Development chat or a workshop check is no server check
+    and keeps looking (a test run that fails the same way again is news there, #573)."""
+    if application in CHECKLESS_APPLICATIONS or workshop:
+        return 0
+    return int(getattr(settings, "agent_same_results_stop", 0))
+
+
 async def _checked_answer(
     request: Request,
     user: CurrentUser,
@@ -2374,6 +2396,11 @@ async def _checked_answer(
     workshop = tool_groups.may_use_workshop(turn.last_user_text, turn.scope)
     step_model = _step_model(state.settings, turn)
     limits = quality.check_limits(turn.quality, fallback, workshop, step_check_model=step_model)
+    # the check limits are a fixed table, not the settings: the wrap-up after calls that bring
+    # back what the run had comes from the settings like an agent task's (agent_loop.enough_seen)
+    limits = replace(
+        limits, max_same_results=same_results_stop(turn.application, workshop, state.settings)
+    )
     if not fallback and not workshop:  # a slow stand-in or the workshop keep their own room
         limits = turn.policy.apply_limits(limits)
     if order is not None and "host" in order.tools:
