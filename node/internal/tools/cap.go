@@ -92,10 +92,12 @@ type Options struct {
 	Now func() time.Time
 	// digestTime is the time budget of one logs.digest call (tests); 0 = 10 s.
 	digestTime time.Duration
-	// searchTime is the time budget of one files.search call (tests); 0 = FilesSearchTime.
+	// searchTime is the time budget of one files.search call (tests); 0 = FilesSearchTime, below 0
+	// a budget that is over before the call starts.
 	searchTime time.Duration
-	// searchAfterFile runs after files.search read a file (tests: let the budget pass).
-	searchAfterFile func()
+	// searchAfterFile runs after files.search read a file (tests); endBudget ends the call's time
+	// budget at once, so a test cuts after a file without racing the clock.
+	searchAfterFile func(endBudget func())
 }
 
 func (o Options) now() time.Time {

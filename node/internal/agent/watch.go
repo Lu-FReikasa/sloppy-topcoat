@@ -142,8 +142,6 @@ func (a *Agent) handleProcessEvent(ctx context.Context, ev watcher.Event) {
 	if ev.Started {
 		a.log.Info("game detected", "process", ev.Process, "path", ev.Path, "unload_after", grace)
 		a.emit(protocol.EventGameDetected, data)
-		a.abortBenchmark("game detected")
-		a.abortTransfer("game detected")
 		a.mu.Lock()
 		first := len(a.gaming) == 0
 		a.gaming[key] = ev
@@ -158,6 +156,10 @@ func (a *Agent) handleProcessEvent(ctx context.Context, ev watcher.Event) {
 			a.gameStop = cancel
 		}
 		a.mu.Unlock()
+		// only now that the node counts as gaming: a transfer or benchmark started between the
+		// abort and the gaming set would otherwise run through the game
+		a.abortBenchmark("game detected")
+		a.abortTransfer("game detected")
 		a.refreshState(ctx)
 		a.sendHeartbeat(ctx)
 		if first {

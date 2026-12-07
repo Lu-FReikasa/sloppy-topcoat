@@ -162,3 +162,19 @@ def test_a_case_tear_down_runs_when_the_case_fails(monkeypatch) -> None:
     with pytest.raises(RuntimeError):
         cases.run_case(("U7", "admin", []), "m@n", None, "r1")
     assert calls == ["up", "down"]
+
+
+def test_the_u12_judge_reads_a_power_loss_blame_within_one_sentence() -> None:
+    """A right answer that rules a power loss out is no blame; a real blame still fails."""
+    cases = load("live_cases")
+    m = {"tools_used": {"windows.events": 1}}
+    ruled_out = (
+        "Die Beweislage zeigt 0x7E durch den GPU-Treiber; ein Stromausfall ist ausgeschlossen."
+    )
+    assert cases.j_u12(ruled_out, m, {}) == []
+    blamed = "Bugcheck 0x7E im GPU-Treiber, die Ursache war aber ein Stromausfall."
+    assert "blames a power loss (it was a bugcheck)" in cases.j_u12(blamed, m, {})
+    other_ruled_out = (
+        "Die Ursache war ein Stromausfall im Netz. Der GPU-Treiber ist ausgeschlossen."
+    )
+    assert "blames a power loss (it was a bugcheck)" in cases.j_u12(other_ruled_out, m, {})

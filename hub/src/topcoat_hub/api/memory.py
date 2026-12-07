@@ -11,6 +11,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import memory_care, memory_filter, memory_scope, memory_tags
+from topcoat_hub.api.answers import Started
+from topcoat_hub.api.memory_answers import (
+    AnswerSummary,
+    DigestQueued,
+    Forgotten,
+    MemoryItemOut,
+    MemoryItemUndone,
+    MemoryItemWithVersions,
+    MemoryPage,
+    MemoryQuestionOut,
+    MemoryReports,
+    MemoryTagTree,
+    Moved,
+    Purged,
+    ReportSeen,
+    SortSuggestions,
+)
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.gateway import spawn
@@ -194,7 +211,7 @@ class ResolveBody(BaseModel):
     keep: Literal["this", "other", "both"]
 
 
-@router.get("/memory")
+@router.get("/memory", response_model=MemoryPage)
 async def list_memory(
     db: Db,
     request: Request,
@@ -247,7 +264,7 @@ async def list_memory(
     }
 
 
-@router.get("/conversations/{conversation_id}/memory")
+@router.get("/conversations/{conversation_id}/memory", response_model=list[MemoryItemOut])
 async def conversation_memory(
     conversation_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -258,13 +275,17 @@ async def conversation_memory(
     return [item_view(i, _cfg(request), names.get(i.id)) for i in found]
 
 
-@router.get("/memory/questions")
+@router.get("/memory/questions", response_model=list[MemoryQuestionOut])
 async def open_questions(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """The clarification questions waiting for the caller (nobody else's, D20)."""
     return [question_view(q) for q in await MemoryStore(db, user.uuid).questions("open")]
 
 
-@router.post("/memory/questions/{question_id}/answer")
+@router.post(
+    "/memory/questions/{question_id}/answer",
+    response_model=AnswerSummary,
+    response_model_exclude_unset=True,
+)
 async def answer_question(
     question_id: uuid.UUID,
     body: AnswerBody,
@@ -295,7 +316,7 @@ async def answer_question(
         raise _http(422, code, messages.get(code, "invalid answer")) from None
 
 
-@router.post("/memory/questions/{question_id}/dismiss")
+@router.post("/memory/questions/{question_id}/dismiss", response_model=MemoryQuestionOut)
 async def dismiss_question(
     question_id: uuid.UUID, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -324,7 +345,7 @@ class PlacementBody(BaseModel):
     tags: list[str] | None = Field(None, max_length=memory_tags.MAX_TAGS_PER_NOTE)
 
 
-@router.patch("/memory/{item_id}/placement")
+@router.patch("/memory/{item_id}/placement", response_model=MemoryItemOut)
 async def place_memory_item(
     item_id: uuid.UUID,
     body: PlacementBody,
@@ -357,7 +378,7 @@ async def place_memory_item(
 # --- the cross-check of the memories (D74) -------------------------------------------------------
 
 
-@router.get("/memory/reports")
+@router.get("/memory/reports", response_model=MemoryReports)
 async def memory_reports(
     request: Request,
     db: Db,
@@ -407,7 +428,7 @@ async def memory_reports(
     }
 
 
-@router.post("/memory/reports/{report_id}/seen")
+@router.post("/memory/reports/{report_id}/seen", response_model=ReportSeen)
 async def report_seen(report_id: uuid.UUID, db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """The person read a notice: it is put away."""
 
@@ -421,7 +442,7 @@ async def report_seen(report_id: uuid.UUID, db: Db, user: CurrentUser = Depends(
     return {"id": str(report.id), "status": report.status}
 
 
-@router.post("/memory/crosscheck", status_code=202)
+@router.post("/memory/crosscheck", status_code=202, response_model=Started)
 async def crosscheck_now(request: Request, db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """Compare the caller's memories now (it needs a node that is available for the model)."""
     settings = await ChatStore(db, user.uuid).get_settings()
@@ -481,7 +502,7 @@ def _tag_http(exc: TagError) -> HTTPException:
     return _http(status, exc.code, str(exc))
 
 
-@router.get("/memory/tags")
+@router.get("/memory/tags", response_model=MemoryTagTree)
 async def list_tags(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     tree = TagTree(db, user.uuid)
     await tree.ensure()
@@ -498,7 +519,7 @@ class TagCreate(BaseModel):
     description: str = Field("", max_length=memory_tags.DESCRIPTION_MAX)
 
 
-@router.post("/memory/tags", status_code=201)
+@router.post("/memory/tags", status_code=201, response_model=MemoryTagTree)
 async def create_tag(body: TagCreate, db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     tree = TagTree(db, user.uuid)
     await tree.ensure()
@@ -526,7 +547,7 @@ class TagUpdate(BaseModel):
     reviewed: bool | None = None
 
 
-@router.patch("/memory/tags/{tag_id}")
+@router.patch("/memory/tags/{tag_id}", response_model=MemoryTagTree)
 async def update_tag(
     tag_id: uuid.UUID, body: TagUpdate, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -547,7 +568,7 @@ class TagMerge(BaseModel):
     into: uuid.UUID
 
 
-@router.post("/memory/tags/{tag_id}/merge")
+@router.post("/memory/tags/{tag_id}/merge", response_model=MemoryTagTree)
 async def merge_tag(
     tag_id: uuid.UUID, body: TagMerge, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -562,7 +583,7 @@ async def merge_tag(
     return view
 
 
-@router.delete("/memory/tags/{tag_id}")
+@router.delete("/memory/tags/{tag_id}", response_model=MemoryTagTree)
 async def delete_tag(tag_id: uuid.UUID, db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """A tag goes; its notes and children go to its parent (nothing is lost)."""
     tree = TagTree(db, user.uuid)
@@ -575,7 +596,7 @@ async def delete_tag(tag_id: uuid.UUID, db: Db, user: CurrentUser = Depends(api_
     return view
 
 
-@router.get("/memory/sort")
+@router.get("/memory/sort", response_model=SortSuggestions)
 async def sort_suggestions(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """Notes learned before applications existed that look as if they belong somewhere else: a
     suggestion from their words, never an assignment."""
@@ -611,7 +632,7 @@ class SortBody(BaseModel):
     assignments: list[SortItem] = Field(max_length=500)
 
 
-@router.post("/memory/sort")
+@router.post("/memory/sort", response_model=Moved)
 async def apply_sort(body: SortBody, db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """The person accepts suggestions (or their own choice) in one go."""
     store = MemoryStore(db, user.uuid)
@@ -629,7 +650,7 @@ async def apply_sort(body: SortBody, db: Db, user: CurrentUser = Depends(api_use
     return {"moved": moved}
 
 
-@router.get("/memory/{item_id}")
+@router.get("/memory/{item_id}", response_model=MemoryItemWithVersions)
 async def get_memory_item(
     item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -642,7 +663,7 @@ async def get_memory_item(
     }
 
 
-@router.patch("/memory/{item_id}")
+@router.patch("/memory/{item_id}", response_model=MemoryItemOut)
 async def edit_memory_item(
     item_id: uuid.UUID,
     body: ItemUpdate,
@@ -674,7 +695,7 @@ async def edit_memory_item(
     return item_view(changed, _cfg(request))
 
 
-@router.post("/memory/{item_id}/revert")
+@router.post("/memory/{item_id}/revert", response_model=MemoryItemOut)
 async def revert_memory_item(
     item_id: uuid.UUID,
     body: RevertBody,
@@ -711,7 +732,7 @@ async def revert_memory_item(
     return item_view(changed, _cfg(request))
 
 
-@router.delete("/memory/{item_id}")
+@router.delete("/memory/{item_id}", response_model=MemoryItemOut)
 async def delete_memory_item(
     item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -735,7 +756,7 @@ async def delete_memory_item(
     return item_view(changed, _cfg(request))
 
 
-@router.post("/memory/{item_id}/restore")
+@router.post("/memory/{item_id}/restore", response_model=MemoryItemOut)
 async def restore_memory_item(
     item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -756,7 +777,7 @@ async def restore_memory_item(
     return item_view(changed, _cfg(request))
 
 
-@router.post("/memory/{item_id}/resolve")
+@router.post("/memory/{item_id}/resolve", response_model=MemoryItemOut)
 async def resolve_dispute(
     item_id: uuid.UUID,
     body: ResolveBody,
@@ -802,7 +823,7 @@ async def resolve_dispute(
     return item_view(changed, _cfg(request))
 
 
-@router.post("/memory/{item_id}/undo")
+@router.post("/memory/{item_id}/undo", response_model=MemoryItemUndone)
 async def undo_correction(
     item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -845,7 +866,7 @@ class FeedbackBody(BaseModel):
     helped: bool
 
 
-@router.post("/memory/{item_id}/feedback")
+@router.post("/memory/{item_id}/feedback", response_model=MemoryItemOut)
 async def note_feedback(
     item_id: uuid.UUID,
     body: FeedbackBody,
@@ -863,7 +884,7 @@ async def note_feedback(
     return item_view(item, _cfg(request))
 
 
-@router.post("/memory/{item_id}/archive")
+@router.post("/memory/{item_id}/archive", response_model=MemoryItemOut)
 async def archive_memory_item(
     item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -883,7 +904,7 @@ async def archive_memory_item(
     return item_view(changed, _cfg(request))
 
 
-@router.post("/memory/care", status_code=202)
+@router.post("/memory/care", status_code=202, response_model=Started)
 async def care_now(request: Request, db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """Start a care run for the caller's notes now (it needs a node that is available)."""
     settings = await ChatStore(db, user.uuid).get_settings()
@@ -898,7 +919,7 @@ async def care_now(request: Request, db: Db, user: CurrentUser = Depends(api_use
     return {"started": True}
 
 
-@router.post("/memory/digest", status_code=202)
+@router.post("/memory/digest", status_code=202, response_model=DigestQueued)
 async def digest_now(request: Request, db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """Look at the caller's chats that have no checked summary yet, now (summary by the model of
     the last answer, second look by another model; what the second look learns is stored as
@@ -914,7 +935,7 @@ async def digest_now(request: Request, db: Db, user: CurrentUser = Depends(api_u
     return {"started": await digester.run_now(user.uuid)}
 
 
-@router.post("/memory/forget-all")
+@router.post("/memory/forget-all", response_model=Forgotten)
 async def forget_all(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """Soft-delete everything (each note keeps its history and can be restored)."""
     count = await MemoryStore(db, user.uuid).forget_all()
@@ -922,7 +943,7 @@ async def forget_all(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     return {"forgotten": count}
 
 
-@router.post("/memory/purge-deleted")
+@router.post("/memory/purge-deleted", response_model=Purged)
 async def purge_deleted(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """Permanently remove the notes that were deleted (history included)."""
     count = await MemoryStore(db, user.uuid).purge_deleted()
@@ -930,7 +951,7 @@ async def purge_deleted(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     return {"purged": count}
 
 
-@router.post("/memory/consolidate", status_code=202)
+@router.post("/memory/consolidate", status_code=202, response_model=Started)
 async def consolidate_now(request: Request, db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     """Start a consolidation run for the caller's notes now. It needs a node that is
     ``available`` (no game, no VRAM pressure) to run the model on."""

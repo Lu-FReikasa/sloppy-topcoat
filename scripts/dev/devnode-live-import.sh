@@ -28,6 +28,13 @@ WORKSHOP_USER=topcoat-dev
 HOME=$(getent passwd "$WORKSHOP_USER" | cut -d: -f6)
 export HOME
 [ -d "$ORIGIN" ] || { echo "no local origin at $ORIGIN" >&2; exit 3; }
+# a Development test case is loaded (topcoat-eval-swap): the origin holds the case's base and must
+# not get the live code, which holds the case's fix. The live origin is set aside; after
+# `eval_repo.py restore` run push-live-to-devnode.sh again.
+if [ -d "${ORIGIN%/.origin/*}/.eval-keep" ]; then
+  echo "a Development test case is loaded in the workshop: the live code was not imported (restore it first)" >&2
+  exit 6
+fi
 [ -f "$BUNDLE" ] || { echo "no bundle at $BUNDLE" >&2; exit 3; }
 
 git="git --git-dir=$ORIGIN"

@@ -113,7 +113,8 @@ def test_a_run_without_hooks_keeps_the_default_of_three_repeats(
     vm,  # noqa: F811
 ) -> None:
     same = tool("vm-docker", "docker.ps")
-    model = use(client, same, same, same, same, finish("Enough."))
+    # max_same_results=0: the repeat guard alone, without the wrap-up of a server check
+    model = use(client, same, same, same, same, finish("Enough."), max_same_results=0)
     done = run_with(client, None)
     assert done["stop_reason"] == "repeated_calls"
     assert len(model.calls) == 5  # the call, three repeats, the question to wrap up

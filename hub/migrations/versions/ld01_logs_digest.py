@@ -1,7 +1,7 @@
 """tool nodes: the read capability logs.digest (D133 stage 1, #577)
 
 Revision ID: ld01_logs_digest
-Revises: vo01_message_origin
+Revises: na01_proposal_kind
 Create Date: 2026-12-07
 
 Data only. logs.digest (a summary of the node's logs: templates with counts and state events) is
@@ -17,7 +17,7 @@ from alembic import op
 from topcoat_hub.configmigrate import add_default_capabilities
 
 revision: str = "ld01_logs_digest"
-down_revision: str | None = "vo01_message_origin"
+down_revision: str | None = "na01_proposal_kind"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

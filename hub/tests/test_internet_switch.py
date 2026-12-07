@@ -77,7 +77,8 @@ def test_the_web_is_not_a_server_or_a_group_but_the_internet_names_its_node(
     search_node(client, connect, "search-node")
     tools = client.get("/api/chat/tools", headers=AUTH).json()
     assert tools["internet"] == {"node": "search-node"}
-    assert [g["key"] for g in tools["groups"]] == ["docker", "host"]  # no "web" group
+    # no "web" group; "topcoat" holds the admin's view of the model node's downloads (D134 S2)
+    assert [g["key"] for g in tools["groups"]] == ["docker", "host", "topcoat"]
     # a web-only node is no server; the model node is listed (without tools)
     assert [n["name"] for n in tools["nodes"]] == ["node-a", "vm-docker"]
 

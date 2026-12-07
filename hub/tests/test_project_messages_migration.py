@@ -38,9 +38,11 @@ def _seed(engine) -> dict[str, uuid.UUID]:  # type: ignore[no-untyped-def]
         conn.execute(
             text(
                 "INSERT INTO projects (id, user_id, application, title, scope)"
-                " VALUES (:id, :u, 'project', 'Msg', '{}')"
+                " VALUES (:id, :u, 'project', :t, '{}')"
             ),
-            {"id": ids["project"], "u": DEV_ADMIN_ID},
+            # unique: titles are unique per person, and this test runs on a database that other
+            # tests left rows in (test_project_messages.py makes a project "Msg" of the same person)
+            {"id": ids["project"], "u": DEV_ADMIN_ID, "t": f"Msg {ids['project'].hex[:8]}"},
         )
         conn.execute(
             text("INSERT INTO agent_tasks (id, user_id, prompt, title) VALUES (:id, :u, 'p', 't')"),
