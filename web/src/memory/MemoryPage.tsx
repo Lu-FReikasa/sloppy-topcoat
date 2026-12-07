@@ -17,6 +17,9 @@ import { Reports } from "./Reports";
 import type { MemoryItem, MemoryOverview, MemoryRun, MemoryTag, MemoryVersion } from "../types";
 import { askConfirm } from "../components/askConfirm";
 import { useTabList } from "../components/useTabList";
+import { usePoll } from "../data/usePoll";
+
+const RUNNING_POLL_MS = 3000;
 
 interface Props {
   api: ApiClient;
@@ -96,11 +99,7 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
   const digesting = (overview?.digest?.running ?? 0) + (overview?.digest?.waiting ?? 0) > 0;
   const running =
     overview?.running === true || overview?.care?.running === true || digesting;
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(reload, 3000);
-    return () => clearInterval(timer);
-  }, [running, reload]);
+  usePoll(reload, RUNNING_POLL_MS, running);
 
   async function act<T>(fn: () => Promise<T>, done?: string) {
     setError(null);

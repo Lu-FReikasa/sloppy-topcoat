@@ -17,6 +17,7 @@ import type {
   ReleasePreview,
   ReleasesOverview,
 } from "./types";
+import { usePoll } from "../data/usePoll";
 
 /** The browser's part of signing. A prop so a test can stand in for Web Crypto. */
 export interface Signing {
@@ -67,11 +68,7 @@ export function ReleasesPage({
   const active = overview?.builds.some(
     (b) => b.state === "requested" || b.state === "building",
   );
-  useEffect(() => {
-    if (!active) return;
-    const id = setInterval(load, POLL_MS);
-    return () => clearInterval(id);
-  }, [active, load]);
+  usePoll(load, POLL_MS, !!active);
 
   if (!overview) return <p className="muted">{error ?? t("app.loading")}</p>;
   if (!overview.enabled) return <p className="empty">{t("releases.off")}</p>;

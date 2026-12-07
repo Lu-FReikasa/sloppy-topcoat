@@ -69,7 +69,8 @@ use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyS
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, EnumWindows, FindWindowExW, GetAncestor, GetClassNameW, GetForegroundWindow,
     GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, GA_ROOT, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, IsWindowVisible, GA_ROOT, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER,
+    WS_EX_TOOLWINDOW,
 };
 
 use crate::guide::Guides;
@@ -547,6 +548,23 @@ unsafe fn alt_tab(hwnd: HWND) -> bool {
     cloaked == 0
 }
 
+/// Whether a window has an owner, and the program of its root owner (`GA_ROOTOWNER`); an empty
+/// name when that program cannot be named (#563). UNVERIFIED on real hardware: that a browser's
+/// extension popups are owned by its window.
+unsafe fn owned_by(hwnd: HWND) -> (bool, String) {
+    let owned = GetWindow(hwnd, GW_OWNER)
+        .map(|o| !o.is_invalid())
+        .unwrap_or(false);
+    if !owned {
+        return (false, String::new());
+    }
+    let root = GetAncestor(hwnd, GA_ROOTOWNER);
+    if root.is_invalid() || root == hwnd {
+        return (true, String::new());
+    }
+    (true, owner(root).0)
+}
+
 /// Every top-level window shown on this desktop, in z-order (the front one first), for a guide's
 /// frame check (#318): unlike `windows`, also owned, untitled and tool windows (a password
 /// manager's auto-type dialog, a popup), as only cloaked and empty windows and `skip` (the frame
@@ -587,6 +605,7 @@ pub(crate) unsafe fn stacked(skip: HWND) -> Result<Vec<Window>, String> {
         let mut buf = [0u16; 512];
         let n = GetWindowTextW(hwnd, &mut buf);
         let (process, pid) = owner(hwnd);
+        let (owned, owner_process) = owned_by(hwnd);
         out.push(Window {
             handle: format!("{:#x}", hwnd.0 as usize),
             title: String::from_utf16_lossy(&buf[..n.max(0) as usize]),
@@ -600,6 +619,8 @@ pub(crate) unsafe fn stacked(skip: HWND) -> Result<Vec<Window>, String> {
             },
             class: class_name(hwnd),
             app_id: app_id(hwnd),
+            owner_process,
+            owned,
             ..Window::default()
         });
     }
@@ -615,6 +636,7 @@ pub(crate) unsafe fn describe(hwnd: HWND) -> Option<Window> {
     if process.is_empty() {
         return None;
     }
+    let (owned, owner_process) = owned_by(hwnd);
     let mut r = RECT::default();
     let _ = DwmGetWindowAttribute(
         hwnd,
@@ -635,6 +657,8 @@ pub(crate) unsafe fn describe(hwnd: HWND) -> Option<Window> {
         },
         class: class_name(hwnd),
         app_id: app_id(hwnd),
+        owner_process,
+        owned,
         ..Window::default()
     })
 }
@@ -696,6 +720,9 @@ impl Desktop for Uia {
                     class: class_name(hwnd),
                     app_id: app_id(hwnd),
                     private_check: String::new(),
+                    // the Alt+Tab rule keeps no owned window
+                    owner_process: String::new(),
+                    owned: false,
                 });
             }
         }

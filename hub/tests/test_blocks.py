@@ -1673,7 +1673,6 @@ def test_a_part_carries_its_header_line_and_waits_for_no_report(monkeypatch: Any
 
     monkeypatch.setattr(service, "ToolCheck", DoneCheck)
     monkeypatch.setattr(service, "ReportStore", Reports)
-    monkeypatch.setattr(service, "REPORT_WAIT_SECONDS", 0.0)
     ports = service.HubBlockPorts(None, None, None, None, SimpleNamespace(uuid="u"))  # type: ignore[arg-type]
     ports.sessionmaker = lambda: DB()  # type: ignore[assignment]
     out = asyncio.run(ports.agent("What is X?", "research", "thorough", None, report=False))
@@ -1683,7 +1682,8 @@ def test_a_part_carries_its_header_line_and_waits_for_no_report(monkeypatch: Any
     assert ports.report_id is None
     looked.clear()
     asyncio.run(ports.agent("What is X?", "research", "thorough", None))
-    assert prompts[-1] == "depth: thorough\nWhat is X?" and len(looked) > 1  # waits for it
+    # the program files the report itself (#610): one look afterwards, no wait for the task's
+    assert prompts[-1] == "depth: thorough\nWhat is X?" and looked == ["t1"]
 
 
 # --- one report on the pooled evidence of the parts (#354 step 2, D136) ---------------------------
