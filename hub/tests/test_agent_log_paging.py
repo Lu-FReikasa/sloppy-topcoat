@@ -205,3 +205,23 @@ def test_the_cap_names_the_level_filter_where_the_search_has_one() -> None:
     note = log_page_cap("vm", "journal.logs", {"unit": "proxy.service"}, "E1", kept, 6, tools)
     assert '"where": "journal"' in note and '"unit": "proxy.service"' in note
     assert '"level": "error"' in note and "docker.inspect" not in note
+
+
+@pytest.mark.parametrize(
+    ("claim", "digest_input", "flagged"),
+    [
+        ("The container log shows two restarts [E9].", {}, False),
+        ("The journal shows a failed mount [E9].", {"since": "24h"}, False),
+        ("The journal shows a failed mount [E9].", {"source": "journal"}, False),
+        ("The container log shows two restarts [E9].", {"source": "containers"}, False),
+        # a digest of another source (an app's own log files) is no read of the journal
+        ("The journal shows a failed mount [E9].", {"source": "plex"}, True),
+        ("The journal shows a failed mount [E9].", {"source": "containers"}, True),
+    ],
+)
+def test_a_log_digest_counts_as_a_read_of_the_sources_it_summed_up(
+    claim: str, digest_input: dict, flagged: bool
+) -> None:
+    # from the #641 review: an answer backed by a digest was sent back once as "another source"
+    reads = {**READS, "E9": ("logs.digest", digest_input)}
+    assert bool(agent_sources.mismatched(claim, [], reads)) is flagged
