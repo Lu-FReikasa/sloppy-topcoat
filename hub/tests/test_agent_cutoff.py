@@ -146,3 +146,82 @@ def test_enough_context_gives_no_note(client: TestClient, vm) -> None:  # noqa: 
     use_native(client, ok)
     task = wait_for(client, start(client).json()["id"], "done")
     assert not any("context of" in s["data"].get("text", "") for s in task["steps"])
+
+
+# --- thinking that used the whole answer budget (gap 5, live U2/U5 2026-12-07) ------------------
+
+
+def thinking(**more: Any) -> Completion:
+    """A reasoning model stopped at max_tokens while still thinking: no answer, no call."""
+    return Completion(
+        text="",
+        tokens=1536,
+        model="native-model",
+        finish_reason="length",
+        reasoning_chars=6000,
+        **more,
+    )
+
+
+def _budgets(client: TestClient, *replies: Any) -> tuple[Any, list[int]]:
+    model = use_native(client, *replies)
+    seen: list[int] = []
+    real = model.complete
+
+    async def complete(messages, name, max_tokens, tools=None):  # type: ignore[no-untyped-def]
+        seen.append(max_tokens)
+        return await real(messages, name, max_tokens, tools)
+
+    model.complete = complete  # type: ignore[method-assign]
+    return model, seen
+
+
+def test_a_turn_that_only_thought_is_asked_once_more_with_room(client: TestClient, vm) -> None:  # noqa: F811
+    model, seen = _budgets(
+        client, thinking(), call("system_info", node="vm-docker"), call("finish", summary=SUMMARY)
+    )
+    task = wait_for(client, start(client).json()["id"], "done")
+    base = Limits().native_output_tokens
+    assert seen[:2] == [base, base + 2048] and seen[2] == base
+    notes = [s["data"] for s in task["steps"] if s["kind"] == "note"]
+    assert any(n.get("reason") == "thought_out" for n in notes)
+    errors = [
+        s for s in task["steps"] if s["kind"] == "observation" and s["data"]["kind"] == "error"
+    ]
+    assert errors == []  # the retry answered: nothing was sent back
+    assert len(model.calls) == 3
+
+
+def test_thinking_out_again_is_no_format_error_and_never_says_shorter(
+    client: TestClient,
+    vm,  # noqa: F811
+) -> None:
+    # four turns in a row think out twice each: three format errors would end the run bad_format
+    done = call("finish", summary=SUMMARY)
+    replies = [thinking() for _ in range(8)] + [
+        done,
+        done,
+    ]  # a finish without a look goes back once
+    _, seen = _budgets(client, *replies)
+    task = wait_for(client, start(client).json()["id"], "done")
+    assert task["summary"] == SUMMARY and task["stop_reason"] is None
+    errors = [
+        s["data"]
+        for s in task["steps"]
+        if s["kind"] == "observation" and s["data"]["kind"] == "error"
+    ]
+    thought = [e for e in errors if e.get("reason") == "thought_out"]
+    assert len(thought) == 4 and len(errors) == 5, seen  # + the finish without a look
+    assert all("whole output budget" in e["text"] and "shorter" not in e["text"] for e in thought)
+
+
+def test_no_retry_beyond_the_slot(client: TestClient, vm) -> None:  # noqa: F811
+    # the slot holds 4096 tokens and the prompt took 3000: no room for more answer
+    full = thinking(context_length=4096, prompt_tokens=3000)
+    done = call("finish", summary=SUMMARY)
+    _, seen = _budgets(client, full, done, done)
+    task = wait_for(client, start(client).json()["id"], "done")
+    assert seen[1] <= seen[0]  # the next turn, not a larger retry
+    assert not [
+        s for s in task["steps"] if s["data"].get("reason") == "thought_out" and s["kind"] == "note"
+    ]
