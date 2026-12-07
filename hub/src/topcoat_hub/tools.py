@@ -656,12 +656,10 @@ class ToolService:
         if (
             self.worktrees is not None
             and worktree
-            and (
-                capability in ("repo.start", "repo.reset")
-                or (offline and capability == "repo.commit")
-            )
+            and capability in ("repo.start", "repo.reset", "repo.commit")
         ):
-            # a reset or a new branch leaves the copy clean; a marked commit marks its branch
+            # a reset or a new branch leaves the copy clean; a commit of a marked run or of
+            # marked changes marks its branch
             await self.worktrees.note_worktree(
                 caller.user_id,
                 worktree,

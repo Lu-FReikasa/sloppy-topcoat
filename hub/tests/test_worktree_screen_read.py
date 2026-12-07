@@ -58,6 +58,26 @@ def test_a_commit_without_a_branch_or_an_unknown_branch_stays_marked() -> None:
     assert worktree_after(None, "repo.commit", {}, {"branch": "topcoat/c"}, False) is None
 
 
+def test_an_unmarked_commit_of_marked_changes_marks_its_branch() -> None:
+    """``repo.commit`` keeps every change of the copy (``git add -A``): when an unmarked run or the
+    person commits what a marked run left, the branch holds it and must stay marked after a new
+    branch, or going back to it with ``continue`` would test it with a network."""
+    st = worktree_before(None, "repo.edit")  # e.g. a confirmed proposal of a marked run
+    st = worktree_after(st, "repo.commit", {}, {"branch": "topcoat/v-1", "kept": True}, False)
+    assert worktree_marked(st) and st is not None and st["branches"] == ["topcoat/v-1"]
+    assert not st["changed"]  # the commit took every change along
+    st = worktree_after(st, "repo.start", {"topic": "other"}, {"branch": "topcoat/other"}, False)
+    assert not worktree_marked(st)
+    back = worktree_after(
+        st,
+        "repo.start",
+        {"topic": "v-1", "continue": True},
+        {"branch": "topcoat/v-1", "continued": True},
+        False,
+    )
+    assert worktree_marked(back)
+
+
 # --- through the tool service ------------------------------------------------------------------
 
 

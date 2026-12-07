@@ -135,8 +135,9 @@ def worktree_after(
 ) -> dict[str, Any] | None:
     """The mark after a call that succeeded. ``repo.start`` puts the copy on a branch (a new one
     starts from the default branch and is no longer a marked one; ``continue`` keeps the branch as
-    it is), ``repo.reset`` throws uncommitted changes away, and a marked run's ``repo.commit``
-    keeps its change on the branch it names. None when nothing is marked any more."""
+    it is), ``repo.reset`` throws uncommitted changes away, and a ``repo.commit`` of a marked run,
+    or of a copy with marked changes, keeps them on the branch it names. None when nothing is
+    marked any more."""
     out = dict(state or {})
     branches = [b for b in out.get("branches") or [] if isinstance(b, str)]
     got = output if isinstance(output, dict) else {}
@@ -148,11 +149,13 @@ def worktree_after(
         out["current"] = branch
     elif capability == "repo.reset":
         out["changed"] = False
-    elif capability == "repo.commit" and marked_run and branch:
-        # the change is kept on that branch (without a branch in the answer the copy stays
-        # marked as changed)
+    elif capability == "repo.commit" and branch and (marked_run or out.get("changed")):
+        # the commit keeps every change of the copy (``git add -A``) on that branch: a marked
+        # run's, and a marked change an unmarked run or the person commits (without a branch in
+        # the answer the copy stays marked as changed)
         branches = [*[b for b in branches if b != branch], branch]
         out["current"] = branch
+        out["changed"] = False
     out["branches"] = branches
     if not out.get("changed") and not branches:
         return None
