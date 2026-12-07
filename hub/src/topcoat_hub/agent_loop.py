@@ -103,6 +103,12 @@ NOTE_FROM_PERSON = (
 # why a node could not load the model (the node's error code), shown as the task's stop reason
 MODEL_REASONS = ("insufficient_memory", "insufficient_disk")
 MAX_PART_MOVES = 3  # how often a part of a research team may move off a busy node (#354)
+# what a turn whose thinking used the whole answer budget may get on top of it, once
+REASONING_ALLOWANCE_TOKENS = 2048
+THOUGHT_OUT_HINT = (
+    "Your thinking used the whole output budget, so no answer came: think briefly, then answer "
+    "with one action."
+)
 TOO_LONG_HINT = (
     "Your answer was too long and was cut off at the output limit — it is not a format error. "
     "Answer again, much shorter: for a function call keep the arguments short; for finish give "
@@ -852,6 +858,21 @@ class Completion:
     context_length: int | None = None
     node: str | None = None
     prompt_tokens: int = 0  # what the model counted for the prompt of this request (0 = unknown)
+    reasoning_chars: int = 0  # what a reasoning model thought before its answer (characters)
+
+
+def thought_out(c: Completion) -> bool:
+    """The model stopped at ``max_tokens`` while still thinking: no answer, no call, only
+    reasoning. llama-server counts the thinking against the same limit as the answer, so asking
+    for a shorter answer misreads it (live U2/U5: 4 of 7 requests ended so, each ~52 s)."""
+    if c.finish_reason != "length" or c.tool_calls:
+        return False
+    text = (c.text or "").strip()
+    if not text:
+        return c.reasoning_chars > 0
+    # a server that leaves the thinking in the answer (no reasoning split): a ``<think>`` block
+    # that never closed is the same case, whatever the model
+    return text.startswith("<think>") and "</think>" not in text
 
 
 class ModelFailure(Exception):
@@ -1378,9 +1399,14 @@ class AgentLoop:
             except prompts.ActionError as exc:
                 call = exc.call if isinstance(exc, (CallError, Truncated)) else None
                 await self._assistant(state, completion, call, None)
-                format_errors += 1
-                state.cut_replies += isinstance(exc, Truncated)
-                if isinstance(exc, Truncated):
+                thought = isinstance(exc, Truncated) and thought_out(completion)
+                # thinking that used the whole budget is no format error: counted on its own
+                # (thought_out), and "shorter" would mislead, the answer was never started
+                format_errors += not thought
+                state.cut_replies += isinstance(exc, Truncated) and not thought
+                if thought:
+                    hint = THOUGHT_OUT_HINT
+                elif isinstance(exc, Truncated):
                     hint = TOO_LONG_HINT
                 elif state.mode == "native" and call is None:
                     hint = (
@@ -1393,7 +1419,7 @@ class AgentLoop:
                         if state.mode == "native"
                         else "Reply with exactly one JSON object as described in the instructions."
                     )
-                await self._observe(state, "error", hint)
+                await self._observe(state, "error", hint, reason="thought_out" if thought else None)
                 if state.auto and state.mode == "native" and format_errors >= 2:
                     await self._to_json(state, "the model does not make native tool calls")
                     format_errors = state.cut_replies = 0
@@ -2017,6 +2043,36 @@ class AgentLoop:
                 "mode": s.mode,
             }
         max_tokens = s.limits.native_output_tokens if defs else s.limits.max_output_tokens
+        completion = await self._complete(s, messages, defs, max_tokens)
+        if not thought_out(completion):
+            return completion
+        s.thought_out += 1
+        more = max_tokens + REASONING_ALLOWANCE_TOKENS
+        if completion.context_length and completion.prompt_tokens:
+            # inside the slot: the prompt as the model counted it, the answer, the margin
+            room = completion.context_length - completion.prompt_tokens - CONTEXT_MARGIN_TOKENS
+            more = min(more, room)
+        if more <= max_tokens:
+            return completion
+        await self._step(
+            s.user_id,
+            s.task_id,
+            "note",
+            {
+                "text": f"The model's thinking used the whole answer budget ({max_tokens} tokens) "
+                f"and no answer came: asked once more with {more}.",
+                "reason": "thought_out",
+            },
+        )
+        return await self._complete(s, messages, defs, more)
+
+    async def _complete(
+        self,
+        s: "_Run",
+        messages: list[dict[str, Any]],
+        defs: list[dict[str, Any]] | None,
+        max_tokens: int,
+    ) -> Completion:
         last = "no answer"
         for attempt in range(3):
             timeout = s.limits.model_timeout_seconds or None
@@ -2113,9 +2169,12 @@ class AgentLoop:
         text: str,
         evidence: str | None = None,
         tool: dict[str, Any] | None = None,
+        reason: str | None = None,
     ) -> None:
         item: dict[str, Any] = {"role": "user", "content": text}
         data: dict[str, Any] = {"kind": kind, "text": text, "evidence": evidence, "tool": tool}
+        if reason:  # a hub guard of its own kind, counted apart from the rest (live_cases.py)
+            data["reason"] = reason
         if s.pending_call:  # the answer to a native call
             item["call_id"] = data["tool_call_id"] = s.pending_call
             s.pending_call = None
@@ -3199,6 +3258,7 @@ class _Run:
     turns: int = 0
     calls: int = 0
     repeats: int = 0
+    thought_out: int = 0  # turns whose thinking used the whole answer budget (no answer came)
     file_reads: dict[str, list[str]] = field(default_factory=dict)  # file key -> refs of its reads
     changed_shown: set[str] = field(default_factory=set)  # repeats made by a hub input change
     raw_calls: set[str] = field(default_factory=set)  # call keys of inputs as the model wrote

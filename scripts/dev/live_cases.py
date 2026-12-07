@@ -502,7 +502,10 @@ def metrics(conversation: str, after_id: int, since: str | None = None) -> dict:
         "select 'code:' || (data->'tool'->>'code'), count(*) from agent_steps where kind='observation' "
         f"and data->'tool'->>'code' is not null and {scope} group by 1 "
         "union all select 'sent_back', count(*) from agent_steps where kind='observation' and data->>'kind'='error' "
-        f"and jsonb_typeof(data->'tool') is distinct from 'object' and {scope} "
+        f"and jsonb_typeof(data->'tool') is distinct from 'object' and data->>'reason' is null and {scope} "
+        # a hub guard of its own kind (thought_out: thinking used the whole answer budget), the note and the hint
+        "union all select 'reason:' || (data->>'reason'), count(*) from agent_steps "
+        f"where data->>'reason' is not null and {scope} group by 1 "
         "union all select 'notes', coalesce(sum(jsonb_array_length(diagnosis->'notes')),0) from agent_tasks "
         f"where jsonb_typeof(diagnosis->'notes')='array' and (id in ({ids}) or parent_id in ({ids}))"
     )
