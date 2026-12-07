@@ -1,7 +1,7 @@
 """the workshop's scratch copy of a repository carries the screen-read mark (D131, #477)
 
 Revision ID: sr02_worktree_screen_read
-Revises: sr01_template_screen_read
+Revises: rt01_reasoning_tokens
 Create Date: 2026-12-07
 
 Adds ``dev_repos.screen_read_worktree`` (JSONB, null = clean): a run that read the screen changed
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "sr02_worktree_screen_read"
-down_revision: str | None = "sr01_template_screen_read"
+down_revision: str | None = "rt01_reasoning_tokens"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
