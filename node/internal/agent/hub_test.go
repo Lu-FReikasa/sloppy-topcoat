@@ -300,7 +300,21 @@ func (hc *hubConn) handshake(t *testing.T, cfg string) {
 	if env := hc.next(t); env.Type != protocol.TypeInventory {
 		t.Fatalf("got %s, want inventory", env.Type)
 	}
-	hc.waitType(t, protocol.TypeHeartbeat)
+	// An event the node emitted before the session was up (a resident loaded while the
+	// inventory went out) arrives inside queued_events: keep its events for a later waitEvent
+	// instead of dropping them with the envelope (ledger #586).
+	var queued []protocol.Envelope
+	hc.waitFor(t, protocol.TypeHeartbeat, func(e protocol.Envelope) bool {
+		if e.Type == protocol.TypeQueuedEvents {
+			var qe protocol.QueuedEvents
+			if err := e.DecodeBody(&qe); err != nil {
+				t.Fatalf("queued_events: %v", err)
+			}
+			queued = append(queued, qe.Events...)
+		}
+		return e.Type == protocol.TypeHeartbeat
+	})
+	hc.stash = append(hc.stash, queued...)
 }
 
 // --- agent harness -------------------------------------------------------------
