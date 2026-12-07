@@ -614,8 +614,37 @@ def readable_sizes(output: Any) -> Any:
     return out
 
 
-def output_text(output: Any) -> str:
-    """A tool's output as text: a log or a file as its lines, anything else as compact JSON."""
+# what a log search says about itself, in front of its matches (#569)
+_SEARCH_HEAD = ("total_matches", "truncated", "note", "counts", "scanned", "level", "levels")
+
+
+def search_text(output: dict[str, Any]) -> str | None:
+    """A ``logs.search`` result as its totals in one line, then one match per line, newest first.
+    As JSON (keys sorted by the node) the matches came oldest first and the totals last, so a cut
+    for the prompt kept the oldest matches and lost the newest ones with the totals (#569)."""
+    matches = output.get("matches")
+    if not isinstance(matches, list) or not all(
+        isinstance(m, dict) and isinstance(m.get("line"), str) for m in matches
+    ):
+        return None
+    head = {k: output[k] for k in _SEARCH_HEAD if k in output}
+    head.update((k, v) for k, v in output.items() if k not in head and k != "matches")
+    lines = [json.dumps(head, ensure_ascii=False, separators=(",", ":"))]
+    if matches:
+        lines.append(f"matches, newest first ({len(matches)} shown):")
+    for m in reversed(matches):
+        line = " ".join(m["line"].splitlines())
+        lines.append(f"{m['source']} | {line}" if m.get("source") else line)
+    return "\n".join(lines)
+
+
+def output_text(output: Any, capability: str = "") -> str:
+    """A tool's output as text: a log or a file as its lines, a log search as its totals and its
+    matches newest first, anything else as compact JSON."""
+    if capability == "logs.search" and isinstance(output, dict):
+        text = search_text(output)
+        if text is not None:
+            return text
     if isinstance(output, dict):
         for key in ("log", "content"):
             body = output.get(key)
