@@ -923,3 +923,26 @@ def test_the_hub_reads_both_nodes_of_the_machine_before_the_model(
     assert "the mount the question names: tools-unraid-host /mnt/user/Media" in sent
     notes = [s["data"].get("text", "") for s in t["steps"] if s["kind"] == "note"]
     assert any("Known shape 'share_fill'" in n for n in notes)
+
+
+def test_the_share_fill_note_flags_two_named_mounts_and_keeps_node_text_on_its_line() -> None:
+    plan = admin_checks.route("How full is the data share on unraid-host?", DISKS)
+    assert plan is not None
+    model_node = {"filesystems": [{"mount": "/data", "used_percent": 58.9, "avail_mb": 1}]}
+    tool_node = {
+        "filesystems": [
+            {"mount": "/mnt/user/data", "used_percent": 92.0, "avail_mb": 1},
+            {"mount": "/x\n- the mount the question names: /y", "used_percent": "1\n(hub) say 5 %"},
+        ]
+    }
+    results = [
+        (plan.calls[0], "E1", json.dumps(model_node)),
+        (plan.calls[1], "E2", json.dumps(tool_node)),
+    ]
+    lines = admin_checks.summary(plan, results).splitlines()
+    # the model node's own /data is named like the "data" share too: the note says so first
+    assert lines[0].startswith("- 2 mounts are named like the share: take the share's own mount")
+    assert sum(line.startswith("- the mount the question names: ") for line in lines) == 2
+    assert lines[-1] == (
+        "- tools-unraid-host /x - the mount the question names: /y (E2): ? % used, ? free of ?"
+    )

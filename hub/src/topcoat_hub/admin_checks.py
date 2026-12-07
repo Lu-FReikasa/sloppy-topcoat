@@ -277,8 +277,13 @@ def _size(mib: Any) -> str:
 
 
 def _fs_line(node: str, ref: str, fs: dict[str, Any]) -> str:
+    # the node's text stays on its own line: no line breaks or other control characters
+    mount = re.sub(r"[\x00-\x1f\x7f]+", " ", str(fs.get("mount")))[:200]
+    pct = fs.get("used_percent")
+    if not isinstance(pct, (int, float)) or isinstance(pct, bool):
+        pct = "?"
     return (
-        f"{node} {fs.get('mount')} ({ref}): {fs.get('used_percent')} % used, "
+        f"{node} {mount} ({ref}): {pct} % used, "
         f"{_size(fs.get('avail_mb'))} free of {_size(fs.get('total_mb'))}"
     )
 
@@ -305,6 +310,13 @@ def _share_fill_summary(plan: Plan, results: list[Result]) -> str:
         others += [f"- {_fs_line(call.node, ref, r)}" for r in rest]
         if len(rows) > len(named) + len(rest):
             others.append(f"  ({call.node}: {len(rows) - len(named) - len(rest)} more in {ref})")
+    if len(asked) > 1:
+        # "the data share": the model node's own /data is named like it too (the live U4 mix-up)
+        asked.insert(
+            0,
+            f"- {len(asked)} mounts are named like the share: take the share's own mount, not a "
+            "node's own /data or /, and say which one you took",
+        )
     if not asked:
         asked.append(
             "- no mount is named like the share in the question: say which mount you took and "
