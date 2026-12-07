@@ -325,6 +325,22 @@ describe("agrees with the hub", () => {
       },
       "{{row}} is not defined",
     ],
+    [
+      // #688: two lanes whose loops use the same item name share it at run time
+      {
+        inputs: { items: "texts" },
+        stack: [
+          {
+            b: "parallel",
+            lanes: [
+              [{ b: "for_each", in: "items", as: "it", collect: "a", into: "as_a", stack: [{ b: "set", value: "{{it}}", out: "a" }] }],
+              [{ b: "for_each", in: "items", as: "it", collect: "b", into: "as_b", stack: [{ b: "set", value: "{{it}}", out: "b" }] }],
+            ],
+          },
+        ],
+      },
+      "both write it",
+    ],
   ];
   it.each(cases)("gives the verdict of the hub for case %#", (program, problem) => {
     const messages = analyze(program).map((i) => i.message);
