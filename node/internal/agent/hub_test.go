@@ -301,10 +301,14 @@ func (hc *hubConn) handshake(t *testing.T, cfg string) {
 		t.Fatalf("got %s, want inventory", env.Type)
 	}
 	// An event the node emitted before the session was up (a resident loaded while the
-	// inventory went out) arrives inside queued_events: keep its events for a later waitEvent
-	// instead of dropping them with the envelope (ledger #586).
+	// inventory went out) arrives inside queued_events, and one emitted after the session went
+	// live but before the first heartbeat arrives on its own: keep both for a later waitEvent
+	// instead of dropping them (ledger #586).
 	var queued []protocol.Envelope
 	hc.waitFor(t, protocol.TypeHeartbeat, func(e protocol.Envelope) bool {
+		if e.Type == protocol.TypeEvent {
+			queued = append(queued, e)
+		}
 		if e.Type == protocol.TypeQueuedEvents {
 			var qe protocol.QueuedEvents
 			if err := e.DecodeBody(&qe); err != nil {
