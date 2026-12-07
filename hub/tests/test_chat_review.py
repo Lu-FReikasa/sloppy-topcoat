@@ -690,6 +690,31 @@ def test_right_after_an_answer_the_hub_checks_its_citations_without_a_model(
     assert seen == []  # no model was asked
 
 
+def test_the_hub_checks_the_citations_of_a_person_with_memory_off_too(
+    client: TestClient, world, monkeypatch
+) -> None:
+    """#609: the check reads only the answer and its tool results, not the memory."""
+    _, _, rv, seen = world
+    client.put("/api/chat/settings", headers=AUTH, json={"memory_enabled": False})
+    asked: list[int] = []
+    after_answer = rv.after_answer
+
+    def counted(user_id, conversation_id, message_id, model, node) -> None:
+        asked.append(message_id)
+        after_answer(user_id, conversation_id, message_id, model, node)
+
+    monkeypatch.setattr(rv, "after_answer", counted)
+    conv = new_conv(client)
+    chat_once(client, "Wie ändere ich das Theme?", conv)
+    assert len(asked) == 1  # the answer was handed to the check
+    answer_id = _answer_with_evidence(client, conv, {"E1": '{"node": "topcoat", "plex": "up"}'})
+    row = SimpleNamespace(id=answer_id, cid=uuid.UUID(conv), uid=A_ID, model="small", node="node-a")
+    client.portal.call(lambda: rv._check_citations(row))
+    [review] = client.get(f"/api/conversations/{conv}/reviews", headers=AUTH).json()
+    assert review["reviewer_model"] == chat_review.HUB_CHECK and review["verdict"] == "hint"
+    assert seen == []  # no model was asked
+
+
 def test_a_model_reads_an_answer_when_the_person_asks_without_notes_as_truth(
     client: TestClient, world
 ) -> None:

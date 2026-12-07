@@ -417,3 +417,35 @@ def test_a_list_of_sources_the_model_wrote_in_a_chapter_is_dropped() -> None:
     # text after the list under a higher heading stays
     kept = _without_source_list("### Quellen\n[1] x\n\n## Ausblick\nWeiter.")
     assert kept.strip() == "## Ausblick\nWeiter."
+
+
+def test_a_chapter_sentence_whose_literal_parts_are_not_in_its_source_is_named() -> None:
+    """#609: the chapters get the citation check a chat answer gets (citation_check.unbacked)."""
+    body, meta = build_document(
+        data(
+            failed=[],
+            stop_reason=None,
+            claims=[],
+            sections=[
+                ("Vorwort", "Der Bericht behandelt systemd."),
+                ("Geschichte", "systemd startete 2014 [E2]. Es begann 2010 [E2]."),
+            ],
+        )
+    )
+    box = body[body.index("### Grenzen dieser Recherche") : body.index("## 1. Geschichte")]
+    assert "Nicht in der zitierten Quelle: systemd startete 2014 [E2]." in box
+    assert "2010" not in box  # the sentence its source carries stays out of the box
+    assert meta["citations_not_in_source"] == 1
+
+
+def test_a_report_whose_chapters_stand_in_their_sources_names_nothing() -> None:
+    _, meta = build_document(data(failed=[], stop_reason=None, claims=[]))
+    assert meta["citations_not_in_source"] == 0
+    assert meta["limits"] == []
+    _, english = build_document(
+        data(
+            language="en",
+            sections=[("Foreword", "x"), ("History", "It started in 2014 [E2].")],
+        )
+    )
+    assert any(line.startswith("Not in the cited source: ") for line in english["limits"])
