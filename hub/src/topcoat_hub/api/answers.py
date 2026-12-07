@@ -8,6 +8,7 @@ loose maps in the models: an old row of another shape must never turn an answer 
 """
 
 from pydantic import BaseModel, ConfigDict
+from starlette.responses import StreamingResponse
 
 
 class Answer(BaseModel):
@@ -18,3 +19,10 @@ class Started(Answer):
     """A background run was started (202)."""
 
     started: bool
+
+
+class EventStream(StreamingResponse):
+    """Server-sent events, not JSON: as a route's ``response_class`` the OpenAPI document says so
+    instead of an empty JSON body (the handler still returns its own response)."""
+
+    media_type = "text/event-stream"
