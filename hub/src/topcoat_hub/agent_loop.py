@@ -798,12 +798,14 @@ def thought_out(c: Completion) -> bool:
     """The model stopped at ``max_tokens`` while still thinking: no answer, no call, only
     reasoning. llama-server counts the thinking against the same limit as the answer, so asking
     for a shorter answer misreads it (live U2/U5: 4 of 7 requests ended so, each ~52 s)."""
-    return (
-        c.finish_reason == "length"
-        and not (c.text or "").strip()
-        and not c.tool_calls
-        and c.reasoning_chars > 0
-    )
+    if c.finish_reason != "length" or c.tool_calls:
+        return False
+    text = (c.text or "").strip()
+    if not text:
+        return c.reasoning_chars > 0
+    # a server that leaves the thinking in the answer (no reasoning split): a ``<think>`` block
+    # that never closed is the same case, whatever the model
+    return text.startswith("<think>") and "</think>" not in text
 
 
 class ModelFailure(Exception):

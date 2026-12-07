@@ -225,3 +225,18 @@ def test_no_retry_beyond_the_slot(client: TestClient, vm) -> None:  # noqa: F811
     assert not [
         s for s in task["steps"] if s["data"].get("reason") == "thought_out" and s["kind"] == "note"
     ]
+
+
+def test_thought_out_reads_a_split_and_an_inline_thinking_alike() -> None:
+    from topcoat_hub.agent_loop import thought_out
+
+    assert thought_out(thinking())
+    inline = Completion(text="<think>Let me see. The user", tokens=1536, finish_reason="length")
+    assert thought_out(inline)
+    # an answer was begun, or it ended for another reason: not this case
+    assert not thought_out(
+        Completion(text='<think>ok</think>{"tool":', tokens=1536, finish_reason="length")
+    )
+    assert not thought_out(Completion(text='{"tool": "sys', tokens=1536, finish_reason="length"))
+    assert not thought_out(Completion(text="", tokens=1, finish_reason="stop", reasoning_chars=9))
+    assert not thought_out(Completion(text="", tokens=1536, finish_reason="length"))
