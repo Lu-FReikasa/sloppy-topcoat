@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from topcoat_hub.inventory import InventoryService
     from topcoat_hub.issue_fixes import FixService
     from topcoat_hub.knowledge import KnowledgeService
+    from topcoat_hub.lab_digest import LabDigests
     from topcoat_hub.live import EventBus, NodeSessions
     from topcoat_hub.live_settings import LiveSettings
     from topcoat_hub.memory import MemoryService
@@ -139,6 +140,7 @@ class Services(State):
     digester: ChatDigester
     segments: SegmentService
     memory_care: MemoryCare
+    lab_digests: LabDigests
     queue_watch: QueueWatch
     report_index: ReportIndex
     # only when their setting is on (see the module text)

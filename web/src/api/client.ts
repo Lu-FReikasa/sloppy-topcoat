@@ -2012,6 +2012,23 @@ export class ApiClient {
     return this.request<InboxItem>("POST", `/api/inbox/${encodeURIComponent(id)}/resolve`);
   }
 
+  /** The person's click on "Look into it" of a lab digest item (D133): one admin task per item. */
+  lookIntoLabFinding(id: string): Promise<{ task_id: string; started: boolean }> {
+    return this.request<{ task_id: string; started: boolean }>(
+      "POST",
+      `/api/lab-digest/look/${encodeURIComponent(id)}`,
+    );
+  }
+
+  /** The person's own lab digest switch and the hub's (D133). */
+  labDigestSettings(): Promise<{ on: boolean; hub_on: boolean }> {
+    return this.request<{ on: boolean; hub_on: boolean }>("GET", "/api/lab-digest/settings");
+  }
+
+  putLabDigestSettings(on: boolean): Promise<{ on: boolean; hub_on: boolean }> {
+    return this.request<{ on: boolean; hub_on: boolean }>("PUT", "/api/lab-digest/settings", { on });
+  }
+
   deleteInboxItem(id: string): Promise<void> {
     return this.request<void>("DELETE", `/api/inbox/${encodeURIComponent(id)}`);
   }

@@ -41,7 +41,7 @@ export const KINDS: Record<string, { required: string[]; optional: string[] }> =
   repeat_until: { required: ["cond", "stack"], optional: ["guard", "max"] },
   parallel: { required: ["lanes"], optional: ["max_parallel"] },
   compare: { required: ["in", "out"], optional: ["mode", "rule", "pick"] },
-  for_each: { required: ["in", "as", "stack"], optional: ["max_parallel"] },
+  for_each: { required: ["in", "as", "stack"], optional: ["collect", "into", "append", "max_parallel"] },
   stop: { required: [], optional: ["reason"] },
   file_report: { required: ["in"], optional: ["title"] },
 };
@@ -117,11 +117,13 @@ const isName = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value) && value.length <= 40;
 
 /** The variables a stack writes, in order (nested stacks included). */
-function written(stack: Block[]): string[] {
+export function written(stack: Block[]): string[] {
   const out: string[] = [];
   const walk = (blocks: Block[]) => {
     for (const b of blocks) {
       if (typeof b.out === "string" && !out.includes(b.out)) out.push(b.out);
+      // what a for_each gathers exists after it, as in the hub's `written` (#665)
+      if (b.b === "for_each" && typeof b.into === "string" && !out.includes(b.into)) out.push(b.into);
       for (const key of STACK_KEYS) if (Array.isArray(b[key])) walk(b[key] as Block[]);
       if (Array.isArray(b.lanes)) for (const lane of b.lanes as Block[][]) walk(lane);
     }
@@ -293,7 +295,19 @@ class Checker {
         const inner = { ...envIn };
         if (isName(b.as)) inner[b.as] = "text";
         else this.bad(`${path}.as`, `${String(b.as)} is not a variable name`);
-        this.stack(b.stack, inner, [...at, index, "stack"], `${path}.stack`);
+        const after = this.stack(b.stack, inner, [...at, index, "stack"], `${path}.stack`);
+        // collect: a text the loop's stack writes, gathered after every round into the list `into`
+        const gathers = "collect" in b;
+        if (gathers !== "into" in b) this.bad(path, "collect and into go together");
+        if (gathers) {
+          const writes = Array.isArray(b.stack) ? written(b.stack as Block[]) : [];
+          if (!isName(b.collect) || after[b.collect] !== "text" || !writes.includes(b.collect))
+            this.bad(`${path}.collect`, "a text the stack of the loop writes");
+          if (isName(b.into)) env[b.into] = "texts";
+          else if ("into" in b) this.bad(`${path}.into`, `${String(b.into)} is not a variable name`);
+        }
+        if ("append" in b && typeof b.append !== "boolean") this.bad(`${path}.append`, "true or false");
+        if (b.append && !("into" in b)) this.bad(`${path}.append`, "needs collect and into");
         break;
       }
       case "file_report":

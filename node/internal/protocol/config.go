@@ -66,6 +66,10 @@ type RunnerConfig struct {
 	ModelBackends map[string]ModelBackend `json:"model_backends,omitempty"`
 	// MemoryGuard checks free RAM before a load (E2-05, D27); nil = refuse with 1024 MB reserve.
 	MemoryGuard *MemoryGuard `json:"memory_guard,omitempty"`
+	// FitMarginMB is the device memory a load leaves free when llama.cpp fits the layers to the
+	// card (--fit-target, #673): small on a node that runs only Topcoat, larger on a desktop PC.
+	// 0 = automatic (llama.cpp's 1024 MB, a larger margin on an iGPU).
+	FitMarginMB int64 `json:"fit_margin_mb,omitempty"`
 }
 
 // ModelBackend is the per-model backend override (config.runner.model_backends).
@@ -213,7 +217,7 @@ const (
 // Equal reports whether two runner configs are the same.
 func (r RunnerConfig) Equal(o RunnerConfig) bool {
 	if r.Type != o.Type || r.Backend != o.Backend || r.LlamaCppRelease != o.LlamaCppRelease ||
-		r.Threads != o.Threads || len(r.ModelDirs) != len(o.ModelDirs) {
+		r.Threads != o.Threads || r.FitMarginMB != o.FitMarginMB || len(r.ModelDirs) != len(o.ModelDirs) {
 		return false
 	}
 	for i := range r.ModelDirs {
@@ -412,6 +416,10 @@ type ToolsConfig struct {
 	// queries (#400): "plex" and/or "jellyfin" to the database file, each inside a read root. The
 	// caller never names a path; without an entry media.history is not offered.
 	MediaDatabases map[string]string `json:"media_databases,omitempty"`
+	// LogSources are the sources logs.digest reads (D133 stage 1): a name, a kind from a fixed
+	// list and, for the file kinds, globs inside a read root. Missing = docker and the journal, as
+	// logs.search reads them. The caller never names a path, a unit or a format.
+	LogSources []LogSource `json:"log_sources,omitempty"`
 	// DesktopDeny names programs (image names such as notes.exe) whose windows desktop.* never
 	// reads, beyond the fixed list of proto/desktop/deny.json (D131). It only lengthens that list.
 	DesktopDeny []string `json:"desktop_deny,omitempty"`
@@ -509,6 +517,16 @@ const WorkshopBrowser = "browser"
 
 func workshopKey(k string) bool {
 	return k == WorkshopBuildNode || k == WorkshopBrowser || slices.Contains(WorkshopTemplates, k)
+}
+
+// LogSource is one entry of tools.log_sources (D133). The schema checks its form; the node checks
+// at every call that the files lie inside a read root, and lists a source that does not as not
+// offered instead of refusing the whole config.
+type LogSource struct {
+	Name  string   `json:"name"`
+	Kind  string   `json:"kind"`
+	Files []string `json:"files,omitempty"`
+	Units []string `json:"units,omitempty"`
 }
 
 // NetTarget is a host net.check pings and connects to.
@@ -615,7 +633,7 @@ func (t *ToolsConfig) Equal(o *ToolsConfig) bool {
 		a.SearxngURL != b.SearxngURL || a.WebFetch != b.WebFetch || !sameStrings(a.PrivateNames, b.PrivateNames) ||
 		!sameStrings(a.ComposeRoots, b.ComposeRoots) || !sameStrings(a.DocsRoots, b.DocsRoots) ||
 		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
-		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) ||
+		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) || !reflect.DeepEqual(a.LogSources, b.LogSources) ||
 		!sameStrings(a.CertTargets, b.CertTargets) || !sameNetTargets(a.NetTargets, b.NetTargets) ||
 		!reflect.DeepEqual(a.Workshop, b.Workshop) || !reflect.DeepEqual(a.Voice, b.Voice) {
 		return false

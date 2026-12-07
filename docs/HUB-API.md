@@ -122,6 +122,14 @@ only after the signed-in user's click on that one proposal. Off by default
   node `models` (admins only): the newest `download_progress` per node, model and kind of the last
   24 hours with status, MB done and total, percent, speed, seconds left, the age of the last report
   and `stalled` (a running one silent for more than 90 s); running ones unless `include_ended`.
+  `models.fit {model, node?, context?, slots?}` (#672, same node, admins only) computes whether a
+  model a node lists fits each compute node (or the named one): `model_fit.estimate` from the
+  inventory's size and header facts (`models[].gguf`) and the last heartbeat (the biggest discrete
+  card's VRAM after other programs, the node's `runner.fit_margin_mb` or 300 MB, free RAM with
+  Topcoat's own loaded models counted as free, the guard's RAM reserve). Context and slots default
+  to the node's settings for the model, else 8192 and 1. Per node: `verdict` (`fits`,
+  `partial_offload`, `does_not_fit`), weights, KV cache, overhead, `layers_on_gpu`, the RAM the
+  spill needs and the reasons; `kv_from_header: false` when the node reports no layer shapes.
 - **Hub.** `agent_proposals` (per user, `user_id` on every row and query): node, capability, input,
   `reason`, `effect`, `who_notices`, `way_back`, evidence refs, `content_hash` (SHA-256 over all of
   it), `status` `pending | running | executed | failed | refused | expired`, `expires_at`
@@ -431,6 +439,49 @@ Passwort" and "Das Passwort ist abgelaufen" pass) — notes, answers and everyth
 keep the strict rule; every other rule is unchanged. What the filter held back is reported, never
 silent: `blocked_files`, `GET /api/knowledge/status` and, for a section the directory pointed at,
 `directory.withheld = [{path, rule}]` in a search.
+
+### The lab digest (ARCHITECTURE D133 stage 2)
+
+Hub only: the scheduled run calls the node capabilities `logs.digest`, `health.check` and
+`kuma.monitors` through the normal tool path (`via = "digest"`); no node message changes. Migration
+`ld02_lab_digests` adds the table `lab_digests` (`user_id` on every row) and `users.lab_digest_off`.
+
+**A run** (background task `lab_digest`): every `TOPCOAT_LAB_DIGEST_IDLE_EVERY_HOURS` (1) while nobody
+chatted for `TOPCOAT_LAB_DIGEST_QUIET_SECONDS`, and once after `TOPCOAT_LAB_DIGEST_HOUR` (4, server time;
+-1 = none); `TOPCOAT_LAB_DIGEST_ENABLED` switches it off for the hub. Each section is read once per node and
+filed for every person whose grants cover it at run time (an admin: all; `logs.digest` needs a grant that
+names it); each of them gets their own `tool_calls` row. The window starts where the node's previous run
+ended, at most 24 h back. Rows go after `TOPCOAT_RETENTION_LAB_DIGESTS_DAYS` (30).
+
+**A digest** (one node, one run, one person): `id`, `node`, `run_at`, `window_start`, `window_end`,
+`sections` (`logs`, `health`, `monitors`; each `{status: "ok", data}` with the capability's answer, or
+`{status: "unavailable", reason}` / `{status: "offline"}`), `findings` (empty until stage 3),
+`tool_call_ids` (the person's own audit rows).
+
+| Request | Meaning |
+|---|---|
+| `GET /api/lab-digest?node=` | the caller's newest digest per machine (or the runs of one machine), with only the sections the caller's grants still cover |
+| `GET /api/lab-digest/settings` | `{on, hub_on}`: the caller's own switch and the hub's |
+| `PUT /api/lab-digest/settings` `{on: bool}` | switch the caller's own digest on or off; the next run follows it |
+
+**Findings (stage 3, `lab_rules.py`, no model):** each new digest gets `findings`: `{kind, node, source,
+fingerprint, evidence: {digest, section, template|event|problem|monitor}, text, first_seen, new, notified}`.
+Kinds: `new_error_template` (an error template not in the person's digests of the node of the last 7 days;
+the first of a person's digests of a node that reads a log source is that source's baseline), `error_burst` (over 5x the median count of its last 24
+runs, at least 3 runs), `restart` (a container restarted/exited/OOM-killed, a unit failed or restarted),
+`unhealthy` (container, RAM, swap, load from `health.check`), `disk`, `monitor_down`, `node_offline` (two
+runs in a row). A fingerprint open in the newest earlier digest that read its section is not new again (an offline
+run closes nothing). One inbox item `lab_finding`
+(application `admin`, group errors, `ref.findings`, `ref.digests`) per run names every finding not told yet;
+in the person's quiet hours (`users.project_quiet_*`) it waits for the first run after them.
+
+| Request | Meaning |
+|---|---|
+| `POST /api/lab-digest/look/{item_id}` → `{task_id, started}` | the person's click on "Look into it" (a sign-in, never a key: `403 needs_person`): one admin task (origin `tasks`) seeded with the item's findings quoted as data; a second click returns the same task (`started: false`). The hub never starts it on its own |
+
+The chat reads it with the hub's own read `lab_digest` (`{node?, since?, kind?}`, offered with the host
+tools): per machine the open findings (only those of `kind` when given), the templates with their keys and counts, the events, the health problems and the
+monitors that are not up, cut to 6000 characters.
 
 ### Model gateway (E1-05, ARCHITECTURE D18)
 The hub reaches models only through the node session; `llama-server` binds to `127.0.0.1`.

@@ -152,6 +152,25 @@ def test_a_variable_defined_in_one_branch_only_does_not_exist_afterwards() -> No
     program.validate(prog(ASK, CHECK, both, {"b": "set", "out": "y", "value": "{{x}}"}))
 
 
+def test_a_lane_that_holds_a_loop_or_a_branch_gives_only_what_exists_after_it() -> None:
+    """#665: the names inside a for_each (and in one branch only) are no variables after the
+    lane; the check used to crash on them with a KeyError instead of checking the program."""
+    loop = {"b": "for_each", "in": "items", "as": "it", "collect": "row", "into": "rows",
+            "stack": [{"b": "ask", "prompt": "{{it}}", "out": "row"}]}  # fmt: skip
+    branch = {"b": "if", "cond": "v.ok", "then": [{"b": "set", "out": "x", "value": "1"}]}
+    lanes = {"b": "parallel", "lanes": [[loop], [CHECK, branch]]}
+    after = {"b": "set", "out": "y", "value": "{{rows}} {{v.ok}}"}
+    program.validate(prog({**ASK, "as": "texts", "out": "items"}, ASK, lanes, after))
+    for ghost in ("row", "x"):
+        late = {"b": "set", "out": "y", "value": "{{" + ghost + "}}"}
+        with pytest.raises(ProgramError, match="not defined"):
+            program.validate(prog({**ASK, "as": "texts", "out": "items"}, ASK, lanes, late))
+    # two lanes whose loops write the same name inside still clash: they share the run's names
+    twice = {"b": "parallel", "lanes": [[loop], [{**loop, "into": "more"}]]}
+    with pytest.raises(ProgramError, match="both write row"):
+        program.validate(prog({**ASK, "as": "texts", "out": "items"}, twice))
+
+
 def test_a_program_needs_a_name_an_input_and_a_block() -> None:
     for bad in (
         {"inputs": {"q": "text"}, "stack": [ASK]},
@@ -393,6 +412,62 @@ def test_a_run_past_its_time_budget_ends_before_the_next_block() -> None:
     result = asyncio.run(engine.run(LOOP, {"question": "why?"}))
     assert result.status == "failed" and result.error.startswith("time_budget")
     assert any(s["event"] == "budget_end" for s in result.steps)
+
+
+def _budget_ends_after_first_ask(ports: FakePorts, engine: BlockEngine) -> None:
+    ask = ports.ask
+
+    async def late_ask(*a: Any, **k: Any) -> Any:
+        engine.result.started -= 2000  # the budget is used up while this block works
+        return await ask(*a, **k)
+
+    ports.ask = late_ask  # type: ignore[method-assign]
+
+
+def test_a_run_past_its_budget_files_its_latest_draft() -> None:
+    ports = FakePorts(lambda m, msgs: "a note")
+    engine = BlockEngine(ports, seed=1, budget_seconds=1000)
+    _budget_ends_after_first_ask(ports, engine)
+    p = prog(
+        {"b": "set", "value": "first draft", "out": "draft"},
+        {"b": "ask", "prompt": "{{question}}", "out": "note"},
+        {"b": "set", "value": "never", "out": "later"},
+        {"b": "file_report", "in": "draft", "title": "{{question}}"},
+    )
+    result = asyncio.run(engine.run(p, {"question": "why?"}))
+    assert result.status == "ok" and result.error == ""
+    assert result.reason.startswith("time_budget") and "latest draft was filed" in result.reason
+    assert ports.filed == [("why?", "first draft")] and result.filed == ["report-1"]
+    assert any(s["event"] == "budget_filed" for s in result.steps)
+
+
+def test_a_run_past_its_budget_without_a_draft_still_fails() -> None:
+    ports = FakePorts(lambda m, msgs: "a note")
+    engine = BlockEngine(ports, seed=1, budget_seconds=1000)
+    _budget_ends_after_first_ask(ports, engine)
+    p = prog(
+        {"b": "ask", "prompt": "{{question}}", "out": "note"},
+        {"b": "set", "value": "a draft", "out": "draft"},
+        {"b": "file_report", "in": "draft", "title": "{{question}}"},
+    )
+    result = asyncio.run(engine.run(p, {"question": "why?"}))
+    assert result.status == "failed" and result.error.startswith("time_budget")
+    assert ports.filed == []
+
+
+def test_the_waits_for_the_search_gate_do_not_use_up_the_budget(monkeypatch: Any) -> None:
+    from topcoat_hub import search_gate
+
+    ports = FakePorts(lambda m, msgs: "a note")
+    engine = BlockEngine(ports, seed=1, budget_seconds=1000)
+    _budget_ends_after_first_ask(ports, engine)
+    monkeypatch.setattr(search_gate, "waited", lambda tasks: 2000.0)
+    p = prog(
+        {"b": "ask", "prompt": "{{question}}", "out": "note"},
+        {"b": "set", "value": "done", "out": "draft"},
+    )
+    result = asyncio.run(engine.run(p, {"question": "why?"}))
+    assert result.status == "ok" and result.vars["draft"] == "done"
 
 
 def test_if_takes_one_branch() -> None:

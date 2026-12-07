@@ -126,6 +126,8 @@
 .inbox-summary {
   margin: 0;
   white-space: pre-wrap;
+  /* a lab digest item quotes log text: a long path must not widen the window (#691) */
+  overflow-wrap: anywhere;
 }
 .linklike {
   padding: 0;

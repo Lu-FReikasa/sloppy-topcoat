@@ -33,6 +33,7 @@
     {"name": "web.image", "group": "web", "roles": ["tools"], "note": "offered only where tools.web_fetch is on"},
     {"name": "health.check", "group": "checks", "roles": ["tools"]},
     {"name": "logs.search", "group": "checks", "roles": ["tools"]},
+    {"name": "logs.digest", "group": "checks", "roles": ["tools"], "note": "D133: offered where Docker, the journal or tools.log_sources give it a source; a named-only grant (the * grant does not cover it)"},
     {"name": "certs.expiry", "group": "checks", "roles": ["tools"], "note": "offered only where tools.cert_targets are configured"},
     {"name": "net.check", "group": "checks", "roles": ["tools"], "note": "offered only where tools.net_targets or tools.dns_names are configured"},
     {"name": "inventory.snapshot", "group": "system", "roles": ["tools"]},

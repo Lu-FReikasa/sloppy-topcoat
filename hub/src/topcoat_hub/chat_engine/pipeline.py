@@ -398,7 +398,7 @@ async def pipeline_events(
         # a revision is asked with what the model was shown, the images included
         shown_prompt = replace(prompt, messages=sent) if sent is not None else prompt
         held = steps._held_for(turn, shown_prompt, on_tool, services(request).settings)
-        if held is None and turn.second_look and turn.verify_model:
+        if held is None and turn.second_look:
             # "thorough": a second look at every answer; without a check there is no evidence, the
             # reviewer marks what looks wrong or cannot be known without looking (quality.py)
 

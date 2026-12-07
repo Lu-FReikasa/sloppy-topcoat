@@ -472,6 +472,10 @@
       "label": "RAM, der frei bleibt",
       "info": "Bleibt nach einem Laden frei (MB). Automatisch = der größere Wert aus 4096 MB und 12 % des RAM."
     },
+    "vramMargin": {
+      "label": "VRAM, der frei bleibt",
+      "info": "Bleibt auf der Grafikkarte frei, wenn ein Modell an sie angepasst wird (MB). Klein auf einem Rechner nur für Topcoat, größer auf einem Desktop-PC, damit Programme dort Platz behalten. Topcoats Schätzung „passt es?“ nutzt denselben Wert. Automatisch = die 1024 MB von llama.cpp (mehr auf einer integrierten GPU); die Schätzung rechnet dann mit 300 MB."
+    },
     "backends": {
       "info": "Wo jedes Modell läuft. Ohne Eintrag gilt das Backend des Nodes, und llama.cpp verteilt die Schichten auf den freien Gerätespeicher.",
       "add": "Modell hinzufügen",
@@ -1063,6 +1067,7 @@
         "check": "Der allgemeine Zustand dieses Rechners in einem Aufruf: fehlgeschlagene Units, Container mit Problemen, volle Platten, RAM, Last und letzte Fehler."
       },
       "logs": {
+        "digest": "Eine kurze Zusammenfassung der eingerichteten Logs für einen Zeitraum: Anzahl je Stufe, die Arten von Zeilen mit ihrer Anzahl und Ereignisse wie Container-Neustarts.",
         "search": "Einen Text in den Logs aller Container und im Journal auf einmal suchen."
       },
       "certs": {
@@ -1296,6 +1301,9 @@
       "memory_care_hour": "Stunde der Nacht, in der die Gedächtnispflege läuft.",
       "memory_care_max_notes": "Notizen, die die Pflege pro Lauf prüft.",
       "memory_halflife_operational_days": "Tage, nach denen eine betriebliche Notiz nur noch halb so verlässlich ist.",
+      "lab_digest_enabled": "Der Hub sammelt eine Labor-Übersicht der Maschinen (Logs, Zustand, Monitore).",
+      "lab_digest_hour": "Stunde der Nacht, in der die Labor-Übersicht läuft (-1 = keine).",
+      "lab_digest_idle_every_hours": "Stunden zwischen zwei Labor-Übersichten, solange niemand chattet (0 = nur nachts).",
       "inventory_interval_seconds": "Wie oft der Hub die Maschinen ausliest (0 = aus).",
       "knowledge_reindex_seconds": "Wie oft die Wissensbasis neu gelesen wird (0 = aus).",
       "knowledge_hit_chars": "Zeichen eines Wissenstreffers, die das Modell liest.",
@@ -2595,7 +2603,8 @@
       "project_digest": "Deine überfälligen Aufgaben",
       "fix_blocked": "Ein Fix wartet auf dich: die Entwürfe scheitern immer wieder",
       "handover_result": "Eine Antwort ist zurück",
-      "handover_failed": "Eine Übergabe ist gescheitert"
+      "handover_failed": "Eine Übergabe ist gescheitert",
+      "lab_finding": "Labor-Übersicht"
     },
     "bundle": {
       "title": "{{count}} Hinweise vom zweiten Blick",
@@ -2609,7 +2618,9 @@
       "decide": "Entscheiden",
       "errors": "Fehler",
       "results": "Ergebnisse"
-    }
+    },
+    "look": "Untersuchen",
+    "lookShow": "Untersuchung zeigen"
   },
   "handover": {
     "class": {
@@ -3184,7 +3195,10 @@
       "filesHint": "main.py, config.py, bench/",
       "page": "Wiki-Seite",
       "pageHint": "Hub Aufbau~abc.md"
-    }
+    },
+    "labDigest": "Labor-Übersicht in meinem Posteingang",
+    "labDigestHelp": "Stündlich, solange niemand chattet, und einmal nachts liest der Hub Logs, Zustand und Monitore der Maschinen, die du lesen darfst, und legt Neues in deinen Posteingang (in den Ruhezeiten zurückgehalten).",
+    "labDigestHubOff": "Die Labor-Übersicht ist für den ganzen Hub ausgeschaltet."
   },
   "incognito": {
     "title": "Inkognito",
@@ -3395,6 +3409,9 @@
       "mode": "Art",
       "rule": "Regel",
       "as": "Jedes Element heißt",
+      "collect": "Sammelt nach jeder Runde",
+      "into": "In die Liste",
+      "append": "Hängt an die vorhandene Liste an",
       "title": "Titel",
       "reason": "Grund",
       "rank": "Rang",
@@ -4446,6 +4463,7 @@
     "repeat": "Wiederholung",
     "collapse": "Wiederholungen kürzen",
     "asAbove": "wie oben",
+    "tabs": "Ansichten des Blatts",
     "tab": {
       "sheet": "Sheet",
       "sources": "Quellen ({{n}})",

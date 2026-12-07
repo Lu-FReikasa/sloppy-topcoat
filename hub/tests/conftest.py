@@ -78,7 +78,7 @@ def clean_db(migrated_db: str) -> Iterator[str]:
                 "memory_blocks, memory_runs, "
                 "memory_questions, messages, conversations, user_settings, hub_settings, "
                 "agent_proposals, agent_evidence, agent_steps, agent_tasks, tool_calls, "
-                "capability_grants, "
+                "capability_grants, lab_digests, "
                 "knowledge_chunks, knowledge_files, "
                 "knowledge_sources, memory_proposals, prompt_snapshots, personas, api_keys, "
                 "dev_repos, setting_changes, "
@@ -104,7 +104,7 @@ def clean_db(migrated_db: str) -> Iterator[str]:
         conn.execute(
             text(
                 "UPDATE users SET project_quiet_start = NULL, project_quiet_end = NULL,"
-                " project_digest_hour = NULL"
+                " project_digest_hour = NULL, lab_digest_off = false"
             )
         )
     engine.dispose()
@@ -132,6 +132,7 @@ def settings(clean_db: str, tmp_path: Path) -> Settings:
         inventory_interval_seconds=0,  # tests read the inventory themselves
         embedding_watch_seconds=0,  # no background look at the gateway while a test connects nodes
         retention_tick_seconds=0,  # the tests call the pruning themselves
+        lab_digest_tick_seconds=0,  # the tests call the lab digest run themselves
         project_reminder_tick_seconds=0,  # the tests of 04h call the tick with a fake clock
         memory_note_wait_seconds=5.0,
         review_catchup_minutes=0,  # every answer of review_hours, not only the last half hour

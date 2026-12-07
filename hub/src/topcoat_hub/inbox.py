@@ -31,7 +31,10 @@ DEFAULT_APPLICATION = "chat"
 # the groups of the list, in the order they are shown (D111)
 GROUPS = ("decide", "errors", "results")
 # kinds that report something that went wrong; they are errors whether or not they are urgent
-ERROR_KINDS = frozenset({"task_failed", "handover_failed", "review_error", "review_hint"})
+ERROR_KINDS = frozenset(
+    # lab_finding: the lab digest's rules found something new (D133 stage 3)
+    {"task_failed", "handover_failed", "review_error", "review_hint", "lab_finding"}
+)
 RECENT_TASKS = timedelta(days=14)
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
 # 150 notes of the second look, most about answers of days ago)
