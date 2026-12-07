@@ -2,6 +2,7 @@
 alone, the hub makes the calls, the model words the results in one short turn (live r8: U3 took
 12-13 calls before)."""
 
+import dataclasses
 import json
 import re
 from typing import Any
@@ -452,6 +453,69 @@ def test_the_decision_of_each_playback_is_looked_up_by_its_time() -> None:
     assert "Plex's decision near 2026-12-05T20:28:02 (E4): 1 decision line(s)" in note
 
 
+def test_the_newest_decisions_are_read_when_no_window_holds_one() -> None:
+    """Live U1: the lines naming the file were the library scanner's, hours away from the
+    playbacks, so every window around them was empty and the decisions (20:41, 21:02, ...) were
+    never read. Then the newest decisions of the whole time are read once."""
+    plan = admin_checks.route(f"Why does {FILM} transcode in Plex?", MEDIA)
+    assert plan is not None
+    listed = (plan.calls[1], "E2", json.dumps(ROOTS))
+    (search,) = admin_checks.more_calls(plan, [listed])
+    scanner = {
+        "matches": 1,
+        "files": [{"shown": [{"text": "Dec 05, 2026 04:36:00.100 DEBUG - Scanner: LA.mkv"}]}],
+    }
+    results = [listed, (search, "E3", json.dumps(scanner))]
+    (window,) = admin_checks.more_calls(plan, results)
+    assert window.input["until"]
+    results.append((window, "E4", json.dumps({"matches": 0, "files": []})))
+    (newest,) = admin_checks.more_calls(plan, results)
+    assert newest.input == {
+        "path": search.input["path"],
+        "name": "*.log*",
+        "pattern": "Reached Decision",
+        "since": "24h",
+        "max_matches": admin_checks.NEWEST_DECISIONS,
+    }
+    found = {
+        "matches": 1,
+        "files": [
+            {
+                "shown": [
+                    {
+                        "line": 1,
+                        "text": "Dec 05, 2026 20:41:00.000 DEBUG - Reached Decision id=85980 "
+                        "codes=(MDE=1000,Direct play OK.)",
+                    }
+                ]
+            }
+        ],
+    }
+    results.append((newest, "E5", json.dumps(found)))
+    assert admin_checks.more_calls(plan, results) == ()  # read once, never again
+    note = admin_checks.hub_note(plan, results)
+    assert "no decision line in that window" in note
+    assert (
+        "Plex's newest decisions since 24h (E5): 1 decision line(s), not tied to the file" in note
+    )
+    # MAX_ROUNDS covers the four rounds: probe + folders, the file's lines, a window, the newest
+    assert admin_checks.MAX_ROUNDS >= 4
+
+
+def test_without_a_playback_time_the_newest_decisions_come_at_once() -> None:
+    plan = admin_checks.route(f"Why did {FILM} transcode yesterday in Plex?", MEDIA)
+    assert plan is not None
+    listed = (plan.calls[1], "E2", json.dumps(ROOTS))
+    (search,) = admin_checks.more_calls(plan, [listed])
+    results = [listed, (search, "E3", json.dumps({"matches": 0, "files": []}))]
+    (newest,) = admin_checks.more_calls(plan, results)
+    assert newest.input["since"] == "yesterday" and "until" not in newest.input
+    # a window that showed its decision needs nothing more
+    window = dataclasses.replace(newest, input={**newest.input, "until": "x"})
+    done = [listed, (search, "E3", "{}"), (window, "E4", json.dumps({"matches": 2}))]
+    assert admin_checks.more_calls(plan, done) == ()
+
+
 def test_a_second_decision_of_one_playback_is_named_as_the_clients_fall_back() -> None:
     """r9d: the decision lines were there, but the model read them as "Plex forces a transcode";
     the second decision of the same id says the app could not direct play after it was allowed."""
@@ -655,9 +719,14 @@ def test_the_hub_probes_and_reads_the_plex_log_before_the_model(client: TestClie
         "files.list",
         "media.history",
         "files.search",
+        "files.search",
     ]
+    # the file's lines carry no time here: the newest decisions are read in the same check
+    assert node.capability_calls[4]["input"]["pattern"] == "Reached Decision"
+    assert "until" not in node.capability_calls[4]["input"]
     sent = json.dumps(model.calls[0], ensure_ascii=False)
     assert "3 lines name the file, with the lines of the same requests" in sent
+    assert "Plex's newest decisions since 24h" in sent
     notes = [s["data"].get("text", "") for s in t["steps"] if s["kind"] == "note"]
     assert any("Known shape 'transcode'" in n for n in notes)
 
