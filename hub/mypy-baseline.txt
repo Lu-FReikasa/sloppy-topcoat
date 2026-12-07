@@ -169,6 +169,3 @@ src/topcoat_hub/ui/access.py: [union-attr] Item "None" of "Any | list[Any] | Non
 src/topcoat_hub/ui/prefs.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "items"
 src/topcoat_hub/ui/theme_patch.py: [arg-type] Argument 1 to "split" has incompatible type "dict[Any, Any] | Any | str"; expected "str"
 src/topcoat_hub/ui/theme_patch.py: [union-attr] Item "dict[Any, Any]" of "dict[Any, Any] | Any | str" has no attribute "strip"
-src/topcoat_hub/voice.py: [arg-type] Argument 8 to "invoke" of "ToolService" has incompatible type "**dict[str, int]"; expected "UUID | None"
-src/topcoat_hub/voice.py: [arg-type] Argument 8 to "invoke" of "ToolService" has incompatible type "**dict[str, int]"; expected "bool"
-src/topcoat_hub/voice.py: [arg-type] Argument 8 to "invoke" of "ToolService" has incompatible type "**dict[str, int]"; expected "str | None"

@@ -57,3 +57,14 @@ updates:
     groups:
       actions-minor-patch:
         update-types: [minor, patch]
+
+  # Base images are pinned by digest (tag kept for reading); these bump the digest when the tag moves.
+  - package-ecosystem: docker
+    directory: /hub
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly

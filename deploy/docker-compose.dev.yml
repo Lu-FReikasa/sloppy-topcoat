@@ -7,7 +7,7 @@ name: topcoat-dev
 
 services:
   db:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     environment:
       POSTGRES_USER: topcoat
       POSTGRES_PASSWORD: ${TOPCOAT_DB_PASSWORD:?set TOPCOAT_DB_PASSWORD in deploy/dev.env}
@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: node:22-alpine
+    image: node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
     working_dir: /web
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
     environment:
