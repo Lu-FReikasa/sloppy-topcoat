@@ -238,7 +238,7 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D35](decisions/D35.md) | Web access is a read-only capability of a tool node | Current |
 | [D36](decisions/D36.md) | The internet is a switch of its own in the chat, not one of the tool groups | Current |
 | [D89](decisions/D89.md) | The agent may read the host thoroughly, and reads files only from folders named per node | Current; amendment drafted (D137) |
-| [D137](decisions/D137.md) | A folder of the person's profile can be released for a short time, by a click, and is read by the desktop helper | Draft |
+| [D137](decisions/D137.md) | A folder can be released for one task, by a click; a deny list no card can lift | Draft |
 | [D132](decisions/D132.md) | Topcoat reads an Unraid host through containers and a cleaned snapshot | Draft (#393) |
 | [D25](decisions/D25.md) | A durable, per-user queue for deep tasks | Replaced |
 
