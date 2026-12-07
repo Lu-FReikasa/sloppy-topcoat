@@ -357,7 +357,7 @@ async def projects_marked(
     names the agent task: a node it made or changed, a change set the person applied, a message
     it filed, #461), so a marked run cannot carry its text into an unmarked project."""
     found = await with_sources(db, user_id, project_ids)
-    if found is None:
+    if found is None or await from_marked_template(db, user_id, found):
         return True
     ids = list(found)
     if not ids:
@@ -428,13 +428,35 @@ async def with_sources(
     return found if not frontier else None
 
 
+async def from_marked_template(
+    db: AsyncSession, user_id: uuid.UUID, project_ids: set[uuid.UUID] | list[uuid.UUID]
+) -> bool:
+    """Was one of these projects created from a template saved from a marked project (#472)?
+    Its ``project.from_template`` line says so; the template keeps no pointer to its source."""
+    ids = list(project_ids)
+    if not ids:
+        return False
+    hit = await db.scalar(
+        select(ProjectEvent.id)
+        .where(
+            ProjectEvent.user_id == user_id,
+            ProjectEvent.project_id.in_(ids),
+            ProjectEvent.kind == "project.from_template",
+            ProjectEvent.payload["screen_read"].as_boolean().is_(True),
+        )
+        .limit(1)
+    )
+    return hit is not None
+
+
 async def titles_marked(
     db: AsyncSession, user_id: uuid.UUID, project_ids: set[uuid.UUID] | list[uuid.UUID]
 ) -> bool:
     """Did a run that read the screen (or started marked) write the title or description of one
     of these projects? Its Akte names the run that created or changed the project."""
     found = await with_sources(db, user_id, project_ids)
-    if found is None:
+    # a project made from a marked template has the template's description
+    if found is None or await from_marked_template(db, user_id, found):
         return True
     ids = list(found)
     if not ids:

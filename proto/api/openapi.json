@@ -656,6 +656,40 @@
     "title": "CareState",
     "type": "object"
    },
+   "ChatModel": {
+    "additionalProperties": false,
+    "description": "A model of the picker, OpenAI ``/v1/models`` style plus where it runs.",
+    "properties": {
+     "created": {
+      "title": "Created",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "object": {
+      "title": "Object",
+      "type": "string"
+     },
+     "owned_by": {
+      "title": "Owned By",
+      "type": "string"
+     },
+     "topcoat": {
+      "$ref": "#/components/schemas/ModelPlaces"
+     }
+    },
+    "required": [
+     "id",
+     "object",
+     "created",
+     "owned_by",
+     "topcoat"
+    ],
+    "title": "ChatModel",
+    "type": "object"
+   },
    "ChatPolicyUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -705,6 +739,28 @@
      "numbers"
     ],
     "title": "ChatPolicyView",
+    "type": "object"
+   },
+   "ChatSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "effective_model": {
+      "title": "Effective Model",
+      "type": "string"
+     },
+     "hub": {
+      "$ref": "#/components/schemas/HubChatSettings"
+     },
+     "user": {
+      "$ref": "#/components/schemas/UserChatSettings"
+     }
+    },
+    "required": [
+     "user",
+     "hub",
+     "effective_model"
+    ],
+    "title": "ChatSettings",
     "type": "object"
    },
    "ChatSettingsUpdate": {
@@ -1244,6 +1300,408 @@
     "title": "ConversationCreate",
     "type": "object"
    },
+   "ConversationDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "channel": {
+      "title": "Channel",
+      "type": "string"
+     },
+     "context": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Context"
+     },
+     "continues_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Continues Id"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "done_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Done At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "message_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message Count"
+     },
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/topcoat_hub__api__chat_answers__MessageOut"
+      },
+      "title": "Messages",
+      "type": "array"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "open": {
+      "title": "Open",
+      "type": "boolean"
+     },
+     "persona": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PersonaShown"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "persona_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona Ref"
+     },
+     "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+     },
+     "prompt_changes": {
+      "items": {
+       "$ref": "#/components/schemas/PromptChange"
+      },
+      "title": "Prompt Changes",
+      "type": "array"
+     },
+     "prompt_hash": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt Hash"
+     },
+     "quality": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quality"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "tool_scope": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tool Scope"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "model",
+     "node",
+     "quality",
+     "tool_scope",
+     "persona_ref",
+     "application",
+     "channel",
+     "context",
+     "continues_id",
+     "created_at",
+     "updated_at",
+     "pinned",
+     "done_at",
+     "open",
+     "running",
+     "persona",
+     "prompt_hash",
+     "prompt_changes",
+     "messages"
+    ],
+    "title": "ConversationDetail",
+    "type": "object"
+   },
+   "ConversationOut": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "channel": {
+      "title": "Channel",
+      "type": "string"
+     },
+     "context": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Context"
+     },
+     "continues_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Continues Id"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "done_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Done At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "message_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message Count"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "open": {
+      "title": "Open",
+      "type": "boolean"
+     },
+     "persona_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona Ref"
+     },
+     "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+     },
+     "quality": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quality"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "tool_scope": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tool Scope"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "model",
+     "node",
+     "quality",
+     "tool_scope",
+     "persona_ref",
+     "application",
+     "channel",
+     "context",
+     "continues_id",
+     "created_at",
+     "updated_at",
+     "pinned",
+     "done_at",
+     "open"
+    ],
+    "title": "ConversationOut",
+    "type": "object"
+   },
    "ConversationUpdate": {
     "additionalProperties": false,
     "description": "Only the fields that are present change; ``null`` resets model / node to automatic.",
@@ -1639,6 +2097,25 @@
      "on"
     ],
     "title": "DigestSwitch",
+    "type": "object"
+   },
+   "DirectTalk": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "title": "Application",
+      "type": "string"
+     },
+     "conversation_id": {
+      "title": "Conversation Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "conversation_id",
+     "application"
+    ],
+    "title": "DirectTalk",
     "type": "object"
    },
    "DuplicateBody": {
@@ -2120,7 +2597,7 @@
      "message": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/MessageOut"
+        "$ref": "#/components/schemas/topcoat_hub__api__project_answers__MessageOut"
        },
        {
         "type": "null"
@@ -2709,6 +3186,68 @@
     "title": "HouseholdCreate",
     "type": "object"
    },
+   "HubChatSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "effort_families": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Effort Families",
+      "type": "array"
+     }
+    },
+    "required": [
+     "effort_families"
+    ],
+    "title": "HubChatSettings",
+    "type": "object"
+   },
+   "ImageRef": {
+    "additionalProperties": false,
+    "properties": {
+     "height": {
+      "title": "Height",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "width": {
+      "title": "Width",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "width",
+     "height"
+    ],
+    "title": "ImageRef",
+    "type": "object"
+   },
+   "InternetNode": {
+    "additionalProperties": false,
+    "properties": {
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     }
+    },
+    "required": [
+     "node"
+    ],
+    "title": "InternetNode",
+    "type": "object"
+   },
    "InvokeRequest": {
     "additionalProperties": false,
     "properties": {
@@ -3063,6 +3602,190 @@
      "language"
     ],
     "title": "LanguageRequest",
+    "type": "object"
+   },
+   "ListedConversation": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "channel": {
+      "title": "Channel",
+      "type": "string"
+     },
+     "context": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Context"
+     },
+     "continues_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Continues Id"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "done_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Done At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "message_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message Count"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "open": {
+      "title": "Open",
+      "type": "boolean"
+     },
+     "persona_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona Ref"
+     },
+     "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+     },
+     "quality": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quality"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "tool_scope": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tool Scope"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "model",
+     "node",
+     "quality",
+     "tool_scope",
+     "persona_ref",
+     "application",
+     "channel",
+     "context",
+     "continues_id",
+     "created_at",
+     "updated_at",
+     "pinned",
+     "done_at",
+     "open",
+     "running"
+    ],
+    "title": "ListedConversation",
     "type": "object"
    },
    "ListedRepo": {
@@ -4833,159 +5556,45 @@
     "title": "MessageFeedback",
     "type": "object"
    },
-   "MessageOut": {
+   "ModelNode": {
     "additionalProperties": false,
-    "description": "What a message adds to its node (``project_views.message_view``).",
     "properties": {
-     "chain_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Chain Id"
+     "loaded": {
+      "title": "Loaded",
+      "type": "boolean"
      },
-     "from": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "From"
-     },
-     "in_reply_to": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "In Reply To"
-     },
-     "payload": {
-      "anyOf": [
-       {
-        "additionalProperties": true,
-        "type": "object"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Payload"
-     },
-     "round": {
-      "title": "Round",
-      "type": "integer"
-     },
-     "schema_version": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Schema Version"
-     },
-     "state": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "State"
-     },
-     "stats": {
-      "anyOf": [
-       {
-        "additionalProperties": true,
-        "type": "object"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Stats"
-     },
-     "task_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Task Id"
-     },
-     "to": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "To"
-     },
-     "trust": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Trust"
-     },
-     "type": {
-      "title": "Type",
+     "node": {
+      "title": "Node",
       "type": "string"
      },
-     "verification": {
-      "anyOf": [
-       {
-        "additionalProperties": true,
-        "type": "object"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Verification"
+     "state": {
+      "title": "State",
+      "type": "string"
      }
     },
     "required": [
-     "type",
-     "from",
-     "to",
-     "chain_id",
-     "in_reply_to",
-     "round",
-     "state",
-     "task_id",
-     "payload",
-     "schema_version",
-     "trust",
-     "stats",
-     "verification"
+     "node",
+     "loaded",
+     "state"
     ],
-    "title": "MessageOut",
+    "title": "ModelNode",
+    "type": "object"
+   },
+   "ModelPlaces": {
+    "additionalProperties": false,
+    "properties": {
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/ModelNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "nodes"
+    ],
+    "title": "ModelPlaces",
     "type": "object"
    },
    "ModelSwitches": {
@@ -5417,7 +6026,7 @@
      "message": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/MessageOut"
+        "$ref": "#/components/schemas/topcoat_hub__api__project_answers__MessageOut"
        },
        {
         "type": "null"
@@ -6461,7 +7070,7 @@
      "message": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/MessageOut"
+        "$ref": "#/components/schemas/topcoat_hub__api__project_answers__MessageOut"
        },
        {
         "type": "null"
@@ -7442,6 +8051,20 @@
     "title": "PauseRequest",
     "type": "object"
    },
+   "Paused": {
+    "additionalProperties": false,
+    "properties": {
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "paused"
+    ],
+    "title": "Paused",
+    "type": "object"
+   },
    "PersonaCreate": {
     "additionalProperties": false,
     "properties": {
@@ -7488,6 +8111,47 @@
      "components"
     ],
     "title": "PersonaCreate",
+    "type": "object"
+   },
+   "PersonaShown": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "key",
+     "version",
+     "status"
+    ],
+    "title": "PersonaShown",
     "type": "object"
    },
    "PersonaUpdate": {
@@ -8460,6 +9124,120 @@
      "nodes"
     ],
     "title": "ProjectTree",
+    "type": "object"
+   },
+   "PromptChange": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "first": {
+      "title": "First",
+      "type": "boolean"
+     },
+     "message_id": {
+      "title": "Message Id",
+      "type": "integer"
+     },
+     "persona_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona Ref"
+     },
+     "prompt_hash": {
+      "title": "Prompt Hash",
+      "type": "string"
+     }
+    },
+    "required": [
+     "message_id",
+     "prompt_hash",
+     "persona_ref",
+     "first",
+     "at"
+    ],
+    "title": "PromptChange",
+    "type": "object"
+   },
+   "PromptSnapshot": {
+    "additionalProperties": false,
+    "properties": {
+     "core_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Core Version"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "hash": {
+      "title": "Hash",
+      "type": "string"
+     },
+     "persona": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SnapshotPersona"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "persona_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona Ref"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "hash",
+     "text",
+     "persona_ref",
+     "persona",
+     "core_version",
+     "created_at"
+    ],
+    "title": "PromptSnapshot",
     "type": "object"
    },
    "Proposal": {
@@ -10293,6 +11071,71 @@
     "title": "ScopeBody",
     "type": "object"
    },
+   "Section": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "messages": {
+      "title": "Messages",
+      "type": "integer"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Summary"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "messages",
+     "started_at",
+     "ended_at",
+     "summary",
+     "current"
+    ],
+    "title": "Section",
+    "type": "object"
+   },
    "SectionBody": {
     "additionalProperties": false,
     "properties": {
@@ -10303,6 +11146,127 @@
      }
     },
     "title": "SectionBody",
+    "type": "object"
+   },
+   "SectionStarted": {
+    "additionalProperties": false,
+    "properties": {
+     "conversation": {
+      "$ref": "#/components/schemas/ConversationOut"
+     },
+     "created": {
+      "title": "Created",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "created",
+     "conversation"
+    ],
+    "title": "SectionStarted",
+    "type": "object"
+   },
+   "Segment": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "ended_at": {
+      "title": "Ended At",
+      "type": "string"
+     },
+     "first_message_id": {
+      "title": "First Message Id",
+      "type": "integer"
+     },
+     "last_message_id": {
+      "title": "Last Message Id",
+      "type": "integer"
+     },
+     "messages": {
+      "title": "Messages",
+      "type": "integer"
+     },
+     "started_at": {
+      "title": "Started At",
+      "type": "string"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Summary"
+     }
+    },
+    "required": [
+     "first_message_id",
+     "last_message_id",
+     "started_at",
+     "ended_at",
+     "messages",
+     "current",
+     "summary"
+    ],
+    "title": "Segment",
+    "type": "object"
+   },
+   "SegmentBreak": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "title": "Created",
+      "type": "boolean"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     }
+    },
+    "required": [
+     "created"
+    ],
+    "title": "SegmentBreak",
+    "type": "object"
+   },
+   "Segments": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "idle_seconds": {
+      "title": "Idle Seconds",
+      "type": "number"
+     },
+     "segments": {
+      "items": {
+       "$ref": "#/components/schemas/Segment"
+      },
+      "title": "Segments",
+      "type": "array"
+     }
+    },
+    "required": [
+     "enabled",
+     "idle_seconds",
+     "segments"
+    ],
+    "title": "Segments",
     "type": "object"
    },
    "Send": {
@@ -10604,6 +11568,32 @@
     "title": "SheetUpdate",
     "type": "object"
    },
+   "SnapshotPersona": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "SnapshotPersona",
+    "type": "object"
+   },
    "SortBody": {
     "additionalProperties": false,
     "properties": {
@@ -10835,6 +11825,25 @@
     "title": "SteerBody",
     "type": "object"
    },
+   "Steered": {
+    "additionalProperties": false,
+    "properties": {
+     "queued": {
+      "title": "Queued",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "queued",
+     "text"
+    ],
+    "title": "Steered",
+    "type": "object"
+   },
    "Step-Input": {
     "additionalProperties": false,
     "properties": {
@@ -10891,6 +11900,20 @@
      "created_at"
     ],
     "title": "Step",
+    "type": "object"
+   },
+   "Stopped": {
+    "additionalProperties": false,
+    "properties": {
+     "stopped": {
+      "title": "Stopped",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "stopped"
+    ],
+    "title": "Stopped",
     "type": "object"
    },
    "SupersedeBody": {
@@ -11819,6 +12842,38 @@
     "title": "ThemeCheck",
     "type": "object"
    },
+   "Thread": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "idle_seconds": {
+      "title": "Idle Seconds",
+      "type": "number"
+     },
+     "more": {
+      "title": "More",
+      "type": "boolean"
+     },
+     "sections": {
+      "items": {
+       "$ref": "#/components/schemas/Section"
+      },
+      "title": "Sections",
+      "type": "array"
+     }
+    },
+    "required": [
+     "enabled",
+     "idle_seconds",
+     "sections",
+     "more"
+    ],
+    "title": "Thread",
+    "type": "object"
+   },
    "TimezoneRequest": {
     "additionalProperties": false,
     "properties": {
@@ -11836,6 +12891,30 @@
      }
     },
     "title": "TimezoneRequest",
+    "type": "object"
+   },
+   "ToolGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "via": {
+      "title": "Via",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "label",
+     "via"
+    ],
+    "title": "ToolGroup",
     "type": "object"
    },
    "ToolModes": {
@@ -11882,6 +12961,51 @@
      "modes"
     ],
     "title": "ToolModesView",
+    "type": "object"
+   },
+   "ToolNode": {
+    "additionalProperties": false,
+    "properties": {
+     "capabilities": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Capabilities",
+      "type": "object"
+     },
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     }
+    },
+    "required": [
+     "name",
+     "groups",
+     "state",
+     "capabilities"
+    ],
+    "title": "ToolNode",
     "type": "object"
    },
    "ToolScope": {
@@ -11961,6 +13085,35 @@
      }
     },
     "title": "ToolScope",
+    "type": "object"
+   },
+   "ToolsOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/ToolGroup"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "internet": {
+      "$ref": "#/components/schemas/InternetNode"
+     },
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/ToolNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "groups",
+     "nodes",
+     "internet"
+    ],
+    "title": "ToolsOverview",
     "type": "object"
    },
    "TransferRequest": {
@@ -12173,6 +13326,71 @@
      }
     },
     "title": "Upstream",
+    "type": "object"
+   },
+   "UserChatSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "address": {
+      "title": "Address",
+      "type": "string"
+     },
+     "internet": {
+      "title": "Internet",
+      "type": "boolean"
+     },
+     "memory_enabled": {
+      "title": "Memory Enabled",
+      "type": "boolean"
+     },
+     "persona_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona Id"
+     },
+     "quality": {
+      "title": "Quality",
+      "type": "string"
+     },
+     "system_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "System Prompt"
+     },
+     "temperature": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Temperature"
+     }
+    },
+    "required": [
+     "system_prompt",
+     "temperature",
+     "address",
+     "memory_enabled",
+     "quality",
+     "internet",
+     "persona_id"
+    ],
+    "title": "UserChatSettings",
     "type": "object"
    },
    "UserProfile": {
@@ -12685,6 +13903,102 @@
     "title": "Work",
     "type": "object"
    },
+   "WorkCard": {
+    "additionalProperties": false,
+    "description": "A task the secretary handed on in this conversation (``secretary._card``).",
+    "properties": {
+     "chat_message_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chat Message Id"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "direct_conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Direct Conversation Id"
+     },
+     "employee": {
+      "title": "Employee",
+      "type": "string"
+     },
+     "employee_title": {
+      "title": "Employee Title",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "report_when_done": {
+      "title": "Report When Done",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Summary"
+     },
+     "topic": {
+      "title": "Topic",
+      "type": "string"
+     },
+     "withheld": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Withheld",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "employee",
+     "employee_title",
+     "topic",
+     "status",
+     "report_when_done",
+     "created_at",
+     "chat_message_id",
+     "summary",
+     "withheld",
+     "direct_conversation_id"
+    ],
+    "title": "WorkCard",
+    "type": "object"
+   },
    "WorkshopStep": {
     "additionalProperties": true,
     "description": "What a dev node answered to a step on a local repository.",
@@ -13180,6 +14494,271 @@
     "title": "RunRequest",
     "type": "object"
    },
+   "topcoat_hub__api__chat_answers__MessageOut": {
+    "additionalProperties": false,
+    "description": "A stored message (``chat_engine.common.message_view``).",
+    "properties": {
+     "activity": {
+      "items": {},
+      "title": "Activity",
+      "type": "array"
+     },
+     "agent_task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Task Id"
+     },
+     "completion_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Completion Tokens"
+     },
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "context_trimmed": {
+      "title": "Context Trimmed",
+      "type": "integer"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "duration_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duration Ms"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "fallback_from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fallback From"
+     },
+     "feedback": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Feedback"
+     },
+     "first_token_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "First Token Ms"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "images": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ImageRef"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Images"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "memory_refs": {
+      "items": {},
+      "title": "Memory Refs",
+      "type": "array"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "origin": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Origin"
+     },
+     "persona_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona Ref"
+     },
+     "prompt_hash": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt Hash"
+     },
+     "prompt_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt Tokens"
+     },
+     "report": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Report"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "screen_read": {
+      "title": "Screen Read",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "verification": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verification"
+     }
+    },
+    "required": [
+     "id",
+     "role",
+     "content",
+     "model",
+     "node",
+     "fallback_from",
+     "status",
+     "error",
+     "prompt_tokens",
+     "completion_tokens",
+     "first_token_ms",
+     "duration_ms",
+     "context_trimmed",
+     "verification",
+     "memory_refs",
+     "agent_task_id",
+     "prompt_hash",
+     "persona_ref",
+     "kind",
+     "screen_read",
+     "origin",
+     "report",
+     "activity",
+     "feedback",
+     "created_at"
+    ],
+    "title": "MessageOut",
+    "type": "object"
+   },
    "topcoat_hub__api__core__ItemUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -13396,6 +14975,161 @@
      "scope"
     ],
     "title": "RunRequest",
+    "type": "object"
+   },
+   "topcoat_hub__api__project_answers__MessageOut": {
+    "additionalProperties": false,
+    "description": "What a message adds to its node (``project_views.message_view``).",
+    "properties": {
+     "chain_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chain Id"
+     },
+     "from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From"
+     },
+     "in_reply_to": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "In Reply To"
+     },
+     "payload": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Payload"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "schema_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Schema Version"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     },
+     "stats": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stats"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     },
+     "to": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To"
+     },
+     "trust": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trust"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     },
+     "verification": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verification"
+     }
+    },
+    "required": [
+     "type",
+     "from",
+     "to",
+     "chain_id",
+     "in_reply_to",
+     "round",
+     "state",
+     "task_id",
+     "payload",
+     "schema_version",
+     "trust",
+     "stats",
+     "verification"
+    ],
+    "title": "MessageOut",
     "type": "object"
    },
    "topcoat_hub__api__project_answers__VersionOut": {
@@ -15365,11 +17099,9 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
-        "schema": {}
-       }
+       "image/*": {}
       },
-      "description": "Successful Response"
+      "description": "the picture"
      },
      "422": {
       "content": {
@@ -15415,9 +17147,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Pause Check Api Chat Messages  Message Id  Pause Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Paused"
         }
        }
       },
@@ -15467,9 +17197,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Steer Check Api Chat Messages  Message Id  Steer Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Steered"
         }
        }
       },
@@ -15509,9 +17237,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Stop Answer Api Chat Messages  Message Id  Stop Post",
-         "type": "object"
+         "$ref": "#/components/schemas/topcoat_hub__api__chat_answers__MessageOut"
         }
        }
       },
@@ -15560,9 +17286,9 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
+       "text/event-stream": {
         "schema": {
-         "title": "Response Attach To Answer Api Chat Messages  Message Id  Stream Get"
+         "type": "string"
         }
        }
       },
@@ -15591,7 +17317,9 @@
       "content": {
        "application/json": {
         "schema": {
-         "items": {},
+         "items": {
+          "$ref": "#/components/schemas/ChatModel"
+         },
          "title": "Response Chat Models Api Chat Models Get",
          "type": "array"
         }
@@ -15623,9 +17351,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Prompt Snapshot Api Chat Prompt Snapshots  Digest  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/PromptSnapshot"
         }
        }
       },
@@ -15653,7 +17379,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Chat Settings Api Chat Settings Get"
+         "$ref": "#/components/schemas/ChatSettings"
         }
        }
       },
@@ -15679,7 +17405,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Chat Settings Api Chat Settings Put"
+         "$ref": "#/components/schemas/ChatSettings"
         }
        }
       },
@@ -15727,9 +17453,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Chat Tools Overview Api Chat Tools Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ToolsOverview"
         }
        }
       },
@@ -15797,8 +17521,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/ListedConversation"
          },
          "title": "Response List Conversations Api Conversations Get",
          "type": "array"
@@ -15837,9 +17560,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Conversation Api Conversations Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ConversationOut"
         }
        }
       },
@@ -15910,9 +17631,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Conversation Api Conversations  Conversation Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ConversationDetail"
         }
        }
       },
@@ -15960,9 +17679,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Update Conversation Api Conversations  Conversation Id  Patch",
-         "type": "object"
+         "$ref": "#/components/schemas/ConversationOut"
         }
        }
       },
@@ -16046,9 +17763,9 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
+       "text/event-stream": {
         "schema": {
-         "title": "Response Continue Answer Api Conversations  Conversation Id  Continue Post"
+         "type": "string"
         }
        }
       },
@@ -16142,9 +17859,9 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
+       "text/event-stream": {
         "schema": {
-         "title": "Response Send Message Api Conversations  Conversation Id  Messages Post"
+         "type": "string"
         }
        }
       },
@@ -16204,9 +17921,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Message Feedback Api Conversations  Conversation Id  Messages  Message Id  Feedback Post",
-         "type": "object"
+         "$ref": "#/components/schemas/topcoat_hub__api__chat_answers__MessageOut"
         }
        }
       },
@@ -16319,8 +18034,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/WorkCard"
          },
          "title": "Response Conversation Orders Api Conversations  Conversation Id  Orders Get",
          "type": "array"
@@ -16377,9 +18091,9 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
+       "text/event-stream": {
         "schema": {
-         "title": "Response Regenerate Api Conversations  Conversation Id  Regenerate Post"
+         "type": "string"
         }
        }
       },
@@ -16430,7 +18144,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Start Research In Chat Api Conversations  Conversation Id  Research Post"
+         "$ref": "#/components/schemas/topcoat_hub__api__chat_answers__MessageOut"
         }
        }
       },
@@ -16569,9 +18283,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Next Section Api Conversations  Conversation Id  Section Post",
-         "type": "object"
+         "$ref": "#/components/schemas/SectionStarted"
         }
        }
       },
@@ -16612,9 +18324,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Conversation Segments Api Conversations  Conversation Id  Segments Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Segments"
         }
        }
       },
@@ -16655,9 +18365,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response New Segment Api Conversations  Conversation Id  Segments Break Post",
-         "type": "object"
+         "$ref": "#/components/schemas/SegmentBreak"
         }
        }
       },
@@ -16698,9 +18406,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Stop Conversation Answer Api Conversations  Conversation Id  Stop Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Stopped"
         }
        }
       },
@@ -16741,9 +18447,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Conversation Thread Api Conversations  Conversation Id  Thread Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Thread"
         }
        }
       },
@@ -21994,9 +23698,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Talk To Employee Directly Api Orders  Order Id  Direct Post",
-         "type": "object"
+         "$ref": "#/components/schemas/DirectTalk"
         }
        }
       },

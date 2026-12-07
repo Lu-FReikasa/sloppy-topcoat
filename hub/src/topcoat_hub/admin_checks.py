@@ -59,7 +59,7 @@ class Plan:
 
 
 # the hub's own rounds of one check at most (the first and the ones that read its results; the
-# transcode shape: probe + folders, the file's lines, the decisions by time, the newest decisions)
+# transcode shape: probe + folders, the file's lines, the decisions by time, the give-up decisions)
 MAX_ROUNDS = 4
 
 
@@ -675,7 +675,11 @@ PLEX_DECISION = "Reached Decision"
 _PLEX_TIME = re.compile(r"^([A-Z][a-z]{2}) (\d{2}), (\d{4}) (\d{2}):(\d{2}):(\d{2})")
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 MAX_PLAYBACKS = 3  # the newest playbacks whose decision is looked up
-NEWEST_DECISIONS = 20  # the decisions read when the file's own lines give no playback time
+GAVE_UP_DECISIONS = 20  # the give-up decisions read when the file's lines give no playback time
+GAVE_UP_FILES = 100  # files.search's maximum
+GAVE_UP_SINCE = "14d"  # how far back they are looked for (Plex keeps a few rotated logs)
+# a decision where the client could not play the file as it is (Plex's codes name it in the line)
+PLEX_GAVE_UP = r"Reached Decision.*(App cannot direct play|Direct play not available)"
 PLAYBACK_GAP = timedelta(minutes=10)  # lines further apart belong to two playbacks
 
 
@@ -735,17 +739,21 @@ def _decision_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
     """Plex's decision of each of the newest playbacks of the file: the lines that name the file
     give the times of the playbacks, and "Reached Decision" is searched a little before and after
     each of them (a decision names the media id, never the file). When those lines give no time
-    (none name the file) or no window holds a decision (live U1: the lines naming the file were
-    the library scanner's, hours away from the playbacks), the newest decisions of the whole
-    window are read once instead, for the model to match by time with the history."""
+    (none name the file) or no window holds a decision, the decisions where a client gave up
+    direct play are read once instead, over the rotated logs: a decision never names the file, so
+    the model says when one happened and that the hub could not tie it to the file.
+
+    Only the server's own log gives playback times: the scanner logs name the file when they read
+    it at night (live U1 r2: the window sat on a chapter-thumbnail scan at 04:39), and the newest
+    decisions of the last 24 hours were an episode run days after the playback asked about."""
+    if any(c.input.get("pattern") == PLEX_GAVE_UP for c, _r, _t in results):
+        return ()  # read already
     decided = [(c, r, t) for c, r, t in results if c.input.get("pattern") == PLEX_DECISION]
-    if any("until" not in c.input for c, _r, _t in decided):
-        return ()  # the newest decisions were read already
     if decided:
         if any(_matches(t or "") for _c, r, t in decided if r):
             return ()  # a window showed its decision
         first = decided[0][0]
-        return (_newest_decisions(plan, first.node, str(first.input["path"])),)
+        return (_gave_up_decisions(plan, first.node, str(first.input["path"])),)
     calls: list[Call] = []
     searched: Call | None = None
     for call, ref, text in results:
@@ -760,7 +768,9 @@ def _decision_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
         out = _parse(text)
         times: list[datetime] = []
         for f in out.get("files", []) if isinstance(out, dict) else []:
-            for hit in f.get("shown") or [] if isinstance(f, dict) else []:
+            if not isinstance(f, dict) or "scanner" in _basename(str(f.get("path", ""))).lower():
+                continue  # a scanner reads files at night: no playback
+            for hit in f.get("shown") or []:
                 t = _plex_time(str(hit.get("text", ""))) if isinstance(hit, dict) else None
                 if t is not None:
                     times.append(t)
@@ -787,22 +797,26 @@ def _decision_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
                 )
             )
     if not calls and searched is not None:
-        calls.append(_newest_decisions(plan, searched.node, str(searched.input["path"])))
+        calls.append(_gave_up_decisions(plan, searched.node, str(searched.input["path"])))
     return tuple(calls)
 
 
-def _newest_decisions(plan: Plan, node: str, path: str) -> Call:
+def _gave_up_decisions(plan: Plan, node: str, path: str) -> Call:
     return Call(
         node,
         "files.search",
         {
             "path": path,
             "name": "*.log*",
-            "pattern": PLEX_DECISION,
-            "since": plan.since or "24h",
-            "max_matches": NEWEST_DECISIONS,
+            "pattern": PLEX_GAVE_UP,
+            "regex": True,
+            "since": plan.since or GAVE_UP_SINCE,
+            "max_matches": GAVE_UP_DECISIONS,
+            # the node's limit (default 50): the nightly scanner logs are newer than the
+            # server's rotated logs and would crowd them out of 14 days
+            "max_files": GAVE_UP_FILES,
         },
-        "Plex's newest decisions (the file's lines gave no playback time to match)",
+        "Plex's decisions where a client gave up direct play (no playback time of the file)",
     )
 
 
@@ -839,6 +853,7 @@ def summary(plan: Plan, results: list[Result]) -> str:
 def _transcode_summary(results: list[Result]) -> str:
     lines: list[str] = []
     logs = False
+    history = any(c.capability == "media.history" and r for c, r, _t in results)
     for call, ref, text in results:
         node, cap = call.node, call.capability
         if not ref:
@@ -858,19 +873,10 @@ def _transcode_summary(results: list[Result]) -> str:
             logs = True
             where = call.input.get("path", "")
             n = out.get("matches", 0) if isinstance(out, dict) else "?"
-            if call.input.get("pattern") == PLEX_DECISION and "until" not in call.input:
-                lines.append(
-                    f"- Plex's newest decisions since {call.input.get('since', '')} ({ref}): "
-                    + (
-                        f"{n} decision line(s), not tied to the file by name (a decision names "
-                        "the media id): match them by their time to the playbacks the history "
-                        "shows, and say that the match is by time"
-                        if n
-                        else "no decision line in that time"
-                    )
-                )
-                if fell_back := _fell_back(out):
-                    lines.append(f"  {fell_back} ({ref})")
+            if not isinstance(n, int) or isinstance(n, bool):
+                n = "?"  # a node's field goes into the hub's own words: a number or nothing
+            if call.input.get("pattern") == PLEX_GAVE_UP:
+                lines.append(_gave_up_part(call, ref, out, n, history))
                 continue
             if call.input.get("pattern") == PLEX_DECISION:
                 when = call.input.get("since", "")
@@ -900,6 +906,61 @@ def _transcode_summary(results: list[Result]) -> str:
             "the decision itself is not in these results; say so"
         )
     return "\n".join(lines)
+
+
+def _gave_up_part(call: Call, ref: str, out: Any, n: Any, history: bool) -> str:
+    """The decisions where a client gave up direct play, newest first, each with its time and
+    Plex's reason, so the model reads them in the note itself (live U1 r2: the decision lines
+    were in a result the answer never cited, and it said the decision was not shown)."""
+    since = call.input.get("since", "")
+    # 14 days of rotated logs can run past the node's time or byte budget (or its file limit):
+    # then the older files were not read, and "none" holds only for the files it did read
+    files = out.get("files") if isinstance(out, dict) else None
+    partial = isinstance(out, dict) and bool(
+        out.get("cut")
+        or _count(out.get("files_not_searched"))
+        or any(isinstance(f, dict) and f.get("cut") for f in files or [] if isinstance(files, list))
+    )
+    if not n:
+        if partial:
+            return (
+                f"- Plex's decisions where a client gave up direct play, since {since} ({ref}): "
+                "none in the log files the node read before its search was cut; the older files "
+                "were not searched, so say that the log does not show whether a playback fell "
+                "back to a transcode"
+            )
+        return (
+            f"- Plex's decisions where a client gave up direct play, since {since} ({ref}): "
+            "none in that time; say that the log shows no playback that fell back to a transcode"
+        )
+    seen: list[str] = []
+    for f in out.get("files", []) if isinstance(out, dict) else []:
+        for hit in f.get("shown") or [] if isinstance(f, dict) else []:
+            text = str(hit.get("text", "")) if isinstance(hit, dict) else ""
+            t, why = _plex_time(text), _NO_DIRECT.search(text)
+            if t is not None:
+                seen.append(f'{t:%Y-%m-%d %H:%M} ("{why.group(0) if why else "no direct play"}")')
+    seen = sorted(set(seen), reverse=True)[:GAVE_UP_LISTED]
+    match = (
+        "match them by their time to the playbacks the history shows"
+        if history
+        else "the history of playbacks was not read, so the hub could not tie one to this file"
+    )
+    return (
+        f"- Plex's decisions where a client gave up direct play, since {since} ({ref}): "
+        f"{n} line(s)" + (f", newest {', '.join(seen)}" if seen else "") + ". In each, the "
+        "client could not play the file as it is (Plex's reason in quotes), so that playback fell "
+        "back to a transcode. A decision names the media id, never the file: "
+        f"{match}; say when it happened and that the match to the file is not certain"
+        + ("; the node's search was cut, so older files were not read" if partial else "")
+    )
+
+
+def _count(v: Any) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+
+GAVE_UP_LISTED = 3  # the newest give-up decisions named in the note
 
 
 # a long line comes cut ("… […]"): the closing bracket may be missing
