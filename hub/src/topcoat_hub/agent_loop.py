@@ -2099,15 +2099,17 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "unknown_tool"},
             )
             return
+        changed: list[str] = []  # what the hub changed in the call's input (said with a repeat)
         if isinstance(a.input, dict):
             a.input, dropped = drop_stray_keys(
                 a.node, a.capability, a.input, match.get("input_schema")
             )
             if dropped:
-                notes.append(
+                changed.append(
                     f"left out the input {', '.join(repr(k) for k in dropped)}: it names the "
                     "tool, it is no input of it"
                 )
+                notes += changed
                 info = {**info, "input": a.input}
             a.input, fitted = tool_inputs.fit_numbers(
                 a.capability, a.input, match.get("input_schema")
@@ -2121,6 +2123,7 @@ class AgentLoop:
             if fitted:
                 notes += fitted
                 info = {**info, "input": a.input}
+            changed += fitted
         raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
         if _ID_START.search(raw_input):
             seen = "\n".join(str(m.get("content") or "") for m in s.transcript)
@@ -2232,12 +2235,41 @@ class AgentLoop:
                     tool={**info, "ok": True, "code": "shown_again"},
                 )
                 return
+            if changed and kept and key not in s.changed_shown:
+                # the hub changed the input (a field a preset sets itself, an empty value) and
+                # what is left asks the same as an earlier call: the model did not ask the same,
+                # so it gets that result again with the reason, once (live U12 2026-12-07: a
+                # dropped `provider` made two "repeat" refusals the model could not understand,
+                # then no_progress)
+                s.changed_shown.add(key)
+                s.same_results.append(f"[{ref}] shown again")  # the run had it: no news
+                await self._observe(
+                    s,
+                    "tool",
+                    prompts.observation(
+                        ref,
+                        label,
+                        kept.first,
+                        note=f"{'; '.join(changed)}: so this call asks the same as [{ref}], "
+                        "and this is its result again. Answer from it, or change what you ask "
+                        "for (another preset, other text, another time)",
+                    ),
+                    evidence=ref,
+                    tool={**info, "ok": True, "code": "shown_again"},
+                )
+                return
             s.repeats += 1
             s.same_results.append(f"a repeat of [{s.seen[key]}]")
+            why = (
+                f"The hub changed your call ({'; '.join(changed)}), so it asks the same as "
+                f"[{s.seen[key]}]. "
+                if changed
+                else ""
+            )
             await self._observe(
                 s,
                 "error",
-                f"You already made this call: see [{s.seen[key]}]. A call that asks the same "
+                f"{why}You already made this call: see [{s.seen[key]}]. A call that asks the same "
                 f"counts as this one. {_repeat_hint(a.capability)}"
                 + _asked_before(s.seen, a.node, a.capability),
                 tool={**info, "ok": False, "code": "repeat"},
@@ -3025,6 +3057,7 @@ class _Run:
     calls: int = 0
     repeats: int = 0
     file_reads: dict[str, list[str]] = field(default_factory=dict)  # file key -> refs of its reads
+    changed_shown: set[str] = field(default_factory=set)  # repeats made by a hub input change
     file_next: dict[str, int | None] = field(default_factory=dict)  # file key -> next start line
     failed_keys: dict[str, str] = field(default_factory=dict)  # call key -> "code: message"
     outputs: dict[str, "KeptOutput"] = field(default_factory=dict)  # call key -> its output

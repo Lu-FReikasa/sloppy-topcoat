@@ -307,6 +307,32 @@ def test_an_optional_text_that_says_nothing_is_left_out_of_the_call(client: Test
     assert "left out the empty name: docker.ps without it uses its default" in obs[0]["text"]
 
 
+def test_a_call_the_hub_made_equal_to_an_earlier_one_shows_that_result_again_with_why(
+    client: TestClient, vm
+) -> None:
+    # live U12 2026-12-07: the hub left out a field and the rest equalled an earlier call; two
+    # bare "repeat" refusals later the run ended no_progress
+    _, node = vm
+    model = use(
+        client,
+        tool("vm-docker", "docker.ps"),
+        tool("vm-docker", "docker.ps", name=""),
+        tool("vm-docker", "docker.ps", name=""),
+        finish(),
+        max_same_results=0,
+    )
+    t = wait_for(client, start(client).json()["id"], "done")
+    assert len([c for c in node.capability_calls if c["capability"] == "docker.ps"]) == 1
+    codes = [
+        s["data"].get("tool", {}).get("code") for s in t["steps"] if s["kind"] == "observation"
+    ]
+    assert codes[1:3] == ["shown_again", "repeat"], codes
+    again, refused = model.calls[2][-1]["content"], model.calls[3][-1]["content"]
+    assert "left out the empty name" in again and "asks the same as [E1]" in again
+    assert "web" in again  # the earlier result itself
+    assert refused.startswith("The hub changed your call (left out the empty name")
+
+
 # --- what a log says is data ----------------------------------------------------------------
 
 
