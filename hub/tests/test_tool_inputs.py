@@ -1,7 +1,7 @@
 """Inputs a model gets slightly wrong are put right before the call (live Verwaltung data
 2026-12-06: docker.logs with lines 1000 and with a pattern)."""
 
-from topcoat_hub.tool_inputs import blank_text, events_fix, fit_numbers, logs_reroute
+from topcoat_hub.tool_inputs import blank_text, events_fix, fit_numbers, logs_reroute, until_fix
 
 LOGS_SCHEMA = {
     "type": "object",
@@ -165,3 +165,25 @@ def test_a_searched_or_typed_text_keeps_its_word_for_nothing() -> None:
     out, notes = blank_text("compose.logs", {"contains": " ", "grep": None}, schema)
     assert out == {}
     assert len(notes) == 2
+
+
+def test_an_until_the_tool_does_not_take_is_left_out_with_a_note() -> None:
+    """#754: older nodes' windows.events takes since but not until; the call runs, the note says
+    the read went to now."""
+    old = {"type": "object", "properties": {"since": {"type": "string"}, "log": {}}}
+    call = {"log": "System", "since": "2026-12-06T00:00:00Z", "until": "2026-12-07T00:00:00Z"}
+    out, notes = until_fix("windows.events", call, old)
+    assert out == {"log": "System", "since": "2026-12-06T00:00:00Z"}
+    assert len(notes) == 1 and "'2026-12-07T00:00:00Z'" in notes[0] and "since to now" in notes[0]
+    assert until_fix("windows.events", {"until": ""}, old) == ({}, [])  # an empty one goes quietly
+    # a tool that takes until, one without since and an input without until stay as they are
+    new = {"properties": {"since": {}, "until": {}}}
+    assert until_fix("windows.events", call, new) == (call, [])
+    assert until_fix("docker.ps", call, {"properties": {"all": {}}}) == (call, [])
+    assert until_fix("windows.events", {"since": "1d"}, old) == ({"since": "1d"}, [])
+    assert until_fix("windows.events", call, None) == (call, [])
+    # a model's reasoning written into until is not echoed back at length
+    out, notes = until_fix("windows.events", {"until": "x" * 5000}, old)
+    assert out == {} and "x" * 41 not in notes[0]
+    out, notes = until_fix("media.history", {"until": ["2026-12-07"]}, old)
+    assert out == {} and "not a time" in notes[0]

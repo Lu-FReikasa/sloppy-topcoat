@@ -453,6 +453,9 @@ _STAT_PATTERNS = {
     "predicted_ms": re.compile(rb'"predicted_ms":\s*([\d.]+)'),
 }
 _FINISH = re.compile(rb'"finish_reason":\s*"([a-z_]+)"')
+_REASONING_TOKENS = re.compile(rb'"reasoning_tokens":\s*(\d+)')
+# one streamed piece of a reasoning model's thinking; llama.cpp sends one token per piece
+_REASONING_PIECE = b'"reasoning_content":"'
 
 
 class StatsTail:
@@ -461,13 +464,25 @@ class StatsTail:
     runs and costs one small copy per chunk; the numbers are looked up once, when the request is
     over. This is what fills the tokens and times of the record of a request."""
 
-    __slots__ = ("buf",)
+    __slots__ = ("buf", "carry", "events", "pieces")
 
     def __init__(self) -> None:
         self.buf = b""
+        self.carry = b""  # the end of the last chunk, for a piece marker split across two
+        self.pieces = 0  # streamed pieces of thinking (llama.cpp: one per token)
+        # an event stream (``data:`` lines) or one JSON body; None until the first bytes. A whole
+        # answer holds its thinking in ONE "reasoning_content", so a piece is no token there
+        self.events: bool | None = None
 
     def feed(self, data: bytes) -> None:
         self.buf = (self.buf + data)[-TAIL_BYTES:]
+        if self.events is None and data.strip():
+            self.events = data.lstrip().startswith((b"data:", b":", b"event:"))
+        if not self.events:
+            return
+        joined = self.carry + data  # the carry is too short to hold a whole marker itself
+        self.pieces += joined.count(_REASONING_PIECE)
+        self.carry = joined[-(len(_REASONING_PIECE) - 1) :]
 
     def stats(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -478,6 +493,14 @@ class StatsTail:
         finish = _FINISH.findall(self.buf)
         if finish:
             out["finish_reason"] = finish[-1].decode("ascii")[:16]
+        # the thinking of a reasoning model counts against the answer's max_tokens: what the
+        # server reports, else the streamed pieces (live U2/U5: 4 of 7 requests ended at the
+        # limit with no answer, all of it thinking)
+        reported = _REASONING_TOKENS.findall(self.buf)
+        if reported:
+            out["reasoning_tokens"] = int(reported[-1])
+        elif self.pieces:
+            out["reasoning_tokens"] = self.pieces
         return out
 
 

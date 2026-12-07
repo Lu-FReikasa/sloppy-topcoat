@@ -14,6 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import __version__, clock, node_rename
+from topcoat_hub.api.answers import EventStream
 from topcoat_hub.api.gui_answers import (
     ActionResult,
     Activity,
@@ -568,12 +569,6 @@ class PemResponse(Response):
     """A certificate file, not JSON: the OpenAPI document says so instead of an empty JSON body."""
 
     media_type = "application/x-pem-file"
-
-
-class EventStream(StreamingResponse):
-    """Server-sent events, not JSON."""
-
-    media_type = "text/event-stream"
 
 
 @router.get("/tls/ca.pem", response_class=PemResponse)
