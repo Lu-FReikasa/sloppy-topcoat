@@ -5,8 +5,6 @@ DELETE /api/auth/sessions
 DELETE /api/auth/users/{user_id}/sessions
 DELETE /api/bench/runs/{run_id}
 DELETE /api/blocks/programs/{name}
-DELETE /api/core/household/items/{item_id}
-DELETE /api/core/items/{item_id}
 DELETE /api/machines
 DELETE /api/plugins/{key}
 GET /api/admin/params
@@ -36,9 +34,6 @@ GET /api/blocks/programs
 GET /api/blocks/runs/{run_id}
 GET /api/conversations/{conversation_id}/review-lights
 GET /api/conversations/{conversation_id}/reviews
-GET /api/core
-GET /api/core/proposals
-GET /api/core/system/{lang}/versions
 GET /api/handovers
 GET /api/handovers/{handover_id}
 GET /api/handovers/{handover_id}/file
@@ -101,13 +96,6 @@ GET /api/reports/{report_id}/diff
 GET /api/reports/{report_id}/versions
 GET /api/research/runs
 GET /api/reviews
-GET /api/sheets
-GET /api/sheets/research
-GET /api/sheets/research/{job_id}
-GET /api/sheets/setlists
-GET /api/sheets/setlists/{setlist_id}
-GET /api/sheets/{sheet_id}
-GET /api/sheets/{sheet_id}/compare
 GET /api/tool-calls
 GET /api/ui/assets
 GET /api/ui/assets/{asset_id}
@@ -118,12 +106,8 @@ GET /api/wiki/pages
 GET /api/wiki/pages/{page_id}
 GET /api/wiki/pages/{page_id}/diff
 GET /v1/models
-PATCH /api/core/household/items/{item_id}
-PATCH /api/core/items/{item_id}
 PATCH /api/incognito/{tab_id}
 PATCH /api/reports/{report_id}/comments/{comment_id}
-PATCH /api/sheets/setlists/{setlist_id}
-PATCH /api/sheets/{sheet_id}
 PATCH /api/wiki/pages/{page_id}
 POST /api/agent/proposals/manual
 POST /api/agent/proposals/{proposal_id}/execute
@@ -137,10 +121,6 @@ POST /api/bench/runs
 POST /api/blocks/runs
 POST /api/blocks/runs/{run_id}/stop
 POST /api/blocks/validate
-POST /api/core/household/items
-POST /api/core/items
-POST /api/core/proposals/{proposal_id}/accept
-POST /api/core/proposals/{proposal_id}/reject
 POST /api/handovers
 POST /api/handovers/{handover_id}/cancel
 POST /api/handovers/{handover_id}/send
@@ -199,9 +179,6 @@ POST /api/reports/{report_id}/revise
 POST /api/reports/{report_id}/status
 POST /api/research/runs
 POST /api/research/runs/{run_id}/stop
-POST /api/sheets
-POST /api/sheets/research
-POST /api/sheets/setlists
 POST /api/ui/assets
 POST /api/ui/workshop/fix-contrast
 POST /api/ui/workshop/save
@@ -216,7 +193,6 @@ PUT /api/admin/params/{key}
 PUT /api/agent/settings
 PUT /api/blocks/bindings/{function}
 PUT /api/blocks/programs/{name}
-PUT /api/core/system/{lang}
 PUT /api/identity/app-groups
 PUT /api/machines
 PUT /api/nodes/{node_id}/grants/{user_id}
