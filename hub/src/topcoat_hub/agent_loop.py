@@ -700,6 +700,59 @@ def file_read_key(node: str, capability: str, call_input: dict[str, Any]) -> str
     return None
 
 
+def first_unread(shown: list[tuple[int, int]], start: int) -> int:
+    """The first line at or after ``start`` that no read of the run has shown yet."""
+    line = start
+    for first, last in sorted(shown):
+        if first <= line <= last:
+            line = last + 1
+    return line
+
+
+def unread_parts(shown: list[tuple[int, int]], total: int) -> list[tuple[int, int]]:
+    """The line ranges of a file of ``total`` lines that no read of the run has shown yet."""
+    parts: list[tuple[int, int]] = []
+    line = first_unread(shown, 1)
+    while line <= total:
+        end = min([first - 1 for first, _ in shown if first > line] + [total])
+        parts.append((line, end))
+        line = first_unread(shown, end + 1)
+    return parts
+
+
+def reads_unread_lines(
+    call_input: dict[str, Any], shown: list[tuple[int, int]], total: int | None
+) -> bool:
+    """Whether a file read would show lines the run has not seen yet. A read that moves on into
+    the unread part of a long file is no search (live 2026-12-07: a 2796-line file, read in four
+    windows, was refused at line 1000 and the answer said the rest was "not read").
+
+    The read shows one window from ``start_line`` (``end_line`` alone does not move it), so the
+    unread line must lie within a window's reach of the start, else a model that moves the start
+    by a line at a time (2, 3, 4, ...) would read shown lines again past the budget. A window is
+    taken to be as long as the longest one the run has seen of this file."""
+    if total is None or not shown:
+        return False
+    start, end = call_input.get("start_line", 1), call_input.get("end_line")
+    if not isinstance(start, int) or isinstance(start, bool) or start < 1:
+        return False
+    if not isinstance(end, int) or isinstance(end, bool) or end > total:
+        end = total
+    reach = max(last - first + 1 for first, last in shown)
+    return first_unread(shown, start) <= min(end, start + reach - 1)
+
+
+def window_lines(output: Any, nxt: int | None) -> tuple[tuple[int, int], int] | None:
+    """The lines a windowed file read showed (``read_window``: up to the line before ``nxt``, or to
+    the end) and the file's number of lines; None for an output without line numbers."""
+    if not isinstance(output, dict):
+        return None
+    start, total = output.get("start_line"), output.get("total_lines")
+    if not isinstance(start, int) or not isinstance(total, int):
+        return None
+    return (start, nxt - 1 if nxt is not None else total), total
+
+
 def range_hint(full: str, shown: str) -> str:
     """The note after an output that was cut: which lines are shown, how many there are, and how
     to read the next range (``sed -n``) instead of asking for the whole file again."""
@@ -2313,16 +2366,33 @@ class AgentLoop:
             file_key
             and not reads_on
             and len(s.file_reads.get(file_key, [])) >= s.limits.max_file_reads
+            and not reads_unread_lines(
+                a.input, s.file_shown.get(file_key, []), s.file_total.get(file_key)
+            )
         ):
             s.repeats += 1
             refs = ", ".join(f"[{r}]" for r in s.file_reads[file_key])
             s.same_results.append(f"another read of {refs}")
+            total = s.file_total.get(file_key)
+            unread = unread_parts(s.file_shown.get(file_key, []), total) if total else []
+            if unread:  # the lines asked for were shown; others were not
+                read_hint = (
+                    "Lines "
+                    + ", ".join(f"{a_}-{b_}" if a_ != b_ else str(a_) for a_, b_ in unread[:5])
+                    + (" and more" if len(unread) > 5 else "")
+                    + f' are not read yet: read on with "start_line": {unread[0][0]}, or work '
+                    "with what you have and finish."
+                )
+            else:
+                read_hint = (
+                    "Reading another range of it will not show more than that. Work with what "
+                    "you have, say what is missing in your finding, or finish."
+                )
             await self._observe(
                 s,
                 "error",
                 f"You already read this file {len(s.file_reads[file_key])} times: see {refs}. "
-                "Reading another range of it will not show more than that. Work with what you "
-                "have, say what is missing in your finding, or finish.",
+                + read_hint,
                 tool={**info, "ok": False, "code": "repeat"},
             )
             return
@@ -2512,6 +2582,10 @@ class AgentLoop:
             shown, was_cut = full, False
             if file_key:
                 s.file_next[file_key] = nxt
+                lines = window_lines(result.get("output"), nxt)
+                if lines:
+                    s.file_shown.setdefault(file_key, []).append(lines[0])
+                    s.file_total[file_key] = lines[1]
         else:
             shown, was_cut = prompts.cut(
                 full, s.limits.observation_chars, newest=a.capability in LOG_CAPABILITIES
@@ -2593,6 +2667,8 @@ class AgentLoop:
             s.seen = {k: v for k, v in s.seen.items() if not k.startswith(prefix)}
             reads = json.dumps([a.node, "repo.read"])[:-1]
             s.file_reads = {k: v for k, v in s.file_reads.items() if not k.startswith(reads)}
+            s.file_shown = {k: v for k, v in s.file_shown.items() if not k.startswith(reads)}
+            s.file_total = {k: v for k, v in s.file_total.items() if not k.startswith(reads)}
         s.seen[key] = ev.ref
         s.outputs[key] = KeptOutput.kept(full, shown, a.capability in LOG_CAPABILITIES)
         if file_key:
@@ -3087,6 +3163,8 @@ class _Run:
     repeats: int = 0
     file_reads: dict[str, list[str]] = field(default_factory=dict)  # file key -> refs of its reads
     file_next: dict[str, int | None] = field(default_factory=dict)  # file key -> next start line
+    file_shown: dict[str, list[tuple[int, int]]] = field(default_factory=dict)  # lines shown
+    file_total: dict[str, int] = field(default_factory=dict)  # file key -> its number of lines
     failed_keys: dict[str, str] = field(default_factory=dict)  # call key -> "code: message"
     outputs: dict[str, "KeptOutput"] = field(default_factory=dict)  # call key -> its output
     dropped: set[str] = field(default_factory=set)  # refs whose output left the prompt
