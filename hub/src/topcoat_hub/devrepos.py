@@ -15,13 +15,14 @@ Rows are per person (D8) and every query is scoped by ``user_id``. The token is 
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import screen_reads
 from topcoat_hub.config import Settings
 from topcoat_hub.github_access import GitHubError, GitHubReader
 from topcoat_hub.models import DevRepo, Node
@@ -204,6 +205,38 @@ class DevRepoStore:
             "template": row.test_template,
             "token": token,
         }
+
+    async def worktree_marked(self, user_id: uuid.UUID, name: str) -> bool:
+        """Does the scratch copy of the person's repository ``name`` hold code of a run that read
+        the screen (D131, #477)?"""
+        async with self.sessionmaker() as db:
+            state = await db.scalar(
+                select(DevRepo.screen_read_worktree).where(
+                    DevRepo.user_id == user_id, DevRepo.name == name
+                )
+            )
+            return screen_reads.worktree_marked(state)
+
+    async def note_worktree(
+        self,
+        user_id: uuid.UUID,
+        name: str,
+        change: Callable[[dict[str, Any] | None], dict[str, Any] | None],
+    ) -> None:
+        """Change the screen-read mark of the scratch copy of the person's repository ``name``
+        (``screen_reads.worktree_before`` / ``worktree_after``), the row locked meanwhile."""
+        async with self.sessionmaker() as db:
+            row = await db.scalar(
+                select(DevRepo)
+                .where(DevRepo.user_id == user_id, DevRepo.name == name)
+                .with_for_update()
+            )
+            if row is None:
+                return
+            new = change(row.screen_read_worktree)
+            if new != row.screen_read_worktree:
+                row.screen_read_worktree = new
+                await db.commit()
 
     async def list(self, user_id: uuid.UUID) -> list[DevRepo]:
         async with self.sessionmaker() as db:

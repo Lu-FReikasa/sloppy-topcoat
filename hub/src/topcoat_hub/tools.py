@@ -244,6 +244,9 @@ class ToolService:
         self.repo_spec = repo_spec
         # web.search goes out one at a time, cached and asked again when blocked; None = straight
         self.search_gate: search_gate.SearchGate | None = None
+        # the screen-read mark of each repository's scratch copy (devrepos.DevRepoStore: D131,
+        # #477): worktree_marked / note_worktree; None = not kept (tests without repositories)
+        self.worktrees: Any = None
 
     # --- grants --------------------------------------------------------------------
 
@@ -562,6 +565,7 @@ class ToolService:
             # a node that checks where a URL comes from fetches only its own search hits unless
             # the hub vouches for the URL; outside the input, so no model can set it (finding 03)
             args["url_origin"] = "person"
+        worktree = ""  # the repository's scratch copy on the node (repo.* calls)
         if capability.startswith("repo."):
             # the dev workshop (D52): the hub says which repository this is and hands the node its
             # address and token with this one call; the audit row above holds the input only
@@ -574,6 +578,25 @@ class ToolService:
             if offline and screen_reads.run_has_network(config, capability, spec.get("template")):
                 # code in the worktree runs with a network: it could send what the run read
                 raise await refuse(403, screen_reads.REFUSED_CODE, screen_reads.REFUSAL)
+            worktree = str(spec.get("name") or "")
+            if self.worktrees is not None and worktree:
+                if offline and screen_reads.marks_worktree(capability):
+                    # marked before the call: a call that fails may still have written a part
+                    await self.worktrees.note_worktree(
+                        caller.user_id,
+                        worktree,
+                        lambda st: screen_reads.worktree_before(st, capability),
+                    )
+                if (
+                    caller.via == "agent"
+                    and capability in screen_reads.WORKTREE_TEST_RUNS
+                    and screen_reads.run_has_network(config, capability, spec.get("template"))
+                    and await self.worktrees.worktree_marked(caller.user_id, worktree)
+                ):
+                    # an unmarked run would run, with a network, code a marked run left there
+                    raise await refuse(
+                        403, screen_reads.WORKTREE_REFUSED_CODE, screen_reads.WORKTREE_REFUSAL
+                    )
             pinned = spec.pop("node_id", "")
             if pinned and pinned != str(node_id):
                 # a local repository lives in the workshop of one dev node (D76)
@@ -630,6 +653,18 @@ class ToolService:
             return {"ok": False, "call_id": call_id, "capability": capability, "error": err}
         body = result.get("result") or {}
         output = body.get("output")
+        if (
+            self.worktrees is not None
+            and worktree
+            and capability in ("repo.start", "repo.reset", "repo.commit")
+        ):
+            # a reset or a new branch leaves the copy clean; a commit of a marked run or of
+            # marked changes marks its branch
+            await self.worktrees.note_worktree(
+                caller.user_id,
+                worktree,
+                lambda st: screen_reads.worktree_after(st, capability, tool_input, output, offline),
+            )
         size, excerpt = self._excerpt(output)
         if private is not None:
             excerpt = None
@@ -745,6 +780,23 @@ class ToolService:
                 raise await refuse(
                     409, "wrong_node", "this repository lives on another dev node: call it there"
                 )
+            worktree = str(spec.get("name") or "")
+            if (
+                self.worktrees is not None
+                and worktree
+                and task_id is not None
+                and screen_reads.marks_worktree(capability)
+            ):
+                # the person confirmed a change a run proposed (D99): when that run read the
+                # screen, its text is in the shared scratch copy now (#477)
+                async with self.sessionmaker() as db:
+                    marked = await screen_reads.task_marked(db, caller.user_id, task_id)
+                if marked:
+                    await self.worktrees.note_worktree(
+                        caller.user_id,
+                        worktree,
+                        lambda st: screen_reads.worktree_before(st, capability),
+                    )
             args["input"] = {**tool_input, "repo": spec.pop("name")}
             args["repo"] = spec
 
