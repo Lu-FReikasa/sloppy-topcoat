@@ -12,7 +12,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -1298,21 +1298,70 @@ async def _write_research_message(
     )
 
 
+async def start_research_job(
+    app: Any,
+    user: CurrentUser,
+    conversation_id: uuid.UUID,
+    question: str,
+    *,
+    person_text: str | None,
+    screen_read: bool,
+    language: str,
+    store_line: Callable[[str], Awaitable[dict[str, Any]]],
+) -> tuple[uuid.UUID, dict[str, Any]]:
+    """Start a research from a conversation as a job of its own (#610: the one starter of the
+    chat's thorough research and of the "start as a research" offer): the run starts, the
+    conversation gets the line that says so (``store_line`` stores it and returns its view),
+    a watcher writes the job's progress into that line and its end brings the chat's summary.
+    Raises :class:`BlockError` when the run cannot start; then nothing is stored.
+
+    ``person_text``: what the person wrote themselves (URLs in it may be fetched without a search
+    hit); ``screen_read``: the conversation read the screen, so the research runs marked, without
+    the web (D131, maintainer on the #462 review)."""
+    state = services_of(app)
+    run = await state.blocks.start_function(
+        user,
+        research_chat.PROGRAM,
+        {"question": question},
+        person_text=person_text,
+        screen_read=screen_read,
+    )
+    message = await store_line(_RESEARCH_LINE[language])
+    watch = asyncio.ensure_future(
+        _research_watch(app, user, conversation_id, message["id"], run.run_id, language, question)
+    )
+    _WATCHERS.add(watch)
+    watch.add_done_callback(_WATCHERS.discard)
+    state.bus.publish(
+        "chat_message",
+        {
+            "conversation_id": str(conversation_id),
+            "message_id": message["id"],
+            "_user": str(user.uuid),
+        },
+    )
+    return run.run_id, message
+
+
 async def _research_start_events(
     request: Request, user: CurrentUser, turn: Turn
 ) -> AsyncIterator[str]:
     """The chat starts the research as a job, says so in the message, and the person goes on."""
-    state = services(request)
     language = hub_language(turn.language, turn.last_user_text)
+
+    async def store_line(text: str) -> dict[str, Any]:
+        return await _store_answer(request, user, turn, text, status="running", error=None)
+
     try:
-        # a conversation that read the screen sends nothing of it to the internet: its research
-        # job runs marked, without the web (D131, maintainer on the #462 review)
-        run = await state.blocks.start_function(
+        _run_id, message = await start_research_job(
+            request.app,
             user,
-            research_chat.PROGRAM,
-            {"question": turn.last_user_text},
+            turn.conversation_id,
+            turn.last_user_text,
             person_text=turn.person_text,
             screen_read=await _screen_read(request, user, turn),
+            language=language,
+            store_line=store_line,
         )
     except BlockError as exc:
         text = research_chat.failed_line(exc.message, language)
@@ -1321,22 +1370,7 @@ async def _research_start_events(
         yield chat.sse("done", {"message": message})
         return
     turn.research_job = True
-    text = _RESEARCH_LINE[language]
-    message = await _store_answer(request, user, turn, text, status="running", error=None)
-    watch = asyncio.ensure_future(
-        _research_watch(
-            request.app,
-            user,
-            turn.conversation_id,
-            message["id"],
-            run.run_id,
-            language,
-            turn.last_user_text,
-        )
-    )
-    _WATCHERS.add(watch)
-    watch.add_done_callback(_WATCHERS.discard)
-    yield chat.sse("delta", {"text": text})
+    yield chat.sse("delta", {"text": message["content"]})
     yield chat.sse("done", {"message": message})
 
 

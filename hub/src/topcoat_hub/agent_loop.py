@@ -941,21 +941,24 @@ class AgentLoop:
             await store.set_status(task, status, **fields)
             research_done = status == "done" and task.application == research_profile.APPLICATION
             # a thorough research becomes a report (report_service), not a library copy as well;
-            # a part of a block program's research files none (#354)
-            files_report = research_done and research_profile.files_report(
-                task.prompt, task.origin == BLOCK_ORIGIN
+            # a block program's research is filed by the program itself (#610, blocks/service.py:
+            # one research, one report), and a part of it files none (#354)
+            files_report = (
+                research_done
+                and task.origin != BLOCK_ORIGIN
+                and research_profile.files_report(task.prompt, False)
             )
             if status == "done" and task.origin == "tasks" and not files_report:
                 await self._file_report(store, task)
             self._announce(task)
         if files_report:  # a thorough research ends as a report in the Ablage (D102)
             await report_service.try_file_for_task(
-                self.sessionmaker, user_id, task_id, self._titler(user_id, task_id)
+                self.sessionmaker, user_id, task_id, self.report_titler(user_id, task_id)
             )
         if status in ("done", "failed", "canceled"):
             await self.tell(user_id, task_id, status)
 
-    def _titler(self, user_id: uuid.UUID, task_id: uuid.UUID) -> report_service.Titler:
+    def report_titler(self, user_id: uuid.UUID, task_id: uuid.UUID) -> report_service.Titler:
         """A report's title from one short call to the model that ran the research."""
 
         async def make(

@@ -64,8 +64,6 @@ TOOL_WAIT_SECONDS = 5.0  # a tool block whose capability is not offered (yet) lo
 # carries the node), and the heartbeat while it waits
 AGENT_PROGRESS = frozenset({"tools_start", "tool_step", "tools_wait"})
 MAX_ACTIVE_PER_USER = 3
-REPORT_WAIT_TRIES = 30  # a finished thorough research: how long the report may take to appear
-REPORT_WAIT_SECONDS = 1.0
 # models whose server refused ``response_format`` json_schema (400/422): asked without it until
 # the hub restarts, the tolerant JSON reader is the net (as agent_service does for json_object)
 _NO_SCHEMA: set[str] = set()
@@ -408,19 +406,22 @@ class HubBlockPorts:
         found = findings_text((task.diagnosis or {}).get("findings"))
         if found:  # what the run found, each with the sources (E1 ...) it kept for it
             text = f"{text}\n\nFindings:\n{found}"
-        # a thorough research files its report by itself, right after the task ends: wait for it
-        # (the task is seen as done a moment before the report is written)
+        # a thorough research of the program becomes its report here, filed by the program
+        # (#610): the agent task of a block files none itself (agent_loop._finish), so one
+        # research gives one report, without waiting for a task that files it a moment later
         wanted = application == research_profile.APPLICATION and depth == "thorough" and report
-        for attempt in range(REPORT_WAIT_TRIES if wanted else 1):
-            async with self.sessionmaker() as db:
-                store = ReportStore(db, self.user.uuid)
-                found = await store.by_task(task.id)
-                if found is not None:
-                    self.report_id = found.id
-                    text = (await store.version(found.id, found.current_version)).body or text
-                    break
-            if wanted and attempt + 1 < REPORT_WAIT_TRIES:
-                await asyncio.sleep(REPORT_WAIT_SECONDS)
+        if wanted:
+            loop = getattr(self.agents, "loop", None)
+            titler = loop.report_titler(self.user.uuid, task.id) if loop is not None else None
+            await report_service.try_file_for_task(
+                self.sessionmaker, self.user.uuid, task.id, titler
+            )
+        async with self.sessionmaker() as db:
+            store = ReportStore(db, self.user.uuid)
+            found = await store.by_task(task.id)
+            if found is not None:
+                self.report_id = found.id
+                text = (await store.version(found.id, found.current_version)).body or text
         return AgentOutcome(True, text, model=picked.model if picked else "", task_id=str(task.id))
 
     async def tool(
