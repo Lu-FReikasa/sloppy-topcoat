@@ -82,6 +82,86 @@ def run_has_network(config: dict[str, Any] | None, capability: str, template: st
     return bool(key) and key in (runner.get("network_templates") or [])
 
 
+# The workshop's scratch copy of a repository is shared by every run (#477, option a): a marked
+# run that changes it leaves code that may carry screen text, and a later unmarked run's test with
+# a network would run that code. The hub keeps a mark per repository (``dev_repos.
+# screen_read_worktree``): ``changed`` (uncommitted changes of a marked run), ``branches`` (work
+# branches a marked run committed to) and ``current`` (the branch the copy is on, when known).
+WORKTREE_CHANGES = ("repo.write", "repo.edit", "repo.apply_patch", "repo.commit")
+# the runs of an agent or a program refused on a marked copy when their template has a network
+# (``repo.build_node`` is not: it fetches modules only for the default branch's files, then builds
+# without a network)
+WORKTREE_TEST_RUNS = ("repo.test", "repo.test_start")
+WORKTREE_REFUSED_CODE = "screen_read_worktree"
+WORKTREE_REFUSAL = (
+    "the workshop's copy of this repository holds changes that a run made after reading the "
+    "person's screen (D131): its tests could send screen text out, and this template has a "
+    "network. Tests with a network run again once the copy is clean: a repo.reset that throws the "
+    "changes away, or a repo.start of a new work branch. Say so to the person; do not discard "
+    "work on your own"
+)
+
+
+def marks_worktree(capability: str) -> bool:
+    """A call of a marked run that leaves its text in the shared scratch copy."""
+    return capability in WORKTREE_CHANGES
+
+
+def worktree_marked(state: dict[str, Any] | None) -> bool:
+    """Does the scratch copy hold code of a marked run (uncommitted, or on the branch it is on)?
+    A copy whose branch is unknown counts as marked while any branch is."""
+    if not state:
+        return False
+    branches = state.get("branches") or []
+    current = state.get("current")
+    return bool(state.get("changed")) or (current in branches if current else bool(branches))
+
+
+def worktree_before(state: dict[str, Any] | None, capability: str) -> dict[str, Any]:
+    """The mark before a marked run's change goes to the node (a failed call may still have
+    written part of it: fail closed)."""
+    out = dict(state or {})
+    if capability in WORKTREE_CHANGES:
+        out["changed"] = True
+    return out
+
+
+def worktree_after(
+    state: dict[str, Any] | None,
+    capability: str,
+    call_input: dict[str, Any],
+    output: Any,
+    marked_run: bool,
+) -> dict[str, Any] | None:
+    """The mark after a call that succeeded. ``repo.start`` puts the copy on a branch (a new one
+    starts from the default branch and is no longer a marked one; ``continue`` keeps the branch as
+    it is), ``repo.reset`` throws uncommitted changes away, and a ``repo.commit`` of a marked run,
+    or of a copy with marked changes, keeps them on the branch it names. None when nothing is
+    marked any more."""
+    out = dict(state or {})
+    branches = [b for b in out.get("branches") or [] if isinstance(b, str)]
+    got = output if isinstance(output, dict) else {}
+    branch = got.get("branch") if isinstance(got.get("branch"), str) else None
+    if capability == "repo.start":
+        out["changed"] = False
+        if branch and not got.get("continued"):
+            branches = [b for b in branches if b != branch]
+        out["current"] = branch
+    elif capability == "repo.reset":
+        out["changed"] = False
+    elif capability == "repo.commit" and branch and (marked_run or out.get("changed")):
+        # the commit keeps every change of the copy (``git add -A``) on that branch: a marked
+        # run's, and a marked change an unmarked run or the person commits (without a branch in
+        # the answer the copy stays marked as changed)
+        branches = [*[b for b in branches if b != branch], branch]
+        out["current"] = branch
+        out["changed"] = False
+    out["branches"] = branches
+    if not out.get("changed") and not branches:
+        return None
+    return out
+
+
 def reads_screen(capability: str) -> bool:
     return capability.startswith(PREFIX)
 

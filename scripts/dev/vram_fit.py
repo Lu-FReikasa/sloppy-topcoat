@@ -30,7 +30,9 @@ URL = os.environ.get("TOPCOAT_HUB_URL", "https://127.0.0.1:8443")
 OUT = Path(os.environ.get("TOPCOAT_YARD_DIR", "~/topcoat/livetest/results")).expanduser()
 CTX = ssl.create_default_context()
 CTX.check_hostname, CTX.verify_mode = False, ssl.CERT_NONE
-FILLER = "Der Hub verteilt Aufgaben an Nodes, die Modelle laden und Werkzeuge ausführen. " * 230  # ~3000 tokens
+FILLER = (
+    "Der Hub verteilt Aufgaben an Nodes, die Modelle laden und Werkzeuge ausführen. " * 230
+)  # ~3000 tokens
 
 
 def _token() -> str:
@@ -72,15 +74,27 @@ def action(node_id: str, name: str, args: dict, timeout: int = 600) -> dict:
 def ask(pin: str, prompt: str, max_tokens: int, row: dict | None = None) -> tuple[float, int, int]:
     """One request; a failed one (no ``usage``) counts as no tokens and leaves its error in ``row``."""
     t0 = time.time()
-    r = api("POST", "/v1/chat/completions", {
-        "model": pin, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens,
-        "temperature": 0.7, "stream": False,
-        "chat_template_kwargs": {"enable_thinking": False},
-    }, timeout=600)
+    r = api(
+        "POST",
+        "/v1/chat/completions",
+        {
+            "model": pin,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": max_tokens,
+            "temperature": 0.7,
+            "stream": False,
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
+        timeout=600,
+    )
     usage = r.get("usage") or {}
     if not usage and row is not None:
         row.setdefault("request_error", json.dumps(r)[:300])
-    return time.time() - t0, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+    return (
+        time.time() - t0,
+        int(usage.get("prompt_tokens") or 0),
+        int(usage.get("completion_tokens") or 0),
+    )
 
 
 STORY = "Erzähle eine kurze Geschichte über eine Büroklammer, etwa 200 Wörter."
@@ -94,7 +108,10 @@ def side_by_side(pin: str, n: int) -> tuple[float | None, float | None]:
         wall = time.time() - t0
     total = sum(ctok for _, _, ctok in results)
     per = [ctok / secs for secs, _, ctok in results if secs and ctok]
-    return (round(total / wall, 1) if wall and total else None, round(sum(per) / len(per), 1) if per else None)
+    return (
+        round(total / wall, 1) if wall and total else None,
+        round(sum(per) / len(per), 1) if per else None,
+    )
 
 
 def measure(node: str, model: str, ctx: int, slots: int = 1) -> dict:
@@ -105,8 +122,14 @@ def measure(node: str, model: str, ctx: int, slots: int = 1) -> dict:
     t0 = time.time()
     res = action(n["id"], "models.load", load, 900)
     load_s = round(time.time() - t0, 1)
-    row: dict = {"node": node, "model": model, "ctx": ctx, "slots": slots, "size_mb": round((size or 0) / 2**20),
-                 "load_s": load_s}
+    row: dict = {
+        "node": node,
+        "model": model,
+        "ctx": ctx,
+        "slots": slots,
+        "size_mb": round((size or 0) / 2**20),
+        "load_s": load_s,
+    }
     if not res.get("ok"):
         row["error"] = json.dumps(res.get("error") or res)[:200]
         return row
@@ -121,15 +144,25 @@ def measure(node: str, model: str, ctx: int, slots: int = 1) -> dict:
         n = node_of(node)
     loaded = next((m for m in n.get("loaded", []) if m["name"] == model), {})
     gpu = (n.get("gpus") or [{}])[0]
-    row.update({
-        "vram_mb": loaded.get("vram_used_mb"), "ram_mb": loaded.get("ram_used_mb"),
-        "card_free_mb": (gpu.get("vram_total_mb") or 0) - (gpu.get("vram_used_mb") or 0),
-        "ctx_loaded": loaded.get("context_length"),
-    })
-    row["fits"] = bool(row["vram_mb"] and size and row["vram_mb"] * 2**20 >= 0.9 * size and row["card_free_mb"] >= 300)
+    row.update(
+        {
+            "vram_mb": loaded.get("vram_used_mb"),
+            "ram_mb": loaded.get("ram_used_mb"),
+            "card_free_mb": (gpu.get("vram_total_mb") or 0) - (gpu.get("vram_used_mb") or 0),
+            "ctx_loaded": loaded.get("context_length"),
+        }
+    )
+    row["fits"] = bool(
+        row["vram_mb"]
+        and size
+        and row["vram_mb"] * 2**20 >= 0.9 * size
+        and row["card_free_mb"] >= 300
+    )
     pin = f"{model}@{node}"
     ask(pin, "Sag Hallo.", 8)  # warm up
-    secs, ptok, _ = ask(pin, FILLER + "\nWie viele Wörter hat der erste Satz? Nur die Zahl.", 1, row)
+    secs, ptok, _ = ask(
+        pin, FILLER + "\nWie viele Wörter hat der erste Satz? Nur die Zahl.", 1, row
+    )
     row["prefill_tps"] = round(ptok / secs, 1) if secs and ptok else None
     secs, _, ctok = ask(pin, STORY, 200, row)
     row["gen_tps"] = round(ctok / secs, 1) if secs and ctok else None
@@ -154,9 +187,15 @@ def main() -> int:
     # the gateway serves only models of the node's pool: add the test models for the run, put it back after
     # PUT replaces every pool: send all restricted nodes, or the others lose their limits (2026-11-11)
     pools = api("GET", "/api/scheduling/pools")["nodes"]
-    original = {p["node"]: {"available": [m["name"] for m in p["models"] if m["available"]]} for p in pools if p["restricted"]}
+    original = {
+        p["node"]: {"available": [m["name"] for m in p["models"] if m["available"]]}
+        for p in pools
+        if p["restricted"]
+    }
     if args.node not in original:
-        sys.exit(f"{args.node} has no pool of its own: every model is available there, nothing to add")
+        sys.exit(
+            f"{args.node} has no pool of its own: every model is available there, nothing to add"
+        )
     test = {k: {"available": list(v["available"])} for k, v in original.items()}
     # while measuring, the node's pool holds the measured models only: nothing else is loaded there
     test[args.node]["available"] = sorted(set(models))
@@ -172,7 +211,9 @@ def main() -> int:
                     row["fits"] = False
                     row["note"] = "slower than at the smallest context: layers run on the CPU"
                 same = (model, ctx, slots)
-                rows = [r for r in rows if (r["model"], r["ctx"], r.get("slots", 1)) != same] + [row]
+                rows = [r for r in rows if (r["model"], r["ctx"], r.get("slots", 1)) != same] + [
+                    row
+                ]
                 OUT.mkdir(parents=True, exist_ok=True)
                 out.write_text(json.dumps(rows, indent=1))
                 print(json.dumps(row), flush=True)

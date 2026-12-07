@@ -2299,6 +2299,10 @@ class AgentLoop:
             )
             a.input, events = tool_inputs.events_fix(a.capability, a.input)
             fitted += events
+            a.input, untils = tool_inputs.until_fix(
+                a.capability, a.input, match.get("input_schema")
+            )
+            fitted += untils
             a.input, blanks = tool_inputs.blank_text(
                 a.capability, a.input, match.get("input_schema")
             )
@@ -2517,8 +2521,11 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "workshop_rule"},
             )
             return
-        networked = screen_reads.leaves_network(a.capability) or screen_reads.may_leave_network(
-            a.capability
+        # a workshop run with a network, or a change that stays in the shared scratch copy (#477)
+        networked = (
+            screen_reads.leaves_network(a.capability)
+            or screen_reads.may_leave_network(a.capability)
+            or screen_reads.marks_worktree(a.capability)
         )
         if networked and not s.web.screen_read:
             # another task of this run (the coordinator, a sibling check) may have read the screen
@@ -2555,7 +2562,8 @@ class AgentLoop:
                 s.task_id,
                 **({"person_url": True} if vouched else {}),
                 **({"url_refusal": not_given} if not_given else {}),
-                # a workshop run with a network is refused by the tool service after a screen read
+                # a workshop run with a network is refused by the tool service after a screen read,
+                # and a change of the scratch copy marks it (#477)
                 **({"offline": True} if s.web.screen_read and networked else {}),
             )
             if polling and result.get("ok"):

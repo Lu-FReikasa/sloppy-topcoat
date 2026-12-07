@@ -4753,3 +4753,13 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
 .folder-releases code {
   overflow-wrap: anywhere;
 }
+
+/* a released folder is one long path without break points: wrap it on phones (#755 shots) */
+.host-roots code {
+  overflow-wrap: anywhere;
+}
+
+/* media database fields (#755): a little air between one field and the next label */
+.media-databases > div + div {
+  margin-top: 0.5rem;
+}

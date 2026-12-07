@@ -1,0 +1,5 @@
+# Format settings for the Python outside hub/ (scripts/, node/scripts/): the hub's style, so a
+# script reads like hub code. hub/pyproject.toml keeps its own [tool.ruff] (it wins for hub/).
+# Checked with the hub's pinned ruff: cd hub && uv run ruff format --check ../scripts ../node/scripts
+line-length = 100
+target-version = "py312"

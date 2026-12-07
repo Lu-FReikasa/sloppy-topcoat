@@ -57,15 +57,11 @@ def read_names(path: Path) -> list[tuple[str, list[str]]]:
         if not line:
             continue
         name, _, aliases = line.partition(":")
-        names.append(
-            (name.strip(), [a.strip() for a in aliases.split(",") if a.strip()])
-        )
+        names.append((name.strip(), [a.strip() for a in aliases.split(",") if a.strip()]))
     return names
 
 
-def by_names(
-    files: dict[str, str], names: list[tuple[str, list[str]]]
-) -> list[kd.Entry]:
+def by_names(files: dict[str, str], names: list[tuple[str, list[str]]]) -> list[kd.Entry]:
     entries: list[kd.Entry] = []
     for name, aliases in names:
         pats = [
@@ -95,9 +91,7 @@ def by_titles(files: dict[str, str]) -> list[kd.Entry]:
         refs = [kd.Ref(rel, s, e, h) for lvl, h, s, e in out if lvl == 2]
         if not refs:
             refs = [kd.Ref(rel, out[0][2], out[0][3], out[0][1])]
-        entries.append(
-            kd.Entry(title, [stem] if stem.lower() != title.lower() else [], refs)
-        )
+        entries.append(kd.Entry(title, [stem] if stem.lower() != title.lower() else [], refs))
     return entries
 
 
@@ -123,9 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"{args.root} is not a folder")
     output = args.output or args.root / kd.DIRECTORY_FILE
     files = notes(args.root, kd.DIRECTORY_FILE)
-    entries = (
-        by_names(files, read_names(args.names)) if args.names else by_titles(files)
-    )
+    entries = by_names(files, read_names(args.names)) if args.names else by_titles(files)
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     text = kd.render(entries, stamp, args.root.name)
     if args.stdout:
@@ -143,9 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(text)
     os.replace(tmp, output)
-    print(
-        f"{output}: {len(entries)} entries, {sum(len(e.refs) for e in entries)} sections"
-    )
+    print(f"{output}: {len(entries)} entries, {sum(len(e.refs) for e in entries)} sections")
     return 0
 
 
