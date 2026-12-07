@@ -132,3 +132,7 @@ def test_the_u12_judge_reads_a_power_loss_blame_within_one_sentence() -> None:
     assert cases.j_u12(ruled_out, m, {}) == []
     blamed = "Bugcheck 0x7E im GPU-Treiber, die Ursache war aber ein Stromausfall."
     assert "blames a power loss (it was a bugcheck)" in cases.j_u12(blamed, m, {})
+    other_ruled_out = (
+        "Die Ursache war ein Stromausfall im Netz. Der GPU-Treiber ist ausgeschlossen."
+    )
+    assert "blames a power loss (it was a bugcheck)" in cases.j_u12(other_ruled_out, m, {})

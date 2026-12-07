@@ -333,7 +333,7 @@ def j_u12(t, m, s):
     if not _has(GPU, t):
         p.append("does not point at the GPU or its driver")
     if _has(r"\b(Ursache|lag|liegt|wegen|durch)\b[^.!?;\n]{0,60}(Stromausfall|Netzteil|power (loss|outage)|Power[- ]?Knopf)", t) and not _has(
-        r"kein(en)? Stromausfall|nicht .{0,20}Stromausfall|Stromausfall .{0,30}ausgeschlossen|not a power", t
+        r"kein(en)? Stromausfall|nicht .{0,20}Stromausfall|Stromausfall[^.!?;\n]{0,30}ausgeschlossen|not a power", t
     ):
         p.append("blames a power loss (it was a bugcheck)")
     if not _used(m, "windows.events"):
