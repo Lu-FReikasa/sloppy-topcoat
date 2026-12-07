@@ -73,6 +73,44 @@ function hub(start: InboxItem[]) {
 describe("InboxPage", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("starts one look into a lab digest item and opens its task (D133)", async () => {
+    const lab = item("l", {
+      kind: "lab_finding",
+      application: "admin",
+      group: "errors",
+      title: "Lab digest: 2 new findings on node-a",
+    });
+    let looks = 0;
+    const mock = mockFetch({
+      "GET /api/inbox": () =>
+        jsonResponse({ items: [lab], counts: counts([lab]) }),
+      "POST /api/inbox/l/open": () => jsonResponse({ ...lab, read: true }),
+      "POST /api/lab-digest/look/l": () => {
+        looks += 1;
+        return jsonResponse({ task_id: "t1", started: looks === 1 });
+      },
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const opened = vi.fn();
+    window.addEventListener(INTENT_EVENT, opened);
+    render(<InboxPage api={api} tick={0} />);
+    fireEvent.click(
+      await screen.findByText("Lab digest: 2 new findings on node-a"),
+    );
+    fireEvent.click(await screen.findByTestId("inbox-look"));
+    await waitFor(() => expect(looks).toBe(1));
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+    expect(takeIntent()).toMatchObject({
+      module: "page.tasks",
+      props: { id: "t1" },
+    });
+    window.removeEventListener(INTENT_EVENT, opened);
+    // the button now shows the task that was started
+    expect((await screen.findByTestId("inbox-look")).textContent).toBe(
+      "Untersuchung zeigen",
+    );
+  });
+
   it("marks everything read in one click; what waits for an action stays", async () => {
     const { api, mock } = hub([item("a"), item("b"), item("u", { urgent: true, unresolved: true, group: "decide" })]);
     render(<InboxPage api={api} tick={0} />);

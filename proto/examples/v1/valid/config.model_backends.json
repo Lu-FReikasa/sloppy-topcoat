@@ -29,7 +29,8 @@
         "memory_guard": {
           "mode": "refuse",
           "reserve_mb": 2048
-        }
+        },
+        "fit_margin_mb": 512
       },
       "allowed_actions": [
         "models.list",

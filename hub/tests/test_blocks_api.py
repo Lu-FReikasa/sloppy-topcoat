@@ -288,6 +288,138 @@ RULE_CASES: list[tuple[dict[str, Any], str | None]] = [
         },
         "both write a",
     ),
+    # #665: a lane with a for_each hands on the gathered list, not the names inside the loop
+    (
+        {
+            "inputs": {"q": "text", "items": "texts"},
+            "stack": [
+                {
+                    "b": "parallel",
+                    "lanes": [
+                        [
+                            {
+                                "b": "for_each",
+                                "in": "items",
+                                "as": "it",
+                                "collect": "row",
+                                "into": "rows",
+                                "stack": [{"b": "set", "value": "{{it}}", "out": "row"}],
+                            }
+                        ],
+                        [{"b": "set", "value": "{{q}}", "out": "other"}],
+                    ],
+                },
+                {"b": "set", "value": "{{rows}}", "out": "y"},
+            ],
+        },
+        None,
+    ),
+    (
+        {
+            "inputs": {"q": "text", "items": "texts"},
+            "stack": [
+                {
+                    "b": "parallel",
+                    "lanes": [
+                        [
+                            {
+                                "b": "for_each",
+                                "in": "items",
+                                "as": "it",
+                                "collect": "row",
+                                "into": "rows",
+                                "stack": [{"b": "set", "value": "{{it}}", "out": "row"}],
+                            }
+                        ],
+                        [{"b": "set", "value": "{{q}}", "out": "other"}],
+                    ],
+                },
+                {"b": "set", "value": "{{row}}", "out": "y"},
+            ],
+        },
+        "{{row}} is not defined",
+    ),
+    # #689: an ask that answers with a list feeds a for_each, in the editor too
+    (
+        {
+            "inputs": {"q": "text"},
+            "stack": [
+                {"b": "ask", "prompt": "{{q}}", "as": "texts", "out": "items"},
+                {
+                    "b": "for_each",
+                    "in": "items",
+                    "as": "it",
+                    "stack": [{"b": "set", "value": "{{it}}", "out": "row"}],
+                },
+            ],
+        },
+        None,
+    ),
+    (
+        {
+            "inputs": {"q": "text"},
+            "stack": [{"b": "ask", "prompt": "{{q}}", "as": "list", "out": "items"}],
+        },
+        "one of text, texts",
+    ),
+    # review of #704: a list can be avoided as its author and tested for items
+    (
+        {
+            "inputs": {"q": "text"},
+            "stack": [
+                {"b": "ask", "prompt": "{{q}}", "as": "texts", "out": "subs"},
+                {
+                    "b": "if",
+                    "cond": "not subs",
+                    "then": [{"b": "set", "value": "{{q}}", "out": "none"}],
+                    "else": [],
+                },
+                {"b": "ask", "prompt": "{{q}}", "pick": {"other_than": ["subs"]}, "out": "second"},
+            ],
+        },
+        None,
+    ),
+    (
+        {
+            "inputs": {"q": "text"},
+            "stack": [{"b": "ask", "prompt": "{{q}}", "max_items": 3, "out": "items"}],
+        },
+        "only for as: texts",
+    ),
+    # #688: two lanes whose loops use the same item name share it at run time
+    (
+        {
+            "inputs": {"items": "texts"},
+            "stack": [
+                {
+                    "b": "parallel",
+                    "lanes": [
+                        [
+                            {
+                                "b": "for_each",
+                                "in": "items",
+                                "as": "it",
+                                "collect": "a",
+                                "into": "as_a",
+                                "stack": [{"b": "set", "value": "{{it}}", "out": "a"}],
+                            }
+                        ],
+                        [
+                            {
+                                "b": "for_each",
+                                "in": "items",
+                                "as": "it",
+                                "collect": "b",
+                                "into": "as_b",
+                                "stack": [{"b": "set", "value": "{{it}}", "out": "b"}],
+                            }
+                        ],
+                    ],
+                }
+            ],
+        },
+        "both write it",
+    ),
 ]
 
 

@@ -472,6 +472,10 @@
       "label": "RAM that stays free",
       "info": "Kept free after a load (MB). Automatic = the larger of 4096 MB and 12 % of the RAM."
     },
+    "vramMargin": {
+      "label": "VRAM that stays free",
+      "info": "Kept free on the graphics card when a model is fitted to it (MB). Small on a machine only Topcoat uses, larger on a desktop PC so programs on it keep room. Topcoat's \"will it fit\" estimate uses the same value. Automatic = llama.cpp's 1024 MB (more on an integrated GPU); the estimate then counts 300 MB."
+    },
     "backends": {
       "info": "Where each model runs. Without an entry the node's backend is used and llama.cpp fits the layers to the free device memory.",
       "add": "Add model",
@@ -1063,6 +1067,7 @@
         "check": "The general state of this machine in one call: failed units, troubled containers, full disks, RAM, load and recent errors."
       },
       "logs": {
+        "digest": "A compact summary of the configured logs for a time range: counts per level, the kinds of lines with their counts, and events such as container restarts.",
         "search": "Search for a text in the logs of all containers and the journal at once."
       },
       "certs": {
@@ -1296,6 +1301,9 @@
       "memory_care_hour": "Hour of the night when memory care runs.",
       "memory_care_max_notes": "Notes care checks per run.",
       "memory_halflife_operational_days": "Days after which an operational note is half as reliable.",
+      "lab_digest_enabled": "The hub collects a lab digest of the machines (logs, health, monitors).",
+      "lab_digest_hour": "Hour of the night when the lab digest runs (-1 = none).",
+      "lab_digest_idle_every_hours": "Hours between lab digests while nobody chats (0 = only at night).",
       "inventory_interval_seconds": "How often the hub reads the machines (0 = off).",
       "knowledge_reindex_seconds": "How often the knowledge base is read again (0 = off).",
       "knowledge_hit_chars": "Characters of one knowledge hit the model reads.",
@@ -2595,7 +2603,8 @@
       "project_digest": "Your overdue tasks",
       "fix_blocked": "A fix waits for you: its drafts keep failing",
       "handover_result": "An answer came back",
-      "handover_failed": "A hand-over failed"
+      "handover_failed": "A hand-over failed",
+      "lab_finding": "Lab digest"
     },
     "bundle": {
       "title": "{{count}} notes of the second look",
@@ -2609,7 +2618,9 @@
       "decide": "Decide",
       "errors": "Errors",
       "results": "Results"
-    }
+    },
+    "look": "Look into it",
+    "lookShow": "Show the look into it"
   },
   "handover": {
     "class": {
@@ -3184,7 +3195,10 @@
       "filesHint": "main.py, config.py, bench/",
       "page": "Wiki page",
       "pageHint": "Hub Aufbau~abc.md"
-    }
+    },
+    "labDigest": "Lab digest in my inbox",
+    "labDigestHelp": "Every hour while nobody chats and once at night the hub reads the logs, health and monitors of the machines you may read, and puts what is new in your inbox (held back in the quiet hours).",
+    "labDigestHubOff": "The lab digest is switched off for the whole hub."
   },
   "incognito": {
     "title": "Incognito",
@@ -3394,6 +3408,7 @@
       "report": "Files its own report",
       "mode": "Mode",
       "rule": "Rule",
+      "askAs": "Answers as",
       "as": "Each item is called",
       "collect": "Gathers after each round",
       "into": "Into the list",
@@ -4449,6 +4464,7 @@
     "repeat": "repeat",
     "collapse": "Collapse repeats",
     "asAbove": "as above",
+    "tabs": "Views of the sheet",
     "tab": {
       "sheet": "Sheet",
       "sources": "Sources ({{n}})",

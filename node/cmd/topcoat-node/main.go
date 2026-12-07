@@ -627,6 +627,7 @@ func realRunner(dataDir string, gpus gpu.GPUProvider, sys sysinfo.Provider, logg
 			GuardMode:      guardMode,
 			GuardReserveMB: guardReserve,
 			MaxContext:     c.MaxContextLength,
+			FitMarginMB:    c.FitMarginMB,
 		})
 	}
 }
@@ -701,6 +702,9 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 			}
 			o.DesktopDeny = c.DesktopDeny
 			o.ReleaseDeny = c.ReleaseDeny
+			for _, s := range c.LogSources {
+				o.LogSources = append(o.LogSources, tools.LogSource{Name: s.Name, Kind: s.Kind, Files: s.Files, Units: s.Units})
+			}
 			o.RestartContainers, o.RestartUnits = c.RestartContainers, c.RestartUnits
 			if c.ShellSocket != "" {
 				o.Shell = tools.SocketShell{Path: c.ShellSocket}

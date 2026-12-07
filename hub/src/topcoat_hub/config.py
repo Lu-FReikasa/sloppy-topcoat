@@ -194,6 +194,8 @@ class Settings(BaseSettings):
     # node benchmark history (pp/tg per run): the newest one with a speed per node and model always
     # stays, it is what the gateway estimates with (#607)
     retention_node_benchmarks_days: int = 365
+    # the person's lab digests (D133): their findings that led to a proposal live on in it
+    retention_lab_digests_days: int = 30
     retention_tick_seconds: float = 6 * 3600.0
     # The inventory of what runs on the nodes (E3-10): how often each connected node is read
     # (0 = only on demand), how long a container or service that vanished stays listed as gone.
@@ -462,6 +464,16 @@ class Settings(BaseSettings):
     memory_care_max_notes: int = 10
     # idle care runs (besides the night) at most this often per user
     memory_care_idle_every_hours: float = 12.0
+
+    # The lab digest (D133 stage 2): the hub reads logs.digest, health.check and kuma.monitors of
+    # every node once per run (no model) and keeps a digest per person. Every few idle hours and
+    # once at this night hour (server time; -1 = none); the tick looks this often (0 = never).
+    lab_digest_enabled: bool = True
+    lab_digest_hour: int = 4
+    lab_digest_idle_every_hours: float = 1.0
+    lab_digest_tick_seconds: float = 300.0
+    # a run waits while somebody chatted in the last this many seconds
+    lab_digest_quiet_seconds: float = 120.0
 
     # Knowledge base (E2-03): extra exclude globs (comma-separated) on top of the fixed list
     # (*SENSIBEL*, *ZUGANGSDATEN*, *.key, *.pem, *.env, *password*, *secret* …), and how often

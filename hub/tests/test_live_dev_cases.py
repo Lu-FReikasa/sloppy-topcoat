@@ -349,7 +349,7 @@ class FakeHub:
             return {"ok": True, "output": {"head": self.base[:12]}}
         if path.endswith("/branches"):
             return {"branches": [{"name": "main", "commit": self.base[:12]}, *self.more_branches]}
-        if path == "/api/dev-repos":
+        if path == "/api/dev/repos":
             return {"repos": [{"kind": "local"}]}
         if path == "/api/wiki/pages":
             return {"sections": []}
@@ -480,3 +480,76 @@ def test_a_load_that_stopped_while_building_the_eval_origin_can_be_loaded_and_re
     assert not (keep / "eval-new.git").exists()
     assert swap("restore").returncode == 0
     assert _git("rev-parse", "main", cwd=origin) == fix
+
+
+def test_every_hub_path_the_runner_calls_exists(settings) -> None:  # type: ignore[no-untyped-def]
+    """The runner called /api/dev-repos while the router is /api/dev/repos: a 404 on the live hub
+    (2026-12-07). Every api(...) path in the script must match a route of the hub."""
+    import re
+
+    from topcoat_hub.main import create_app
+
+    schema = create_app(settings).openapi()["paths"]
+    routes = [(m.upper(), p) for p, ops in schema.items() for m in ops]
+    source = (DEV / "live_dev_cases.py").read_text(encoding="utf-8")
+    calls = re.findall(r'api\(\s*"([A-Z]+)",\s*f?"([^"?]+)', source)
+    repos = getattr(runner, "REPOS_API", "")
+    calls += [("GET", repos)] if repos else []
+    assert len(calls) >= 12
+    for method, path in calls:
+        path = path.replace("{REPOS_API}", repos)
+        wanted = re.compile("^" + re.sub(r"\\\{[^}]*\\\}", "[^/]+", re.escape(path)) + "$")
+        hit = [p for m, p in routes if m == method and wanted.match(re.sub(r"\{[^}]+\}", "x", p))]
+        assert hit, f"{method} {path} is no route of the hub"
+
+
+def test_the_alternates_file_has_no_carriage_return(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    written: list[bytes] = []
+    real = Path.write_bytes
+
+    def spy(self: Path, data: bytes) -> int:
+        if self.name == "alternates":
+            written.append(data)
+        return real(self, data)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "write_bytes", spy)
+        eval_repo.bundle(_case(base, fix), base, tmp_path / "df.bundle", repo)
+    assert written and b"\r" not in written[0] and written[0].endswith(b"\n")
+
+
+def test_a_judge_file_from_the_fix_commit_keeps_the_blob_bytes(tmp_path: Path) -> None:
+    """put_judge decoded `git show` as text: on Windows with the code page (UTF-8 umlauts turned to
+    mojibake) and everywhere with universal newlines. The judge file must be the blob as is."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git("init", "--quiet", "--initial-branch=main", cwd=repo)
+    _git("config", "core.autocrlf", "false", cwd=repo)
+    target = repo / "web" / "x.test.ts"
+    target.parent.mkdir()
+    target.write_bytes(b"old\n")
+    _git("add", ".", cwd=repo)
+    _git("commit", "--quiet", "-m", "base", cwd=repo)
+    blob = "it(\u201eKl\u00e4rung\u201c)\r\n".encode()
+    target.write_bytes(blob)
+    _git("commit", "--quiet", "-am", "the fix", cwd=repo)
+    fix = _git("rev-parse", "HEAD", cwd=repo)
+    case = cases.Case(
+        "DF1",
+        1,
+        "web",
+        "easy",
+        fix,
+        (fix,),
+        "t",
+        ("x",),
+        ("web/",),
+        1,
+        judge_files=(("commit", "web/x.test.ts"),),
+    )
+    tree = tmp_path / "tree"
+    runner.put_judge(case, tree, repo)
+    assert (tree / "web" / "x.test.ts").read_bytes() == blob

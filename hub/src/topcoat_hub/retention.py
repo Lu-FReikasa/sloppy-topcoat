@@ -1,6 +1,6 @@
 """Old rows leave the tables that only ever grow (consolidation step 7).
 
-Two tables grow with every heartbeat and every call and nothing read them after a while:
+These tables grow with every heartbeat and every call and nothing read them after a while:
 
 * ``node_events`` -- what the nodes reported (a model loaded, a game seen):
   ``retention_node_events_days`` (90) after the hub received it;
@@ -10,7 +10,9 @@ Two tables grow with every heartbeat and every call and nothing read them after 
   (0 = keep for ever);
 * ``node_benchmarks`` -- every llama-bench run a node reported: ``retention_node_benchmarks_days``
   (365) after the run, but the newest one with a speed per node and model always stays (the
-  gateway's estimates read it, #607).
+  gateway's estimates read it, #607);
+* ``lab_digests`` -- the scheduled lab digest of each person (D133): ``retention_lab_digests_days``
+  (30) after the run; a finding that led to a proposal keeps its evidence in the proposal's rows.
 
 Rows are deleted in batches so that one run never holds a lock for long. The chats, notes, tasks and
 their steps are the person's data and are not touched here."""
@@ -24,7 +26,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.config import Settings
-from topcoat_hub.models import NodeBenchmark, NodeEvent, ToolCall
+from topcoat_hub.models import LabDigest, NodeBenchmark, NodeEvent, ToolCall
 
 log = logging.getLogger(__name__)
 
@@ -70,6 +72,11 @@ class Retention:
                 NodeBenchmark.ts,
                 now - timedelta(days=days),
                 NodeBenchmark.id.not_in(newest),
+            )
+        days = self.settings.retention_lab_digests_days
+        if days > 0:
+            gone["lab_digests"] = await self._delete(
+                LabDigest, LabDigest.id, LabDigest.run_at, now - timedelta(days=days)
             )
         if any(gone.values()):
             log.info("retention: removed %s", ", ".join(f"{n} {t}" for t, n in gone.items() if n))

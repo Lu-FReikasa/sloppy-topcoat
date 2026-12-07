@@ -732,7 +732,7 @@ function OpenSheet({
           </button>
         </div>
         <Flow sheet={sheet} />
-        <div className="sheet-tabs" role="tablist" {...tabList}>
+        <div className="sheet-tabs" role="tablist" aria-label={t("sheets.tabs")} {...tabList}>
           {tabs.map((k) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
               {t(`sheets.tab.${k}`, { n: k === "versions" ? versions.length : sheet.sources })}

@@ -10,12 +10,14 @@ from topcoat_hub.protocol import TOOL_CAPABILITIES
 from topcoat_hub.tools import Caller, granted
 
 
-@pytest.mark.parametrize("cap", ["files.list", "files.read"])
+@pytest.mark.parametrize("cap", ["files.list", "files.read", "logs.digest"])
 def test_file_reading_is_named_only_like_the_shell(cap: str) -> None:
+    """logs.digest reads the released folders too (D133): named per node, never by "*"."""
     user = Caller(user_id=uuid.uuid4(), admin=False, via="api")
     admin = Caller(user_id=uuid.uuid4(), admin=True, via="gui")
     assert not granted(user, {"*"}, cap)  # a blanket grant never opens a folder of a host
-    assert not granted(user, {"files.list" if cap == "files.read" else "files.read"}, cap)
+    assert not granted(user, {"files.list" if cap != "files.list" else "files.read"}, cap)
+    assert not granted(user, {"*", "logs.search"}, cap)
     assert granted(user, {cap}, cap)
     assert granted(admin, set(), cap)
 

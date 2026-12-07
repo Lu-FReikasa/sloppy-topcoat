@@ -1,0 +1,6 @@
+Dec 07, 2026 07:59:00.100 [140234567] INFO - Plex Media Server v1.41.3.9314-a0bfb8370 - Docker Docker Container x86_64 - build: linux-x86_64 debian
+Dec 07, 2026 08:01:00.200 [140234568] DEBUG - Request: [10.0.0.21:51234 (Subnet)] GET /library/sections (12 live) #d4f6 Signed-in Token
+Dec 07, 2026 09:00:00.300 [140234569] ERROR - [Req#d4f6] Failed to fetch http://10.0.0.5:32400/library/metadata/1234?X-Plex-Token=abcdEFGH1234ijklMNOP after 3 attempts
+Dec 07, 2026 09:05:00.300 [140234569] ERROR - [Req#e5a7] Failed to fetch http://10.0.0.5:32400/library/metadata/98765?X-Plex-Token=abcdEFGH1234ijklMNOP after 3 attempts
+Dec 07, 2026 09:30:00.400 [140234570] WARN - [Transcoder] Took 1500 ms to start session 3f2a9c1e-55aa-4b0e-9d1e-0c9f1a2b3c4d
+Dec 07, 2026 10:00:00.500 [140234571] INFO - Library section 1 (Movies) scan complete
