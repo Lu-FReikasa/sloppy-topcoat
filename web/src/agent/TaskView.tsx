@@ -12,6 +12,9 @@ import type {
 } from "../types";
 import { ACTIVE, canContinue, evidenceId, said } from "./agent";
 import { Proposals } from "./Proposals";
+import { usePoll } from "../data/usePoll";
+
+const RUNNING_POLL_MS = 3000;
 
 interface Props {
   api: ApiClient;
@@ -45,11 +48,7 @@ export function TaskView({ api, id, tick, onChanged }: Props) {
   }, [load, tick]);
 
   const running = task !== null && ACTIVE.includes(task.status);
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(load, 3000);
-    return () => clearInterval(timer);
-  }, [running, load]);
+  usePoll(load, RUNNING_POLL_MS, running);
 
   async function act(kind: "cancel" | "continue") {
     setBusy(true);

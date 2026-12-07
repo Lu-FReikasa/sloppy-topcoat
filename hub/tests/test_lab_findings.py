@@ -6,13 +6,13 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from tests.conftest import AUTH
 from tests.test_lab_digest import NOW, FakeTools, _digests, _run, _service, _world
 from topcoat_hub import lab_rules, local_tools
 from topcoat_hub.lab_digest import KIND_FINDING, look_prompt
-from topcoat_hub.models import DEV_ADMIN_ID, InboxItem, User
+from topcoat_hub.models import DEV_ADMIN_ID, CapabilityGrant, InboxItem, User
 
 
 def _logs(*templates: tuple[str, int, str], events: list[dict[str, Any]] | None = None) -> dict:
@@ -94,6 +94,13 @@ def test_restarts_health_monitors_and_two_offline_runs() -> None:
         ("unhealthy", "RAM"),
         ("unhealthy", "container app"),
     ]
+    # every restart finding carries the parts the inbox writes its line from (#695)
+    restarts = [f for f in found if f["kind"] == "restart"]
+    params = {f["fingerprint"].split("|", 3)[3]: f["params"] for f in restarts}
+    assert params == {
+        "app|restarted": {"component": "app", "event": "restarted"},
+        "backup.service|unit_failed": {"component": "backup.service", "event": "unit_failed"},
+    }
     offline = {s: {"status": "offline"} for s in ("logs", "health")}
     assert lab_rules.seen("n", "d", offline, [], None) == []  # once is not yet a finding
     assert _kinds(lab_rules.seen("n", "d", offline, [offline], offline)) == [("node_offline", "n")]
@@ -163,6 +170,61 @@ def test_quiet_hours_hold_the_item_back_until_the_first_run_after_them(client: T
     (item,) = _items(client)
     assert item.title.startswith("Lab digest: 3 new findings")
     assert all(f["notified"] for r in _digests(client) for f in r.findings)
+
+
+def test_a_held_finding_is_not_told_after_the_person_lost_its_grant(client: TestClient) -> None:
+    """#695: quiet hours hold a finding back; a grant revoked meanwhile drops it from the item."""
+    _, users = _world(client, {"u": ["logs.digest", "health.check", "kuma.monitors"]})
+    uid = users["u"]
+    sm = client.app.state.sessionmaker
+
+    async def quiet() -> None:
+        async with sm() as db:
+            await db.execute(
+                update(User)
+                .where(User.id == uid)
+                .values(timezone="UTC", project_quiet_start=11 * 60, project_quiet_end=13 * 60)
+            )
+            await db.commit()
+
+    async def revoke() -> None:
+        async with sm() as db:
+            await db.execute(
+                delete(CapabilityGrant).where(
+                    CapabilityGrant.user_id == uid, CapabilityGrant.capability == "kuma.monitors"
+                )
+            )
+            await db.commit()
+
+    _run(client, quiet)
+    service = _service(client, FakeTools(sm))
+    _run(client, lambda: service.run(NOW))  # 12:00 UTC: quiet, all three held
+    assert _items(client, uid) == []
+    _run(client, revoke)
+    _run(client, lambda: service.run(NOW + timedelta(hours=2)))
+    (item,) = _items(client, uid)
+    assert {f["kind"] for f in item.ref["findings"]} == {"restart", "unhealthy"}
+    assert "web" not in item.summary and item.ref["total"] == 2
+    # the dropped finding counts as handled: a later run does not tell it either
+    rows = [r for r in _digests(client) if r.user_id == uid]
+    assert all(f["notified"] for r in rows for f in r.findings)
+
+
+def test_the_item_carries_the_parts_the_inbox_translates(client: TestClient) -> None:
+    """#695: the web writes the item in the person's language from ``params`` and ``total``."""
+    _world(client, {})
+    _run(client, lambda: _service(client, FakeTools(client.app.state.sessionmaker)).run(NOW))
+    (item,) = _items(client)
+    params = {f["kind"]: f["params"] for f in item.ref["findings"]}
+    assert params["restart"] == {"component": "app", "event": "restarted"}
+    assert params["monitor_down"] == {"monitor": "web"}
+    assert set(params["unhealthy"]) == {"problem"}
+    assert item.ref["total"] == 3
+    hist = [_logs(("k1", 2, "error")) for _ in range(3)]
+    (burst,) = lab_rules.seen("n", "d", _logs(("k1", 13, "error")), hist, hist[0])
+    assert burst["params"] == {"label": "app: k1", "count": 13, "usual": "2"}
+    (new,) = lab_rules.seen("n", "d", _logs(("k1", 2, "error"), ("k2", 4, "error")), hist, hist[0])
+    assert new["params"] == {"label": "app: k2", "count": 4}
 
 
 def test_the_notify_step_switched_off_makes_no_item(client: TestClient, monkeypatch) -> None:
