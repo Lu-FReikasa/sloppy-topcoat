@@ -676,6 +676,7 @@ _PLEX_TIME = re.compile(r"^([A-Z][a-z]{2}) (\d{2}), (\d{4}) (\d{2}):(\d{2}):(\d{
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 MAX_PLAYBACKS = 3  # the newest playbacks whose decision is looked up
 GAVE_UP_DECISIONS = 20  # the give-up decisions read when the file's lines give no playback time
+GAVE_UP_FILES = 100  # files.search's maximum
 GAVE_UP_SINCE = "14d"  # how far back they are looked for (Plex keeps a few rotated logs)
 # a decision where the client could not play the file as it is (Plex's codes name it in the line)
 PLEX_GAVE_UP = r"Reached Decision.*(App cannot direct play|Direct play not available)"
@@ -811,6 +812,9 @@ def _gave_up_decisions(plan: Plan, node: str, path: str) -> Call:
             "regex": True,
             "since": plan.since or GAVE_UP_SINCE,
             "max_matches": GAVE_UP_DECISIONS,
+            # the node's limit (default 50): the nightly scanner logs are newer than the
+            # server's rotated logs and would crowd them out of 14 days
+            "max_files": GAVE_UP_FILES,
         },
         "Plex's decisions where a client gave up direct play (no playback time of the file)",
     )
@@ -869,6 +873,8 @@ def _transcode_summary(results: list[Result]) -> str:
             logs = True
             where = call.input.get("path", "")
             n = out.get("matches", 0) if isinstance(out, dict) else "?"
+            if not isinstance(n, int) or isinstance(n, bool):
+                n = "?"  # a node's field goes into the hub's own words: a number or nothing
             if call.input.get("pattern") == PLEX_GAVE_UP:
                 lines.append(_gave_up_part(call, ref, out, n, history))
                 continue
@@ -907,7 +913,22 @@ def _gave_up_part(call: Call, ref: str, out: Any, n: Any, history: bool) -> str:
     Plex's reason, so the model reads them in the note itself (live U1 r2: the decision lines
     were in a result the answer never cited, and it said the decision was not shown)."""
     since = call.input.get("since", "")
+    # 14 days of rotated logs can run past the node's time or byte budget (or its file limit):
+    # then the older files were not read, and "none" holds only for the files it did read
+    files = out.get("files") if isinstance(out, dict) else None
+    partial = isinstance(out, dict) and bool(
+        out.get("cut")
+        or _count(out.get("files_not_searched"))
+        or any(isinstance(f, dict) and f.get("cut") for f in files or [] if isinstance(files, list))
+    )
     if not n:
+        if partial:
+            return (
+                f"- Plex's decisions where a client gave up direct play, since {since} ({ref}): "
+                "none in the log files the node read before its search was cut; the older files "
+                "were not searched, so say that the log does not show whether a playback fell "
+                "back to a transcode"
+            )
         return (
             f"- Plex's decisions where a client gave up direct play, since {since} ({ref}): "
             "none in that time; say that the log shows no playback that fell back to a transcode"
@@ -931,7 +952,12 @@ def _gave_up_part(call: Call, ref: str, out: Any, n: Any, history: bool) -> str:
         "client could not play the file as it is (Plex's reason in quotes), so that playback fell "
         "back to a transcode. A decision names the media id, never the file: "
         f"{match}; say when it happened and that the match to the file is not certain"
+        + ("; the node's search was cut, so older files were not read" if partial else "")
     )
+
+
+def _count(v: Any) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
 
 
 GAVE_UP_LISTED = 3  # the newest give-up decisions named in the note
