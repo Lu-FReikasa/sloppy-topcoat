@@ -212,6 +212,12 @@ new node version plus a hub config change. While the build downloads, the runner
   or `memory_guard` restarts the runner (its models are unloaded and reloaded by residents).
   An empty map (`{}`) is valid and means "no overrides" (removing the last entry in the GUI
   leaves one behind); the same holds for `model_context_lengths`.
+- `config.runner.fit_margin_mb` (0..65536, #673): the device memory a load leaves free when
+  llama.cpp fits the layers to the GPU, passed as `--fit-target`; the "at least" context choice and
+  the benchmark's fit runs use the same value, and so does the hub's fit estimate (`model_fit.py`).
+  0 or absent = automatic: llama.cpp's 1024 MB on a discrete GPU, the larger iGPU margin on an
+  iGPU (the hub's estimate then counts 300 MB). A node that runs only Topcoat can take a small
+  value, a desktop PC a larger one. Changing it restarts the runner, like `memory_guard`.
 - **Integrated GPU: the whole model or the CPU (E2-05 B).** An iGPU reports its shared *system*
   memory as free device memory, and llama.cpp's host/pinned buffers come out of the same budget as
   the offloaded layers, so a partial offload never worked on the real laptop (49/49 layers, and

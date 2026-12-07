@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -20,6 +20,19 @@ function setup(putRoute: unknown) {
 }
 
 describe("NodeConfigForm", () => {
+  it("sets the VRAM that stays free with a slider and saves it in the runner config (#673)", async () => {
+    const { mock, onSaved } = setup({ config: CONFIG, config_hash: "a".repeat(64) });
+    const field = screen.getByText("VRAM, der frei bleibt").closest(".node-config-field") as HTMLElement;
+    expect(within(field).queryByRole("slider")).toBeNull(); // automatic until the box is cleared
+    fireEvent.click(within(field).getByRole("checkbox"));
+    fireEvent.change(within(field).getByRole("slider"), { target: { value: "512" } });
+    expect(within(field).getByText("512")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const body = mock.calls[0]?.body as { runner: Record<string, unknown> };
+    expect(body.runner.fit_margin_mb).toBe(512);
+  });
+
   it("saves a changed backend and keeps the keys the form does not show", async () => {
     const { mock, onSaved } = setup({ config: CONFIG, config_hash: "a".repeat(64) });
     fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "vulkan" } });
