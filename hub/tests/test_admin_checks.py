@@ -659,3 +659,24 @@ def test_the_hub_probes_and_reads_the_plex_log_before_the_model(client: TestClie
     assert "3 lines name the file, with the lines of the same requests" in sent
     notes = [s["data"].get("text", "") for s in t["steps"] if s["kind"] == "note"]
     assert any("Known shape 'transcode'" in n for n in notes)
+
+
+def test_the_hub_reads_the_totals_of_its_own_log_search(client: TestClient, connect) -> None:
+    # a log search is shown to the model as lines (#569); the hub's summary still reads its JSON
+    node_id, node = tools_node(client, connect, "tools-unraid-host", files=True)
+    set_config(client, node_id, lambda c: c["capabilities"].extend(["files.list", "files.search"]))
+    node.capability_answers["files.list"] = ROOTS
+    node.capability_answers["files.search"] = LOG_HITS
+    node.capability_answers["logs.search"] = {
+        "total_matches": 3,
+        "matches": [{"source": "jellyfin", "line": f"error {i}"} for i in range(3)],
+        "counts": {"jellyfin": 3},
+    }
+    model = use(client, finish("Jellyfin logged errors today."))
+    wait_for(
+        client,
+        start(client, "Gab es heute Fehler in Jellyfin auf unraid-host?").json()["id"],
+        "done",
+    )
+    sent = json.dumps(model.calls[0], ensure_ascii=False)
+    assert "containers named like jellyfin (E3): 3 error lines" in sent
