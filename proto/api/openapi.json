@@ -33,6 +33,40 @@
     "title": "AcceptBody",
     "type": "object"
    },
+   "AccessView": {
+    "additionalProperties": false,
+    "properties": {
+     "admin": {
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "denied_tools": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Denied Tools",
+      "type": "array"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     }
+    },
+    "required": [
+     "admin",
+     "profile",
+     "denied_tools"
+    ],
+    "title": "AccessView",
+    "type": "object"
+   },
    "ActionRequest": {
     "properties": {
      "args": {
@@ -372,6 +406,52 @@
     "title": "BindRequest",
     "type": "object"
    },
+   "Bootstrap": {
+    "additionalProperties": false,
+    "properties": {
+     "access": {
+      "$ref": "#/components/schemas/AccessView"
+     },
+     "modules": {
+      "items": {
+       "$ref": "#/components/schemas/ModuleView"
+      },
+      "title": "Modules",
+      "type": "array"
+     },
+     "prefs": {
+      "$ref": "#/components/schemas/Prefs"
+     },
+     "themes": {
+      "items": {
+       "$ref": "#/components/schemas/Theme"
+      },
+      "title": "Themes",
+      "type": "array"
+     },
+     "v": {
+      "title": "V",
+      "type": "integer"
+     },
+     "workspaces": {
+      "items": {
+       "$ref": "#/components/schemas/Workspace"
+      },
+      "title": "Workspaces",
+      "type": "array"
+     }
+    },
+    "required": [
+     "v",
+     "access",
+     "prefs",
+     "themes",
+     "modules",
+     "workspaces"
+    ],
+    "title": "Bootstrap",
+    "type": "object"
+   },
    "BranchStep": {
     "additionalProperties": false,
     "properties": {
@@ -653,6 +733,24 @@
      "name"
     ],
     "title": "CloneLocal",
+    "type": "object"
+   },
+   "Commands": {
+    "additionalProperties": false,
+    "properties": {
+     "commands": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Commands",
+      "type": "array"
+     }
+    },
+    "required": [
+     "commands"
+    ],
+    "title": "Commands",
     "type": "object"
    },
    "CommentBody": {
@@ -1066,6 +1164,20 @@
     "title": "DefaultBody",
     "type": "object"
    },
+   "Deleted": {
+    "additionalProperties": false,
+    "properties": {
+     "deleted": {
+      "title": "Deleted",
+      "type": "string"
+     }
+    },
+    "required": [
+     "deleted"
+    ],
+    "title": "Deleted",
+    "type": "object"
+   },
    "DigestQueued": {
     "additionalProperties": false,
     "description": "How many chats were queued for the digest (a count, not a flag).",
@@ -1477,6 +1589,30 @@
      "do"
     ],
     "title": "GivenTest",
+    "type": "object"
+   },
+   "Grant": {
+    "additionalProperties": false,
+    "properties": {
+     "effect": {
+      "title": "Effect",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "key",
+     "effect"
+    ],
+    "title": "Grant",
     "type": "object"
    },
    "GrantBody": {
@@ -3647,6 +3783,47 @@
     "title": "ModelSwitches",
     "type": "object"
    },
+   "ModuleView": {
+    "additionalProperties": false,
+    "properties": {
+     "admin": {
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "allowed": {
+      "title": "Allowed",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "needs": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Needs"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "admin",
+     "needs",
+     "allowed"
+    ],
+    "title": "ModuleView",
+    "type": "object"
+   },
    "MoveBody": {
     "additionalProperties": false,
     "description": "``parent_id: null`` moves a node to the top of its project.",
@@ -4491,6 +4668,24 @@
     "title": "PlacementBody",
     "type": "object"
    },
+   "Plugins": {
+    "additionalProperties": false,
+    "properties": {
+     "plugins": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Plugins",
+      "type": "array"
+     }
+    },
+    "required": [
+     "plugins"
+    ],
+    "title": "Plugins",
+    "type": "object"
+   },
    "PolicyUpdate": {
     "additionalProperties": false,
     "description": "The settings besides the table: the embedding model of the notes and the knowledge base\n(\"\" = the first served bge-m3); missing = keep what is stored.",
@@ -4733,6 +4928,32 @@
     "title": "PoolsView",
     "type": "object"
    },
+   "Prefs": {
+    "additionalProperties": false,
+    "description": "A person's choices (``ui/prefs.effective``).",
+    "properties": {
+     "desktop": {
+      "additionalProperties": true,
+      "title": "Desktop",
+      "type": "object"
+     },
+     "hue": {
+      "title": "Hue",
+      "type": "integer"
+     },
+     "look": {
+      "title": "Look",
+      "type": "string"
+     }
+    },
+    "required": [
+     "hue",
+     "look",
+     "desktop"
+    ],
+    "title": "Prefs",
+    "type": "object"
+   },
    "PrefsBody": {
     "additionalProperties": false,
     "properties": {
@@ -4772,6 +4993,19 @@
      }
     },
     "title": "PrefsBody",
+    "type": "object"
+   },
+   "PrefsDefaults": {
+    "additionalProperties": false,
+    "properties": {
+     "prefs": {
+      "$ref": "#/components/schemas/Prefs"
+     }
+    },
+    "required": [
+     "prefs"
+    ],
+    "title": "PrefsDefaults",
     "type": "object"
    },
    "Prepare": {
@@ -4877,6 +5111,43 @@
     "title": "ProbeResults",
     "type": "object"
    },
+   "Profile": {
+    "additionalProperties": false,
+    "properties": {
+     "builtin": {
+      "title": "Builtin",
+      "type": "boolean"
+     },
+     "default": {
+      "title": "Default",
+      "type": "boolean"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "grants": {
+      "items": {
+       "$ref": "#/components/schemas/Grant"
+      },
+      "title": "Grants",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "description",
+     "default",
+     "builtin",
+     "grants"
+    ],
+    "title": "Profile",
+    "type": "object"
+   },
    "ProfileBody": {
     "additionalProperties": false,
     "properties": {
@@ -4934,6 +5205,23 @@
      "function"
     ],
     "title": "ProfileUpdate",
+    "type": "object"
+   },
+   "Profiles": {
+    "additionalProperties": false,
+    "properties": {
+     "profiles": {
+      "items": {
+       "$ref": "#/components/schemas/Profile"
+      },
+      "title": "Profiles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "profiles"
+    ],
+    "title": "Profiles",
     "type": "object"
    },
    "ProjectCreate": {
@@ -6917,6 +7205,51 @@
     "title": "TemplateSave",
     "type": "object"
    },
+   "Theme": {
+    "additionalProperties": true,
+    "description": "A custom theme as the web draws it: ``key`` and ``name`` and whatever else the document\nholds (``ui/themes.view``).",
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "name"
+    ],
+    "title": "Theme",
+    "type": "object"
+   },
+   "ThemeCheck": {
+    "additionalProperties": false,
+    "properties": {
+     "normalised": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Normalised",
+      "type": "array"
+     },
+     "problems": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     }
+    },
+    "required": [
+     "problems",
+     "normalised"
+    ],
+    "title": "ThemeCheck",
+    "type": "object"
+   },
    "TimezoneRequest": {
     "additionalProperties": false,
     "properties": {
@@ -7217,6 +7550,32 @@
     "title": "Upstream",
     "type": "object"
    },
+   "UserProfile": {
+    "additionalProperties": false,
+    "properties": {
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     },
+     "user": {
+      "title": "User",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user",
+     "profile"
+    ],
+    "title": "UserProfile",
+    "type": "object"
+   },
    "UserProfileBody": {
     "additionalProperties": false,
     "properties": {
@@ -7236,6 +7595,64 @@
      "profile"
     ],
     "title": "UserProfileBody",
+    "type": "object"
+   },
+   "UserRow": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "sessions": {
+      "title": "Sessions",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "role",
+     "profile",
+     "sessions"
+    ],
+    "title": "UserRow",
+    "type": "object"
+   },
+   "Users": {
+    "additionalProperties": false,
+    "properties": {
+     "users": {
+      "items": {
+       "$ref": "#/components/schemas/UserRow"
+      },
+      "title": "Users",
+      "type": "array"
+     }
+    },
+    "required": [
+     "users"
+    ],
+    "title": "Users",
     "type": "object"
    },
    "ValidateRequest": {
@@ -7474,6 +7891,210 @@
      "state"
     ],
     "title": "WizardState",
+    "type": "object"
+   },
+   "Workspace": {
+    "additionalProperties": false,
+    "description": "A program (``template_view``).",
+    "properties": {
+     "agent": {
+      "additionalProperties": true,
+      "title": "Agent",
+      "type": "object"
+     },
+     "builtin": {
+      "title": "Builtin",
+      "type": "boolean"
+     },
+     "icon": {
+      "title": "Icon",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "modules": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Modules",
+      "type": "array"
+     },
+     "open": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Open"
+     },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
+     "requires_role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Requires Role"
+     },
+     "rev": {
+      "title": "Rev",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "title_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title Key"
+     }
+    },
+    "required": [
+     "key",
+     "title",
+     "title_key",
+     "icon",
+     "position",
+     "modules",
+     "open",
+     "agent",
+     "requires_role",
+     "builtin",
+     "rev"
+    ],
+    "title": "Workspace",
+    "type": "object"
+   },
+   "WorkspaceAgent": {
+    "additionalProperties": false,
+    "description": "What a conversation started in a program begins with (``ui/access.effective_agent``) and\nthe contract of the program's employee in the person's language (``agent_contract.view``).",
+    "properties": {
+     "contract": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Contract"
+     },
+     "denied": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Denied",
+      "type": "array"
+     },
+     "frame": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Frame"
+     },
+     "model_role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model Role"
+     },
+     "persona": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona"
+     },
+     "planned": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Planned",
+      "type": "array"
+     },
+     "tool_scope": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tool Scope"
+     },
+     "workspace": {
+      "title": "Workspace",
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace",
+     "tool_scope",
+     "persona",
+     "model_role",
+     "frame",
+     "denied",
+     "planned",
+     "contract"
+    ],
+    "title": "WorkspaceAgent",
+    "type": "object"
+   },
+   "Workspaces": {
+    "additionalProperties": false,
+    "properties": {
+     "templates": {
+      "items": {
+       "$ref": "#/components/schemas/Workspace"
+      },
+      "title": "Templates",
+      "type": "array"
+     }
+    },
+    "required": [
+     "templates"
+    ],
+    "title": "Workspaces",
     "type": "object"
    },
    "topcoat_hub__api__agent__StartRequest": {
@@ -23858,9 +24479,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Bootstrap Api Ui Bootstrap Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Bootstrap"
         }
        }
       },
@@ -23879,9 +24498,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Commands List Api Ui Commands Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Commands"
         }
        }
       },
@@ -23900,9 +24517,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Plugins List Api Ui Plugins Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Plugins"
         }
        }
       },
@@ -23920,9 +24535,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Prefs Api Ui Prefs Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Prefs"
         }
        }
       },
@@ -23949,9 +24562,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Put Prefs Api Ui Prefs Put",
-         "type": "object"
+         "$ref": "#/components/schemas/Prefs"
         }
        }
       },
@@ -23979,9 +24590,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Prefs Defaults Api Ui Prefs Defaults Get",
-         "type": "object"
+         "$ref": "#/components/schemas/PrefsDefaults"
         }
        }
       },
@@ -23999,9 +24608,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Profiles Api Ui Profiles Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Profiles"
         }
        }
       },
@@ -24030,9 +24637,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Delete Profile Api Ui Profiles  Name  Delete",
-         "type": "object"
+         "$ref": "#/components/schemas/Deleted"
         }
        }
       },
@@ -24079,9 +24684,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Put Profile Api Ui Profiles  Name  Put",
-         "type": "object"
+         "$ref": "#/components/schemas/Profile"
         }
        }
       },
@@ -24109,9 +24712,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Templates Api Ui Templates Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Workspaces"
         }
        }
       },
@@ -24140,9 +24741,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Delete Template Api Ui Templates  Key  Delete",
-         "type": "object"
+         "$ref": "#/components/schemas/Deleted"
         }
        }
       },
@@ -24179,9 +24778,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Template Api Ui Templates  Key  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Workspace"
         }
        }
       },
@@ -24229,7 +24826,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Template Api Ui Templates  Key  Put"
+         "$ref": "#/components/schemas/Workspace"
         }
        }
       },
@@ -24278,9 +24875,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Duplicate Template Api Ui Templates  Key  Duplicate Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Workspace"
         }
        }
       },
@@ -24310,8 +24905,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/Theme"
          },
          "title": "Response List Themes Api Ui Themes Get",
          "type": "array"
@@ -24345,7 +24939,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Check Theme Api Ui Themes Check Post"
+         "$ref": "#/components/schemas/ThemeCheck"
         }
        }
       },
@@ -24428,7 +25022,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Theme Api Ui Themes  Key  Put"
+         "$ref": "#/components/schemas/Theme"
         }
        }
       },
@@ -24456,9 +25050,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Users Api Ui Users Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Users"
         }
        }
       },
@@ -24498,9 +25090,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Put User Profile Api Ui Users  User Id  Profile Put",
-         "type": "object"
+         "$ref": "#/components/schemas/UserProfile"
         }
        }
       },
@@ -24745,9 +25335,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Workspace Agent Api Ui Workspaces  Key  Agent Get",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkspaceAgent"
         }
        }
       },

@@ -10,8 +10,6 @@ DELETE /api/core/items/{item_id}
 DELETE /api/machines
 DELETE /api/nodes/{node_id}/residents/{model}
 DELETE /api/plugins/{key}
-DELETE /api/ui/profiles/{name}
-DELETE /api/ui/templates/{key}
 GET /api/activity
 GET /api/admin/params
 GET /api/admin/params/export
@@ -146,18 +144,7 @@ GET /api/tls/ca.pem
 GET /api/tool-calls
 GET /api/ui/assets
 GET /api/ui/assets/{asset_id}
-GET /api/ui/bootstrap
-GET /api/ui/commands
-GET /api/ui/plugins
-GET /api/ui/prefs
-GET /api/ui/prefs/defaults
-GET /api/ui/profiles
-GET /api/ui/templates
-GET /api/ui/templates/{key}
-GET /api/ui/themes
-GET /api/ui/users
 GET /api/ui/workshop/start
-GET /api/ui/workspaces/{key}/agent
 GET /api/updates
 GET /api/wiki/ablage/{kind}/{doc_id}
 GET /api/wiki/pages
@@ -297,8 +284,6 @@ POST /api/sheets
 POST /api/sheets/research
 POST /api/sheets/setlists
 POST /api/ui/assets
-POST /api/ui/templates/{key}/duplicate
-POST /api/ui/themes/check
 POST /api/ui/workshop/fix-contrast
 POST /api/ui/workshop/save
 POST /api/ui/workshop/turn
@@ -328,8 +313,3 @@ PUT /api/project/nodes/{node_id}/labels
 PUT /api/project/nodes/{node_id}/requirements
 PUT /api/project/notification-settings
 PUT /api/project/projects/{project_id}/scope
-PUT /api/ui/prefs
-PUT /api/ui/profiles/{name}
-PUT /api/ui/templates/{key}
-PUT /api/ui/themes/{key}
-PUT /api/ui/users/{user_id}/profile
