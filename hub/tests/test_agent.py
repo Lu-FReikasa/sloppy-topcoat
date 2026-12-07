@@ -413,7 +413,8 @@ def test_repeating_a_call_is_answered_from_the_evidence_and_ends_in_a_wrap_up(
 ) -> None:
     _, node = vm
     same = tool("vm-docker", "docker.ps")
-    model = use(client, same, same, same, same, finish("Enough."))
+    # max_same_results=0: the repeat guard on its own, without the wrap-up of a server check
+    model = use(client, same, same, same, same, finish("Enough."), max_same_results=0)
     t = wait_for(client, start(client).json()["id"], "done")
     assert len(node.capability_calls) == 1 and t["stop_reason"] == "repeated_calls"
     assert "You already made this call: see [E1]" in model.calls[2][-1]["content"]

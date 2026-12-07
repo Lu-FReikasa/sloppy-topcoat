@@ -305,6 +305,7 @@ def test_a_run_stops_asking_the_web_after_three_searches_and_after_a_usable_page
         tool("tools-alpha", "web.fetch", url="https://docs.example.org/oom2"),
         tool("tools-alpha", "web.search", query="one more"),
         finish("Raise the memory limit.", findings=[]),
+        max_same_results=0,  # the fake answers every search with the same page
     )
     t = wait_for(client, started(client), "done")
     calls = [c["capability"] for c in node.capability_calls]
