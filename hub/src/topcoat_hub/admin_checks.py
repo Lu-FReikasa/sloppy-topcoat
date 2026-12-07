@@ -58,8 +58,9 @@ class Plan:
     level_caps: tuple[tuple[str, str], ...] = field(default_factory=tuple)
 
 
-# the hub's own rounds of one check at most (the first and the ones that read its results)
-MAX_ROUNDS = 3
+# the hub's own rounds of one check at most (the first and the ones that read its results; the
+# transcode shape: probe + folders, the file's lines, the decisions by time, the newest decisions)
+MAX_ROUNDS = 4
 
 
 def call_key(call: Call) -> str:
@@ -557,6 +558,7 @@ PLEX_DECISION = "Reached Decision"
 _PLEX_TIME = re.compile(r"^([A-Z][a-z]{2}) (\d{2}), (\d{4}) (\d{2}):(\d{2}):(\d{2})")
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 MAX_PLAYBACKS = 3  # the newest playbacks whose decision is looked up
+NEWEST_DECISIONS = 20  # the decisions read when the file's own lines give no playback time
 PLAYBACK_GAP = timedelta(minutes=10)  # lines further apart belong to two playbacks
 
 
@@ -564,7 +566,7 @@ def _transcode_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
     """The rounds after the first: the server's log folder searched for the file names, then the
     decision lines of the playbacks those lines show."""
     if any(c.capability == "files.search" for c, _r, _t in results):
-        return _decision_calls(results)
+        return _decision_calls(plan, results)
     server = _server_of(plan.question)
     servers = (server,) if server else MEDIA_SERVERS
     names = [_basename(p)[:200] for p in media_paths(plan.question)]
@@ -612,13 +614,23 @@ def _plex_time(line: str) -> datetime | None:
     return datetime(int(year), _MONTHS.index(mon) + 1, int(day), int(hh), int(mm), int(ss))
 
 
-def _decision_calls(results: list[Result]) -> tuple[Call, ...]:
+def _decision_calls(plan: Plan, results: list[Result]) -> tuple[Call, ...]:
     """Plex's decision of each of the newest playbacks of the file: the lines that name the file
     give the times of the playbacks, and "Reached Decision" is searched a little before and after
-    each of them (a decision names the media id, never the file)."""
-    if any(c.input.get("pattern") == PLEX_DECISION for c, _r, _t in results):
-        return ()  # looked already
+    each of them (a decision names the media id, never the file). When those lines give no time
+    (none name the file) or no window holds a decision (live U1: the lines naming the file were
+    the library scanner's, hours away from the playbacks), the newest decisions of the whole
+    window are read once instead, for the model to match by time with the history."""
+    decided = [(c, r, t) for c, r, t in results if c.input.get("pattern") == PLEX_DECISION]
+    if any("until" not in c.input for c, _r, _t in decided):
+        return ()  # the newest decisions were read already
+    if decided:
+        if any(_matches(t or "") for _c, r, t in decided if r):
+            return ()  # a window showed its decision
+        first = decided[0][0]
+        return (_newest_decisions(plan, first.node, str(first.input["path"])),)
     calls: list[Call] = []
+    searched: Call | None = None
     for call, ref, text in results:
         if (
             call.capability != "files.search"
@@ -627,6 +639,7 @@ def _decision_calls(results: list[Result]) -> tuple[Call, ...]:
             or "plex" not in str(call.input.get("path", "")).lower()
         ):
             continue
+        searched = searched or call
         out = _parse(text)
         times: list[datetime] = []
         for f in out.get("files", []) if isinstance(out, dict) else []:
@@ -656,7 +669,30 @@ def _decision_calls(results: list[Result]) -> tuple[Call, ...]:
                     f"Plex's decision for the playback at {t:%Y-%m-%d %H:%M}",
                 )
             )
+    if not calls and searched is not None:
+        calls.append(_newest_decisions(plan, searched.node, str(searched.input["path"])))
     return tuple(calls)
+
+
+def _newest_decisions(plan: Plan, node: str, path: str) -> Call:
+    return Call(
+        node,
+        "files.search",
+        {
+            "path": path,
+            "name": "*.log*",
+            "pattern": PLEX_DECISION,
+            "since": plan.since or "24h",
+            "max_matches": NEWEST_DECISIONS,
+        },
+        "Plex's newest decisions (the file's lines gave no playback time to match)",
+    )
+
+
+def _matches(text: str) -> int:
+    out = _parse(text) if text else None
+    n = out.get("matches", 0) if isinstance(out, dict) else 0
+    return n if isinstance(n, int) else 0
 
 
 # --- what the hub tells the model on top of the raw results ------------------------------------
@@ -703,6 +739,20 @@ def _transcode_summary(results: list[Result]) -> str:
             logs = True
             where = call.input.get("path", "")
             n = out.get("matches", 0) if isinstance(out, dict) else "?"
+            if call.input.get("pattern") == PLEX_DECISION and "until" not in call.input:
+                lines.append(
+                    f"- Plex's newest decisions since {call.input.get('since', '')} ({ref}): "
+                    + (
+                        f"{n} decision line(s), not tied to the file by name (a decision names "
+                        "the media id): match them by their time to the playbacks the history "
+                        "shows, and say that the match is by time"
+                        if n
+                        else "no decision line in that time"
+                    )
+                )
+                if fell_back := _fell_back(out):
+                    lines.append(f"  {fell_back} ({ref})")
+                continue
             if call.input.get("pattern") == PLEX_DECISION:
                 when = call.input.get("since", "")
                 lines.append(
