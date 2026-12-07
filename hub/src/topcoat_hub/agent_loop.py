@@ -2490,7 +2490,9 @@ class AgentLoop:
             )
         s.tags[ev.ref] = tag
         s.texts[ev.ref] = full[:KEPT_OUTPUT_CHARS]  # what a finding's quote is checked against
-        if a.capability == "logs.search":  # shown as lines (agent_prompts.search_text)
+        # logs.search is shown as lines (agent_prompts.search_text), and a files.search of the
+        # hub's own checks can be longer than what a run keeps: the hub's parsers read the JSON
+        if a.capability in ("logs.search", "files.search"):
             s.json_texts[ev.ref] = json.dumps(
                 result.get("output"), ensure_ascii=False, separators=(",", ":")
             )
