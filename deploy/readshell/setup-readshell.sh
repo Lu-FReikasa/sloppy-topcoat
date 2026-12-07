@@ -232,11 +232,73 @@ do_audit() {
 	runuser -u "$RO_USER" -- bash -c '
 		timeout 180 grep -rIlsE "(password|passwd|secret|token|api[_-]?key)[[:space:]]*[=:]" /etc /opt /srv /var/www /var/lib /var/log 2>/dev/null | head -200' || true
 	echo
+	echo "== local sockets it may connect to (a program behind a socket acts for whoever connects)"
+	writable_sockets "$RO_USER"
+	echo
+	echo "== abstract sockets (no file permissions: every local process may connect)"
+	abstract_sockets
+	echo
 	echo "== what to do with the list"
 	echo "  chmod o-r FILE              (when nothing else needs it world-readable)"
 	echo "  HIDE_PATHS=\"/dir /dir2\" bash $0   (makes whole directories invisible to the shell)"
 	echo "  The Topcoat secret filter masks most credentials in the output as well, but it is a"
 	echo "  second line of defence, not the first."
+	echo "  A socket in the list: check that the service behind it only answers questions (or checks"
+	echo "  who asks); if not, remove the write permission for others (chmod o-w, or the service's own"
+	echo "  socket settings) or put the socket in HIDE_PATHS. Sockets the read user may not connect to"
+	echo "  are not listed."
+}
+
+# socket_paths: the paths of the Unix sockets on this machine, one per line, each once. The
+# listening sockets as ss sees them (also those in other mounts), plus the socket files below
+# SOCKET_DIRS (for machines without ss). /tmp and /dev are left out: the unit gives the shell its
+# own (PrivateTmp, PrivateDevices).
+SOCKET_DIRS=${SOCKET_DIRS:-/run /var/run}
+socket_paths() {
+	{
+		if command -v ss >/dev/null 2>&1; then
+			ss -xlnH 2>/dev/null | awk '{print $5}' | grep '^/' || true
+		fi
+		# shellcheck disable=SC2086 # SOCKET_DIRS is a list
+		find $SOCKET_DIRS -xdev -type s 2>/dev/null || true
+	} | sort -u
+}
+
+# as_user USER CMD...: run CMD as USER with the groups it would get at login (READ_GROUPS).
+as_user() {
+	local user=$1
+	shift
+	runuser -u "$user" -- "$@"
+}
+
+# writable_sockets USER: the socket paths USER may connect to (connect needs write permission on
+# the socket file and search permission on every directory above it, which "test -w" as USER checks).
+writable_sockets() {
+	local user=$1 path found=0
+	while IFS= read -r path; do
+		[ -n "$path" ] || continue
+		if as_user "$user" test -w "$path" 2>/dev/null; then
+			echo "  $path"
+			found=1
+		fi
+	done < <(socket_paths)
+	[ "$found" -eq 1 ] || echo "  none"
+}
+
+# abstract_sockets: listening sockets in the abstract namespace (names starting with "@").
+abstract_sockets() {
+	if ! command -v ss >/dev/null 2>&1; then
+		echo "  (ss is not installed: not checked)"
+		return 0
+	fi
+	local names
+	names=$(ss -xlnH 2>/dev/null | awk '{print $5}' | grep '^@' | sort -u || true)
+	if [ -n "$names" ]; then
+		# shellcheck disable=SC2086 # one name per word
+		printf '  %s\n' $names
+	else
+		echo "  none"
+	fi
 }
 
 do_uninstall() {
@@ -249,6 +311,9 @@ do_uninstall() {
 	echo "removed units and wrapper. The user $RO_USER stays (userdel $RO_USER removes it)."
 	echo "Also remove \"shell.read\" and tools.shell_socket from the node config in the GUI."
 }
+
+# sourced (by the tests): define the functions only
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then return 0; fi
 
 case "${1:-install}" in
 install) do_install ;;

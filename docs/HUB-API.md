@@ -615,8 +615,9 @@ picks the voice: the persona of that conversation of this person (else their def
 `defaults.voice`; a voice the node does not have falls back to the node's own.
 
 **What is kept:** nothing of the audio. Each node call is audited like any capability call, but its
-input and output are withheld (`{"withheld": "voice: …"}`, no excerpt); with `incognito` no audit row
-is written at all. **The hub writes no message here**: the client posts the transcript as the
+input and output are withheld (`{"withheld": "voice: …"}`, no excerpt), and so is the text of a
+refusal (a schema refusal keeps only the rule it broke, a node's error only its code). `incognito` on
+`listen`/`speak` changes nothing here: the row says that a call happened, never what was said. **The hub writes no message here**: the client posts the transcript as the
 person's message through the normal chat (`POST /api/conversations/{id}/messages`, or the incognito
 tab), so it goes through every rule of the chat. A spoken "yes" is only text: it never confirms an
 action, approval cards stay click or key (D15, D83); the socket has no message that reaches one.

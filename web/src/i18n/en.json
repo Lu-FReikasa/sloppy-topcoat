@@ -3567,7 +3567,7 @@
   },
   "plugins": {
     "title": "Plug-ins",
-    "hint": "Applications as data (manifests): install, update, roll back, switch off or remove one while the hub runs. Every version is kept. A plug-in can narrow the tools of its program, never widen them. Built-in programs are registered here and cannot be removed.",
+    "hint": "Applications as data (manifests): install, update, roll back, switch off or remove one while the hub runs. Every version is kept. A plug-in can narrow the tools of its program, never widen them; switched off or removed, it narrows nothing and the program has all of its own tools again. Built-in programs are registered here and cannot be removed.",
     "name": "Plug-in",
     "version": "Version",
     "state": "State",

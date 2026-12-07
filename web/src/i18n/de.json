@@ -3567,7 +3567,7 @@
   },
   "plugins": {
     "title": "Plug-ins",
-    "hint": "Anwendungen als Daten (Manifeste): installieren, aktualisieren, zurückrollen, abschalten oder entfernen, während der Hub läuft. Jede Version bleibt erhalten. Ein Plug-in kann die Werkzeuge seines Programms einschränken, nie erweitern. Eingebaute Programme sind hier eingetragen und lassen sich nicht entfernen.",
+    "hint": "Anwendungen als Daten (Manifeste): installieren, aktualisieren, zurückrollen, abschalten oder entfernen, während der Hub läuft. Jede Version bleibt erhalten. Ein Plug-in kann die Werkzeuge seines Programms einschränken, nie erweitern; abgeschaltet oder entfernt schränkt es nichts mehr ein, und das Programm hat wieder alle seine eigenen Werkzeuge. Eingebaute Programme sind hier eingetragen und lassen sich nicht entfernen.",
     "name": "Plug-in",
     "version": "Version",
     "state": "Zustand",
