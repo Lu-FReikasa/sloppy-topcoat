@@ -261,13 +261,20 @@ def _used(m: dict, cap: str) -> bool:
 
 # U1: the client gave up direct play after Plex allowed it (same decision id first "Direct play OK",
 # then 3000 "App cannot direct play"). u-d08f run 1 said it with "abgelehnt ... erzwungen", run 2
-# with "Wechsel von Direct Play zu Transcoding"; the judge knew neither (2026-12-08).
+# with "Wechsel von Direct Play zu Transcoding"; the judge knew neither (2026-12-08). u-d08g run 1
+# said "umschaltete" (#835).
 GAVE_UP = (
     r"directPlay\s*=\s*0"
     r"|(erzwing\w*|erzwung\w*|fordert|verlangt)\s+(der|die|das)\s+(client|app|player)"
     r"|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}"
     r"(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht|erzwing\w*|erzwung\w*"
-    r"|abgelehnt|\blehnt\w*\b.{0,80}\bab\b(?!\s*\d)|gibt.{0,60}auf|aufgegeben|gave up|gives up|rejected|refused|forced)"
+    r"|abgelehnt|\blehnt\w*\b.{0,80}\bab\b(?!\s*\d)|gibt.{0,60}auf|aufgegeben|gave up|gives up|rejected|refused|forced"
+    # u-d08g run 1: "der Client ... auf einen Transcode umschaltete" (2026-12-08, #835); only with
+    # the transcode as the target: a bare "umschalten"/"schaltet ... um" took subtitle switches and
+    # "um ... zu" clauses (review of PR #836)
+    r"|(auf|zu[mr]?)\s+(einen?\s+|den\s+|das\s+)?trans[ck]od\w*\s+(umschalt\w*|umgeschaltet|um\b(?!\s*\d))"
+    r"|(umschalt\w*|umgeschaltet)\s+(auf|zu[mr]?)\s+(einen?\s+|den\s+|das\s+)?trans[ck]od"
+    r"|switch\w*\s+(over\s+)?to\s+(a\s+)?transcod)"
     r"|wechsel\w*\s+von\s+direct[- ]?play\s+(zu|auf|in)\s+(einen?\s+|den\s+)?transcod"
     r"|switch\w*\s+from\s+direct[- ]?play\s+to\s+(a\s+)?transcod"
     # "erst/first ... direct play ... dann/then" only with the transcode after it: "erst\w*" took
