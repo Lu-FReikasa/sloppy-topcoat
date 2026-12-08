@@ -78,6 +78,12 @@ class RunRequest(BaseModel):
     inputs: dict[str, Any]
 
 
+def _title(name: str, program: dict[str, Any]) -> str:
+    """The program's title, or its name where it has none (or a stored one that is no text)."""
+    title = program.get("title")
+    return title if isinstance(title, str) else name
+
+
 def _view(run: LiveBlockRun, full: bool = False) -> dict[str, Any]:
     result = run.result
     out: dict[str, Any] = {
@@ -117,7 +123,7 @@ async def list_programs(
     shipped = [
         {
             "name": n,
-            "title": p.get("title", n),
+            "title": _title(n, p),
             "inputs": p["inputs"],
             "program": p,
             "builtin": True,
@@ -129,7 +135,7 @@ async def list_programs(
     saved = [
         {
             "name": n,
-            "title": p.get("title", n),
+            "title": _title(n, p),
             "inputs": p["inputs"],
             "program": p,
             "builtin": False,

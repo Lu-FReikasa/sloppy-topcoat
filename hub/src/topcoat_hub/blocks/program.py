@@ -631,6 +631,8 @@ def validate(program: Any) -> dict[str, Any]:
     name = prog.get("name")
     if not isinstance(name, str) or not name.strip() or len(name) > 80:
         raise ProgramError("a program needs a name")
+    if prog.get("title") is not None and not isinstance(prog["title"], str):
+        raise ProgramError("a program's title is text")
     inputs = prog.get("inputs") or {}
     if not isinstance(inputs, dict) or not inputs:
         raise ProgramError('a program needs at least one input, for example {"question": "text"}')
