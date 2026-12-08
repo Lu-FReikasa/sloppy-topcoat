@@ -1,6 +1,8 @@
 """What the live tests of the applications judge (scripts/dev/live_judge.py) is plain code."""
 
 import importlib.util
+import io
+import json
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -334,6 +336,30 @@ def test_compare_skips_the_trace_file_of_a_round(
 
 
 # --- #570: placement, cache hits, guard counts, several runs ---------------------------------
+
+
+def test_a_lane_the_hub_does_not_serve_is_not_measured(monkeypatch) -> None:
+    """Live u-d07i/u-d08a: a pick the hub could not serve was answered by another node's model and
+    every case of the lane was judged as if it measured the lane."""
+    cases = load("live_cases")
+    refusal = {"error": {"code": "node_kept_free", "message": "pinned to 'node-b': kept free"}}
+
+    def refuse(method: str, path: str, body=None, timeout: int = 0) -> bytes:
+        assert path == "/v1/chat/completions" and body["model"] == "m@node-b"
+        raise cases.urllib.error.HTTPError(
+            path, 503, "Service Unavailable", {}, io.BytesIO(json.dumps(refusal).encode())
+        )
+
+    monkeypatch.setattr(cases, "api", refuse)
+    assert cases.preflight("m@node-b") == "HTTP 503 node_kept_free: pinned to 'node-b': kept free"
+    ran: list = []
+    monkeypatch.setattr(cases, "run_case", lambda *a, **k: ran.append(a) or [])
+    results: dict = {}
+    cases.run_lane("m@node-b", [("U1", "admin", []), ("U2", "admin", [])], None, "r1", results)
+    assert not ran and [r["case"] for r in results["m@node-b"]] == ["U1", "U2"]
+    assert all("not measured" in r["problems"][0] for r in results["m@node-b"])
+    monkeypatch.setattr(cases, "api", lambda *a, **k: b"{}")
+    assert cases.preflight("m@node-b") == ""
 
 
 def test_placement_counts_requests_per_model_and_node_and_the_cached_share() -> None:

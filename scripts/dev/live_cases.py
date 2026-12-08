@@ -35,6 +35,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 
 # the node the state questions name (the real name comes from the environment, never the repo)
@@ -1155,6 +1156,26 @@ def put_back_seed(before: dict) -> None:
         api("DELETE", "/api/admin/params/measure_seed")
 
 
+def preflight(lane: str) -> str:
+    """ "" when the hub serves the lane's pick (``MODEL@node``) now, else its own refusal (live
+    u-d07i/u-d08a: a pick the hub could not serve was answered by the row's model, D85, and the
+    whole lane measured another node). One token through the gateway, after the pools and rows
+    of the round are set, so it meets what the cases will meet."""
+    ask = {"model": lane, "messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}
+    try:
+        api("POST", "/v1/chat/completions", {**ask, "stream": False}, timeout=900)
+    except urllib.error.HTTPError as exc:
+        try:
+            err = json.loads(exc.read()).get("error") or {}
+        except (ValueError, AttributeError):
+            err = {}
+        code = err.get("code") or "error"
+        return f"HTTP {exc.code} {code}: {err.get('message') or exc.reason}"
+    except Exception as exc:  # noqa: BLE001  (a hub that cannot be reached is no measurement either)
+        return f"{type(exc).__name__}: {exc}"
+    return ""
+
+
 def run_lane(
     lane: str,
     cases,
@@ -1166,6 +1187,22 @@ def run_lane(
     runs: int = 1,
 ) -> None:
     rows: list[dict] = []
+    if refused := preflight(lane):
+        # the hub would answer every case of this lane on another node's model: no measurement
+        print(
+            f"[{lane}] not measured: the hub does not serve this pick now ({refused})", flush=True
+        )
+        results[lane] = [
+            {
+                "case": c[0],
+                "lane": lane,
+                "pass": False,
+                "problems": [f"not measured: the hub does not serve {lane} now ({refused})"],
+                "metrics": {},
+            }
+            for c in cases
+        ]
+        return
     # #570: a case is judged by several runs (sampling and batching make two runs differ); run k of every case
     # before run k+1 of any, so a slow drift of the node does not land on one case
     for case, run in [(c, k) for k in range(1, runs + 1) for c in cases]:
