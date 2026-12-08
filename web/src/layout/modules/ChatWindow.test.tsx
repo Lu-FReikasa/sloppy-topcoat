@@ -50,7 +50,11 @@ function mount(agentScope: ToolScope, agentStatus = 200) {
     "POST /api/conversations": () => jsonResponse(CONV, 201),
     "GET /api/conversations/c9": { ...CONV, messages: [] },
     "GET /api/conversations/c9/memory": [],
-    "POST /api/conversations/c9/messages": () => sseResponse([["done", {}]]),
+    // a done event carries the stored answer (the reducer reads its id, also after the test ends)
+    "POST /api/conversations/c9/messages": () =>
+      sseResponse([
+        ["done", { message: { id: 2, role: "assistant", content: "Hi", status: "complete", created_at: "2026-01-01T10:00:00Z" } }],
+      ]),
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
   const ctx = {
