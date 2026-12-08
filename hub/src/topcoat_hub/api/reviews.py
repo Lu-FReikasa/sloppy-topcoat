@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.review_answers import ReviewLights, ReviewOut, ReviewStarted, UnseenReviews
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
 from topcoat_hub.gateway import spawn
@@ -34,7 +35,7 @@ def review_view(r: ChatReview) -> dict[str, Any]:
     }
 
 
-@router.get("/reviews")
+@router.get("/reviews", response_model=UnseenReviews)
 async def unseen(
     db: AsyncSession = Depends(get_db), user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -46,7 +47,7 @@ async def unseen(
     }
 
 
-@router.get("/conversations/{conversation_id}/reviews")
+@router.get("/conversations/{conversation_id}/reviews", response_model=list[ReviewOut])
 async def of_conversation(
     conversation_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
@@ -57,7 +58,7 @@ async def of_conversation(
     ]
 
 
-@router.get("/conversations/{conversation_id}/review-lights")
+@router.get("/conversations/{conversation_id}/review-lights", response_model=ReviewLights)
 async def lights(
     conversation_id: uuid.UUID,
     request: Request,
@@ -87,7 +88,7 @@ async def seen(
     await db.commit()
 
 
-@router.post("/messages/{message_id}/review", status_code=202)
+@router.post("/messages/{message_id}/review", status_code=202, response_model=ReviewStarted)
 async def review_now(
     message_id: int, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:

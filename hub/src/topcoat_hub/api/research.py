@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub import research_chat, research_profile
+from topcoat_hub.api.research_answers import ResearchRun, ResearchRuns, ResearchStopped
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.blocks.service import BlockError, LiveBlockRun
 from topcoat_hub.chat import hub_language
@@ -81,7 +82,7 @@ def _view(run: LiveBlockRun, language: str = "") -> dict[str, Any]:
     }
 
 
-@router.post("/runs", status_code=202)
+@router.post("/runs", status_code=202, response_model=ResearchRun)
 async def start(body: StartBody, request: Request, user: CurrentUser = Depends(api_user)) -> Any:
     await may_research(request, user)
     try:
@@ -95,7 +96,7 @@ async def start(body: StartBody, request: Request, user: CurrentUser = Depends(a
     return _view(run, await _language(request, user))
 
 
-@router.get("/runs")
+@router.get("/runs", response_model=ResearchRuns)
 async def listing(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """The person's researches the hub still holds: running ones and those that ended a little
     while ago (their reports stay in the shelf for good)."""
@@ -104,7 +105,7 @@ async def listing(request: Request, user: CurrentUser = Depends(api_user)) -> di
     return {"runs": [_view(r, language) for r in runs]}
 
 
-@router.post("/runs/{run_id}/stop")
+@router.post("/runs/{run_id}/stop", response_model=ResearchStopped)
 async def stop(run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)) -> Any:
     stopped = await _service(request).stop(user.uuid, run_id)
     if not stopped:

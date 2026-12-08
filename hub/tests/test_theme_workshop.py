@@ -128,7 +128,7 @@ def test_saving_stores_the_theme_and_files_the_next_iteration(client: TestClient
     assert theme_in(result.body)["key"] == theme["key"] and "**Du:** dunkler" in result.body
     assert result.feedback == "dunkler" and result.iteration == 1
     start = client.get(f"/api/ui/workshop/start?base={out['result']}", headers=AUTH).json()
-    assert start["theme"]["key"] == theme["key"]
+    assert start["theme"]["key"] == theme["key"] and start["from"] == result.number
 
 
 def test_a_further_patch_builds_on_the_first_one(client: TestClient, connect: Any) -> None:
