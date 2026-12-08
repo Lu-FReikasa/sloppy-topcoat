@@ -556,6 +556,12 @@ def test_the_dropped_reasons_reach_the_answer_quoted_as_data() -> None:
         ("Wie geht es node-amd?", False),
         ("gib mir ein Beispiel für freie Software", False),
         ("which released versions of Plex play menus?", False),
+        ("Kannst du D:\\Games\\Foo\\logs freigeben?", True),
+        ("Ordnerfreigabe für die Logs bitte", True),
+        # "Freigabe" is also the agent grant of the admin pages: no folder, no release
+        ("Warum habe ich keine Freigabe für node-amd?", False),
+        ("Freigaben für den Agenten speichern geht nicht", False),
+        ("what changed in the last release?", False),
     ],
 )
 def test_a_turn_that_asks_for_a_release_is_told_apart(text: str, asks: bool) -> None:
@@ -590,3 +596,52 @@ def test_a_chat_turn_asking_for_the_card_runs_a_check_that_proposes_it(
     assert "one-off folder release" in asked and "never write one yourself" in asked
     t = client.get(f"/api/agent/tasks/{started['task_id']}", headers=AUTH).json()
     assert [p["kind"] for p in t["proposals"]] == [fr.FOLDER_RELEASE]
+
+
+def _ask_in_chat(client: TestClient, content: str, tools: str = "auto") -> tuple[list, str]:
+    from tests.test_chat import new_conv, sse_events
+
+    conv = new_conv(client)
+    r = client.post(
+        f"/api/conversations/{conv}/messages",
+        headers=AUTH,
+        json={"content": content, "tools": tools},
+    )
+    return sse_events(r.text), conv
+
+
+def test_the_release_focus_reaches_a_check_that_names_the_machine(
+    client: TestClient, windows, connect
+) -> None:
+    # "auf node-amd" makes it a check already (check_need); the focus must not get lost on that
+    # path, nor on a check the person switched on
+    from tests.fakenode import online_node
+    from tests.test_agent import use
+    from tests.test_chat import use_model
+
+    online_node(client, connect, "node-a", loaded=["small"])
+    use_model(client)
+    for tools in ("auto", "on"):
+        model = use(client, _finish_with_release(FOLDER))
+        events, _ = _ask_in_chat(
+            client, "gib mir die Freigabekarte für D:\\Games\\Foo\\logs auf node-amd", tools
+        )
+        assert any(e == "tools_start" for e, _ in events), [e for e, _ in events]
+        asked = str(model.calls[0][-1]["content"])
+        assert "one-off folder release" in asked, tools
+
+
+def test_no_release_check_where_the_chat_may_not_propose_one(
+    client: TestClient, windows, connect
+) -> None:
+    # proposals off: the chat has no folder_release action, so the ask is answered as a plain turn
+    from tests.fakenode import online_node
+    from tests.test_agent import use
+    from tests.test_chat import use_model
+
+    online_node(client, connect, "node-a", loaded=["small"])
+    client.app.state.settings.proposals_enabled = False
+    use_model(client)
+    use(client, _finish_with_release(FOLDER))
+    events, _ = _ask_in_chat(client, "bitte gib mir die Freigabekarte")
+    assert not any(e == "tools_start" for e, _ in events), [e for e, _ in events]
