@@ -423,6 +423,17 @@ describe("the system palette outside the looks", () => {
  *  (the look's dark --track under the paper's dark text was unreadable). */
 const TINT = /^color-mix\(in srgb, currentColor (\d+)%, transparent\)$/;
 
+/** A highlight.js ink for both colour schemes: matches "light-dark(#9c249a, #d68cf0)", not "#9c249a". */
+const LIGHT_DARK = /^light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)$/i;
+
+interface Ground {
+  what: string;
+  /** The `color-scheme` in force there, which picks the half of a `light-dark()` ink. */
+  scheme: string | undefined;
+  fg: RGB;
+  bg: RGB;
+}
+
 describe("code in an answer", () => {
   const tintOf = (selector: string): number => {
     const d = decls("styles.css", selector);
@@ -434,11 +445,17 @@ describe("code in an answer", () => {
   const mix = (fg: RGB, bg: RGB, share: number): RGB => fg.map((c, i) => Math.round(c * share + bg[i]! * (1 - share))) as RGB;
   /** Text and ground of every place an answer is written: the looks at every hue, the desk's papers,
    *  the system palette, and the figure's light papers (clipper.css). */
-  const grounds = (): { what: string; fg: RGB; bg: RGB }[] => {
+  const grounds = (): Ground[] => {
+    const root = decls("desktop/desktop.css", ".dt-root");
     const looks = (["terminal", "leitstand"] as const).flatMap((look) =>
       HUES.flatMap((hue) => {
         const vars = looksVars(look, hue);
-        return ["--surface", "--bg"].map((g) => ({ what: `${look} hue ${hue} on ${g}`, fg: colour("var(--text)", vars), bg: colour(`var(${g})`, vars) }));
+        return ["--surface", "--bg"].map((g) => ({
+          what: `${look} hue ${hue} on ${g}`,
+          scheme: root["color-scheme"],
+          fg: colour("var(--text)", vars),
+          bg: colour(`var(${g})`, vars),
+        }));
       }),
     );
     const sheet = "desktop/schreibtisch.css";
@@ -449,19 +466,19 @@ describe("code in an answer", () => {
       ...SHEETS[sheet]!.filter((r) => r.selector.startsWith(PAPER_RULE) && r.decls.background).flatMap((r) =>
         [...r.decls.background!.matchAll(PAPER_HEX)].map((m) => colour(m[0], {})),
       ),
-    ].map((bg, i) => ({ what: `desk paper ${i}`, fg: colour("var(--text)", vars), bg }));
+    ].map((bg, i) => ({ what: `desk paper ${i}`, scheme: slip["color-scheme"], fg: colour("var(--text)", vars), bg }));
     const light = decls("styles.css", ":root");
     const dark: Vars = {
       ...light,
       ...Object.assign({}, ...SHEETS["styles.css"]!.filter((r) => r.selector === ":root" && r.within === DARK_SCHEME).map((r) => r.decls)),
     };
     const system = Object.entries({ light, dark }).flatMap(([name, v]) =>
-      ["--surface", "--bg"].map((g) => ({ what: `system ${name} on ${g}`, fg: colour("var(--text)", v), bg: colour(`var(${g})`, v) })),
+      ["--surface", "--bg"].map((g) => ({ what: `system ${name} on ${g}`, scheme: v["color-scheme"], fg: colour("var(--text)", v), bg: colour(`var(${g})`, v) })),
     );
     const clipper = parseCss(readFileSync("src/persona/clipper.css", "utf8"));
     const figure = [".clipper-comic", ".clipper-pixel-line.is-clipper"].map((selector) => {
       const d = Object.assign({}, ...clipper.filter((r) => r.selector === selector && r.within === "").map((r) => r.decls));
-      return { what: `figure ${selector}`, fg: colour(d.color, {}), bg: colour(d.background, {}) };
+      return { what: `figure ${selector}`, scheme: d["color-scheme"], fg: colour(d.color, {}), bg: colour(d.background, {}) };
     });
     return [...looks, ...papers, ...system, ...figure];
   };
@@ -473,6 +490,26 @@ describe("code in an answer", () => {
       const share = tintOf(selector);
       return all.map((g) => ({ what: `${selector} ${g.what}`, fg: g.fg, bg: mix(g.fg, g.bg, share) }));
     });
+    expect(worst(pairs)).toEqual([]);
+  });
+
+  it("gives highlighted code the inks of its ground's colour scheme, not the system's (#816)", () => {
+    // The desk's papers are left out: their darkest papers need darker inks than the others (open).
+    const all = grounds().filter((g) => !g.what.startsWith("desk paper"));
+    const schemes = new Set(all.map((g) => g.scheme));
+    expect([...schemes].sort()).toEqual(["dark", "light"]);
+    const share = tintOf(".code-block pre");
+    const inks = SHEETS["styles.css"]!.filter((r) => r.selector.startsWith(".hljs-") && r.decls.color);
+    expect(inks.filter((r) => r.within !== ""), "inks inside an at-rule").toEqual([]);
+    const pairs = inks.flatMap((r) => {
+      const ground = (g: Ground) => mix(g.fg, g.bg, share);
+      const comment = TINT.exec(r.decls.color!);
+      if (comment) return all.map((g) => ({ what: `${r.selector} ${g.what}`, fg: mix(g.fg, ground(g), Number(comment[1]) / PERCENT), bg: ground(g) }));
+      const m = LIGHT_DARK.exec(r.decls.color!);
+      expect(m, `${r.selector} color ${r.decls.color}`).not.toBeNull();
+      return all.map((g) => ({ what: `${r.selector} ${g.what}`, fg: colour(g.scheme === "light" ? m![1]! : m![2]!, {}), bg: ground(g) }));
+    });
+    expect(pairs.length).toBeGreaterThan(all.length * 5);
     expect(worst(pairs)).toEqual([]);
   });
 });
