@@ -249,6 +249,9 @@ export function TalkPage({
       if ((e as CustomEvent<string>).detail !== application) return;
       setMade(null);
       setMakeFailed(false);
+      // what belonged to the chat it showed goes with it (a remount would drop it too)
+      setWantBreak(false);
+      setShowEarlier(false);
       input.current?.focus({ preventScroll: true });
     };
     window.addEventListener(NEW_CHAT_EVENT, again);

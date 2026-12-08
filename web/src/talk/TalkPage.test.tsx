@@ -394,6 +394,33 @@ describe("TalkPage", () => {
     expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
   });
 
+  it("Start's own 'New chat' drops a new section the made chat had asked for (#813)", async () => {
+    const created = { ...CONV, id: "c9" };
+    const mock = mockFetch({
+      "GET /api/conversations": [CONV],
+      "POST /api/conversations": created,
+      "GET /api/conversations/c9": {
+        ...created,
+        messages: [msg(1, "user", "First words"), msg(2, "assistant", "Hi")],
+      },
+      "GET /api/conversations/c9/memory": [],
+      "GET /api/conversations/c9/segments": { enabled: true, idle_seconds: 1200, segments: [] },
+      "POST /api/conversations/c9/messages": () => sseResponse([["done", { message: msg(2, "assistant", "Hi") }]]),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<TalkPage api={api} />);
+    const box = await screen.findByLabelText("Schreib mir …");
+    fireEvent.change(box, { target: { value: "First words" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Neuer Abschnitt" }));
+    expect(await screen.findByTestId("section-pending")).toBeTruthy();
+    act(() => {
+      window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT, { detail: "chat" }));
+    });
+    expect(await screen.findByText("Sag, was dich besch\u00e4ftigt.")).toBeTruthy();
+    expect(screen.queryByTestId("section-pending")).toBeNull();
+  });
+
   it("a new chat sent twice in a row is made once and gets the text once (#814)", async () => {
     let release: () => void = () => undefined;
     const made = new Promise<void>((r) => (release = r));
