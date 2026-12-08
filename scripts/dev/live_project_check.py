@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import live_chat_check as lc  # noqa: E402
+import live_chat_check as lc
 
 CASES = {
     "status": "Setze die Aufgabe 'Test: Aufgabe A' auf in_review.",

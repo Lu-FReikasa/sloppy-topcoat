@@ -88,7 +88,8 @@ def search_then_answer(query: str) -> Any:
 
 def test_a_tab_is_made_listed_read_and_deleted(client: TestClient) -> None:
     tab = new_tab(client)
-    assert client.get("/api/incognito", headers=AUTH).json()["tabs"][0]["id"] == tab
+    listed = client.get("/api/incognito", headers=AUTH).json()["tabs"][0]
+    assert listed["id"] == tab and "messages" not in listed  # the turns only on a tab's own page
     got = client.get(f"/api/incognito/{tab}", headers=AUTH).json()
     assert got["messages"] == [] and got["internet"] is True
     assert (

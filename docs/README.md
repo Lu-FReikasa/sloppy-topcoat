@@ -19,6 +19,7 @@ Which page to open, and which one wins when two disagree.
 | measuring a running hub | [EVAL.md](EVAL.md) | tool for the owner |
 | trying it, installing nodes | [QUICKSTART.md](QUICKSTART.md), [INSTALL-NODE.md](INSTALL-NODE.md) | current |
 | developing, testing, releasing | [DEVELOPMENT.md](DEVELOPMENT.md) | current |
+| every hub setting (environment variable, default, meaning) | [SETTINGS.md](SETTINGS.md) | generated from `config.py` |
 
 Plans, task briefs, hand-overs, measurements and the roadmap are kept outside the repository, in the
 maintainer's private docs folder. A comment that names "brief X" or "the roadmap" points there.

@@ -47,7 +47,7 @@ def ask(model: str, prompt: str, max_tokens: int) -> tuple[float, dict]:
     req.add_header("Authorization", f"Bearer {_token()}")
     req.add_header("Content-Type", "application/json")
     start = time.time()
-    with urllib.request.urlopen(req, context=CTX, timeout=1500) as r:  # noqa: S310
+    with urllib.request.urlopen(req, context=CTX, timeout=1500) as r:
         data = json.loads(r.read())
     return time.time() - start, data
 
