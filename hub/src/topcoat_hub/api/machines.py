@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import machines
+from topcoat_hub.api.machine_answers import MachineMap
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
 from topcoat_hub.db import get_db
@@ -33,7 +34,7 @@ async def _view(db: AsyncSession) -> dict[str, Any]:
     return machines.view(mapping, await _names(db))
 
 
-@router.get("/machines")
+@router.get("/machines", response_model=MachineMap)
 async def get_machines(
     db: AsyncSession = Depends(get_db), _user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -41,7 +42,7 @@ async def get_machines(
     return await _view(db)
 
 
-@router.put("/machines")
+@router.put("/machines", response_model=MachineMap)
 async def put_machines(
     body: MachinesBody,
     db: AsyncSession = Depends(get_db),
@@ -59,7 +60,7 @@ async def put_machines(
     return await _view(db)
 
 
-@router.delete("/machines")
+@router.delete("/machines", response_model=MachineMap)
 async def reset_machines(
     db: AsyncSession = Depends(get_db), _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:

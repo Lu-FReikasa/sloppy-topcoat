@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from topcoat_hub import card_nonce
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.api.agent import task_view as agent_task_view
+from topcoat_hub.api.agent_answers import Task
 from topcoat_hub.api.project_answers import (
     LabelList,
     LabelOut,
@@ -37,6 +38,26 @@ from topcoat_hub.api.project_answers import (
     Trash,
     ViewList,
     ViewOut,
+)
+from topcoat_hub.api.project_run_answers import (
+    AkteSize,
+    BatchDetail,
+    BatchList,
+    BatchOut,
+    ChainCheck,
+    ChangeSetList,
+    ChangeSetOut,
+    FiledIssue,
+    FixOut,
+    GivenPlan,
+    IssueConfirmed,
+    IssueFixes,
+    Iterations,
+    IterationStarted,
+    LiveFixes,
+    OpenIssuesChecked,
+    RunRecord,
+    Timeline,
 )
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.message_service import MessageService
@@ -268,7 +289,7 @@ async def read_project(
     }
 
 
-@router.get("/projects/{project_id}/timeline")
+@router.get("/projects/{project_id}/timeline", response_model=Timeline)
 async def read_timeline(
     project_id: uuid.UUID,
     request: Request,
@@ -294,7 +315,7 @@ async def read_timeline(
     }
 
 
-@router.get("/projects/{project_id}/timeline/verify")
+@router.get("/projects/{project_id}/timeline/verify", response_model=ChainCheck)
 async def verify_timeline(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -448,7 +469,7 @@ def _busy() -> HTTPException:
     )
 
 
-@router.post("/nodes/{node_id}/run", status_code=201)
+@router.post("/nodes/{node_id}/run", status_code=201, response_model=Task)
 async def run_node(
     node_id: uuid.UUID,
     request: Request,
@@ -512,7 +533,7 @@ class IterateBody(BaseModel):
     program: str | None = Field(default=None, pattern="^issue_(check|fix|steps|investigate|plan)$")
 
 
-@router.post("/nodes/{node_id}/iterate", status_code=201)
+@router.post("/nodes/{node_id}/iterate", status_code=201, response_model=IterationStarted)
 async def iterate_node(
     node_id: uuid.UUID,
     body: IterateBody,
@@ -575,7 +596,7 @@ class GivenPlanBody(BaseModel):
     test: GivenTest
 
 
-@router.post("/nodes/{node_id}/plan", status_code=201)
+@router.post("/nodes/{node_id}/plan", status_code=201, response_model=GivenPlan)
 async def give_plan(
     node_id: uuid.UUID,
     body: GivenPlanBody,
@@ -598,7 +619,7 @@ async def give_plan(
     return {"plan": plan}
 
 
-@router.get("/runs/{run_id}")
+@router.get("/runs/{run_id}", response_model=RunRecord)
 async def get_run(
     run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -611,7 +632,7 @@ async def get_run(
         raise HTTPException(status_code=404, detail="no such run") from exc
 
 
-@router.get("/nodes/{node_id}/iterations")
+@router.get("/nodes/{node_id}/iterations", response_model=Iterations)
 async def list_iterations(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -642,7 +663,9 @@ class IssueBody(BaseModel):
     conversation: str | None = Field(default=None, max_length=64)
 
 
-@router.post("/issues", status_code=201)
+@router.post(
+    "/issues", status_code=201, response_model=FiledIssue, response_model_exclude_unset=True
+)
 async def file_issue(
     body: IssueBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -677,7 +700,7 @@ class CheckIssuesBody(BaseModel):
     max_runs: int = Field(default=10, ge=1, le=50)
 
 
-@router.post("/issues/check-open", status_code=201)
+@router.post("/issues/check-open", status_code=201, response_model=OpenIssuesChecked)
 async def check_open_issues(
     body: CheckIssuesBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -709,7 +732,7 @@ def _iterations(request: Request) -> IterationStore:
     )
 
 
-@router.post("/projects/{project_id}/batches", status_code=201)
+@router.post("/projects/{project_id}/batches", status_code=201, response_model=BatchOut)
 async def create_batch(
     project_id: uuid.UUID,
     body: BatchBody,
@@ -730,7 +753,7 @@ async def create_batch(
     return batch_view(batch)
 
 
-@router.get("/projects/{project_id}/batches")
+@router.get("/projects/{project_id}/batches", response_model=BatchList)
 async def list_batches(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -741,7 +764,7 @@ async def list_batches(
     return {"batches": [batch_view(b) for b in rows]}
 
 
-@router.get("/batches/{batch_id}")
+@router.get("/batches/{batch_id}", response_model=BatchDetail)
 async def batch_state(
     batch_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -752,7 +775,7 @@ async def batch_state(
         raise _refused(exc) from exc
 
 
-@router.post("/batches/{batch_id}/stop")
+@router.post("/batches/{batch_id}/stop", response_model=BatchOut)
 async def stop_batch(
     batch_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -877,7 +900,7 @@ async def _readable(request: Request, user_id: uuid.UUID, view: dict[str, Any]) 
     }
 
 
-@router.post("/projects/{project_id}/runs", status_code=201)
+@router.post("/projects/{project_id}/runs", status_code=201, response_model=Task)
 async def start_run(
     project_id: uuid.UUID,
     body: RunRequest,
@@ -993,7 +1016,7 @@ async def node_diff(
         raise _refused(exc) from exc
 
 
-@router.get("/akte/size")
+@router.get("/akte/size", response_model=AkteSize)
 async def akte_size(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """How big the Akte is, for the admin: rows and bytes of the event and version tables, and
     whether they passed the soft warning level. Nothing is deleted because of it."""
@@ -1567,7 +1590,7 @@ def _set_error(exc: ChangeSetError) -> HTTPException:
     return HTTPException(exc.status, {"error": exc.code, "message": exc.message})
 
 
-@router.get("/changesets")
+@router.get("/changesets", response_model=ChangeSetList)
 async def list_change_sets(
     request: Request,
     task_id: uuid.UUID | None = None,
@@ -1587,7 +1610,7 @@ async def list_change_sets(
     return {"change_sets": [await _set_view(request, user.uuid, r) for r in rows]}
 
 
-@router.get("/changesets/{set_id}")
+@router.get("/changesets/{set_id}", response_model=ChangeSetOut)
 async def read_change_set(
     set_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1597,7 +1620,7 @@ async def read_change_set(
         raise _set_error(exc) from exc
 
 
-@router.post("/changesets/{set_id}/apply")
+@router.post("/changesets/{set_id}/apply", response_model=ChangeSetOut)
 async def apply_change_set(
     set_id: uuid.UUID,
     body: ApplyBody,
@@ -1619,7 +1642,7 @@ async def apply_change_set(
         raise _set_error(exc) from exc
 
 
-@router.post("/changesets/{set_id}/refuse")
+@router.post("/changesets/{set_id}/refuse", response_model=ChangeSetOut)
 async def refuse_change_set(
     set_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1640,7 +1663,7 @@ def _fix_refused(exc: Any) -> HTTPException:
     return HTTPException(exc.status, detail={"code": exc.code, "message": exc.message})
 
 
-@router.get("/nodes/{node_id}/fixes")
+@router.get("/nodes/{node_id}/fixes", response_model=IssueFixes, response_model_exclude_unset=True)
 async def list_fixes(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1675,7 +1698,7 @@ async def list_fixes(
     }
 
 
-@router.get("/fixes")
+@router.get("/fixes", response_model=LiveFixes, response_model_exclude_unset=True)
 async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into
     the maintainer's checkout before the next deploy from there)."""
@@ -1694,7 +1717,7 @@ async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) ->
     return {"fixes": out}
 
 
-@router.post("/fixes/{fix_id}/apply")
+@router.post("/fixes/{fix_id}/apply", response_model=FixOut, response_model_exclude_unset=True)
 async def apply_fix(
     fix_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1716,7 +1739,7 @@ class FixRollout(BaseModel):
     diff_sha256: str = Field(default="", max_length=64)
 
 
-@router.post("/fixes/{fix_id}/rollout")
+@router.post("/fixes/{fix_id}/rollout", response_model=FixOut, response_model_exclude_unset=True)
 async def rollout_fix(
     fix_id: uuid.UUID,
     request: Request,
@@ -1737,7 +1760,7 @@ async def rollout_fix(
     return fix_view(fix)
 
 
-@router.post("/fixes/{fix_id}/discard")
+@router.post("/fixes/{fix_id}/discard", response_model=FixOut, response_model_exclude_unset=True)
 async def discard_fix(
     fix_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -1757,7 +1780,9 @@ class ConfirmBody(BaseModel):
     feedback: str = Field(default="", max_length=4000)
 
 
-@router.post("/nodes/{node_id}/confirm")
+@router.post(
+    "/nodes/{node_id}/confirm", response_model=IssueConfirmed, response_model_exclude_unset=True
+)
 async def confirm_issue(
     node_id: uuid.UUID,
     body: ConfirmBody,

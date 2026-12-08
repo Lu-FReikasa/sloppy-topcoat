@@ -34,10 +34,10 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import dev_cases  # noqa: E402
+import dev_cases
 
 ROOT = Path(__file__).resolve().parents[2]
-REMOTE_BUNDLE = "/var/tmp/topcoat-eval.bundle"
+REMOTE_BUNDLE = "/var/tmp/topcoat-eval.bundle"  # noqa: S108 - a path on the remote dev machine
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 
 

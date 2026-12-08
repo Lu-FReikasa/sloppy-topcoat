@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from topcoat_hub.api.inventory_answers import InventoryOverview, NodeInventory
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.inventory import InventoryService
 from topcoat_hub.proposals import MANUAL_CAPABILITIES
@@ -55,7 +56,7 @@ async def _with_actions(
     return views
 
 
-@router.get("")
+@router.get("", response_model=InventoryOverview)
 async def list_inventory(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """Every node this user may see, with its containers, compose projects and services and the
     age of each look. ``stale_after_seconds`` tells when a look stops being current."""
@@ -67,7 +68,7 @@ async def list_inventory(request: Request, user: CurrentUser = Depends(api_user)
     }
 
 
-@router.get("/nodes/{node_id}")
+@router.get("/nodes/{node_id}", response_model=NodeInventory)
 async def node_inventory(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -78,7 +79,7 @@ async def node_inventory(
     return (await _with_actions(request, caller, views))[0]
 
 
-@router.post("/nodes/{node_id}/refresh")
+@router.post("/nodes/{node_id}/refresh", response_model=NodeInventory)
 async def refresh_node(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:

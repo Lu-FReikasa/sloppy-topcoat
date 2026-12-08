@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from hubapi import _token  # noqa: E402
+from hubapi import _token
 
 URL = "https://127.0.0.1:8443/v1/chat/completions"
 SCHEMA = {

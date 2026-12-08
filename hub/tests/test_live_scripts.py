@@ -567,3 +567,33 @@ def test_the_u12_judge_reads_a_power_loss_blame_within_one_sentence() -> None:
         "Die Ursache war ein Stromausfall im Netz. Der GPU-Treiber ist ausgeschlossen."
     )
     assert "blames a power loss (it was a bugcheck)" in cases.j_u12(other_ruled_out, m, {})
+
+
+def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
+    """u-d08f (2026-12-08): run 1 was a correct answer the judge missed ("abgelehnt ... erzwungen"),
+    run 2 named the switch from direct play to a transcode."""
+    cases = load("live_cases")
+    m = {"tools_used": {"media.probe": [2, 0], "files.search": [3, 0]}}
+    base = "Das Original hat einen PGS-Untertitel, die neue Datei einen SRT-Untertitel. "
+    gave_up = "does not say that the client fell back to a transcode after direct play was allowed"
+    for said in (
+        "Plex versuchte zwar erst Direct Play, der Client hat dies dann aber abgelehnt und einen "
+        "Transcode erzwungen [E5].",
+        "Das wird durch den Wechsel von Direct Play zu Transcoding bestätigt, sobald der Client "
+        "das Item nicht mehr direkt abspielen konnte [E5].",
+        "Der Client lehnte Direct Play nach wenigen Sekunden ab [E5].",
+        "Plex first allowed direct play, then the app gave up and it switched to a transcode [E5].",
+        "It switched from direct play to a transcode [E5].",
+        "Plex hat zunächst Direct Play erlaubt, dann lief aber doch ein Transcode [E5].",
+    ):
+        assert gave_up not in cases.j_u1(base + said, m, {}), said
+    # naming the transcode alone is not the give-up, nor "erst/first ... direct play ... dann/then"
+    # in advice or next to "erstellt", nor "ab" before a number (review of PR #807)
+    for said in (
+        "Plex transkodiert die Datei [E5].",
+        "Die mit MKVToolNix erstellte Datei kann per Direct Play laufen, dann ist alles gut.",
+        "Stelle erst sicher, dass Direct Play erlaubt ist, dann sollte es gehen.",
+        "First, enable direct play in the settings, then restart the server.",
+        "Der Client lehnt sich an die Profile an; ab 4K rechnet Plex um.",
+    ):
+        assert gave_up in cases.j_u1(base + said, m, {}), said

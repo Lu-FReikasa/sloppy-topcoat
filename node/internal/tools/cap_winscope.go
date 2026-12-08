@@ -24,24 +24,33 @@ type eventScope struct {
 	limit              int
 
 	// filled from the script's answer
-	inWindow int // events of the window before the contains filter (at most scanCap); -1 = unknown
-	missing  []string
-	events   int
+	inWindow   int // events of the window before the contains filter (at most scanCap); -1 = unknown
+	missing    []string
+	events     int
+	unfiltered int // the window's events handed back because contains matched none
 }
+
+// unfilteredCap bounds events_without_contains (the window's events handed back when contains
+// matched none): limit events of up to 600 characters plus their EventData could push an answer
+// that matched nothing past DefaultMaxOutputBytes, and an answer over it is cut to plain text with
+// no data and no note at all. Twenty is evidence enough; a call without contains reads the rest.
+const unfilteredCap = 20
 
 // scanCap is how many events of the window a contains search reads (the script's $scan).
 const scanCap = 1000
 
-// take reads the script's answer {events, window, missing} and returns the events alone, so
-// data stays the list it always was. A bare list (an older script, a fake) is taken as it is.
-func (s *eventScope) take(data any) any {
+// take reads the script's answer {events, window, missing, unfiltered} and returns the events
+// alone, so data stays the list it always was, plus the window's events the script handed back
+// because contains matched none of them (U12). A bare list (an older script, a fake) is taken as
+// it is.
+func (s *eventScope) take(data any) (any, []any) {
 	s.inWindow = -1
 	obj, ok := data.(map[string]any)
 	if !ok {
 		if l, ok := data.([]any); ok {
 			s.events = len(l)
 		}
-		return data
+		return data, nil
 	}
 	if n, ok := obj["window"].(float64); ok && s.contains != "" {
 		s.inWindow = int(n)
@@ -53,7 +62,15 @@ func (s *eventScope) take(data any) any {
 	}
 	ev := asList(obj["events"])
 	s.events = len(ev)
-	return ev
+	var un []any
+	if s.contains != "" && s.events == 0 {
+		un = asList(obj["unfiltered"])
+		if len(un) > unfilteredCap {
+			un = un[:unfilteredCap]
+		}
+	}
+	s.unfiltered = len(un)
+	return ev, un
 }
 
 // asList is ConvertTo-Json's array: a list, a single object for one element, or nothing.
@@ -102,7 +119,7 @@ func (s *eventScope) echo() map[string]any {
 	}
 	if s.contains != "" {
 		out["contains"] = s.contains
-		out["contains_searches"] = "the message text, not the source (provider) name"
+		out["contains_searches"] = "the message text and the source (provider) name"
 		if s.inWindow >= 0 {
 			out["events_in_window_before_contains"] = s.inWindow
 		}
@@ -138,7 +155,10 @@ func (s *eventScope) emptyNote() string {
 			}
 			fmt.Fprintf(&b, " 0 of %d events in the window contain %q%s;", s.inWindow, s.contains, more)
 		}
-		b.WriteString(" contains searches the message text, not the source name: for a source use provider or a preset.")
+		b.WriteString(" contains searches the message text and the source name.")
+		if s.unfiltered > 0 {
+			fmt.Fprintf(&b, " The window's newest %d events without that filter are under events_without_contains: read them before saying none happened.", s.unfiltered)
+		}
 	}
 	if s.sinceDefault {
 		if s.hasUntil {

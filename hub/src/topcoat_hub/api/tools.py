@@ -13,6 +13,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.tool_answers import (
+    CapabilityResult,
+    GrantsSet,
+    NodeCapabilities,
+    ToolCallOut,
+    UserGrants,
+)
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.db import get_db
 from topcoat_hub.models import Node, NodeInventory, User
@@ -42,7 +49,7 @@ class GrantRequest(BaseModel):
     capabilities: list[str] = Field(max_length=64)
 
 
-@router.get("/nodes/{node_id}/capabilities")
+@router.get("/nodes/{node_id}/capabilities", response_model=NodeCapabilities)
 async def node_capabilities(
     node_id: uuid.UUID,
     request: Request,
@@ -68,7 +75,11 @@ async def node_capabilities(
     }
 
 
-@router.post("/nodes/{node_id}/capabilities/{capability}")
+@router.post(
+    "/nodes/{node_id}/capabilities/{capability}",
+    response_model=CapabilityResult,
+    response_model_exclude_unset=True,
+)
 async def run_capability(
     node_id: uuid.UUID,
     capability: str,
@@ -86,7 +97,7 @@ async def run_capability(
         raise _error(exc.status, exc.code, exc.message) from exc
 
 
-@router.get("/nodes/{node_id}/grants")
+@router.get("/nodes/{node_id}/grants", response_model=list[UserGrants])
 async def list_grants(
     node_id: uuid.UUID,
     request: Request,
@@ -98,7 +109,7 @@ async def list_grants(
     return await _tools(request).grants_on(db, node_id)
 
 
-@router.put("/nodes/{node_id}/grants/{user_id}")
+@router.put("/nodes/{node_id}/grants/{user_id}", response_model=GrantsSet)
 async def put_grants(
     node_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -139,7 +150,7 @@ async def list_users(
     return [{"id": str(u.id), "name": u.name, "role": u.role} for u in rows]
 
 
-@router.get("/tool-calls")
+@router.get("/tool-calls", response_model=list[ToolCallOut])
 async def tool_calls(
     request: Request,
     node_id: uuid.UUID | None = None,

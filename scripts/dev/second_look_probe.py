@@ -66,7 +66,7 @@ def ask(model: str, content: str) -> tuple[str, float]:
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # the hub's own CA, loopback only
     started = time.monotonic()
-    with urllib.request.urlopen(req, context=ctx, timeout=600) as resp:  # noqa: S310
+    with urllib.request.urlopen(req, context=ctx, timeout=600) as resp:
         data = json.loads(resp.read())
     return data["choices"][0]["message"]["content"] or "", time.monotonic() - started
 
