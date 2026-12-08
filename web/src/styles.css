@@ -1397,8 +1397,12 @@ td.resident input.priority {
   margin-bottom: 0;
 }
 
+/* Code takes a tint of the text around it, not the look's --track (#816): an answer can stand on a
+   ground of its own (the figure's light paper in every look), where the dark track left dark text
+   on dark. A tint of the text keeps the text's own contrast to its ground, whatever that is. */
 .markdown code {
-  background: var(--track);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
   border-radius: 4px;
   padding: 0.05rem 0.3rem;
   font-size: 0.9em;
@@ -1416,7 +1420,8 @@ td.resident input.priority {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow-x: hidden;
-  background: var(--track);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
   border-radius: var(--radius);
   font-size: 0.85rem;
 }
@@ -1457,10 +1462,12 @@ td.resident input.priority {
   padding: 0.25rem 0.5rem;
 }
 
-/* highlight.js tokens (light and dark follow the page theme) */
+/* highlight.js tokens follow the colour scheme of the ground the code stands on (#816), not the
+   system's: the looks are dark, the desk's paper and the figure's paper are light, whatever the
+   system says. The light inks reach 4.5:1 on the code tint over the system and figure papers. */
 .hljs-comment,
 .hljs-quote {
-  color: var(--muted);
+  color: color-mix(in srgb, currentColor 75%, transparent);
   font-style: italic;
 }
 
@@ -1468,13 +1475,13 @@ td.resident input.priority {
 .hljs-selector-tag,
 .hljs-literal,
 .hljs-doctag {
-  color: #a626a4;
+  color: light-dark(#9c249a, #d68cf0);
 }
 
 .hljs-string,
 .hljs-regexp,
 .hljs-addition {
-  color: #2f8a3c;
+  color: light-dark(#23682d, #7bd88f);
 }
 
 .hljs-number,
@@ -1482,7 +1489,7 @@ td.resident input.priority {
 .hljs-variable,
 .hljs-template-variable,
 .hljs-attribute {
-  color: #b76b01;
+  color: light-dark(#874f01, #e5b567);
 }
 
 .hljs-title,
@@ -1491,12 +1498,12 @@ td.resident input.priority {
 .hljs-type,
 .hljs-selector-class,
 .hljs-selector-id {
-  color: #2f6fdb;
+  color: light-dark(#2058b7, #7aa7f5);
 }
 
 .hljs-deletion,
 .hljs-meta {
-  color: #c53030;
+  color: light-dark(#ac2a2a, #f28b82);
 }
 
 .hljs-emphasis {
@@ -1505,43 +1512,6 @@ td.resident input.priority {
 
 .hljs-strong {
   font-weight: bold;
-}
-
-@media (prefers-color-scheme: dark) {
-  .hljs-keyword,
-  .hljs-selector-tag,
-  .hljs-literal,
-  .hljs-doctag {
-    color: #d68cf0;
-  }
-
-  .hljs-string,
-  .hljs-regexp,
-  .hljs-addition {
-    color: #7bd88f;
-  }
-
-  .hljs-number,
-  .hljs-attr,
-  .hljs-variable,
-  .hljs-template-variable,
-  .hljs-attribute {
-    color: #e5b567;
-  }
-
-  .hljs-title,
-  .hljs-section,
-  .hljs-built_in,
-  .hljs-type,
-  .hljs-selector-class,
-  .hljs-selector-id {
-    color: #7aa7f5;
-  }
-
-  .hljs-deletion,
-  .hljs-meta {
-    color: #f28b82;
-  }
 }
 
 @media (max-width: 900px) {

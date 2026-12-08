@@ -541,6 +541,8 @@ html.tc-herald body {
   cursor: pointer;
   background: #fffdf5;
   color: #16191d;
+  /* light paper in every look: code in an answer takes the light inks (#816) */
+  color-scheme: light;
   border: 0;
   border-radius: 0;
   /* a pixel outline: four hard edges, the corners left out */
@@ -681,6 +683,7 @@ html.tc-herald body {
   align-self: flex-start;
   background: #f4f1e8;
   color: #16191d;
+  color-scheme: light;
 }
 .clipper-pixel-line.is-me {
   align-self: flex-end;
