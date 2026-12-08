@@ -68,6 +68,9 @@ CASES = Path(__file__).resolve().parent / "akten-cases"
 MAX_OPEN = 12  # open Akten one routing call may name (most recently active, plan step 1)
 TITLE_CHARS = 80
 LINE_CHARS = 120
+# a scripted turn without a reply: the chat always answers, so the history keeps one assistant
+# line per turn and the routing call sees as few turns as it would in the chat
+STAND_IN_REPLY = "Ok."
 BAR = 0.75  # at or above: filed, one-click re-file; below: the chip only suggests
 
 AKTE_PROMPT = """\
@@ -269,12 +272,12 @@ def prompt(akten: list[Akte], ablagen: list[str], lines: bool = False) -> str:
 
 def history(turns: tuple[Turn, ...], upto: int) -> str:
     """The earlier turns as the chat gives them to the routing call (answer._secretary_route):
-    the last SECRETARY_TURNS role lines, each cut to SECRETARY_TURN_CHARS."""
+    the last SECRETARY_TURNS role lines, each cut to SECRETARY_TURN_CHARS. A turn without a
+    scripted reply gets STAND_IN_REPLY, so the window holds as many turns as in the chat."""
     rows: list[tuple[str, str]] = []
     for t in turns[:upto]:
         rows.append(("user", t.user))
-        if t.reply:
-            rows.append(("assistant", t.reply))
+        rows.append(("assistant", t.reply or STAND_IN_REPLY))
     return "\n".join(
         f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
         for role, text in rows[-SECRETARY_TURNS:]
@@ -343,8 +346,8 @@ class Outcome:
     gold_ablage: str = ""
     got_ablage: str = ""
     title: str = ""
-    switch: bool = False  # gold differs from the turn before
-    back: bool = False  # gold is an Akte that was gold earlier, but not just before
+    switch: bool = False  # the topic differs from the turn before (see topic())
+    back: bool = False  # an Akte that was the topic earlier, but not just before
     seconds: float = 0.0
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -386,6 +389,10 @@ def ask(
             no_schema.add(model)
             use = False
             data = gw.chat(payload(model, system, text, earlier, None))
+    except HubError as exc:
+        if exc.status in (401, 403):
+            raise  # a wrong token fails every call: end the run instead of scoring misses
+        return None, time.monotonic() - started, {}, use, str(exc)[:300]
     except Exception as exc:  # one failed call is a miss, not the end of the run
         return None, time.monotonic() - started, {}, use, str(exc)[:300]
     seconds = time.monotonic() - started
@@ -403,11 +410,19 @@ def ask(
     return raw, seconds, usage or {}, use, ""
 
 
+def topic(t: Turn, n: int) -> str:
+    """What a turn is about, for switch and return turns: its Akte, the Akte it opens, or (a
+    ``neu`` that opens none) a topic of its own; ``keine`` stays ``keine``."""
+    if t.opens is not None:
+        return t.opens.id
+    return f"{NEW}#{n}" if t.gold == NEW else t.gold
+
+
 def run_case(
     gw: Gateway, model: str, case: Case, ablagen: list[str], lines: bool, no_schema: set[str]
 ) -> list[Outcome]:
     out: list[Outcome] = []
-    golds: list[str] = []
+    golds: list[str] = []  # each earlier turn's topic()
     for n, t in enumerate(case.turns):
         akten = list(case.open_at[n])
         form = schema(akten, ablagen)
@@ -421,6 +436,7 @@ def run_case(
             no_schema,
         )
         prev = golds[-1] if golds else None
+        now = topic(t, n)
         out.append(
             Outcome(
                 case=case.id,
@@ -430,8 +446,8 @@ def run_case(
                 gold_ablage=t.ablage,
                 got_ablage=raw["ablage"] if raw else "",
                 title=raw["akte_title"] if raw else "",
-                switch=prev is not None and t.gold != prev,
-                back=kind(t.gold) == "akte" and t.gold != prev and t.gold in golds,
+                switch=prev is not None and now != prev,
+                back=kind(t.gold) == "akte" and now != prev and now in golds,
                 seconds=round(seconds, 2),
                 prompt_tokens=int(usage.get("prompt_tokens") or 0),
                 completion_tokens=int(usage.get("completion_tokens") or 0),
@@ -440,7 +456,7 @@ def run_case(
                 user=t.user,
             )
         )
-        golds.append(t.gold)  # a turn's ``opens`` is open from the next turn: card accepted
+        golds.append(now)  # a turn's ``opens`` is open from the next turn: card accepted
     return out
 
 
@@ -613,7 +629,11 @@ def main(argv: list[str]) -> int:
     if not args.models:
         ap.error("name at least one model")
     print(f"{len(cases)} cases, {turns} turns per model", file=sys.stderr)
-    result = run(Hub(args.url, _token()), args.models, cases, ablagen, args.lines, sys.stderr)
+    try:
+        result = run(Hub(args.url, _token()), args.models, cases, ablagen, args.lines, sys.stderr)
+    except HubError as exc:
+        print(f"hub refused the token: {exc}", file=sys.stderr)
+        return 1
     for model, r in result["models"].items():
         outcomes = [Outcome(**o) for o in r["turns"]]
         print(report(model, r["summary"], outcomes))

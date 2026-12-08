@@ -134,6 +134,11 @@ def test_history_is_cut_as_the_chat_cuts_it_for_the_routing_call() -> None:
     assert len(lines[0]) == len("user: ") + SECRETARY_TURN_CHARS
     assert ar.history(turns, 0) == ""
 
+    # the chat answers every turn: a turn without a scripted reply still takes its line
+    bare = tuple(ar.Turn(user=f"frage {n}", gold="keine") for n in range(3))
+    rows = [r for n in range(3) for r in (f"user: frage {n}", f"assistant: {ar.STAND_IN_REPLY}")]
+    assert ar.history(bare, 3).split("\n") == rows[-SECRETARY_TURNS:]
+
 
 def test_scoring_counts_hits_per_class_and_names_the_confusions(
     shipped: tuple[list[str], list[Any]],
@@ -290,3 +295,51 @@ def test_main_dry_run_prints_prompt_and_form_without_a_call(
     out = capsys.readouterr()
     assert "Open Akten:" in out.out and '"akte_title"' in out.out
     assert "1 cases" in out.err
+
+
+def test_switch_and_return_turns_follow_an_akte_opened_on_a_neu_turn(tmp_path: Path) -> None:
+    data = {
+        "ablagen": ["A"],
+        "akten": [{"id": "a0", "title": "Akte", "ablage": "A"}],
+        "cases": [
+            {
+                "id": "c",
+                "turns": [
+                    {
+                        "user": "t1",
+                        "gold": "neu",
+                        "opens": {"id": "x", "title": "X", "ablage": "A"},
+                    },
+                    {"user": "t2", "gold": "x"},  # follows the new Akte: no switch
+                    {"user": "t3", "gold": "keine"},
+                    {"user": "t4", "gold": "x"},  # back to it after small talk
+                    {"user": "t5", "gold": "neu"},
+                    {"user": "t6", "gold": "neu"},  # another new topic: a switch
+                ],
+            }
+        ],
+    }
+    (tmp_path / "c.json").write_text(json.dumps(data), encoding="utf-8")
+    ablagen, (case,) = ar.load_cases([tmp_path])
+    gw = FakeGateway(lambda text, ids: (ar.NONE, ar.NONE))
+    out = ar.run_case(gw, "m", case, ablagen, False, set())
+    assert [o.switch for o in out] == [False, False, True, True, True, True]
+    assert [o.back for o in out] == [False, False, False, True, False, False]
+
+
+def test_a_refused_token_ends_the_run_instead_of_scoring_misses(
+    shipped: tuple[list[str], list[Any]],
+) -> None:
+    ablagen, cases = shipped
+
+    class Refusing:
+        calls = 0
+
+        def chat(self, body: dict[str, Any]) -> dict[str, Any]:
+            self.calls += 1
+            raise ar.HubError(401, "unauthorized")
+
+    gw = Refusing()
+    with pytest.raises(ar.HubError):
+        ar.run(gw, ["m"], cases, ablagen)
+    assert gw.calls == 1
