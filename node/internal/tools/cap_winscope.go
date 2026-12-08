@@ -30,6 +30,12 @@ type eventScope struct {
 	unfiltered int // the window's events handed back because contains matched none
 }
 
+// unfilteredCap bounds events_without_contains (the window's events handed back when contains
+// matched none): limit events of up to 600 characters plus their EventData could push an answer
+// that matched nothing past DefaultMaxOutputBytes, and an answer over it is cut to plain text with
+// no data and no note at all. Twenty is evidence enough; a call without contains reads the rest.
+const unfilteredCap = 20
+
 // scanCap is how many events of the window a contains search reads (the script's $scan).
 const scanCap = 1000
 
@@ -59,6 +65,9 @@ func (s *eventScope) take(data any) (any, []any) {
 	var un []any
 	if s.contains != "" && s.events == 0 {
 		un = asList(obj["unfiltered"])
+		if len(un) > unfilteredCap {
+			un = un[:unfilteredCap]
+		}
 	}
 	s.unfiltered = len(un)
 	return ev, un

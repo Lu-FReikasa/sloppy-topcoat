@@ -420,7 +420,8 @@ var winCaps = []winCap{
 			// The text is passed only as an environment variable, never inside the script text.
 			return map[string]string{"TC_LOG": log, "TC_SINCE": t.UTC().Format("2006-01-02T15:04:05Z"), "TC_UNTIL": untilEnv, "TC_LEVELS": levels,
 				"TC_PROVIDER": in.Provider, "TC_GROUPS": groupsEnv(preset.groups), "TC_IDS": strings.Join(idList, ","),
-				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains, "TC_DATA": eventDataEnv()}, scope, nil
+				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains, "TC_DATA": eventDataEnv(),
+				"TC_UNFILTERED": fmt.Sprint(min(in.Limit, unfilteredCap))}, scope, nil
 		},
 		// A provider that never writes to this log makes Get-WinEvent fail with LogsAndProvidersDontOverlap;
 		// that means "no events", not an error. With contains, the newest 1000 events are scanned first.
@@ -446,7 +447,7 @@ var winCaps = []winCap{
 			// "nvlddmkm") as often as words. When it leaves none of the window's events, the newest of them come
 			// back as unfiltered, so the evidence is in the answer and not only a count. UNVERIFIED on real hardware.
 			`$all=$e;if($env:TC_CONTAINS){$c='*'+$env:TC_CONTAINS+'*';$e=@($e|Where-Object{(([string]$_.Message) -like $c) -or (([string]$_.ProviderName) -like $c)}|Select-Object -First ([int]$env:TC_LIMIT))};` +
-			`$un=@();if($env:TC_CONTAINS -and $e.Count -eq 0 -and $w -gt 0){$un=@($all|Select-Object -First ([int]$env:TC_LIMIT))};` +
+			`$un=@();if($env:TC_CONTAINS -and $e.Count -eq 0 -and $w -gt 0){$un=@($all|Select-Object -First ([int]$env:TC_UNFILTERED))};` +
 			// EventData (#541): only for the provider/id pairs of TC_DATA and only the names listed there;
 			// a field without a name is named by its place, #0, #1 ...
 			`$dk=@{};if($env:TC_DATA){foreach($d in ($env:TC_DATA -split ';')){$k,$v=$d -split ':',2;$dk[$k]=@($v -split ',')}};` +

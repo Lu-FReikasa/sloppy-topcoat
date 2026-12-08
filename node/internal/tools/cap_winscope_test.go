@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -184,5 +185,31 @@ func TestWindowsEventsContainsThatMatchesNoneShowsTheWindow(t *testing.T) {
 	}
 	if _, has := out["events_without_contains"]; has {
 		t.Errorf("a match needs no unfiltered list: %v", out)
+	}
+}
+
+// The window's events handed back when contains matched none are bounded, so an answer that
+// matched nothing stays under DefaultMaxOutputBytes (an answer over it loses data and note).
+func TestWindowsEventsUnfilteredListIsBounded(t *testing.T) {
+	ps := &fakePS{out: `[]`}
+	for limit, want := range map[int]string{100: "20", 7: "7"} {
+		if _, err := winCall(t, ps, "windows.events", fmt.Sprintf(`{"contains":"Kernel-Power","limit":%d}`, limit)); err != nil {
+			t.Fatal(err)
+		}
+		if ps.env["TC_UNFILTERED"] != want {
+			t.Errorf("limit %d: TC_UNFILTERED = %q, want %q", limit, ps.env["TC_UNFILTERED"], want)
+		}
+	}
+	if !strings.Contains(ps.script, "-First ([int]$env:TC_UNFILTERED)") {
+		t.Error("the script must take the bounded count for the unfiltered list")
+	}
+	ev := `{"time":"2026-12-06T14:48:22+01:00","Id":41,"ProviderName":"Microsoft-Windows-Kernel-Power","message":"m"}`
+	ps.out = `{"window":30,"missing":[],"events":[],"unfiltered":[` + strings.TrimSuffix(strings.Repeat(ev+",", 30), ",") + `]}`
+	out, err := winCall(t, ps, "windows.events", `{"contains":"nothing like it","limit":30}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown, _ := out["events_without_contains"].([]any); len(shown) != unfilteredCap {
+		t.Errorf("events_without_contains holds %d events, want %d", len(shown), unfilteredCap)
 	}
 }
