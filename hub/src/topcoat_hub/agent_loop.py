@@ -3290,8 +3290,9 @@ def _asks_for_access(f: prompts.Finish) -> bool:
     """A finish whose proposal is the way to the result: a folder release (D137). Nothing can be
     read before the person's click, so the no-result guard must not send it back to look again
     (live D137: the guard turned a correct release into a second, broken finish)."""
+    # the spelling the proposal check accepts (``files_release``, ``_same_action``) counts too
     return any(
-        str(p.get("capability") or "") == folder_releases.CAPABILITY
+        str(p.get("capability") or "").replace("_", ".") == folder_releases.CAPABILITY
         for p in f.proposals
         if isinstance(p, dict)
     )
