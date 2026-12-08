@@ -591,6 +591,7 @@ def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
         "Der Client schaltet nach dem Start auf Transcoding um [E5].",
         "Die App hat auf Transcoding umgeschaltet [E5].",
         "The client then switched over to a transcode [E5].",
+        "Der Client hat nach wenigen Sekunden umgeschaltet auf Transkodierung [E5].",
     ):
         assert gave_up not in cases.j_u1(base + said, m, {}), said
     # naming the transcode alone is not the give-up, nor "erst/first ... direct play ... dann/then"
@@ -602,5 +603,10 @@ def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
         "First, enable direct play in the settings, then restart the server.",
         "Der Client lehnt sich an die Profile an; ab 4K rechnet Plex um.",
         "Der Client schaltet um 20 Uhr ab, Plex transkodiert [E5].",
+        # subtitle switches and "um ... zu" are not the give-up (review of PR #836)
+        "Im Client kann man zwischen den Untertiteln umschalten, Plex transkodiert [E5].",
+        "Der Player schaltet die Untertitelspur um, Plex transkodiert [E5].",
+        "Die App schaltet PGS-Untertitel ein, um sie einzubrennen; Plex transkodiert [E5].",
+        "Der Client schaltet auf Transcoding um 20 Uhr ab [E5].",
     ):
         assert gave_up in cases.j_u1(base + said, m, {}), said

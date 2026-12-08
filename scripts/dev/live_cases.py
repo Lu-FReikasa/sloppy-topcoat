@@ -269,8 +269,11 @@ GAVE_UP = (
     r"|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}"
     r"(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht|erzwing\w*|erzwung\w*"
     r"|abgelehnt|\blehnt\w*\b.{0,80}\bab\b(?!\s*\d)|gibt.{0,60}auf|aufgegeben|gave up|gives up|rejected|refused|forced"
-    # u-d08g run 1: "der Client ... auf einen Transcode umschaltete" (2026-12-08, #835)
-    r"|umschalt\w*|umgeschaltet|\bschalte\w*\b.{0,60}\bum\b(?!\s*\d)"
+    # u-d08g run 1: "der Client ... auf einen Transcode umschaltete" (2026-12-08, #835); only with
+    # the transcode as the target: a bare "umschalten"/"schaltet ... um" took subtitle switches and
+    # "um ... zu" clauses (review of PR #836)
+    r"|(auf|zu[mr]?)\s+(einen?\s+|den\s+|das\s+)?trans[ck]od\w*\s+(umschalt\w*|umgeschaltet|um\b(?!\s*\d))"
+    r"|(umschalt\w*|umgeschaltet)\s+(auf|zu[mr]?)\s+(einen?\s+|den\s+|das\s+)?trans[ck]od"
     r"|switch\w*\s+(over\s+)?to\s+(a\s+)?transcod)"
     r"|wechsel\w*\s+von\s+direct[- ]?play\s+(zu|auf|in)\s+(einen?\s+|den\s+)?transcod"
     r"|switch\w*\s+from\s+direct[- ]?play\s+to\s+(a\s+)?transcod"
