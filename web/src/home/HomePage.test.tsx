@@ -1,5 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { ApiClient } from "../api/client";
+import { CONVERSATIONS_EVENT } from "../chat/openChats";
 import { INTENT_EVENT, takeIntent } from "../layout/intent";
 import { bootstrap, workspace } from "../test/layoutFixtures";
 import { HomePage } from "./HomePage";
@@ -18,5 +20,38 @@ describe("HomePage", () => {
     expect(asked).toBe(true);
     expect(takeIntent()).toEqual({ module: "page.research", props: {}, program: "research" });
     expect(screen.getByRole("button", { name: "Ablage" })).toBeTruthy();
+  });
+
+  it("starts a chat with an application, and with Start's own assistant, from Start (#813)", async () => {
+    const boot = bootstrap([
+      workspace("chat", ["page.home", "page.chat"], { title: "Start" }),
+      workspace("research", ["page.research"], { title: "Research", icon: "~" }),
+      workspace("wiki", ["page.wiki"], { title: "Wiki" }),
+    ]);
+    const createConversation = vi.fn(async (b: { application?: string | null }) => ({ id: `c-${b.application}` }));
+    const api = { createConversation } as unknown as ApiClient;
+    render(<HomePage api={api} workspaces={boot.workspaces} modules={boot.modules} self="chat" />);
+    // only applications with an assistant offer a chat: the wiki has none
+    expect(screen.queryByRole("button", { name: /Wiki$/ })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Neuer Chat mit/ })).toHaveLength(2);
+
+    const listed = vi.fn();
+    window.addEventListener(CONVERSATIONS_EVENT, listed, { once: true });
+    fireEvent.click(screen.getByRole("button", { name: "Neuer Chat mit Research" }));
+    await waitFor(() => expect(listed).toHaveBeenCalled());
+    expect(createConversation).toHaveBeenCalledWith({ application: "research" });
+    // it opens in Start's chat view, with the research conversation
+    expect(takeIntent()).toEqual({ module: "page.chat", props: { id: "c-research" }, program: "chat" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Neuer Chat mit Chat" }));
+    await waitFor(() => expect(createConversation).toHaveBeenCalledWith({ application: "chat" }));
+  });
+
+  it("says so when the hub refuses the new chat", async () => {
+    const boot = bootstrap([workspace("chat", ["page.home"]), workspace("research", ["page.research"], { title: "Research" })]);
+    const api = { createConversation: vi.fn().mockRejectedValue(new Error("no")) } as unknown as ApiClient;
+    render(<HomePage api={api} workspaces={boot.workspaces} modules={boot.modules} self="chat" />);
+    fireEvent.click(screen.getByRole("button", { name: "Neuer Chat mit Research" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });
