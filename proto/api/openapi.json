@@ -1,6 +1,73 @@
 {
  "components": {
   "schemas": {
+   "AblagePlan": {
+    "additionalProperties": false,
+    "description": "What taking a document of the Ablage into the wiki would do (``AblagePlan.view``).",
+    "properties": {
+     "chars": {
+      "title": "Chars",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "new_page": {
+      "title": "New Page",
+      "type": "boolean"
+     },
+     "page_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Id"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "section": {
+      "title": "Section",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "unchanged": {
+      "title": "Unchanged",
+      "type": "boolean"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "section",
+     "title",
+     "path",
+     "page_id",
+     "new_page",
+     "version",
+     "unchanged",
+     "chars"
+    ],
+    "title": "AblagePlan",
+    "type": "object"
+   },
    "AcceptBody": {
     "additionalProperties": false,
     "properties": {
@@ -2617,6 +2684,20 @@
      "new"
     ],
     "title": "FolderRename",
+    "type": "object"
+   },
+   "FolderRenamed": {
+    "additionalProperties": false,
+    "properties": {
+     "moved": {
+      "title": "Moved",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "moved"
+    ],
+    "title": "FolderRenamed",
     "type": "object"
    },
    "Forgotten": {
@@ -8208,6 +8289,274 @@
     "title": "NotificationSettings",
     "type": "object"
    },
+   "PageDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "categories": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Categories",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "current_version": {
+      "title": "Current Version",
+      "type": "integer"
+     },
+     "folder": {
+      "title": "Folder",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "section": {
+      "title": "Section",
+      "type": "string"
+     },
+     "shown": {
+      "$ref": "#/components/schemas/topcoat_hub__api__report_answers__VersionOut"
+     },
+     "source_node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Node Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "versions": {
+      "items": {
+       "$ref": "#/components/schemas/topcoat_hub__api__report_answers__VersionOut"
+      },
+      "title": "Versions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "section",
+     "folder",
+     "categories",
+     "title",
+     "path",
+     "current_version",
+     "source_node_id",
+     "created_at",
+     "updated_at",
+     "shown",
+     "versions"
+    ],
+    "title": "PageDetail",
+    "type": "object"
+   },
+   "PageOut": {
+    "additionalProperties": false,
+    "description": "A wiki page (``page_view``); ``folder`` is the same as ``section``.",
+    "properties": {
+     "categories": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Categories",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "current_version": {
+      "title": "Current Version",
+      "type": "integer"
+     },
+     "folder": {
+      "title": "Folder",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "section": {
+      "title": "Section",
+      "type": "string"
+     },
+     "source_node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Node Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "id",
+     "section",
+     "folder",
+     "categories",
+     "title",
+     "path",
+     "current_version",
+     "source_node_id",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "PageOut",
+    "type": "object"
+   },
+   "PageTaken": {
+    "additionalProperties": false,
+    "description": "The page a take-over made or continued, with the version it wrote.",
+    "properties": {
+     "categories": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Categories",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "current_version": {
+      "title": "Current Version",
+      "type": "integer"
+     },
+     "folder": {
+      "title": "Folder",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "section": {
+      "title": "Section",
+      "type": "string"
+     },
+     "source_node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Node Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "section",
+     "folder",
+     "categories",
+     "title",
+     "path",
+     "current_version",
+     "source_node_id",
+     "created_at",
+     "updated_at",
+     "version"
+    ],
+    "title": "PageTaken",
+    "type": "object"
+   },
    "PageUpdate": {
     "additionalProperties": false,
     "description": "The person's order: only the fields that are present change.",
@@ -11684,71 +12033,6 @@
     "title": "SearchAnswer",
     "type": "object"
    },
-   "Section": {
-    "additionalProperties": false,
-    "properties": {
-     "current": {
-      "title": "Current",
-      "type": "boolean"
-     },
-     "ended_at": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Ended At"
-     },
-     "id": {
-      "title": "Id",
-      "type": "string"
-     },
-     "messages": {
-      "title": "Messages",
-      "type": "integer"
-     },
-     "started_at": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Started At"
-     },
-     "summary": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Summary"
-     },
-     "title": {
-      "title": "Title",
-      "type": "string"
-     }
-    },
-    "required": [
-     "id",
-     "title",
-     "messages",
-     "started_at",
-     "ended_at",
-     "summary",
-     "current"
-    ],
-    "title": "Section",
-    "type": "object"
-   },
    "SectionBody": {
     "additionalProperties": false,
     "properties": {
@@ -13108,6 +13392,68 @@
     "title": "TagUpdate",
     "type": "object"
    },
+   "TakeOverPlan": {
+    "additionalProperties": false,
+    "description": "What taking a project document into the wiki would do (``Plan.view``).",
+    "properties": {
+     "chars": {
+      "title": "Chars",
+      "type": "integer"
+     },
+     "new_page": {
+      "title": "New Page",
+      "type": "boolean"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "page_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Id"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "section": {
+      "title": "Section",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "unchanged": {
+      "title": "Unchanged",
+      "type": "boolean"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "node_id",
+     "section",
+     "title",
+     "path",
+     "page_id",
+     "new_page",
+     "version",
+     "unchanged",
+     "chars"
+    ],
+    "title": "TakeOverPlan",
+    "type": "object"
+   },
    "Task": {
     "additionalProperties": false,
     "description": "An agent task (``task_view``).",
@@ -13735,7 +14081,7 @@
      },
      "sections": {
       "items": {
-       "$ref": "#/components/schemas/Section"
+       "$ref": "#/components/schemas/topcoat_hub__api__chat_answers__Section"
       },
       "title": "Sections",
       "type": "array"
@@ -14861,6 +15207,31 @@
     "title": "WakeSent",
     "type": "object"
    },
+   "WikiTree": {
+    "additionalProperties": false,
+    "properties": {
+     "categories": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Categories",
+      "type": "array"
+     },
+     "sections": {
+      "items": {
+       "$ref": "#/components/schemas/topcoat_hub__api__wiki_answers__Section"
+      },
+      "title": "Sections",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sections",
+     "categories"
+    ],
+    "title": "WikiTree",
+    "type": "object"
+   },
    "Wizard": {
     "additionalProperties": false,
     "properties": {
@@ -15796,6 +16167,71 @@
     "title": "MessageOut",
     "type": "object"
    },
+   "topcoat_hub__api__chat_answers__Section": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "messages": {
+      "title": "Messages",
+      "type": "integer"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Summary"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "messages",
+     "started_at",
+     "ended_at",
+     "summary",
+     "current"
+    ],
+    "title": "Section",
+    "type": "object"
+   },
    "topcoat_hub__api__core__ItemUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -16349,6 +16785,28 @@
      "question"
     ],
     "title": "StartBody",
+    "type": "object"
+   },
+   "topcoat_hub__api__wiki_answers__Section": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/PageOut"
+      },
+      "title": "Pages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "pages"
+    ],
+    "title": "Section",
     "type": "object"
    }
   }
@@ -28008,9 +28466,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Preview Take Over Api Project Nodes  Node Id  Wiki Get",
-         "type": "object"
+         "$ref": "#/components/schemas/TakeOverPlan"
         }
        }
       },
@@ -28049,9 +28505,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Take Over Api Project Nodes  Node Id  Wiki Post",
-         "type": "object"
+         "$ref": "#/components/schemas/PageTaken"
         }
        }
       },
@@ -33465,9 +33919,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Preview Ablage Api Wiki Ablage  Kind   Doc Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/AblagePlan"
         }
        }
       },
@@ -33532,9 +33984,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Take Over Ablage Api Wiki Ablage  Kind   Doc Id  Post",
-         "type": "object"
+         "$ref": "#/components/schemas/PageTaken"
         }
        }
       },
@@ -33573,9 +34023,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Rename Folder Api Wiki Folders Rename Post",
-         "type": "object"
+         "$ref": "#/components/schemas/FolderRenamed"
         }
        }
       },
@@ -33604,9 +34052,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Pages Api Wiki Pages Get",
-         "type": "object"
+         "$ref": "#/components/schemas/WikiTree"
         }
        }
       },
@@ -33654,9 +34100,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Page Api Wiki Pages  Page Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/PageDetail"
         }
        }
       },
@@ -33705,9 +34149,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Update Page Api Wiki Pages  Page Id  Patch",
-         "type": "object"
+         "$ref": "#/components/schemas/PageOut"
         }
        }
       },
@@ -33767,9 +34209,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Diff Api Wiki Pages  Page Id  Diff Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ReportDiff"
         }
        }
       },

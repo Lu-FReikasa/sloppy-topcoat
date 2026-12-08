@@ -66,7 +66,6 @@ GET /api/project/messages/registry
 GET /api/project/nodes/{node_id}/fixes
 GET /api/project/nodes/{node_id}/iterations
 GET /api/project/nodes/{node_id}/large-task
-GET /api/project/nodes/{node_id}/wiki
 GET /api/project/projects/{project_id}/batches
 GET /api/project/projects/{project_id}/chains
 GET /api/project/projects/{project_id}/export
@@ -94,17 +93,12 @@ GET /api/ui/assets
 GET /api/ui/assets/{asset_id}
 GET /api/ui/workshop/start
 GET /api/updates
-GET /api/wiki/ablage/{kind}/{doc_id}
-GET /api/wiki/pages
-GET /api/wiki/pages/{page_id}
-GET /api/wiki/pages/{page_id}/diff
 GET /v1/models
 PATCH /api/core/household/items/{item_id}
 PATCH /api/core/items/{item_id}
 PATCH /api/incognito/{tab_id}
 PATCH /api/sheets/setlists/{setlist_id}
 PATCH /api/sheets/{sheet_id}
-PATCH /api/wiki/pages/{page_id}
 POST /api/auth/cards/{kind}/{target}/nonce
 POST /api/auth/logout
 POST /api/bench/runs
@@ -152,7 +146,6 @@ POST /api/project/nodes/{node_id}/large-task/tick
 POST /api/project/nodes/{node_id}/plan
 POST /api/project/nodes/{node_id}/proposal
 POST /api/project/nodes/{node_id}/run
-POST /api/project/nodes/{node_id}/wiki
 POST /api/project/nodes/{node_id}/workshop-scope
 POST /api/project/nodes/{order_id}/mandate
 POST /api/project/projects/{project_id}/batches
@@ -171,8 +164,6 @@ POST /api/ui/assets
 POST /api/ui/workshop/fix-contrast
 POST /api/ui/workshop/save
 POST /api/ui/workshop/turn
-POST /api/wiki/ablage/{kind}/{doc_id}
-POST /api/wiki/folders/rename
 POST /v1/chat/completions
 POST /v1/completions
 POST /v1/embeddings

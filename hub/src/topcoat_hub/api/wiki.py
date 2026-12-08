@@ -10,7 +10,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.report_answers import ReportDiff
 from topcoat_hub.api.reports import version_view
+from topcoat_hub.api.wiki_answers import (
+    AblagePlan,
+    FolderRenamed,
+    PageDetail,
+    PageOut,
+    PageTaken,
+    TakeOverPlan,
+    WikiTree,
+)
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
 from topcoat_hub.report_store import ReportError
@@ -57,7 +67,7 @@ def _refused(exc: WikiError | ReportError) -> HTTPException:
     )
 
 
-@router.get("/pages")
+@router.get("/pages", response_model=WikiTree)
 async def list_pages(
     user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -84,7 +94,7 @@ class PageUpdate(BaseModel):
     categories: list[str] | None = Field(None, max_length=40)
 
 
-@router.patch("/pages/{page_id}")
+@router.patch("/pages/{page_id}", response_model=PageOut)
 async def update_page(
     page_id: uuid.UUID,
     body: PageUpdate,
@@ -110,7 +120,7 @@ class FolderRename(BaseModel):
     new: str = Field(min_length=1, max_length=400)
 
 
-@router.post("/folders/rename")
+@router.post("/folders/rename", response_model=FolderRenamed)
 async def rename_folder(
     body: FolderRename, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -123,7 +133,7 @@ async def rename_folder(
     return {"moved": moved}
 
 
-@router.get("/pages/{page_id}")
+@router.get("/pages/{page_id}", response_model=PageDetail, response_model_exclude_unset=True)
 async def get_page(
     page_id: uuid.UUID,
     version: int | None = Query(default=None, ge=1),
@@ -145,7 +155,7 @@ async def get_page(
     }
 
 
-@router.get("/pages/{page_id}/diff")
+@router.get("/pages/{page_id}/diff", response_model=ReportDiff)
 async def get_diff(
     page_id: uuid.UUID,
     old: int = Query(ge=1),
@@ -161,7 +171,7 @@ async def get_diff(
         raise _refused(exc) from exc
 
 
-@project_router.get("/nodes/{node_id}/wiki")
+@project_router.get("/nodes/{node_id}/wiki", response_model=TakeOverPlan)
 async def preview_take_over(
     node_id: uuid.UUID, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -174,7 +184,7 @@ async def preview_take_over(
     return plan.view()
 
 
-@project_router.post("/nodes/{node_id}/wiki", status_code=201)
+@project_router.post("/nodes/{node_id}/wiki", status_code=201, response_model=PageTaken)
 async def take_over(
     node_id: uuid.UUID, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -202,7 +212,7 @@ def _language(lang: str | None) -> str:
     return lang if lang in ("de", "en") else "en"
 
 
-@router.get("/ablage/{kind}/{doc_id}")
+@router.get("/ablage/{kind}/{doc_id}", response_model=AblagePlan)
 async def preview_ablage(
     kind: str,
     doc_id: uuid.UUID,
@@ -219,7 +229,7 @@ async def preview_ablage(
     return plan.view()
 
 
-@router.post("/ablage/{kind}/{doc_id}", status_code=201)
+@router.post("/ablage/{kind}/{doc_id}", status_code=201, response_model=PageTaken)
 async def take_over_ablage(
     kind: str,
     doc_id: uuid.UUID,
