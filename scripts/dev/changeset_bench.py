@@ -86,11 +86,12 @@ def export(out: str) -> None:
     from topcoat_hub import agent_prompts, project_changesets, project_tools
 
     defs, index = agent_prompts.native_tools(project_tools.tool_entries())
-    json.dump(
-        {"tools": defs, "index": index, "schemas": project_changesets.SCHEMAS},
-        open(out, "w", encoding="utf-8"),
-        ensure_ascii=False,
-    )
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(
+            {"tools": defs, "index": index, "schemas": project_changesets.SCHEMAS},
+            f,
+            ensure_ascii=False,
+        )
     print(f"{len(defs)} tool definitions, {len(json.dumps(defs))} characters -> {out}")
 
 
@@ -348,7 +349,8 @@ def play(
 
 
 def run(args: argparse.Namespace) -> int:
-    bundle = json.load(open(args.tools, encoding="utf-8"))
+    with open(args.tools, encoding="utf-8") as f:
+        bundle = json.load(f)
     key = os.environ.get(args.api_key_env, "")
     if not key:
         sys.exit(f"{args.api_key_env} is not set")
@@ -385,11 +387,8 @@ def run(args: argparse.Namespace) -> int:
     }
     print(json.dumps(summary))
     if args.out:
-        json.dump(
-            {"summary": summary, "results": results},
-            open(args.out, "w", encoding="utf-8"),
-            indent=1,
-        )
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump({"summary": summary, "results": results}, f, indent=1)
     return 0
 
 

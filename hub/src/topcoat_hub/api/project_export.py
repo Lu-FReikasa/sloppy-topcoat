@@ -13,6 +13,8 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub.api.project import _refused
+from topcoat_hub.api.project_answers import ProjectOut
+from topcoat_hub.api.template_answers import TemplateList, TemplateOut
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.project_events import PERSON
 from topcoat_hub.project_export import ProjectExporter, slug, to_zip
@@ -49,7 +51,16 @@ def _templates(request: Request) -> TemplateStore:
     )
 
 
-@router.get("/projects/{project_id}/export")
+@router.get(
+    "/projects/{project_id}/export",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"application/json": {}, "application/zip": {}},
+            "description": "the project as a JSON document or a zip of Markdown files",
+        }
+    },
+)
 async def export_project(
     project_id: uuid.UUID,
     request: Request,
@@ -85,13 +96,15 @@ def _dump(doc: dict[str, Any]) -> str:
     return json.dumps(doc, ensure_ascii=False, default=str)
 
 
-@router.get("/templates")
+@router.get("/templates", response_model=TemplateList, response_model_exclude_unset=True)
 async def list_templates(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     rows = await _templates(request).list_templates(user.uuid)
     return {"templates": [view(r) for r in rows]}
 
 
-@router.post("/templates", status_code=201)
+@router.post(
+    "/templates", status_code=201, response_model=TemplateOut, response_model_exclude_unset=True
+)
 async def save_template(
     body: TemplateSave, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -105,7 +118,9 @@ async def save_template(
     return view(row, full=True)
 
 
-@router.get("/templates/{template_id}")
+@router.get(
+    "/templates/{template_id}", response_model=TemplateOut, response_model_exclude_unset=True
+)
 async def read_template(
     template_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -125,7 +140,7 @@ async def delete_template(
         raise _refused(exc) from exc
 
 
-@router.post("/templates/{template_id}/projects", status_code=201)
+@router.post("/templates/{template_id}/projects", status_code=201, response_model=ProjectOut)
 async def create_from_template(
     template_id: uuid.UUID,
     body: FromTemplate,

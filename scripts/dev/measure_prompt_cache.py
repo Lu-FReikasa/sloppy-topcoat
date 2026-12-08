@@ -6,7 +6,13 @@ speed (run it against a real model for that).
     LLAMA_DIR=/path/to/llama-b11223 TINY_GGUF=tiny.gguf python scripts/dev/measure_prompt_cache.py
 """
 
-import json, os, signal, subprocess, sys, time, urllib.request
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "hub", "src"))
 from topcoat_hub import chat
@@ -93,7 +99,7 @@ notes = [
 def run(layout):
     history = []
     rows = []
-    for q, n in zip(questions, notes):
+    for q, n in zip(questions, notes, strict=False):
         history.append(("user", paragraph + q))
         block = chat.notes_context([x for x in n])
         if layout == "notes in the system prompt (before)":

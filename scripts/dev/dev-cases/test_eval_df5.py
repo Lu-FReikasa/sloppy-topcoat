@@ -5,7 +5,6 @@ import threading
 from typing import Any
 
 from fastapi.testclient import TestClient
-
 from tests.conftest import AUTH
 from tests.fakenode import eventually
 from tests.test_agent import BLOCK, _assert, finish, start, task, tool, use, vm, wait_for  # noqa: F401

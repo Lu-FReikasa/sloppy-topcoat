@@ -13,6 +13,7 @@ Environment: TOPCOAT_ENV_FILE (default: ../deploy/hub.env next to this script's 
 TOPCOAT_HUB_URL (default: https://127.0.0.1:8443).
 """
 
+import contextlib
 import json
 import os
 import ssl
@@ -65,10 +66,8 @@ def main(argv: list[str]) -> int:
         out = subprocess.run(["jq", jq], input=text, capture_output=True, text=True)
         sys.stdout.write(out.stdout or out.stderr)
     else:
-        try:
+        with contextlib.suppress(ValueError):
             text = json.dumps(json.loads(text), indent=1, ensure_ascii=False)
-        except ValueError:
-            pass
         sys.stdout.write(text + "\n")
     return 0
 

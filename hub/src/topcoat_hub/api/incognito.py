@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from topcoat_hub import chat_images
+from topcoat_hub.api.incognito_answers import TabAnswered, TabList, TabOut
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.incognito import MAX_MESSAGE_CHARS, IncognitoError, IncognitoService, Tab
 from topcoat_hub.services import services
@@ -62,12 +63,12 @@ class Message(BaseModel):
         return self
 
 
-@router.get("")
+@router.get("", response_model=TabList, response_model_exclude_unset=True)
 async def listing(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     return {"tabs": [t.view() for t in _service(request).store.listing(user.uuid)]}
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=TabOut, response_model_exclude_unset=True)
 async def create(
     body: TabCreate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -77,14 +78,14 @@ async def create(
         raise _fail(exc) from exc
 
 
-@router.get("/{tab_id}")
+@router.get("/{tab_id}", response_model=TabOut, response_model_exclude_unset=True)
 async def get_tab(
     tab_id: str, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     return _tab(request, user, tab_id).view(True)
 
 
-@router.patch("/{tab_id}")
+@router.patch("/{tab_id}", response_model=TabOut, response_model_exclude_unset=True)
 async def update_tab(
     tab_id: str, body: TabUpdate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -93,7 +94,7 @@ async def update_tab(
     return tab.view(True)
 
 
-@router.post("/{tab_id}/messages")
+@router.post("/{tab_id}/messages", response_model=TabAnswered, response_model_exclude_unset=True)
 async def send(
     tab_id: str, body: Message, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -112,7 +113,11 @@ async def send(
     return {"message": answer, "asked": tab.messages[-2], "tab": tab.view()}
 
 
-@router.get("/{tab_id}/images/{image_id}")
+@router.get(
+    "/{tab_id}/images/{image_id}",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}, "description": "the picture"}},
+)
 async def get_image(
     tab_id: str, image_id: str, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Response:

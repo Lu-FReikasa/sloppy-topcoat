@@ -104,10 +104,12 @@ def test_take_over_twice_makes_version_two_and_each_take_over_is_the_page(
     shown = client.get(f"/api/wiki/pages/{page['id']}", headers=AUTH).json()
     assert shown["current_version"] == 2 and "Neuer Absatz" in shown["shown"]["body"]
     assert len(shown["versions"]) == 2
+    assert all("body" not in v for v in shown["versions"])  # the text only with the version shown
     old = client.get(f"/api/wiki/pages/{page['id']}?version=1", headers=AUTH).json()
     assert "Neuer Absatz" not in old["shown"]["body"]
     diff = client.get(f"/api/wiki/pages/{page['id']}/diff?old=1&new=2", headers=AUTH).json()
     assert diff["added"] >= 1
+    assert diff["from"] == 1 and diff["to"] == 2  # the key keeps its name (model field ``from_``)
 
     tree = client.get("/api/wiki/pages", headers=AUTH).json()["sections"]
     assert [s["name"] for s in tree] == ["B Hub"] and len(tree[0]["pages"]) == 1

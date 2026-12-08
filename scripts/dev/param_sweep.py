@@ -291,7 +291,7 @@ def selftest() -> int:
     }
 
     class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             think = "chat_template_kwargs" not in body
             q = body["messages"][-1]["content"]

@@ -619,7 +619,7 @@ def chat(base: str, model: str, key: str | None, messages: list, ctx: ssl.SSLCon
             **({"Authorization": f"Bearer {key}"} if key else {}),
         },
     )
-    with urllib.request.urlopen(req, timeout=600, context=ctx) as r:  # noqa: S310
+    with urllib.request.urlopen(req, timeout=600, context=ctx) as r:
         return json.load(r)["choices"][0]["message"]
 
 

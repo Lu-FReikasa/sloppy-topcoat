@@ -432,6 +432,8 @@ def test_the_history_routes(client) -> None:  # type: ignore[no-untyped-def]
         headers=AUTH,
     ).json()
     assert diff["body"][-1]["new"] == ["y\n"]
+    # the answer model names the key ``from_``: the page reads ``from``
+    assert diff["from"] == node["revision"] and diff["to"] == changed["revision"]
     assert client.get(f"/api/project/nodes/{uuid.uuid4()}/history", headers=AUTH).status_code == 404
 
 

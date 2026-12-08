@@ -8,8 +8,10 @@ The model answers with garbage; it is only good for what does not depend on the 
 process start, health, memory figures, prompt-cache behaviour, suspend/resume, priorities.
 """
 
-import numpy as np, sys
-from gguf import GGUFWriter, GGMLQuantizationType
+import sys
+
+import numpy as np
+from gguf import GGUFWriter
 
 # a tiny llama-architecture model with a byte-level toy vocabulary; random weights (not useful output)
 n_layer, n_embd, n_head, n_ff, n_ctx = (

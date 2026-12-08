@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.misc_answers import Challenge
 from topcoat_hub.auth import client_address, hash_secret
 from topcoat_hub.db import get_db
 from topcoat_hub.gateway import spawn
@@ -176,7 +177,7 @@ async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str
     return response
 
 
-@router.post("/api/node/challenge")
+@router.post("/api/node/challenge", response_model=Challenge)
 async def challenge(request: Request) -> dict[str, Any]:
     """Hand out a single-use nonce for the WebSocket authentication (nodeauth.py)."""
     _limit(request, "challenge_limit")

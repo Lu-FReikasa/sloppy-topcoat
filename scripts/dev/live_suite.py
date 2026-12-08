@@ -39,7 +39,7 @@ def api(method: str, path: str, body: object | None = None) -> object:
 def run_script(name: str, *args: str) -> tuple[bool, str]:
     proc = subprocess.run(
         [sys.executable, str(HERE / name), *args], capture_output=True, text=True, check=False
-    )  # noqa: S603
+    )
     tail = "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-6:])
     return proc.returncode == 0, tail
 

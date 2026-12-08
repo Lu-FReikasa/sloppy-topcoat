@@ -115,11 +115,11 @@ def _ctx() -> ssl.SSLContext:
 
 def call(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method)  # noqa: S310
+    req = urllib.request.Request(BASE + path, data=data, method=method)
     req.add_header("Authorization", "Bearer " + hubapi._token())
     if body is not None:
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, context=_ctx(), timeout=60) as resp:  # noqa: S310
+    with urllib.request.urlopen(req, context=_ctx(), timeout=60) as resp:
         raw = resp.read()
     return json.loads(raw) if raw else None
 

@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.key_answers import KeyCreated, KeyOut
 from topcoat_hub.auth import API_KEY_PREFIX, CurrentUser, hash_secret, require_admin
 from topcoat_hub.db import get_db
 from topcoat_hub.models import ApiKey
@@ -32,7 +33,7 @@ def _view(key: ApiKey) -> dict[str, Any]:
     }
 
 
-@router.get("")
+@router.get("", response_model=list[KeyOut])
 async def list_keys(
     db: AsyncSession = Depends(get_db), user: CurrentUser = Depends(require_admin)
 ) -> list[dict[str, Any]]:
@@ -44,7 +45,7 @@ async def list_keys(
     return [_view(k) for k in rows]
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=KeyCreated)
 async def create_key(
     body: KeyRequest,
     db: AsyncSession = Depends(get_db),

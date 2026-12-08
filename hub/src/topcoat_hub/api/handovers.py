@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub import card_nonce
+from topcoat_hub.api.handover_answers import HandoverFile, HandoverList, HandoverOut
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.handover import HandoverError, HandoverService, view
 from topcoat_hub.services import services
@@ -46,13 +47,13 @@ class Send(BaseModel):
     approve_critical: bool = False
 
 
-@router.get("")
+@router.get("", response_model=HandoverList)
 async def listing(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     rows = await _service(request).listing(user.uuid)
     return {"handovers": [view(h) for h in rows]}
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=HandoverOut)
 async def prepare(
     body: Prepare, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -69,7 +70,7 @@ async def prepare(
     return view(row)
 
 
-@router.get("/{handover_id}")
+@router.get("/{handover_id}", response_model=HandoverOut)
 async def get(
     handover_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -79,7 +80,7 @@ async def get(
     return view(row)
 
 
-@router.get("/{handover_id}/file")
+@router.get("/{handover_id}/file", response_model=HandoverFile)
 async def file(
     handover_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -96,7 +97,7 @@ async def file(
     }
 
 
-@router.post("/{handover_id}/send")
+@router.post("/{handover_id}/send", response_model=HandoverOut)
 async def send(
     handover_id: uuid.UUID, body: Send, request: Request, user: CurrentUser = Depends(person_user)
 ) -> dict[str, Any]:
@@ -112,7 +113,7 @@ async def send(
         raise _fail(exc) from exc
 
 
-@router.post("/{handover_id}/cancel")
+@router.post("/{handover_id}/cancel", response_model=HandoverOut)
 async def cancel(
     handover_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
