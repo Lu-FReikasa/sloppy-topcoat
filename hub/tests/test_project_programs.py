@@ -153,6 +153,92 @@ async def _settle(runs: Any) -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_program_that_ends_before_a_slow_start_marked_its_node_is_still_judged(
+    client: TestClient, monkeypatch: Any
+) -> None:
+    """The program ends at once; marking the node in progress takes longer than the watcher's
+    old 5 s limit. The end used to be ignored and the node stayed in progress (#759)."""
+    runs = client.app.state.project_runs
+    runs.second_look = FakeLook()
+    runs.reviser = None
+    child = await _child_with_read(client, "config.py:106 review_tick_seconds = 0.0")
+    result = RunResult(
+        status="ok",
+        vars={"rows": ['{"Aussage": "Review 900 s", "Befund": "unzutreffend", "Beleg": "E1"}']},
+        collected_tasks={"rows": [[child]]},
+    )
+    runs.blocks = FakeBlocks(result)
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return f"the text of {path}"
+
+    runs._page_text = page
+    set_run = runs._store.set_run
+
+    async def slow_set_run(*args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("status") == "in_progress":
+            await asyncio.sleep(5.5)  # longer than the old limit of the watcher (50 x 0.1 s)
+        return await set_run(*args, **kwargs)
+
+    monkeypatch.setattr(runs._store, "set_run", slow_set_run)
+    store = ProjectStore(client.app.state.sessionmaker)
+    project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Hub Aufbau", body=BODY, fields={"run": RUN}
+    )
+    await runs.create_batch(USER, project.id, [node.id], max_runs=1)
+    await _settle(runs)
+    async with client.app.state.sessionmaker() as db:
+        done = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
+        task = await db.get(AgentTask, done.task_id)
+    assert task.status == "done" and done.status == "in_review"
+    assert not runs._starting  # nothing is left waiting
+
+
+@pytest.mark.asyncio
+async def test_a_start_that_fails_to_mark_its_node_still_releases_the_program_watcher(
+    client: TestClient, monkeypatch: Any
+) -> None:
+    """Marking the node in progress fails: the watcher must not wait for it for good, and the
+    node is not left in progress (#759 review)."""
+    runs = client.app.state.project_runs
+    runs.second_look = FakeLook()
+    runs.reviser = None
+    child = await _child_with_read(client, "config.py:106 review_tick_seconds = 0.0")
+    result = RunResult(
+        status="ok",
+        vars={"rows": ['{"Aussage": "Review 900 s", "Befund": "unzutreffend", "Beleg": "E1"}']},
+        collected_tasks={"rows": [[child]]},
+    )
+    runs.blocks = FakeBlocks(result)
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return f"the text of {path}"
+
+    runs._page_text = page
+    set_run = runs._store.set_run
+
+    async def broken_set_run(*args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("status") == "in_progress":
+            raise RuntimeError("the database is gone")
+        return await set_run(*args, **kwargs)
+
+    monkeypatch.setattr(runs._store, "set_run", broken_set_run)
+    store = ProjectStore(client.app.state.sessionmaker)
+    project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Hub Aufbau", body=BODY, fields={"run": RUN}
+    )
+    with pytest.raises(RuntimeError):
+        await runs.start_node(USER, node.id)
+    await _settle(runs)
+    assert not runs._starting  # nothing is left waiting
+    async with client.app.state.sessionmaker() as db:
+        left = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
+    assert left.status != "in_progress"
+
+
+@pytest.mark.asyncio
 async def test_a_program_task_runs_the_program_and_its_rows_are_judged_like_any_result(
     client: TestClient,
 ) -> None:
