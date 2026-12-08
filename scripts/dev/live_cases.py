@@ -25,6 +25,7 @@ above the 512 KB a note holds). ``trace ROUND`` writes the same file afterwards 
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -36,10 +37,10 @@ import sys
 import threading
 import time
 import urllib.request
+from pathlib import Path
 
 # the node the state questions name (the real name comes from the environment, never the repo)
 NODE = os.environ.get("TOPCOAT_LIVE_NODE", "node-nvidia")
-from pathlib import Path
 
 ENV = Path(os.environ.get("TOPCOAT_ENV_FILE", "~/topcoat/deploy/hub.env")).expanduser()
 URL = os.environ.get("TOPCOAT_HUB_URL", "https://127.0.0.1:8443")
@@ -68,7 +69,7 @@ def api(method: str, path: str, body: object | None = None, timeout: int = 1800)
     req.add_header("Authorization", f"Bearer {_token()}")
     if data is not None:
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, context=CTX, timeout=timeout) as r:  # noqa: S310
+    with urllib.request.urlopen(req, context=CTX, timeout=timeout) as r:
         return r.read()
 
 
@@ -156,7 +157,7 @@ def j_f2(t, m, s):
 def _check_theme(doc: dict) -> list[str]:
     try:
         res = json.loads(api("POST", "/api/ui/themes/check", doc, timeout=60))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return [f"theme check call failed: {exc}"]
     return [str(x) for x in (res.get("problems") or [])]
 
@@ -294,7 +295,7 @@ def capcall(node: str, cap: str, inp: dict) -> dict | None:
         out = json.loads(
             api("POST", f"/api/nodes/{rows[0][0]}/capabilities/{cap}", {"input": inp}, timeout=180)
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     return out.get("output") if out.get("ok") else None
 
@@ -1019,7 +1020,7 @@ def _run_turns(
         err = None
         try:
             api("POST", f"/api/conversations/{cid}/messages", {"content": text, "tools": "auto"})
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             err = str(exc)
         secs = round(time.time() - t0, 1)
         detail = json.loads(api("GET", f"/api/conversations/{cid}"))
@@ -1046,12 +1047,12 @@ def _run_turns(
             slot = next(
                 (x for x in node_record(node).get("loaded", []) if x.get("name") == model), None
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             slot = None
         if traces is not None:
             try:
                 tasks = trace(cid, before)
-            except Exception as exc:  # noqa: BLE001  (a trace never fails the case)
+            except Exception as exc:
                 tasks = [{"error": f"trace failed: {exc}"}]
             traces.append(
                 {
@@ -1171,7 +1172,7 @@ def run_lane(
     for case, run in [(c, k) for k in range(1, runs + 1) for c in cases]:
         try:
             rows += run_case(case, lane, project, rnd, traces, seed, run if runs > 1 else 0)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             rows.append(
                 {
                     "case": case[0],
@@ -1300,10 +1301,8 @@ def main() -> int:
             "on c.id=m.conversation_id where c.title like 'TEST yard %s %%' and t.status in ('queued','running')"
             % args.round
         ):
-            try:
+            with contextlib.suppress(Exception):  # a task that ended meanwhile
                 api("POST", f"/api/agent/tasks/{tid}/cancel", {})
-            except Exception:  # noqa: BLE001
-                pass
         api("POST", "/api/scheduling/pause", {"minutes": 0})
         if seed_before is not None:
             put_back_seed(seed_before)

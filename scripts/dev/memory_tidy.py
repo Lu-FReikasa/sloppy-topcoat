@@ -31,7 +31,6 @@ from collections import Counter, defaultdict
 from typing import Any
 
 from sqlalchemy import select
-
 from topcoat_hub import memory_filter
 from topcoat_hub.config import Settings
 from topcoat_hub.db import make_engine, make_sessionmaker
