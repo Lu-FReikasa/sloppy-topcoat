@@ -609,6 +609,9 @@ class RunService:
         # what a run of issue_steps was asked, by task: its steps get the same task (fix_steps.py)
         self._step_questions: dict[uuid.UUID, str] = {}
         self._watchers: set[asyncio.Future[None]] = set()
+        # program runs whose start_node has not finished yet, by task id: the watcher judges the
+        # end only after the node is marked in progress (#759)
+        self._starting: dict[uuid.UUID, asyncio.Event] = {}
 
     def nodes_for(self, targets: set[str]) -> list[str]:
         """The nodes the rows of ``targets`` name, in the table's order (for the batch card)."""
@@ -697,6 +700,15 @@ class RunService:
             task = await self._start_program(
                 user, node, program, target, columns, prompt, extra, model=model
             )
+            try:
+                await self._mark_started(user_id, node, task, retry, target, parent_run)
+            finally:  # marked or not, the program's watcher may now judge its end
+                started = self._starting.pop(task.id, None)
+                if started is not None:
+                    started.set()
+            if batch_id is not None:
+                await self._count(user_id, batch_id)
+            return task
         else:
             task = await self._agents.start(
                 user,
@@ -711,6 +723,21 @@ class RunService:
                 ),
                 project_id=node.project_id,
             )
+        await self._mark_started(user_id, node, task, retry, target, parent_run)
+        if batch_id is not None:
+            await self._count(user_id, batch_id)
+        return task
+
+    async def _mark_started(
+        self,
+        user_id: uuid.UUID,
+        node: ProjectNode,
+        task: AgentTask,
+        retry: bool,
+        target: str,
+        parent_run: uuid.UUID | None,
+    ) -> None:
+        """The run is on: it keeps the run it follows, and the node shows it in progress."""
         if parent_run is not None:
             async with self._sessionmaker() as db:
                 row = await db.get(AgentTask, task.id)
@@ -724,9 +751,6 @@ class RunService:
             task_id=task.id,
             reason="run again for the table" if retry else f"run in {target}",
         )
-        if batch_id is not None:
-            await self._count(user_id, batch_id)
-        return task
 
     # --- a task that names a block program (project_programs.py) --------------------------------
 
@@ -872,6 +896,7 @@ class RunService:
         self._programs[task.id] = run
         if name in (programs.STEPS_PROGRAM, programs.INVESTIGATE_PROGRAM):
             self._step_questions[task.id] = str(inputs.get("question") or "")
+        self._starting[task.id] = asyncio.Event()  # set by start_node once the node is marked
         watcher = asyncio.ensure_future(self._watch_program(user.uuid, task.id, name, run))
         self._watchers.add(watcher)
         watcher.add_done_callback(self._watchers.discard)
@@ -928,12 +953,12 @@ class RunService:
             # running and the next start puts it back into the queue (_ended_run, hub_restart)
             return
         # a run that ends at once (a refusal, a test) can end before start_node has marked its
-        # node in progress; its end would then be ignored and the node stay in progress for good
-        for _ in range(50):
-            node = await self._node_of(user_id, task_id)
-            if node is not None and node.status == "in_progress":
-                break
-            await asyncio.sleep(0.1)
+        # node in progress; its end would then be ignored and the node stay in progress for good.
+        # It waits for start_node, however long that takes (a time limit here once let a slow
+        # start leave the node in progress for good, #759)
+        started = self._starting.get(task_id)
+        if started is not None:
+            await started.wait()
         ports = getattr(getattr(run, "engine", None), "ports", None)
         if getattr(ports, "screen_read", False) is True:
             # the program read the screen or a stored result with screen text: its task, and so

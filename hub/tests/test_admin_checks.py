@@ -528,6 +528,19 @@ def test_a_scanner_log_naming_the_file_gives_no_playback_time() -> None:
     assert gave_up.input["pattern"] == admin_checks.PLEX_GAVE_UP and "until" not in gave_up.input
 
 
+def test_a_named_date_bounds_the_give_up_search() -> None:
+    plan = admin_checks.route(f"Why did {FILM} transcode in Plex on 6 December 2026?", MEDIA)
+    assert plan is not None and plan.until
+    listed = (plan.calls[1], "E2", json.dumps(ROOTS))
+    (search,) = admin_checks.more_calls(plan, [listed])
+    results = [listed, (search, "E3", json.dumps({"matches": 0, "files": []}))]
+    (gave_up,) = admin_checks.more_calls(plan, results)
+    assert (gave_up.input["since"], gave_up.input["until"]) == (plan.since, plan.until)
+    found = {"matches": 0, "files": []}
+    note = admin_checks.summary(plan, [*results, (gave_up, "E4", json.dumps(found))])
+    assert f"until {plan.until}" in note
+
+
 def test_without_a_playback_time_the_give_up_decisions_come_at_once() -> None:
     plan = admin_checks.route(f"Why did {FILM} transcode yesterday in Plex?", MEDIA)
     assert plan is not None

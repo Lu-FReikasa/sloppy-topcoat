@@ -860,8 +860,12 @@ class ToolCheck:
         hooks: dict[str, Any] | None = None,
         person_text: str | None = None,
         screen_read: bool = False,
+        conversation_id: uuid.UUID | None = None,
     ) -> None:
         self.application = application
+        # the chat this check answers: a folder released from its card goes to the next check
+        # of the same conversation (D137)
+        self.conversation_id = conversation_id
         self.screen_read = screen_read
         self.hooks = hooks
         self.person_text = person_text
@@ -882,6 +886,10 @@ class ToolCheck:
         self.continued = False
 
     async def events(self) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+        # only when set: many test fakes of ``start`` take no such argument
+        extra: dict[str, Any] = (
+            {} if self.conversation_id is None else {"conversation_id": self.conversation_id}
+        )
         try:
             task = await self.service.start(
                 self.user,
@@ -894,6 +902,7 @@ class ToolCheck:
                 hooks=self.hooks,
                 person_text=self.person_text,
                 screen_read=self.screen_read,
+                **extra,
             )
         except AgentError as exc:
             self.result.error = exc.message

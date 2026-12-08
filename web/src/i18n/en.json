@@ -1344,7 +1344,6 @@
     }
   },
   "order": {
-    "steps": "Step {{n}} of at most {{max}}",
     "noGoal": "Check of the systems",
     "target": "Machine: {{target}}",
     "window": "Period: {{window}}",
@@ -1995,10 +1994,6 @@
     "karten": "Cards when nothing is open"
   },
   "library": {
-    "heading": "Library",
-    "intro": "Reports and documents the assistant made for you, apart from your chats. A chat only hands a task over; the result is kept here.",
-    "empty": "No reports yet. Hand the assistant a task and its report appears here.",
-    "new": "new",
     "madeBy": "Made {{when}}",
     "task": "Task",
     "fromChat": "Handed over in a chat",
@@ -2740,6 +2735,7 @@
     "scopeAction": "Action",
     "scopeLevel": "Grant",
     "grantNone": "not allowed",
+    "grantFor": "{{target}}: {{action}}",
     "grantFree": "free (no question)",
     "grantConfirm": "after my confirmation",
     "targets": {
@@ -3271,6 +3267,7 @@
     "palette": "Applications",
     "paletteHint": "Find and open anything (Ctrl+K)",
     "paletteSearch": "Application, view, setting …",
+    "paletteKey": "Ctrl+K",
     "paletteNothing": "Nothing found.",
     "programs": "Applications",
     "program": "application",
@@ -4009,10 +4006,6 @@
     "waiting": "Waiting work"
   },
   "reports": {
-    "heading": "Research reports",
-    "intro": "A thorough research ends as a report: a document with a foreword, contents, numbered citations, a list of sources and a note on how it was made. Read it, comment on it, release it, or have it revised.",
-    "empty": "No reports yet. Ask a question in Research at the level Gründlich and its report appears here.",
-    "new": "new",
     "status": {
       "draft": "Draft",
       "reviewed": "Reviewed",
@@ -4198,8 +4191,7 @@
       "meter": "Ctrl+Shift+F shows the frame meter (frames per second, graphics card).",
       "tileNew": "Tile windows",
       "tileHint": "Every window on a screen gets its share of it, new ones too; off, the windows float where they were.",
-      "clipperKey": "Key for the assistant at a window",
-      "keyClipperSaved": "Saved. The new key works at once."
+      "clipperKey": "Key for the assistant at a window"
     }
   },
   "herald": {
@@ -4903,5 +4895,17 @@
     "stop": "Stop",
     "skip": "Skip this step",
     "following": "The steps update while you go."
+  },
+  "folderRelease": {
+    "heading": "Folder releases",
+    "intro": "Folders you released for one question by clicking the assistant's card. Read-only; each ends by itself.",
+    "cardLine": "Release this folder for reading, once:",
+    "release": "Release folder",
+    "until": "Released until {{when}}. The next question in this conversation may read it.",
+    "ended": "The release has ended.",
+    "end": "End now",
+    "badge": "released",
+    "state": "until {{when}} · {{uses}} of {{reads}} reads used",
+    "waiting": "Waiting for the next question in the conversation."
   }
 }

@@ -73,21 +73,64 @@ def test_a_no_that_answers_the_question_is_no_claim_of_absence() -> None:
 
 
 def test_a_window_in_the_persons_zone_is_compared_in_utc() -> None:
-    """The window carries the person's offset; a since/until without a zone is UTC on the node."""
+    """The window carries the person's offset; a since/until without a zone is UTC on the node,
+    except on windows.events, which reads it in the PC's local zone (#777)."""
     berlin = named_window(
         "am 6. Dezember 2026 gegen 14:47", date(2026, 12, 7), ZoneInfo("Europe/Berlin")
     )
     assert berlin is not None  # 13:47-15:47 Berlin = 12:47-14:47 UTC
     utc_read = {
-        "E1": ("windows.events", {"since": "2026-12-06T12:00:00", "until": "2026-12-06T13:00:00"})
+        "E1": ("logs.search", {"since": "2026-12-06T12:00:00", "until": "2026-12-06T13:00:00"})
     }
-    assert missed_range("No crash events were found [E1].", [], utc_read, berlin, NOW) == ""
-    late = {
-        "E1": ("windows.events", {"since": "2026-12-06T15:00:00", "until": "2026-12-06T16:00:00"})
-    }
-    assert "UTC" in missed_range("No crash events were found [E1].", [], late, berlin, NOW)
+    assert missed_range("No crash entries were found [E1].", [], utc_read, berlin, NOW) == ""
+    late = {"E1": ("logs.search", {"since": "2026-12-06T15:00:00", "until": "2026-12-06T16:00:00"})}
+    assert "UTC" in missed_range("No crash entries were found [E1].", [], late, berlin, NOW)
     zoned = {"E1": ("windows.events", {"since": "2026-12-06T13:00:00+01:00"})}
     assert missed_range("No crash events were found [E1].", [], zoned, berlin, NOW) == ""
+
+
+def test_windows_events_without_a_zone_are_the_pcs_local_time() -> None:
+    """#777: the node reads a zone-less since/until, today and yesterday of windows.events in the
+    PC's zone; the hub takes the person's zone for it, so a read of the named local hours counts
+    and the same hours read as UTC would not."""
+    berlin = named_window(
+        "am 6. Dezember 2026 gegen 14:47", date(2026, 12, 7), ZoneInfo("Europe/Berlin")
+    )
+    assert berlin is not None  # 13:47-15:47 Berlin = 12:47-14:47 UTC
+    zone = berlin.since.tzinfo
+    ev = "windows.events"
+    # Gemma's own window in U12: 14:00-16:00 on the PC = 13:00-15:00 UTC, over the named time
+    local = {"E1": (ev, {"since": "2026-12-06 14:00", "until": "2026-12-06 16:00"})}
+    assert missed_range("No crash events were found [E1].", [], local, berlin, NOW) == ""
+    assert searched(local["E1"][1], NOW, ev, zone) == (
+        datetime(2026, 12, 6, 13, 0),
+        datetime(2026, 12, 6, 15, 0),
+    )
+    # 12:00-12:45 on the PC = 11:00-11:45 UTC: before the named time (as UTC it would overlap)
+    early = {"E1": (ev, {"since": "2026-12-06T12:00:00", "until": "2026-12-06T12:45:00"})}
+    assert "11:00 to 2026-12-06 11:45 UTC" in missed_range(
+        "No crash events were found [E1].", [], early, berlin, NOW
+    )
+    # today/yesterday start at the PC's midnight; NOW 20:00 UTC is 21:00 in Berlin
+    assert searched({"since": "yesterday"}, NOW, ev, zone) == (datetime(2026, 12, 5, 23, 0), NOW)
+    assert searched({"since": "today"}, datetime(2026, 12, 7, 23, 30), ev, zone) == (
+        datetime(2026, 12, 7, 23, 0),
+        datetime(2026, 12, 7, 23, 30),
+    )
+    # other reads keep UTC; a zoned time is that instant everywhere
+    assert searched({"since": "2026-12-06T14:00:00"}, NOW, "logs.search", zone) == (
+        datetime(2026, 12, 6, 14, 0),
+        NOW,
+    )
+    assert searched({"since": "2026-12-06T14:00:00Z"}, NOW, ev, zone) == (
+        datetime(2026, 12, 6, 14, 0),
+        NOW,
+    )
+    # summer time: 2026-07-01 14:00 in Berlin is 12:00 UTC
+    assert searched({"since": "2026-07-01T14:00:00"}, NOW, ev, zone) == (
+        datetime(2026, 7, 1, 12, 0),
+        NOW,
+    )
 
 
 # --- in a run -----------------------------------------------------------------------------------
