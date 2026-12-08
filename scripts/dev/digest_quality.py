@@ -39,6 +39,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -126,6 +127,13 @@ def judge_chat(ref: dict[str, Any], cand: dict[str, Any]) -> dict[str, Any]:
         "dropped": len(refs) - len(pairs),
         "added": len(cands) - len(pairs),
         "invented": sum(1 for s in cand.get("statements") or [] if not s.get("verified")),
+        # why the hub would not verify them: quote_not_found is made up, role_mismatch a right
+        # quote given to the wrong speaker (both are lost to the digest all the same)
+        "invented_by": dict(
+            Counter(
+                s.get("note") or "?" for s in cand.get("statements") or [] if not s.get("verified")
+            )
+        ),
         "statements": len(cand.get("statements") or []),
         "secret": cand.get("secret", 0),
         "empty": not cand.get("statements") and not cand.get("error"),
@@ -156,6 +164,7 @@ def score(run: dict[str, Any]) -> dict[str, dict[str, Any]]:
             0,
         )
         seconds: list[float] = []
+        invented_by: dict[str, int] = {}
         for chat in run["chats"]:
             answers = chat["answers"]
             if model not in answers or reference not in answers:
@@ -167,10 +176,13 @@ def score(run: dict[str, Any]) -> dict[str, dict[str, Any]]:
             for k in t:
                 if k != "chats":
                     t[k] += int(j[k])
+            for why, n in j["invented_by"].items():
+                invented_by[why] = invented_by.get(why, 0) + n
             if answers[model].get("seconds") is not None:
                 seconds.append(answers[model]["seconds"])
         t["kept_rate"] = round(t["kept"] / t["reference"], 2) if t["reference"] else None
         t["invented_rate"] = round(t["invented"] / t["statements"], 2) if t["statements"] else None
+        t["invented_by"] = dict(sorted(invented_by.items()))
         t["median_seconds"] = sorted(seconds)[len(seconds) // 2] if seconds else None
         totals[model] = t
     return totals
@@ -213,6 +225,11 @@ def report_lines(run: dict[str, Any], details: bool = False) -> list[str]:
         )
     widths = [max(len(str(r[i])) for r in rows) for i in range(len(head))]
     lines = ["  ".join(str(c).ljust(w) for c, w in zip(r, widths, strict=True)) for r in rows]
+    lines += [
+        f"invented by {model}: " + ", ".join(f"{why} {n}" for why, n in t["invented_by"].items())
+        for model, t in totals.items()
+        if t["invented_by"]
+    ]
     if not details:
         return lines
     reference = run["reference"]

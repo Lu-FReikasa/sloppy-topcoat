@@ -81,6 +81,11 @@ def test_a_quote_the_chat_does_not_hold_is_invented_and_the_missing_statement_dr
     t = dq.score(run_of({"ref@a": answer(REF), "cand@b": answer(cand)}))["cand@b"]
     assert (t["kept"], t["dropped"], t["invented"], t["statements"]) == (1, 2, 3, 4)
     assert t["invented_rate"] == 0.75
+    assert t["invented_by"] == {
+        "message_not_in_chat": 1,
+        "quote_not_found": 1,
+        "role_mismatch": 1,
+    }
 
 
 def test_a_verified_statement_the_reference_lacks_is_added_not_invented() -> None:
