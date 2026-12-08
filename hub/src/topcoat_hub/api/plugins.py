@@ -8,12 +8,19 @@ so open pages and ``GET /api/ui/commands`` show it without a restart or a web bu
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import IntegrityError
 
 from topcoat_hub import persona_plugins
 from topcoat_hub import plugin_registry as registry
+from topcoat_hub.api.plugin_answers import (
+    ManifestProblems,
+    PluginDetail,
+    PluginDiff,
+    PluginList,
+    PluginOut,
+    PluginRemoved,
+)
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.models import Plugin
 from topcoat_hub.services import services
@@ -66,7 +73,7 @@ class RollbackBody(BaseModel):
     version: str
 
 
-@router.get("")
+@router.get("", response_model=PluginList)
 async def list_plugins(
     request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -75,7 +82,7 @@ async def list_plugins(
     return {"plugins": [_row(e.plugin, e.manifest) for e in entries]}
 
 
-@router.post("/check")
+@router.post("/check", response_model=ManifestProblems)
 async def check_manifest(
     manifest: dict[str, Any], request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -87,7 +94,7 @@ async def check_manifest(
         return {"problems": await reg.check(manifest, builtin=bool(row and row.builtin))}
 
 
-@router.get("/{key}")
+@router.get("/{key}", response_model=PluginDetail)
 async def get_plugin(
     key: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -125,7 +132,7 @@ async def get_plugin(
     }
 
 
-@router.get("/{key}/diff")
+@router.get("/{key}/diff", response_model=PluginDiff)
 async def diff_versions(
     key: str,
     a: str,
@@ -142,7 +149,7 @@ async def diff_versions(
     return {"a": a, "b": b, "lines": registry.diff(old.manifest, new.manifest, a, b)}
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=PluginOut)
 async def install_plugin(
     manifest: dict[str, Any], request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -160,7 +167,7 @@ async def install_plugin(
     return view
 
 
-@router.post("/{key}/versions", status_code=201)
+@router.post("/{key}/versions", status_code=201, response_model=PluginOut)
 async def update_plugin(
     key: str,
     manifest: dict[str, Any],
@@ -182,7 +189,7 @@ async def update_plugin(
     return view
 
 
-@router.post("/{key}/rollback")
+@router.post("/{key}/rollback", response_model=PluginOut)
 async def rollback_plugin(
     key: str, body: RollbackBody, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -199,7 +206,7 @@ async def rollback_plugin(
     return view
 
 
-@router.put("/{key}/enabled")
+@router.put("/{key}/enabled", response_model=PluginOut)
 async def enable_plugin(
     key: str, body: EnabledBody, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -216,10 +223,10 @@ async def enable_plugin(
     return view
 
 
-@router.delete("/{key}")
+@router.delete("/{key}", response_model=PluginRemoved)
 async def remove_plugin(
     key: str, request: Request, admin: CurrentUser = Depends(require_admin)
-) -> JSONResponse:
+) -> dict[str, Any]:
     try:
         async with services(request).sessionmaker() as db:
             await registry.Registry(db).remove(key, admin.uuid)
@@ -227,4 +234,4 @@ async def remove_plugin(
     except registry.RegistryError as exc:
         raise _fail(exc) from exc
     _publish(request, key)
-    return JSONResponse({"removed": key})
+    return {"removed": key}

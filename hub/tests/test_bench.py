@@ -257,6 +257,9 @@ def test_a_node_serves_one_run_at_a_time_and_a_run_can_be_stopped(
     assert stopped.json() == {"stopped": True}
     gate.set()
     assert wait_for_run(client, first["run_id"])["status"] == "stopped"
+    # the list answers through its response model too (the refused second start left no run)
+    listed = client.get("/api/bench/runs", headers=AUTH).json()
+    assert [(r["run_id"], r["status"]) for r in listed] == [(first["run_id"], "stopped")]
     assert (
         client.get("/api/bench/ratings", headers=AUTH).json() == []
     )  # a stopped suite is not rated
@@ -389,6 +392,28 @@ def test_the_suggestion_is_an_endpoint_and_changes_nothing(client: TestClient, c
     online_node(client, connect, "node-a", loaded=["small", "big"])
     assert client.get("/api/bench/suggestion", headers=AUTH).json() == {"suggestion": None}
     assert client.get("/api/bench/suggestion").status_code == 401
+
+
+def test_the_suggestion_endpoint_names_a_better_model_with_its_numbers(
+    client: TestClient, connect, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from topcoat_hub.api import bench as bench_api
+
+    online_node(client, connect, "node-a", loaded=["small", "big"])
+
+    from topcoat_hub.services import services_of
+
+    async def ratings(_sessionmaker: Any) -> list[dict[str, Any]]:
+        return rated("big", "node-a", 0.9) + rated("small", "node-a", 0.6)
+
+    async def default_model() -> str:
+        return "small"
+
+    monkeypatch.setattr(bench_api, "latest_ratings", ratings)
+    monkeypatch.setattr(services_of(client.app).gateway.resolver, "default_model", default_model)
+    got = client.get("/api/bench/suggestion", headers=AUTH).json()["suggestion"]
+    assert (got["model"], got["node"], got["score"]) == ("big", "node-a", 0.9)
+    assert (got["default_model"], got["default_score"]) == ("small", 0.6)
 
 
 # --- variants ---------------------------------------------------------------------------------

@@ -16,7 +16,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import card_nonce, core_rules, memory_scope
+from topcoat_hub.api.core_answers import (
+    CoreOverview,
+    ProposalAccepted,
+    ProposalOut,
+    SystemRuleSaved,
+    SystemVersion,
+)
 from topcoat_hub.api.memory import item_view
+from topcoat_hub.api.memory_answers import MemoryItemOut
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.digest_store import DigestStore
@@ -126,7 +134,7 @@ async def _own(store: MemoryStore, item_id: uuid.UUID) -> MemoryItem:
     return item
 
 
-@router.get("")
+@router.get("", response_model=CoreOverview)
 async def overview(
     request: Request,
     db: Db,
@@ -193,7 +201,7 @@ async def overview(
     }
 
 
-@router.post("/items", status_code=201)
+@router.post("/items", status_code=201, response_model=MemoryItemOut)
 async def create_item(
     body: ItemCreate, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -223,7 +231,7 @@ async def create_item(
     return item_view(item, services(request).core.care_config)
 
 
-@router.patch("/items/{item_id}")
+@router.patch("/items/{item_id}", response_model=MemoryItemOut)
 async def update_item(
     item_id: uuid.UUID,
     body: ItemUpdate,
@@ -260,7 +268,7 @@ async def update_item(
     return item_view(changed, services(request).core.care_config)
 
 
-@router.delete("/items/{item_id}")
+@router.delete("/items/{item_id}", response_model=MemoryItemOut)
 async def delete_item(
     item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -307,7 +315,7 @@ def _admin_store(db: AsyncSession, user: CurrentUser, owner: uuid.UUID) -> Memor
     return MemoryStore(db, owner, acting_admin=True)
 
 
-@router.post("/household/items", status_code=201)
+@router.post("/household/items", status_code=201, response_model=MemoryItemOut)
 async def create_household_item(
     body: HouseholdCreate, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -332,7 +340,7 @@ async def create_household_item(
     return item_view(item, services(request).core.care_config)
 
 
-@router.patch("/household/items/{item_id}")
+@router.patch("/household/items/{item_id}", response_model=MemoryItemOut)
 async def update_household_item(
     item_id: uuid.UUID,
     body: ItemUpdate,
@@ -358,7 +366,7 @@ async def update_household_item(
     return item_view(item, services(request).core.care_config)
 
 
-@router.delete("/household/items/{item_id}")
+@router.delete("/household/items/{item_id}", response_model=MemoryItemOut)
 async def delete_household_item(
     item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -373,7 +381,7 @@ async def delete_household_item(
     return item_view(item, services(request).core.care_config)
 
 
-@router.put("/system/{lang}")
+@router.put("/system/{lang}", response_model=SystemRuleSaved)
 async def put_system_rules(
     lang: Literal["en", "de"],
     body: SystemUpdate,
@@ -397,7 +405,7 @@ async def put_system_rules(
     return {"id": str(item.id), "lang": lang, "text": item.text, "version": item.version}
 
 
-@router.get("/system/{lang}/versions")
+@router.get("/system/{lang}/versions", response_model=list[SystemVersion])
 async def system_versions(
     lang: Literal["en", "de"], db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -421,12 +429,12 @@ async def system_versions(
 # --- the proposals waiting for a click --------------------------------------------------
 
 
-@router.get("/proposals")
+@router.get("/proposals", response_model=list[ProposalOut])
 async def list_proposals(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
     return [proposal_view(p) for p in await MemoryStore(db, user.uuid).proposals("proposed")]
 
 
-@router.post("/proposals/{proposal_id}/accept")
+@router.post("/proposals/{proposal_id}/accept", response_model=ProposalAccepted)
 async def accept_proposal(
     proposal_id: uuid.UUID,
     request: Request,
@@ -457,7 +465,7 @@ async def accept_proposal(
     }
 
 
-@router.post("/proposals/{proposal_id}/reject")
+@router.post("/proposals/{proposal_id}/reject", response_model=ProposalOut)
 async def reject_proposal(
     proposal_id: uuid.UUID, db: Db, user: CurrentUser = Depends(api_user)
 ) -> Any:
