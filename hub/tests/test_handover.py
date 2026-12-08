@@ -110,6 +110,7 @@ def test_the_dossier_is_prepared_and_nothing_is_sent_yet(client: TestClient) -> 
     assert [q["role"] for q in view["dossier"]["context"]] == ["user", "assistant"]
     assert view["dossier"]["withheld"] == DOSSIER["withheld"]
     assert len(view["hash"]) == 64
+    assert view["class"] in ("public", "sensitive") and "class_" not in view  # key kept
     assert client.get("/api/handovers", headers=AUTH).json()["handovers"][0]["id"] == view["id"]
 
 

@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 
+from topcoat_hub.api.misc_answers import NodeMetrics
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.metrics import WINDOW_SECONDS
 from topcoat_hub.services import services
@@ -11,7 +12,7 @@ from topcoat_hub.services import services
 router = APIRouter(prefix="/api")
 
 
-@router.get("/nodes/metrics")
+@router.get("/nodes/metrics", response_model=NodeMetrics)
 async def node_metrics(
     request: Request, _user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:

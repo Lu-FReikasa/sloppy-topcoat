@@ -141,9 +141,9 @@ def test_a_theme_uses_its_own_images_and_they_go_with_it(client: TestClient) -> 
     assert r.status_code == 201, r.text
     img = r.json()
     assert img["ref"] == f"asset:{img['id']}" and img["content_type"] == "image/png"
-    assert [a["id"] for a in client.get("/api/ui/assets?theme=wall", headers=AUTH).json()] == [
-        img["id"]
-    ]
+    assert img["owner"] == {"theme": "wall"}  # the other owner's key is absent, not null
+    listed = client.get("/api/ui/assets?theme=wall", headers=AUTH).json()
+    assert [(a["id"], a["owner"]) for a in listed] == [(img["id"], {"theme": "wall"})]
     css = f".dt-stage {{ background: url({img['ref']}) center / cover; }}"
     saved = client.put("/api/ui/themes/wall", headers=AUTH, json={**WALL, "css": css})
     assert saved.status_code == 200, saved.text

@@ -458,6 +458,9 @@ class TestRoutes:
         everything = client.get(f"{base}/messages", headers=AUTH).json()["messages"]
         assert [m["message"]["type"] for m in everything] == ["project.request", "project.note"]
         assert everything[0]["message"]["chain_id"] == str(chain.id)
+        # the envelope keeps its ``from`` key (the answer model names it ``from_``)
+        assert everything[0]["message"]["from"] == "project"
+        assert everything[0]["message"]["to"] == "research"
         by_chain = client.get(f"{base}/messages?chain={chain.id}", headers=AUTH).json()["messages"]
         assert [m["message"]["type"] for m in by_chain] == ["project.request"]
         by_type = client.get(f"{base}/messages?type=project.note", headers=AUTH).json()["messages"]

@@ -17,6 +17,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub.api.workshop_answers import (
+    ContrastFixed,
+    WorkshopSaved,
+    WorkshopStart,
+    WorkshopTurn,
+)
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.gateway import GatewayError
 from topcoat_hub.memory import _answer_text as answer_text
@@ -132,7 +138,7 @@ async def _ask(request: Request, model: str, messages: list[dict[str, str]]) -> 
     return answer_text(data)[0]
 
 
-@router.post("/turn")
+@router.post("/turn", response_model=WorkshopTurn)
 async def workshop_turn(
     body: TurnBody, request: Request, _user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -227,7 +233,7 @@ class FixBody(BaseModel):
     theme: dict[str, Any]
 
 
-@router.post("/fix-contrast")
+@router.post("/fix-contrast", response_model=ContrastFixed)
 async def workshop_fix_contrast(
     body: FixBody, _user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -277,7 +283,7 @@ def _result_body(theme: dict[str, Any], steps: list[Step], lint: list[str]) -> s
     return text
 
 
-@router.post("/save")
+@router.post("/save", response_model=WorkshopSaved, response_model_exclude_unset=True)
 async def workshop_save(
     body: SaveBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -337,7 +343,7 @@ async def workshop_save(
     return out
 
 
-@router.get("/start")
+@router.get("/start", response_model=WorkshopStart)
 async def workshop_start(
     request: Request,
     base: uuid.UUID | None = None,

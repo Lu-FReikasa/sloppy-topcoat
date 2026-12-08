@@ -93,7 +93,7 @@ def turn(model: str, messages: list[dict], max_tokens: int) -> dict:
             "stream_options": {"include_usage": True},
         }
     ).encode()
-    req = urllib.request.Request(URL, data=body, method="POST")  # noqa: S310
+    req = urllib.request.Request(URL, data=body, method="POST")
     req.add_header("Authorization", f"Bearer {_token()}")
     req.add_header("Content-Type", "application/json")
     req.add_header("Accept", "text/event-stream")
@@ -102,7 +102,7 @@ def turn(model: str, messages: list[dict], max_tokens: int) -> dict:
     text = ""
     usage: dict = {}
     timings: dict = {}
-    with urllib.request.urlopen(req, context=CTX, timeout=1500) as r:  # noqa: S310
+    with urllib.request.urlopen(req, context=CTX, timeout=1500) as r:
         for raw in r:
             line = raw.decode("utf-8", "replace").strip()
             if not line.startswith("data:"):

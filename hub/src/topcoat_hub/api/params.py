@@ -9,6 +9,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
+from topcoat_hub.api.param_answers import (
+    ParamChange,
+    ParamList,
+    ParamPresetOut,
+    ParamSet,
+    PresetApplied,
+)
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.live_settings import LiveSettings, SettingError
 from topcoat_hub.services import services
@@ -39,17 +46,17 @@ def _error(exc: SettingError) -> HTTPException:
     return HTTPException(status, detail={"code": exc.code, "message": str(exc)})
 
 
-@router.get("")
+@router.get("", response_model=ParamList)
 async def list_params(request: Request, _admin: CurrentUser = Depends(require_admin)) -> Any:
     return _live(request).view()
 
 
-@router.get("/export")
+@router.get("/export", response_model=ParamPresetOut)
 async def export_params(request: Request, _admin: CurrentUser = Depends(require_admin)) -> Any:
     return _live(request).export()
 
 
-@router.put("/import")
+@router.put("/import", response_model=PresetApplied)
 async def import_params(
     body: ParamPreset, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -65,7 +72,7 @@ async def import_params(
     return {"applied": sorted(checked)}
 
 
-@router.put("/{key}")
+@router.put("/{key}", response_model=ParamSet)
 async def set_param(
     key: str, body: ParamValue, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -77,7 +84,7 @@ async def set_param(
     return {"key": key, "value": value, "overridden": True}
 
 
-@router.delete("/{key}")
+@router.delete("/{key}", response_model=ParamSet)
 async def reset_param(
     key: str, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -89,7 +96,7 @@ async def reset_param(
     return {"key": key, "value": value, "overridden": False}
 
 
-@router.get("/{key}/history")
+@router.get("/{key}/history", response_model=list[ParamChange])
 async def param_history(
     key: str, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> Any:

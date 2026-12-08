@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import live_judge  # noqa: E402
+import live_judge
 
 ENV = Path(os.environ.get("TOPCOAT_ENV_FILE", "~/topcoat/deploy/hub.env")).expanduser()
 URL = os.environ.get("TOPCOAT_HUB_URL", "https://127.0.0.1:8443")
@@ -84,7 +84,7 @@ def api(method: str, path: str, body: object | None = None) -> Any:
     req.add_header("Authorization", f"Bearer {_token()}")
     if data:
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, context=CTX, timeout=120) as r:  # noqa: S310 - the hub on loopback
+    with urllib.request.urlopen(req, context=CTX, timeout=120) as r:
         raw = r.read()
     return json.loads(raw) if raw else None
 

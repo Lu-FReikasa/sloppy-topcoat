@@ -3,3 +3,13 @@
 # Checked with the hub's pinned ruff: cd hub && uv run ruff format --check ../scripts ../node/scripts
 line-length = 100
 target-version = "py312"
+
+# Lint rules for scripts/dev (tech debt review 2, finding 12): the hub's rule set, so a script that
+# imports hub internals is checked like hub code. Run from hub/ with the hub's pinned ruff:
+# cd hub && uv run ruff check ../scripts/dev
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "SIM"]
+# The scripts are the maintainer's tools against her own dev hub and database: long message
+# strings (the formatter keeps code short), assert, urlopen of the hub URL, subprocess with a
+# fixed argv and SQL built (with %) from the script's own values are their normal shape.
+ignore = ["B008", "E501", "S101", "S310", "S603", "S607", "S608", "UP031"]

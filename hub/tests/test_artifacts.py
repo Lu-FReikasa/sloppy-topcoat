@@ -30,6 +30,7 @@ def test_a_finished_task_files_its_report_in_the_library_not_in_a_chat(
     [item] = lib["artifacts"]
     assert item["task_id"] == t["id"] and item["unread"] is True and lib["unread"] == 1
     assert item["conversation_id"] is None and item["title"] == t["title"]
+    assert "body" not in item  # the text only on the artifact's own route
     full = client.get(f"/api/artifacts/{item['id']}", headers=AUTH).json()
     assert "ran out of memory" in full["body"]
     # read, then gone from the unread count
