@@ -123,18 +123,32 @@ jobs:
       # 20 min: a hung test ends with its goroutine dump in the log instead of a silent cancel
       # with no log, and the skipped tests are listed (a Windows-only test that skips on the
       # runner has not run; #586, #725). The whole -v log is kept as an artifact.
+      # The step limit (12 min) also ends a hang that go test's own timeout does not reach (a
+      # build or a child process holding the pipe open) as a failed step, not a cancelled job,
+      # so the two steps below still run. grep is line-buffered so the live log keeps up.
       - name: go test (verbose, log kept)
         shell: bash
+        timeout-minutes: 12
         env:
           CGO_ENABLED: "0"
         run: |
           set -o pipefail
           go test -v -timeout 8m ./... 2>&1 | tee ../go-test-windows.log \
-            | grep -vE '^(=== (RUN|PAUSE|CONT|NAME)|[[:space:]]*--- PASS)'
+            | grep --line-buffered -vE '^(=== (RUN|PAUSE|CONT|NAME)|[[:space:]]*--- PASS)'
       - name: skipped tests on windows
         if: always()
         shell: bash
-        run: grep -E -- '--- SKIP' ../go-test-windows.log || echo "no test was skipped"
+        run: |
+          if [ ! -f ../go-test-windows.log ]; then echo "no test log (the tests did not start)"; exit 0; fi
+          # Each skipped test under its package, with its log lines (the reason) from just before.
+          awk '
+            # indented lines just before a "--- SKIP" line are the test log (the reason)
+            /^=== / || /^[[:space:]]*--- (PASS|FAIL)/ { reason = ""; next }
+            /^    [^ ]/ && !/^[[:space:]]*--- / { line = $0; sub(/^[[:space:]]+/, "", line); reason = (reason == "" ? line : reason " | " line); next }
+            /^[[:space:]]*--- SKIP: / { name = $3; skips = skips "  " name "  " reason "\n"; reason = ""; n++; next }
+            /^(ok|FAIL)[[:space:]]+[^[:space:]]/ { if (skips != "") printf "%s\n%s", $2, skips; skips = ""; reason = ""; next }
+            END { if (skips != "") printf "(unfinished package)\n%s", skips; print n + 0 " skipped" }
+          ' ../go-test-windows.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
