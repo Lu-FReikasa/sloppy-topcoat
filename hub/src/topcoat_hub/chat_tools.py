@@ -405,6 +405,44 @@ def refers_to_place(text: str) -> bool:
     return 0 < len(t) <= 400 and bool(_HERE.search(t)) and not _SETUP.search(t)
 
 
+# the card itself, or a folder release by name
+_RELEASE_CARD = re.compile(
+    r"\bfreigabe-?karte|\b(ordner|verzeichnis)-?freigabe|\brelease\s+card"
+    r"|\b(folder|directory)\s+release\b",
+    re.I,
+)
+# a release verb ... ("Freigabe" alone also means an agent grant: "keine Freigabe für node-amd")
+_RELEASE_VERB = re.compile(
+    r"\bfreigabe\w*|\bfreigeb\w*|\bgib\b.{0,80}\bfrei\b|\bfrei\s*geben\b"
+    r"|\brelease\b|\bunlock\b",
+    re.I | re.S,
+)
+# ... with a folder as its object (a word for one, or a drive-letter path)
+_FOLDER_OBJECT = re.compile(
+    r"\b(ordner|verzeichnis|pfad|laufwerk|folder|directory|path|drive)\w*\b|\b[a-z]:[\\/]",
+    re.I,
+)
+
+# what the check of such a turn is told; the path comes from the conversation (D137)
+RELEASE_FOCUS = (
+    "The person asks for a one-off folder release (D137). If a folder must be read that no "
+    "files.* call may read now, finish with a files.release proposal: its node, the folder's full "
+    "drive-letter path as the conversation names it, and the reason. The hub shows the card; "
+    "never write one yourself."
+)
+
+
+def asks_for_release(text: str) -> bool:
+    """Does the person ask for a folder to be released (a release card)? "gib mir die
+    Freigabekarte", "gib den Ordner frei", "release the logs folder"."""
+    t = (text or "").strip()
+    if not 0 < len(t) <= 600:
+        return False
+    return bool(_RELEASE_CARD.search(t)) or bool(
+        _RELEASE_VERB.search(t) and _FOLDER_OBJECT.search(t)
+    )
+
+
 def fact_question(text: str) -> bool:
     """Is this a question about a fact of the world (people, dates, places, numbers) that the
     web answers better than a model's memory? The maintainer (2026-11-12): such a question is

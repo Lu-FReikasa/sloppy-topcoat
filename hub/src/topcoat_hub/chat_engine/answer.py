@@ -38,6 +38,7 @@ from topcoat_hub import (
     claims,
     conversation_context,
     effort_stages,
+    folder_releases,
     handoff,
     local_tools,
     offer_guard,
@@ -1943,6 +1944,11 @@ async def _plan_check(
         return None, None
     if not routable:
         return None, None  # no model can answer at all: the normal path says why
+    # the person asks for a release card and this chat may propose one (D137): every check this
+    # turn starts is told so, also a forced one or one that names a machine
+    turn.release_asked = any(
+        a.get("kind") == folder_releases.FOLDER_RELEASE for a in turn.actions
+    ) and chat_tools.asks_for_release(turn.last_user_text)
     if tools == "on":
         return "forced", None
     # the contract in the language of the question (else the person's own, D118 / issue #6)
@@ -2010,6 +2016,10 @@ async def _plan_check(
         admin=turn.application == "admin",
     )
     if need == "check":
+        return "detected", None
+    if turn.release_asked:
+        # "gib mir die Freigabekarte": only a check can propose a release, a plain answer can
+        # only say it cannot make cards (live D137, attempt 3)
         return "detected", None
     if await _can_decide(request, turn):
         turn.decide, turn.decide_groups = True, tool_groups.labels(keys)
@@ -2584,6 +2594,9 @@ async def _checked_answer(
         )
     else:
         task_text = chat_tools.task_prompt(turn.last_user_text, for_task, focus)
+    if turn.release_asked:
+        # also a check the hub starts with a fixed order (the question names one machine)
+        task_text += f"\n\n({chat_tools.RELEASE_FOCUS})"
     if turn.segment_block:
         # the summary of the closed part of the chat: a check that follows up on it needs it too
         task_text += "\n\n(" + turn.segment_block[: chat_tools.TASK_ANSWER_CHARS].strip() + ")"
