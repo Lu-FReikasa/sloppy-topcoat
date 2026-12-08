@@ -1223,7 +1223,9 @@ function Stage({
   const v = sheet?.view;
   return (
     <>
-      <div ref={root} className="sheet-stage" data-testid="sheet-stage">
+      {/* the desktop client's Esc leaves the stage before it hides the overlay (#599,
+          desktop/client.ts CLOSES_FIRST) */}
+      <div ref={root} className="sheet-stage" data-testid="sheet-stage" data-esc-first="">
       <header className="sheet-stage-head">
         {/* one line: a long title or artist is cut short, the buttons keep their place */}
         <div className="sheet-stage-info">
