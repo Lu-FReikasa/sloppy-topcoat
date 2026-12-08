@@ -659,7 +659,13 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     (key: string) => {
       const p = infos.find((x) => x.key === key);
       if (!p?.modules.includes("page.chat")) return;
-      change((s) => setView(s, key, { module: "page.chat", props: {} }));
+      // a chat already shown stays (#814: a view without an id would start a new one); else the
+      // window opens on a new chat
+      change((s) =>
+        s.views[key]?.module === "page.chat" && !s.minimised.includes(key)
+          ? s
+          : setView(s, key, { module: "page.chat", props: {} }),
+      );
       window.requestAnimationFrame(() =>
         document.querySelector<HTMLTextAreaElement>(`[data-program="${key}"] textarea`)?.focus(),
       );

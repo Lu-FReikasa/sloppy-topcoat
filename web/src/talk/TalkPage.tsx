@@ -1,3 +1,4 @@
+import { announceConversations } from "../chat/openChats";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { overlayOf } from "../desktop/state";
 import { useTranslation } from "react-i18next";
@@ -187,7 +188,9 @@ export function TalkPage({
   const input = useRef<HTMLTextAreaElement>(null);
   const room = useRef<HTMLElement>(null);
   useGrowingTextarea(input, draft, room);
-  const creating = useRef(false);
+  // the new chat being made for its first message: a second send (a key said while the typed one
+  // is still on its way) waits for the same one instead of making another (#814)
+  const creating = useRef<Promise<string | null> | null>(null);
   // a text another window handed over ("Look at this in Development") goes into the draft
   useEffect(() => {
     function take() {
@@ -209,20 +212,43 @@ export function TalkPage({
     api.chatSettings().then(setSettings, () => undefined);
   }, [api]);
 
-  // the conversation the person last spoke in, in this application
-  const mine = state.conversations.filter(
-    (c) => (c.application ?? DEFAULT_APPLICATION) === application,
-  );
-  const id = conversationId ?? mine[0]?.id;
+  // #814: the window opens on a new, empty chat; past ones are in Start's list and the archive. A
+  // chat the person opens on purpose (a link, the list, a hand-over) comes as `conversationId`.
+  // The new one is made only when its first message goes out: opening and closing the window
+  // leaves no empty conversation behind.
+  const [made, setMade] = useState<string | null>(null);
+  const id = conversationId ?? made ?? undefined;
   useEffect(() => {
-    if (!state.listLoaded) return;
-    if (id) {
-      if (!state.details[id]) open(id);
-    } else if (!creating.current) {
-      creating.current = true;
-      void create();
-    }
-  }, [state.listLoaded, id, state.details, open, create]);
+    if (id && !state.details[id]) open(id);
+  }, [id, state.details, open]);
+  // the hub refused to make the new chat: one calm line, the words stay in the input
+  const [makeFailed, setMakeFailed] = useState(false);
+  /** Makes the new chat for its first message; null when the hub refused. */
+  const makeChat = useCallback((): Promise<string | null> => {
+    if (creating.current) return creating.current;
+    setMakeFailed(false);
+    const making = create().then((c) => {
+      creating.current = null;
+      if (!c) {
+        setMakeFailed(true);
+        return null;
+      }
+      setMade(c.id);
+      announceConversations(); // Start lists it among the open chats at once
+      return c.id;
+    });
+    creating.current = making;
+    return making;
+  }, [create]);
+  /** No conversation yet: this window shows a new chat until its first message. */
+  const fresh = id === undefined;
+  // a new chat waits for typing: the input takes the focus when its window is the one in front
+  useEffect(() => {
+    if (!fresh) return;
+    const win = input.current?.closest(".dt-program");
+    if (!win || win.classList.contains("dt-focused")) input.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const detail = id ? state.details[id] : undefined;
   // a conversation of another application opened here (from the archive, a window's talk) keeps
@@ -413,7 +439,23 @@ export function TalkPage({
   useLayoutEffect(() => {
     sendSpoken.current = () => {
       const said = spoken.current;
-      if (said === null || !detail) return;
+      if (said === null) return;
+      if (!detail) {
+        if (!fresh) return;
+        // said into a new chat: it is made for this first message (#814)
+        spoken.current = null;
+        void makeChat().then((made) => {
+          if (made === null) {
+            // what was said is not lost: it waits in the input like a typed message
+            setDraft((d) => (d.trim() === "" ? said.text : `${d}\n${said.text}`));
+            return;
+          }
+          voiceAsked.current = { after: 0, stale: undefined, chat: made };
+          stick();
+          send(made, said.text, "auto");
+        });
+        return;
+      }
       if (said.chat !== detail.id) {
         spoken.current = null;
         stopVoice.current();
@@ -477,7 +519,23 @@ export function TalkPage({
   function submit() {
     const text = draft.trim();
     const images = pictures.images;
-    if (!detail || (!text && images.length === 0) || running) return;
+    if ((!detail && !fresh) || (!text && images.length === 0) || running) return;
+    if (!detail) {
+      // the first message of a new chat: the chat is made now, the text goes out into it; the
+      // input empties at once (a second Enter sends nothing twice) and gets the text back when
+      // the hub refused
+      setDraft("");
+      void makeChat().then((made) => {
+        if (made === null) {
+          setDraft((d) => (d.trim() === "" ? text : `${text}\n${d}`));
+          return;
+        }
+        pictures.clear();
+        stick();
+        send(made, text, "auto", images);
+      });
+      return;
+    }
     setDraft("");
     pictures.clear();
     stick();
@@ -502,8 +560,17 @@ export function TalkPage({
     lastAnswer?.status === "truncated" || lastAnswer?.status === "interrupted";
   return (
     <section ref={room} className="talk" aria-label={t("talk.label")}>
-      {(detail || headerActions) && (
+      {(detail || fresh || headerActions) && (
         <header className="talk-head" data-testid="talk-head">
+          {fresh && (
+            // a new chat says where it is and what it may use before it exists (#814); keeping
+            // it open or done comes with its first message
+            <ChatOrigin
+              application={application}
+              overview={overview}
+              internet={internetOn(overview, newChatScope ?? null, settings?.user.internet ?? true)}
+            />
+          )}
           {detail && (
             <ChatOrigin
               application={ownApp}
@@ -531,7 +598,7 @@ export function TalkPage({
         role="log"
         aria-live="polite"
       >
-        {!detail && <p className="muted">{t("app.loading")}</p>}
+        {!detail && !fresh && <p className="muted">{t("app.loading")}</p>}
         {detail && !wantBreak && !showEarlier && earlierSections.length > 0 && (
           <button
             type="button"
@@ -541,7 +608,7 @@ export function TalkPage({
             {t("talk.showEarlier")}
           </button>
         )}
-        {detail && history.length === 0 && !running && (
+        {(detail || fresh) && history.length === 0 && !running && (
           <div className="talk-empty">
             <IdleArt />
             <p className="muted">{t("talk.empty")}</p>
@@ -784,6 +851,11 @@ export function TalkPage({
               {t("talk.thinking")}
             </p>
           )}
+        {fresh && makeFailed && (
+          <p className="talk-calm" role="alert">
+            {t("talk.failed")}
+          </p>
+        )}
         {!running && stream?.error && (
           <p className="talk-calm" role="alert">
             {failedText(stream.error, t)}
@@ -908,7 +980,7 @@ export function TalkPage({
         }}
       >
         <ImageAttachButton
-          disabled={!detail}
+          disabled={!detail && !fresh}
           onFiles={(files) => void pictures.add(files)}
         />
         <textarea
@@ -927,7 +999,7 @@ export function TalkPage({
             void pictures.add(files);
           }}
         />
-        <PushToTalkButton voice={voice} scope={room} disabled={!detail} />
+        <PushToTalkButton voice={voice} scope={room} disabled={!detail && !fresh} />
         <LiveTalkButton live={live} disabled={!detail} />
         {running ? (
           <button type="button" onClick={() => detail && stop(detail.id)}>
@@ -937,7 +1009,7 @@ export function TalkPage({
           <button
             type="submit"
             className="primary"
-            disabled={!detail || (draft.trim() === "" && pictures.images.length === 0)}
+            disabled={(!detail && !fresh) || (draft.trim() === "" && pictures.images.length === 0)}
           >
             {t("talk.send")}
           </button>

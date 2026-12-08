@@ -61,7 +61,7 @@ function chat(detail: ConversationDetail, extra: Record<string, unknown> = {}) {
     ...extra,
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-  render(<TalkPage api={api} />);
+  render(<TalkPage api={api} conversationId={detail.id} />);
   return mock;
 }
 
