@@ -37,6 +37,7 @@ import re
 import ssl
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -225,6 +226,9 @@ def report_lines(run: dict[str, Any], details: bool = False) -> list[str]:
         )
     widths = [max(len(str(r[i])) for r in rows) for i in range(len(head))]
     lines = ["  ".join(str(c).ljust(w) for c, w in zip(r, widths, strict=True)) for r in rows]
+    lost = sum(1 for c in run["chats"] if (c["answers"].get(run["reference"]) or {}).get("error"))
+    if lost:
+        lines.append(f"left out: {lost} chat(s) the reference did not answer (see their 'error')")
     lines += [
         f"invented by {model}: " + ", ".join(f"{why} {n}" for why, n in t["invented_by"].items())
         for model, t in totals.items()
@@ -299,8 +303,11 @@ def run_models(
     candidates: list[str],
     ask: Ask,
     log: Callable[[str], None] = print,
+    save: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    models = [reference, *[c for c in candidates if c != reference]]
+    """Ask every model for every chat; ``save`` gets the run so far after each chat, so a run of
+    hours that breaks off keeps what it has."""
+    models = list(dict.fromkeys([reference, *candidates]))
     out: dict[str, Any] = {"reference": reference, "models": models, "chats": []}
     for chat in chats:
         entry: dict[str, Any] = {"id": chat["id"], "messages": len(chat["rows"]), "answers": {}}
@@ -316,6 +323,8 @@ def run_models(
                 f"{chat['id']} {model}: {len(result['statements'])} statements, {result['seconds']} s"
             )
         out["chats"].append(entry)
+        if save is not None:
+            save(out)
     return out
 
 
@@ -362,8 +371,13 @@ def _client() -> Callable[[str, str, Any], Any]:
             method=method,
             headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, context=ctx, timeout=900) as resp:
-            return json.loads(resp.read())
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=900) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as exc:
+            # the hub's reason (model_unavailable, a node that is busy ...) is in the body
+            detail = exc.read(300).decode("utf-8", "replace")
+            raise RuntimeError(f"HTTP {exc.code}: {detail}") from exc
 
     return call
 
@@ -396,8 +410,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(chats)} conversations written to {args.out} (chat text: do not commit)")
         return 0
     chats = json.loads(Path(args.chats).read_text(encoding="utf-8"))
-    run = run_models(chats, args.reference, args.candidates, lambda p, b: call("POST", p, b))
-    Path(args.out).write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def save(run: dict[str, Any]) -> None:
+        Path(args.out).write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    run = run_models(
+        chats, args.reference, args.candidates, lambda p, b: call("POST", p, b), save=save
+    )
     print("\n".join(report_lines(run)))
     return 0
 

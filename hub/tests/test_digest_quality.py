@@ -127,6 +127,7 @@ def test_empty_and_failed_answers_are_counted_and_a_failed_reference_drops_the_c
     # the reference failed on a second chat: that chat counts for nobody
     run2 = run_of({"ref@a": RuntimeError("x"), "cand@b": answer(REF)}, [other])
     assert dq.score(run2)["cand@b"]["chats"] == 0
+    assert any(line.startswith("left out: 1 chat") for line in dq.report_lines(run2))
 
 
 def test_the_reference_scores_itself_fully_and_the_report_has_a_row_per_model() -> None:
@@ -167,3 +168,26 @@ def test_export_skips_short_and_screen_read_chats_and_keeps_message_order() -> N
     assert set(out[0]["rows"][0]) == {"id", "role", "content"}
     assert "/api/conversations/b" not in seen and "/api/conversations/d" not in seen
     assert [c["id"] for c in dq.export_chats(get, limit=5)] == ["a", "d"]
+
+
+def test_each_model_is_asked_once_and_the_run_is_saved_after_every_chat() -> None:
+    asked: list[str] = []
+    saved: list[int] = []
+
+    def ask(path: str, body: dict[str, Any]) -> dict[str, Any]:
+        asked.append(body["model"])
+        return answer(REF)
+
+    second = {**CHAT, "id": "c2"}
+    run = dq.run_models(
+        [CHAT, second],
+        "big@a",
+        ["small@b", "big@a", "small@b"],
+        ask,
+        log=lambda _: None,
+        save=lambda r: saved.append(len(r["chats"])),
+    )
+    assert run["models"] == ["big@a", "small@b"]
+    assert asked == ["big@a", "small@b"] * 2
+    # a run that breaks off after the first chat still has that chat on disk
+    assert saved == [1, 2]
