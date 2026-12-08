@@ -1397,8 +1397,12 @@ td.resident input.priority {
   margin-bottom: 0;
 }
 
+/* Code takes a tint of the text around it, not the look's --track (#816): an answer can stand on a
+   ground of its own (the figure's light paper in every look), where the dark track left dark text
+   on dark. A tint of the text keeps the text's own contrast to its ground, whatever that is. */
 .markdown code {
-  background: var(--track);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
   border-radius: 4px;
   padding: 0.05rem 0.3rem;
   font-size: 0.9em;
@@ -1416,7 +1420,8 @@ td.resident input.priority {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow-x: hidden;
-  background: var(--track);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
   border-radius: var(--radius);
   font-size: 0.85rem;
 }

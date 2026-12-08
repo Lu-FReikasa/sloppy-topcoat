@@ -417,3 +417,62 @@ describe("the system palette outside the looks", () => {
     expect(light["--bad"]).toBe("#c53030");
   });
 });
+
+/** Code in an answer (#816): inline code and code blocks take a tint of the text around them, so
+ *  they stay readable on every ground an answer stands on, the figure's fixed light paper included
+ *  (the look's dark --track under the paper's dark text was unreadable). */
+const TINT = /^color-mix\(in srgb, currentColor (\d+)%, transparent\)$/;
+
+describe("code in an answer", () => {
+  const tintOf = (selector: string): number => {
+    const d = decls("styles.css", selector);
+    expect(d.color, `${selector} color`).toBe("inherit");
+    const m = TINT.exec(d.background ?? "");
+    expect(m, `${selector} background ${d.background}`).not.toBeNull();
+    return Number(m![1]) / PERCENT;
+  };
+  const mix = (fg: RGB, bg: RGB, share: number): RGB => fg.map((c, i) => Math.round(c * share + bg[i]! * (1 - share))) as RGB;
+  /** Text and ground of every place an answer is written: the looks at every hue, the desk's papers,
+   *  the system palette, and the figure's light papers (clipper.css). */
+  const grounds = (): { what: string; fg: RGB; bg: RGB }[] => {
+    const looks = (["terminal", "leitstand"] as const).flatMap((look) =>
+      HUES.flatMap((hue) => {
+        const vars = looksVars(look, hue);
+        return ["--surface", "--bg"].map((g) => ({ what: `${look} hue ${hue} on ${g}`, fg: colour("var(--text)", vars), bg: colour(`var(${g})`, vars) }));
+      }),
+    );
+    const sheet = "desktop/schreibtisch.css";
+    const slip = decls(sheet, ".dt-look-schreibtisch .dt-program");
+    const vars = { ...looksVars("schreibtisch", ANY_HUE), ...slip };
+    const papers = [
+      colour(slip["--paper"]!, {}),
+      ...SHEETS[sheet]!.filter((r) => r.selector.startsWith(PAPER_RULE) && r.decls.background).flatMap((r) =>
+        [...r.decls.background!.matchAll(PAPER_HEX)].map((m) => colour(m[0], {})),
+      ),
+    ].map((bg, i) => ({ what: `desk paper ${i}`, fg: colour("var(--text)", vars), bg }));
+    const light = decls("styles.css", ":root");
+    const dark: Vars = {
+      ...light,
+      ...Object.assign({}, ...SHEETS["styles.css"]!.filter((r) => r.selector === ":root" && r.within === DARK_SCHEME).map((r) => r.decls)),
+    };
+    const system = Object.entries({ light, dark }).flatMap(([name, v]) =>
+      ["--surface", "--bg"].map((g) => ({ what: `system ${name} on ${g}`, fg: colour("var(--text)", v), bg: colour(`var(${g})`, v) })),
+    );
+    const clipper = parseCss(readFileSync("src/persona/clipper.css", "utf8"));
+    const figure = [".clipper-comic", ".clipper-pixel-line.is-clipper"].map((selector) => {
+      const d = Object.assign({}, ...clipper.filter((r) => r.selector === selector && r.within === "").map((r) => r.decls));
+      return { what: `figure ${selector}`, fg: colour(d.color, {}), bg: colour(d.background, {}) };
+    });
+    return [...looks, ...papers, ...system, ...figure];
+  };
+
+  it("keeps inline code and code blocks readable on every ground an answer stands on (#816)", () => {
+    const all = grounds();
+    expect(all.length).toBeGreaterThan(HUES.length * 4);
+    const pairs = [".markdown code", ".code-block pre"].flatMap((selector) => {
+      const share = tintOf(selector);
+      return all.map((g) => ({ what: `${selector} ${g.what}`, fg: g.fg, bg: mix(g.fg, g.bg, share) }));
+    });
+    expect(worst(pairs)).toEqual([]);
+  });
+});
