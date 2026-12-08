@@ -405,6 +405,44 @@ class ProposalService:
 
     # --- the agent proposes ---------------------------------------------------------------
 
+    async def precheck(
+        self,
+        caller: Caller,
+        task_id: uuid.UUID,
+        raw: list[dict[str, Any]],
+        evidence_tags: dict[str, str],
+        allowed: list[dict[str, Any]] | None = None,
+    ) -> list[str]:
+        """Why each proposal of a draft finish would be dropped, without storing anything: the run
+        hears it once and may fix it before the finish counts (live D137: a release proposed with a
+        doubled backslash was dropped, only a diagnosis note said so, and no card came)."""
+        if not self.enabled or not raw:
+            return []
+        try:
+            proposable = await self.tools.proposable_tools(caller)
+            if allowed is not None:
+                offered = {(str(t.get("node")), str(t.get("capability"))) for t in allowed}
+                proposable = [t for t in proposable if (t["node"], t["capability"]) in offered]
+            async with self.sessionmaker() as db:
+                evidence = {
+                    e.ref: e
+                    for e in await db.scalars(
+                        select(AgentEvidence).where(
+                            AgentEvidence.task_id == task_id,
+                            AgentEvidence.user_id == caller.user_id,
+                        )
+                    )
+                }
+            out: list[str] = []
+            for item in raw[: self.settings.proposals_max_per_task]:
+                _, why = self._check(caller, task_id, item, proposable, evidence, evidence_tags)
+                if why:
+                    out.append(why)
+            return out
+        except Exception:  # a check before the finish never stops a finish
+            log.exception("agent task %s: the proposal precheck failed", task_id)
+            return []
+
     async def create_from_finish(
         self,
         caller: Caller,
@@ -653,7 +691,9 @@ class ProposalService:
         reason = _text(item.get("reason"))
         if not reason:
             return None, f"{cap}: missing reason (why the folder must be read)"
-        path = args.get("path")
+        # a path written with JSON escaping twice (C:\\X\\y) means C:\X\y (live D137 on a
+        # Windows node); the card shows the path as it will be released
+        path = folder_releases.normal_path(args.get("path"))
         why = folder_releases.path_refused(path)
         if why:
             return None, f"{cap}: {why}"

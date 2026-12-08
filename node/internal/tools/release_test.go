@@ -325,3 +325,20 @@ func TestReleaseDenySystemLeftovers(t *testing.T) {
 		}
 	}
 }
+
+// A read outside any folder on a node that takes one-off releases names the way to one (live
+// D137: the model never learnt that files.release exists from the refusal); without releases, or
+// under a release already, the refusal stays as it was.
+func TestRefusalNamesTheReleaseWay(t *testing.T) {
+	rel, lasting := releaseTree(t)
+	in := mustJSON(map[string]any{"path": filepath.Join(rel, "crash.log")})
+	if _, err := invoke(t, releaseOpts(Options{}), "files.read", in); err == nil || !strings.Contains(err.Error(), "files.release") {
+		t.Fatalf("release-only node: %v", err)
+	}
+	if _, err := invoke(t, releaseOpts(Options{ReadRoots: []string{lasting}}), "files.read", in); err == nil || !strings.Contains(err.Error(), "files.release") {
+		t.Fatalf("outside the lasting roots: %v", err)
+	}
+	if _, err := invoke(t, Options{ReadRoots: []string{lasting}}, "files.read", in); err == nil || strings.Contains(err.Error(), "files.release") {
+		t.Fatalf("a node without releases names them: %v", err)
+	}
+}

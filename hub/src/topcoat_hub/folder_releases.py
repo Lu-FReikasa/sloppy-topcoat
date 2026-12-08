@@ -29,6 +29,7 @@ import functools
 import json
 import logging
 import os
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -165,6 +166,14 @@ def path_refused(path: Any) -> str:
             "this folder is on the list of what is never released (passwords, browser data, keys)"
         )
     return ""
+
+
+def normal_path(path: Any) -> Any:
+    """A Windows path with doubled (or longer runs of) backslashes as a model writes it when it
+    escapes JSON twice: ``C:\\\\X\\\\y`` -> ``C:\\X\\y``. Anything else is returned as it is."""
+    if not isinstance(path, str):
+        return path
+    return re.sub(r"\\{2,}", r"\\", path.strip())
 
 
 def covers(root: str, path: Any) -> bool:

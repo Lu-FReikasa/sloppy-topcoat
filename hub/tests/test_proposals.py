@@ -219,6 +219,8 @@ def test_a_run_cannot_propose_an_action_outside_its_scope(client: TestClient, co
         tool("vm-docker", "docker.ps"),
         tool("vm-docker", "docker.logs", container="web"),
         finish_with(proposal(node="vm-other"), proposal()),
+        # told once that the hub would drop one (#811), the model finishes the same way again
+        finish_with(proposal(node="vm-other"), proposal()),
     )
 
     async def create() -> uuid.UUID:

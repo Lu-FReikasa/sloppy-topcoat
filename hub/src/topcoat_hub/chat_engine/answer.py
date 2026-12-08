@@ -2801,7 +2801,7 @@ async def _checked_answer(
         ) and chat_tools.tried_to_write(check.result, turn.application in WRITING_APPLICATIONS):
             # nothing waits for a click: the answer must not say it does (live 2026-11-15: "der
             # Batch ist vorbereitet" over a run that prepared nothing; 7 of 70 answers in 5 days)
-            block += "\n\n" + chat_tools.NOTHING_PREPARED
+            block += "\n\n" + chat_tools.NOTHING_PREPARED + chat_tools.dropped_line(check.result)
         system = chat.system_prompt(
             turn.user_prompt,
             turn.address,
