@@ -243,6 +243,45 @@
     "title": "AddRepo",
     "type": "object"
    },
+   "AkteSize": {
+    "additionalProperties": false,
+    "properties": {
+     "events": {
+      "title": "Events",
+      "type": "integer"
+     },
+     "events_bytes": {
+      "title": "Events Bytes",
+      "type": "integer"
+     },
+     "versions": {
+      "title": "Versions",
+      "type": "integer"
+     },
+     "versions_bytes": {
+      "title": "Versions Bytes",
+      "type": "integer"
+     },
+     "warn_mb": {
+      "title": "Warn Mb",
+      "type": "integer"
+     },
+     "warning": {
+      "title": "Warning",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "events",
+     "versions",
+     "events_bytes",
+     "versions_bytes",
+     "warn_mb",
+     "warning"
+    ],
+    "title": "AkteSize",
+    "type": "object"
+   },
    "AnswerSummary": {
     "additionalProperties": false,
     "description": "What answering a question did: the note that is right now, when there is one.",
@@ -513,6 +552,268 @@
      "max_runs"
     ],
     "title": "BatchBody",
+    "type": "object"
+   },
+   "BatchDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "max_runs": {
+      "title": "Max Runs",
+      "type": "integer"
+     },
+     "node_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Node Ids",
+      "type": "array"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "runs": {
+      "title": "Runs",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "stop_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Reason"
+     },
+     "stopped_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stopped At"
+     },
+     "tasks": {
+      "items": {
+       "$ref": "#/components/schemas/BatchTask"
+      },
+      "title": "Tasks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "project_id",
+     "node_ids",
+     "max_runs",
+     "runs",
+     "status",
+     "stop_reason",
+     "created_at",
+     "stopped_at",
+     "tasks"
+    ],
+    "title": "BatchDetail",
+    "type": "object"
+   },
+   "BatchList": {
+    "additionalProperties": false,
+    "properties": {
+     "batches": {
+      "items": {
+       "$ref": "#/components/schemas/BatchOut"
+      },
+      "title": "Batches",
+      "type": "array"
+     }
+    },
+    "required": [
+     "batches"
+    ],
+    "title": "BatchList",
+    "type": "object"
+   },
+   "BatchOut": {
+    "additionalProperties": false,
+    "description": "A batch of runs (``project_runs.batch_view``).",
+    "properties": {
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "max_runs": {
+      "title": "Max Runs",
+      "type": "integer"
+     },
+     "node_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Node Ids",
+      "type": "array"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "runs": {
+      "title": "Runs",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "stop_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Reason"
+     },
+     "stopped_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stopped At"
+     }
+    },
+    "required": [
+     "id",
+     "project_id",
+     "node_ids",
+     "max_runs",
+     "runs",
+     "status",
+     "stop_reason",
+     "created_at",
+     "stopped_at"
+    ],
+    "title": "BatchOut",
+    "type": "object"
+   },
+   "BatchTask": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "class": {
+      "title": "Class"
+     },
+     "mode": {
+      "title": "Mode",
+      "type": "string"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "waits_for": {
+      "items": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "title": "Waits For",
+      "type": "array"
+     }
+    },
+    "required": [
+     "node_id",
+     "number",
+     "title",
+     "status",
+     "reason",
+     "class",
+     "waits_for",
+     "application",
+     "mode"
+    ],
+    "title": "BatchTask",
     "type": "object"
    },
    "BenchRun": {
@@ -1163,6 +1464,173 @@
      "depths"
     ],
     "title": "Catalogue",
+    "type": "object"
+   },
+   "ChainCheck": {
+    "additionalProperties": false,
+    "properties": {
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "problems": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     }
+    },
+    "required": [
+     "ok",
+     "problems"
+    ],
+    "title": "ChainCheck",
+    "type": "object"
+   },
+   "ChangeSetList": {
+    "additionalProperties": false,
+    "properties": {
+     "change_sets": {
+      "items": {
+       "$ref": "#/components/schemas/ChangeSetOut"
+      },
+      "title": "Change Sets",
+      "type": "array"
+     }
+    },
+    "required": [
+     "change_sets"
+    ],
+    "title": "ChangeSetList",
+    "type": "object"
+   },
+   "ChangeSetOut": {
+    "additionalProperties": false,
+    "description": "A change set (``project_changesets.view``); a set of one call carries its card in\n``preview[0].call``.",
+    "properties": {
+     "applied": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Applied",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "decided_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided At"
+     },
+     "dependants": {
+      "additionalProperties": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "title": "Dependants",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "operations": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Operations",
+      "type": "array"
+     },
+     "preview": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Preview",
+      "type": "array"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Result"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "project_id",
+     "task_id",
+     "title",
+     "summary",
+     "operations",
+     "preview",
+     "dependants",
+     "status",
+     "applied",
+     "result",
+     "created_at",
+     "decided_at"
+    ],
+    "title": "ChangeSetOut",
     "type": "object"
    },
    "ChatModel": {
@@ -3150,6 +3618,186 @@
     "title": "EnabledBody",
     "type": "object"
    },
+   "EventActor": {
+    "additionalProperties": false,
+    "properties": {
+     "agent_task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Task Id"
+     },
+     "app": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "App"
+     },
+     "chain_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chain Id"
+     },
+     "change_set_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Change Set Id"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "app",
+     "agent_task_id",
+     "chain_id",
+     "change_set_id"
+    ],
+    "title": "EventActor",
+    "type": "object"
+   },
+   "EventOut": {
+    "additionalProperties": false,
+    "description": "One event of a project's Akte (``project_events.view``).",
+    "properties": {
+     "actor": {
+      "$ref": "#/components/schemas/EventActor"
+     },
+     "at": {
+      "title": "At",
+      "type": "string"
+     },
+     "group_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Group Id"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "label": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Label",
+      "type": "object"
+     },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Id"
+     },
+     "node_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Ref"
+     },
+     "node_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Title"
+     },
+     "payload": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Payload"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "project_title": {
+      "title": "Project Title",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "seq": {
+      "title": "Seq",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "seq",
+     "at",
+     "kind",
+     "label",
+     "project_id",
+     "project_title",
+     "node_id",
+     "node_ref",
+     "node_title",
+     "actor",
+     "group_id",
+     "payload",
+     "reason"
+    ],
+    "title": "EventOut",
+    "type": "object"
+   },
    "Evidence": {
     "additionalProperties": false,
     "properties": {
@@ -3212,6 +3860,27 @@
     "title": "FeedbackBody",
     "type": "object"
    },
+   "FiledIssue": {
+    "additionalProperties": false,
+    "properties": {
+     "similar": {
+      "items": {
+       "$ref": "#/components/schemas/SimilarIssue"
+      },
+      "title": "Similar",
+      "type": "array"
+     },
+     "task": {
+      "$ref": "#/components/schemas/NodeOut"
+     }
+    },
+    "required": [
+     "task",
+     "similar"
+    ],
+    "title": "FiledIssue",
+    "type": "object"
+   },
    "FixBody": {
     "additionalProperties": false,
     "properties": {
@@ -3225,6 +3894,218 @@
      "theme"
     ],
     "title": "FixBody",
+    "type": "object"
+   },
+   "FixIssue": {
+    "additionalProperties": false,
+    "properties": {
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "number",
+     "title"
+    ],
+    "title": "FixIssue",
+    "type": "object"
+   },
+   "FixOut": {
+    "additionalProperties": false,
+    "description": "A fix of an issue (``issue_fixes.fix_view``); the list of running fixes adds its issue.",
+    "properties": {
+     "base_commit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Commit"
+     },
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Branch"
+     },
+     "commit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commit"
+     },
+     "core_paths": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Core Paths",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "diff": {
+      "title": "Diff",
+      "type": "string"
+     },
+     "diff_sha256": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Diff Sha256"
+     },
+     "edits": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Edits",
+      "type": "array"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "failure_print": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failure Print"
+     },
+     "files": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Files",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "issue": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FixIssue"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "issue_id": {
+      "title": "Issue Id",
+      "type": "string"
+     },
+     "rollout": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rollout"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     },
+     "tests": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tests"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "id",
+     "issue_id",
+     "summary",
+     "state",
+     "edits",
+     "files",
+     "branch",
+     "base_commit",
+     "commit",
+     "diff",
+     "diff_sha256",
+     "core_paths",
+     "tests",
+     "rollout",
+     "error",
+     "failure_print",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "FixOut",
     "type": "object"
    },
    "FixRollout": {
@@ -3891,6 +4772,21 @@
     "title": "FromTemplate",
     "type": "object"
    },
+   "GivenPlan": {
+    "additionalProperties": false,
+    "properties": {
+     "plan": {
+      "additionalProperties": true,
+      "title": "Plan",
+      "type": "object"
+     }
+    },
+    "required": [
+     "plan"
+    ],
+    "title": "GivenPlan",
+    "type": "object"
+   },
    "GivenPlanBody": {
     "additionalProperties": false,
     "properties": {
@@ -4333,6 +5229,77 @@
     "title": "IssueBody",
     "type": "object"
    },
+   "IssueConfirmed": {
+    "additionalProperties": false,
+    "properties": {
+     "run": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Run"
+     },
+     "task": {
+      "$ref": "#/components/schemas/NodeOut"
+     }
+    },
+    "required": [
+     "task",
+     "run"
+    ],
+    "title": "IssueConfirmed",
+    "type": "object"
+   },
+   "IssueFixes": {
+    "additionalProperties": false,
+    "properties": {
+     "fixes": {
+      "items": {
+       "$ref": "#/components/schemas/FixOut"
+      },
+      "title": "Fixes",
+      "type": "array"
+     },
+     "plan": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan"
+     },
+     "probe_mandate": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MandateOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "probe_scope": {
+      "title": "Probe Scope",
+      "type": "string"
+     }
+    },
+    "required": [
+     "fixes",
+     "plan",
+     "probe_mandate",
+     "probe_scope"
+    ],
+    "title": "IssueFixes",
+    "type": "object"
+   },
    "ItemCreate": {
     "additionalProperties": false,
     "properties": {
@@ -4442,6 +5409,149 @@
      }
     },
     "title": "IterateBody",
+    "type": "object"
+   },
+   "IterationOut": {
+    "additionalProperties": false,
+    "description": "A result as one iteration of a task (``project_iterations.iteration_view``).",
+    "properties": {
+     "based_on": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Based On"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "feedback": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Feedback"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "iteration": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Iteration"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "theme": {
+      "title": "Theme",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "number",
+     "iteration",
+     "based_on",
+     "feedback",
+     "theme",
+     "created_at"
+    ],
+    "title": "IterationOut",
+    "type": "object"
+   },
+   "IterationStarted": {
+    "additionalProperties": false,
+    "properties": {
+     "run": {
+      "title": "Run",
+      "type": "string"
+     },
+     "task": {
+      "title": "Task",
+      "type": "string"
+     }
+    },
+    "required": [
+     "task",
+     "run"
+    ],
+    "title": "IterationStarted",
+    "type": "object"
+   },
+   "Iterations": {
+    "additionalProperties": false,
+    "properties": {
+     "iterating": {
+      "title": "Iterating",
+      "type": "boolean"
+     },
+     "iterations": {
+      "items": {
+       "$ref": "#/components/schemas/IterationOut"
+      },
+      "title": "Iterations",
+      "type": "array"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "requirements": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Requirements",
+      "type": "array"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "task": {
+      "title": "Task",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "task",
+     "title",
+     "number",
+     "revision",
+     "requirements",
+     "iterating",
+     "iterations"
+    ],
+    "title": "Iterations",
     "type": "object"
    },
    "KeyRequest": {
@@ -4987,6 +6097,23 @@
     "title": "ListedRepo",
     "type": "object"
    },
+   "LiveFixes": {
+    "additionalProperties": false,
+    "properties": {
+     "fixes": {
+      "items": {
+       "$ref": "#/components/schemas/FixOut"
+      },
+      "title": "Fixes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "fixes"
+    ],
+    "title": "LiveFixes",
+    "type": "object"
+   },
    "LoggedOut": {
     "additionalProperties": false,
     "description": "Where the issuer ends its own sign-in too (null without one).",
@@ -5050,6 +6177,130 @@
      }
     },
     "title": "MachinesBody",
+    "type": "object"
+   },
+   "MandateOut": {
+    "additionalProperties": false,
+    "description": "A project mandate (``project_mandates.mandate_view``).",
+    "properties": {
+     "actions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Actions",
+      "type": "array"
+     },
+     "branch": {
+      "title": "Branch",
+      "type": "string"
+     },
+     "chain_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chain Id"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "expires_at": {
+      "title": "Expires At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "not_covered": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Not Covered",
+      "type": "array"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "push": {
+      "title": "Push",
+      "type": "boolean"
+     },
+     "repo": {
+      "title": "Repo",
+      "type": "string"
+     },
+     "revoked_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revoked At"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "target": {
+      "title": "Target",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "uses": {
+      "title": "Uses",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "project_id",
+     "chain_id",
+     "target",
+     "actions",
+     "repo",
+     "branch",
+     "push",
+     "text",
+     "expires_at",
+     "created_at",
+     "revoked_at",
+     "uses",
+     "last_used_at",
+     "state",
+     "not_covered"
+    ],
+    "title": "MandateOut",
     "type": "object"
    },
    "ManifestProblems": {
@@ -9049,6 +10300,31 @@
     "title": "NotificationSettings",
     "type": "object"
    },
+   "OpenIssuesChecked": {
+    "additionalProperties": false,
+    "properties": {
+     "batch": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BatchOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "batch",
+     "count"
+    ],
+    "title": "OpenIssuesChecked",
+    "type": "object"
+   },
    "PageUpdate": {
     "additionalProperties": false,
     "description": "The person's order: only the fields that are present change.",
@@ -13018,6 +14294,176 @@
     "title": "RunList",
     "type": "object"
    },
+   "RunRecord": {
+    "additionalProperties": false,
+    "properties": {
+     "chain": {
+      "items": {
+       "$ref": "#/components/schemas/RunStep"
+      },
+      "title": "Chain",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "no_result": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "No Result"
+     },
+     "outcome": {
+      "title": "Outcome"
+     },
+     "parent_run_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Run Id"
+     },
+     "program": {
+      "title": "Program"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "seconds_by_work": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Seconds By Work",
+      "type": "object"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "stop_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Reason"
+     },
+     "used": {
+      "items": {
+       "$ref": "#/components/schemas/RunUse"
+      },
+      "title": "Used",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "parent_run_id",
+     "status",
+     "program",
+     "outcome",
+     "stop_reason",
+     "error",
+     "model",
+     "created_at",
+     "finished_at",
+     "result",
+     "no_result",
+     "chain",
+     "used",
+     "seconds_by_work"
+    ],
+    "title": "RunRecord",
+    "type": "object"
+   },
+   "RunResult": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "number",
+     "title"
+    ],
+    "title": "RunResult",
+    "type": "object"
+   },
    "RunScope": {
     "additionalProperties": false,
     "description": "What the start card showed and the person confirmed (D83): the run changes the nodes of\nthis one project on its own, deletes nothing, and the scope ends with the run.",
@@ -13046,6 +14492,129 @@
     "title": "RunScope",
     "type": "object"
    },
+   "RunStep": {
+    "additionalProperties": false,
+    "description": "One run of a chain (``RunService.run_record``).",
+    "properties": {
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "no_result": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "No Result"
+     },
+     "outcome": {
+      "title": "Outcome"
+     },
+     "parent_run_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Run Id"
+     },
+     "program": {
+      "title": "Program"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "stop_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Reason"
+     }
+    },
+    "required": [
+     "id",
+     "parent_run_id",
+     "status",
+     "program",
+     "outcome",
+     "stop_reason",
+     "error",
+     "model",
+     "created_at",
+     "finished_at",
+     "result",
+     "no_result"
+    ],
+    "title": "RunStep",
+    "type": "object"
+   },
    "RunStopped": {
     "additionalProperties": false,
     "properties": {
@@ -13058,6 +14627,35 @@
      "stopped"
     ],
     "title": "RunStopped",
+    "type": "object"
+   },
+   "RunUse": {
+    "additionalProperties": false,
+    "properties": {
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     },
+     "work": {
+      "title": "Work",
+      "type": "string"
+     }
+    },
+    "required": [
+     "work",
+     "model",
+     "node",
+     "requests"
+    ],
+    "title": "RunUse",
     "type": "object"
    },
    "SaveBody": {
@@ -14302,6 +15900,30 @@
      }
     },
     "title": "SheetUpdate",
+    "type": "object"
+   },
+   "SimilarIssue": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "number",
+     "title"
+    ],
+    "title": "SimilarIssue",
     "type": "object"
    },
    "SnapshotPersona": {
@@ -16080,6 +17702,35 @@
      "more"
     ],
     "title": "Thread",
+    "type": "object"
+   },
+   "Timeline": {
+    "additionalProperties": false,
+    "properties": {
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/EventOut"
+      },
+      "title": "Events",
+      "type": "array"
+     },
+     "next_after": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next After"
+     }
+    },
+    "required": [
+     "events",
+     "next_after"
+    ],
+    "title": "Timeline",
     "type": "object"
    },
    "TimezoneRequest": {
@@ -27982,9 +29633,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Akte Size Api Project Akte Size Get",
-         "type": "object"
+         "$ref": "#/components/schemas/AkteSize"
         }
        }
       },
@@ -28015,9 +29664,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Batch State Api Project Batches  Batch Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/BatchDetail"
         }
        }
       },
@@ -28058,9 +29705,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Stop Batch Api Project Batches  Batch Id  Stop Post",
-         "type": "object"
+         "$ref": "#/components/schemas/BatchOut"
         }
        }
       },
@@ -28211,9 +29856,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Change Sets Api Project Changesets Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ChangeSetList"
         }
        }
       },
@@ -28253,9 +29896,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Change Set Api Project Changesets  Set Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ChangeSetOut"
         }
        }
       },
@@ -28306,9 +29947,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Apply Change Set Api Project Changesets  Set Id  Apply Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ChangeSetOut"
         }
        }
       },
@@ -28348,9 +29987,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Refuse Change Set Api Project Changesets  Set Id  Refuse Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ChangeSetOut"
         }
        }
       },
@@ -28401,9 +30038,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Live Fixes Api Project Fixes Get",
-         "type": "object"
+         "$ref": "#/components/schemas/LiveFixes"
         }
        }
       },
@@ -28434,9 +30069,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Apply Fix Api Project Fixes  Fix Id  Apply Post",
-         "type": "object"
+         "$ref": "#/components/schemas/FixOut"
         }
        }
       },
@@ -28476,9 +30109,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Discard Fix Api Project Fixes  Fix Id  Discard Post",
-         "type": "object"
+         "$ref": "#/components/schemas/FixOut"
         }
        }
       },
@@ -28536,9 +30167,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Rollout Fix Api Project Fixes  Fix Id  Rollout Post",
-         "type": "object"
+         "$ref": "#/components/schemas/FixOut"
         }
        }
       },
@@ -28577,9 +30206,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response File Issue Api Project Issues Post",
-         "type": "object"
+         "$ref": "#/components/schemas/FiledIssue"
         }
        }
       },
@@ -28618,9 +30245,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Check Open Issues Api Project Issues Check Open Post",
-         "type": "object"
+         "$ref": "#/components/schemas/OpenIssuesChecked"
         }
        }
       },
@@ -29208,9 +30833,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Confirm Issue Api Project Nodes  Node Id  Confirm Post",
-         "type": "object"
+         "$ref": "#/components/schemas/IssueConfirmed"
         }
        }
       },
@@ -29405,9 +31028,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Fixes Api Project Nodes  Node Id  Fixes Get",
-         "type": "object"
+         "$ref": "#/components/schemas/IssueFixes"
         }
        }
       },
@@ -29499,9 +31120,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Iterate Node Api Project Nodes  Node Id  Iterate Post",
-         "type": "object"
+         "$ref": "#/components/schemas/IterationStarted"
         }
        }
       },
@@ -29542,9 +31161,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Iterations Api Project Nodes  Node Id  Iterations Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Iterations"
         }
        }
       },
@@ -29781,9 +31398,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Give Plan Api Project Nodes  Node Id  Plan Post",
-         "type": "object"
+         "$ref": "#/components/schemas/GivenPlan"
         }
        }
       },
@@ -30266,9 +31881,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Run Node Api Project Nodes  Node Id  Run Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Task"
         }
        }
       },
@@ -30802,9 +32415,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Batches Api Project Projects  Project Id  Batches Get",
-         "type": "object"
+         "$ref": "#/components/schemas/BatchList"
         }
        }
       },
@@ -30853,9 +32464,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Batch Api Project Projects  Project Id  Batches Post",
-         "type": "object"
+         "$ref": "#/components/schemas/BatchOut"
         }
        }
       },
@@ -31339,9 +32948,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Start Run Api Project Projects  Project Id  Runs Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Task"
         }
        }
       },
@@ -31483,9 +33090,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Timeline Api Project Projects  Project Id  Timeline Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Timeline"
         }
        }
       },
@@ -31526,9 +33131,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Verify Timeline Api Project Projects  Project Id  Timeline Verify Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ChainCheck"
         }
        }
       },
@@ -31682,9 +33285,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Run Api Project Runs  Run Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/RunRecord"
         }
        }
       },
