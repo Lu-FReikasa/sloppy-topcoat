@@ -434,3 +434,22 @@ def test_the_hub_judges_the_shared_rule_cases(
         assert res["ok"] is True, res
     else:
         assert res["ok"] is False and problem in res["error"], res
+
+
+def test_stopping_a_run_answers_stopped_and_a_finished_one_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import uuid
+
+    from topcoat_hub.services import services_of
+
+    blocks = services_of(client.app).blocks
+    gone = client.post(f"/api/blocks/runs/{uuid.uuid4()}/stop", headers=AUTH)
+    assert gone.status_code == 409 and gone.json()["detail"]["code"] == "not_running"
+
+    async def stopped(user_id: Any, run_id: Any, wait: float = 10.0) -> bool:
+        return True
+
+    monkeypatch.setattr(blocks, "stop", stopped)
+    r = client.post(f"/api/blocks/runs/{uuid.uuid4()}/stop", headers=AUTH)
+    assert r.status_code == 200 and r.json() == {"stopped": True}

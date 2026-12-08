@@ -8,6 +8,16 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.block_answers import (
+    Bindings,
+    BlockRun,
+    Catalogue,
+    ProgramDeleted,
+    ProgramEntry,
+    ProgramSaved,
+    RunStopped,
+    Validated,
+)
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.blocks import bindings
 from topcoat_hub.blocks import program as prog
@@ -90,12 +100,12 @@ def _view(run: LiveBlockRun, full: bool = False) -> dict[str, Any]:
     return out
 
 
-@router.get("/catalogue")
+@router.get("/catalogue", response_model=Catalogue)
 async def get_catalogue(_user: CurrentUser = Depends(require_admin)) -> Any:
     return prog.catalogue()
 
 
-@router.get("/programs")
+@router.get("/programs", response_model=list[ProgramEntry], response_model_exclude_unset=True)
 async def list_programs(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -130,7 +140,7 @@ async def list_programs(
     return shipped + saved
 
 
-@router.put("/programs/{name}")
+@router.put("/programs/{name}", response_model=ProgramSaved)
 async def save_program(
     name: str,
     body: SaveRequest,
@@ -163,7 +173,7 @@ async def save_program(
     return {"saved": name, "program": checked}
 
 
-@router.delete("/programs/{name}")
+@router.delete("/programs/{name}", response_model=ProgramDeleted)
 async def delete_program(
     name: str,
     db: AsyncSession = Depends(get_db),
@@ -183,7 +193,7 @@ async def delete_program(
     return {"deleted": name}
 
 
-@router.get("/bindings")
+@router.get("/bindings", response_model=Bindings)
 async def get_bindings(
     db: AsyncSession = Depends(get_db), _user: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -192,7 +202,7 @@ async def get_bindings(
     return {"bindable": list(bindings.BINDABLE), "bindings": await _bindings(db)}
 
 
-@router.put("/bindings/{function}")
+@router.put("/bindings/{function}", response_model=Bindings)
 async def bind(
     function: str,
     body: BindRequest,
@@ -222,7 +232,7 @@ async def bind(
     return {"bindable": list(bindings.BINDABLE), "bindings": current}
 
 
-@router.post("/validate")
+@router.post("/validate", response_model=Validated, response_model_exclude_unset=True)
 async def validate_program(
     body: ValidateRequest, _user: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -232,7 +242,7 @@ async def validate_program(
         return {"ok": False, "error": str(exc)}
 
 
-@router.post("/runs", status_code=202)
+@router.post("/runs", status_code=202, response_model=BlockRun, response_model_exclude_unset=True)
 async def start_run(
     body: RunRequest,
     request: Request,
@@ -254,7 +264,7 @@ async def start_run(
     return _view(run)
 
 
-@router.get("/runs/{run_id}")
+@router.get("/runs/{run_id}", response_model=BlockRun, response_model_exclude_unset=True)
 async def get_run(
     run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -266,7 +276,7 @@ async def get_run(
     return _view(run, full=True)
 
 
-@router.post("/runs/{run_id}/stop")
+@router.post("/runs/{run_id}/stop", response_model=RunStopped)
 async def stop_run(
     run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> Any:
