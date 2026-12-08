@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.misc_answers import ArtifactList, ArtifactOut
 from topcoat_hub.artifact_store import AUTO_ORIGINS, ArtifactStore
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
@@ -43,7 +44,7 @@ def _not_found() -> HTTPException:
     return HTTPException(404, detail={"code": "not_found", "message": "unknown artifact"})
 
 
-@router.get("")
+@router.get("", response_model=ArtifactList, response_model_exclude_unset=True)
 async def list_artifacts(
     user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -56,7 +57,7 @@ async def list_artifacts(
     }
 
 
-@router.get("/{artifact_id}")
+@router.get("/{artifact_id}", response_model=ArtifactOut, response_model_exclude_unset=True)
 async def get_artifact(
     artifact_id: uuid.UUID,
     user: CurrentUser = Depends(api_user),

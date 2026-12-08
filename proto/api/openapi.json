@@ -294,6 +294,99 @@
     "title": "Answers",
     "type": "object"
    },
+   "App": {
+    "additionalProperties": false,
+    "properties": {
+     "builtin": {
+      "title": "Builtin",
+      "type": "boolean"
+     },
+     "client_id": {
+      "title": "Client Id",
+      "type": "string"
+     },
+     "configured_groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Configured Groups",
+      "type": "array"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "known_app": {
+      "title": "Known App",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "people": {
+      "title": "People",
+      "type": "integer"
+     },
+     "people_enabled": {
+      "title": "People Enabled",
+      "type": "integer"
+     },
+     "roles": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "client_id",
+     "name",
+     "enabled",
+     "builtin",
+     "url",
+     "roles",
+     "known_app",
+     "people",
+     "people_enabled",
+     "groups",
+     "configured_groups"
+    ],
+    "title": "App",
+    "type": "object"
+   },
+   "AppGroups": {
+    "additionalProperties": false,
+    "properties": {
+     "app_groups": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "App Groups",
+      "type": "object"
+     }
+    },
+    "required": [
+     "app_groups"
+    ],
+    "title": "AppGroups",
+    "type": "object"
+   },
    "AppGroupsRequest": {
     "additionalProperties": false,
     "properties": {
@@ -415,6 +508,134 @@
      "idle_days"
     ],
     "title": "ArchiveRule",
+    "type": "object"
+   },
+   "ArtifactList": {
+    "additionalProperties": false,
+    "properties": {
+     "artifacts": {
+      "items": {
+       "$ref": "#/components/schemas/ArtifactOut"
+      },
+      "title": "Artifacts",
+      "type": "array"
+     },
+     "unread": {
+      "title": "Unread",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "artifacts",
+     "unread"
+    ],
+    "title": "ArtifactList",
+    "type": "object"
+   },
+   "ArtifactOut": {
+    "additionalProperties": false,
+    "description": "A stored answer of a task (``artifacts.artifact_view``); ``body`` only on its own route\n(``response_model_exclude_unset``).",
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "auto": {
+      "title": "Auto",
+      "type": "boolean"
+     },
+     "body": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Body"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "unread": {
+      "title": "Unread",
+      "type": "boolean"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "application",
+     "auto",
+     "title",
+     "task_id",
+     "conversation_id",
+     "unread",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "ArtifactOut",
     "type": "object"
    },
    "AssetCreate": {
@@ -969,6 +1190,32 @@
     "title": "Budget",
     "type": "object"
    },
+   "Can": {
+    "additionalProperties": false,
+    "description": "What this caller may do on the node right now: read logs, propose a restart.",
+    "properties": {
+     "change": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Change",
+      "type": "array"
+     },
+     "read": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Read",
+      "type": "array"
+     }
+    },
+    "required": [
+     "read",
+     "change"
+    ],
+    "title": "Can",
+    "type": "object"
+   },
    "CardNonce": {
     "additionalProperties": false,
     "description": "A one-time nonce for an approval card (D130); both null without a sign-in session.",
@@ -1163,6 +1410,26 @@
      "depths"
     ],
     "title": "Catalogue",
+    "type": "object"
+   },
+   "Challenge": {
+    "additionalProperties": false,
+    "description": "A single-use nonce for the node's WebSocket authentication (proto ``challenge_response``).",
+    "properties": {
+     "expires_in": {
+      "title": "Expires In",
+      "type": "integer"
+     },
+     "nonce": {
+      "title": "Nonce",
+      "type": "string"
+     }
+    },
+    "required": [
+     "nonce",
+     "expires_in"
+    ],
+    "title": "Challenge",
     "type": "object"
    },
    "ChatModel": {
@@ -1611,6 +1878,48 @@
      "revision"
     ],
     "title": "CompleteBody",
+    "type": "object"
+   },
+   "ComposeProject": {
+    "additionalProperties": false,
+    "properties": {
+     "containers": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Containers",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "integer"
+     },
+     "services": {
+      "title": "Services",
+      "type": "integer"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "state",
+     "services",
+     "running",
+     "containers"
+    ],
+    "title": "ComposeProject",
     "type": "object"
    },
    "ConfigChange": {
@@ -3197,6 +3506,193 @@
     "title": "Evidence",
     "type": "object"
    },
+   "Explained": {
+    "additionalProperties": false,
+    "description": "Per source: found or not, and if found why the person can or cannot use the app; the keys\nof the other case are absent.",
+    "properties": {
+     "app": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "App"
+     },
+     "apps_matching": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Apps Matching"
+     },
+     "enabled_app": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled App"
+     },
+     "enabled_user": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled User"
+     },
+     "found": {
+      "title": "Found",
+      "type": "boolean"
+     },
+     "groups_that_would_open_it": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Groups That Would Open It"
+     },
+     "has_access": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Has Access"
+     },
+     "member_of": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Member Of"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "people_matching": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "People Matching"
+     },
+     "person": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Person"
+     },
+     "roles": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Roles"
+     },
+     "via": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/Via"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Via"
+     },
+     "why_not": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Why Not"
+     }
+    },
+    "required": [
+     "node",
+     "found"
+    ],
+    "title": "Explained",
+    "type": "object"
+   },
+   "Explanations": {
+    "additionalProperties": false,
+    "properties": {
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/Explained"
+      },
+      "title": "Results",
+      "type": "array"
+     }
+    },
+    "required": [
+     "results"
+    ],
+    "title": "Explanations",
+    "type": "object"
+   },
    "FeedbackBody": {
     "additionalProperties": false,
     "description": "The user's word on a note put into an answer: it helped, or it did not fit.",
@@ -4058,6 +4554,56 @@
     "title": "GrantRequest",
     "type": "object"
    },
+   "Group": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "members": {
+      "title": "Members",
+      "type": "integer"
+     },
+     "members_ok": {
+      "title": "Members Ok",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "opens": {
+      "items": {
+       "$ref": "#/components/schemas/Opens"
+      },
+      "title": "Opens",
+      "type": "array"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "realm_roles": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Realm Roles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "path",
+     "name",
+     "members",
+     "members_ok",
+     "realm_roles",
+     "opens"
+    ],
+    "title": "Group",
+    "type": "object"
+   },
    "GuideControl": {
     "additionalProperties": false,
     "properties": {
@@ -4236,6 +4782,34 @@
     "title": "HubChatSettings",
     "type": "object"
    },
+   "IdentityView": {
+    "additionalProperties": false,
+    "properties": {
+     "app_groups": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "App Groups",
+      "type": "object"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/Source"
+      },
+      "title": "Sources",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sources",
+     "app_groups"
+    ],
+    "title": "IdentityView",
+    "type": "object"
+   },
    "ImageRef": {
     "additionalProperties": false,
     "properties": {
@@ -4279,6 +4853,47 @@
      "node"
     ],
     "title": "InternetNode",
+    "type": "object"
+   },
+   "InventoryNodeRef": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "InventoryNodeRef",
+    "type": "object"
+   },
+   "InventoryOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/NodeInventory"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "stale_after_seconds": {
+      "title": "Stale After Seconds",
+      "type": "number"
+     }
+    },
+    "required": [
+     "nodes",
+     "stale_after_seconds"
+    ],
+    "title": "InventoryOverview",
     "type": "object"
    },
    "InvokeRequest": {
@@ -4331,6 +4946,68 @@
      "text"
     ],
     "title": "IssueBody",
+    "type": "object"
+   },
+   "Item": {
+    "additionalProperties": false,
+    "properties": {
+     "detail": {
+      "additionalProperties": true,
+      "title": "Detail",
+      "type": "object"
+     },
+     "first_seen": {
+      "title": "First Seen",
+      "type": "string"
+     },
+     "gone": {
+      "title": "Gone",
+      "type": "boolean"
+     },
+     "gone_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gone At"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_seen": {
+      "title": "Last Seen",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "since": {
+      "title": "Since",
+      "type": "string"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "state",
+     "since",
+     "first_seen",
+     "last_seen",
+     "gone",
+     "gone_at",
+     "detail"
+    ],
+    "title": "Item",
     "type": "object"
    },
    "ItemCreate": {
@@ -6664,6 +7341,81 @@
     "title": "MessageFeedback",
     "type": "object"
    },
+   "MetricPoint": {
+    "additionalProperties": false,
+    "description": "One heartbeat's numbers (``metrics.NodeMetrics.record``); a number the node did not send\nis null.",
+    "properties": {
+     "cpu_util": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cpu Util"
+     },
+     "gpu_util": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gpu Util"
+     },
+     "ram_used_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ram Used Mb"
+     },
+     "t": {
+      "title": "T",
+      "type": "number"
+     },
+     "vram_used_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vram Used Mb"
+     }
+    },
+    "required": [
+     "t",
+     "ram_used_mb",
+     "cpu_util",
+     "gpu_util",
+     "vram_used_mb"
+    ],
+    "title": "MetricPoint",
+    "type": "object"
+   },
    "ModelNode": {
     "additionalProperties": false,
     "properties": {
@@ -7958,6 +8710,136 @@
     "title": "NodeHistory",
     "type": "object"
    },
+   "NodeInventory": {
+    "additionalProperties": false,
+    "properties": {
+     "age_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age Seconds"
+     },
+     "attempted_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Attempted At"
+     },
+     "can": {
+      "$ref": "#/components/schemas/Can"
+     },
+     "collected_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Collected At"
+     },
+     "compose": {
+      "items": {
+       "$ref": "#/components/schemas/ComposeProject"
+      },
+      "title": "Compose",
+      "type": "array"
+     },
+     "containers": {
+      "items": {
+       "$ref": "#/components/schemas/Item"
+      },
+      "title": "Containers",
+      "type": "array"
+     },
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "host": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host"
+     },
+     "node": {
+      "$ref": "#/components/schemas/InventoryNodeRef"
+     },
+     "online": {
+      "title": "Online",
+      "type": "boolean"
+     },
+     "sections": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/topcoat_hub__api__inventory_answers__Section"
+      },
+      "title": "Sections",
+      "type": "object"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/Item"
+      },
+      "title": "Services",
+      "type": "array"
+     },
+     "stale": {
+      "title": "Stale",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "node",
+     "online",
+     "status",
+     "error",
+     "attempted_at",
+     "collected_at",
+     "age_seconds",
+     "stale",
+     "current",
+     "sections",
+     "host",
+     "containers",
+     "services",
+     "compose",
+     "can"
+    ],
+    "title": "NodeInventory",
+    "type": "object"
+   },
    "NodeLabelsBody": {
     "additionalProperties": false,
     "properties": {
@@ -7981,6 +8863,31 @@
      }
     },
     "title": "NodeLabelsBody",
+    "type": "object"
+   },
+   "NodeMetrics": {
+    "additionalProperties": false,
+    "properties": {
+     "nodes": {
+      "additionalProperties": {
+       "items": {
+        "$ref": "#/components/schemas/MetricPoint"
+       },
+       "type": "array"
+      },
+      "title": "Nodes",
+      "type": "object"
+     },
+     "window_seconds": {
+      "title": "Window Seconds",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "window_seconds",
+     "nodes"
+    ],
+    "title": "NodeMetrics",
     "type": "object"
    },
    "NodeOut": {
@@ -9049,6 +9956,38 @@
     "title": "NotificationSettings",
     "type": "object"
    },
+   "Opens": {
+    "additionalProperties": false,
+    "properties": {
+     "app": {
+      "title": "App",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "roles": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+     },
+     "via_group": {
+      "title": "Via Group",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app",
+     "roles",
+     "via_group",
+     "kind"
+    ],
+    "title": "Opens",
+    "type": "object"
+   },
    "PageUpdate": {
     "additionalProperties": false,
     "description": "The person's order: only the fields that are present change.",
@@ -9190,6 +10129,96 @@
      "paused"
     ],
     "title": "Paused",
+    "type": "object"
+   },
+   "Person": {
+    "additionalProperties": false,
+    "properties": {
+     "apps": {
+      "items": {
+       "$ref": "#/components/schemas/PersonApp"
+      },
+      "title": "Apps",
+      "type": "array"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "username",
+     "name",
+     "enabled",
+     "source",
+     "groups",
+     "apps"
+    ],
+    "title": "Person",
+    "type": "object"
+   },
+   "PersonApp": {
+    "additionalProperties": false,
+    "properties": {
+     "app": {
+      "title": "App",
+      "type": "string"
+     },
+     "known_app": {
+      "title": "Known App",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "roles": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+     },
+     "via": {
+      "items": {
+       "$ref": "#/components/schemas/Via"
+      },
+      "title": "Via",
+      "type": "array"
+     }
+    },
+    "required": [
+     "app",
+     "roles",
+     "via",
+     "name",
+     "known_app"
+    ],
+    "title": "PersonApp",
     "type": "object"
    },
    "PersonaBlocks": {
@@ -13323,71 +14352,6 @@
     "title": "SearchAnswer",
     "type": "object"
    },
-   "Section": {
-    "additionalProperties": false,
-    "properties": {
-     "current": {
-      "title": "Current",
-      "type": "boolean"
-     },
-     "ended_at": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Ended At"
-     },
-     "id": {
-      "title": "Id",
-      "type": "string"
-     },
-     "messages": {
-      "title": "Messages",
-      "type": "integer"
-     },
-     "started_at": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Started At"
-     },
-     "summary": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Summary"
-     },
-     "title": {
-      "title": "Title",
-      "type": "string"
-     }
-    },
-    "required": [
-     "id",
-     "title",
-     "messages",
-     "started_at",
-     "ended_at",
-     "summary",
-     "current"
-    ],
-    "title": "Section",
-    "type": "object"
-   },
    "SectionBody": {
     "additionalProperties": false,
     "properties": {
@@ -14433,6 +15397,141 @@
     "title": "SortSuggestions",
     "type": "object"
    },
+   "Source": {
+    "additionalProperties": false,
+    "description": "One source node: its look, or ``error`` when it could not be read (then the look's keys are\nabsent; the routes answer with ``response_model_exclude_unset``).",
+    "properties": {
+     "age_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age Seconds"
+     },
+     "apps": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/App"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Apps"
+     },
+     "cached": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SourceError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "groups": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/Group"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Groups"
+     },
+     "node": {
+      "$ref": "#/components/schemas/SourceNode"
+     },
+     "node_taken_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Taken At"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "people": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/Person"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "People"
+     },
+     "read_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Read At"
+     },
+     "realm": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Realm"
+     }
+    },
+    "required": [
+     "node"
+    ],
+    "title": "Source",
+    "type": "object"
+   },
    "SourceCreate": {
     "additionalProperties": false,
     "properties": {
@@ -14614,6 +15713,44 @@
      "created_at"
     ],
     "title": "SourceDetail",
+    "type": "object"
+   },
+   "SourceError": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "title": "SourceError",
+    "type": "object"
+   },
+   "SourceNode": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "SourceNode",
     "type": "object"
    },
    "SourceOut": {
@@ -16067,7 +17204,7 @@
      },
      "sections": {
       "items": {
-       "$ref": "#/components/schemas/Section"
+       "$ref": "#/components/schemas/topcoat_hub__api__chat_answers__Section"
       },
       "title": "Sections",
       "type": "array"
@@ -16968,6 +18105,30 @@
      "versions"
     ],
     "title": "VersionList",
+    "type": "object"
+   },
+   "Via": {
+    "additionalProperties": false,
+    "properties": {
+     "group": {
+      "title": "Group",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "member_of": {
+      "title": "Member Of",
+      "type": "string"
+     }
+    },
+    "required": [
+     "group",
+     "member_of",
+     "kind"
+    ],
+    "title": "Via",
     "type": "object"
    },
    "ViewBody": {
@@ -18190,6 +19351,71 @@
     "title": "MessageOut",
     "type": "object"
    },
+   "topcoat_hub__api__chat_answers__Section": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "messages": {
+      "title": "Messages",
+      "type": "integer"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Summary"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "messages",
+     "started_at",
+     "ended_at",
+     "summary",
+     "current"
+    ],
+    "title": "Section",
+    "type": "object"
+   },
    "topcoat_hub__api__core__ItemUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -18231,6 +19457,59 @@
      }
     },
     "title": "ItemUpdate",
+    "type": "object"
+   },
+   "topcoat_hub__api__inventory_answers__Section": {
+    "additionalProperties": false,
+    "description": "One part of the look (containers, services, ...) as the node read it last.",
+    "properties": {
+     "age_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age Seconds"
+     },
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "error": {
+      "title": "Error"
+     },
+     "read_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Read At"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "truncated": {
+      "title": "Truncated",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "state",
+     "error",
+     "read_at",
+     "age_seconds",
+     "truncated",
+     "current"
+    ],
+    "title": "Section",
     "type": "object"
    },
    "topcoat_hub__api__memory__AnswerBody": {
@@ -19527,9 +20806,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Artifacts Api Artifacts Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ArtifactList"
         }
        }
       },
@@ -19590,9 +20867,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Artifact Api Artifacts  Artifact Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ArtifactOut"
         }
        }
       },
@@ -23384,9 +24659,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Identity View Api Identity Get",
-         "type": "object"
+         "$ref": "#/components/schemas/IdentityView"
         }
        }
       },
@@ -23425,9 +24698,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Put App Groups Api Identity App Groups Put",
-         "type": "object"
+         "$ref": "#/components/schemas/AppGroups"
         }
        }
       },
@@ -23480,9 +24751,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Identity Explain Api Identity Explain Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Explanations"
         }
        }
       },
@@ -24035,9 +25304,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Inventory Api Inventory Get",
-         "type": "object"
+         "$ref": "#/components/schemas/InventoryOverview"
         }
        }
       },
@@ -24067,9 +25334,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Node Inventory Api Inventory Nodes  Node Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/NodeInventory"
         }
        }
       },
@@ -24110,9 +25375,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Refresh Node Api Inventory Nodes  Node Id  Refresh Post",
-         "type": "object"
+         "$ref": "#/components/schemas/NodeInventory"
         }
        }
       },
@@ -26350,9 +27613,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Challenge Api Node Challenge Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Challenge"
         }
        }
       },
@@ -26512,9 +27773,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Node Metrics Api Nodes Metrics Get",
-         "type": "object"
+         "$ref": "#/components/schemas/NodeMetrics"
         }
        }
       },

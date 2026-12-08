@@ -310,6 +310,7 @@ def test_explain_over_rest(client: TestClient, kc: tuple[str, FakeNode]) -> None
     r = client.get("/api/identity/explain?person=bob&app=homarr", headers=AUTH)
     res = r.json()["results"][0]
     assert res["has_access"] is True and res["via"][0]["member_of"] == "/family/kids"
+    assert "why_not" not in res and "people_matching" not in res  # only the found case's keys
     assert client.get("/api/identity/explain?person=bob", headers=AUTH).status_code == 422
 
 
