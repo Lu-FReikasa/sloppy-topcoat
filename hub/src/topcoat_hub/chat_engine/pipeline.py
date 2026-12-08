@@ -181,10 +181,14 @@ async def pipeline_events(
         )
         if mode is not None:
             # in Research a check is a research of its own (at "thorough") or the offer of one
-            # (at "balanced"): the chat starts it or offers it, says so and goes on
+            # (at "balanced"): the chat starts it or offers it, says so and goes on; a question
+            # about an earlier research is answered from its report (#818)
             outcome.set_result(None)
+            recalled_report = await steps._recalled_report(request, user, turn)
             events = (
-                steps._research_start_events(request, user, turn)
+                steps._recalled_events(request, user, turn, recalled_report)
+                if recalled_report is not None
+                else steps._research_start_events(request, user, turn)
                 if mode == "job"
                 else steps._research_offer_events(request, user, turn)
             )
@@ -392,10 +396,8 @@ async def pipeline_events(
                     )
                 # the model decided to look: in Research that is a research (or its offer), too
                 mode = steps.research_mode(turn.application, turn.quality, turn.from_hub)
-                if mode == "job":
-                    return steps._research_start_events(request, user, turn)
-                if mode == "offer":
-                    return steps._research_offer_events(request, user, turn)
+                if mode is not None:
+                    return steps._research_or_recalled(request, user, turn, mode)
                 order, focus = steps._order_of(turn, arguments)
                 return steps._checked_answer(
                     request,
