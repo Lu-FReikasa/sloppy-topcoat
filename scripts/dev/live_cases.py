@@ -1231,10 +1231,9 @@ def preflight(lane: str, wait: float = PREFLIGHT_WAIT_SECONDS) -> str:
     ask = {"model": lane, "messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}
     until = time.monotonic() + wait
     while True:
-        try:  # as before every turn; a node the hub does not know shows in the request below
+        # as before every turn; a node the hub does not know shows in the request below
+        with contextlib.suppress(Exception):
             clear(node, model)
-        except Exception:  # noqa: BLE001
-            pass
         try:
             api("POST", "/v1/chat/completions", {**ask, "stream": False}, timeout=900)
             return ""
@@ -1250,7 +1249,7 @@ def preflight(lane: str, wait: float = PREFLIGHT_WAIT_SECONDS) -> str:
                 pause = 30.0
             print(f"[{lane}] preflight: {refused}; asking again", flush=True)
             time.sleep(max(1.0, min(pause, left)))
-        except Exception as exc:  # noqa: BLE001  (a hub that cannot be reached is no measurement either)
+        except Exception as exc:  # a hub that cannot be reached is no measurement either
             return f"{type(exc).__name__}: {exc}"
 
 
