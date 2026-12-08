@@ -1,18 +1,22 @@
 """#831: what each node is doing now, beside the hub's own requests — a benchmark, a download, a
 transfer from the node's events, the calls of a tools node — and the cancel of a benchmark."""
 
+import asyncio
 import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from tests.fakenode import eventually
 from tests.test_tools import PS_OUTPUT, run, tools_node
 from topcoat_hub.node_work import NodeWorkTracker
+from topcoat_hub.service import NodeService
 
 T0 = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
 NODE = uuid.uuid4()
@@ -77,6 +81,47 @@ def test_a_new_benchmark_replaces_one_whose_end_was_lost() -> None:
     started(t, "old", when=0)  # a replay of the older start changes nothing
     [b] = t.work(NODE, at(700))
     assert b["benchmark_id"] == "new" and b["seconds"] == 100
+
+
+async def test_two_overview_reads_at_once_seed_a_node_only_once() -> None:
+    # review of PR #837: the overview is read by a poll, a live reload and other tabs at the same
+    # time; both reads used to pass `seeded()` before either seeded, so every stored result of the
+    # running benchmark was counted twice. A failed read leaves the node for a later one.
+    stored = [
+        ("benchmark_started", {"benchmark_id": "b1", "models": ["m1"]}, at(0)),
+        ("benchmark_result", {"benchmark_id": "b1"}, at(10)),
+    ]
+    gate = asyncio.Event()
+    reads = 0
+
+    class Db:
+        async def execute(self, _query: Any) -> Any:
+            nonlocal reads
+            reads += 1
+            await gate.wait()
+            return SimpleNamespace(all=lambda: stored)
+
+    svc = SimpleNamespace(work=NodeWorkTracker())
+    both = asyncio.gather(
+        NodeService.seed_work(svc, Db(), [NODE]),  # type: ignore[arg-type]
+        NodeService.seed_work(svc, Db(), [NODE]),  # type: ignore[arg-type]
+    )
+    await asyncio.sleep(0)
+    gate.set()
+    await both
+    assert reads == 1
+    [b] = svc.work.work(NODE, at(20))
+    assert b["results"] == 1
+
+    class Broken:
+        async def execute(self, _query: Any) -> Any:
+            raise RuntimeError("database gone")
+
+    other = uuid.uuid4()
+    svc2 = SimpleNamespace(work=NodeWorkTracker())
+    with pytest.raises(RuntimeError):
+        await NodeService.seed_work(svc2, Broken(), [other])  # type: ignore[arg-type]
+    assert not svc2.work.seeded(other)
 
 
 def test_downloads_and_transfers_show_their_share_while_they_report() -> None:

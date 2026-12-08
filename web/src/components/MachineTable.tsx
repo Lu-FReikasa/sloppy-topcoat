@@ -172,7 +172,6 @@ function VramCell({ meters }: { meters: Meters }) {
 
 type ActivityNode = ActivityView["nodes"][number];
 
-/** What a request is for: the application, when the caller named it. */
 /** The title of an application as the menus name it (ApplicationsPage); others as they are. */
 const APP_TITLES: Record<string, string> = {
   chat: "header.chat",
@@ -335,7 +334,11 @@ function ToolCalls({ nodes, activity: nodeActivity }: { nodes: NodeSummary[]; ac
     new Set(live.flatMap((n) => (n.capabilities ?? []).map((c) => c.split(".")[0] as string))),
   ).sort();
   const running = nodeActivity.flatMap((a) => a.tool_calls_running ?? []);
-  const last = nodeActivity.flatMap((a) => a.tool_calls ?? []).slice(0, 3);
+  // newest first over all tools nodes of the machine (each node's list is newest first)
+  const last = nodeActivity
+    .flatMap((a) => a.tool_calls ?? [])
+    .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""))
+    .slice(0, 3);
   const via = (c: NodeToolCall) =>
     c.task_id ? t("nodeWork.viaTask") : t(`nodeWork.via.${c.via}`, { defaultValue: c.via });
   return (

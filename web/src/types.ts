@@ -1738,7 +1738,6 @@ export interface PoolWaitingJob extends WaitingJob {
   nodes: string[];
 }
 
-/** GET /api/activity: what the nodes do now and which model each standing task uses. */
 /** What a node runs on its own (#831): a benchmark, a download, a transfer, a load it started. */
 export interface NodeOwnWork {
   kind: "benchmark" | "download" | "transfer" | "load" | string;
@@ -1776,6 +1775,7 @@ export interface NodeToolCall {
   duration_ms?: number | null;
 }
 
+/** GET /api/activity: what the nodes do now and which model each standing task uses. */
 export interface ActivityView {
   nodes: {
     name: string;

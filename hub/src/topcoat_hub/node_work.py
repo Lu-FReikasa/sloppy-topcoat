@@ -202,6 +202,17 @@ class NodeWorkTracker:
     def seeded(self, node_id: uuid.UUID) -> bool:
         return node_id in self._seeded
 
+    def claim_seed(self, node_id: uuid.UUID) -> bool:
+        """True once per node: the caller reads its stored events and calls :meth:`seed` (or
+        :meth:`release_seed` when the read failed, so a later overview tries again)."""
+        if node_id in self._seeded:
+            return False
+        self._seeded.add(node_id)
+        return True
+
+    def release_seed(self, node_id: uuid.UUID) -> None:
+        self._seeded.discard(node_id)
+
     def seed(self, node_id: uuid.UUID, events: list[tuple[str, dict[str, Any], datetime]]) -> None:
         """The node's newest stored events (any order): taken in oldest first, once per node."""
         self._seeded.add(node_id)

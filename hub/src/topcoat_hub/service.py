@@ -299,15 +299,21 @@ class NodeService:
     async def seed_work(self, db: AsyncSession, node_ids: list[uuid.UUID]) -> None:
         """Fill the work tracker from the stored events of nodes it has not seen since the hub
         started (#831): the newest events of the kinds it reads, once per node."""
-        for node_id in node_ids:
-            if self.work.seeded(node_id):
-                continue
-            rows = await db.execute(
-                select(NodeEvent.kind, NodeEvent.data, NodeEvent.received_at)
-                .where(NodeEvent.node_id == node_id, NodeEvent.kind.in_(WORK_KINDS))
-                .order_by(NodeEvent.id.desc())
-                .limit(200)
-            )
+        # claimed before the first await: two overview reads at once (two tabs, a poll and a live
+        # reload) must not both seed a node, or its benchmark counts each stored result twice
+        todo = [n for n in node_ids if self.work.claim_seed(n)]
+        for i, node_id in enumerate(todo):
+            try:
+                rows = await db.execute(
+                    select(NodeEvent.kind, NodeEvent.data, NodeEvent.received_at)
+                    .where(NodeEvent.node_id == node_id, NodeEvent.kind.in_(WORK_KINDS))
+                    .order_by(NodeEvent.id.desc())
+                    .limit(200)
+                )
+            except BaseException:
+                for left in todo[i:]:
+                    self.work.release_seed(left)
+                raise
             self.work.seed(node_id, [(k, d, at) for k, d, at in rows.all()])
 
     async def recent_benchmarks(
