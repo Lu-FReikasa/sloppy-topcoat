@@ -16,7 +16,11 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "dev"
 
 
 def _trees() -> dict[str, ast.Module]:
-    return {p.stem: ast.parse(p.read_text(encoding="utf-8")) for p in sorted(SCRIPTS.glob("*.py"))}
+    # keyed by the path below scripts/dev without .py: the judges in dev-cases/ import hub names too
+    return {
+        p.relative_to(SCRIPTS).with_suffix("").as_posix(): ast.parse(p.read_text(encoding="utf-8"))
+        for p in sorted(SCRIPTS.rglob("*.py"))
+    }
 
 
 def _hub_imports(tree: ast.Module) -> list[tuple[str, list[str]]]:
@@ -61,7 +65,8 @@ def test_every_hub_import_of_a_script_resolves(script: str) -> None:
     [
         s
         for s in USING_THE_HUB
-        if _runs_only_as_main(TREES[s])
+        if "/" not in s  # the dev-cases judges run inside the hub's pytest, not on their own
+        and _runs_only_as_main(TREES[s])
         and any(isinstance(n, ast.ImportFrom | ast.Import) for n in TREES[s].body)
     ],
 )
