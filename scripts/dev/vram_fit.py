@@ -50,7 +50,7 @@ def api(method: str, path: str, body: object | None = None, timeout: int = 600) 
         req.add_header("Content-Type", "application/json")
     for attempt in range(3):  # a long load can drop the TLS connection: ask again
         try:
-            with urllib.request.urlopen(req, context=CTX, timeout=timeout) as r:  # noqa: S310
+            with urllib.request.urlopen(req, context=CTX, timeout=timeout) as r:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             return {"http_error": e.code, "body": e.read().decode("utf-8", "replace")[:300]}

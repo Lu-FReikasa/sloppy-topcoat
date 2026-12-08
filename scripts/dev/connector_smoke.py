@@ -22,7 +22,7 @@ import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import live_dev  # noqa: E402
+import live_dev
 
 DEFAULT_FAMILIES = ("omada.", "kuma.", "keycloak.")
 

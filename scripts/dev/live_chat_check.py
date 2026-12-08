@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import hubapi  # noqa: E402  (the token reader lives there)
+import hubapi
 
 BASE = "https://127.0.0.1:8443"
 

@@ -7,6 +7,7 @@ Runs on the hub host like the other live scripts (same environment variables as 
 work of the hub is paused meanwhile, and every node is left as it was found (the model is unloaded again).
 """
 
+import contextlib
 import json
 import sys
 from pathlib import Path
@@ -49,14 +50,12 @@ def main(argv: list[str]) -> int:
         known = {n["name"]: n["id"] for n in api("GET", "/api/nodes")}  # type: ignore[union-attr]
         for node in nodes:
             if node in known:
-                try:
+                with contextlib.suppress(Exception):  # a node that went away
                     api(
                         "POST",
                         f"/api/nodes/{known[node]}/actions",
                         {"name": "models.unload", "args": {"model": model}},
                     )
-                except Exception:
-                    pass
         api("POST", "/api/scheduling/pause", {"minutes": 0})
     return 0
 

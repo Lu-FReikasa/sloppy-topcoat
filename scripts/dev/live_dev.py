@@ -20,11 +20,11 @@ import ssl
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import live_judge  # noqa: E402
+import live_judge
 
 ENV = Path(os.environ.get("TOPCOAT_ENV_FILE", "~/topcoat/deploy/hub.env")).expanduser()
 URL = os.environ.get("TOPCOAT_HUB_URL", "https://127.0.0.1:8443")
@@ -50,7 +50,7 @@ def api(method: str, path: str, body: object | None = None, timeout: int = 120) 
     req.add_header("Authorization", f"Bearer {_token()}")
     if data:
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, context=CTX, timeout=timeout) as r:  # noqa: S310
+    with urllib.request.urlopen(req, context=CTX, timeout=timeout) as r:
         return r.read()
 
 
@@ -82,7 +82,7 @@ def main(argv: list[str]) -> int:
     code = 1
     # the chat is pinned to MODEL@NODE: the table is not touched, so nodes can be tested side by side
     started = time.time()
-    since = datetime.fromtimestamp(started - 5, timezone.utc).isoformat()
+    since = datetime.fromtimestamp(started - 5, UTC).isoformat()
     body = {
         "title": f"TEST dev live {nodes[0]}",
         "application": "dev",

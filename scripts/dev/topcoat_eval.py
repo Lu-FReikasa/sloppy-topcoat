@@ -117,12 +117,20 @@ def _fb_parse_findings(
             i = int(ref[1:]) - 1
             if ref[:1].upper() == "N" and 0 <= i < len(notes):
                 evidence = {"note_id": str(notes[i][0]), "text": notes[i][1][:300]}
-            elif ref[:1].upper() == "E" and 0 <= i < len(results):
-                if quote and _fb_squash(quote) in _fb_squash(results[i]):
-                    evidence = {"result": f"E{i + 1}", "text": quote}
-        elif isinstance(ref, str) and ref.upper() == "C":
-            if len(quote) >= 8 and _fb_squash(quote) in _fb_squash(chat):
-                evidence = {"chat": True, "text": quote}
+            elif (
+                ref[:1].upper() == "E"
+                and 0 <= i < len(results)
+                and quote
+                and _fb_squash(quote) in _fb_squash(results[i])
+            ):
+                evidence = {"result": f"E{i + 1}", "text": quote}
+        elif (
+            isinstance(ref, str)
+            and ref.upper() == "C"
+            and len(quote) >= 8
+            and _fb_squash(quote) in _fb_squash(chat)
+        ):
+            evidence = {"chat": True, "text": quote}
         severity = "major" if f.get("severity") == "major" else "minor"
         out.append({"claim": claim, "reason": reason, "evidence": evidence, "severity": severity})
     return out
@@ -456,7 +464,7 @@ class Hub:
         if not path.startswith("/"):
             raise ValueError("paths are relative to the hub URL")
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(  # noqa: S310 - scheme checked in main()
+        req = urllib.request.Request(
             self.base + path,
             data=data,
             method=method,
