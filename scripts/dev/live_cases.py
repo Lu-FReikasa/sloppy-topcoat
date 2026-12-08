@@ -258,16 +258,31 @@ def _used(m: dict, cap: str) -> bool:
     return cap in (m.get("tools_used") or {})
 
 
+# U1: the client gave up direct play after Plex allowed it (same decision id first "Direct play OK",
+# then 3000 "App cannot direct play"). u-d08f run 1 said it with "abgelehnt ... erzwungen", run 2
+# with "Wechsel von Direct Play zu Transcoding"; the judge knew neither (2026-12-08).
+GAVE_UP = (
+    r"directPlay\s*=\s*0"
+    r"|(erzwing\w*|erzwung\w*|fordert|verlangt)\s+(der|die|das)\s+(client|app|player)"
+    r"|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}"
+    r"(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht|erzwing\w*|erzwung\w*"
+    r"|abgelehnt|\blehnt\w*\b.{0,80}\bab\b(?!\s*\d)|gibt.{0,60}auf|aufgegeben|gave up|gives up|rejected|refused|forced)"
+    r"|wechsel\w*\s+von\s+direct[- ]?play\s+(zu|auf|in)\s+(einen?\s+|den\s+)?transcod"
+    r"|switch\w*\s+from\s+direct[- ]?play\s+to\s+(a\s+)?transcod"
+    # "erst/first ... direct play ... dann/then" only with the transcode after it: "erst\w*" took
+    # "erstellt", and advice ("Stelle erst sicher, dass Direct Play ..., dann ...") has no transcode
+    r"|\b(erst|zun[äa]chst|anfangs)\b.{0,60}direct[- ]?play.{0,160}\bdann\b.{0,100}transcod"
+    r"|\b(first|initially)\b.{0,60}direct[- ]?play.{0,160}\bthen\b.{0,100}transcod"
+)
+
+
 def j_u1(t, m, s):
     p = []
     if not _has(r"PGS|hdmv|Bild[- ]?untertitel|bildbasiert|image[- ]based|grafisch", t):
         p.append("does not name the image-based (PGS) default subtitle of the original")
     if not _has(r"SRT|subrip|Text[- ]?untertitel|textbasiert|text[- ]based", t):
         p.append("does not name the text (SRT) subtitle of the remux")
-    if not _has(
-        r"directPlay\s*=\s*0|(erzwing\w*|fordert|verlangt)\s+(der|die|das)\s+(client|app|player)|(client|app|android|player|wiedergabe|abspiel)\w*.{0,140}(selbst|fordert|verlangt|wechselt|f[äa]llt|fallback|zur[üu]ck|neu an|bricht|erzwing\w*|gibt.{0,60}auf|aufgegeben|gave up|gives up)",
-        t,
-    ):
+    if not _has(GAVE_UP, t):
         p.append(
             "does not say that the client fell back to a transcode after direct play was allowed"
         )
