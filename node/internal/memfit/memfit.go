@@ -28,12 +28,11 @@ type Model struct {
 	Integrated bool
 	// FreeVRAMMB is the free dedicated GPU memory of the device the model goes to.
 	FreeVRAMMB int64
-	// ExtraHostMB is what the weight buffers of the last CPU load of this model held beyond the
-	// GGUF's size (#795): llama.cpp's own host buffers (CPU_Mapped plus the repacked CPU_REPACK /
-	// AMX / KleidiAI ones) minus the file. Repacked tensors are not mapped, so the two buffers
-	// together are about the file; only a repack that grows the weights adds to it. Measured from
-	// the llama-server log of an earlier load; 0 = nothing beyond the file, or not known. Counted
-	// on the CPU backend only.
+	// ExtraHostMB is what the weight buffers of the last CPU load of this model may hold beyond the
+	// GGUF's size (#795): the AMX / KleidiAI buffers, whose layout can be larger than the tensors in
+	// the file. CPU_REPACK allocates the tensors' file size and adds nothing; the file pages a repack
+	// was read from are page cache the OS can drop. Measured from the llama-server log of an earlier
+	// load; 0 = nothing beyond the file, or not known. Counted on the CPU backend only.
 	ExtraHostMB int64
 }
 

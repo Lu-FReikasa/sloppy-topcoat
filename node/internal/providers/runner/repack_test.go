@@ -20,43 +20,43 @@ func (s *moveSys) Info(context.Context) (sysinfo.Info, error) {
 }
 
 // An illustrative llama.cpp log of a CPU load of an MXFP4 MoE in the format llama.cpp prints (#795:
-// the repacked buffer as the laptop node measured it; the mapped rest of an 11549 MB file, plus a
-// repack that grew the weights by 412 MB). No full buffer log of a real load exists yet.
+// the repacked buffer as the laptop node measured it). CPU_Mapped spans the file from its first to
+// its last default-type tensor, so in a file whose layers hold both kinds it is nearly the whole
+// file, the repacked tensors included. No full buffer log of a real load exists yet.
 const repackLog = `load_tensors: loading model tensors, this can take a while... (mmap = true)
-load_tensors:   CPU_Mapped model buffer size =  2279.18 MiB
+load_tensors:   CPU_Mapped model buffer size = 11536.18 MiB
 load_tensors:   CPU_REPACK model buffer size =  9682.00 MiB
 llama_kv_cache:        CPU KV buffer size =  1536.00 MiB
 sched_reserve:        CPU compute buffer size =   398.38 MiB
 `
 
+// The same load on a CPU with AMX: its buffer may be larger than the tensors in the file.
+const amxLog = `load_tensors:   CPU_Mapped model buffer size = 11536.18 MiB
+load_tensors:          AMX model buffer size =   412.00 MiB
+`
+
 const repackFileMB = 11549
 
-func TestHostWeightBuffersAreReadFromTheLog(t *testing.T) {
+func TestWeightBuffersBeyondTheFileAreReadFromTheLog(t *testing.T) {
 	for _, c := range []struct {
 		log    string
 		want   int64
 		wantOK bool
 	}{
-		{repackLog, 2279 + 9682, true},
+		// #795: CPU_REPACK allocates ggml_nbytes, the tensors' size in the file: nothing on top
+		{repackLog, 0, true},
+		{"load_tensors:  CPU_AARCH64 model buffer size = 5412.00 MiB\n", 0, true},
+		// AMX and KleidiAI layouts can be larger; the log does not say how much, so all of it counts
+		{amxLog, 412, true},
 		{"load_tensors:   AMX model buffer size = 100.25 MiB\nload_tensors: CPU_KLEIDIAI model buffer size = 50.00 MiB\n", 150, true},
-		// a load without mmap holds the weights in a plain CPU buffer
-		{"load_tensors:          CPU model buffer size = 4096.00 MiB\n", 4096, true},
-		// device buffers, the KV cache and compute buffers are no host weights
-		{"load_tensors:   CPU_Mapped model buffer size = 11536.18 MiB\nload_tensors: CUDA0 model buffer size = 4403.49 MiB\nllama_kv_cache: CPU KV buffer size = 1536.00 MiB\n", 11536, true},
+		// a load without mmap, device buffers, the KV cache and compute buffers add nothing
+		{"load_tensors:          CPU model buffer size = 4096.00 MiB\nload_tensors: CUDA0 model buffer size = 4403.49 MiB\nllama_kv_cache: CPU KV buffer size = 1536.00 MiB\n", 0, true},
 		// load_tensors cut off the 64 KiB tail: the log says nothing about them
 		{"srv  log_server_r: request: GET /health 127.0.0.1 200\n", 0, false},
 	} {
-		if got, ok := hostBuffersMB(c.log); got != c.want || ok != c.wantOK {
-			t.Errorf("hostBuffersMB(%.40q) = %d, %v; want %d, %v", c.log, got, ok, c.want, c.wantOK)
+		if got, ok := extraHostMB(c.log); got != c.want || ok != c.wantOK {
+			t.Errorf("extraHostMB(%.40q) = %d, %v; want %d, %v", c.log, got, ok, c.want, c.wantOK)
 		}
-	}
-	// #795: the repacked tensors are not mapped as well, so only what grew counts on top
-	if got, ok := extraHostMB(repackLog, repackFileMB<<20); got != 412 || !ok {
-		t.Errorf("extraHostMB = %d, %v; want 412, true", got, ok)
-	}
-	// buffers that fit into the file add nothing
-	if got, ok := extraHostMB("load_tensors: CPU_Mapped model buffer size = 11536.18 MiB\n", repackFileMB<<20); got != 0 || !ok {
-		t.Errorf("extraHostMB = %d, %v; want 0, true", got, ok)
 	}
 }
 
@@ -81,7 +81,7 @@ func TestTheGuardCountsTheWeightBuffersBeyondTheFileOfTheLastCPULoad(t *testing.
 	sys := &moveSys{}
 	sys.total.Store(32768)
 	sys.used.Store(7600)
-	fs := &fakeStarter{log: repackLog}
+	fs := &fakeStarter{log: amxLog}
 	l, data := newTestServer(t, "cpu", fs, func(o *LlamaServerOptions) { o.SysInfo = sys })
 	sparseModel(t, filepath.Join(data, "models"), "oss.gguf", fileMB<<20)
 	if l.repackMB("oss") != 0 {
@@ -122,7 +122,7 @@ func TestTheGuardCountsTheWeightBuffersBeyondTheFileOfTheLastCPULoad(t *testing.
 
 // #795: a figure #488 kept counted the whole repacked buffer on top of the file (9682 MB for an
 // 11549 MB MXFP4 MoE) and refused every load of the model on a 32 GB laptop that ran it before.
-// That file is no longer read.
+// That file is no longer read, and the same log no longer yields such a figure.
 func TestAFigureOfTheOldRepackRuleNoLongerRefusesALoad(t *testing.T) {
 	const fileMB = repackFileMB
 	sys := &moveSys{}
@@ -139,5 +139,9 @@ func TestAFigureOfTheOldRepackRuleNoLongerRefusesALoad(t *testing.T) {
 	}
 	if _, err := l.Load(context.Background(), "oss", LoadOptions{ContextLength: 4096}); err != nil {
 		t.Fatalf("refused: %v", err)
+	}
+	// and the load's own log (CPU_REPACK) puts nothing on top for the next one
+	if got := l.repackMB("oss"); got != 0 {
+		t.Fatalf("remembered %d MB, want 0", got)
 	}
 }

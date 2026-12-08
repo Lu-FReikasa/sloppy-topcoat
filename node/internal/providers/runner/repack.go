@@ -10,55 +10,53 @@ import (
 
 // Weight buffers of a CPU load beyond the file (#488, #795). On the CPU backend llama.cpp keeps
 // the tensors of the default buffer type in the mapped GGUF (CPU_Mapped) and copies the ones it
-// can repack (CPU_REPACK, AMX, KleidiAI buffer types) into buffers of their own. load_tensors
-// wraps only the file regions of the default buffer type (get_mapping_ranges skips the regions
-// other contexts own), so the repacked tensors are not mapped a second time: the mapped and the
-// repacked buffers together are about the file, and the file pages a repack was read from are
-// clean page cache the OS can drop. #488 counted the repacked buffers on top of the whole file,
-// twice for an MXFP4 MoE whose weights are mostly repacked (a 32 GB laptop could no longer load
-// a 20B MoE it ran before). The runner now reads all host weight buffers from the llama-server log
-// after a CPU load and remembers what they held beyond the file, per model; the memory guard
-// counts that at the next CPU load of the model. The figures live in
+// can repack (CPU_REPACK, AMX, KleidiAI buffer types) into buffers of their own. The file pages a
+// repack was read from are clean page cache the OS can drop, so the weights need about the file's
+// size, plus only what a repacked layout is larger than the same tensors in the file. #488 counted
+// the whole repacked buffer on top of the file, twice for an MXFP4 MoE whose weights are mostly
+// repacked (a 32 GB laptop could no longer load a 20B MoE it ran before).
+//
+// The log cannot say that growth by subtracting the file from the sum of all buffers: the
+// CPU_Mapped buffer spans the file from its first to its last default-type tensor
+// (llama_model_loader::get_mapping_range), and in a GGUF whose layers each hold both kinds that is
+// nearly the whole file, repacked tensors included. So the rule goes by buffer type, from the
+// buffer types' get_alloc_size in the pinned llama.cpp (b11223):
+//   - CPU_REPACK (CPU_AARCH64 in older builds) allocates exactly ggml_nbytes of each tensor, the
+//     size it has in the file: nothing beyond the file.
+//   - AMX and KleidiAI lay some types out with extra data (row sums, kernel slots); the log does
+//     not say how much, so their whole buffer counts, as #488 did (conservative).
+//
+// The runner reads those buffers from the llama-server log after a CPU load and remembers them per
+// model; the memory guard counts them at the next CPU load of the model. The figures live in
 // <data dir>/memfit-host-extra.json, so they outlast a restart.
 //
 // UNVERIFIED on real hardware: the buffer names and the "model buffer size" line follow the
 // llama.cpp log format and load_tensors; no buffer log of a real CPU load has been compared with
 // the process's private memory yet.
 
-// hostBufRe matches the host buffers that hold weights on the CPU backend, e.g.
+// growBufRe matches the host weight buffers whose layout can be larger than the file, e.g.
 //
-//	load_tensors:   CPU_Mapped model buffer size =  1867.21 MiB
-//	load_tensors:   CPU_REPACK model buffer size =  9682.00 MiB
-var hostBufRe = regexp.MustCompile(`\b(?:CPU_Mapped|CPU_REPACK|CPU_AARCH64|CPU_KLEIDIAI|AMX|CPU)\s+model buffer size\s*=\s*([0-9.]+)\s*MiB`)
+//	load_tensors:   AMX model buffer size =  412.00 MiB
+var growBufRe = regexp.MustCompile(`\b(?:AMX|CPU_KLEIDIAI)\s+model buffer size\s*=\s*([0-9.]+)\s*MiB`)
 
 // modelBufRe matches any weight buffer line of load_tensors: the log still holds that part.
 var modelBufRe = regexp.MustCompile(`model buffer size\s*=`)
 
-// hostBuffersMB sums the host weight buffers of a llama-server log. ok is false when the log
-// holds no weight buffer line at all (the runner keeps only the log's last 64 KiB, so a verbose
-// start can push load_tensors out): then the log says nothing about them, and a figure measured
-// earlier must stay.
-func hostBuffersMB(log string) (mb int64, ok bool) {
+// extraHostMB is what the host weight buffers of a CPU load may hold beyond the file. ok is false
+// when the log holds no weight buffer line at all (the runner keeps only the log's last 64 KiB, so
+// a verbose start can push load_tensors out): then the log says nothing about them, and a figure
+// measured earlier must stay.
+func extraHostMB(log string) (mb int64, ok bool) {
 	if !modelBufRe.MatchString(log) {
 		return 0, false
 	}
 	var sum float64
-	for _, m := range hostBufRe.FindAllStringSubmatch(log, -1) {
+	for _, m := range growBufRe.FindAllStringSubmatch(log, -1) {
 		if v, err := strconv.ParseFloat(m[1], 64); err == nil {
 			sum += v
 		}
 	}
 	return int64(sum + 0.5), true
-}
-
-// extraHostMB is what the host weight buffers of a CPU load held beyond the file (fileBytes), or
-// ok false when the log does not say.
-func extraHostMB(log string, fileBytes int64) (mb int64, ok bool) {
-	held, ok := hostBuffersMB(log)
-	if !ok {
-		return 0, false
-	}
-	return max(held-(fileBytes+(1<<20)-1)>>20, 0), true
 }
 
 // repackFile holds the figures per model. Before #795 memfit-repack.json held the whole repacked

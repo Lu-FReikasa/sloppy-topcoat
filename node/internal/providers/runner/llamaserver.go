@@ -1037,7 +1037,7 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 		backend = llamacpp.BackendCPU // no device in use, whatever build runs it
 	}
 	if backend == llamacpp.BackendCPU {
-		if mb, ok := extraHostMB(logText, m.Size); ok {
+		if mb, ok := extraHostMB(logText); ok {
 			l.setRepackMB(name, mb) // counted by the memory guard next time (#488, #795)
 		}
 	}
