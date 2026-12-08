@@ -72,8 +72,19 @@ def blank_text(
     return out, notes
 
 
-def _blank(value: Any) -> bool:
-    return value is None or (isinstance(value, str) and value.strip().lower() in _NOTHING)
+def _blank(key: str, value: Any, spec: dict[str, Any]) -> bool:
+    """A required text input that says nothing. In a text that is searched for or typed, and as
+    a word the schema itself offers, "null" or "none" is a real value (as in blank_text)."""
+    if value is None:
+        return True
+    if not isinstance(value, str):
+        return False
+    word = value.strip().lower()
+    if not word:
+        return True
+    if key in _FREE_TEXT or (isinstance(spec.get("enum"), list) and value in spec["enum"]):
+        return False
+    return word in _NOTHING
 
 
 def missing_required(
@@ -82,11 +93,14 @@ def missing_required(
     schema: Any,
     earlier: list[tuple[str, dict[str, Any]]],
     offered: list[str],
+    fill: bool = True,
 ) -> tuple[dict[str, Any], list[str], str | None]:
     """The input with a missing required text input filled from the run's own earlier calls, its
     notes, and a refusal when one stays missing (see the module text). ``earlier`` are the
     (capability, input) of the run's calls on this node that brought a result, oldest first;
-    ``offered`` the capabilities the run has on this node."""
+    ``offered`` the capabilities the run has on this node. ``fill`` False (a call that changes
+    something) never fills: a change goes only where the model itself aimed it, so it is refused
+    with the values the run used instead."""
     props = schema.get("properties") if isinstance(schema, dict) else None
     if not isinstance(props, dict) or not isinstance(call_input, dict):
         return call_input, [], None
@@ -96,7 +110,7 @@ def missing_required(
         for k in required
         if isinstance(props.get(k), dict)
         and props[k].get("type") == "string"
-        and _blank(call_input.get(k))
+        and _blank(k, call_input.get(k), props[k])
     ]
     if not missing:
         return call_input, [], None
@@ -108,13 +122,13 @@ def missing_required(
             value = inp.get(key) if cap.startswith(group) and isinstance(inp, dict) else None
             if isinstance(value, str) and value.strip() and value.strip() not in used:
                 used.append(value.strip())
-        if len(used) == 1:
+        if fill and len(used) == 1:
             out[key] = used[0]
             notes.append(
                 f"added {key}={used[0]!r}: {capability} needs a {key} and this run read there"
             )
             continue
-        text = str(props[key].get("description") or "").strip()
+        text = " ".join(str(props[key].get("description") or "").split())[:200]
         line = f"{capability} needs the input {key!r}" + (f" ({text})" if text else "")
         if used:
             shown = ", ".join(repr(u[:200]) for u in used[:8])

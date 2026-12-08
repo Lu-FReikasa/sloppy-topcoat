@@ -2325,18 +2325,38 @@ class AgentLoop:
                 a.capability, a.input, match.get("input_schema"), self._named_window(s)
             )
             fitted += timed
+            if fitted:
+                notes += fitted
+                info = {**info, "input": a.input}
+            changed += fitted
+        raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
+        if _ID_START.search(raw_input):
+            seen = "\n".join(str(m.get("content") or "") for m in s.transcript)
+            seen += "\n" + "\n".join(s.texts.values()) + "\n" + s.task_prompt
+            a.input, id_notes = expand_short_ids(a.input, seen)
+            if id_notes:
+                notes += id_notes
+                info = {**info, "input": a.input}
+        resolved = s.hits.resolve(a.capability, a.input)
+        if resolved is not None:  # the read means a hit of the run's own search (agent_hits.py)
+            a.input, hit_note = resolved
+            notes.append(hit_note)
+            info = {**info, "input": a.input}
+        if isinstance(a.input, dict):
+            # the last input fixer, after the hit and short-id mapping: a read named by its hit
+            # ({"hit": 2}) gets its path only there (review of #810)
             a.input, filled, unsent = tool_inputs.missing_required(
                 a.capability,
                 a.input,
                 match.get("input_schema"),
                 _earlier_inputs(s, a.node),
                 [str(t["capability"]) for t in tools if t["node"] == a.node],
+                fill=not (writes(a.capability) or a.capability in WORKSHOP_CHANGES),
             )
-            fitted += filled
-            if fitted:
-                notes += fitted
+            if filled:
+                notes += filled
+                changed += filled
                 info = {**info, "input": a.input}
-            changed += fitted
             if unsent is not None:
                 # a required input stays missing: the node would refuse it (invalid_input) and
                 # its words name no place to read (live U1 u-d08d: three calls, then no_progress)
@@ -2352,19 +2372,6 @@ class AgentLoop:
                     tool={**info, "ok": False, "code": "invalid_input"},
                 )
                 return
-        raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
-        if _ID_START.search(raw_input):
-            seen = "\n".join(str(m.get("content") or "") for m in s.transcript)
-            seen += "\n" + "\n".join(s.texts.values()) + "\n" + s.task_prompt
-            a.input, id_notes = expand_short_ids(a.input, seen)
-            if id_notes:
-                notes += id_notes
-                info = {**info, "input": a.input}
-        resolved = s.hits.resolve(a.capability, a.input)
-        if resolved is not None:  # the read means a hit of the run's own search (agent_hits.py)
-            a.input, hit_note = resolved
-            notes.append(hit_note)
-            info = {**info, "input": a.input}
         polling = a.capability == agent_tests.STATUS
         if polling and isinstance(a.input, dict):
             # asking for a running test again and again is how one waits: the node holds the call

@@ -6,7 +6,9 @@ names the input, the places the run used and files.list."""
 from fastapi.testclient import TestClient
 
 from tests.test_agent import finish, start, tool, use, wait_for
+from tests.test_screen_reads import _start
 from tests.test_tools import set_config, tools_node
+from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.tool_inputs import missing_required
 
 TEXT = {"type": "string"}
@@ -114,3 +116,55 @@ def test_a_call_without_a_place_is_refused_by_the_hub_with_where_to_look(
     assert "files.list without a path names the released folders" in first["text"]
     assert again["tool"]["code"] == "invalid_input" and "failed a moment ago" not in again["text"]
     assert obs[-1]["kind"] != "error"
+
+
+def test_a_search_for_the_word_null_is_no_missing_input() -> None:
+    # review of #810: "null" or "none" in a text that is searched for is a real value (as in
+    # blank_text), and a word the schema itself offers is one too
+    schema = {
+        "type": "object",
+        "required": ["query", "mode"],
+        "properties": {"query": TEXT, "mode": {**TEXT, "enum": ["none", "all"]}},
+    }
+    call = {"query": "null", "mode": "none"}
+    earlier = [("knowledge.search", {"query": "plex", "mode": "all"})]
+    assert missing_required("knowledge.search", call, schema, earlier, []) == (call, [], None)
+
+
+def test_a_change_is_never_aimed_at_a_place_the_run_only_read() -> None:
+    # review of #810: a write gets no target the model did not name; it is refused with the
+    # places instead, so the model names one itself
+    schema = {"type": "object", "required": ["path"], "properties": {"path": TEXT}}
+    earlier = [("repo.read", {"path": "src/app.py"})]
+    out, notes, refusal = missing_required(
+        "repo.write", {"content": "x"}, schema, earlier, [], fill=False
+    )
+    assert out == {"content": "x"} and notes == []
+    assert refusal is not None and "'src/app.py'" in refusal
+
+
+def test_a_read_by_hit_number_is_mapped_before_the_check(client: TestClient, connect) -> None:
+    # review of #810: knowledge.read {"hit": 2} names its path by the hit of the run's search
+    # (agent_hits); the missing-input check must not refuse or fill it first
+    tools_node(client, connect, "tools-a")
+    knowledge = client.app.state.knowledge
+    for name in ("plex-transcode.md", "plex-logs.md"):
+        client.portal.call(
+            lambda name=name: knowledge.put_upload(
+                DEV_ADMIN_ID, None, "Notes", "private", name,
+                "# Plex transcode\n\nThe server gives up transcoding when direct play is off.",
+            )
+        )  # fmt: skip
+    use(
+        client,
+        tool("knowledge", "knowledge.search", query="plex transcode"),
+        tool("knowledge", "knowledge.read", hit=2),
+        finish(),
+        max_same_results=0,
+    )
+    t = wait_for(client, _start(client), "done")
+    obs = [s["data"] for s in t["steps"] if s["kind"] == "observation"]
+    assert obs[0]["tool"]["ok"] is True, obs[0]["text"][:300]
+    read = obs[1]
+    assert read["tool"]["ok"] is True, read["text"]
+    assert read["tool"]["input"].get("path") and "hit" not in read["tool"]["input"]
