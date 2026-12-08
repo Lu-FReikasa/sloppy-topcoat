@@ -668,6 +668,51 @@
     "title": "BranchStep",
     "type": "object"
    },
+   "Budget": {
+    "additionalProperties": false,
+    "properties": {
+     "context": {
+      "title": "Context",
+      "type": "integer"
+     },
+     "cut": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Cut",
+      "type": "array"
+     },
+     "examples_dropped": {
+      "title": "Examples Dropped",
+      "type": "boolean"
+     },
+     "parts": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/PartBudget"
+      },
+      "title": "Parts",
+      "type": "object"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "used": {
+      "title": "Used",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "used",
+     "context",
+     "parts",
+     "cut",
+     "examples_dropped"
+    ],
+    "title": "Budget",
+    "type": "object"
+   },
    "CareSettings": {
     "additionalProperties": false,
     "description": "The numbers the care works with (``care_settings``).",
@@ -1890,6 +1935,346 @@
     "title": "ConversationUpdate",
     "type": "object"
    },
+   "CoreNote": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "confidence": {
+      "title": "Confidence",
+      "type": "number"
+     },
+     "confirmed_count": {
+      "title": "Confirmed Count",
+      "type": "integer"
+     },
+     "core": {
+      "title": "Core",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "disputed_with": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disputed With"
+     },
+     "embedder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Embedder"
+     },
+     "evidence": {
+      "title": "Evidence",
+      "type": "string"
+     },
+     "example": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Example"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "feedback_negative": {
+      "title": "Feedback Negative",
+      "type": "integer"
+     },
+     "feedback_positive": {
+      "title": "Feedback Positive",
+      "type": "integer"
+     },
+     "halflife_days": {
+      "title": "Halflife Days",
+      "type": "number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "in_core": {
+      "title": "In Core",
+      "type": "boolean"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_confirmed_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Confirmed At"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "last_verified_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Verified At"
+     },
+     "recalled_count": {
+      "title": "Recalled Count",
+      "type": "integer"
+     },
+     "reliability": {
+      "title": "Reliability",
+      "type": "number"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "source_ref": {
+      "additionalProperties": true,
+      "title": "Source Ref",
+      "type": "object"
+     },
+     "source_type": {
+      "title": "Source Type",
+      "type": "string"
+     },
+     "stage": {
+      "title": "Stage",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "superseded_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Superseded By"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "used_count": {
+      "title": "Used Count",
+      "type": "integer"
+     },
+     "usefulness": {
+      "title": "Usefulness",
+      "type": "number"
+     },
+     "verified_count": {
+      "title": "Verified Count",
+      "type": "integer"
+     },
+     "verify_with": {
+      "title": "Verify With"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
+     "weak": {
+      "title": "Weak",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "text",
+     "kind",
+     "stage",
+     "status",
+     "evidence",
+     "confidence",
+     "reliability",
+     "usefulness",
+     "halflife_days",
+     "last_verified_at",
+     "verified_count",
+     "expires_at",
+     "verify_with",
+     "recalled_count",
+     "used_count",
+     "last_used_at",
+     "feedback_positive",
+     "feedback_negative",
+     "core",
+     "scope",
+     "application",
+     "tags",
+     "example",
+     "weak",
+     "source_type",
+     "source_ref",
+     "version",
+     "confirmed_count",
+     "last_confirmed_at",
+     "disputed_with",
+     "superseded_by",
+     "embedder",
+     "created_at",
+     "updated_at",
+     "in_core"
+    ],
+    "title": "CoreNote",
+    "type": "object"
+   },
+   "CoreOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "admin": {
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "budget": {
+      "$ref": "#/components/schemas/Budget"
+     },
+     "household": {
+      "items": {
+       "$ref": "#/components/schemas/CoreNote"
+      },
+      "title": "Household",
+      "type": "array"
+     },
+     "preview": {
+      "title": "Preview",
+      "type": "string"
+     },
+     "profile": {
+      "items": {
+       "$ref": "#/components/schemas/CoreNote"
+      },
+      "title": "Profile",
+      "type": "array"
+     },
+     "proposals": {
+      "items": {
+       "$ref": "#/components/schemas/ProposalOut"
+      },
+      "title": "Proposals",
+      "type": "array"
+     },
+     "recent": {
+      "items": {
+       "$ref": "#/components/schemas/RecentChat"
+      },
+      "title": "Recent",
+      "type": "array"
+     },
+     "rules": {
+      "items": {
+       "$ref": "#/components/schemas/CoreNote"
+      },
+      "title": "Rules",
+      "type": "array"
+     },
+     "system": {
+      "items": {
+       "$ref": "#/components/schemas/SystemRule"
+      },
+      "title": "System",
+      "type": "array"
+     }
+    },
+    "required": [
+     "budget",
+     "rules",
+     "profile",
+     "household",
+     "system",
+     "recent",
+     "proposals",
+     "preview",
+     "admin"
+    ],
+    "title": "CoreOverview",
+    "type": "object"
+   },
    "CreateLocal": {
     "additionalProperties": false,
     "properties": {
@@ -2062,6 +2447,40 @@
      "new"
     ],
     "title": "DiffRun",
+    "type": "object"
+   },
+   "Difference": {
+    "additionalProperties": false,
+    "properties": {
+     "a": {
+      "title": "A",
+      "type": "string"
+     },
+     "b": {
+      "title": "B",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "where": {
+      "title": "Where",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "where",
+     "a",
+     "b",
+     "note"
+    ],
+    "title": "Difference",
     "type": "object"
    },
    "DigestList": {
@@ -8288,6 +8707,25 @@
     "title": "ParamValue",
     "type": "object"
    },
+   "PartBudget": {
+    "additionalProperties": false,
+    "properties": {
+     "budget": {
+      "title": "Budget",
+      "type": "integer"
+     },
+     "used": {
+      "title": "Used",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "budget",
+     "used"
+    ],
+    "title": "PartBudget",
+    "type": "object"
+   },
    "PauseBody": {
     "additionalProperties": false,
     "properties": {
@@ -9938,6 +10376,30 @@
     "title": "Proposal",
     "type": "object"
    },
+   "ProposalAccepted": {
+    "additionalProperties": false,
+    "properties": {
+     "item": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MemoryItemOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "proposal": {
+      "$ref": "#/components/schemas/ProposalOut"
+     }
+    },
+    "required": [
+     "proposal",
+     "item"
+    ],
+    "title": "ProposalAccepted",
+    "type": "object"
+   },
    "ProposalDecision": {
     "additionalProperties": false,
     "properties": {
@@ -9950,6 +10412,121 @@
      "accept"
     ],
     "title": "ProposalDecision",
+    "type": "object"
+   },
+   "ProposalOut": {
+    "additionalProperties": false,
+    "description": "A proposed change of the core (``core.proposal_view``).",
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "core": {
+      "title": "Core",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "decided_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided At"
+     },
+     "diff": {
+      "additionalProperties": true,
+      "title": "Diff",
+      "type": "object"
+     },
+     "evidence": {
+      "additionalProperties": true,
+      "title": "Evidence",
+      "type": "object"
+     },
+     "example": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Example"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "origin": {
+      "title": "Origin",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "target_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Id"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "weak": {
+      "title": "Weak",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "action",
+     "kind",
+     "text",
+     "example",
+     "core",
+     "weak",
+     "reason",
+     "evidence",
+     "diff",
+     "target_id",
+     "origin",
+     "status",
+     "created_at",
+     "decided_at"
+    ],
+    "title": "ProposalOut",
     "type": "object"
    },
    "PublishBody": {
@@ -10236,6 +10813,38 @@
      "idle"
     ],
     "title": "Queued",
+    "type": "object"
+   },
+   "RecentChat": {
+    "additionalProperties": false,
+    "properties": {
+     "day": {
+      "title": "Day",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "statements": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Statements",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "day",
+     "statements"
+    ],
+    "title": "RecentChat",
     "type": "object"
    },
    "RelatedNode": {
@@ -11193,6 +11802,122 @@
     "title": "ResearchInChat",
     "type": "object"
    },
+   "ResearchJob": {
+    "additionalProperties": false,
+    "description": "A sheet research job (``sheets.research.Job.view``).",
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "error": {
+      "title": "Error",
+      "type": "string"
+     },
+     "finished": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "instrument": {
+      "title": "Instrument",
+      "type": "string"
+     },
+     "profile": {
+      "title": "Profile",
+      "type": "string"
+     },
+     "report_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Report Id"
+     },
+     "sheet_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sheet Id"
+     },
+     "song": {
+      "title": "Song",
+      "type": "string"
+     },
+     "started": {
+      "title": "Started",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "steps": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Steps",
+      "type": "array"
+     },
+     "wish": {
+      "title": "Wish",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "profile",
+     "song",
+     "artist",
+     "instrument",
+     "wish",
+     "status",
+     "steps",
+     "sheet_id",
+     "report_id",
+     "error",
+     "started",
+     "finished"
+    ],
+    "title": "ResearchJob",
+    "type": "object"
+   },
+   "ResearchJobs": {
+    "additionalProperties": false,
+    "properties": {
+     "jobs": {
+      "items": {
+       "$ref": "#/components/schemas/ResearchJob"
+      },
+      "title": "Jobs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "jobs"
+    ],
+    "title": "ResearchJobs",
+    "type": "object"
+   },
    "ResearchStart": {
     "additionalProperties": false,
     "description": "A research of the profile ``sheets``: the song, and for whom the sheet is.",
@@ -11967,6 +12692,76 @@
     "title": "SetlistItem",
     "type": "object"
    },
+   "SetlistItemOut": {
+    "additionalProperties": false,
+    "properties": {
+     "newest": {
+      "title": "Newest",
+      "type": "boolean"
+     },
+     "sheet_id": {
+      "title": "Sheet Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sheet_id",
+     "newest"
+    ],
+    "title": "SetlistItemOut",
+    "type": "object"
+   },
+   "SetlistOut": {
+    "additionalProperties": false,
+    "properties": {
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/SetlistItemOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "items",
+     "updated_at",
+     "created_at"
+    ],
+    "title": "SetlistOut",
+    "type": "object"
+   },
    "SetlistUpdate": {
     "additionalProperties": false,
     "description": "Only the fields that are present change; ``items`` is the whole new order.",
@@ -12001,6 +12796,104 @@
      }
     },
     "title": "SetlistUpdate",
+    "type": "object"
+   },
+   "Setlists": {
+    "additionalProperties": false,
+    "properties": {
+     "setlists": {
+      "items": {
+       "$ref": "#/components/schemas/SetlistOut"
+      },
+      "title": "Setlists",
+      "type": "array"
+     }
+    },
+    "required": [
+     "setlists"
+    ],
+    "title": "Setlists",
+    "type": "object"
+   },
+   "SheetComparison": {
+    "additionalProperties": false,
+    "description": "Two sheets compared (``sheets.compare.Comparison`` and what it was compared against).",
+    "properties": {
+     "against": {
+      "additionalProperties": true,
+      "title": "Against",
+      "type": "object"
+     },
+     "capo_a": {
+      "title": "Capo A",
+      "type": "integer"
+     },
+     "capo_b": {
+      "title": "Capo B",
+      "type": "integer"
+     },
+     "chords_similarity": {
+      "title": "Chords Similarity",
+      "type": "number"
+     },
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Counts",
+      "type": "object"
+     },
+     "differences": {
+      "items": {
+       "$ref": "#/components/schemas/Difference"
+      },
+      "title": "Differences",
+      "type": "array"
+     },
+     "key_a": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key A"
+     },
+     "key_b": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key B"
+     },
+     "lyrics_similarity": {
+      "title": "Lyrics Similarity",
+      "type": "number"
+     },
+     "shift": {
+      "title": "Shift",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "against",
+     "key_a",
+     "key_b",
+     "shift",
+     "capo_a",
+     "capo_b",
+     "lyrics_similarity",
+     "chords_similarity",
+     "differences",
+     "counts"
+    ],
+    "title": "SheetComparison",
     "type": "object"
    },
    "SheetCreate": {
@@ -12053,6 +12946,267 @@
      "text"
     ],
     "title": "SheetCreate",
+    "type": "object"
+   },
+   "SheetList": {
+    "additionalProperties": false,
+    "properties": {
+     "sheets": {
+      "items": {
+       "$ref": "#/components/schemas/SheetSummary"
+      },
+      "title": "Sheets",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sheets"
+    ],
+    "title": "SheetList",
+    "type": "object"
+   },
+   "SheetOut": {
+    "additionalProperties": false,
+    "description": "The sheet as its view shows it (``api.sheets.full``).",
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "capo": {
+      "title": "Capo",
+      "type": "integer"
+     },
+     "capo_view": {
+      "title": "Capo View",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "instrument": {
+      "title": "Instrument",
+      "type": "string"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "report_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Report Id"
+     },
+     "source_list": {
+      "items": {
+       "$ref": "#/components/schemas/SheetSource"
+      },
+      "title": "Source List",
+      "type": "array"
+     },
+     "sources": {
+      "title": "Sources",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "version_note": {
+      "title": "Version Note",
+      "type": "string"
+     },
+     "view": {
+      "additionalProperties": true,
+      "title": "View",
+      "type": "object"
+     },
+     "view_transpose": {
+      "title": "View Transpose",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "artist",
+     "instrument",
+     "key",
+     "capo",
+     "capo_view",
+     "view_transpose",
+     "version_note",
+     "sources",
+     "report_id",
+     "updated_at",
+     "created_at",
+     "view",
+     "source_list"
+    ],
+    "title": "SheetOut",
+    "type": "object"
+   },
+   "SheetSource": {
+    "additionalProperties": false,
+    "properties": {
+     "note": {
+      "title": "Note"
+     },
+     "title": {
+      "title": "Title"
+     },
+     "url": {
+      "title": "Url"
+     },
+     "version": {
+      "title": "Version"
+     }
+    },
+    "required": [
+     "url",
+     "title",
+     "version",
+     "note"
+    ],
+    "title": "SheetSource",
+    "type": "object"
+   },
+   "SheetSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "capo": {
+      "title": "Capo",
+      "type": "integer"
+     },
+     "capo_view": {
+      "title": "Capo View",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "instrument": {
+      "title": "Instrument",
+      "type": "string"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "report_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Report Id"
+     },
+     "sources": {
+      "title": "Sources",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "version_note": {
+      "title": "Version Note",
+      "type": "string"
+     },
+     "view_transpose": {
+      "title": "View Transpose",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "artist",
+     "instrument",
+     "key",
+     "capo",
+     "capo_view",
+     "view_transpose",
+     "version_note",
+     "sources",
+     "report_id",
+     "updated_at",
+     "created_at"
+    ],
+    "title": "SheetSummary",
     "type": "object"
    },
    "SheetUpdate": {
@@ -12910,6 +14064,71 @@
     "title": "SwitchTotals",
     "type": "object"
    },
+   "SystemRule": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lang"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "lang",
+     "text",
+     "version"
+    ],
+    "title": "SystemRule",
+    "type": "object"
+   },
+   "SystemRuleSaved": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "lang": {
+      "title": "Lang",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "lang",
+     "text",
+     "version"
+    ],
+    "title": "SystemRuleSaved",
+    "type": "object"
+   },
    "SystemUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -12924,6 +14143,47 @@
      "text"
     ],
     "title": "SystemUpdate",
+    "type": "object"
+   },
+   "SystemVersion": {
+    "additionalProperties": false,
+    "properties": {
+     "actor": {
+      "title": "Actor",
+      "type": "string"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "text",
+     "actor",
+     "reason",
+     "created_at"
+    ],
+    "title": "SystemVersion",
     "type": "object"
    },
    "TabCreate": {
@@ -19527,7 +20787,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Overview Api Core Get"
+         "$ref": "#/components/schemas/CoreOverview"
         }
        }
       },
@@ -19565,7 +20825,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Create Household Item Api Core Household Items Post"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -19605,7 +20865,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Delete Household Item Api Core Household Items  Item Id  Delete"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -19653,7 +20913,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Update Household Item Api Core Household Items  Item Id  Patch"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -19692,7 +20952,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Create Item Api Core Items Post"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -19732,7 +20992,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Delete Item Api Core Items  Item Id  Delete"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -19781,7 +21041,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Update Item Api Core Items  Item Id  Patch"
+         "$ref": "#/components/schemas/MemoryItemOut"
         }
        }
       },
@@ -19809,7 +21069,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response List Proposals Api Core Proposals Get"
+         "items": {
+          "$ref": "#/components/schemas/ProposalOut"
+         },
+         "title": "Response List Proposals Api Core Proposals Get",
+         "type": "array"
         }
        }
       },
@@ -19857,7 +21121,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Accept Proposal Api Core Proposals  Proposal Id  Accept Post"
+         "$ref": "#/components/schemas/ProposalAccepted"
         }
        }
       },
@@ -19898,7 +21162,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Reject Proposal Api Core Proposals  Proposal Id  Reject Post"
+         "$ref": "#/components/schemas/ProposalOut"
         }
        }
       },
@@ -19952,7 +21216,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put System Rules Api Core System  Lang  Put"
+         "$ref": "#/components/schemas/SystemRuleSaved"
         }
        }
       },
@@ -19995,7 +21259,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response System Versions Api Core System  Lang  Versions Get"
+         "items": {
+          "$ref": "#/components/schemas/SystemVersion"
+         },
+         "title": "Response System Versions Api Core System  Lang  Versions Get",
+         "type": "array"
         }
        }
       },
@@ -31405,9 +32673,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Sheets Api Sheets Get",
-         "type": "object"
+         "$ref": "#/components/schemas/SheetList"
         }
        }
       },
@@ -31434,9 +32700,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Sheet Api Sheets Post",
-         "type": "object"
+         "$ref": "#/components/schemas/SheetOut"
         }
        }
       },
@@ -31464,9 +32728,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Research Api Sheets Research Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ResearchJobs"
         }
        }
       },
@@ -31493,9 +32755,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Start Research Api Sheets Research Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ResearchJob"
         }
        }
       },
@@ -31535,9 +32795,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Research Api Sheets Research  Job Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ResearchJob"
         }
        }
       },
@@ -31565,9 +32823,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Setlists Api Sheets Setlists Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Setlists"
         }
        }
       },
@@ -31593,9 +32849,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Setlist Api Sheets Setlists Post",
-         "type": "object"
+         "$ref": "#/components/schemas/SetlistOut"
         }
        }
       },
@@ -31666,9 +32920,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Setlist Api Sheets Setlists  Setlist Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/SetlistOut"
         }
        }
       },
@@ -31716,9 +32968,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Update Setlist Api Sheets Setlists  Setlist Id  Patch",
-         "type": "object"
+         "$ref": "#/components/schemas/SetlistOut"
         }
        }
       },
@@ -31844,9 +33094,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Sheet Api Sheets  Sheet Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/SheetOut"
         }
        }
       },
@@ -31894,9 +33142,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Update Sheet Api Sheets  Sheet Id  Patch",
-         "type": "object"
+         "$ref": "#/components/schemas/SheetOut"
         }
        }
       },
@@ -31971,9 +33217,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Compare Sheet Api Sheets  Sheet Id  Compare Get",
-         "type": "object"
+         "$ref": "#/components/schemas/SheetComparison"
         }
        }
       },
