@@ -163,14 +163,22 @@ func (w winCap) capability(o Options) capability.Capability {
 				cut, _ := headBytes(text, DefaultMaxOutputBytes)
 				res["text"], res["truncated"] = cut, true // cut JSON is not valid JSON: hand over as text
 			case json.Unmarshal([]byte(text), &data) == nil:
+				var unfiltered []any
 				if scope != nil {
-					data = scope.take(data)
+					data, unfiltered = scope.take(data)
 					if note := scope.emptyNote(); note != "" {
 						res["note"] = note
 					}
 				}
 				if w.post != nil {
 					data = w.post(data)
+				}
+				if len(unfiltered) > 0 { // contains left none: the window's newest events, as evidence
+					var shaped any = unfiltered
+					if w.post != nil {
+						shaped = w.post(shaped)
+					}
+					res["events_without_contains"] = shaped
 				}
 				res["data"], res["truncated"] = data, false
 			default:
@@ -330,7 +338,7 @@ var winCaps = []winCap{
 			`"until":{"type":"string","maxLength":40,"description":"as since; end of the range (default now)"},` +
 			`"level":{"type":"string","enum":["critical","error","warning","information"],"description":"this severity and worse; default warning"},` +
 			`"provider":{"type":"string","maxLength":100,"description":"the exact event source name as Windows has it, wildcard * allowed, e.g. Microsoft-Windows-Kernel-Power, volmgr or Microsoft-Windows-Kernel-PnP. A word such as audio is not a source name: use contains for words (audio devices: provider Microsoft-Windows-Kernel-PnP, or contains audio)"},` +
-			`"contains":{"type":"string","maxLength":100,"description":"text that must appear in the message (not the source name: use provider or a preset for that), case-insensitive, plain text (no regex). Only the newest 1000 events of the window are searched, so keep since short for text searches"},` +
+			`"contains":{"type":"string","maxLength":100,"description":"text that must appear in the message or in the source (provider) name, case-insensitive, plain text (no regex). Only the newest 1000 events of the window are searched, so keep since short for text searches. When it matches none, the answer still lists the window's newest events under events_without_contains"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":100,"description":"default 30"},` +
 			`"ids":{"type":"array","maxItems":10,"items":{"type":"integer","minimum":1,"maximum":65535},"description":"only these event ids"},` +
 			`"preset":{"type":"string","enum":["app_crash","kernel_power","system_crash","disk","wlan","windows_update"],"description":"a common fault: app_crash (one program crashed: Application Error 1000, Windows Error Reporting 1001), kernel_power (Kernel-Power 41 only, the PC lost power or hung), ` +
@@ -412,7 +420,8 @@ var winCaps = []winCap{
 			// The text is passed only as an environment variable, never inside the script text.
 			return map[string]string{"TC_LOG": log, "TC_SINCE": t.UTC().Format("2006-01-02T15:04:05Z"), "TC_UNTIL": untilEnv, "TC_LEVELS": levels,
 				"TC_PROVIDER": in.Provider, "TC_GROUPS": groupsEnv(preset.groups), "TC_IDS": strings.Join(idList, ","),
-				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains, "TC_DATA": eventDataEnv()}, scope, nil
+				"TC_LIMIT": fmt.Sprint(in.Limit), "TC_CONTAINS": in.Contains, "TC_DATA": eventDataEnv(),
+				"TC_UNFILTERED": fmt.Sprint(min(in.Limit, unfilteredCap))}, scope, nil
 		},
 		// A provider that never writes to this log makes Get-WinEvent fail with LogsAndProvidersDontOverlap;
 		// that means "no events", not an error. With contains, the newest 1000 events are scanned first.
@@ -434,7 +443,11 @@ var winCaps = []winCap{
 			`catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*' -or $_.FullyQualifiedErrorId -like 'LogsAndProvidersDontOverlap*' -or ` +
 			`$_.FullyQualifiedErrorId -like 'NoMatchingProvidersFound*'){}else{throw}}};` +
 			`$e=@($e|Sort-Object TimeCreated,RecordId -Descending|Select-Object -First $scan);$w=$e.Count;` +
-			`if($env:TC_CONTAINS){$e=@($e|Where-Object{([string]$_.Message) -like ('*'+$env:TC_CONTAINS+'*')}|Select-Object -First ([int]$env:TC_LIMIT))};` +
+			// contains (U12, 2026-12-08): the message text or the source name; callers name sources ("Kernel-Power",
+			// "nvlddmkm") as often as words. When it leaves none of the window's events, the newest of them come
+			// back as unfiltered, so the evidence is in the answer and not only a count. UNVERIFIED on real hardware.
+			`$all=$e;if($env:TC_CONTAINS){$c='*'+$env:TC_CONTAINS+'*';$e=@($e|Where-Object{(([string]$_.Message) -like $c) -or (([string]$_.ProviderName) -like $c)}|Select-Object -First ([int]$env:TC_LIMIT))};` +
+			`$un=@();if($env:TC_CONTAINS -and $e.Count -eq 0 -and $w -gt 0){$un=@($all|Select-Object -First ([int]$env:TC_UNFILTERED))};` +
 			// EventData (#541): only for the provider/id pairs of TC_DATA and only the names listed there;
 			// a field without a name is named by its place, #0, #1 ...
 			`$dk=@{};if($env:TC_DATA){foreach($d in ($env:TC_DATA -split ';')){$k,$v=$d -split ':',2;$dk[$k]=@($v -split ',')}};` +
@@ -443,8 +456,9 @@ var winCaps = []winCap{
 			`if($n -contains $k){$t=[string]$el.InnerText;if($t.Length -gt 200){$t=$t.Substring(0,200)};$o[$k]=$t};$j++}};$o};` +
 			// window (#753): the events before the contains filter, so an empty answer can say "0 of N";
 			// missing: the asked providers this machine does not have. UNVERIFIED on real hardware.
-			`J @{window=$w;missing=@($miss);events=@($e|Select-Object @{n='time';e={$_.TimeCreated.ToString('o')}},Id,ProviderName,LevelDisplayName,` +
-			`@{n='message';e={$m=[string]$_.Message;if($m.Length -gt 600){$m.Substring(0,600)}else{$m}}},@{n='data';e={D $_}})}`,
+			`function P($l){@($l|Select-Object @{n='time';e={$_.TimeCreated.ToString('o')}},Id,ProviderName,LevelDisplayName,` +
+			`@{n='message';e={$m=[string]$_.Message;if($m.Length -gt 600){$m.Substring(0,600)}else{$m}}},@{n='data';e={D $_}})};` +
+			`J @{window=$w;missing=@($miss);events=(P $e);unfiltered=(P $un)}`,
 		post: shapeEvents,
 	},
 	{
