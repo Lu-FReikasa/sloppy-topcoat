@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from topcoat_hub.core import CoreService
     from topcoat_hub.devrepos import DevRepoStore
     from topcoat_hub.embedding import Embedder
+    from topcoat_hub.folder_releases import FolderReleases
     from topcoat_hub.gateway import Gateway
     from topcoat_hub.github_access import GitHubService
     from topcoat_hub.handover import HandoverService
@@ -105,6 +106,7 @@ class Services(State):
     scheduling_log: SchedulingLog
     gateway: Gateway
     tools: ToolService
+    folder_releases: FolderReleases  # D137
     sheet_research: SheetResearchService
     releases: ReleaseService
     wake: WakeSender

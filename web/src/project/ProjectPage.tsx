@@ -1135,7 +1135,10 @@ function ScopeEditor({
                 <td>{t(`project.actions.${action}`)}</td>
                 <td>
                   <select
-                    aria-label={`${target} ${action}`}
+                    aria-label={t("project.grantFor", {
+                      target: t(`project.targets.${target}`),
+                      action: t(`project.actions.${action}`),
+                    })}
                     value={draft[target]?.[action] ?? "none"}
                     onChange={(e) => set(target, action, e.target.value)}
                   >

@@ -432,7 +432,9 @@ func (w *Workshop) capSearch() capability.Capability {
 				if err != nil {
 					return nil, err
 				}
-				args = append(args, p)
+				// literal, as in repo.list and repo.outline: a path is a name, never a pattern or
+				// other pathspec magic (`*.py`, `:(glob)…`, `:!…`) (#650)
+				args = append(args, ":(literal)"+p)
 			}
 			out, err := w.git(ctx, dir, nil, "", args...)
 			var ge *gitError

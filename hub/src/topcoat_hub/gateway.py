@@ -2036,6 +2036,7 @@ class Gateway:
         accept: str,
         held_place: int,
         asked_mono: float,
+        requested: str = "",
     ) -> Upstream | tuple[int, dict[str, Any]]:
         """Send proxy_request; return the running Upstream, or (status, error) when the node
         answered with proxy_end and no data. The caller holds a place on the node (``held_place``,
@@ -2059,9 +2060,12 @@ class Gateway:
                 :40
             ],
             "caller": caller_chain()[:200],
-            "requested": model[:255],
+            # what was asked for (``model@node`` when the node was named) and whether the node was
+            # named: a measurement reads from these whether a lane ran where it was pinned
+            "requested": (requested or model)[:255],
             "chosen_model": model[:255],
             "chosen_node": cand.name,
+            "source": "pinned" if split_model(requested)[1] else "picked",
             "place": priority,
             "model_loaded": cand.rank == RANK_LOADED,
             "created_at": asked_at,
@@ -2385,7 +2389,7 @@ class Gateway:
                         await self.upsize(meanwhile, model, min_context, fill)
                 handed = True
                 started = await self._start(
-                    cand, model, method, path, body, accept, place, asked_mono
+                    cand, model, method, path, body, accept, place, asked_mono, requested
                 )
             except (NodeOffline, NodeReadOnly):
                 errors.append(f"{cand.name}: offline")

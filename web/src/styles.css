@@ -4748,6 +4748,12 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
 }
 .theme-previews:not(:has(.theme-preview-small)) { grid-template-columns: 1fr; }
 
+/* D137 folder releases: a released folder's path is one long word; break it anywhere on a phone */
+.folder-release-path code,
+.folder-releases code {
+  overflow-wrap: anywhere;
+}
+
 /* a released folder is one long path without break points: wrap it on phones (#755 shots) */
 .host-roots code {
   overflow-wrap: anywhere;

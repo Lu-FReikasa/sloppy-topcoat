@@ -94,3 +94,16 @@ def test_a_proposal_written_with_an_underscore_names_the_listed_action_and_no_ot
     assert _same_action("repo.apply_patch", "repo.apply_patch")
     assert not _same_action("project.changeset.propose", "project.changeset.delete")
     assert not _same_action("repo.push", "repo_pushx")
+
+
+def test_a_chat_may_propose_a_folder_release() -> None:
+    # D137: the click releases the folder for the next question of the same conversation
+    release = {"capability": "files.release", "node": "pc", "kind": "folder_release"}
+    out = object.__new__(AgentLoop)
+
+    async def proposable(_caller: Any) -> list[dict[str, Any]]:
+        return [*ALL, release]
+
+    out.tools = SimpleNamespace(proposable=proposable)
+    out.proposals = SimpleNamespace(enabled=True)
+    assert "files.release" in names(asyncio.run(out._proposable(object(), "chat")))
