@@ -109,7 +109,9 @@ benchmarks (`fake.World.DownloadStep` / `BenchDelay`).
 
 ### Hub configuration
 
-Environment variables (prefix `TOPCOAT_`, see `hub/src/topcoat_hub/config.py`):
+Environment variables (prefix `TOPCOAT_`, see `hub/src/topcoat_hub/config.py`). The most used ones
+are below; every setting is in [SETTINGS.md](SETTINGS.md), generated from `config.py`
+(`cd hub && uv run python scripts/settings_reference.py` after adding or changing one):
 
 | variable | default | meaning |
 |---|---|---|
