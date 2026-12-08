@@ -7,6 +7,7 @@ import { requestOpen } from "../layout/intent";
 import type { Conversation } from "../types";
 import { CONVERSATIONS_EVENT, openGroups } from "./openChats";
 import { usePoll } from "../data/usePoll";
+import { startChat } from "./startChat";
 
 /** How often the list looks again without a reason (a day ends, another device talked). */
 const REFRESH_MS = 60_000;
@@ -19,9 +20,12 @@ export function OpenChatsList({
   program,
   current,
   tick,
+  applications = [],
 }: {
   api: ApiClient;
   program: string;
+  /** The applications a new chat can be started with here, by key with their titles (#813). */
+  applications?: readonly { key: string; title: string }[];
   /** The conversation the window shows. */
   current?: string;
   /** Bumped on chat activity: a new message may open a conversation again. */
@@ -45,6 +49,17 @@ export function OpenChatsList({
     } finally {
       load();
     }
+  }
+
+  const [failed, setFailed] = useState(false);
+  const [starting, setStarting] = useState<string | null>(null);
+  async function begin(application: string) {
+    setStarting(application);
+    setFailed(false);
+    const id = await startChat(api, application, program);
+    setStarting(null);
+    if (id === null) setFailed(true);
+    else load();
   }
 
   const groups = openGroups(chats);
@@ -96,6 +111,33 @@ export function OpenChatsList({
           </ul>
         </div>
       ))}
+      {applications.length > 0 && (
+        // a chat with any application, without opening it first (#813)
+        <div className="open-chats-new" role="group" aria-label={t("openChats.newTitle")}>
+          <p className="open-chats-head small muted">{t("openChats.newTitle")}</p>
+          <ul>
+            {applications.map((a) => (
+              <li key={a.key} style={{ ["--pg-hue" as string]: String(programHue(a.key)) }}>
+                <button
+                  type="button"
+                  className="open-chats-new-app"
+                  disabled={starting !== null}
+                  aria-label={t("openChats.newWith", { app: a.title })}
+                  onClick={() => void begin(a.key)}
+                >
+                  <span aria-hidden="true">+ </span>
+                  {a.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {failed && (
+            <p className="small bad" role="alert">
+              {t("openChats.newFailed")}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

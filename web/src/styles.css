@@ -4229,6 +4229,10 @@ pre.diff {
   color: hsl(var(--pg-hue, 140) 60% 70%);
   font-family: ui-monospace, monospace;
 }
+/* a chat with the application's assistant, from its card (#813) */
+.home-chat {
+  justify-self: start;
+}
 .home-views {
   display: flex;
   flex-wrap: wrap;
@@ -4394,6 +4398,23 @@ pre.diff {
 .open-chats .open-chats-act[aria-pressed="true"] {
   opacity: 1;
 }
+/* a new chat with any application (#813): one line each, in the application's hue */
+.open-chats-new ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.open-chats .open-chats-new-app {
+  padding: 0.15rem 0.2rem;
+  text-align: left;
+  color: hsl(var(--pg-hue, 140) 60% 70%);
+}
+.open-chats .open-chats-new-app:hover {
+  color: var(--text);
+}
+.open-chats .open-chats-new-app:disabled {
+  cursor: progress;
+}
 /* the row of a narrow window: every group and conversation on one line */
 @container program (max-width: 640px) {
   .open-chats-head,
@@ -4401,7 +4422,9 @@ pre.diff {
     margin: 0;
   }
   .open-chats-group,
-  .open-chats-group ul {
+  .open-chats-group ul,
+  .open-chats-new,
+  .open-chats-new ul {
     display: flex;
     align-items: center;
     gap: 0.3rem;

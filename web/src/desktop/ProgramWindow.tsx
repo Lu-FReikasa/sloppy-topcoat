@@ -1,4 +1,5 @@
 import { OpenChatsList } from "../chat/OpenChatsList";
+import { chatApplications } from "../chat/startChat";
 import { memo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ModuleView } from "../layout/modules/ModuleView";
@@ -240,6 +241,11 @@ function ProgramWindowView({
             program={program.key}
             current={view.module === "page.chat" && typeof view.props.id === "string" ? view.props.id : undefined}
             tick={ctx.tick}
+            applications={chatApplications(boot?.workspaces ?? []).map((key) => {
+              const w = boot?.workspaces.find((x) => x.key === key);
+              // named like the groups above (Start's own conversations are Chat's)
+              return { key, title: t(`workspace.${key}`, { defaultValue: w ? programTitle(w, t) : key }) };
+            })}
           />
         )}
         <div className="dt-view">
