@@ -157,6 +157,25 @@ only after the signed-in user's click on that one proposal. Off by default
 - **Follow-up.** "Did it help?" is an ordinary read-only task the GUI starts from the executed
   proposal.
 
+### One-off folder releases (ARCHITECTURE D137)
+- **Card.** On a node whose inventory marks `files.read` with `release: true` (and that has
+  `files.read` in `config.capabilities`), whoever may read files there may get the proposal kind
+  `folder_release` (capability name `files.release`, input `{path}`). The model gives the folder
+  and the reason; effect, who notices and way back are the hub's own text. The click
+  (`POST /api/agent/proposals/{id}/execute`) checks the grant again and creates a release bound to
+  the conversation of the run that asked.
+- **Binding.** The first agent call (`via: "agent"`) of a task of that conversation that reads
+  inside the folder (`files.list`, `files.read`, `files.search`) binds the release to that task;
+  `capability.invoke` then carries `release {id, task}`. The read marks the task (D131) and the
+  audit row carries `folder_release_id`.
+- **Config.** Live bound releases go to the node as `config.tools.temp_read_roots`, computed when
+  the config is sent and never stored. `PUT /api/nodes/{id}/config` with `tools.temp_read_roots`
+  is `400 invalid_config`.
+- **The person's list.** `GET /api/folder-releases` (live ones; `?all=true`: the last 100) and
+  `POST /api/folder-releases/{id}/revoke` (`404 not_found` for someone else's), both scoped to the
+  signed-in person. A sweep every 30 s ends expired releases and those whose task ended. Event
+  `folder_release` (owner only).
+
 ### The coordinator (E3-08, ARCHITECTURE D44)
 `POST /api/agent/tasks {prompt, model?, coordinator: true}` starts a task of `kind: "coordinator"`
 (`503 coordinator_disabled` when `TOPCOAT_COORDINATOR_ENABLED=false`; the other refusals are those

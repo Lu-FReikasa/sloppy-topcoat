@@ -34,7 +34,7 @@ from topcoat_hub.protocol import (
     parse_ts,
 )
 from topcoat_hub.ratelimit import AddressLimiter
-from topcoat_hub.resident_keeper import EVENT_RELOAD_PAUSED, EVENT_RELOAD_READY, session_config
+from topcoat_hub.resident_keeper import EVENT_RELOAD_PAUSED, EVENT_RELOAD_READY
 from topcoat_hub.service import NodeService, utcnow
 from topcoat_hub.services import services
 
@@ -324,7 +324,8 @@ async def node_ws(ws: WebSocket) -> None:
 
     try:
         if not session.read_only:
-            config, sent_hash = session_config(config, session.features)  # hub mode (D129)
+            # hub mode (D129) and the node's live folder releases (D137)
+            config, sent_hash = await service.sent_config(node.id, config, session.features)
             await session.send(
                 envelope("config", {"config_hash": sent_hash or config_hash_, "config": config})
             )

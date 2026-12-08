@@ -778,6 +778,8 @@ class ToolCall(Base):
     output_bytes: Mapped[int] = mapped_column(Integer, default=0)
     output_excerpt: Mapped[str | None] = mapped_column(Text)  # cut to tool_audit_output_bytes
     duration_ms: Mapped[int | None] = mapped_column(Integer)
+    # the one-off folder release the call read under (D137), or NULL
+    folder_release_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
@@ -1967,6 +1969,40 @@ class ProjectMandate(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     uses: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FolderRelease(Base):
+    """A one-off folder release (D137): the person's click on a card lets the agent read one folder
+    of one node, read-only, for one task, until ``expires_at``. Made only by
+    ``ProposalService.execute`` of a ``folder_release`` proposal; the first task of the
+    conversation that reads under it is bound (``task_id``) and no other task may. The node keeps
+    its own expiry and caps. Personal (D20): only through :class:`FolderReleases`."""
+
+    __tablename__ = "folder_releases"
+    __table_args__ = (Index("ix_folder_releases_node_live", "node_id", "ended_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    node_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("nodes.id", ondelete="CASCADE")
+    )
+    node_name: Mapped[str] = mapped_column(String(63))
+    path: Mapped[str] = mapped_column(String(512))
+    reason: Mapped[str] = mapped_column(Text)
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # the conversation the card came from; its next task that reads is bound (task_id)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    task_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    max_reads: Mapped[int] = mapped_column(Integer)
+    max_bytes: Mapped[int] = mapped_column(BigInteger)
+    uses: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # set once: expired, revoked, its task ended; never taken back
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    end_reason: Mapped[str | None] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ProjectEvent(Base):

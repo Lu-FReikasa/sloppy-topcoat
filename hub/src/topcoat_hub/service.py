@@ -5,7 +5,7 @@ import copy
 import logging
 import math
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import views
+from topcoat_hub.folder_releases import with_releases
 from topcoat_hub.live import EventBus, NodeSessions
 from topcoat_hub.models import Node, NodeBenchmark, NodeEvent, NodeInventory
 from topcoat_hub.protocol import config_hash, envelope
@@ -87,6 +88,17 @@ class NodeService:
         self.updates: UpdateStore | None = None
         # the coordinator of direct model transfers (E2-07, D51; set by the app)
         self.transfers: TransferCoordinator | None = None
+        # the live folder releases of a node, for the config it is sent (D137; set by the app)
+        self.release_roots: Callable[[uuid.UUID], Awaitable[list[dict[str, Any]]]] | None = None
+
+    async def push_stored(self, node_id: uuid.UUID) -> None:
+        """Send a node its stored config again (a folder release began or ended, D137)."""
+        async with self.sessionmaker() as db:
+            node = await db.get(Node, node_id)
+            if node is None:
+                return
+            config, hash_ = node.config, node.config_hash
+        await self.push_config(node_id, config, hash_)
 
     async def summary(self, db: AsyncSession, node_id: uuid.UUID) -> dict[str, Any] | None:
         node = await db.get(Node, node_id)
@@ -193,11 +205,25 @@ class NodeService:
         await self.push_config(node_id, config, new_hash)
         return config, new_hash, True
 
+    async def sent_config(
+        self, node_id: uuid.UUID, config: dict[str, Any], features: Any
+    ) -> tuple[dict[str, Any], str | None]:
+        """The config a session is sent: hub mode (D129) and the node's live folder releases
+        (D137, never stored). Returns the config and its hash when it differs from the stored."""
+        roots = await self.release_roots(node_id) if self.release_roots is not None else []
+        stored_roots = "temp_read_roots" in ((config.get("tools") or {}) if config else {})
+        # a release in the stored config (written there by any path) is never sent: only live ones
+        sent = with_releases(config, roots) if roots or stored_roots else config
+        sent, mode_hash = session_config(sent, features)
+        if mode_hash is None and sent is not config:
+            mode_hash = config_hash(sent)
+        return sent, mode_hash
+
     async def push_config(self, node_id: uuid.UUID, config: dict[str, Any], hash_: str) -> None:
         session = self.sessions.get(node_id)
         if session is None or session.read_only:
             return  # the node gets the stored config with its next hello
-        config, sent_hash = session_config(config, session.features)  # hub mode (D129)
+        config, sent_hash = await self.sent_config(node_id, config, session.features)
         # A socket closing concurrently is fine: the next hello delivers the config.
         with contextlib.suppress(RuntimeError, OSError):
             await session.send(
