@@ -257,6 +257,9 @@ def test_a_node_serves_one_run_at_a_time_and_a_run_can_be_stopped(
     assert stopped.json() == {"stopped": True}
     gate.set()
     assert wait_for_run(client, first["run_id"])["status"] == "stopped"
+    # the list answers through its response model too (the refused second start left no run)
+    listed = client.get("/api/bench/runs", headers=AUTH).json()
+    assert [(r["run_id"], r["status"]) for r in listed] == [(first["run_id"], "stopped")]
     assert (
         client.get("/api/bench/ratings", headers=AUTH).json() == []
     )  # a stopped suite is not rated
