@@ -64,17 +64,15 @@
     "loadError": "Could not load nodes: {{message}}",
     "noGpu": "No GPU",
     "openDetail": "Show details of {{name}}",
-    "filter": "Filter nodes",
-    "filter_all": "All",
-    "filter_compute": "Compute nodes",
-    "filter_tools": "Tool nodes",
     "kindCompute": "Compute",
     "kindTools": "Tools",
     "offlineNoData": "Offline – no current data.",
     "gpuLoad": "GPU load",
     "cpuLoad": "CPU load",
     "loadNow": "{{what}}, now {{value}} %",
-    "kindDev": "Development"
+    "kindDev": "Development",
+    "groupCompute": "Compute nodes",
+    "groupTools": "Tools and monitoring nodes"
   },
   "node": {
     "os": "System",
@@ -335,7 +333,11 @@
     "colTg": "Generation t/s (tg128)",
     "colTime": "Time",
     "bestTitle": "Fastest generation for this model",
-    "runFailed": "{{model}} on {{backend}} failed, the other measurements went on: {{message}}"
+    "runFailed": "{{model}} on {{backend}} failed, the other measurements went on: {{message}}",
+    "cancel": "Stop",
+    "cancelConfirm": "Stop the running benchmark? What it measured so far stays.",
+    "cancelFailed": "Could not stop it: {{message}}",
+    "progress": "now {{model}} on {{backend}}, run {{run}} of {{runs}}"
   },
   "download": {
     "open": "Download model",
@@ -4003,7 +4005,10 @@
     "memUnknown": "? / {{total}} GB",
     "nodesOf": "Nodes of {{name}}",
     "queuedCount": "· {{count}} waiting",
-    "waiting": "Waiting work"
+    "waiting": "Waiting work",
+    "loaded": "loaded: {{models}}",
+    "version": "Version",
+    "calls": "Calls now / last"
   },
   "reports": {
     "status": {
@@ -4907,5 +4912,22 @@
     "badge": "released",
     "state": "until {{when}} · {{uses}} of {{reads}} reads used",
     "waiting": "Waiting for the next question in the conversation."
+  },
+  "nodeWork": {
+    "benchmark": "Benchmark",
+    "passThreads": "{{backend}}, {{threads}} threads",
+    "runOf": "run {{run}} of {{runs}}",
+    "download": "Download",
+    "transferSend": "Sending a model",
+    "transferReceive": "Receiving a model",
+    "load": "Loading (node's own)",
+    "viaTask": "for a task",
+    "via": {
+      "gui": "by hand",
+      "api": "API",
+      "agent": "agent"
+    },
+    "ok": "ok",
+    "failed": "failed ({{code}})"
   }
 }

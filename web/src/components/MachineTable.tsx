@@ -1,5 +1,7 @@
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { formatDecimal, mbToGb, percent } from "../format";
+import type { ApiClient } from "../api/client";
+import { formatDateTime, formatDecimal, mbToGb, percent } from "../format";
 import { nodeHref } from "../route";
 import type {
   ActivityView,
@@ -7,10 +9,13 @@ import type {
   MachinesView,
   NodeMetricPoint,
   NodeState,
+  NodeOwnWork,
   NodeSummary,
+  NodeToolCall,
   NodeWork,
 } from "../types";
 import { duration } from "./ActivityPanel";
+import { CancelBenchmark } from "./CancelBenchmark";
 import { metersOf, type Meters } from "./MachineMeters";
 import { isComputeNode } from "./ModelCatalogue";
 import { Sparkline } from "./Sparkline";
@@ -165,76 +170,231 @@ function VramCell({ meters }: { meters: Meters }) {
   return <MemCell label={t("node.vram")} usedMb={used} totalMb={total} detail={detail} />;
 }
 
-/** What runs now: the pieces of work, otherwise the loaded models, otherwise the tool groups. */
+type ActivityNode = ActivityView["nodes"][number];
+
+/** What a request is for: the application, when the caller named it. */
+/** The title of an application as the menus name it (ApplicationsPage); others as they are. */
+const APP_TITLES: Record<string, string> = {
+  chat: "header.chat",
+  research: "workspace.research",
+  dev: "workspace.dev",
+  admin: "workspace.admin",
+  project: "workspace.project",
+};
+
+function forWhat(w: NodeWork, t: TFunction): string {
+  if (!w.application) return "";
+  const key = APP_TITLES[w.application];
+  return ` · ${key ? t(key) : w.application}`;
+}
+
+/** One line of a node's own work (#831): benchmark, download, transfer, a load of its own. */
+function OwnWorkLine({
+  w,
+  node,
+  api,
+  onChanged,
+}: {
+  w: NodeOwnWork;
+  node: NodeSummary | undefined;
+  api?: ApiClient;
+  onChanged?: () => void;
+}) {
+  const { t } = useTranslation();
+  const since = typeof w.seconds === "number" ? ` · ${duration(w.seconds)}` : "";
+  const share = typeof w.percent === "number" ? ` · ${w.percent} %` : "";
+  if (w.kind === "benchmark") {
+    const pass =
+      w.backend !== undefined
+        ? w.threads
+          ? t("nodeWork.passThreads", { backend: w.backend, threads: w.threads })
+          : w.backend
+        : null;
+    const parts = [
+      w.model ?? (w.models ?? []).join(", "),
+      pass,
+      w.run && w.runs ? t("nodeWork.runOf", { run: w.run, runs: w.runs }) : null,
+    ].filter(Boolean);
+    const canCancel =
+      api !== undefined && node !== undefined && (node.allowed_actions ?? []).includes("node.benchmark_cancel");
+    return (
+      <li data-testid="node-own-work">
+        <strong>{t("nodeWork.benchmark")}</strong>{" "}
+        <span className="muted">
+          {parts.join(" · ")}
+          {since}
+        </span>
+        {canCancel && (
+          <>
+            {" "}
+            <CancelBenchmark
+              api={api}
+              nodeId={node.id}
+              benchmarkId={w.benchmark_id ?? null}
+              onDone={onChanged}
+            />
+          </>
+        )}
+      </li>
+    );
+  }
+  if (w.kind === "download" || w.kind === "transfer") {
+    const label =
+      w.kind === "download"
+        ? t("nodeWork.download")
+        : w.role === "send"
+          ? t("nodeWork.transferSend")
+          : t("nodeWork.transferReceive");
+    return (
+      <li data-testid="node-own-work">
+        <strong>{label}</strong>{" "}
+        <span className="muted">
+          {w.model ?? "?"}
+          {share}
+          {since}
+        </span>
+      </li>
+    );
+  }
+  if (w.kind === "load") {
+    return (
+      <li data-testid="node-own-work">
+        <strong>{t("nodeWork.load")}</strong> <span className="muted">{w.model ?? "?"}</span>
+      </li>
+    );
+  }
+  return null;
+}
+
+/** What runs now: the hub's requests, the nodes' own work, the loaded models (or free). */
 function Doing({
   nodes,
-  work: allWork,
+  activity: nodeActivity,
   hasActivity,
+  api,
+  onChanged,
 }: {
   nodes: NodeSummary[];
-  work: NodeWork[];
+  activity: ActivityNode[];
   hasActivity: boolean;
+  api?: ApiClient;
+  onChanged?: () => void;
 }) {
   const { t } = useTranslation();
   const live = nodes.filter((n) => n.state !== "offline");
   const asleep = nodes.length > 0 && live.length === 0;
+  const allWork = nodeActivity.flatMap((a) => a.work);
   // an asleep machine shows nothing stale, only that the hub is waking it for a request (#102)
   const work = asleep ? allWork.filter((w) => w.kind === "waking") : allWork;
+  const own = asleep
+    ? []
+    : nodeActivity.flatMap((a) =>
+        (a.node_work ?? []).map((w) => ({ w, node: nodes.find((n) => n.name === a.name) })),
+      );
   if (asleep && work.length === 0) {
     return <span className="muted">{t("overview.offlineNoData")}</span>;
   }
   const models = Array.from(new Set(live.flatMap((n) => n.loaded.map((m) => m.name))));
-  const groups = Array.from(
-    new Set(
-      live
-        .filter((n) => !isComputeNode(n))
-        .flatMap((n) => (n.capabilities ?? []).map((c) => c.split(".")[0] as string)),
-    ),
-  ).sort();
+  const busy = work.length > 0 || own.length > 0;
   return (
     <ul className="mt-doing">
       {work.map((w, i) => (
         <li key={`${w.kind}-${w.model}-${i}`} data-testid="machine-work">
           <strong>{t(`activity.kind.${w.kind}`, { defaultValue: w.kind })}</strong>{" "}
           <span className="muted">
-            {w.model} · {duration(w.seconds)}
+            {w.model}
+            {forWhat(w, t)} · {duration(w.seconds)}
           </span>
         </li>
       ))}
-      {work.length === 0 && hasActivity && live.some(isComputeNode) && (
-        <li className="muted">{t("machineTable.free")}</li>
+      {own.map(({ w, node }, i) => (
+        <OwnWorkLine
+          key={`own-${w.kind}-${w.model ?? ""}-${i}`}
+          w={w}
+          node={node}
+          api={api}
+          onChanged={onChanged}
+        />
+      ))}
+      {!busy && hasActivity && live.length > 0 && <li className="muted">{t("machineTable.free")}</li>}
+      {models.length > 0 && (
+        <li className={busy ? "muted" : undefined} data-testid="machine-loaded">
+          {busy ? t("machineTable.loaded", { models: models.join(", ") }) : models.join(", ")}
+        </li>
       )}
-      {work.length === 0 && models.length > 0 && <li>{models.join(", ")}</li>}
-      {work.length === 0 && groups.length > 0 && (
+      {!busy && models.length === 0 && !hasActivity && <li className="muted">–</li>}
+    </ul>
+  );
+}
+
+/** A tools node's calls (#831): the ones running now, then the last few with their outcome. */
+function ToolCalls({ nodes, activity: nodeActivity }: { nodes: NodeSummary[]; activity: ActivityNode[] }) {
+  const { t, i18n } = useTranslation();
+  const live = nodes.filter((n) => n.state !== "offline");
+  const groups = Array.from(
+    new Set(live.flatMap((n) => (n.capabilities ?? []).map((c) => c.split(".")[0] as string))),
+  ).sort();
+  const running = nodeActivity.flatMap((a) => a.tool_calls_running ?? []);
+  const last = nodeActivity.flatMap((a) => a.tool_calls ?? []).slice(0, 3);
+  const via = (c: NodeToolCall) =>
+    c.task_id ? t("nodeWork.viaTask") : t(`nodeWork.via.${c.via}`, { defaultValue: c.via });
+  return (
+    <ul className="mt-doing">
+      {running.map((c, i) => (
+        <li key={`run-${i}`} data-testid="tool-call-running">
+          <strong>{c.capability}</strong>{" "}
+          <span className="muted">
+            {via(c)} · {duration(c.seconds ?? 0)}
+          </span>
+        </li>
+      ))}
+      {running.length === 0 && last.length === 0 && groups.length > 0 && (
         <li>{t("machineTable.tools", { groups: groups.join(", ") })}</li>
       )}
-      {work.length === 0 && models.length === 0 && groups.length === 0 && !hasActivity && (
+      {last.map((c, i) => (
+        <li key={`last-${i}`} className="muted small" data-testid="tool-call-last">
+          {c.capability} · {via(c)} · {formatDateTime(c.at ?? null, i18n.language) ?? "?"} ·{" "}
+          <span className={c.ok ? undefined : "error"}>
+            {c.ok ? t("nodeWork.ok") : t("nodeWork.failed", { code: c.code ?? "?" })}
+          </span>
+        </li>
+      ))}
+      {running.length === 0 && last.length === 0 && groups.length === 0 && (
         <li className="muted">–</li>
       )}
     </ul>
   );
 }
 
+/** The compute table shows GPU and VRAM; the tools table (#831) the node's version instead. */
+export type TableKind = "compute" | "tools";
+
 function MachineRowView({
   row,
   metrics,
   activity,
+  kind,
+  api,
+  onChanged,
 }: {
   row: MachineRow;
   metrics: Record<string, NodeMetricPoint[]>;
   activity: ActivityView | null;
+  kind: TableKind;
+  api?: ApiClient;
+  onChanged?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { nodes } = row;
   const meters = metersOf(nodes, metrics);
   const state = machineState(nodes);
   const names = new Set(nodes.map((n) => n.name));
-  const work = (activity?.nodes ?? [])
-    .filter((a) => names.has(a.name))
-    .flatMap((a) => a.work);
-  const queued = (activity?.nodes ?? [])
-    .filter((a) => names.has(a.name))
-    .reduce((s, a) => s + (a.queued ? a.queued.chat + a.queued.answer + a.queued.idle : 0), 0);
+  const nodeActivity = (activity?.nodes ?? []).filter((a) => names.has(a.name));
+  const queued = nodeActivity.reduce(
+    (s, a) => s + (a.queued ? a.queued.chat + a.queued.answer + a.queued.idle : 0),
+    0,
+  );
+  const versions = Array.from(new Set(nodes.map((n) => n.agent_version).filter(Boolean))).join(", ");
   const first = nodes[0];
   const single = nodes.length === 1 ? first : undefined;
   const ramText =
@@ -257,7 +417,7 @@ function MachineRowView({
   return (
     <tr
       className={`mt-row${row.vmOf ? " mt-vm" : ""}${state === "offline" ? " state-offline" : ""}`}
-      data-testid={`machine-${row.key}`}
+      data-testid={`${kind === "tools" ? "tools" : "machine"}-${row.key}`}
       onClick={(e) => {
         if (!(e.target as HTMLElement).closest("a, button")) open();
       }}
@@ -300,9 +460,11 @@ function MachineRowView({
       <td data-label={t("overview.cpuLoad")}>
         <LoadCell label={t("overview.cpuLoad")} values={meters.cpu} />
       </td>
-      <td data-label={t("overview.gpuLoad")}>
-        <LoadCell label={t("overview.gpuLoad")} values={meters.gpu} />
-      </td>
+      {kind === "compute" && (
+        <td data-label={t("overview.gpuLoad")}>
+          <LoadCell label={t("overview.gpuLoad")} values={meters.gpu} />
+        </td>
+      )}
       <td data-label={t("node.ram")}>
         {meters.ram ? (
           <MemCell
@@ -315,46 +477,85 @@ function MachineRowView({
           <span className="muted">–</span>
         )}
       </td>
-      <td data-label={t("node.vram")}>
-        <VramCell meters={meters} />
-      </td>
-      <td data-label={t("machineTable.doing")}>
-        <Doing nodes={nodes} work={work} hasActivity={activity !== null} />
+      {kind === "compute" ? (
+        <td data-label={t("node.vram")}>
+          <VramCell meters={meters} />
+        </td>
+      ) : (
+        <td data-label={t("machineTable.version")}>
+          {versions || <span className="muted">–</span>}
+        </td>
+      )}
+      <td data-label={t(kind === "compute" ? "machineTable.doing" : "machineTable.calls")}>
+        {kind === "compute" ? (
+          <Doing
+            nodes={nodes}
+            activity={nodeActivity}
+            hasActivity={activity !== null}
+            api={api}
+            onChanged={onChanged}
+          />
+        ) : (
+          <ToolCalls nodes={nodes} activity={nodeActivity} />
+        )}
         {queued > 0 && <span className="muted small"> {t("machineTable.queuedCount", { count: queued })}</span>}
       </td>
     </tr>
   );
 }
 
-/** One row per machine, virtual machines indented below their host; each reading appears once. */
+/** One row per machine, virtual machines indented below their host; each reading appears once.
+ *  `kind` tools is the compact table of the tools and monitoring nodes (#831). */
 export function MachineTable({
   rows,
   metrics,
   activity,
+  kind = "compute",
+  api,
+  onChanged,
+  caption,
 }: {
   rows: MachineRow[];
   metrics: Record<string, NodeMetricPoint[]>;
   activity: ActivityView | null;
+  kind?: TableKind;
+  /** with a client, a running benchmark gets its cancel button (admins, node.benchmark_cancel) */
+  api?: ApiClient;
+  onChanged?: () => void;
+  caption?: string;
 }) {
   const { t } = useTranslation();
   if (rows.length === 0) return null;
   return (
-    <table className="machine-table" data-testid="machine-table">
-      <caption className="sr-only">{t("machineTable.caption")}</caption>
+    <table
+      className={`machine-table${kind === "tools" ? " machine-table-tools" : ""}`}
+      data-testid={kind === "tools" ? "tools-table" : "machine-table"}
+    >
+      <caption className="sr-only">{caption ?? t("machineTable.caption")}</caption>
       <thead>
         <tr>
           <th scope="col">{t("machineTable.machine")}</th>
           <th scope="col">{t("machineTable.state")}</th>
           <th scope="col">{t("node.cpu")}</th>
-          <th scope="col">{t("machineTable.gpu")}</th>
+          {kind === "compute" && <th scope="col">{t("machineTable.gpu")}</th>}
           <th scope="col">{t("node.ram")}</th>
-          <th scope="col">{t("node.vram")}</th>
-          <th scope="col">{t("machineTable.doing")}</th>
+          <th scope="col">{kind === "compute" ? t("node.vram") : t("machineTable.version")}</th>
+          <th scope="col">
+            {kind === "compute" ? t("machineTable.doing") : t("machineTable.calls")}
+          </th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => (
-          <MachineRowView key={row.key} row={row} metrics={metrics} activity={activity} />
+          <MachineRowView
+            key={row.key}
+            row={row}
+            metrics={metrics}
+            activity={activity}
+            kind={kind}
+            api={api}
+            onChanged={onChanged}
+          />
         ))}
       </tbody>
     </table>

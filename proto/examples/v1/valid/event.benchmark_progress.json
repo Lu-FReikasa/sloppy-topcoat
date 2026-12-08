@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "type": "event",
+  "id": "7b1e9f00-0000-4000-8000-000000000832",
+  "ts": "2026-01-01T12:00:00Z",
+  "body": {
+    "kind": "benchmark_progress",
+    "data": {
+      "benchmark_id": "2c7d0e1a-4b5f-4e6a-9c8d-1f2e3a4b5c6d",
+      "model": "fake-llm-8b-q4",
+      "backend": "cpu",
+      "threads": 6,
+      "run": 3,
+      "runs": 5
+    }
+  }
+}

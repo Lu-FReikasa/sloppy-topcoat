@@ -92,6 +92,7 @@ def test_default_config_is_valid(os_name: str) -> None:
         "models.delete",
         "models.cancel_download",
         "node.benchmark",
+        "node.benchmark_cancel",
         "models.proxy",
         "node.update",
         "models.send",

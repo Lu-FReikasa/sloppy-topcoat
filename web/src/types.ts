@@ -1739,11 +1739,55 @@ export interface PoolWaitingJob extends WaitingJob {
 }
 
 /** GET /api/activity: what the nodes do now and which model each standing task uses. */
+/** What a node runs on its own (#831): a benchmark, a download, a transfer, a load it started. */
+export interface NodeOwnWork {
+  kind: "benchmark" | "download" | "transfer" | "load" | string;
+  model?: string | null;
+  /** since it started */
+  seconds?: number | null;
+  /** download / transfer: share done, when the total is known */
+  percent?: number | null;
+  /** benchmark */
+  benchmark_id?: string;
+  models?: string[];
+  backend?: string;
+  threads?: number;
+  run?: number;
+  runs?: number;
+  results?: number;
+  failures?: number;
+  /** download: model, stt, tts, dialogue */
+  download_kind?: string;
+  bytes_per_second?: number;
+  /** transfer: send or receive */
+  role?: string;
+}
+
+/** A capability call of a tools node (#831): running now, or one of the last audited ones. */
+export interface NodeToolCall {
+  capability: string;
+  via: string;
+  task_id: string | null;
+  /** running: seconds since it was sent */
+  seconds?: number;
+  ok?: boolean;
+  code?: string | null;
+  at?: string | null;
+  duration_ms?: number | null;
+}
+
 export interface ActivityView {
   nodes: {
     name: string;
     state: NodeState;
+    /** serves models (the overview's first group); absent from an older hub */
+    compute?: boolean;
     work: NodeWork[];
+    /** what the node runs on its own (#831) */
+    node_work?: NodeOwnWork[];
+    tool_calls_running?: NodeToolCall[];
+    /** tools nodes: the newest audited calls */
+    tool_calls?: NodeToolCall[] | null;
     /** requests waiting for a free place on the node, by place in its queue */
     queued?: { chat: number; answer: number; idle: number };
     /** the single waiting requests, in the order they will be served (SCH-03) */

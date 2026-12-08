@@ -233,9 +233,20 @@
    "ActivityNode": {
     "additionalProperties": false,
     "properties": {
+     "compute": {
+      "title": "Compute",
+      "type": "boolean"
+     },
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "node_work": {
+      "items": {
+       "$ref": "#/components/schemas/NodeOwnWork"
+      },
+      "title": "Node Work",
+      "type": "array"
      },
      "queued": {
       "$ref": "#/components/schemas/Queued"
@@ -243,6 +254,27 @@
      "state": {
       "title": "State",
       "type": "string"
+     },
+     "tool_calls": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/LastToolCall"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tool Calls"
+     },
+     "tool_calls_running": {
+      "items": {
+       "$ref": "#/components/schemas/RunningToolCall"
+      },
+      "title": "Tool Calls Running",
+      "type": "array"
      },
      "waiting": {
       "items": {
@@ -263,9 +295,12 @@
     "required": [
      "name",
      "state",
+     "compute",
      "work",
      "queued",
-     "waiting"
+     "waiting",
+     "node_work",
+     "tool_calls_running"
     ],
     "title": "ActivityNode",
     "type": "object"
@@ -7639,6 +7674,78 @@
     "title": "LanguageRequest",
     "type": "object"
    },
+   "LastToolCall": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "capability": {
+      "title": "Capability",
+      "type": "string"
+     },
+     "code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
+     },
+     "duration_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duration Ms"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     },
+     "via": {
+      "title": "Via",
+      "type": "string"
+     }
+    },
+    "required": [
+     "capability",
+     "via",
+     "task_id",
+     "ok",
+     "code",
+     "at",
+     "duration_ms"
+    ],
+    "title": "LastToolCall",
+    "type": "object"
+   },
    "ListedConversation": {
     "additionalProperties": false,
     "properties": {
@@ -12050,6 +12157,54 @@
      "updated_at"
     ],
     "title": "NodeOut",
+    "type": "object"
+   },
+   "NodeOwnWork": {
+    "additionalProperties": true,
+    "description": "What a node runs on its own (#831): ``kind`` is ``benchmark``, ``download``,\n``transfer`` or ``load``; the other fields depend on it (node_work.py).",
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "percent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Percent"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds"
+     }
+    },
+    "required": [
+     "kind"
+    ],
+    "title": "NodeOwnWork",
     "type": "object"
    },
    "NodePatch": {
@@ -18064,6 +18219,42 @@
      "requests"
     ],
     "title": "RunUse",
+    "type": "object"
+   },
+   "RunningToolCall": {
+    "additionalProperties": false,
+    "properties": {
+     "capability": {
+      "title": "Capability",
+      "type": "string"
+     },
+     "seconds": {
+      "title": "Seconds",
+      "type": "integer"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     },
+     "via": {
+      "title": "Via",
+      "type": "string"
+     }
+    },
+    "required": [
+     "capability",
+     "via",
+     "task_id",
+     "seconds"
+    ],
+    "title": "RunningToolCall",
     "type": "object"
    },
    "SaveBody": {

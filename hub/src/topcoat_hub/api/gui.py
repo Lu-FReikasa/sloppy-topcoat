@@ -5,6 +5,7 @@ import json
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -35,7 +36,7 @@ from topcoat_hub.config import Settings
 from topcoat_hub.db import get_db
 from topcoat_hub.gateway import split_model
 from topcoat_hub.live import ActionTimeout, EventBus, NodeOffline, NodeReadOnly
-from topcoat_hub.models import Node, NodeInventory, User
+from topcoat_hub.models import Node, NodeInventory, ToolCall, User
 from topcoat_hub.protocol import DEFAULT_RESIDENT_PRIORITY, ProtocolError
 from topcoat_hub.service import NodeService
 from topcoat_hub.services import services
@@ -175,6 +176,61 @@ def _role(key: str, requested: str | None) -> dict[str, str | None]:
     return {"key": key, "model": model, "node": node}
 
 
+# the newest capability calls the overview shows per tools node (#831)
+LAST_TOOL_CALLS = 5
+
+
+def is_compute(summary: dict[str, Any]) -> bool:
+    """A compute node serves models (role gpu); without roles, one that may load models. The web
+    groups the overview the same way (ModelCatalogue.isComputeNode)."""
+    roles = summary.get("roles") or []
+    if roles:
+        return "gpu" in roles
+    return "models.load" in (summary.get("allowed_actions") or [])
+
+
+def _node_work(
+    service: NodeService,
+    node_id: uuid.UUID,
+    summary: dict[str, Any],
+    work: list[dict[str, Any]],
+    now: datetime,
+    transfers: dict[str, str],
+) -> list[dict[str, Any]]:
+    """What the node runs on its own (#831): benchmark, downloads, transfers from its events, and
+    the loads it reports in its heartbeat that the hub did not ask for (those are in ``work``)."""
+    out = service.work.work(node_id, now, transfers)
+    asked = {w["model"] for w in work if w.get("kind") == "load"}
+    for model in summary.get("loading") or []:
+        if isinstance(model, str) and model not in asked:
+            out.append({"kind": "load", "model": model})
+    return out
+
+
+async def _last_tool_calls(db: AsyncSession, node_id: uuid.UUID) -> list[dict[str, Any]]:
+    """The newest audited capability calls on a node, without input or output: which capability,
+    for which task, when and whether it worked. The overview is the admin's (who reads every audit
+    row anyway); an incognito call has no row."""
+    rows = await db.execute(
+        select(ToolCall)
+        .where(ToolCall.node_id == node_id)
+        .order_by(ToolCall.created_at.desc(), ToolCall.id.desc())
+        .limit(LAST_TOOL_CALLS)
+    )
+    return [
+        {
+            "capability": c.capability,
+            "via": c.via,
+            "task_id": str(c.task_id) if c.task_id else None,
+            "ok": c.ok,
+            "code": c.code,
+            "at": c.created_at.isoformat() if c.created_at else None,
+            "duration_ms": c.duration_ms,
+        }
+        for c in rows.scalars()
+    ]
+
+
 @router.get("/activity", response_model=Activity)
 async def activity(
     request: Request,
@@ -191,18 +247,30 @@ async def activity(
         .order_by(Node.name)
     )
     busy = state.gateway.activity()
+    found = rows.all()
+    service = _service(request)
+    await service.seed_work(db, [node.id for node, _ in found])
+    transfers = state.transfers.active_models() if hasattr(state, "transfers") else {}
+    tools = getattr(state, "tools", None)
+    now = datetime.now(UTC)
     nodes = []
-    for node, inv in rows.all():
+    for node, inv in found:
         summary = node_summary(node, inv, sessions.is_connected(node.id))
-        nodes.append(
-            {
-                "name": node.name,
-                "state": summary["state"],
-                "work": [b for b in busy if b["node"] == node.name],
-                "queued": state.gateway.waiting(node.id),
-                "waiting": state.gateway.waiting_jobs(node.id),
-            }
-        )
+        work = [b for b in busy if b["node"] == node.name]
+        compute = is_compute(summary)
+        entry: dict[str, Any] = {
+            "name": node.name,
+            "state": summary["state"],
+            "compute": compute,
+            "work": work,
+            "queued": state.gateway.waiting(node.id),
+            "waiting": state.gateway.waiting_jobs(node.id),
+            "node_work": _node_work(service, node.id, summary, work, now, transfers),
+            "tool_calls_running": tools.running(node.id) if tools is not None else [],
+        }
+        if not compute:
+            entry["tool_calls"] = await _last_tool_calls(db, node.id)
+        nodes.append(entry)
     roles = await standing_roles(state, db)
     return {
         "nodes": nodes,

@@ -32,6 +32,9 @@ type Spec struct {
 	Topology      Topology
 	// OnFailure is called for each failed run, as soon as it failed (may be nil).
 	OnFailure func(RunError)
+	// OnRun is called just before each llama-bench run starts (may be nil): what the benchmark
+	// measures now and how far it is (#831).
+	OnRun func(RunStart)
 	// RunTimeout ends one llama-bench run that hangs (a model that thrashes memory, a driver that
 	// stalls); the run counts as failed and the benchmark goes on. 0 = DefaultRunTimeout.
 	RunTimeout time.Duration
@@ -58,6 +61,27 @@ func (e RunError) Data(id string) map[string]any {
 	}
 	if e.GPULayers >= 0 {
 		d["n_gpu_layers"] = e.GPULayers
+	}
+	return d
+}
+
+// RunStart is one llama-bench run about to start: its model and pass, and its place among all
+// runs of the benchmark (1-based Run of Runs).
+type RunStart struct {
+	Model   string
+	Backend string
+	Threads int
+	Run     int
+	Runs    int
+}
+
+// Data returns the benchmark_progress event data.
+func (r RunStart) Data(id string) map[string]any {
+	d := map[string]any{
+		"benchmark_id": id, "model": r.Model, "backend": r.Backend, "run": r.Run, "runs": r.Runs,
+	}
+	if r.Threads > 0 {
+		d["threads"] = r.Threads
 	}
 	return d
 }
@@ -198,7 +222,14 @@ func Run(ctx context.Context, target runner.BenchTarget, spec Spec, emit Emit) (
 		reps = "1"
 	}
 	var sum Summary
-	cpuTG := map[int]float64{}
+	// every model's runs are planned first, so each run knows its place among all of them
+	type modelPlan struct {
+		model, path string
+		mb          runner.ModelBench
+		runs        []run
+	}
+	var plans []modelPlan
+	total := 0
 	for _, model := range spec.Models {
 		path, err := target.ModelPath(model)
 		if err != nil {
@@ -208,9 +239,21 @@ func Run(ctx context.Context, target runner.BenchTarget, spec Spec, emit Emit) (
 		if err != nil {
 			return sum, fmt.Errorf("benchmark %s: %w", model, err)
 		}
-		for _, r := range plan(target, mb, spec) {
+		runs := plan(target, mb, spec)
+		plans = append(plans, modelPlan{model: model, path: path, mb: mb, runs: runs})
+		total += len(runs)
+	}
+	cpuTG := map[int]float64{}
+	n := 0
+	for _, p := range plans {
+		model, path, mb := p.model, p.path, p.mb
+		for _, r := range p.runs {
 			if err := ctx.Err(); err != nil {
 				return sum, err
+			}
+			n++
+			if spec.OnRun != nil {
+				spec.OnRun(RunStart{Model: model, Backend: r.backend, Threads: r.threads, Run: n, Runs: total})
 			}
 			args := []string{"-m", path, "-p", "512", "-n", "128", "-r", reps, "-o", "json"}
 			if r.fit {

@@ -252,3 +252,48 @@ func TestABenchmarkThatTakesTooLongIsEnded(t *testing.T) {
 		t.Fatalf("after the timeout: %+v", res)
 	}
 }
+
+func TestBenchmarkReportsProgressAndCanBeCancelled(t *testing.T) {
+	// #831: each run announces itself (model, pass, run of runs); node.benchmark_cancel ends the
+	// benchmark like an abort, and only the running one: a stale id is refused.
+	hub := newFakeHub(t)
+	h := newHarness(t, hub.srv.URL, t.TempDir(), laptopProfile())
+	h.world.BenchDelay = 300 * time.Millisecond
+	h.start(t)
+	hc := hub.accept(t)
+	cfg := strings.Replace(bgConfig, `"node.benchmark"]`, `"node.benchmark","node.benchmark_cancel"]`, 1)
+	hc.handshake(t, cfg)
+
+	if res := hc.action(t, "node.benchmark_cancel", `{}`); res.OK || res.Error.Code != protocol.ErrInvalidArgs {
+		t.Fatalf("cancel with nothing running: %+v", res)
+	}
+	res := hc.action(t, "node.benchmark", `{"models":["fake-llm-3b-q8"]}`)
+	if !res.OK {
+		t.Fatalf("%+v", res.Error)
+	}
+	id := res.Result.(map[string]any)["benchmark_id"].(string)
+	p := hc.waitEvent(t, protocol.EventBenchmarkProgress)
+	// iGPU laptop: one vulkan run, then the CPU sweep 2/6/10/12
+	if p["benchmark_id"] != id || p["model"] != "fake-llm-3b-q8" || p["backend"] != "vulkan" ||
+		p["run"] != float64(1) || p["runs"] != float64(5) {
+		t.Fatalf("progress: %v", p)
+	}
+	for _, bad := range []string{`{"benchmark_id":"other"}`, `{"benchmark_id":""}`, `{"model":"x"}`} {
+		if res := hc.action(t, "node.benchmark_cancel", bad); res.OK || res.Error.Code != protocol.ErrInvalidArgs {
+			t.Fatalf("%s: %+v", bad, res)
+		}
+	}
+	res = hc.action(t, "node.benchmark_cancel", `{"benchmark_id":"`+id+`"}`)
+	if !res.OK || res.Result.(map[string]any)["cancelled"] != true {
+		t.Fatalf("cancel: %+v", res)
+	}
+	d := hc.waitEvent(t, protocol.EventBenchmarkDone)
+	if d["benchmark_id"] != id || d["ok"] != false || !strings.Contains(d["error"].(string), "cancelled") {
+		t.Fatalf("%v", d)
+	}
+	// the place is free again
+	h.world.BenchDelay = 0
+	if res := hc.action(t, "node.benchmark", `{"models":["fake-llm-3b-q8"],"quick":true}`); !res.OK {
+		t.Fatalf("after the cancel: %+v", res)
+	}
+}

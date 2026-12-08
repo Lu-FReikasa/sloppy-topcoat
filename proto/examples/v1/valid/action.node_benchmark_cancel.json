@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "action",
+  "id": "7b1e9f00-0000-4000-8000-000000000831",
+  "ts": "2026-01-01T12:00:00Z",
+  "body": {
+    "name": "node.benchmark_cancel",
+    "args": {
+      "benchmark_id": "2c7d0e1a-4b5f-4e6a-9c8d-1f2e3a4b5c6d"
+    }
+  }
+}

@@ -24,9 +24,11 @@ const (
 	ActionCapabilityInvoke     = "capability.invoke"
 	ActionCapabilityExecute    = "capability.execute"
 	ActionNodeBenchmark        = "node.benchmark"
-	ActionNodeSleep            = "node.sleep"
-	ActionModelsSend           = "models.send"
-	ActionModelsReceive        = "models.receive"
+	// ActionNodeBenchmarkCancel stops the running node.benchmark; its results so far are kept (#831).
+	ActionNodeBenchmarkCancel = "node.benchmark_cancel"
+	ActionNodeSleep           = "node.sleep"
+	ActionModelsSend          = "models.send"
+	ActionModelsReceive       = "models.receive"
 	// ActionWorkshopManage runs one management capability of the dev workshop (create a local
 	// repository, branch, merge, publish …) that the person started on the hub's page (D76).
 	ActionWorkshopManage = "workshop.manage"
@@ -65,6 +67,8 @@ func (a *Agent) actionHandler(name string) (actionFunc, bool) {
 		return a.actModelsReceive, true
 	case ActionNodeBenchmark:
 		return a.actNodeBenchmark, true
+	case ActionNodeBenchmarkCancel:
+		return a.actNodeBenchmarkCancel, true
 	case ActionNodeSleep:
 		return a.actNodeSleep, true
 	case ActionNodeUpdate:

@@ -64,17 +64,15 @@
     "loadError": "Nodes konnten nicht geladen werden: {{message}}",
     "noGpu": "Keine GPU",
     "openDetail": "Details zu {{name}} anzeigen",
-    "filter": "Nodes filtern",
-    "filter_all": "Alle",
-    "filter_compute": "Rechen-Nodes",
-    "filter_tools": "Werkzeug-Nodes",
     "kindCompute": "Rechnen",
     "kindTools": "Werkzeuge",
     "offlineNoData": "Offline – keine aktuellen Daten.",
     "gpuLoad": "GPU-Last",
     "cpuLoad": "CPU-Last",
     "loadNow": "{{what}}, aktuell {{value}} %",
-    "kindDev": "Entwicklung"
+    "kindDev": "Entwicklung",
+    "groupCompute": "Rechen-Nodes",
+    "groupTools": "Werkzeug- und Überwachungs-Nodes"
   },
   "node": {
     "os": "System",
@@ -335,7 +333,11 @@
     "colTg": "Generierung t/s (tg128)",
     "colTime": "Zeitpunkt",
     "bestTitle": "Schnellste Generierung für dieses Modell",
-    "runFailed": "{{model}} mit {{backend}} ist fehlgeschlagen, die übrigen Messungen liefen weiter: {{message}}"
+    "runFailed": "{{model}} mit {{backend}} ist fehlgeschlagen, die übrigen Messungen liefen weiter: {{message}}",
+    "cancel": "Abbrechen",
+    "cancelConfirm": "Laufenden Benchmark abbrechen? Was er bisher gemessen hat, bleibt.",
+    "cancelFailed": "Abbrechen ging nicht: {{message}}",
+    "progress": "gerade {{model}} auf {{backend}}, Lauf {{run}} von {{runs}}"
   },
   "download": {
     "open": "Modell herunterladen",
@@ -4003,7 +4005,10 @@
     "memUnknown": "? / {{total}} GB",
     "nodesOf": "Nodes von {{name}}",
     "queuedCount": "· {{count}} wartend",
-    "waiting": "Wartende Arbeit"
+    "waiting": "Wartende Arbeit",
+    "loaded": "geladen: {{models}}",
+    "version": "Version",
+    "calls": "Aufrufe jetzt / zuletzt"
   },
   "reports": {
     "status": {
@@ -4907,5 +4912,22 @@
     "badge": "freigegeben",
     "state": "bis {{when}} · {{uses}} von {{reads}} Lesezugriffen genutzt",
     "waiting": "Wartet auf die nächste Frage im Gespräch."
+  },
+  "nodeWork": {
+    "benchmark": "Benchmark",
+    "passThreads": "{{backend}}, {{threads}} Threads",
+    "runOf": "Lauf {{run}} von {{runs}}",
+    "download": "Download",
+    "transferSend": "Sendet ein Modell",
+    "transferReceive": "Empfängt ein Modell",
+    "load": "Lädt (vom Node selbst)",
+    "viaTask": "für eine Aufgabe",
+    "via": {
+      "gui": "von Hand",
+      "api": "API",
+      "agent": "Agent"
+    },
+    "ok": "ok",
+    "failed": "fehlgeschlagen ({{code}})"
   }
 }
