@@ -193,7 +193,7 @@ func TestAWarmWorkerStopsWhenItsTimeIsUp(t *testing.T) {
 	if got := s.State(); got.State != StateWarm || got.Voice != "mira" {
 		t.Fatalf("after Warm %+v", got)
 	}
-	// the state is off before the worker is stopped and the change is told (expire: state, stop,
+	// the state is off before the worker is stopped and the change is told (cool: state, stop,
 	// then Changed): wait for the told "off", not for the state, or the last change can be
 	// missing when the test reads the channel (seen on the Windows runner, #586)
 	var seen []string
