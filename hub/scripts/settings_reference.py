@@ -12,6 +12,7 @@ The hub's tests run the check, so a new setting without a regenerated reference 
 
 import ast
 import io
+import re
 import sys
 import tokenize
 from dataclasses import dataclass
@@ -128,9 +129,24 @@ def _cell(text: str) -> str:
     return text.replace("|", "\\|")
 
 
+_CODE_SPAN = re.compile(r"(`+)(.+?)\1")
+
+
 def _prose(text: str) -> str:
-    """A comment as table text: ``<iss>`` would be read as an HTML tag and vanish."""
-    return _cell(text).replace("<", "&lt;").replace(">", "&gt;")
+    """A comment as table text: ``<iss>`` would be read as an HTML tag and vanish, ``*.key, *.pem``
+    as emphasis. Code spans keep their text (only ``|`` is escaped there, as GFM tables need)."""
+    parts: list[str] = []
+    start = 0
+    for span in _CODE_SPAN.finditer(text):
+        parts.append(_plain(text[start : span.start()]))
+        parts.append(_cell(span.group(0)))
+        start = span.end()
+    parts.append(_plain(text[start:]))
+    return "".join(parts)
+
+
+def _plain(text: str) -> str:
+    return _cell(text).replace("<", "&lt;").replace(">", "&gt;").replace("*", "\\*")
 
 
 def render(groups: list[list[Field]]) -> str:

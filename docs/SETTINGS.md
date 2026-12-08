@@ -197,6 +197,7 @@ says otherwise.
 | `TOPCOAT_GATEWAY_FILL_WAIT_SECONDS` | `float` | `120` | A fill load for heavy work replaces an everyday load of the same model only while the node answers nobody else: the reload waits this long for running requests to end, then the work runs on the everyday load as it is (D135). |
 | `TOPCOAT_GATEWAY_LEASE_SECONDS` | `float` | `1800` | A running agent run leases the model on the node it works on: between its turns (a tool call, a workshop test) the model is not unloaded for another load (A2-06). A lease lapses this long after the run's last request (a run the hub lost track of). |
 | `TOPCOAT_BLOCK_ROOM_WAIT_SECONDS` | `float` | `600` |  |
+| `TOPCOAT_BLOCK_PLANNER_MIN_CONTEXT` | `int` | `16384` | The context a block program's planner step (``"role": "planner"``: the lead of an issue investigation, the plan of a thorough research) asks a node to load its model with: it reads everything found so far (#604). 0 = do not ask; every ask step is still cut to the context the node has (blocks/prompt_budget.py). |
 
 | variable | type | default | meaning |
 |---|---|---|---|
@@ -253,7 +254,7 @@ says otherwise.
 
 | variable | type | default | meaning |
 |---|---|---|---|
-| `TOPCOAT_KNOWLEDGE_EXCLUDE` | `str` | `""` | Knowledge base (E2-03): extra exclude globs (comma-separated) on top of the fixed list (*SENSIBEL*, *ZUGANGSDATEN*, *.key, *.pem, *.env, *password*, *secret* …), and how often every source is indexed again (0 = only when started in the GUI). |
+| `TOPCOAT_KNOWLEDGE_EXCLUDE` | `str` | `""` | Knowledge base (E2-03): extra exclude globs (comma-separated) on top of the fixed list (\*SENSIBEL\*, \*ZUGANGSDATEN\*, \*.key, \*.pem, \*.env, \*password\*, \*secret\* …), and how often every source is indexed again (0 = only when started in the GUI). |
 | `TOPCOAT_KNOWLEDGE_REINDEX_SECONDS` | `float` | `21600` |  |
 | `TOPCOAT_KNOWLEDGE_DIRECTORY_STALE_DAYS` | `int` | `14` | a directory file (10_KI_Verzeichnis.md) older than this is reported as possibly out of date |
 | `TOPCOAT_KNOWLEDGE_HIT_CHARS` | `int` | `1200` | the most of a hit that is shown; a hit is the whole chunk (1200 characters at most), so a larger value changes nothing, a smaller one shortens the hits |

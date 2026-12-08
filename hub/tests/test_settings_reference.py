@@ -38,13 +38,14 @@ class Settings(BaseSettings):
 
     # a new group | with a pipe and <iss>
     d: Path | None = None
+    e: str = ""  # globs *.key, *secret* and `a*b <c>`
 
     @classmethod
     def helper(cls) -> None:
         pass
 """
     groups = ref.parse(source)
-    assert [[f.name for f in g] for g in groups] == [["a_dir", "b_seconds", "c"], ["d"]]
+    assert [[f.name for f in g] for g in groups] == [["a_dir", "b_seconds", "c"], ["d", "e"]]
     a, b, c = groups[0]
     assert (a.default, a.text) == ("<repo>/hub/.tls", "first line second line")
     assert (b.default, b.text) == ("900", "")
@@ -55,3 +56,4 @@ class Settings(BaseSettings):
         "| `TOPCOAT_D` | `Path \\| None` | `unset` | a new group \\| with a pipe and &lt;iss&gt; |"
         in table
     )
+    assert "| globs \\*.key, \\*secret\\* and `a*b <c>` |" in table
