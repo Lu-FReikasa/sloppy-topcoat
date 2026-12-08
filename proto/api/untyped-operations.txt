@@ -1,8 +1,6 @@
 # Operations whose success answer has no typed body yet (openapi_contract.py).
 # The list may only shrink: type an operation, then run the --shrink command.
 DELETE /api/admin/params/{key}
-DELETE /api/auth/sessions
-DELETE /api/auth/users/{user_id}/sessions
 DELETE /api/bench/runs/{run_id}
 DELETE /api/blocks/programs/{name}
 DELETE /api/core/household/items/{item_id}
@@ -20,10 +18,6 @@ GET /api/agent/tasks/{task_id}
 GET /api/agent/tasks/{task_id}/proposals
 GET /api/artifacts
 GET /api/artifacts/{artifact_id}
-GET /api/auth/callback
-GET /api/auth/config
-GET /api/auth/login
-GET /api/auth/sessions
 GET /api/bench/ratings
 GET /api/bench/runs
 GET /api/bench/runs/{run_id}
@@ -131,8 +125,6 @@ POST /api/agent/proposals/{proposal_id}/refuse
 POST /api/agent/tasks
 POST /api/agent/tasks/{task_id}/cancel
 POST /api/agent/tasks/{task_id}/continue
-POST /api/auth/cards/{kind}/{target}/nonce
-POST /api/auth/logout
 POST /api/bench/runs
 POST /api/blocks/runs
 POST /api/blocks/runs/{run_id}/stop
