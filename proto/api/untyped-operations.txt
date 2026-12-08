@@ -3,7 +3,6 @@
 DELETE /api/admin/params/{key}
 DELETE /api/auth/sessions
 DELETE /api/auth/users/{user_id}/sessions
-DELETE /api/bench/runs/{run_id}
 DELETE /api/blocks/programs/{name}
 DELETE /api/core/household/items/{item_id}
 DELETE /api/core/items/{item_id}
@@ -24,12 +23,6 @@ GET /api/auth/callback
 GET /api/auth/config
 GET /api/auth/login
 GET /api/auth/sessions
-GET /api/bench/ratings
-GET /api/bench/runs
-GET /api/bench/runs/{run_id}
-GET /api/bench/suggestion
-GET /api/bench/suites
-GET /api/bench/variants
 GET /api/blocks/bindings
 GET /api/blocks/catalogue
 GET /api/blocks/programs
@@ -133,7 +126,6 @@ POST /api/agent/tasks/{task_id}/cancel
 POST /api/agent/tasks/{task_id}/continue
 POST /api/auth/cards/{kind}/{target}/nonce
 POST /api/auth/logout
-POST /api/bench/runs
 POST /api/blocks/runs
 POST /api/blocks/runs/{run_id}/stop
 POST /api/blocks/validate

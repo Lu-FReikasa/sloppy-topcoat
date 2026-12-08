@@ -501,6 +501,107 @@
     "title": "BatchBody",
     "type": "object"
    },
+   "BenchRun": {
+    "additionalProperties": false,
+    "description": "A bench run (``bench.service.LiveBench.view``).",
+    "properties": {
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "progress": {
+      "additionalProperties": true,
+      "title": "Progress",
+      "type": "object"
+     },
+     "results": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Results",
+      "type": "array"
+     },
+     "run_id": {
+      "title": "Run Id",
+      "type": "string"
+     },
+     "started_at": {
+      "title": "Started At",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "suites": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suites",
+      "type": "array"
+     },
+     "variant": {
+      "title": "Variant",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id",
+     "model",
+     "node",
+     "suites",
+     "variant",
+     "status",
+     "started_at",
+     "finished_at",
+     "progress",
+     "results",
+     "error"
+    ],
+    "title": "BenchRun",
+    "type": "object"
+   },
+   "BenchStopped": {
+    "additionalProperties": false,
+    "properties": {
+     "stopped": {
+      "title": "Stopped",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "stopped"
+    ],
+    "title": "BenchStopped",
+    "type": "object"
+   },
    "BindRequest": {
     "additionalProperties": false,
     "properties": {
@@ -9482,6 +9583,104 @@
     "title": "Queued",
     "type": "object"
    },
+   "Rating": {
+    "additionalProperties": false,
+    "description": "The newest rating of a model, node and suite (``bench.service.latest_ratings``).",
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "failed": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Failed",
+      "type": "array"
+     },
+     "function": {
+      "title": "Function",
+      "type": "string"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "passed": {
+      "title": "Passed",
+      "type": "integer"
+     },
+     "run_id": {
+      "title": "Run Id",
+      "type": "string"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "suite": {
+      "title": "Suite",
+      "type": "string"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "tps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tps"
+     },
+     "variant": {
+      "title": "Variant",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "model",
+     "node",
+     "suite",
+     "variant",
+     "function",
+     "version",
+     "current",
+     "score",
+     "passed",
+     "total",
+     "tps",
+     "failed",
+     "at",
+     "run_id"
+    ],
+    "title": "Rating",
+    "type": "object"
+   },
    "RelatedNode": {
     "additionalProperties": false,
     "properties": {
@@ -11350,6 +11549,109 @@
     "title": "Stopped",
     "type": "object"
    },
+   "Suggested": {
+    "additionalProperties": false,
+    "properties": {
+     "default_model": {
+      "title": "Default Model",
+      "type": "string"
+     },
+     "default_score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Score"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "suites": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suites",
+      "type": "array"
+     }
+    },
+    "required": [
+     "model",
+     "node",
+     "score",
+     "default_model",
+     "default_score",
+     "suites"
+    ],
+    "title": "Suggested",
+    "type": "object"
+   },
+   "Suggestion": {
+    "additionalProperties": false,
+    "properties": {
+     "suggestion": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Suggested"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "suggestion"
+    ],
+    "title": "Suggestion",
+    "type": "object"
+   },
+   "SuiteOut": {
+    "additionalProperties": false,
+    "properties": {
+     "cases": {
+      "title": "Cases",
+      "type": "integer"
+     },
+     "function": {
+      "title": "Function",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "key",
+     "title",
+     "function",
+     "version",
+     "cases"
+    ],
+    "title": "SuiteOut",
+    "type": "object"
+   },
    "SupersedeBody": {
     "additionalProperties": false,
     "properties": {
@@ -12487,6 +12789,31 @@
      "type"
     ],
     "title": "ValidationError",
+    "type": "object"
+   },
+   "VariantOut": {
+    "additionalProperties": false,
+    "properties": {
+     "extra": {
+      "additionalProperties": true,
+      "title": "Extra",
+      "type": "object"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "key",
+     "extra"
+    ],
+    "title": "VariantOut",
     "type": "object"
    },
    "VersionOut": {
@@ -15405,7 +15732,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Ratings Api Bench Ratings Get"
+         "items": {
+          "$ref": "#/components/schemas/Rating"
+         },
+         "title": "Response Get Ratings Api Bench Ratings Get",
+         "type": "array"
         }
        }
       },
@@ -15423,7 +15754,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response List Runs Api Bench Runs Get"
+         "items": {
+          "$ref": "#/components/schemas/BenchRun"
+         },
+         "title": "Response List Runs Api Bench Runs Get",
+         "type": "array"
         }
        }
       },
@@ -15449,7 +15784,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Start Run Api Bench Runs Post"
+         "$ref": "#/components/schemas/BenchRun"
         }
        }
       },
@@ -15489,7 +15824,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Stop Run Api Bench Runs  Run Id  Delete"
+         "$ref": "#/components/schemas/BenchStopped"
         }
        }
       },
@@ -15527,7 +15862,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Run Api Bench Runs  Run Id  Get"
+         "$ref": "#/components/schemas/BenchRun"
         }
        }
       },
@@ -15556,7 +15891,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Get Suggestion Api Bench Suggestion Get"
+         "$ref": "#/components/schemas/Suggestion"
         }
        }
       },
@@ -15574,7 +15909,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response List Suites Api Bench Suites Get"
+         "items": {
+          "$ref": "#/components/schemas/SuiteOut"
+         },
+         "title": "Response List Suites Api Bench Suites Get",
+         "type": "array"
         }
        }
       },
@@ -15593,7 +15932,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response List Variants Api Bench Variants Get"
+         "items": {
+          "$ref": "#/components/schemas/VariantOut"
+         },
+         "title": "Response List Variants Api Bench Variants Get",
+         "type": "array"
         }
        }
       },
