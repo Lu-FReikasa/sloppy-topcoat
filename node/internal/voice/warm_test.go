@@ -193,10 +193,21 @@ func TestAWarmWorkerStopsWhenItsTimeIsUp(t *testing.T) {
 	if got := s.State(); got.State != StateWarm || got.Voice != "mira" {
 		t.Fatalf("after Warm %+v", got)
 	}
-	eventually(t, "the warm worker was not stopped", func() bool { return f.stopped(0) && s.State().State == StateOff })
+	// the state is off before the worker is stopped and the change is told (expire: state, stop,
+	// then Changed): wait for the told "off", not for the state, or the last change can be
+	// missing when the test reads the channel (seen on the Windows runner, #586)
 	var seen []string
-	for len(changed) > 0 {
-		seen = append(seen, <-changed)
+	deadline := time.After(5 * time.Second)
+	for len(seen) == 0 || seen[len(seen)-1] != StateOff {
+		select {
+		case st := <-changed:
+			seen = append(seen, st)
+		case <-deadline:
+			t.Fatalf("the warm worker was not stopped; changes %v", seen)
+		}
+	}
+	if !f.stopped(0) || s.State().State != StateOff {
+		t.Fatalf("stopped %v, state %+v", f.stopped(0), s.State())
 	}
 	if !slices.Equal(seen, []string{StateLoading, StateWarm, StateOff}) {
 		t.Fatalf("changes %v", seen)
