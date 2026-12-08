@@ -21,6 +21,7 @@ import type {
   Conversation,
   ConversationDetail,
 } from "../types";
+import { NEW_CHAT_EVENT } from "../chat/startChat";
 import { TalkPage, sectionBreaks, visibleMessages } from "./TalkPage";
 
 const CONV: Conversation = {
@@ -363,6 +364,34 @@ describe("TalkPage", () => {
     // Start's list of open chats looks again at once
     expect(listed.length).toBeGreaterThan(0);
     window.removeEventListener("topcoat:conversations", onList);
+  });
+
+  it("Start's own 'New chat' turns a chat it made back into a new one, made again only with a message (#813)", async () => {
+    const created = { ...CONV, id: "c9" };
+    const mock = mockFetch({
+      "GET /api/conversations": [CONV],
+      "POST /api/conversations": created,
+      "GET /api/conversations/c9": { ...created, messages: [msg(1, "user", "First words")] },
+      "GET /api/conversations/c9/memory": [],
+      "POST /api/conversations/c9/messages": () => sseResponse([["done", { message: msg(2, "assistant", "Hi") }]]),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<TalkPage api={api} />);
+    const box = await screen.findByLabelText("Schreib mir …");
+    fireEvent.change(box, { target: { value: "First words" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("First words")).toBeTruthy();
+    // another application's event leaves it alone
+    act(() => {
+      window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT, { detail: "research" }));
+    });
+    expect(screen.getByText("First words")).toBeTruthy();
+    act(() => {
+      window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT, { detail: "chat" }));
+    });
+    expect(await screen.findByText("Sag, was dich besch\u00e4ftigt.")).toBeTruthy();
+    expect(screen.queryByText("First words")).toBeNull();
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
   });
 
   it("a new chat sent twice in a row is made once and gets the text once (#814)", async () => {

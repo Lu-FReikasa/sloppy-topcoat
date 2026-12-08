@@ -1,4 +1,5 @@
 import { announceConversations } from "../chat/openChats";
+import { NEW_CHAT_EVENT } from "../chat/startChat";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { overlayOf } from "../desktop/state";
 import { useTranslation } from "react-i18next";
@@ -240,6 +241,19 @@ export function TalkPage({
     creating.current = making;
     return making;
   }, [create]);
+  // Start's own "New chat" (#813): a window of this application that is not showing a chat it was
+  // given starts a new one again; nothing is made until its first message
+  useEffect(() => {
+    if (conversationId) return;
+    const again = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== application) return;
+      setMade(null);
+      setMakeFailed(false);
+      input.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener(NEW_CHAT_EVENT, again);
+    return () => window.removeEventListener(NEW_CHAT_EVENT, again);
+  }, [conversationId, application]);
   /** No conversation yet: this window shows a new chat until its first message. */
   const fresh = id === undefined;
   // a new chat waits for typing: the input takes the focus when its window is the one in front
