@@ -348,7 +348,9 @@ def test_private_sources_are_the_owners_and_shared_ones_everybodys(
     assert seen[0]["root"] is None and seen[0]["error"] is None  # where the files are is not his
     assert seen[0]["embedded"] is None
     assert client.get(f"/api/knowledge/sources/{private['id']}", headers=bob).status_code == 404
-    assert client.get(f"/api/knowledge/sources/{shared['id']}", headers=bob).status_code == 200
+    detail = client.get(f"/api/knowledge/sources/{shared['id']}", headers=bob)
+    assert detail.status_code == 200
+    assert "blocked_files" not in detail.json()  # the owner's alone: absent, not null
     assert [h["source"] for h in search(client, "private plan new rack")] == ["Mine"]
     assert all(h["source"] == "Shared" for h in search(client, "backup", who=bob))
     assert search(client, "private plan new rack", who=bob) == []

@@ -98,14 +98,8 @@
 /* the tree beside an open panel in a mid-sized window (a laptop, a tablet held sideways) is narrow:
    the "new entry" line wraps instead of squeezing its selects to their arrows */
 @container project (max-width: 75rem) {
-  .project.has-side .project-inline {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
   .project.has-side .project-inline > input {
-    flex: 1 1 12rem;
-    min-width: 0;
+    flex-basis: 12rem;
   }
 }
 
@@ -294,9 +288,23 @@
   font-size: 0.85rem;
 }
 
+/* the add row: the title takes the free width, the selects only what they need (#623; as a grid
+   the title sat in an auto column of ~215 px and the parent select took the 1fr) */
 .project-inline {
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+}
+
+.project-inline > input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.project-inline > select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 18rem;
 }
 
 .project-detail {
@@ -338,8 +346,10 @@
     margin-left: 0;
   }
 
-  .project-inline {
-    grid-template-columns: minmax(0, 1fr);
+  /* :is() keeps the specificity of the input and select rules above, so these win too */
+  .project-inline > :is(input, select, button) {
+    flex: 1 1 100%;
+    max-width: none;
   }
 }
 
