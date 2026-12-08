@@ -1,6 +1,8 @@
 """What the live tests of the applications judge (scripts/dev/live_judge.py) is plain code."""
 
 import importlib.util
+import io
+import json
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -360,6 +362,65 @@ def test_the_fallback_state_comes_from_the_meta_event_of_the_answer() -> None:
         assert cases.meta_event(stream.encode())["fallback_state"] == "paused"
     assert cases.meta_event(b"event: delta\ndata: {}\n\n") == {}
     assert cases.meta_event(b'{"error": "x"}') == {}
+
+
+def test_a_lane_the_hub_does_not_serve_is_not_measured(monkeypatch, tmp_path) -> None:
+    """Live u-d07i/u-d08a: a pick the hub could not serve was answered by another node's model and
+    every case of the lane was judged as if it measured the lane."""
+    cases = load("live_cases")
+    monkeypatch.setattr(cases, "OUT", tmp_path)
+    monkeypatch.setattr(cases, "clear", lambda node, model: [])
+    refusal = {"error": {"code": "node_kept_free", "message": "pinned to 'node-b': kept free"}}
+
+    def refuse(method: str, path: str, body=None, timeout: int = 0) -> bytes:
+        assert path == "/v1/chat/completions" and body["model"] == "m@node-b"
+        raise cases.urllib.error.HTTPError(
+            path, 503, "Service Unavailable", {}, io.BytesIO(json.dumps(refusal).encode())
+        )
+
+    monkeypatch.setattr(cases, "api", refuse)
+    assert cases.preflight("m@node-b") == "HTTP 503 node_kept_free: pinned to 'node-b': kept free"
+    ran: list = []
+    monkeypatch.setattr(cases, "run_case", lambda *a, **k: ran.append(a) or [])
+    results: dict = {}
+    cases.run_lane("m@node-b", [("U1", "admin", []), ("U2", "admin", [])], None, "r1", results)
+    assert not ran and [r["case"] for r in results["m@node-b"]] == ["U1", "U2"]
+    assert all("not measured" in r["problems"][0] for r in results["m@node-b"])
+    # the lane's file is written too, so `compare` lists the lane as not measured
+    assert "| r1 | m_node-b | 0/2 |" in cases.compare(["r1"])
+    monkeypatch.setattr(cases, "api", lambda *a, **k: b"{}")
+    assert cases.preflight("m@node-b") == ""
+
+
+def test_the_preflight_waits_out_a_busy_node_and_reads_any_refusal(monkeypatch) -> None:
+    """A /v1 client hears "no room now" at once (the hub's own pinned runs wait): a busy node
+    (for a moment) or one still unloading another model must not leave a working lane unmeasured."""
+    cases = load("live_cases")
+    monkeypatch.setattr(cases, "clear", lambda node, model: [])
+    monkeypatch.setattr(cases.time, "sleep", lambda s: None)
+    answers = [
+        (503, {"error": {"code": "node_holds_other_model", "message": "the other one is in use"}}),
+        (503, {"error": {"code": "model_unavailable", "message": "node is busy"}}),
+    ]
+
+    def api(method: str, path: str, body=None, timeout: int = 0) -> bytes:
+        if not answers:
+            return b"{}"
+        status, err = answers.pop(0)
+        raise cases.urllib.error.HTTPError(
+            path, status, "x", {"Retry-After": "5"}, io.BytesIO(json.dumps(err).encode())
+        )
+
+    monkeypatch.setattr(cases, "api", api)
+    assert cases.preflight("m@node-b") == "" and not answers
+    # past the wait the last refusal is the answer
+    answers[:] = [(503, {"error": {"code": "queue_full", "message": "full"}})]
+    assert cases.preflight("m@node-b", wait=0) == "HTTP 503 queue_full: full"
+    # FastAPI's own refusals (sign-in, rights) and bodies that are no JSON object
+    answers[:] = [(403, {"detail": {"code": "forbidden", "message": "admins only"}})]
+    assert cases.preflight("m@node-b") == "HTTP 403 forbidden: admins only"
+    answers[:] = [(500, {"error": "boom"})]
+    assert cases.preflight("m@node-b") == "HTTP 500 error: boom"
 
 
 def test_placement_counts_requests_per_model_and_node_and_the_cached_share() -> None:
