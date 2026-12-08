@@ -326,7 +326,7 @@ var winCaps = []winCap{
 			"One program closed or crashed while the PC kept running: preset app_crash. Only the power-loss record: kernel_power.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"log":{"type":"string","enum":["System","Application"],"description":"default System"},` +
-			`"since":{"type":"string","maxLength":40,"description":"default 24h; a duration like 15m, 2h or 3d, today, yesterday, a date such as 2026-09-30 or an RFC 3339 timestamp"},` +
+			`"since":{"type":"string","maxLength":40,"description":"default 24h; a duration like 15m, 2h or 3d, today, yesterday, a date such as 2026-09-30 or an RFC 3339 timestamp (a time without a zone is this PC's local time, like the event times)"},` +
 			`"until":{"type":"string","maxLength":40,"description":"as since; end of the range (default now)"},` +
 			`"level":{"type":"string","enum":["critical","error","warning","information"],"description":"this severity and worse; default warning"},` +
 			`"provider":{"type":"string","maxLength":100,"description":"the exact event source name as Windows has it, wildcard * allowed, e.g. Microsoft-Windows-Kernel-Power, volmgr or Microsoft-Windows-Kernel-PnP. A word such as audio is not a source name: use contains for words (audio devices: provider Microsoft-Windows-Kernel-PnP, or contains audio)"},` +
@@ -367,8 +367,10 @@ var winCaps = []winCap{
 				}
 				idList = append(idList, fmt.Sprint(id))
 			}
-			// until (#754): files.search, logs.search and the other time-filtered reads take it too
-			until, hasUntil, err := parseWhen(in.Until, o.now())
+			// until (#754): files.search, logs.search and the other time-filtered reads take it too.
+			// Times without a zone, today and yesterday are this PC's local time (#777), as the event
+			// times in the answer and in the Event Viewer; a zoned time is that instant.
+			until, hasUntil, err := parseWhenIn(in.Until, o.now(), time.Local)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -376,7 +378,7 @@ var winCaps = []winCap{
 			if sinceDefault {
 				since = "24h"
 			}
-			t, _, err := parseWhen(since, o.now())
+			t, _, err := parseWhenIn(since, o.now(), time.Local)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -414,9 +416,12 @@ var winCaps = []winCap{
 		},
 		// A provider that never writes to this log makes Get-WinEvent fail with LogsAndProvidersDontOverlap;
 		// that means "no events", not an error. With contains, the newest 1000 events are scanned first.
-		script: `$b=@{LogName=$env:TC_LOG;StartTime=[datetime]::Parse($env:TC_SINCE,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind);` +
-			`Level=[int[]]($env:TC_LEVELS -split ',')};` +
-			`if($env:TC_UNTIL){$b.EndTime=[datetime]::Parse($env:TC_UNTIL,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind)};` +
+		// StartTime/EndTime are LOCAL times (#777): Get-WinEvent turns the hashtable value into a string
+		// (current culture, no zone) and parses it back as local time before ToUniversalTime, so a UTC
+		// DateTime would shift the window by the machine's UTC offset. UNVERIFIED on real hardware.
+		script: `function L($s){[datetime]::Parse($s,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime()};` +
+			`$b=@{LogName=$env:TC_LOG;StartTime=(L $env:TC_SINCE);Level=[int[]]($env:TC_LEVELS -split ',')};` +
+			`if($env:TC_UNTIL){$b.EndTime=(L $env:TC_UNTIL)};` +
 			`$scan=if($env:TC_CONTAINS){1000}else{[int]$env:TC_LIMIT};$q=@();$miss=@();` +
 			// a preset (#317) is one query per provider (#541): only the providers this machine has, none = no events
 			`if($env:TC_GROUPS){foreach($g in ($env:TC_GROUPS -split ';')){$p,$i=$g -split '=',2;` +
