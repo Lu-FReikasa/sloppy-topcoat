@@ -24,9 +24,10 @@ _ALL = re.compile(
     r"\b(?:alle[nrs]?|sämtliche[nr]?|all(?:\s+of)?|every|each|jede[nmrs]?)\s+"
     r"(?:(?:meine[nr]?|unsere[nr]?|die|der|den|my|our|the|of\s+my|of\s+our)\s+)?"
     r"(?:server\w*|maschine\w*|machines?|rechner\w*|hosts?|nodes?|knoten|systeme?|systems?|"
-    r"ger(?:ä|ae)te\w*|devices?|boxes|kisten)\b"
-    r"|\b(?:meine|unsere)\s+(?:server|maschinen|rechner|hosts|nodes|knoten|systeme|kisten)\b"
-    r"|\b(?:my|our)\s+(?:servers|machines|hosts|nodes|systems|boxes)\b"
+    r"ger(?:ä|ae)te\w*|devices?|boxes|kisten)\b(?!-)"
+    r"|\b(?:meine|unsere|meinen|unseren)\s+(?:servern?|maschinen|rechnern?|hosts|nodes|knoten|"
+    r"systemen?|kisten|ger(?:ä|ae)ten?)\b(?!-)"
+    r"|\b(?:my|our)\s+(?:servers|machines|hosts|nodes|systems|boxes)\b(?!-)"
     r"|\b(?:überall|everywhere|fleet|homelab|home\s+lab)\b",
     re.I,
 )
@@ -86,7 +87,10 @@ def sweep(
             made.append((capability, dict(call_input)))
     offers: dict[str, set[str]] = {}
     for t in tools:
-        offers.setdefault(str(t.get("node")), set()).add(str(t.get("capability")))
+        # only a read is repeated: a scratch capability of a dev node (D52) is offered without a
+        # click as well, but it changes the node, and the hub never makes one on its own
+        if t.get("read_only") is True:
+            offers.setdefault(str(t.get("node")), set()).add(str(t.get("capability")))
     calls: list[Call] = []
     left: dict[str, list[str]] = {}
     for node in missing:

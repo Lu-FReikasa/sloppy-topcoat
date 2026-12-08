@@ -331,6 +331,9 @@ class ToolService:
                         "capability": name,
                         "description": off[name].get("description", ""),
                         "input_schema": off[name].get("input_schema", {}),
+                        # a scratch capability (D52) runs without a click too, but it changes
+                        # the node: the hub's own repeats of a read (#817) take only these
+                        "read_only": off[name].get("read_only") is True,
                     }
                 )
         return out

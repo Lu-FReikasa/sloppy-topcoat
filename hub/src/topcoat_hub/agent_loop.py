@@ -1564,9 +1564,12 @@ class AgentLoop:
         """A question about all the machines whose draft rests on some of them (#817): the hub
         makes the run's machine-independent reads on the left-out machines (like a known shape's
         calls) and sends the draft back once with them. ``True`` = sent back."""
-        if not agent_fleet.asks_all(admin_checks.question_of(s.task_prompt or s.prompt)):
+        question = admin_checks.question_of(s.task_prompt or s.prompt)
+        if not agent_fleet.asks_all(question):
             return False
         machines = [t for t in tools if not _virtual(t)]
+        if admin_checks.named_nodes(question, sorted({str(t["node"]) for t in machines})):
+            return False  # "all the systems on tools-a": a question about the machine it names
         asked, missing = coverage(machines, [(e.tag, e.source or {}) for e in rows])
         if not asked or not missing:
             return False
@@ -1588,6 +1591,10 @@ class AgentLoop:
             tools,
             results,
         )
+        # the hub's own reads are no repeats of the model's: results that look like one another
+        # on several machines (the same container list) must not end the run as "same results"
+        # before the model has read them
+        s.same_results.clear()
         read = [(ref or "", c.node, c.capability) for c, ref, _t in results]
         await self._observe(s, "error", agent_fleet.send_back(asked, read, left))
         return True
