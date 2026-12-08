@@ -28,11 +28,13 @@ type Model struct {
 	Integrated bool
 	// FreeVRAMMB is the free dedicated GPU memory of the device the model goes to.
 	FreeVRAMMB int64
-	// RepackMB is the extra host buffer a CPU load of this model allocated last time (llama.cpp
-	// copies weights it can repack into CPU_REPACK / AMX / KleidiAI buffers while the GGUF stays
-	// mapped, so those weights are held twice). Measured from the llama-server log of an earlier
-	// load (#488); 0 = not known. Counted on the CPU backend only.
-	RepackMB int64
+	// ExtraHostMB is what the weight buffers of the last CPU load of this model held beyond the
+	// GGUF's size (#795): llama.cpp's own host buffers (CPU_Mapped plus the repacked CPU_REPACK /
+	// AMX / KleidiAI ones) minus the file. Repacked tensors are not mapped, so the two buffers
+	// together are about the file; only a repack that grows the weights adds to it. Measured from
+	// the llama-server log of an earlier load; 0 = nothing beyond the file, or not known. Counted
+	// on the CPU backend only.
+	ExtraHostMB int64
 }
 
 // AutoReserveMB is the RAM that stays free after a load when the config names no reserve: the
@@ -48,8 +50,8 @@ type Need struct {
 	WeightsMB  int64
 	KVMB       int64
 	OverheadMB int64
-	// RepackMB is Model.RepackMB where it counts (CPU backend), else 0.
-	RepackMB int64
+	// ExtraHostMB is Model.ExtraHostMB where it counts (CPU backend), else 0.
+	ExtraHostMB int64
 	// SystemMB is the part that lands in system RAM (all of it on the CPU backend and on an
 	// iGPU, only what does not fit into the free VRAM on a discrete GPU).
 	SystemMB int64
@@ -57,8 +59,9 @@ type Need struct {
 
 // Estimate computes what the load needs. The overhead (compute buffers, tokenizer, the
 // server itself) is a heuristic: 300 MB plus 2 % of the weights, checked against a
-// llama.cpp log (compute buffer of 300 MiB for a 7B on CUDA). On the CPU backend the repacked
-// weights of an earlier load of the same model come on top (Model.RepackMB).
+// llama.cpp log (compute buffer of 300 MiB for a 7B on CUDA). On the CPU backend what the weight
+// buffers of an earlier load of the same model held beyond the file comes on top
+// (Model.ExtraHostMB).
 func Estimate(m Model) Need {
 	n := Need{WeightsMB: (m.FileBytes + mb - 1) / mb}
 	if kv := m.Meta.KVCacheBytesSlots(m.Context, m.Slots); kv > 0 {
@@ -70,9 +73,9 @@ func Estimate(m Model) Need {
 	}
 	n.OverheadMB = 300 + n.WeightsMB/50
 	if !m.GPU {
-		n.RepackMB = max(m.RepackMB, 0)
+		n.ExtraHostMB = max(m.ExtraHostMB, 0)
 	}
-	total := n.WeightsMB + n.KVMB + n.OverheadMB + n.RepackMB
+	total := n.WeightsMB + n.KVMB + n.OverheadMB + n.ExtraHostMB
 	switch {
 	case !m.GPU || m.Integrated:
 		n.SystemMB = total
@@ -95,8 +98,8 @@ type Verdict struct {
 // Message describes a shortfall for humans and the model runner error.
 func (v Verdict) Message() string {
 	repack := ""
-	if v.Need.RepackMB > 0 {
-		repack = fmt.Sprintf(", repacked weights %d", v.Need.RepackMB)
+	if v.Need.ExtraHostMB > 0 {
+		repack = fmt.Sprintf(", weight buffers beyond the file %d", v.Need.ExtraHostMB)
 	}
 	return fmt.Sprintf("not enough free RAM: the model needs about %d MB (weights %d, KV cache %d, overhead %d%s) "+
 		"and %d MB must stay free, but only %d MB are free",

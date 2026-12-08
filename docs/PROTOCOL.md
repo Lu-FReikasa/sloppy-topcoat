@@ -267,9 +267,10 @@ A load of a big model takes 30 s to several minutes, longer than a hub request s
   The node sends it once per verdict: again only when `need_mb` or `reserve_mb` changes, after the
   model was loaded in between, or after 6 hours of the same verdict (so it stays among the recent
   events). Every other refusal is logged on the node only. The action result still carries the
-  error each time. On the CPU backend the estimate includes the repacked weights (`CPU_REPACK`,
-  `AMX`, KleidiAI buffers) that the llama-server log of the model's last CPU load reported; the
-  node keeps those per model in `<data dir>/memfit-repack.json`.
+  error each time. On the CPU backend the estimate adds what the host weight buffers of the
+  model's last CPU load held beyond the GGUF's size (`CPU_Mapped` plus the repacked `CPU_REPACK`,
+  `AMX`, KleidiAI buffers, as the llama-server log reported them; repacked tensors are not mapped
+  a second time, #795); the node keeps that per model in `<data dir>/memfit-host-extra.json`.
 - `models.unload` (one model or `all`) **cancels** a load of that model in progress: the
   half-started `llama-server` is **killed** (not asked politely — a load stuck in the allocation
   used to run on for ~90 s and then be unloaded), the waiting action gets the error code
