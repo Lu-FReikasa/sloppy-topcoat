@@ -69,7 +69,8 @@ function setup(
     ...extra,
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-  render(<TalkPage api={api} />);
+  // the window opens a new chat by default (#814): these tests open the chat on purpose
+  render(<TalkPage api={api} conversationId={detail.id} />);
   return mock;
 }
 
@@ -189,6 +190,7 @@ describe("TalkPage", () => {
     render(
       <TalkPage
         api={api}
+        conversationId="c1"
         headerActions={<button type="button">Hand over</button>}
       />,
     );
@@ -325,22 +327,47 @@ describe("TalkPage", () => {
     expect(screen.queryByRole("button", { name: "Neu antworten" })).toBeNull();
   });
 
-  it("opens the newest conversation and creates one when there is none", async () => {
+  it("opens on a new chat, not the newest one, and makes it only with its first message (#814)", async () => {
     const created = { ...CONV, id: "c9" };
     const mock = mockFetch({
-      "GET /api/conversations": [],
+      "GET /api/conversations": [CONV],
+      "GET /api/conversations/c1": { ...CONV, messages: [msg(1, "user", "Old question")] },
       "POST /api/conversations": created,
+      "GET /api/conversations/c9": { ...created, messages: [] },
+      "GET /api/conversations/c9/memory": [],
+      "POST /api/conversations/c9/messages": () => sseResponse([["done", { message: msg(2, "assistant", "Hi") }]]),
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const listed: string[] = [];
+    const onList = () => listed.push("asked");
+    window.addEventListener("topcoat:conversations", onList);
     render(<TalkPage api={api} />);
+    const box = await screen.findByLabelText("Schreib mir …");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    // a new, empty chat: the last one is not opened, and nothing is made yet
+    expect(screen.queryByText("Old question")).toBeNull();
+    expect(mock.calls.some((c) => c.url === "/api/conversations/c1")).toBe(false);
+    expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations")).toBe(false);
+    expect((box as HTMLTextAreaElement).disabled).toBe(false);
+    expect(screen.getByText("Sag, was dich besch\u00e4ftigt.")).toBeTruthy();
+    expect(screen.getByTestId("chat-origin")).toBeTruthy();
+
+    fireEvent.change(box, { target: { value: "First words" } });
+    fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() =>
-      expect(
-        mock.calls.some(
-          (c) => c.method === "POST" && c.url === "/api/conversations",
-        ),
-      ).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations/c9/messages")).toBe(true),
     );
-    expect(await screen.findByLabelText("Schreib mir …")).toBeTruthy();
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
+    // Start's list of open chats looks again at once
+    expect(listed.length).toBeGreaterThan(0);
+    window.removeEventListener("topcoat:conversations", onList);
+  });
+
+  it("opens the chat it is given (a link, the list, a hand-over), not a new one", async () => {
+    setup({ ...CONV, messages: [msg(1, "user", "Old question")] });
+    expect(await screen.findByText("Old question")).toBeTruthy();
   });
 
   it("shows the traffic light of the second look and the sources behind the answer on click", async () => {
@@ -1005,7 +1032,7 @@ describe("push to talk (D127)", () => {
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(
       <VoiceDepsContext.Provider value={voiceDeps}>
-        <TalkPage api={api} />
+        <TalkPage api={api} conversationId="c1" />
       </VoiceDepsContext.Provider>,
     );
     return mock;
@@ -1069,6 +1096,44 @@ describe("push to talk (D127)", () => {
     await waitFor(() => expect(call.ended).toBe("hung up"));
     await waitFor(() => expect(screen.queryByText(/nimm wenn möglich Kopfhörer/)).toBeNull());
   });
+
+  it("in a new chat, what was said makes the chat and goes out as its first message (#814)", async () => {
+    const answer = "Es ist zehn Uhr.";
+    const mock = mockFetch({
+      "GET /api/conversations": [CONV],
+      "GET /api/voice": { transcribe: true, speak: false },
+      "POST /api/conversations": { ...CONV, id: "c9" },
+      "GET /api/conversations/c9": { ...CONV, id: "c9", messages: [] },
+      "GET /api/conversations/c9/memory": [],
+      "POST /api/conversations/c9/messages": () =>
+        sseResponse([
+          ["meta", { ...META, message_id: 4 }],
+          ["delta", { text: answer }],
+          ["done", { message: msg(4, "assistant", answer) }],
+        ]),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <VoiceDepsContext.Provider value={voiceDeps}>
+        <TalkPage api={api} />
+      </VoiceDepsContext.Provider>,
+    );
+    link.transcripts.push("Wie spät ist es?");
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    expect((key as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.pointerUp(key, { pointerId: 1 });
+    await waitFor(
+      () =>
+        expect(mock.calls.find((c) => c.method === "POST" && c.url === "/api/conversations/c9/messages")?.body).toMatchObject({
+          content: "Wie spät ist es?",
+        }),
+      { timeout: 5000 },
+    );
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
+    expect(await screen.findByText(answer)).toBeTruthy();
+  }, SLOW_PATH_MS);
 
   it("Ctrl+Space works as the key too, even while typing", async () => {
     const mock = talkSetup({ transcribe: true, speak: false });

@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../../api/client";
 import { AGENT, bootstrap, workspace } from "../../test/layoutFixtures";
 import { jsonResponse, mockFetch } from "../../test/mockFetch";
+import { sseResponse } from "../../test/sse";
 import type { ToolScope } from "../../types";
 import { renderModule, type ModuleCtx } from "./render";
 
@@ -47,6 +48,9 @@ function mount(agentScope: ToolScope, agentStatus = 200) {
     },
     "GET /api/chat/tools": { groups: [], nodes: [], internet: { node: null } },
     "POST /api/conversations": () => jsonResponse(CONV, 201),
+    "GET /api/conversations/c9": { ...CONV, messages: [] },
+    "GET /api/conversations/c9/memory": [],
+    "POST /api/conversations/c9/messages": () => sseResponse([["done", {}]]),
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
   const ctx = {
@@ -68,8 +72,18 @@ function mount(agentScope: ToolScope, agentStatus = 200) {
   return mock;
 }
 
+/** The window opens on a new chat; the conversation is made with its first message (#814). */
+async function sayFirst() {
+  const box = await screen.findByLabelText("Schreib mir …");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  fireEvent.change(box, { target: { value: "Hallo" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+}
+
 describe("the chat window", () => {
-  it("starts the calm view with a conversation of its workspace, with what the workspace allows", async () => {
+  it("starts the calm view on a new chat of its workspace, made with the first message with what the workspace allows", async () => {
     const scope = {
       nodes: null,
       groups: ["docs", "mail"],
@@ -77,6 +91,10 @@ describe("the chat window", () => {
       memory: null,
     };
     const mock = mount(scope);
+    await screen.findByLabelText("Schreib mir …");
+    // opening makes nothing: no empty conversation is left when the window closes again (#814)
+    expect(mock.calls.some((c) => c.method === "POST")).toBe(false);
+    await sayFirst();
     await waitFor(() =>
       expect(mock.calls.some((c) => c.method === "POST")).toBe(true),
     );
@@ -85,12 +103,12 @@ describe("the chat window", () => {
       tool_scope: scope,
       application: "office",
     });
-    expect(await screen.findByLabelText("Schreib mir …")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Neuer Chat" })).toBeNull(); // no list, no pickers
   });
 
   it("still opens a conversation when the hub cannot say what the workspace allows", async () => {
     const mock = mount(AGENT.tool_scope, 503);
+    await sayFirst();
     await waitFor(() =>
       expect(mock.calls.find((c) => c.method === "POST")?.body).toEqual({
         application: "office",

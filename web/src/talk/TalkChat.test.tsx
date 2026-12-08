@@ -75,7 +75,7 @@ function setup(extra: Record<string, Handler | unknown> = {}) {
     ...extra,
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-  render(<TalkPage api={api} />);
+  render(<TalkPage api={api} conversationId="c1" />);
   return { mock };
 }
 
