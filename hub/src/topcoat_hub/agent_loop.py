@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import (
     admin_checks,
     agent_done,
+    agent_fleet,
     agent_hits,
     agent_hooks,
     agent_scope,
@@ -1484,7 +1485,7 @@ class AgentLoop:
                         'help, and then tag every claim "assumption".',
                     )
                     continue
-                if await self._sent_back(state, action):
+                if await self._sent_back(state, action, tools):
                     continue
                 await self._conclude(state, action, None)
                 return
@@ -1559,6 +1560,38 @@ class AgentLoop:
             # the hub's own reading of a result takes its JSON (a log search is shown as lines)
             results.append((c, ref, (s.json_texts.get(ref) or s.texts.get(ref)) if ref else None))
 
+    async def _fleet(self, s: "_Run", tools: list[dict[str, Any]], rows: list[Any]) -> bool:
+        """A question about all the machines whose draft rests on some of them (#817): the hub
+        makes the run's machine-independent reads on the left-out machines (like a known shape's
+        calls) and sends the draft back once with them. ``True`` = sent back."""
+        if not agent_fleet.asks_all(admin_checks.question_of(s.task_prompt or s.prompt)):
+            return False
+        machines = [t for t in tools if not _virtual(t)]
+        asked, missing = coverage(machines, [(e.tag, e.source or {}) for e in rows])
+        if not asked or not missing:
+            return False
+        s.fleet_nudged = True
+        sources = [e.source for e in rows if e.tag == "live" and isinstance(e.source, dict)]
+        reads = [
+            (str(src["node"]), str(src.get("capability") or ""), src.get("input"))
+            for src in sources
+            if src.get("node")
+        ]
+        calls, left = agent_fleet.sweep(machines, reads, missing)
+        results: list[admin_checks.Result] = []
+        await self._check_calls(
+            s,
+            tuple(
+                admin_checks.Call(n, c, i, "the question asks about all machines")
+                for n, c, i in calls
+            ),
+            tools,
+            results,
+        )
+        read = [(ref or "", c.node, c.capability) for c, ref, _t in results]
+        await self._observe(s, "error", agent_fleet.send_back(asked, read, left))
+        return True
+
     async def _plan(self, s: "_Run", tools: list[dict[str, Any]]) -> None:
         """One model call that splits the check into steps; a plan that cannot be used leaves the
         run as one loop (a planning failure never ends a run)."""
@@ -1628,7 +1661,9 @@ class AgentLoop:
             out.append((ref, call, " ".join(str(s.texts.get(ref, "")).split())[:200]))
         return out
 
-    async def _sent_back(self, s: "_Run", f: prompts.Finish) -> bool:
+    async def _sent_back(
+        self, s: "_Run", f: prompts.Finish, tools: list[dict[str, Any]] | None = None
+    ) -> bool:
         """Checks of a draft before it is delivered; ``True`` = the draft goes back to the model
         once with what is wrong (the run goes on), ``False`` = deliver it.
 
@@ -1660,7 +1695,10 @@ class AgentLoop:
             # a claim about one source that cites a read of another (#530, live 2026-12-06:
             # "access to the journal failed [E3]", E3 a logs.search, the journal never read)
             async with self._store(s.user_id) as store:
-                reads = agent_sources.reads_of(await store.evidence(s.task_id))
+                rows = list(await store.evidence(s.task_id))
+            reads = agent_sources.reads_of(rows)
+            if tools and not s.fleet_nudged and await self._fleet(s, tools, rows):
+                return True  # "all my servers" from some of them: the hub read the others (#817)
             problem = agent_sources.wrong_source(f.summary, f.findings, reads)
             if problem:
                 if not s.source_nudged:
@@ -3343,6 +3381,7 @@ class _Run:
     log_capped: set[str] = field(default_factory=set)  # log calls told to search instead
     source_nudged: bool = False  # a draft citing a read of another source was sent back once
     scope_nudged: bool = False  # a "nothing found" from another time range was sent back once
+    fleet_nudged: bool = False  # an "all my machines" draft from some of them was sent back once
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
     prechecked: bool = False
