@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub import card_nonce
+from topcoat_hub.api.mandate_answers import MandateGiven, MandateList, OrderReleased
 from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
@@ -39,7 +40,9 @@ def _person(user: CurrentUser) -> None:
         )
 
 
-@router.post("/nodes/{order_id}/mandate")
+@router.post(
+    "/nodes/{order_id}/mandate", response_model=OrderReleased, response_model_exclude_unset=True
+)
 async def release_order(
     order_id: uuid.UUID,
     body: ReleaseBody,
@@ -65,7 +68,7 @@ async def release_order(
     }
 
 
-@router.post("/nodes/{issue_id}/probe-mandate")
+@router.post("/nodes/{issue_id}/probe-mandate", response_model=MandateGiven)
 async def allow_probes(
     issue_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -97,7 +100,7 @@ async def allow_probes(
     return {"mandate": mandate_view(mandate)}
 
 
-@router.get("/projects/{project_id}/mandates")
+@router.get("/projects/{project_id}/mandates", response_model=MandateList)
 async def read_mandates(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -109,7 +112,7 @@ async def read_mandates(
     return {"mandates": [mandate_view(m) for m in rows]}
 
 
-@router.post("/mandates/{mandate_id}/revoke")
+@router.post("/mandates/{mandate_id}/revoke", response_model=MandateGiven)
 async def revoke_mandate(
     mandate_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:

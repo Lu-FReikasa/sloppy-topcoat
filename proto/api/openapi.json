@@ -4170,6 +4170,50 @@
     "title": "DecideBody",
     "type": "object"
    },
+   "Decomposed": {
+    "additionalProperties": false,
+    "description": "What a decomposition did: sub-tasks filed at once, or a change set to click.",
+    "properties": {
+     "change_set": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Change Set"
+     },
+     "filed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Filed",
+      "type": "array"
+     },
+     "large_task": {
+      "$ref": "#/components/schemas/LargeTaskView"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     }
+    },
+    "required": [
+     "filed",
+     "change_set",
+     "summary",
+     "model",
+     "large_task"
+    ],
+    "title": "Decomposed",
+    "type": "object"
+   },
    "DefaultBody": {
     "additionalProperties": false,
     "properties": {
@@ -7639,6 +7683,95 @@
     "title": "LanguageRequest",
     "type": "object"
    },
+   "LargeTask": {
+    "additionalProperties": false,
+    "properties": {
+     "branch": {
+      "title": "Branch",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "project": {
+      "title": "Project",
+      "type": "string"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "scope": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WorkshopScope"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "scope_text": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Scope Text",
+      "type": "object"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "project_id",
+     "project",
+     "number",
+     "title",
+     "branch",
+     "state",
+     "scope",
+     "scope_text"
+    ],
+    "title": "LargeTask",
+    "type": "object"
+   },
+   "LargeTaskView": {
+    "additionalProperties": false,
+    "description": "A large task with its sub-tasks (``vorhaben.view``).",
+    "properties": {
+     "large_task": {
+      "$ref": "#/components/schemas/LargeTask"
+     },
+     "rollout": {
+      "$ref": "#/components/schemas/Rollout"
+     },
+     "subtasks": {
+      "items": {
+       "$ref": "#/components/schemas/Subtask"
+      },
+      "title": "Subtasks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "large_task",
+     "subtasks",
+     "rollout"
+    ],
+    "title": "LargeTaskView",
+    "type": "object"
+   },
    "ListedConversation": {
     "additionalProperties": false,
     "properties": {
@@ -8116,6 +8249,36 @@
      }
     },
     "title": "MachinesBody",
+    "type": "object"
+   },
+   "MandateGiven": {
+    "additionalProperties": false,
+    "properties": {
+     "mandate": {
+      "$ref": "#/components/schemas/MandateOut"
+     }
+    },
+    "required": [
+     "mandate"
+    ],
+    "title": "MandateGiven",
+    "type": "object"
+   },
+   "MandateList": {
+    "additionalProperties": false,
+    "properties": {
+     "mandates": {
+      "items": {
+       "$ref": "#/components/schemas/MandateOut"
+      },
+      "title": "Mandates",
+      "type": "array"
+     }
+    },
+    "required": [
+     "mandates"
+    ],
+    "title": "MandateList",
     "type": "object"
    },
    "MandateOut": {
@@ -12763,6 +12926,28 @@
      "kind"
     ],
     "title": "Opens",
+    "type": "object"
+   },
+   "OrderReleased": {
+    "additionalProperties": false,
+    "properties": {
+     "mandate": {
+      "$ref": "#/components/schemas/MandateOut"
+     },
+     "order": {
+      "$ref": "#/components/schemas/NodeOut"
+     },
+     "queue_note": {
+      "title": "Queue Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "order",
+     "mandate",
+     "queue_note"
+    ],
+    "title": "OrderReleased",
     "type": "object"
    },
    "PageDetail": {
@@ -17623,6 +17808,20 @@
     "title": "RollbackBody",
     "type": "object"
    },
+   "Rollout": {
+    "additionalProperties": false,
+    "properties": {
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ready"
+    ],
+    "title": "Rollout",
+    "type": "object"
+   },
    "RolloutBody": {
     "additionalProperties": false,
     "properties": {
@@ -20053,6 +20252,112 @@
     "title": "Stopped",
     "type": "object"
    },
+   "Subtask": {
+    "additionalProperties": false,
+    "properties": {
+     "accept": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Accept",
+      "type": "array"
+     },
+     "depends_on": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Depends On",
+      "type": "array"
+     },
+     "files": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Files",
+      "type": "array"
+     },
+     "goal": {
+      "title": "Goal",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "layer": {
+      "title": "Layer",
+      "type": "string"
+     },
+     "new_files": {
+      "items": {
+       "type": "string"
+      },
+      "title": "New Files",
+      "type": "array"
+     },
+     "next": {
+      "title": "Next",
+      "type": "string"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Result"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "node_id",
+     "number",
+     "title",
+     "goal",
+     "layer",
+     "files",
+     "new_files",
+     "accept",
+     "depends_on",
+     "state",
+     "status",
+     "result",
+     "next"
+    ],
+    "title": "Subtask",
+    "type": "object"
+   },
    "Suggested": {
     "additionalProperties": false,
     "properties": {
@@ -21455,6 +21760,66 @@
     "title": "Thread",
     "type": "object"
    },
+   "TickDone": {
+    "additionalProperties": false,
+    "properties": {
+     "blocked": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Blocked",
+      "type": "array"
+     },
+     "done": {
+      "title": "Done",
+      "type": "boolean"
+     },
+     "replanned": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Replanned",
+      "type": "array"
+     },
+     "started": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Started",
+      "type": "array"
+     },
+     "stopped": {
+      "title": "Stopped",
+      "type": "string"
+     }
+    },
+    "required": [
+     "started",
+     "replanned",
+     "blocked",
+     "stopped",
+     "done"
+    ],
+    "title": "TickDone",
+    "type": "object"
+   },
+   "Ticked": {
+    "additionalProperties": false,
+    "properties": {
+     "large_task": {
+      "$ref": "#/components/schemas/LargeTaskView"
+     },
+     "tick": {
+      "$ref": "#/components/schemas/TickDone"
+     }
+    },
+    "required": [
+     "tick",
+     "large_task"
+    ],
+    "title": "Ticked",
+    "type": "object"
+   },
    "Timeline": {
     "additionalProperties": false,
     "properties": {
@@ -22165,6 +22530,41 @@
      "hints"
     ],
     "title": "UnseenReviews",
+    "type": "object"
+   },
+   "UpdatesOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "key_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Key Ids",
+      "type": "array"
+     },
+     "releases": {
+      "items": {
+       "$ref": "#/components/schemas/PublishedRelease"
+      },
+      "title": "Releases",
+      "type": "array"
+     },
+     "signature_check": {
+      "title": "Signature Check",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled",
+     "signature_check",
+     "key_ids",
+     "releases"
+    ],
+    "title": "UpdatesOverview",
     "type": "object"
    },
    "UploadBody": {
@@ -23270,6 +23670,30 @@
      "iteration"
     ],
     "title": "WorkshopSaved",
+    "type": "object"
+   },
+   "WorkshopScope": {
+    "additionalProperties": false,
+    "properties": {
+     "expires_at": {
+      "title": "Expires At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "state",
+     "expires_at"
+    ],
+    "title": "WorkshopScope",
     "type": "object"
    },
    "WorkshopStart": {
@@ -32431,11 +32855,9 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
-        "schema": {}
-       }
+       "application/octet-stream": {}
       },
-      "description": "Successful Response"
+      "description": "the node binary"
      },
      "422": {
       "content": {
@@ -34778,9 +35200,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Revoke Mandate Api Project Mandates  Mandate Id  Revoke Post",
-         "type": "object"
+         "$ref": "#/components/schemas/MandateGiven"
         }
        }
       },
@@ -34933,9 +35353,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Allow Probes Api Project Nodes  Issue Id  Probe Mandate Post",
-         "type": "object"
+         "$ref": "#/components/schemas/MandateGiven"
         }
        }
       },
@@ -35280,9 +35698,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Decompose Large Task Api Project Nodes  Node Id  Decompose Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Decomposed"
         }
        }
       },
@@ -35607,9 +36023,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Large Task Api Project Nodes  Node Id  Large Task Get",
-         "type": "object"
+         "$ref": "#/components/schemas/LargeTaskView"
         }
        }
       },
@@ -35650,9 +36064,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Tick Large Task Api Project Nodes  Node Id  Large Task Tick Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Ticked"
         }
        }
       },
@@ -36462,9 +36874,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Give Workshop Scope Api Project Nodes  Node Id  Workshop Scope Post",
-         "type": "object"
+         "$ref": "#/components/schemas/MandateGiven"
         }
        }
       },
@@ -36515,9 +36925,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Release Order Api Project Nodes  Order Id  Mandate Post",
-         "type": "object"
+         "$ref": "#/components/schemas/OrderReleased"
         }
        }
       },
@@ -37002,9 +37410,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Mandates Api Project Projects  Project Id  Mandates Get",
-         "type": "object"
+         "$ref": "#/components/schemas/MandateList"
         }
        }
       },
@@ -41474,9 +41880,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Updates Api Updates Get",
-         "type": "object"
+         "$ref": "#/components/schemas/UpdatesOverview"
         }
        }
       },

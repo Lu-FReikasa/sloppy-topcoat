@@ -12,6 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import FileResponse, Response
 
+from topcoat_hub.api.misc_answers import UpdatesOverview
 from topcoat_hub.api.node import authenticated_node
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.models import Node
@@ -38,7 +39,7 @@ def _http(exc: UpdateError) -> HTTPException:
     return HTTPException(exc.status, detail={"code": exc.code, "message": exc.message})
 
 
-@router.get("/api/updates")
+@router.get("/api/updates", response_model=UpdatesOverview)
 async def list_updates(
     request: Request, _user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -171,7 +172,13 @@ async def node_manifest(
     return {"manifest": rel.manifest_text, "signature": rel.signature}
 
 
-@router.get("/api/node/update/binary")
+@router.get(
+    "/api/node/update/binary",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/octet-stream": {}}, "description": "the node binary"}
+    },
+)
 async def node_binary(
     request: Request,
     version: Annotated[str | None, Query(max_length=64)] = None,
