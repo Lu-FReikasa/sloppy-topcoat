@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub import card_nonce
 from topcoat_hub.api.node import authenticated_node
+from topcoat_hub.api.release_answers import BuildOut, Manifests, ReleasesOverview
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.models import Node
 from topcoat_hub.releases import (
@@ -50,7 +51,7 @@ class PublishBody(BaseModel):
     signatures: dict[str, str] = Field(max_length=8)
 
 
-@router.get("/api/releases")
+@router.get("/api/releases", response_model=ReleasesOverview)
 async def overview(request: Request, user: CurrentUser = Depends(require_admin)) -> dict[str, Any]:
     service = _service(request)
     updates = services(request).updates
@@ -65,7 +66,7 @@ async def overview(request: Request, user: CurrentUser = Depends(require_admin))
     }
 
 
-@router.post("/api/releases/builds", status_code=status.HTTP_201_CREATED)
+@router.post("/api/releases/builds", status_code=status.HTTP_201_CREATED, response_model=BuildOut)
 async def start_build(
     body: StartBody, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -78,7 +79,7 @@ async def start_build(
     return build_view(build)
 
 
-@router.get("/api/releases/builds/{build_id}")
+@router.get("/api/releases/builds/{build_id}", response_model=BuildOut)
 async def read_build(
     build_id: uuid.UUID, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -88,7 +89,7 @@ async def read_build(
         raise _http(exc) from exc
 
 
-@router.get("/api/releases/builds/{build_id}/manifests")
+@router.get("/api/releases/builds/{build_id}/manifests", response_model=Manifests)
 async def manifests(
     build_id: uuid.UUID,
     request: Request,
@@ -114,7 +115,7 @@ async def manifests(
     }
 
 
-@router.post("/api/releases/builds/{build_id}/publish")
+@router.post("/api/releases/builds/{build_id}/publish", response_model=BuildOut)
 async def publish(
     build_id: uuid.UUID,
     body: PublishBody,
@@ -140,7 +141,7 @@ class RolloutBody(BaseModel):
     dry_run: bool = True
 
 
-@router.post("/api/releases/builds/{build_id}/rollout")
+@router.post("/api/releases/builds/{build_id}/rollout", response_model=BuildOut)
 async def rollout(
     build_id: uuid.UUID,
     body: RolloutBody,

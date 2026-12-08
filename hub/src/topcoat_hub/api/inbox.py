@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from topcoat_hub import inbox
+from topcoat_hub.api.inbox_answers import InboxCounts, InboxItemOut, InboxListing, ReadAll
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.inbox import InboxStore, item_view
 from topcoat_hub.services import services
@@ -29,7 +30,7 @@ async def _look(request: Request, user: CurrentUser) -> None:
         _changed(request, user)
 
 
-@router.get("")
+@router.get("", response_model=InboxListing)
 async def listing(
     request: Request,
     application: str | None = Query(None, max_length=40),
@@ -44,14 +45,14 @@ async def listing(
         return {"items": [item_view(i) for i in items], "counts": await store.counts()}
 
 
-@router.get("/counts")
+@router.get("/counts", response_model=InboxCounts)
 async def counts(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     await _look(request, user)
     async with services(request).sessionmaker() as db:
         return await InboxStore(db, user.uuid).counts()
 
 
-@router.post("/read-all")
+@router.post("/read-all", response_model=ReadAll)
 async def read_all(
     request: Request, application: str | None = None, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -64,7 +65,7 @@ async def read_all(
     return {"read": n}
 
 
-@router.post("/{item_id}/open")
+@router.post("/{item_id}/open", response_model=InboxItemOut)
 async def open_item(
     item_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -79,7 +80,7 @@ async def open_item(
     return view
 
 
-@router.post("/{item_id}/resolve")
+@router.post("/{item_id}/resolve", response_model=InboxItemOut)
 async def resolve_item(
     item_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:

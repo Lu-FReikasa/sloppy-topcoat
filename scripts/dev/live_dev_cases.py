@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import dev_cases  # noqa: E402
+import dev_cases
 
 ENV = Path(os.environ.get("TOPCOAT_ENV_FILE", "~/topcoat/deploy/hub.env")).expanduser()
 URL = os.environ.get("TOPCOAT_HUB_URL", "https://127.0.0.1:8443")
@@ -89,7 +89,7 @@ def api(method: str, path: str, body: object | None = None, timeout: int = 600) 
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(req, context=CTX, timeout=timeout) as r:  # noqa: S310
+        with urllib.request.urlopen(req, context=CTX, timeout=timeout) as r:
             raw = r.read()
     except urllib.error.HTTPError as e:
         raise SystemExit(f"{method} {path}: HTTP {e.code} {e.read()[:400]!r}") from e

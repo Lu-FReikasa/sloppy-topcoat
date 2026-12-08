@@ -45,7 +45,7 @@ def ask(model: str, results: list, index: int) -> None:
     req.add_header("Content-Type", "application/json")
     began = time.time()
     try:
-        with urllib.request.urlopen(req, context=CTX, timeout=900) as r:  # noqa: S310
+        with urllib.request.urlopen(req, context=CTX, timeout=900) as r:
             r.read()
             results.append(
                 (index, r.status, r.headers.get("x-topcoat-node"), time.time() - began, "")

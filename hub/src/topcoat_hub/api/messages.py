@@ -13,7 +13,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from topcoat_hub import card_nonce, messages
+from topcoat_hub.api.message_answers import (
+    ChainDetail,
+    ChainList,
+    ChainStopped,
+    MessageList,
+    MessageRegistry,
+)
 from topcoat_hub.api.project import _refused, _store
+from topcoat_hub.api.project_answers import NodeOut
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_messages import chain_view
@@ -24,7 +32,7 @@ from topcoat_hub.services import services
 router = APIRouter(prefix="/api/project")
 
 
-@router.get("/messages/registry")
+@router.get("/messages/registry", response_model=MessageRegistry)
 async def message_registry(user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """The types, who may send what to whom, and what each application is responsible for: all the
     page and the agents need to know about each other."""
@@ -47,7 +55,9 @@ async def message_registry(user: CurrentUser = Depends(api_user)) -> dict[str, A
     }
 
 
-@router.get("/projects/{project_id}/messages")
+@router.get(
+    "/projects/{project_id}/messages", response_model=MessageList, response_model_exclude_unset=True
+)
 async def read_messages(
     project_id: uuid.UUID,
     request: Request,
@@ -71,7 +81,7 @@ async def read_messages(
     return {"messages": [node_view(n, project.title) for n in rows]}
 
 
-@router.get("/projects/{project_id}/chains")
+@router.get("/projects/{project_id}/chains", response_model=ChainList)
 async def read_chains(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -84,7 +94,7 @@ async def read_chains(
     return {"chains": [chain_view(c) for c in rows]}
 
 
-@router.get("/chains/{chain_id}")
+@router.get("/chains/{chain_id}", response_model=ChainDetail, response_model_exclude_unset=True)
 async def read_chain(
     chain_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -99,7 +109,7 @@ async def read_chain(
     return {"chain": chain_view(chain), "messages": [node_view(n, project.title) for n in rows]}
 
 
-@router.post("/chains/{chain_id}/stop")
+@router.post("/chains/{chain_id}/stop", response_model=ChainStopped)
 async def stop_chain(
     chain_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -122,7 +132,7 @@ class ProposalDecision(BaseModel):
     accept: bool
 
 
-@router.post("/nodes/{node_id}/proposal")
+@router.post("/nodes/{node_id}/proposal", response_model=NodeOut, response_model_exclude_unset=True)
 async def decide_proposal(
     node_id: uuid.UUID,
     body: ProposalDecision,
