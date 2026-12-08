@@ -16,6 +16,13 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.signin_answers import (
+    AuthConfig,
+    CardNonce,
+    LoggedOut,
+    SessionOut,
+    SessionsEnded,
+)
 from topcoat_hub.auth import (
     SESSION_COOKIE,
     CurrentUser,
@@ -49,13 +56,13 @@ def _issuer(request: Request) -> Issuer:
     return issuer
 
 
-@router.get("/config")
+@router.get("/config", response_model=AuthConfig)
 async def config(request: Request) -> dict[str, Any]:
     """What the sign-in page offers: OIDC (a "Sign in" button) or only the token field."""
     return {"oidc": getattr(services(request), "oidc", None) is not None}
 
 
-@router.get("/login")
+@router.get("/login", response_class=RedirectResponse, status_code=302)
 async def login(request: Request, next: str | None = None) -> Response:
     issuer = _issuer(request)
     # starting a login needs no sign-in: per address only a few a minute, so nobody can push the
@@ -82,7 +89,7 @@ async def login(request: Request, next: str | None = None) -> Response:
     return response
 
 
-@router.get("/callback")
+@router.get("/callback", response_class=RedirectResponse, status_code=302)
 async def callback(
     request: Request,
     state: str | None = None,
@@ -189,7 +196,7 @@ async def _free_name(db: AsyncSession, base: str) -> str:
     return f"{base}-{secrets.token_hex(4)}"
 
 
-@router.post("/logout")
+@router.post("/logout", responses={200: {"model": LoggedOut}})
 async def logout(
     request: Request,
     user: CurrentUser = Depends(api_user),
@@ -208,7 +215,7 @@ async def logout(
     return response
 
 
-@router.get("/sessions")
+@router.get("/sessions", response_model=list[SessionOut])
 async def sessions(
     user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> list[dict[str, Any]]:
@@ -236,7 +243,7 @@ async def sessions(
     ]
 
 
-@router.delete("/sessions")
+@router.delete("/sessions", status_code=204, response_class=Response)
 async def sign_out_everywhere(
     user: CurrentUser = Depends(person_user), db: AsyncSession = Depends(get_db)
 ) -> Response:
@@ -248,7 +255,7 @@ async def sign_out_everywhere(
     return response
 
 
-@router.delete("/users/{user_id}/sessions")
+@router.delete("/users/{user_id}/sessions", responses={200: {"model": SessionsEnded}})
 async def end_sessions_of(
     user_id: uuid.UUID,
     admin: CurrentUser = Depends(require_admin),
@@ -282,7 +289,7 @@ async def end_sessions_of(
     return response
 
 
-@router.post("/cards/{kind}/{target}/nonce")
+@router.post("/cards/{kind}/{target}/nonce", response_model=CardNonce)
 async def card_nonce_for(
     kind: str,
     target: str,
