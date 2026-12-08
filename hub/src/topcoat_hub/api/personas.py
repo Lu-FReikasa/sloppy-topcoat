@@ -14,6 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import personas
 from topcoat_hub.api.core import _is_admin
+from topcoat_hub.api.persona_answers import (
+    DefaultPersona,
+    PersonaOut,
+    PersonaOverview,
+    PersonaPreview,
+    PersonaStats,
+    Questionnaire,
+    Wizard,
+)
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.models import Conversation, User
@@ -102,7 +111,7 @@ async def _wizard(db: AsyncSession, store: PersonaStore, user: CurrentUser) -> d
     }
 
 
-@router.get("")
+@router.get("", response_model=PersonaOverview)
 async def overview(db: Db, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     store = PersonaStore(db, user.uuid, _is_admin(user))
     lang = await _language(db, user)
@@ -122,14 +131,14 @@ async def overview(db: Db, user: CurrentUser = Depends(api_user)) -> dict[str, A
     }
 
 
-@router.get("/stats")
+@router.get("/stats", response_model=list[PersonaStats])
 async def stats(db: Db, user: CurrentUser = Depends(api_user)) -> list[dict[str, Any]]:
     """Per persona the answers given and the user's own verdicts — theirs only, no comparison
     between users (D20)."""
     return await PersonaStore(db, user.uuid).stats()
 
 
-@router.put("/default")
+@router.put("/default", response_model=DefaultPersona)
 async def set_default(
     body: DefaultBody, db: Db, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -143,7 +152,7 @@ async def set_default(
     return {"default_id": str(body.persona_id) if body.persona_id else None}
 
 
-@router.put("/wizard")
+@router.put("/wizard", response_model=Wizard)
 async def wizard_state(
     body: WizardState, db: Db, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -154,14 +163,14 @@ async def wizard_state(
     return await _wizard(db, store, user)
 
 
-@router.get("/questionnaire")
+@router.get("/questionnaire", response_model=Questionnaire)
 async def get_questionnaire(_user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """The scenes, answers, short questions and samples of the questionnaire (a file in the
     repository, German and English)."""
     return {k: v for k, v in personas.questionnaire().items() if not k.startswith("_")}
 
 
-@router.post("/questionnaire/preview")
+@router.post("/questionnaire/preview", response_model=PersonaPreview)
 async def preview(body: Answers, db: Db, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """ "This is how I would sound": the persona these answers make (the same answers give the same
     text) and two sample sentences. Nothing is stored."""
@@ -181,7 +190,7 @@ async def preview(body: Answers, db: Db, user: CurrentUser = Depends(api_user)) 
     }
 
 
-@router.post("/questionnaire/confirm", status_code=201)
+@router.post("/questionnaire/confirm", status_code=201, response_model=PersonaOut)
 async def confirm(
     body: Answers, request: Request, db: Db, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -218,7 +227,7 @@ async def confirm(
     return personas.view(persona, lang)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=PersonaOut)
 async def create(
     body: PersonaCreate, db: Db, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -231,7 +240,7 @@ async def create(
     return personas.view(persona, await _language(db, user))
 
 
-@router.put("/{persona_id}")
+@router.put("/{persona_id}", response_model=PersonaOut)
 async def update(
     persona_id: uuid.UUID, body: PersonaUpdate, db: Db, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:

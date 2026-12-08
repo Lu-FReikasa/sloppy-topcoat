@@ -320,7 +320,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
               </span>{" "}
               <span className="ws-search-text">{t("desktop.paletteSearch")}</span>
             </span>
-            <kbd aria-hidden="true">Ctrl+K</kbd>
+            <kbd aria-hidden="true">{t("desktop.paletteKey")}</kbd>
           </button>
           <span className={`conn conn-${status}`} role="status">
             <span className="conn-dot" aria-hidden="true" />
