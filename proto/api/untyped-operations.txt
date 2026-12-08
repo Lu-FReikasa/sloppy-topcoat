@@ -52,10 +52,6 @@ GET /api/incognito/{tab_id}/images/{image_id}
 GET /api/inventory
 GET /api/inventory/nodes/{node_id}
 GET /api/keys
-GET /api/knowledge/search
-GET /api/knowledge/sources
-GET /api/knowledge/sources/{source_id}
-GET /api/knowledge/status
 GET /api/machines
 GET /api/model-transfers
 GET /api/model-transfers/{transfer_id}
@@ -63,9 +59,6 @@ GET /api/node/update/binary
 GET /api/nodes/metrics
 GET /api/nodes/{node_id}/capabilities
 GET /api/nodes/{node_id}/grants
-GET /api/personas
-GET /api/personas/questionnaire
-GET /api/personas/stats
 GET /api/plugins
 GET /api/plugins/{key}
 GET /api/plugins/{key}/diff
@@ -151,17 +144,11 @@ POST /api/incognito
 POST /api/incognito/{tab_id}/messages
 POST /api/inventory/nodes/{node_id}/refresh
 POST /api/keys
-POST /api/knowledge/sources
-POST /api/knowledge/sources/{source_id}/reindex
-POST /api/knowledge/uploads
 POST /api/messages/{message_id}/review
 POST /api/model-transfers
 POST /api/model-transfers/{transfer_id}/cancel
 POST /api/node/challenge
 POST /api/nodes/{node_id}/capabilities/{capability}
-POST /api/personas
-POST /api/personas/questionnaire/confirm
-POST /api/personas/questionnaire/preview
 POST /api/plugins
 POST /api/plugins/check
 POST /api/plugins/{key}/rollback
@@ -220,7 +207,4 @@ PUT /api/core/system/{lang}
 PUT /api/identity/app-groups
 PUT /api/machines
 PUT /api/nodes/{node_id}/grants/{user_id}
-PUT /api/personas/default
-PUT /api/personas/wizard
-PUT /api/personas/{persona_id}
 PUT /api/plugins/{key}/enabled

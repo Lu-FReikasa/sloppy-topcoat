@@ -522,6 +522,87 @@
     "title": "BindRequest",
     "type": "object"
    },
+   "BlockedFile": {
+    "additionalProperties": false,
+    "properties": {
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "rules": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Rules",
+      "type": "array"
+     }
+    },
+    "required": [
+     "path",
+     "rules",
+     "chunks"
+    ],
+    "title": "BlockedFile",
+    "type": "object"
+   },
+   "BlockedInSource": {
+    "additionalProperties": false,
+    "properties": {
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "rules": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Rules",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "rules",
+     "chunks",
+     "source"
+    ],
+    "title": "BlockedInSource",
+    "type": "object"
+   },
+   "BlockedOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/BlockedInSource"
+      },
+      "title": "Files",
+      "type": "array"
+     }
+    },
+    "required": [
+     "chunks",
+     "files"
+    ],
+    "title": "BlockedOverview",
+    "type": "object"
+   },
    "Bootstrap": {
     "additionalProperties": false,
     "properties": {
@@ -1761,6 +1842,27 @@
      }
     },
     "title": "DefaultBody",
+    "type": "object"
+   },
+   "DefaultPersona": {
+    "additionalProperties": false,
+    "properties": {
+     "default_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Id"
+     }
+    },
+    "required": [
+     "default_id"
+    ],
+    "title": "DefaultPersona",
     "type": "object"
    },
    "Deleted": {
@@ -3268,6 +3370,42 @@
      "model_kinds"
     ],
     "title": "KindsUpdate",
+    "type": "object"
+   },
+   "KnowledgeStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "blocked": {
+      "$ref": "#/components/schemas/BlockedOverview"
+     },
+     "embedder": {
+      "title": "Embedder",
+      "type": "string"
+     },
+     "exclude": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Exclude",
+      "type": "array"
+     },
+     "hit_chars": {
+      "title": "Hit Chars",
+      "type": "integer"
+     },
+     "transitional": {
+      "title": "Transitional",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "embedder",
+     "transitional",
+     "exclude",
+     "hit_chars",
+     "blocked"
+    ],
+    "title": "KnowledgeStatus",
     "type": "object"
    },
    "LabelBody": {
@@ -7887,6 +8025,47 @@
     "title": "Paused",
     "type": "object"
    },
+   "PersonaBlocks": {
+    "additionalProperties": false,
+    "properties": {
+     "address": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Address",
+      "type": "array"
+     },
+     "ask": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Ask",
+      "type": "array"
+     },
+     "humor": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Humor",
+      "type": "array"
+     },
+     "length": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Length",
+      "type": "array"
+     }
+    },
+    "required": [
+     "humor",
+     "length",
+     "ask",
+     "address"
+    ],
+    "title": "PersonaBlocks",
+    "type": "object"
+   },
    "PersonaCreate": {
     "additionalProperties": false,
     "properties": {
@@ -7935,6 +8114,179 @@
     "title": "PersonaCreate",
     "type": "object"
    },
+   "PersonaOut": {
+    "additionalProperties": false,
+    "description": "A persona as the page shows it (``personas.view``).",
+    "properties": {
+     "components": {
+      "additionalProperties": true,
+      "title": "Components",
+      "type": "object"
+     },
+     "defaults": {
+      "additionalProperties": true,
+      "title": "Defaults",
+      "type": "object"
+     },
+     "example": {
+      "additionalProperties": true,
+      "title": "Example",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     },
+     "truncated": {
+      "title": "Truncated",
+      "type": "boolean"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "key",
+     "name",
+     "version",
+     "scope",
+     "status",
+     "components",
+     "example",
+     "defaults",
+     "text",
+     "tokens",
+     "truncated",
+     "ref"
+    ],
+    "title": "PersonaOut",
+    "type": "object"
+   },
+   "PersonaOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "blocks": {
+      "$ref": "#/components/schemas/PersonaBlocks"
+     },
+     "default_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Id"
+     },
+     "max_tokens": {
+      "title": "Max Tokens",
+      "type": "integer"
+     },
+     "own": {
+      "items": {
+       "$ref": "#/components/schemas/PersonaOut"
+      },
+      "title": "Own",
+      "type": "array"
+     },
+     "templates": {
+      "items": {
+       "$ref": "#/components/schemas/PersonaOut"
+      },
+      "title": "Templates",
+      "type": "array"
+     },
+     "wizard": {
+      "$ref": "#/components/schemas/Wizard"
+     }
+    },
+    "required": [
+     "templates",
+     "own",
+     "default_id",
+     "max_tokens",
+     "wizard",
+     "blocks"
+    ],
+    "title": "PersonaOverview",
+    "type": "object"
+   },
+   "PersonaPreview": {
+    "additionalProperties": false,
+    "properties": {
+     "components": {
+      "additionalProperties": true,
+      "title": "Components",
+      "type": "object"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "samples": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Samples",
+      "type": "array"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "role",
+     "components",
+     "text",
+     "tokens",
+     "samples"
+    ],
+    "title": "PersonaPreview",
+    "type": "object"
+   },
    "PersonaShown": {
     "additionalProperties": false,
     "properties": {
@@ -7974,6 +8326,59 @@
      "status"
     ],
     "title": "PersonaShown",
+    "type": "object"
+   },
+   "PersonaStats": {
+    "additionalProperties": false,
+    "properties": {
+     "answers": {
+      "title": "Answers",
+      "type": "integer"
+     },
+     "helped": {
+      "title": "Helped",
+      "type": "integer"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "persona_id": {
+      "title": "Persona Id",
+      "type": "string"
+     },
+     "unfit": {
+      "title": "Unfit",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "persona_id",
+     "name",
+     "key",
+     "answers",
+     "helped",
+     "unfit"
+    ],
+    "title": "PersonaStats",
     "type": "object"
    },
    "PersonaUpdate": {
@@ -9458,6 +9863,50 @@
     "title": "QualityRow",
     "type": "object"
    },
+   "Questionnaire": {
+    "additionalProperties": true,
+    "description": "The questionnaire file without its ``_`` keys; a new key in the file passes through.",
+    "properties": {
+     "none_role": {
+      "title": "None Role",
+      "type": "string"
+     },
+     "questions": {
+      "items": {},
+      "title": "Questions",
+      "type": "array"
+     },
+     "roles": {
+      "items": {},
+      "title": "Roles",
+      "type": "array"
+     },
+     "samples": {
+      "additionalProperties": true,
+      "title": "Samples",
+      "type": "object"
+     },
+     "scenes": {
+      "items": {},
+      "title": "Scenes",
+      "type": "array"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "roles",
+     "none_role",
+     "scenes",
+     "questions",
+     "samples"
+    ],
+    "title": "Questionnaire",
+    "type": "object"
+   },
    "Queued": {
     "additionalProperties": false,
     "properties": {
@@ -10542,6 +10991,41 @@
     "title": "ScopeBody",
     "type": "object"
    },
+   "SearchAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "directory": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Directory"
+     },
+     "hits": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Hits",
+      "type": "array"
+     },
+     "query": {
+      "title": "Query",
+      "type": "string"
+     }
+    },
+    "required": [
+     "query",
+     "hits"
+    ],
+    "title": "SearchAnswer",
+    "type": "object"
+   },
    "Section": {
     "additionalProperties": false,
     "properties": {
@@ -11211,6 +11695,269 @@
      "name"
     ],
     "title": "SourceCreate",
+    "type": "object"
+   },
+   "SourceDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "blocked": {
+      "title": "Blocked",
+      "type": "integer"
+     },
+     "blocked_files": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/BlockedFile"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blocked Files"
+     },
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "embedded": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Embedded"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "excluded": {
+      "title": "Excluded",
+      "type": "integer"
+     },
+     "files": {
+      "title": "Files",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "indexed_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Indexed At"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "own": {
+      "title": "Own",
+      "type": "boolean"
+     },
+     "root": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Root"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "visibility": {
+      "title": "Visibility",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "visibility",
+     "kind",
+     "own",
+     "node",
+     "root",
+     "status",
+     "error",
+     "files",
+     "chunks",
+     "embedded",
+     "excluded",
+     "blocked",
+     "indexed_at",
+     "created_at"
+    ],
+    "title": "SourceDetail",
+    "type": "object"
+   },
+   "SourceOut": {
+    "additionalProperties": false,
+    "description": "A source (``api.knowledge.source_view``); the owner alone sees root, error and embedded.",
+    "properties": {
+     "blocked": {
+      "title": "Blocked",
+      "type": "integer"
+     },
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "embedded": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Embedded"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "excluded": {
+      "title": "Excluded",
+      "type": "integer"
+     },
+     "files": {
+      "title": "Files",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "indexed_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Indexed At"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "own": {
+      "title": "Own",
+      "type": "boolean"
+     },
+     "root": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Root"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "visibility": {
+      "title": "Visibility",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "visibility",
+     "kind",
+     "own",
+     "node",
+     "root",
+     "status",
+     "error",
+     "files",
+     "chunks",
+     "embedded",
+     "excluded",
+     "blocked",
+     "indexed_at",
+     "created_at"
+    ],
+    "title": "SourceOut",
     "type": "object"
    },
    "StandingRole": {
@@ -12245,6 +12992,136 @@
     "title": "UploadBody",
     "type": "object"
    },
+   "Uploaded": {
+    "additionalProperties": false,
+    "properties": {
+     "blocked": {
+      "title": "Blocked",
+      "type": "integer"
+     },
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "embedded": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Embedded"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "excluded": {
+      "title": "Excluded",
+      "type": "integer"
+     },
+     "file": {
+      "additionalProperties": true,
+      "title": "File",
+      "type": "object"
+     },
+     "files": {
+      "title": "Files",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "indexed_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Indexed At"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "own": {
+      "title": "Own",
+      "type": "boolean"
+     },
+     "root": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Root"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "visibility": {
+      "title": "Visibility",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "visibility",
+     "kind",
+     "own",
+     "node",
+     "root",
+     "status",
+     "error",
+     "files",
+     "chunks",
+     "embedded",
+     "excluded",
+     "blocked",
+     "indexed_at",
+     "created_at",
+     "file"
+    ],
+    "title": "Uploaded",
+    "type": "object"
+   },
    "Upstream": {
     "additionalProperties": false,
     "properties": {
@@ -12815,6 +13692,37 @@
      "port"
     ],
     "title": "WakeSent",
+    "type": "object"
+   },
+   "Wizard": {
+    "additionalProperties": false,
+    "properties": {
+     "banner": {
+      "title": "Banner",
+      "type": "boolean"
+     },
+     "show": {
+      "title": "Show",
+      "type": "boolean"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     }
+    },
+    "required": [
+     "state",
+     "show",
+     "banner"
+    ],
+    "title": "Wizard",
     "type": "object"
    },
    "WizardState": {
@@ -19624,9 +20532,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Search Api Knowledge Search Get",
-         "type": "object"
+         "$ref": "#/components/schemas/SearchAnswer"
         }
        }
       },
@@ -19655,8 +20561,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/SourceOut"
          },
          "title": "Response List Sources Api Knowledge Sources Get",
          "type": "array"
@@ -19685,9 +20590,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Source Api Knowledge Sources Post",
-         "type": "object"
+         "$ref": "#/components/schemas/SourceOut"
         }
        }
       },
@@ -19758,9 +20661,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Source Api Knowledge Sources  Source Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/SourceDetail"
         }
        }
       },
@@ -19844,9 +20745,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Reindex Api Knowledge Sources  Source Id  Reindex Post",
-         "type": "object"
+         "$ref": "#/components/schemas/SourceOut"
         }
        }
       },
@@ -19875,9 +20774,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Status Api Knowledge Status Get",
-         "type": "object"
+         "$ref": "#/components/schemas/KnowledgeStatus"
         }
        }
       },
@@ -19906,9 +20803,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Upload Api Knowledge Uploads Post",
-         "type": "object"
+         "$ref": "#/components/schemas/Uploaded"
         }
        }
       },
@@ -22626,9 +23521,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Overview Api Personas Get",
-         "type": "object"
+         "$ref": "#/components/schemas/PersonaOverview"
         }
        }
       },
@@ -22654,9 +23547,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Api Personas Post",
-         "type": "object"
+         "$ref": "#/components/schemas/PersonaOut"
         }
        }
       },
@@ -22695,9 +23586,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Set Default Api Personas Default Put",
-         "type": "object"
+         "$ref": "#/components/schemas/DefaultPersona"
         }
        }
       },
@@ -22726,9 +23615,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Questionnaire Api Personas Questionnaire Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Questionnaire"
         }
        }
       },
@@ -22757,9 +23644,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Confirm Api Personas Questionnaire Confirm Post",
-         "type": "object"
+         "$ref": "#/components/schemas/PersonaOut"
         }
        }
       },
@@ -22798,9 +23683,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Preview Api Personas Questionnaire Preview Post",
-         "type": "object"
+         "$ref": "#/components/schemas/PersonaPreview"
         }
        }
       },
@@ -22830,8 +23713,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/PersonaStats"
          },
          "title": "Response Stats Api Personas Stats Get",
          "type": "array"
@@ -22863,9 +23745,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Wizard State Api Personas Wizard Put",
-         "type": "object"
+         "$ref": "#/components/schemas/Wizard"
         }
        }
       },
@@ -22946,9 +23826,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Update Api Personas  Persona Id  Put",
-         "type": "object"
+         "$ref": "#/components/schemas/PersonaOut"
         }
        }
       },
