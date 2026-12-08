@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from topcoat_hub import agent_contract, card_nonce, vorhaben
+from topcoat_hub.api.mandate_answers import Decomposed, LargeTaskView, MandateGiven, Ticked
 from topcoat_hub.api.mandates import _person
 from topcoat_hub.api.project import _refused, _sets, _store
 from topcoat_hub.auth import CurrentUser, api_user
@@ -78,7 +79,7 @@ def _decompose_refused(exc: vorhaben.DecomposeError) -> HTTPException:
     )
 
 
-@router.get("/nodes/{node_id}/large-task")
+@router.get("/nodes/{node_id}/large-task", response_model=LargeTaskView)
 async def read_large_task(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -89,7 +90,7 @@ async def read_large_task(
         raise _refused(exc) from exc
 
 
-@router.post("/nodes/{node_id}/decompose", status_code=201)
+@router.post("/nodes/{node_id}/decompose", status_code=201, response_model=Decomposed)
 async def decompose_large_task(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -107,7 +108,7 @@ async def decompose_large_task(
     return {**out, "large_task": await coord.view(user.uuid, node_id)}
 
 
-@router.post("/nodes/{node_id}/workshop-scope", status_code=201)
+@router.post("/nodes/{node_id}/workshop-scope", status_code=201, response_model=MandateGiven)
 async def give_workshop_scope(
     node_id: uuid.UUID,
     request: Request,
@@ -146,7 +147,7 @@ async def give_workshop_scope(
     return {"mandate": mandate_view(mandate)}
 
 
-@router.post("/nodes/{node_id}/large-task/tick")
+@router.post("/nodes/{node_id}/large-task/tick", response_model=Ticked)
 async def tick_large_task(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
