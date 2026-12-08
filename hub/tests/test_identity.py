@@ -311,6 +311,14 @@ def test_explain_over_rest(client: TestClient, kc: tuple[str, FakeNode]) -> None
     res = r.json()["results"][0]
     assert res["has_access"] is True and res["via"][0]["member_of"] == "/family/kids"
     assert "why_not" not in res and "people_matching" not in res  # only the found case's keys
+    # the other two cases pass the answer model too, each with only its own keys
+    no = client.get("/api/identity/explain?person=cy&app=homarr", headers=AUTH).json()
+    no = no["results"][0]
+    assert no["has_access"] is False and "/family" in no["groups_that_would_open_it"]
+    assert "via" not in no and "people_matching" not in no
+    gone = client.get("/api/identity/explain?person=nobody&app=homarr", headers=AUTH).json()
+    gone = gone["results"][0]
+    assert gone["found"] is False and gone["people_matching"] == [] and "why_not" not in gone
     assert client.get("/api/identity/explain?person=bob", headers=AUTH).status_code == 422
 
 
