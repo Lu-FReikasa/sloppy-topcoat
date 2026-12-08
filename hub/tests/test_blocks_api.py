@@ -434,3 +434,40 @@ def test_the_hub_judges_the_shared_rule_cases(
         assert res["ok"] is True, res
     else:
         assert res["ok"] is False and problem in res["error"], res
+
+
+def test_stopping_a_run_answers_stopped_and_a_finished_one_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import uuid
+
+    from topcoat_hub.services import services_of
+
+    blocks = services_of(client.app).blocks
+    gone = client.post(f"/api/blocks/runs/{uuid.uuid4()}/stop", headers=AUTH)
+    assert gone.status_code == 409 and gone.json()["detail"]["code"] == "not_running"
+
+    async def stopped(user_id: Any, run_id: Any, wait: float = 10.0) -> bool:
+        return True
+
+    monkeypatch.setattr(blocks, "stop", stopped)
+    r = client.post(f"/api/blocks/runs/{uuid.uuid4()}/stop", headers=AUTH)
+    assert r.status_code == 200 and r.json() == {"stopped": True}
+
+
+def test_a_title_that_is_no_text_is_refused_and_a_stored_one_does_not_break_the_list(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from topcoat_hub.api import blocks as blocks_api
+
+    odd = {**PROGRAM, "name": "odd", "title": 5}
+    r = client.put("/api/blocks/programs/odd", headers=AUTH, json={"program": odd})
+    assert r.status_code == 422 and "title" in r.json()["detail"]["message"], r.text
+
+    async def stored(_db: Any) -> dict[str, Any]:  # saved before titles were checked
+        return {"odd": {**PROGRAM, "name": "odd", "title": None}}
+
+    monkeypatch.setattr(blocks_api, "_custom", stored)
+    listed = client.get("/api/blocks/programs", headers=AUTH)
+    assert listed.status_code == 200, listed.text
+    assert next(p for p in listed.json() if p["name"] == "odd")["title"] == "odd"

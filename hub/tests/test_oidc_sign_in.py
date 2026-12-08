@@ -381,7 +381,21 @@ def test_logout_ends_the_session_and_names_the_issuers_logout(
     assert r.status_code == 200
     end = r.json()["end_session_url"]
     assert end.startswith(END + "?") and "post_logout_redirect_uri=" in end
+    # the route builds its own response (to delete the cookie): the documented model is not
+    # checked by FastAPI, so the test holds the answer to it
+    from topcoat_hub.api.signin_answers import LoggedOut
+
+    assert LoggedOut.model_validate(r.json()).model_dump() == r.json()
     assert hub.get("/api/me").status_code == 401
+
+
+def test_the_sessions_list_marks_this_browsers_sign_in(hub: TestClient, fake: FakeIssuer) -> None:
+    sign_in(hub, fake)
+    r = hub.get("/api/auth/sessions")
+    assert r.status_code == 200, r.text
+    [only] = r.json()
+    assert only["current"] is True and only["last_seen_at"] and only["expires_at"]
+    assert set(only) == {"created_at", "last_seen_at", "expires_at", "user_agent", "current"}
 
 
 def test_an_idle_session_ends(hub: TestClient, fake: FakeIssuer) -> None:

@@ -36,6 +36,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -1197,6 +1198,62 @@ def put_back_seed(before: dict) -> None:
         api("DELETE", "/api/admin/params/measure_seed")
 
 
+# the refusals that only say "not now" (the node is busy, holds another model, its memory or queue is
+# full): a /v1 client hears them at once, so the preflight waits on Retry-After as the hub's own pinned
+# runs do (gateway.ROOM_CODES); a refusal no waiting ends (kept free, not on the node) ends it at once
+PREFLIGHT_WAIT_CODES = frozenset(
+    {"model_unavailable", "node_memory_full", "node_holds_other_model", "queue_full"}
+)
+PREFLIGHT_WAIT_SECONDS = 600
+
+
+def _refusal(exc: urllib.error.HTTPError) -> tuple[str, str]:
+    """The code and message of a hub refusal: the gateway's ``{"error": {...}}`` or FastAPI's
+    ``{"detail": {...}}`` (sign-in, rights); anything else gives the HTTP reason."""
+    try:
+        body = json.loads(exc.read())
+    except (ValueError, TypeError, OSError):
+        body = None
+    err = body.get("error") or body.get("detail") if isinstance(body, dict) else None
+    if isinstance(err, dict):
+        return str(err.get("code") or "error"), str(err.get("message") or exc.reason)
+    return "error", str(err or exc.reason)
+
+
+def preflight(lane: str, wait: float = PREFLIGHT_WAIT_SECONDS) -> str:
+    """ "" when the hub serves the lane's pick (``MODEL@node``) now, else its own refusal (live
+    u-d07i/u-d08a: a pick the hub could not serve was answered by the row's model, D85, and the
+    whole lane measured another node). One token through the gateway, after the pools and rows
+    of the round are set and the node's other models are unloaded (as before every turn), so it
+    meets what the cases will meet. A refusal that only says "not now" is asked again for up to
+    ``wait`` seconds, so a node that is busy for a moment is not taken for one that is refused."""
+    model, node = lane.split("@", 1)
+    ask = {"model": lane, "messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}
+    until = time.monotonic() + wait
+    while True:
+        try:  # as before every turn; a node the hub does not know shows in the request below
+            clear(node, model)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            api("POST", "/v1/chat/completions", {**ask, "stream": False}, timeout=900)
+            return ""
+        except urllib.error.HTTPError as exc:
+            code, message = _refusal(exc)
+            refused = f"HTTP {exc.code} {code}: {message}"
+            left = until - time.monotonic()
+            if exc.code != 503 or code not in PREFLIGHT_WAIT_CODES or left <= 0:
+                return refused
+            try:
+                pause = float(exc.headers.get("Retry-After") or 30) if exc.headers else 30.0
+            except ValueError:
+                pause = 30.0
+            print(f"[{lane}] preflight: {refused}; asking again", flush=True)
+            time.sleep(max(1.0, min(pause, left)))
+        except Exception as exc:  # noqa: BLE001  (a hub that cannot be reached is no measurement either)
+            return f"{type(exc).__name__}: {exc}"
+
+
 def run_lane(
     lane: str,
     cases,
@@ -1208,6 +1265,27 @@ def run_lane(
     runs: int = 1,
 ) -> None:
     rows: list[dict] = []
+    if refused := preflight(lane):
+        # the hub would answer every case of this lane on another node's model: no measurement
+        print(
+            f"[{lane}] not measured: the hub does not serve this pick now ({refused})", flush=True
+        )
+        results[lane] = [
+            {
+                "case": c[0],
+                "lane": lane,
+                "pass": False,
+                "problems": [f"not measured: the hub does not serve {lane} now ({refused})"],
+                "metrics": {},
+            }
+            for c in cases
+        ]
+        # the lane's file too, so `compare` shows the round's lane as not measured instead of leaving it out
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / f"{rnd}_{lane.replace('@', '_')}.json").write_text(
+            json.dumps(results[lane], ensure_ascii=False, indent=1)
+        )
+        return
     # #570: a case is judged by several runs (sampling and batching make two runs differ); run k of every case
     # before run k+1 of any, so a slow drift of the node does not land on one case
     for case, run in [(c, k) for k in range(1, runs + 1) for c in cases]:

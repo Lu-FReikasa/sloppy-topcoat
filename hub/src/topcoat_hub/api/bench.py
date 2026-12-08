@@ -7,6 +7,14 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub.api.bench_answers import (
+    BenchRun,
+    BenchStopped,
+    Rating,
+    Suggestion,
+    SuiteOut,
+    VariantOut,
+)
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.bench import suggest, suites, variants
 from topcoat_hub.bench.service import BenchError, BenchService, latest_ratings
@@ -32,24 +40,24 @@ class StartRequest(BaseModel):
     variant: str = Field("", max_length=40)  # a preset of bench/variants.py
 
 
-@router.get("/suites")
+@router.get("/suites", response_model=list[SuiteOut])
 async def list_suites(_user: CurrentUser = Depends(require_admin)) -> Any:
     return suites.listing()
 
 
-@router.get("/variants")
+@router.get("/variants", response_model=list[VariantOut])
 async def list_variants(_user: CurrentUser = Depends(require_admin)) -> Any:
     """The settings a run can try (one changed, the rest as every day)."""
     return variants.listing()
 
 
-@router.get("/ratings")
+@router.get("/ratings", response_model=list[Rating])
 async def get_ratings(request: Request, _user: CurrentUser = Depends(require_admin)) -> Any:
     """The newest rating of every model, node and suite."""
     return await latest_ratings(services(request).sessionmaker)
 
 
-@router.get("/suggestion")
+@router.get("/suggestion", response_model=Suggestion)
 async def get_suggestion(request: Request, _user: CurrentUser = Depends(require_admin)) -> Any:
     """A better default model of the pool, if the ratings show one (null otherwise). It changes
     nothing: the admin sets the model per application in the table of applications."""
@@ -63,12 +71,12 @@ async def get_suggestion(request: Request, _user: CurrentUser = Depends(require_
     }
 
 
-@router.get("/runs")
+@router.get("/runs", response_model=list[BenchRun])
 async def list_runs(request: Request, _user: CurrentUser = Depends(require_admin)) -> Any:
     return [r.view() for r in _service(request).runs()]
 
 
-@router.post("/runs", status_code=202)
+@router.post("/runs", status_code=202, response_model=BenchRun)
 async def start_run(
     body: StartRequest, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -81,7 +89,7 @@ async def start_run(
     return run.view()
 
 
-@router.get("/runs/{run_id}")
+@router.get("/runs/{run_id}", response_model=BenchRun)
 async def get_run(
     run_id: uuid.UUID, request: Request, _user: CurrentUser = Depends(require_admin)
 ) -> Any:
@@ -91,7 +99,7 @@ async def get_run(
     return run.view()
 
 
-@router.delete("/runs/{run_id}")
+@router.delete("/runs/{run_id}", response_model=BenchStopped)
 async def stop_run(
     run_id: uuid.UUID, request: Request, _user: CurrentUser = Depends(require_admin)
 ) -> Any:

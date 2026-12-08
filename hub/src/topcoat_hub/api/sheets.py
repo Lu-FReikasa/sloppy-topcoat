@@ -9,6 +9,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.sheet_answers import (
+    ResearchJob,
+    ResearchJobs,
+    SetlistOut,
+    Setlists,
+    SheetComparison,
+    SheetList,
+    SheetOut,
+)
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
 from topcoat_hub.models import SetlistItemRow, SetlistRow, SheetRow
@@ -65,7 +74,7 @@ def full(
     return {**summary(row), "view": shown, "source_list": sources}
 
 
-@router.get("")
+@router.get("", response_model=SheetList)
 async def list_sheets(
     user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -83,7 +92,7 @@ class ResearchStart(BaseModel):
     wish: str = Field("", max_length=300)
 
 
-@router.post("/research", status_code=202)
+@router.post("/research", status_code=202, response_model=ResearchJob)
 async def start_research(
     body: ResearchStart, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -99,12 +108,12 @@ async def start_research(
     return job.view()
 
 
-@router.get("/research")
+@router.get("/research", response_model=ResearchJobs)
 async def list_research(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     return {"jobs": [j.view() for j in services(request).sheet_research.jobs_of(user.uuid)]}
 
 
-@router.get("/research/{job_id}")
+@router.get("/research/{job_id}", response_model=ResearchJob)
 async def get_research(
     job_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -160,7 +169,7 @@ async def _view(store: SetlistStore, row: SetlistRow) -> dict[str, Any]:
     return setlist_view(row, (await store.items([row.id]))[row.id])
 
 
-@router.get("/setlists")
+@router.get("/setlists", response_model=Setlists)
 async def list_setlists(
     user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -170,7 +179,7 @@ async def list_setlists(
     return {"setlists": [setlist_view(r, items[r.id]) for r in rows]}
 
 
-@router.post("/setlists", status_code=201)
+@router.post("/setlists", status_code=201, response_model=SetlistOut)
 async def create_setlist(
     body: SetlistCreate, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -184,7 +193,7 @@ async def create_setlist(
     return await _view(store, row)
 
 
-@router.get("/setlists/{setlist_id}")
+@router.get("/setlists/{setlist_id}", response_model=SetlistOut)
 async def get_setlist(
     setlist_id: uuid.UUID,
     user: CurrentUser = Depends(api_user),
@@ -198,7 +207,7 @@ async def get_setlist(
     return await _view(store, row)
 
 
-@router.patch("/setlists/{setlist_id}")
+@router.patch("/setlists/{setlist_id}", response_model=SetlistOut)
 async def update_setlist(
     setlist_id: uuid.UUID,
     body: SetlistUpdate,
@@ -241,7 +250,7 @@ class SheetCreate(BaseModel):
     version_note: str = Field("", max_length=300)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=SheetOut)
 async def create_sheet(
     body: SheetCreate, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -257,7 +266,7 @@ async def create_sheet(
     return full(row)
 
 
-@router.get("/{sheet_id}")
+@router.get("/{sheet_id}", response_model=SheetOut)
 async def get_sheet(
     sheet_id: uuid.UUID,
     instrument: Instrument | None = None,
@@ -295,7 +304,7 @@ class SheetUpdate(BaseModel):
     version_note: str | None = Field(None, max_length=300)
 
 
-@router.patch("/{sheet_id}")
+@router.patch("/{sheet_id}", response_model=SheetOut)
 async def update_sheet(
     sheet_id: uuid.UUID,
     body: SheetUpdate,
@@ -334,7 +343,7 @@ async def delete_sheet(
     await db.commit()
 
 
-@router.get("/{sheet_id}/compare")
+@router.get("/{sheet_id}/compare", response_model=SheetComparison)
 async def compare_sheet(
     sheet_id: uuid.UUID,
     source: int | None = Query(default=None, ge=0),
