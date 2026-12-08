@@ -188,7 +188,9 @@ export function TalkPage({
   const input = useRef<HTMLTextAreaElement>(null);
   const room = useRef<HTMLElement>(null);
   useGrowingTextarea(input, draft, room);
-  const creating = useRef(false);
+  // the new chat being made for its first message: a second send (a key said while the typed one
+  // is still on its way) waits for the same one instead of making another (#814)
+  const creating = useRef<Promise<string | null> | null>(null);
   // a text another window handed over ("Look at this in Development") goes into the draft
   useEffect(() => {
     function take() {
@@ -219,19 +221,24 @@ export function TalkPage({
   useEffect(() => {
     if (id && !state.details[id]) open(id);
   }, [id, state.details, open]);
-  /** Makes the new chat for its first message; null when the hub refused (the text stays). */
-  const makeChat = useCallback(async (): Promise<string | null> => {
-    if (creating.current) return null;
-    creating.current = true;
-    try {
-      const c = await create();
-      if (!c) return null;
+  // the hub refused to make the new chat: one calm line, the words stay in the input
+  const [makeFailed, setMakeFailed] = useState(false);
+  /** Makes the new chat for its first message; null when the hub refused. */
+  const makeChat = useCallback((): Promise<string | null> => {
+    if (creating.current) return creating.current;
+    setMakeFailed(false);
+    const making = create().then((c) => {
+      creating.current = null;
+      if (!c) {
+        setMakeFailed(true);
+        return null;
+      }
       setMade(c.id);
       announceConversations(); // Start lists it among the open chats at once
       return c.id;
-    } finally {
-      creating.current = false;
-    }
+    });
+    creating.current = making;
+    return making;
   }, [create]);
   /** No conversation yet: this window shows a new chat until its first message. */
   const fresh = id === undefined;
@@ -438,7 +445,11 @@ export function TalkPage({
         // said into a new chat: it is made for this first message (#814)
         spoken.current = null;
         void makeChat().then((made) => {
-          if (made === null) return;
+          if (made === null) {
+            // what was said is not lost: it waits in the input like a typed message
+            setDraft((d) => (d.trim() === "" ? said.text : `${d}\n${said.text}`));
+            return;
+          }
           voiceAsked.current = { after: 0, stale: undefined, chat: made };
           stick();
           send(made, said.text, "auto");
@@ -510,10 +521,15 @@ export function TalkPage({
     const images = pictures.images;
     if ((!detail && !fresh) || (!text && images.length === 0) || running) return;
     if (!detail) {
-      // the first message of a new chat: the chat is made now, the text goes out into it
+      // the first message of a new chat: the chat is made now, the text goes out into it; the
+      // input empties at once (a second Enter sends nothing twice) and gets the text back when
+      // the hub refused
+      setDraft("");
       void makeChat().then((made) => {
-        if (made === null) return;
-        setDraft("");
+        if (made === null) {
+          setDraft((d) => (d.trim() === "" ? text : `${text}\n${d}`));
+          return;
+        }
         pictures.clear();
         stick();
         send(made, text, "auto", images);
@@ -835,6 +851,11 @@ export function TalkPage({
               {t("talk.thinking")}
             </p>
           )}
+        {fresh && makeFailed && (
+          <p className="talk-calm" role="alert">
+            {t("talk.failed")}
+          </p>
+        )}
         {!running && stream?.error && (
           <p className="talk-calm" role="alert">
             {failedText(stream.error, t)}

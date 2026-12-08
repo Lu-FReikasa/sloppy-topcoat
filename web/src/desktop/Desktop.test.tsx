@@ -13,7 +13,7 @@ import { CLIPPER_MANIFEST, offersClipper } from "../test/figureFixtures";
 import { setTileNew } from "./dwindle";
 import { matches } from "./CommandPalette";
 import { Desktop } from "./Desktop";
-import { viewFor } from "./state";
+import { viewFor, type ProgramView } from "./state";
 import type { ThemeManifest } from "./theme";
 
 /** A hub that keeps the person's preferences like the real one (no clamping needed here). */
@@ -284,6 +284,30 @@ describe("Desktop", () => {
     act(() => requestOpen({ module: "page.access", props: {} }));
     expect(await screen.findByRole("region", { name: "Settings" })).toBeTruthy();
     expect(h.prefs().desktop.views.settings?.module).toBe("page.access");
+  });
+
+  it("Ctrl+Enter goes to the chat input: a chat already shown stays, another view opens a new chat (#814)", async () => {
+    const chatty = workspace("chatty", ["page.library", "page.chat"], { icon: "~", title: "Chatty" });
+    const prefsWith = (view: ProgramView): UiBootstrap => ({
+      ...bootstrap([chatty, ...PROGRAMS]),
+      prefs: {
+        hue: 140,
+        look: "terminal",
+        desktop: { open: ["chatty"], minimised: [], focus: "chatty", maximised: null, views: { chatty: view } },
+      },
+    });
+    // a past chat picked in the list: the hotkey must not throw it away for a new one
+    let h = show(prefsWith({ module: "page.chat", props: { id: "c1" } }));
+    await screen.findByRole("region", { name: "Chatty" });
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(h.prefs().desktop.views.chatty).toEqual({ module: "page.chat", props: { id: "c1" } });
+    cleanup();
+    // from another view of the program: the chat view, on a new chat
+    h = show(prefsWith({ module: "page.library", props: {} }));
+    await screen.findByRole("region", { name: "Chatty" });
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(h.prefs().desktop.views.chatty).toEqual({ module: "page.chat", props: {} }));
   });
 
   it("opens a page that is a tab of another view on that tab", () => {

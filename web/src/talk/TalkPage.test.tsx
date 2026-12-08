@@ -11,7 +11,7 @@ import { ApiClient } from "../api/client";
 import { requestCompose, takeCompose } from "../desktop/compose";
 import { setPendingPrompt, takePendingPrompt } from "../chat/pending";
 import { takeShow } from "../files/bus";
-import { mockFetch } from "../test/mockFetch";
+import { jsonResponse, mockFetch } from "../test/mockFetch";
 import { controlledSse, sseResponse } from "../test/sse";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "../voice/fake";
 import { VoiceDepsContext } from "../voice/usePushToTalk";
@@ -363,6 +363,51 @@ describe("TalkPage", () => {
     // Start's list of open chats looks again at once
     expect(listed.length).toBeGreaterThan(0);
     window.removeEventListener("topcoat:conversations", onList);
+  });
+
+  it("a new chat sent twice in a row is made once and gets the text once (#814)", async () => {
+    let release: () => void = () => undefined;
+    const made = new Promise<void>((r) => (release = r));
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "POST /api/conversations": async () => {
+        await made;
+        return jsonResponse({ ...CONV, id: "c9" }, 201);
+      },
+      "GET /api/conversations/c9": { ...CONV, id: "c9", messages: [] },
+      "GET /api/conversations/c9/memory": [],
+      "POST /api/conversations/c9/messages": () => sseResponse([["done", { message: msg(2, "assistant", "Hi") }]]),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<TalkPage api={api} />);
+    const box = (await screen.findByLabelText("Schreib mir …")) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "First words" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    // the input empties at once: a second Enter while the chat is made sends nothing again
+    expect(box.value).toBe("");
+    fireEvent.keyDown(box, { key: "Enter" });
+    await act(async () => {
+      release();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    await waitFor(() =>
+      expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations/c9/messages")).toHaveLength(1),
+    );
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
+  });
+
+  it("a new chat the hub refuses to make keeps the words and says so (#814)", async () => {
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "POST /api/conversations": () => jsonResponse({ detail: "no" }, 503),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<TalkPage api={api} />);
+    const box = (await screen.findByLabelText("Schreib mir …")) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "First words" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("Das hat gerade nicht geklappt. Versuch es gleich noch einmal.")).toBeTruthy();
+    expect(box.value).toBe("First words");
   });
 
   it("opens the chat it is given (a link, the list, a hand-over), not a new one", async () => {
@@ -1133,6 +1178,28 @@ describe("push to talk (D127)", () => {
     );
     expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
     expect(await screen.findByText(answer)).toBeTruthy();
+  }, SLOW_PATH_MS);
+
+  it("in a new chat the hub refuses to make, what was said waits in the input (#814)", async () => {
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "GET /api/voice": { transcribe: true, speak: false },
+      "POST /api/conversations": () => jsonResponse({ detail: "no" }, 503),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <VoiceDepsContext.Provider value={voiceDeps}>
+        <TalkPage api={api} />
+      </VoiceDepsContext.Provider>,
+    );
+    link.transcripts.push("Wie spät ist es?");
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.pointerUp(key, { pointerId: 1 });
+    const box = (await screen.findByLabelText("Schreib mir …")) as HTMLTextAreaElement;
+    await waitFor(() => expect(box.value).toBe("Wie spät ist es?"), { timeout: 5000 });
+    expect(mock.calls.some((c) => c.method === "POST" && c.url.endsWith("/messages"))).toBe(false);
   }, SLOW_PATH_MS);
 
   it("Ctrl+Space works as the key too, even while typing", async () => {
