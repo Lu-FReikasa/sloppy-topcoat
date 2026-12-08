@@ -101,7 +101,7 @@ type resolvedFile struct {
 func (o Options) resolveRead(in string) (resolvedFile, error) {
 	roots := o.releasedRoots()
 	if len(o.ReadRoots) == 0 || len(roots) == 0 {
-		return resolvedFile{}, inputErr("no folder is released for reading on this node: config.tools.read_roots is empty (the default is deny)")
+		return resolvedFile{}, inputErr("no folder is released for reading on this node: config.tools.read_roots is empty (the default is deny)%s", o.releaseHint())
 	}
 	win := o.filesWin()
 	if len(in) > 1024 {
@@ -639,15 +639,25 @@ func (o Options) notAvailable(in string) error {
 	return inputErr("%s%s", errFilesNotAvailable.Error(), o.rootsHint(in))
 }
 
+// releaseHint names the way to a folder outside the lasting ones on a node that takes one-off
+// releases (D137): the person releases it with one click on a files.release card. Not under a
+// release already, where the read is bound to that folder.
+func (o Options) releaseHint() string {
+	if !o.ReleasesOn || o.release != nil {
+		return ""
+	}
+	return ". To read a folder once, propose files.release with its path: the person releases it with one click"
+}
+
 func (o Options) rootsHint(in string) string {
 	if len(o.ReadRoots) == 0 {
-		return ""
+		return o.releaseHint()
 	}
 	hint := ". Released folders on this node: " + strings.Join(o.ReadRoots, ", ")
 	if p := o.suggestPath(in); p != "" {
 		hint += ". Probably meant: " + p
 	}
-	return hint
+	return hint + o.releaseHint()
 }
 
 // suggestPath maps a path that names a released folder's last segment (a share name) onto that

@@ -1461,7 +1461,12 @@ class AgentLoop:
                 await self._end_stage(state, action)  # a step's result, not the answer yet
                 continue
             if isinstance(action, prompts.Finish):
-                if not state.tags and not state.nudged and not state.refused_writes:
+                if (
+                    not state.tags
+                    and not state.nudged
+                    and not state.refused_writes
+                    and not _asks_for_access(action)
+                ):
                     # (a refused proposal has its own, more exact note in _sent_back)
                     # a diagnosis nobody looked for: send the model to look first, once. "Looked"
                     # is a result, not an attempt (live U12: the only call was refused for an
@@ -1686,6 +1691,28 @@ class AgentLoop:
             s.blanket_nudged = True  # once: a second draft like it is delivered (and checked)
             await self._observe(s, "error", problem)
             return True
+        if f.proposals and not s.proposal_nudged and self.proposals is not None:
+            # a proposal the hub would drop is told now, once, with the reason (live D137: a
+            # release with a doubled backslash was dropped in silence and the answer named a card)
+            dropped = await self.proposals.precheck(
+                s.caller, s.task_id, _plain_proposals(f.proposals), s.tags, allowed=s.proposable
+            )
+            if dropped:
+                s.proposal_nudged = True
+                # kept in the diagnosis: a draft that gives the proposal up leaves a trace of why
+                s.hints.extend(f"a draft proposal was sent back: {why}" for why in dropped)
+                await self._observe(
+                    s,
+                    "error",
+                    "The hub would drop "
+                    + ("this proposal" if len(dropped) == 1 else "these proposals")
+                    + ", so no card would reach the person: "
+                    + "; ".join(dropped)
+                    + "\nFix it and finish again, or leave it out and say plainly in the summary "
+                    "that nothing waits for a click, and why. Never write a card yourself (no "
+                    "block that looks like one): only the hub shows cards.",
+                )
+                return True
         if s.refused_writes and not s.write_nudged:
             # live 2026-11-18: a proposal was refused for two invented fields, and the run ended
             # with "Task 3.1.1 updated" - nothing was prepared, the person found nothing to apply
@@ -3259,6 +3286,28 @@ def budget_note(s: "_Run") -> str | None:
     )
 
 
+def _asks_for_access(f: prompts.Finish) -> bool:
+    """A finish whose proposal is the way to the result: a folder release (D137). Nothing can be
+    read before the person's click, so the no-result guard must not send it back to look again
+    (live D137: the guard turned a correct release into a second, broken finish)."""
+    return any(
+        str(p.get("capability") or "") == folder_releases.CAPABILITY
+        for p in f.proposals
+        if isinstance(p, dict)
+    )
+
+
+def _plain_proposals(proposals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The proposals of a finish that go the ordinary way (not a project's change set, batch or
+    plan, which ``_propose_sets`` prepares with its own checks)."""
+    return [
+        p
+        for p in proposals
+        if isinstance(p, dict)
+        and str(p.get("capability") or "").replace("_", ".") not in PROJECT_PROPOSALS
+    ]
+
+
 @dataclass
 class _Run:
     """What one run carries between its steps."""
@@ -3345,6 +3394,7 @@ class _Run:
     scope_nudged: bool = False  # a "nothing found" from another time range was sent back once
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
+    proposal_nudged: bool = False  # a draft whose proposal the hub would drop was sent back once
     prechecked: bool = False
     pages_nudged: int = 0  # a thorough research sent back for too few pages read
     author: str | None = None  # the model that wrote the answers of this run

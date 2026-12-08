@@ -1007,6 +1007,29 @@ NOTHING_PREPARED = (
 )
 
 
+def dropped_line(result: "CheckResult") -> str:
+    """The hub's reasons for the proposals it dropped, for the closing answer: the person hears
+    that no card came and why, in plain words (live D137: the answer said "here is the card" over
+    a release the hub had refused, and a later answer drew a card as a code block)."""
+    task = result.task
+    notes = [
+        str(n) for n in ((task.diagnosis if task is not None else None) or {}).get("notes") or []
+    ]
+    reasons = [
+        n.removeprefix("a proposal was dropped: ")
+        for n in notes
+        if n.startswith("a proposal was dropped: ")
+    ]
+    if not reasons:
+        return ""
+    return (
+        "\nThe hub refused what the check proposed, so no card was shown: "
+        + "; ".join(reasons[:3])
+        + ". Say this reason to the person in plain words. Never draw a card or an approval "
+        "yourself, not even as a code block."
+    )
+
+
 def tried_to_write(result: "CheckResult", writing_application: bool) -> bool:
     """Should the closing answer be told that nothing was prepared? When the run tried to prepare
     something and failed, or the conversation belongs to a program that writes (Projekte,

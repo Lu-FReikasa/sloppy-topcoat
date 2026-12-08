@@ -425,3 +425,91 @@ def test_the_click_fails_when_the_person_may_no_longer_read_files(
             "r",
         )
     assert err.value.code == "not_granted"
+
+
+# --- the live D137 test: the card must reach the person ----------------------------------------
+
+
+def test_a_doubled_backslash_is_one_and_the_card_shows_the_plain_path() -> None:
+    assert fr.normal_path("C:\\\\TopcoatTest\\\\logs") == "C:\\TopcoatTest\\logs"
+    assert fr.normal_path(" D:\\Games\\\\\\Foo ") == "D:\\Games\\Foo"
+    assert fr.normal_path(FOLDER) == FOLDER
+    assert fr.normal_path(None) is None
+    # a share stays a share after the fold, and is refused as before
+    assert fr.path_refused(fr.normal_path("\\\\\\\\server\\\\share\\\\x"))
+
+
+def _finish_with_release(path: str, reason: str = "the logs show why it crashes") -> str:
+    import json
+
+    return json.dumps(
+        {
+            "action": "finish",
+            "summary": "I need to read the folder; please release it.",
+            "findings": [],
+            "next": "release the folder",
+            "proposals": [
+                {
+                    "node": "node-amd",
+                    "capability": fr.CAPABILITY,
+                    "input": {"path": path},
+                    "reason": reason,
+                }
+            ],
+        }
+    )
+
+
+def test_a_finish_that_asks_for_a_release_is_not_sent_back_to_look_first(
+    client: TestClient, windows
+) -> None:
+    from tests.test_agent import start, use, wait_for
+
+    doubled = FOLDER.replace("\\", "\\\\")
+    model = use(client, _finish_with_release(doubled))
+    t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
+    told = " ".join(str(m.get("content")) for call in model.calls for m in call)
+    assert "brought back a result" not in told and "without looking" not in told
+    assert len(model.calls) == 1, "the finish was sent back"
+    assert len(t["proposals"]) == 1, t["diagnosis"]
+    p = t["proposals"][0]
+    assert p["kind"] == fr.FOLDER_RELEASE and p["input"] == {"path": FOLDER}
+
+
+def test_a_proposal_the_hub_would_drop_is_told_once_with_the_reason(
+    client: TestClient, windows
+) -> None:
+    from tests.test_agent import start, use, wait_for
+
+    model = use(
+        client,
+        _finish_with_release("C:\\Windows\\Logs"),
+        _finish_with_release(FOLDER),
+    )
+    t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
+    assert len(model.calls) == 2
+    told = str(model.calls[1][-1]["content"])
+    assert "The hub would drop this proposal" in told and "Windows folder" in told
+    assert "Never write a card yourself" in told
+    assert [p["input"] for p in t["proposals"]] == [{"path": FOLDER}]
+
+
+def test_a_second_bad_proposal_is_dropped_and_the_answer_hears_why(
+    client: TestClient, windows
+) -> None:
+    from tests.test_agent import start, use, wait_for
+    from topcoat_hub import chat_tools
+
+    model = use(
+        client,
+        _finish_with_release("C:\\Windows\\Logs"),
+        _finish_with_release("C:\\Windows\\Logs"),
+    )
+    tid = start(client, "look at the crash logs of Foo").json()["id"]
+    t = wait_for(client, tid, "done")
+    assert len(model.calls) == 2  # told once, not twice
+    assert t["proposals"] == []
+    task = client.portal.call(_get, client, AgentTask, uuid.UUID(tid))
+    line = chat_tools.dropped_line(chat_tools.CheckResult(task, []))
+    assert "no card was shown" in line and "Windows folder" in line and "code block" in line
+    assert chat_tools.dropped_line(chat_tools.CheckResult(None, [])) == ""
