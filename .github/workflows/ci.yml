@@ -119,9 +119,28 @@ jobs:
         with:
           go-version-file: node/go.mod
           cache-dependency-path: node/go.sum
-      - run: go test ./...
+      # -v and a per-binary timeout (8 min, the slowest package takes ~1 min) well below the job's
+      # 20 min: a hung test ends with its goroutine dump in the log instead of a silent cancel
+      # with no log, and the skipped tests are listed (a Windows-only test that skips on the
+      # runner has not run; #586, #725). The whole -v log is kept as an artifact.
+      - name: go test (verbose, log kept)
+        shell: bash
         env:
           CGO_ENABLED: "0"
+        run: |
+          set -o pipefail
+          go test -v -timeout 8m ./... 2>&1 | tee ../go-test-windows.log \
+            | grep -vE '^(=== (RUN|PAUSE|CONT|NAME)|[[:space:]]*--- PASS)'
+      - name: skipped tests on windows
+        if: always()
+        shell: bash
+        run: grep -E -- '--- SKIP' ../go-test-windows.log || echo "no test was skipped"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: go-test-windows-log
+          path: go-test-windows.log
+          retention-days: 7
 
   desktop-audit:
     # The desktop client's crates are pinned by desktop/src-tauri/Cargo.lock; this checks them
