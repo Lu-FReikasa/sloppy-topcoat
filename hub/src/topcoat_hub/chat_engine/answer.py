@@ -51,12 +51,14 @@ from topcoat_hub import (
     report,
     research_chat,
     research_profile,
+    research_recall,
     screen_reads,
     secretary,
     tool_groups,
     unchecked_advice,
     wiki_tools,
 )
+from topcoat_hub import clock as hub_clock
 from topcoat_hub.activity import CheckTrace, ThinkingTrace
 from topcoat_hub.agent_loop import CHECKLESS_APPLICATIONS, admin_frame
 from topcoat_hub.agent_service import AgentError
@@ -97,7 +99,7 @@ from topcoat_hub.models import (
     NodeInventory,
     ProjectChangeSet,
 )
-from topcoat_hub.project_base import ProjectError
+from topcoat_hub.project_base import ProjectError, user_zone
 from topcoat_hub.project_changesets import ChangeSetStore, SetError, is_call
 from topcoat_hub.project_events import PERSON
 from topcoat_hub.project_store import ProjectStore
@@ -1346,6 +1348,82 @@ async def start_research_job(
         },
     )
     return run.run_id, message
+
+
+# a question about an earlier research is answered from its report (#818, research_recall.py)
+_RECALLED = {
+    "de": (
+        "Dazu liegt schon dein Bericht [„{title}“](#/library/report%3A{id}) vom {date} in der "
+        "Ablage. Ich fasse ihn hier zusammen. Für eine neue Recherche schreib „neue Recherche“."
+    ),
+    "en": (
+        'Your report ["{title}"](#/library/report%3A{id}) from {date} is already in the '
+        'library. I summarize it here. For a new research, write "new research".'
+    ),
+}
+
+
+async def _recalled_report(request: Request, user: CurrentUser, turn: Turn) -> Any | None:
+    """The person's report the message refers back to ("summarize my research from earlier"),
+    or None: then the research starts (or is offered) as before."""
+    text = turn.last_user_text
+    if not research_recall.refers_back(text):
+        return None
+    async with services(request).sessionmaker() as db:
+        reports = list(await ReportStore(db, user.uuid).list(limit=100))
+    picked = research_recall.best(
+        text,
+        [research_recall.Candidate(str(r.id), r.title, r.question, r.created_at) for r in reports],
+    )
+    return next((r for r in reports if str(r.id) == picked.id), None) if picked else None
+
+
+async def _recalled_events(
+    request: Request, user: CurrentUser, turn: Turn, report: Any
+) -> AsyncIterator[str]:
+    """The chat names the earlier report with its link and answers from it in a turn of its own
+    (as after a research of its own): no new research, nothing filed."""
+    language = hub_language(turn.language, turn.last_user_text)
+    async with services(request).sessionmaker() as db:
+        version = await ReportStore(db, user.uuid).version(report.id, report.current_version)
+    state = services(request)
+    zone = await user_zone(state.sessionmaker, user.uuid, state.settings.hub_timezone)
+    when = report.created_at.astimezone(hub_clock.zone(zone))
+    text = _RECALLED[language].format(
+        title=report.title, id=report.id, date=when.strftime("%Y-%m-%d %H:%M")
+    )
+    message = await _store_answer(request, user, turn, text, status="complete", error=None)
+    yield chat.sse("delta", {"text": text})
+    yield chat.sse("done", {"message": message})
+    summary = asyncio.ensure_future(
+        _research_summary(
+            request.app,
+            user,
+            turn.conversation_id,
+            report.title,
+            str(version.body or ""),
+            language,
+        )
+    )
+    _WATCHERS.add(summary)
+    summary.add_done_callback(_WATCHERS.discard)
+
+
+async def _research_or_recalled(
+    request: Request, user: CurrentUser, turn: Turn, mode: str
+) -> AsyncIterator[str]:
+    """A research of its own (``mode`` job) or its offer, unless the message asks about an earlier
+    research that is in the library: then the chat answers from that report (#818)."""
+    report = await _recalled_report(request, user, turn)
+    events = (
+        _recalled_events(request, user, turn, report)
+        if report is not None
+        else _research_start_events(request, user, turn)
+        if mode == "job"
+        else _research_offer_events(request, user, turn)
+    )
+    async for chunk in events:
+        yield chunk
 
 
 async def _research_start_events(
