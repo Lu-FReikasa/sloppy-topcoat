@@ -95,10 +95,10 @@ describe("ProjectPage", () => {
     const api = fakeApi({ project: project({ scope: {} }), nodes: [] });
     await openProject(api);
     chooseProjectAction("Grants for the agent");
-    fireEvent.change(screen.getByLabelText("dev request_report"), {
+    fireEvent.change(screen.getByLabelText("Development: request a report"), {
       target: { value: "free" },
     });
-    fireEvent.change(screen.getByLabelText("dev create_branch"), {
+    fireEvent.change(screen.getByLabelText("Development: create a branch"), {
       target: { value: "confirm" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save grants" }));
@@ -114,7 +114,10 @@ describe("ProjectPage", () => {
     const api = fakeApi({ project: project({ scope: {} }), nodes: [] });
     await openProject(api);
     chooseProjectAction("Grants for the agent");
-    const select = screen.getByLabelText("project decompose");
+    // the name a screen reader reads is the translated target and action, not raw keys (#597)
+    const select = screen.getByRole("combobox", {
+      name: "This project: split large tasks into sub-tasks",
+    });
     const row = select.closest("tr") as HTMLElement;
     expect(within(row).getByText("This project")).toBeTruthy();
     expect(
@@ -143,7 +146,7 @@ describe("ProjectPage", () => {
     await openProject(api);
     chooseProjectAction("Grants for the agent");
     const select = screen.getByLabelText(
-      "project decompose",
+      "This project: split large tasks into sub-tasks",
     ) as HTMLSelectElement;
     expect(select.value).toBe("confirm");
     fireEvent.change(select, { target: { value: "none" } });

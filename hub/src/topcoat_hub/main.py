@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from topcoat_hub import (
     __version__,
     agent_contract,
+    folder_releases,
     hub_log,
     node_rename,
     oidc,
@@ -33,6 +34,7 @@ from topcoat_hub.api import assets as assets_api
 from topcoat_hub.api import bench as bench_api
 from topcoat_hub.api import blocks as blocks_api
 from topcoat_hub.api import chat, core, dev_repos, gui, keys, memory, node, v1
+from topcoat_hub.api import folder_releases as folder_releases_api
 from topcoat_hub.api import handovers as handovers_api
 from topcoat_hub.api import identity as identity_api
 from topcoat_hub.api import inbox as inbox_api
@@ -206,6 +208,12 @@ async def wire_nodes(app: FastAPI, settings: Settings) -> None:
         web_access.make_guard(web_access.private_names_of(s.sessionmaker, settings)),
     )
     s.tools.search_gate = search_gate.SearchGate.from_settings(settings)
+    # a one-off folder release (D137): sent to the node with its config, never stored there
+    s.folder_releases = folder_releases.FolderReleases(
+        s.sessionmaker, push=s.nodes.push_stored, publish=s.bus.publish
+    )
+    s.nodes.release_roots = s.folder_releases.roots
+    s.tools.releases = s.folder_releases
     # the research profile "sheets": its web goes through a node like any other call
     s.sheet_research = SheetResearchService(s.sessionmaker, s.tools, s.gateway)
     s.releases = ReleaseService(
@@ -322,6 +330,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
     # the changes the agent may propose and the user may confirm (E3-01b); off by default
     s.proposals = ProposalService(s.sessionmaker, s.tools, settings, s.bus.publish)
     s.proposals.downloads = s.downloads  # a node action's re-check on the click (D134 S2)
+    s.proposals.releases = s.folder_releases  # D137: the click creates the release
     s.proposals.record_event = s.nodes.record_event
     s.agents.loop.proposals = s.proposals
     s.message_tools.proposals = s.proposals  # a push under a mandate
@@ -440,6 +449,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         inventory_scheduler = None
         if settings.inventory_interval_seconds > 0:
             inventory_scheduler = asyncio.create_task(s.inventory.scheduler())
+        release_sweeper = asyncio.create_task(s.folder_releases.scheduler())  # D137
         retention_scheduler = None
         if settings.retention_tick_seconds > 0:
             s.retention = Retention(s.sessionmaker, settings)
@@ -538,6 +548,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if inventory_scheduler is not None:
                 inventory_scheduler.cancel()
                 await asyncio.gather(inventory_scheduler, return_exceptions=True)
+            release_sweeper.cancel()
+            await asyncio.gather(release_sweeper, return_exceptions=True)
             if lab_digest_scheduler is not None:
                 lab_digest_scheduler.cancel()
                 await asyncio.gather(lab_digest_scheduler, return_exceptions=True)
@@ -598,6 +610,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(project_api.router)
     app.include_router(messages_api.router)
     app.include_router(mandates_api.router)
+    app.include_router(folder_releases_api.router)
     app.include_router(vorhaben_api.router)
     app.include_router(project_export_api.router)
     app.include_router(incognito_api.router)

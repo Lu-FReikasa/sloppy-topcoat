@@ -205,6 +205,11 @@ def test_a_forced_check_shows_its_steps_and_the_answer_rests_on_the_evidence(
     assert kinds.index("tools_start") < kinds.index("tool_step") < kinds.index("tools_done")
     assert kinds.index("tools_done") < kinds.index("delta") and kinds[-1] == "done"
     assert "memory" not in kinds  # nothing is learned about the user from server facts
+    # the check belongs to this conversation (D137: a folder released from its card goes to the
+    # next check of the same conversation)
+    started = next(d for e, d in events if e == "tools_start")
+    t = client.get(f"/api/agent/tasks/{started['task_id']}", headers=AUTH).json()
+    assert t["conversation_id"] == conv
     steps = [d for e, d in events if e == "tool_step"]
     assert [s["kind"] for s in steps] == ["plan", "call"]
     assert steps[0]["text"] == "see why web restarts"

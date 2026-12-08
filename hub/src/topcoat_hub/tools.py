@@ -27,7 +27,7 @@ import jsonschema
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import memory_filter, node_actions, screen_reads, search_gate
+from topcoat_hub import folder_releases, memory_filter, node_actions, screen_reads, search_gate
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.config import Settings
@@ -74,6 +74,9 @@ def granted(caller: "Caller", grants: set[str], capability: str) -> bool:
     if caller.admin or capability in grants:
         return True
     return ALL in grants and not capability.startswith(NAMED_ONLY_PREFIXES)
+
+
+_granted = granted  # for the places where a local name ``granted`` holds the grants
 
 
 ACTION = "capability.invoke"
@@ -244,6 +247,8 @@ class ToolService:
         self.repo_spec = repo_spec
         # web.search goes out one at a time, cached and asked again when blocked; None = straight
         self.search_gate: search_gate.SearchGate | None = None
+        # one-off folder releases (D137): a read of a task inside one goes under it; None = none
+        self.releases: folder_releases.FolderReleases | None = None
         # the screen-read mark of each repository's scratch copy (devrepos.DevRepoStore: D131,
         # #477): worktree_marked / note_worktree; None = not kept (tests without repositories)
         self.worktrees: Any = None
@@ -365,6 +370,23 @@ class ToolService:
                 )
             # the node's own whitelisted actions a proposal may name (D134 S2), admins only
             out.extend(node_actions.offered(caller.admin, [(str(node.id), node.name, node.config)]))
+            # a one-off folder release (D137): for whoever may read files on a node that takes them
+            if (
+                self.releases is not None
+                and (off.get("files.read") or {}).get("release") is True
+                and "files.read" in node.config.get("capabilities", [])
+                and _granted(caller, granted.get(node.id, set()), "files.read")
+            ):
+                out.append(
+                    {
+                        "node_id": str(node.id),
+                        "node": node.name,
+                        "capability": folder_releases.CAPABILITY,
+                        "kind": folder_releases.FOLDER_RELEASE,
+                        "description": folder_releases.DESCRIPTION,
+                        "input_schema": folder_releases.SCHEMA,
+                    }
+                )
         return out
 
     # --- audit ---------------------------------------------------------------------
@@ -491,6 +513,7 @@ class ToolService:
             config, node_name, last_seen = node.config, node.name, node.last_seen
 
         audited_input: dict[str, Any] = tool_input if private is None else {"withheld": private}
+        bound_id: list[uuid.UUID] = []  # the folder release the call reads under, once known
 
         def row(**kw: Any) -> ToolCall:
             return ToolCall(
@@ -501,6 +524,7 @@ class ToolService:
                 input=audited_input,
                 via=caller.via,
                 task_id=task_id,
+                folder_release_id=bound_id[0] if bound_id else None,
                 **kw,
             )
 
@@ -557,6 +581,22 @@ class ToolService:
             raise await refuse(422, URL_NOT_GIVEN, url_refusal)
 
         args: dict[str, Any] = {"capability": capability, "input": tool_input}
+        bound: folder_releases.Bound | None = None
+        if (
+            self.releases is not None
+            and task_id is not None
+            and capability in folder_releases.READS
+            and info.get("release") is True
+            and caller.via == "agent"
+        ):
+            # a read inside a folder the person released for this task's conversation (D137):
+            # the hub names the release and the task, outside the input, so no model can
+            bound = await self.releases.bind_for_call(
+                caller.user_id, node_id, task_id, tool_input.get("path")
+            )
+            if bound is not None:
+                args["release"] = {"id": str(bound.id), "task": str(bound.task_id)}
+                bound_id.append(bound.id)
         if (
             capability in URL_ORIGIN_CAPABILITIES
             and info.get("url_origin") is True
@@ -653,6 +693,13 @@ class ToolService:
             return {"ok": False, "call_id": call_id, "capability": capability, "error": err}
         body = result.get("result") or {}
         output = body.get("output")
+        if bound is not None and self.releases is not None:
+            # what a released folder holds may be private: the run makes no web call from here on
+            # (D137 item 8, the D131 mark), stored before the content reaches the model
+            async with self.sessionmaker() as db:
+                await screen_reads.mark_task(db, caller.user_id, bound.task_id)
+                await db.commit()
+            await self.releases.used(caller.user_id, bound.id)
         if (
             self.worktrees is not None
             and worktree

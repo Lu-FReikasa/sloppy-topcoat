@@ -4,7 +4,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import { tasksHref } from "../route";
-import type { AgentProposal } from "../types";
+import type { AgentProposal, FolderRelease } from "../types";
 import { GuideSteps } from "./GuideSteps";
 
 /** A guide (D131): steps the person does themselves, framed on their screen. */
@@ -57,6 +57,7 @@ export function ProposalCard({
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const isGuide = p.capability === GUIDE;
+  const isRelease = p.kind === "folder_release";
 
   async function decide(kind: "execute" | "refuse") {
     setBusy(true);
@@ -126,12 +127,21 @@ export function ProposalCard({
           {t("proposal.nodeAction")}
         </p>
       )}
+      {isRelease && (
+        <p
+          className="folder-release-path"
+          data-testid="proposal-folder-release"
+        >
+          {t("folderRelease.cardLine")}{" "}
+          <code>{String(p.input.path ?? "")}</code>
+        </p>
+      )}
       {isGuide ? (
         <>
           <p className="muted small">{t("guide.intro")}</p>
           <GuideSteps proposal={p} />
         </>
-      ) : (
+      ) : isRelease ? null : (
         <code className="event-data">{JSON.stringify(p.input)}</code>
       )}
       {p.preview && !isGuide && (
@@ -169,7 +179,9 @@ export function ProposalCard({
               ? t("proposal.running")
               : isGuide
                 ? t("guide.showMe")
-                : t("proposal.run")}
+                : isRelease
+                  ? t("folderRelease.release")
+                  : t("proposal.run")}
           </button>
           <button
             type="button"
@@ -192,7 +204,10 @@ export function ProposalCard({
           onControl={(what) => void control(what)}
         />
       )}
-      {p.status === "executed" && !isGuide && (
+      {p.status === "executed" && isRelease && (
+        <ReleaseDone api={api} proposal={p} onChanged={onChanged} />
+      )}
+      {p.status === "executed" && !isGuide && !isRelease && (
         <>
           <p className="notice">{t("proposal.done")}</p>
           <pre>{JSON.stringify(p.result?.output ?? {}, null, 2)}</pre>
@@ -218,6 +233,65 @@ export function ProposalCard({
         </p>
       )}
     </article>
+  );
+}
+
+/** A folder released by this card (D137): until when, and ending it early. */
+function ReleaseDone({
+  api,
+  proposal: p,
+  onChanged,
+}: {
+  api: ApiClient;
+  proposal: AgentProposal;
+  onChanged: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const out = (p.result?.output ?? {}) as Partial<FolderRelease>;
+  const [ended, setEnded] = useState<string | null>(out.ended_at ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function end() {
+    if (!out.id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.revokeFolderRelease(out.id);
+      setEnded(r.ended_at ?? new Date().toISOString());
+      onChanged();
+    } catch (err) {
+      if (!(err instanceof UnauthorizedError))
+        setError(describeError(toActionError(err), t, i18n));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <p className="notice" role="status" data-testid="folder-release-done">
+        {ended
+          ? t("folderRelease.ended")
+          : t("folderRelease.until", {
+              when: out.expires_at
+                ? formatDateTime(out.expires_at, i18n.language)
+                : "?",
+            })}
+      </p>
+      {!ended && out.id && (
+        <div className="dialog-actions">
+          <button type="button" disabled={busy} onClick={() => void end()}>
+            {t("folderRelease.end")}
+          </button>
+        </div>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 
