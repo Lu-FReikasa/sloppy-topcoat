@@ -4903,5 +4903,17 @@
     "stop": "Beenden",
     "skip": "Diesen Schritt überspringen",
     "following": "Die Schritte werden aktualisiert, während du sie machst."
+  },
+  "folderRelease": {
+    "heading": "Ordnerfreigaben",
+    "intro": "Ordner, die du für eine Frage mit einem Klick auf die Karte des Assistenten freigegeben hast. Nur lesen; jede endet von selbst.",
+    "cardLine": "Diesen Ordner einmal zum Lesen freigeben:",
+    "release": "Ordner freigeben",
+    "until": "Freigegeben bis {{when}}. Die nächste Frage in diesem Gespräch darf ihn lesen.",
+    "ended": "Die Freigabe ist beendet.",
+    "end": "Jetzt beenden",
+    "badge": "freigegeben",
+    "state": "bis {{when}} · {{uses}} von {{reads}} Lesezugriffen genutzt",
+    "waiting": "Wartet auf die nächste Frage im Gespräch."
   }
 }

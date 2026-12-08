@@ -4903,5 +4903,17 @@
     "stop": "Stop",
     "skip": "Skip this step",
     "following": "The steps update while you go."
+  },
+  "folderRelease": {
+    "heading": "Folder releases",
+    "intro": "Folders you released for one question by clicking the assistant's card. Read-only; each ends by itself.",
+    "cardLine": "Release this folder for reading, once:",
+    "release": "Release folder",
+    "until": "Released until {{when}}. The next question in this conversation may read it.",
+    "ended": "The release has ended.",
+    "end": "End now",
+    "badge": "released",
+    "state": "until {{when}} · {{uses}} of {{reads}} reads used",
+    "waiting": "Waiting for the next question in the conversation."
   }
 }
