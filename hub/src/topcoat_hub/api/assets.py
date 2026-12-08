@@ -10,9 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub.api.asset_answers import AssetOut
 from topcoat_hub.api.core import _is_admin
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.services import services
@@ -46,7 +46,7 @@ class AssetCreate(BaseModel):
     data: str = Field(min_length=1, max_length=assets_mod.MAX_UPLOAD_CHARS)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=AssetOut, response_model_exclude_unset=True)
 async def add_asset(
     body: AssetCreate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Any:
@@ -66,10 +66,10 @@ async def add_asset(
         except AssetError as exc:
             raise _http(exc) from exc
         await db.commit()
-        return JSONResponse(assets_mod.view(row), status_code=201)
+        return assets_mod.view(row)
 
 
-@router.get("")
+@router.get("", response_model=list[AssetOut], response_model_exclude_unset=True)
 async def list_assets(
     request: Request,
     theme: str | None = Query(None, max_length=40),
@@ -88,7 +88,11 @@ async def list_assets(
         return [assets_mod.view(a) for a in await store.of(owner)]
 
 
-@router.get("/{asset_id}")
+@router.get(
+    "/{asset_id}",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}, "description": "the picture"}},
+)
 async def load_asset(asset_id: str, request: Request, user: CurrentUser = Depends(api_user)) -> Any:
     """The file of one image, as the hub encoded it."""
     found = assets_mod.parse_id(asset_id)

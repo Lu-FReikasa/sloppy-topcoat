@@ -443,6 +443,82 @@
     "title": "AssetCreate",
     "type": "object"
    },
+   "AssetOut": {
+    "additionalProperties": false,
+    "description": "An image (``ui/assets.view``).",
+    "properties": {
+     "content_type": {
+      "title": "Content Type",
+      "type": "string"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "frames": {
+      "title": "Frames",
+      "type": "integer"
+     },
+     "height": {
+      "title": "Height",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner": {
+      "$ref": "#/components/schemas/AssetOwnerOut"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
+     "width": {
+      "title": "Width",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "ref",
+     "url",
+     "owner",
+     "version",
+     "name",
+     "content_type",
+     "width",
+     "height",
+     "frames",
+     "size",
+     "created_at"
+    ],
+    "title": "AssetOut",
+    "type": "object"
+   },
    "AssetOwner": {
     "additionalProperties": false,
     "properties": {
@@ -472,6 +548,36 @@
      }
     },
     "title": "AssetOwner",
+    "type": "object"
+   },
+   "AssetOwnerOut": {
+    "additionalProperties": false,
+    "description": "A theme's key or a persona's id: the one that is not the owner is absent.",
+    "properties": {
+     "persona": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Persona"
+     },
+     "theme": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Theme"
+     }
+    },
+    "title": "AssetOwnerOut",
     "type": "object"
    },
    "AuthConfig": {
@@ -967,6 +1073,97 @@
      "examples_dropped"
     ],
     "title": "Budget",
+    "type": "object"
+   },
+   "CapabilityNode": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "roles": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "roles"
+    ],
+    "title": "CapabilityNode",
+    "type": "object"
+   },
+   "CapabilityResult": {
+    "additionalProperties": false,
+    "description": "A capability call that ran: ``output`` when it worked, ``error`` when the node refused; the\nkeys that belong to the other case are absent (``response_model_exclude_unset``).",
+    "properties": {
+     "at": {
+      "title": "At"
+     },
+     "bytes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bytes"
+     },
+     "call_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Call Id"
+     },
+     "capability": {
+      "title": "Capability",
+      "type": "string"
+     },
+     "duration_ms": {
+      "title": "Duration Ms"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "output": {
+      "title": "Output"
+     }
+    },
+    "required": [
+     "ok",
+     "call_id",
+     "capability"
+    ],
+    "title": "CapabilityResult",
     "type": "object"
    },
    "CardNonce": {
@@ -1656,6 +1853,37 @@
      "works"
     ],
     "title": "ConfirmBody",
+    "type": "object"
+   },
+   "ContrastFixed": {
+    "additionalProperties": false,
+    "properties": {
+     "changed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Changed",
+      "type": "array"
+     },
+     "lint": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Lint",
+      "type": "array"
+     },
+     "theme": {
+      "additionalProperties": true,
+      "title": "Theme",
+      "type": "object"
+     }
+    },
+    "required": [
+     "theme",
+     "changed",
+     "lint"
+    ],
+    "title": "ContrastFixed",
     "type": "object"
    },
    "ConversationContext": {
@@ -4058,6 +4286,28 @@
     "title": "GrantRequest",
     "type": "object"
    },
+   "GrantsSet": {
+    "additionalProperties": false,
+    "properties": {
+     "capabilities": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Capabilities",
+      "type": "array"
+     },
+     "user_id": {
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user_id",
+     "capabilities"
+    ],
+    "title": "GrantsSet",
+    "type": "object"
+   },
    "GuideControl": {
     "additionalProperties": false,
     "properties": {
@@ -4442,6 +4692,108 @@
      }
     },
     "title": "IterateBody",
+    "type": "object"
+   },
+   "KeyCreated": {
+    "additionalProperties": false,
+    "description": "The new key: the only answer that shows it.",
+    "properties": {
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "prefix": {
+      "title": "Prefix",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "prefix",
+     "created_at",
+     "last_used_at",
+     "key"
+    ],
+    "title": "KeyCreated",
+    "type": "object"
+   },
+   "KeyOut": {
+    "additionalProperties": false,
+    "properties": {
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "prefix": {
+      "title": "Prefix",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "prefix",
+     "created_at",
+     "last_used_at"
+    ],
+    "title": "KeyOut",
     "type": "object"
    },
    "KeyRequest": {
@@ -5026,6 +5378,89 @@
      "started"
     ],
     "title": "LookStarted",
+    "type": "object"
+   },
+   "MachineMap": {
+    "additionalProperties": false,
+    "description": "Every machine with its nodes, and for every node its machine (``machines.view``).",
+    "properties": {
+     "assign": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Assign",
+      "type": "object"
+     },
+     "machines": {
+      "items": {
+       "$ref": "#/components/schemas/MachineOut"
+      },
+      "title": "Machines",
+      "type": "array"
+     },
+     "node_machine": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Node Machine",
+      "type": "object"
+     }
+    },
+    "required": [
+     "machines",
+     "node_machine",
+     "assign"
+    ],
+    "title": "MachineMap",
+    "type": "object"
+   },
+   "MachineOut": {
+    "additionalProperties": false,
+    "properties": {
+     "configured": {
+      "title": "Configured",
+      "type": "boolean"
+     },
+     "host": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nodes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Nodes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "key",
+     "name",
+     "kind",
+     "host",
+     "configured",
+     "nodes"
+    ],
+    "title": "MachineOut",
     "type": "object"
    },
    "MachinesBody": {
@@ -6938,6 +7373,52 @@
      "ts"
     ],
     "title": "NodeBenchmark",
+    "type": "object"
+   },
+   "NodeCapabilities": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Enabled",
+      "type": "array"
+     },
+     "grants": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Grants",
+      "type": "array"
+     },
+     "node": {
+      "$ref": "#/components/schemas/CapabilityNode"
+     },
+     "offered": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Offered",
+      "type": "array"
+     },
+     "usable": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Usable",
+      "type": "array"
+     }
+    },
+    "required": [
+     "node",
+     "offered",
+     "enabled",
+     "usable",
+     "grants"
+    ],
+    "title": "NodeCapabilities",
     "type": "object"
    },
    "NodeCompleted": {
@@ -12818,6 +13299,110 @@
     "title": "ResearchJobs",
     "type": "object"
    },
+   "ResearchRun": {
+    "additionalProperties": false,
+    "properties": {
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "error_args": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Args"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "progress": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Progress"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "report_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Report Id"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "question",
+     "status",
+     "progress",
+     "error",
+     "error_code",
+     "error_args",
+     "report_id"
+    ],
+    "title": "ResearchRun",
+    "type": "object"
+   },
+   "ResearchRuns": {
+    "additionalProperties": false,
+    "properties": {
+     "runs": {
+      "items": {
+       "$ref": "#/components/schemas/ResearchRun"
+      },
+      "title": "Runs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "runs"
+    ],
+    "title": "ResearchRuns",
+    "type": "object"
+   },
    "ResearchStart": {
     "additionalProperties": false,
     "description": "A research of the profile ``sheets``: the song, and for whom the sheet is.",
@@ -12856,6 +13441,20 @@
     "title": "ResearchStart",
     "type": "object"
    },
+   "ResearchStopped": {
+    "additionalProperties": false,
+    "properties": {
+     "stopped": {
+      "title": "Stopped",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "stopped"
+    ],
+    "title": "ResearchStopped",
+    "type": "object"
+   },
    "ResidentRequest": {
     "additionalProperties": false,
     "description": "A ``config.residents`` entry without the model name (that is the path parameter).",
@@ -12886,6 +13485,154 @@
      }
     },
     "title": "ResidentRequest",
+    "type": "object"
+   },
+   "ReviewLights": {
+    "additionalProperties": false,
+    "properties": {
+     "lights": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Lights",
+      "type": "object"
+     },
+     "waiting": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Waiting",
+      "type": "array"
+     }
+    },
+    "required": [
+     "lights",
+     "waiting"
+    ],
+    "title": "ReviewLights",
+    "type": "object"
+   },
+   "ReviewOut": {
+    "additionalProperties": false,
+    "description": "A review of an answer (``reviews.review_view``); its findings are stored JSON.",
+    "properties": {
+     "author_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Author Model"
+     },
+     "author_node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Author Node"
+     },
+     "conversation_id": {
+      "title": "Conversation Id",
+      "type": "string"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "findings": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Findings",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "message_id": {
+      "title": "Message Id",
+      "type": "integer"
+     },
+     "reviewer_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewer Model"
+     },
+     "reviewer_node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewer Node"
+     },
+     "same_model": {
+      "title": "Same Model",
+      "type": "boolean"
+     },
+     "seen": {
+      "title": "Seen",
+      "type": "boolean"
+     },
+     "verdict": {
+      "title": "Verdict",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "conversation_id",
+     "message_id",
+     "verdict",
+     "findings",
+     "reviewer_model",
+     "reviewer_node",
+     "same_model",
+     "author_model",
+     "author_node",
+     "seen",
+     "created_at"
+    ],
+    "title": "ReviewOut",
+    "type": "object"
+   },
+   "ReviewStarted": {
+    "additionalProperties": false,
+    "properties": {
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "started"
+    ],
+    "title": "ReviewStarted",
     "type": "object"
    },
    "ReviseBody": {
@@ -15977,6 +16724,82 @@
     "title": "TemplateBody",
     "type": "object"
    },
+   "TemplateList": {
+    "additionalProperties": false,
+    "properties": {
+     "templates": {
+      "items": {
+       "$ref": "#/components/schemas/TemplateOut"
+      },
+      "title": "Templates",
+      "type": "array"
+     }
+    },
+    "required": [
+     "templates"
+    ],
+    "title": "TemplateList",
+    "type": "object"
+   },
+   "TemplateOut": {
+    "additionalProperties": false,
+    "description": "A project template (``project_templates.view``); ``content`` only where the route shows the\nwhole template (the routes answer with ``response_model_exclude_unset``).",
+    "properties": {
+     "content": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Content"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "has_dates": {
+      "title": "Has Dates",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nodes": {
+      "title": "Nodes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "description",
+     "nodes",
+     "has_dates",
+     "created_at"
+    ],
+    "title": "TemplateOut",
+    "type": "object"
+   },
    "TemplateSave": {
     "additionalProperties": false,
     "properties": {
@@ -16099,6 +16922,141 @@
      }
     },
     "title": "TimezoneRequest",
+    "type": "object"
+   },
+   "ToolCallOut": {
+    "additionalProperties": false,
+    "description": "An audited tool call (``tools.call_view``).",
+    "properties": {
+     "capability": {
+      "title": "Capability",
+      "type": "string"
+     },
+     "code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "duration_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duration Ms"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "input": {
+      "additionalProperties": true,
+      "title": "Input",
+      "type": "object"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Id"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "output_bytes": {
+      "title": "Output Bytes",
+      "type": "integer"
+     },
+     "output_excerpt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Excerpt"
+     },
+     "user": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User"
+     },
+     "user_id": {
+      "title": "User Id",
+      "type": "string"
+     },
+     "via": {
+      "title": "Via",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "user_id",
+     "user",
+     "node_id",
+     "node",
+     "capability",
+     "input",
+     "via",
+     "ok",
+     "code",
+     "error",
+     "output_bytes",
+     "output_excerpt",
+     "duration_ms",
+     "created_at"
+    ],
+    "title": "ToolCallOut",
     "type": "object"
    },
    "ToolGroup": {
@@ -16324,6 +17282,145 @@
     "title": "ToolsOverview",
     "type": "object"
    },
+   "TransferList": {
+    "additionalProperties": false,
+    "properties": {
+     "transfers": {
+      "items": {
+       "$ref": "#/components/schemas/TransferOut"
+      },
+      "title": "Transfers",
+      "type": "array"
+     }
+    },
+    "required": [
+     "transfers"
+    ],
+    "title": "TransferList",
+    "type": "object"
+   },
+   "TransferOut": {
+    "additionalProperties": false,
+    "description": "A model transfer (``model_transfers.view``); it never carries a token.",
+    "properties": {
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "move": {
+      "title": "Move",
+      "type": "boolean"
+     },
+     "sha256": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sha256"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size"
+     },
+     "source_node_id": {
+      "title": "Source Node Id",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "target_name": {
+      "title": "Target Name",
+      "type": "string"
+     },
+     "target_node_id": {
+      "title": "Target Node Id",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "user_id": {
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "user_id",
+     "source_node_id",
+     "target_node_id",
+     "model",
+     "target_name",
+     "size",
+     "sha256",
+     "move",
+     "status",
+     "error_code",
+     "error",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "TransferOut",
+    "type": "object"
+   },
    "TransferRequest": {
     "additionalProperties": false,
     "properties": {
@@ -16464,6 +17561,31 @@
      "message"
     ],
     "title": "TurnBody",
+    "type": "object"
+   },
+   "UnseenReviews": {
+    "additionalProperties": false,
+    "properties": {
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/ReviewOut"
+      },
+      "title": "Errors",
+      "type": "array"
+     },
+     "hints": {
+      "items": {
+       "$ref": "#/components/schemas/ReviewOut"
+      },
+      "title": "Hints",
+      "type": "array"
+     }
+    },
+    "required": [
+     "errors",
+     "hints"
+    ],
+    "title": "UnseenReviews",
     "type": "object"
    },
    "UploadBody": {
@@ -16729,6 +17851,33 @@
      "persona_id"
     ],
     "title": "UserChatSettings",
+    "type": "object"
+   },
+   "UserGrants": {
+    "additionalProperties": false,
+    "properties": {
+     "capabilities": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Capabilities",
+      "type": "array"
+     },
+     "user": {
+      "title": "User",
+      "type": "string"
+     },
+     "user_id": {
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user_id",
+     "user",
+     "capabilities"
+    ],
+    "title": "UserGrants",
     "type": "object"
    },
    "UserProfile": {
@@ -17430,6 +18579,106 @@
     "title": "WorkCard",
     "type": "object"
    },
+   "WorkshopSaved": {
+    "additionalProperties": false,
+    "description": "What a save did: stored for everybody (``theme``), filed below a task (``result``,\n``number``, ``iteration``); keys of a step that did not run are absent or null as before.",
+    "properties": {
+     "iteration": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Iteration"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Number"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Result"
+     },
+     "stored": {
+      "title": "Stored",
+      "type": "boolean"
+     },
+     "theme": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Theme"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "key",
+     "stored",
+     "result",
+     "iteration"
+    ],
+    "title": "WorkshopSaved",
+    "type": "object"
+   },
+   "WorkshopStart": {
+    "additionalProperties": false,
+    "properties": {
+     "from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From"
+     },
+     "lint": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Lint",
+      "type": "array"
+     },
+     "theme": {
+      "additionalProperties": true,
+      "title": "Theme",
+      "type": "object"
+     }
+    },
+    "required": [
+     "theme",
+     "lint",
+     "from"
+    ],
+    "title": "WorkshopStart",
+    "type": "object"
+   },
    "WorkshopStep": {
     "additionalProperties": true,
     "description": "What a dev node answered to a step on a local repository.",
@@ -17581,6 +18830,78 @@
      }
     },
     "title": "WorkshopStep",
+    "type": "object"
+   },
+   "WorkshopTurn": {
+    "additionalProperties": false,
+    "properties": {
+     "applied": {
+      "title": "Applied",
+      "type": "boolean"
+     },
+     "calls": {
+      "title": "Calls",
+      "type": "integer"
+     },
+     "changed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Changed",
+      "type": "array"
+     },
+     "lint": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Lint",
+      "type": "array"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "ms": {
+      "title": "Ms",
+      "type": "integer"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "problems": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     },
+     "reply": {
+      "title": "Reply",
+      "type": "string"
+     },
+     "theme": {
+      "additionalProperties": true,
+      "title": "Theme",
+      "type": "object"
+     }
+    },
+    "required": [
+     "theme",
+     "applied",
+     "reply",
+     "changed",
+     "notes",
+     "problems",
+     "lint",
+     "model",
+     "calls",
+     "ms"
+    ],
+    "title": "WorkshopTurn",
     "type": "object"
    },
    "Workspace": {
@@ -21620,9 +22941,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Lights Api Conversations  Conversation Id  Review Lights Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ReviewLights"
         }
        }
       },
@@ -21663,8 +22982,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/ReviewOut"
          },
          "title": "Response Of Conversation Api Conversations  Conversation Id  Reviews Get",
          "type": "array"
@@ -24141,8 +25459,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/KeyOut"
          },
          "title": "Response List Keys Api Keys Get",
          "type": "array"
@@ -24172,9 +25489,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Key Api Keys Post",
-         "type": "object"
+         "$ref": "#/components/schemas/KeyCreated"
         }
        }
       },
@@ -24722,9 +26037,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Reset Machines Api Machines Delete",
-         "type": "object"
+         "$ref": "#/components/schemas/MachineMap"
         }
        }
       },
@@ -24741,9 +26054,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Machines Api Machines Get",
-         "type": "object"
+         "$ref": "#/components/schemas/MachineMap"
         }
        }
       },
@@ -24769,7 +26080,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Put Machines Api Machines Put"
+         "$ref": "#/components/schemas/MachineMap"
         }
        }
       },
@@ -26086,9 +27397,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Review Now Api Messages  Message Id  Review Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ReviewStarted"
         }
        }
       },
@@ -26135,9 +27444,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Transfers Api Model Transfers Get",
-         "type": "object"
+         "$ref": "#/components/schemas/TransferList"
         }
        }
       },
@@ -26173,9 +27480,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Transfer Api Model Transfers Post",
-         "type": "object"
+         "$ref": "#/components/schemas/TransferOut"
         }
        }
       },
@@ -26215,9 +27520,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Transfer Api Model Transfers  Transfer Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/TransferOut"
         }
        }
       },
@@ -26257,9 +27560,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Cancel Transfer Api Model Transfers  Transfer Id  Cancel Post",
-         "type": "object"
+         "$ref": "#/components/schemas/TransferOut"
         }
        }
       },
@@ -26679,9 +27980,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Node Capabilities Api Nodes  Node Id  Capabilities Get",
-         "type": "object"
+         "$ref": "#/components/schemas/NodeCapabilities"
         }
        }
       },
@@ -26741,9 +28040,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Run Capability Api Nodes  Node Id  Capabilities  Capability  Post",
-         "type": "object"
+         "$ref": "#/components/schemas/CapabilityResult"
         }
        }
       },
@@ -26881,8 +28178,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/UserGrants"
          },
          "title": "Response List Grants Api Nodes  Node Id  Grants Get",
          "type": "array"
@@ -26946,9 +28242,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Put Grants Api Nodes  Node Id  Grants  User Id  Put",
-         "type": "object"
+         "$ref": "#/components/schemas/GrantsSet"
         }
        }
       },
@@ -31007,11 +32301,10 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
-        "schema": {}
-       }
+       "application/json": {},
+       "application/zip": {}
       },
-      "description": "Successful Response"
+      "description": "the project as a JSON document or a zip of Markdown files"
      },
      "422": {
       "content": {
@@ -31712,9 +33005,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response List Templates Api Project Templates Get",
-         "type": "object"
+         "$ref": "#/components/schemas/TemplateList"
         }
        }
       },
@@ -31741,9 +33032,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Save Template Api Project Templates Post",
-         "type": "object"
+         "$ref": "#/components/schemas/TemplateOut"
         }
        }
       },
@@ -31814,9 +33103,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Template Api Project Templates  Template Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/TemplateOut"
         }
        }
       },
@@ -31867,9 +33154,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create From Template Api Project Templates  Template Id  Projects Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ProjectOut"
         }
        }
       },
@@ -32923,9 +34208,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Listing Api Research Runs Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ResearchRuns"
         }
        }
       },
@@ -32951,7 +34234,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Start Api Research Runs Post"
+         "$ref": "#/components/schemas/ResearchRun"
         }
        }
       },
@@ -32991,7 +34274,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Stop Api Research Runs  Run Id  Stop Post"
+         "$ref": "#/components/schemas/ResearchStopped"
         }
        }
       },
@@ -33020,9 +34303,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Unseen Api Reviews Get",
-         "type": "object"
+         "$ref": "#/components/schemas/UnseenReviews"
         }
        }
       },
@@ -34472,8 +35753,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/ToolCallOut"
          },
          "title": "Response Tool Calls Api Tool Calls Get",
          "type": "array"
@@ -34542,8 +35822,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/AssetOut"
          },
          "title": "Response List Assets Api Ui Assets Get",
          "type": "array"
@@ -34583,7 +35862,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Add Asset Api Ui Assets Post"
+         "$ref": "#/components/schemas/AssetOut"
         }
        }
       },
@@ -34652,13 +35931,9 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Load Asset Api Ui Assets  Asset Id  Get"
-        }
-       }
+       "image/*": {}
       },
-      "description": "Successful Response"
+      "description": "the picture"
      },
      "422": {
       "content": {
@@ -35333,9 +36608,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Workshop Fix Contrast Api Ui Workshop Fix Contrast Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ContrastFixed"
         }
        }
       },
@@ -35374,9 +36647,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Workshop Save Api Ui Workshop Save Post",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkshopSaved"
         }
        }
       },
@@ -35440,9 +36711,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Workshop Start Api Ui Workshop Start Get",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkshopStart"
         }
        }
       },
@@ -35481,9 +36750,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Workshop Turn Api Ui Workshop Turn Post",
-         "type": "object"
+         "$ref": "#/components/schemas/WorkshopTurn"
         }
        }
       },
