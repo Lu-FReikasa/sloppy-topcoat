@@ -330,6 +330,27 @@ def test_a_proposal_is_accepted_edited_and_undone_each_acceptance_a_version(
     assert client.post(f"/api/core/proposals/{proposal.id}/accept", headers=AUTH).status_code == 404
 
 
+def test_an_accepted_note_file_wish_answers_without_a_note(
+    client: TestClient, chat_node: Any
+) -> None:
+    """A ``kb_edit`` proposal (a wish for a note file) changes no note: accepting it answers
+    ``item: null``, which the typed answer (``ProposalAccepted.item``) must let through."""
+
+    async def go(store: MemoryStore) -> Any:
+        return await store.propose(
+            action="kb_edit", kind="rule", text_="Add a line about backups.", reason="asked",
+            evidence={"markdown": "- backups nightly"}, origin="chat", source_type="chat",
+        )  # fmt: skip
+
+    proposal, why = store_call(client, A_ID, go)
+    assert why == "ok" and proposal is not None
+    r = client.post(f"/api/core/proposals/{proposal.id}/accept", headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert r.json()["item"] is None
+    assert r.json()["proposal"]["status"] == "accepted"
+    assert r.json()["proposal"]["evidence"] == {"markdown": "- backups nightly"}
+
+
 def test_a_rejected_proposal_does_not_come_back_for_90_days_and_ten_are_the_most_open(
     client: TestClient, chat_node: Any
 ) -> None:
