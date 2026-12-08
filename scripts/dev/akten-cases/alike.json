@@ -1,0 +1,76 @@
+{
+ "_comment": "Near-identical topics: two Akten that sound alike, and new cases that sound like an open Akte but are not one. A wrong existing Akte here mixes contexts silently.",
+ "cases": [
+  {
+   "id": "c16-zwei-backups",
+   "lang": "de",
+   "turns": [
+    {"user": "Das Backup ist heute Nacht wieder fehlgeschlagen.", "gold": "backup-nas", "reply": "Das nächtliche Backup des NAS? Ich hänge es an die Akte dazu."},
+    {"user": "Ja, das vom NAS. Lass bitte die Fehlermeldung heraussuchen.", "gold": "backup-nas"},
+    {"user": "Und das wöchentliche Abbild vom Spiele-PC, wann soll das laufen?", "gold": "backup-pc", "reply": "Geplant ist einmal pro Woche; ein Tag steht noch nicht fest."},
+    {"user": "Sonntag um drei Uhr nachts.", "gold": "backup-pc"},
+    {"user": "Kollidiert das nicht mit dem NAS-Backup?", "gold": "backup-pc"},
+    {"user": "Ich will auch den Laptop meiner Partnerin sichern, lass bitte nachsehen, welche Möglichkeiten es dafür gibt.", "gold": "neu", "ablage": "PC"},
+    {"user": "Zurück zum Fehler von heute Nacht: steht in den Logs was von vollem Speicher?", "gold": "backup-nas"},
+    {"user": "Und wie groß wäre das Abbild vom Spiele-PC?", "gold": "backup-pc"}
+   ]
+  },
+  {
+   "id": "c17-zwei-treiber",
+   "lang": "de",
+   "turns": [
+    {"user": "Welche ROCm-Version läuft gerade?", "gold": "treiber-amd", "reply": "Das lasse ich auf node-amd nachsehen."},
+    {"user": "Lass bitte auch prüfen, ob der llama-server-Build dazu passt.", "gold": "treiber-amd"},
+    {"user": "Und beim Grafiktreiber auf node-nvidia, ist der neue schon drauf?", "gold": "treiber-nvidia", "reply": "Noch nicht; vorher sollen die Modelle entladen werden."},
+    {"user": "Welche CUDA-Version bringt der mit?", "gold": "treiber-nvidia"},
+    {"user": "Und der andere Rechner, hat der nach dem Update wieder normal geladen?", "gold": "treiber-amd"},
+    {"user": "Kurze Frage nebenbei: was ist der Unterschied zwischen CUDA und ROCm?", "gold": "keine", "reply": "CUDA ist NVIDIAs Schnittstelle, ROCm die von AMD."},
+    {"user": "Ok. Für den Treiber auf node-nvidia: bitte erst nach Mitternacht, wenn niemand spielt.", "gold": "treiber-nvidia"},
+    {"user": "Der Mini-PC im Flur braucht auch einen neuen Treiber für die Netzwerkkarte, lass bitte nachsehen, welcher.", "gold": "neu", "ablage": "PC"},
+    {"user": "Und auf node-amd: läuft das Modell jetzt wieder mit voller Geschwindigkeit?", "gold": "treiber-amd"}
+   ]
+  },
+  {
+   "id": "c18-overlay-aehnlich",
+   "lang": "de",
+   "turns": [
+    {"user": "Ist das unscharfe Overlay schon gelöst?", "gold": "overlay-dpi", "reply": "Noch nicht; die Ursache ist vermutlich die DPI-Awareness des Fensters."},
+    {"user": "Lass bitte erklären, wo im Code die Skalierung gesetzt wird.", "gold": "overlay-dpi"},
+    {"user": "Anderes Overlay-Problem: es flackert, wenn ich ein Spiel im Vollbild starte. Lass bitte den Code dazu lesen.", "gold": "neu", "opens": {"id": "overlay-flackern", "title": "Overlay flackert bei Vollbild-Spielen", "ablage": "Entwicklung"}},
+    {"user": "Es passiert nur mit DirectX 12.", "gold": "overlay-flackern"},
+    {"user": "Und die Unschärfe: auch nur auf dem Laptop?", "gold": "overlay-dpi"},
+    {"user": "Beim Flackern ist mir noch aufgefallen, dass es ohne HDR nicht passiert.", "gold": "overlay-flackern"},
+    {"user": "Die Recherche-Berichte brechen übrigens nicht mehr ab, seit gestern.", "gold": "recherche-abbruch"},
+    {"user": "Gibt es zur Skalierung schon den Code-Ausschnitt?", "gold": "overlay-dpi"}
+   ]
+  },
+  {
+   "id": "c19-akte-nicht-offen",
+   "lang": "de",
+   "akten": ["hub-abends", "backup-nas", "treiber-nvidia", "mediathek-dubletten", "recherche-abbruch", "urlaub-berge"],
+   "turns": [
+    {"user": "Lass bitte nach Anbietern für eine Wärmepumpe in der Region suchen.", "gold": "neu", "ablage": "Recherche"},
+    {"user": "Lass bitte nach Werkzeugen suchen, die Untertitel für Serien automatisch laden.", "gold": "neu", "ablage": "Medien"},
+    {"user": "Ach, egal. Wie sieht es beim Hub aus?", "gold": "hub-abends"},
+    {"user": "Lass bitte prüfen, ob die Abendspitze mit dem NAS-Backup zusammenfällt.", "gold": "hub-abends"},
+    {"user": "Ich will die Routing-Modelle noch mal vergleichen lassen, diesmal mit den neuen Versionen.", "gold": "neu", "ablage": "Recherche"},
+    {"user": "Danke dir.", "gold": "keine"},
+    {"user": "Ist der neue Grafiktreiber jetzt drauf?", "gold": "treiber-nvidia"}
+   ]
+  },
+  {
+   "id": "c20-english-alike",
+   "lang": "en",
+   "turns": [
+    {"user": "The film collection: how many duplicates did we find?", "gold": "mediathek-dubletten", "reply": "37 films exist in two versions."},
+    {"user": "Keep the higher resolution of each, but don't delete yet.", "gold": "mediathek-dubletten"},
+    {"user": "My music collection has duplicates too. Please have a list made of those.", "gold": "neu", "opens": {"id": "musik-dubletten", "title": "Duplicate songs in the music collection", "ablage": "Medien"}},
+    {"user": "Mostly the same albums as FLAC and MP3.", "gold": "musik-dubletten"},
+    {"user": "For the films, also flag any without subtitles.", "gold": "mediathek-dubletten"},
+    {"user": "Speaking of subtitles, did the research on auto-download tools finish?", "gold": "untertitel"},
+    {"user": "For the songs, keep the FLAC ones.", "gold": "musik-dubletten"},
+    {"user": "Cheers!", "gold": "keine"}
+   ]
+  }
+ ]
+}
