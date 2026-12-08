@@ -333,3 +333,33 @@ async def test_the_routes_answer_the_sub_tasks_and_a_tick_of_a_finished_large_ta
     }  # fmt: skip
     assert body["large_task"]["rollout"] == {"ready": True}
     assert body["large_task"]["large_task"]["state"] == "done"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("grant", ["free", None])
+async def test_the_decompose_route_answers_filed_or_a_change_set(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, grant: str | None
+) -> None:
+    """``POST /decompose`` through the API with the model port faked: under the grant the sub-tasks
+    are filed at once, without it the answer names a change set; both answers carry the view."""
+    from topcoat_hub.api import vorhaben as api_vorhaben
+
+    async def outline(path: str) -> list[dict[str, Any]]:
+        return []
+
+    monkeypatch.setattr(
+        api_vorhaben, "_ports", lambda request, user_id, large: (asker(ANSWER), read, outline)
+    )
+    _, large, _, _ = await _setup(client, grant=grant)
+    made = client.post(f"/api/project/nodes/{large.id}/decompose", headers=AUTH)
+    assert made.status_code == 201, made.text
+    body = made.json()
+    assert body["summary"] == "Teilaufgaben" and body["model"] == "coder@node-amd"
+    assert body["large_task"]["large_task"]["id"] == str(large.id)
+    if grant == "free":
+        assert len(body["filed"]) == 4 and body["change_set"] is None
+        assert {s["id"] for s in body["large_task"]["subtasks"]} == {"s1", "s2", "s3", "r1"}
+    else:
+        assert body["filed"] == [] and body["change_set"]
+        assert body["large_task"]["subtasks"] == []
+        assert body["large_task"]["large_task"]["state"] == "planning"
