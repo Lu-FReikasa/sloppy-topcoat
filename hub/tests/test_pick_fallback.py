@@ -89,3 +89,4 @@ def test_a_pick_outside_the_row_of_the_program_is_answered_by_the_row(
     status, events, _ = ask(client, conv, "vier")
     meta = events[0][1]
     assert status == 200 and meta["node"] == "node-b" and meta["fallback_from"] == "node-a"
+    assert meta["fallback_state"] == "paused"  # kept free (node_chain's state), not "offline"

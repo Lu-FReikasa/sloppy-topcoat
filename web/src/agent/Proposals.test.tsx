@@ -193,4 +193,74 @@ describe("Proposals", () => {
     expect(body.prompt).toContain("docker.restart");
     expect(body.prompt).toContain("Why does web restart?");
   });
+
+  it("shows a folder release as the folder, with its own button and no raw input", () => {
+    setup({}, [
+      proposal({
+        kind: "folder_release",
+        capability: "files.release",
+        input: { path: "D:\\Games\\Foo\\logs" },
+        evidence: [],
+      }),
+    ]);
+    const line = screen.getByTestId("proposal-folder-release");
+    expect(line.textContent).toContain("D:\\Games\\Foo\\logs");
+    expect(
+      screen.queryByText('{"path":"D:\\\\Games\\\\Foo\\\\logs"}'),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Ordner freigeben" }),
+    ).toBeTruthy();
+  });
+
+  it("ends a release from its card, and offers no follow-up check", async () => {
+    const release = {
+      id: "r1",
+      node_id: "n1",
+      node: "vm-docker",
+      path: "D:\\Games\\Foo\\logs",
+      reason: "crash",
+      task_id: null,
+      conversation_id: "c1",
+      max_reads: 200,
+      max_bytes: 20 << 20,
+      uses: 0,
+      expires_at: "2026-10-02T16:00:00Z",
+      ended_at: null,
+      end_reason: null,
+      created_at: "2026-10-02T15:30:00Z",
+    };
+    const { mock, onChanged } = setup(
+      {
+        "POST /api/folder-releases/r1/revoke": {
+          ...release,
+          ended_at: "2026-10-02T15:40:00Z",
+          end_reason: "revoked",
+        },
+      },
+      [
+        proposal({
+          kind: "folder_release",
+          capability: "files.release",
+          input: { path: release.path },
+          status: "executed",
+          result: { ok: true, output: release },
+        }),
+      ],
+    );
+    expect(screen.getByTestId("folder-release-done").textContent).toMatch(
+      /Freigegeben bis/,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Hat es geholfen|geholfen/i }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Jetzt beenden" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(
+      mock.calls.filter((c) => c.method === "POST").map((c) => c.url),
+    ).toEqual(["/api/folder-releases/r1/revoke"]);
+    expect(screen.getByTestId("folder-release-done").textContent).toMatch(
+      /beendet/,
+    );
+  });
 });

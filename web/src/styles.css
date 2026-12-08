@@ -4369,12 +4369,17 @@ pre.diff {
 .open-chats-group li[aria-current="page"] .open-chats-title {
   font-weight: 600;
 }
+/* in the rail a title takes up to two lines (#623: at 1280 px one line cut most of them); the full
+   title stays in `title` */
 .open-chats .open-chats-title {
   flex: 1 1 auto;
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   text-align: left;
   padding: 0.15rem 0.2rem;
 }
@@ -4406,8 +4411,12 @@ pre.diff {
   .open-chats-group li {
     flex: none;
   }
+  /* the row of a narrow window keeps one line per title */
   .open-chats .open-chats-title {
+    display: block;
     max-width: 12rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 }
 .open-chats-run {
@@ -4747,6 +4756,12 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
   background: var(--track, rgba(127, 127, 127, 0.2));
 }
 .theme-previews:not(:has(.theme-preview-small)) { grid-template-columns: 1fr; }
+
+/* D137 folder releases: a released folder's path is one long word; break it anywhere on a phone */
+.folder-release-path code,
+.folder-releases code {
+  overflow-wrap: anywhere;
+}
 
 /* a released folder is one long path without break points: wrap it on phones (#755 shots) */
 .host-roots code {

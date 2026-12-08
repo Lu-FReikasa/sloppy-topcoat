@@ -34,6 +34,7 @@ import { GpuProblemLine, VoiceSection } from "./NodeVoice";
 import { NodeHeader } from "./NodeHeader";
 import { PressureSettings } from "./PressureSettings";
 import { PowerSettings, YieldSettings } from "./YieldSettings";
+import { FolderReleasesSection } from "./FolderReleasesSection";
 import { HostReadSection } from "./HostReadSection";
 import { ToolsSection } from "./ToolsSection";
 import { RenameNode } from "./RenameNode";
@@ -192,6 +193,7 @@ function DetailBody({
         )}
         {isTools && <VoiceSection voice={node.voice} />}
         <HostReadSection api={api} node={node} onSaved={reload} />
+        <FolderReleasesSection api={api} node={node} />
       </TabPanel>
       <TabPanel name="maintenance" current={tab}>
         <Storage node={node} />

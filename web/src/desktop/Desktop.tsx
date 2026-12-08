@@ -1448,7 +1448,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
               <div className="dt-single-find">
                 <button type="button" aria-label={t("desktop.paletteSearch")} onClick={() => setPalette(true)}>
                   <span aria-hidden="true">⌕</span> <span className="dt-label">{t("desktop.paletteSearch")}</span>{" "}
-                  <kbd aria-hidden="true">Ctrl+K</kbd>
+                  <kbd aria-hidden="true">{t("desktop.paletteKey")}</kbd>
                 </button>
               </div>
             )}
