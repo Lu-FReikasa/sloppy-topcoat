@@ -1,8 +1,9 @@
 """The typed answers of a few one-route or two-route routers: the stored answers of tasks
-(``api/artifacts.py``), the nodes' load history (``api/metrics.py``) and the node's
-authentication nonce (``api/node.py``)."""
+(``api/artifacts.py``), the nodes' load history (``api/metrics.py``), the node's
+authentication nonce (``api/node.py``) and the update store's overview (``api/updates.py``)."""
 
 from topcoat_hub.api.answers import Answer
+from topcoat_hub.api.release_answers import PublishedRelease
 
 
 class ArtifactOut(Answer):
@@ -48,3 +49,10 @@ class Challenge(Answer):
 
     nonce: str
     expires_in: int
+
+
+class UpdatesOverview(Answer):
+    enabled: bool
+    signature_check: bool
+    key_ids: list[str]
+    releases: list[PublishedRelease]
