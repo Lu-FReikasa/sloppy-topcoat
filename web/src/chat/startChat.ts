@@ -13,15 +13,26 @@ export function chatApplications(workspaces: readonly Pick<Workspace, "key">[]):
   return APPLICATIONS.filter((a) => have.has(a));
 }
 
-/** Makes a conversation of `application` and opens it in `program` (Start); null when the hub
- *  refused. Nothing else is chosen: the hub gives the application's own rights and model. */
-export async function startChat(api: ApiClient, application: string, program: string): Promise<string | null> {
+/** Fired with the application whose window should show a new chat again (Start's own "New chat"). */
+export const NEW_CHAT_EVENT = "topcoat:new-chat";
+
+/** Starts a chat of `application` from `program` (Start); false when the hub refused. Start's own
+ *  application opens a new chat in its window that is made only with its first message (#814), so
+ *  a click that is never used leaves no empty conversation. Another application's chat is made at
+ *  once and opened by its id, so Start lists it right away with that application's rights. */
+export async function startChat(api: ApiClient, application: string, program: string): Promise<boolean> {
+  if (application === program) {
+    requestOpen({ module: "page.chat", props: {}, program });
+    // a window that already shows a new chat (or one it made from it) starts afresh
+    window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT, { detail: application }));
+    return true;
+  }
   try {
     const c = await api.createConversation({ application });
     announceConversations();
     requestOpen({ module: "page.chat", props: { id: c.id }, program });
-    return c.id;
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }

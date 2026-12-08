@@ -27,9 +27,9 @@ export function HomePage({ api, workspaces, modules, self }: Props) {
     if (!api) return;
     setStarting(w.key);
     setFailed(null);
-    const id = await startChat(api, w.key, self);
+    const ok = await startChat(api, w.key, self);
     setStarting(null);
-    if (id === null) setFailed(w.key);
+    if (!ok) setFailed(w.key);
   };
   const allowed = new Map(modules.map((m) => [m.id, m.allowed]));
   const views = (w: Workspace) =>

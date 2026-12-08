@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import { CONVERSATIONS_EVENT } from "../chat/openChats";
+import { NEW_CHAT_EVENT } from "../chat/startChat";
 import { INTENT_EVENT, takeIntent } from "../layout/intent";
 import { bootstrap, workspace } from "../test/layoutFixtures";
 import { HomePage } from "./HomePage";
@@ -43,8 +44,13 @@ describe("HomePage", () => {
     // it opens in Start's chat view, with the research conversation
     expect(takeIntent()).toEqual({ module: "page.chat", props: { id: "c-research" }, program: "chat" });
 
+    // Start's own: a new chat in its window, made only with its first message (no empty row)
+    const again = vi.fn();
+    window.addEventListener(NEW_CHAT_EVENT, again, { once: true });
     fireEvent.click(screen.getByRole("button", { name: "Neuer Chat mit Chat" }));
-    await waitFor(() => expect(createConversation).toHaveBeenCalledWith({ application: "chat" }));
+    await waitFor(() => expect(takeIntent()).toEqual({ module: "page.chat", props: {}, program: "chat" }));
+    expect((again.mock.calls[0]![0] as CustomEvent).detail).toBe("chat");
+    expect(createConversation).toHaveBeenCalledTimes(1);
   });
 
   it("says so when the hub refuses the new chat", async () => {

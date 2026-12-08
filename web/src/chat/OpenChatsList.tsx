@@ -56,9 +56,9 @@ export function OpenChatsList({
   async function begin(application: string) {
     setStarting(application);
     setFailed(false);
-    const id = await startChat(api, application, program);
+    const ok = await startChat(api, application, program);
     setStarting(null);
-    if (id === null) setFailed(true);
+    if (!ok) setFailed(true);
     else load();
   }
 
