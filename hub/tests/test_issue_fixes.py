@@ -820,3 +820,31 @@ async def test_the_follow_of_a_test_run_counts_wall_clock_time_not_calls(
     polls = sum(1 for c in tools.calls if c[1] == "repo.test_status")
     assert 2 <= polls <= 10  # paused between quick answers, stopped after the limit
     assert (await service.get(USER, fix.id)).state == "failed"
+
+
+@pytest.mark.asyncio
+async def test_the_fix_routes_add_the_issue_only_to_the_list_of_running_fixes(
+    client: TestClient,
+) -> None:
+    """A fix of an issue, a running fix with its issue, and a discarded draft, as the routes
+    answer them: only the list of running fixes names the issue."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools())
+    live = await service.create(USER, issue.id, None, "y", GOOD["edits"], GOOD["files"])
+    await service._set(live.id, state="live")
+    draft = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        of_issue = client.get(f"/api/project/nodes/{issue.id}/fixes", headers=AUTH).json()
+        assert {f["id"] for f in of_issue["fixes"]} == {str(draft.id), str(live.id)}
+        assert all("issue" not in f for f in of_issue["fixes"])
+        assert of_issue["plan"] is None and of_issue["probe_mandate"] is None
+        running = client.get("/api/project/fixes", headers=AUTH).json()["fixes"]
+        assert [f["id"] for f in running] == [str(live.id)]
+        assert running[0]["issue"] == {"number": issue.number, "title": "Fenster springt"}
+        gone = client.post(f"/api/project/fixes/{draft.id}/discard", headers=AUTH)
+        assert gone.status_code == 200 and gone.json()["state"] == "discarded"
+        assert "issue" not in gone.json()
+    finally:
+        client.app.state.fixes = before

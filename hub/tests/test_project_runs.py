@@ -981,3 +981,43 @@ async def test_a_persona_run_files_a_draft_plug_in_with_the_figure_its_task_give
     assert text.startswith("# Persona-Entwurf: Lotse") and "## Probeantwort" in text
     manifest = json.loads(text.split("```json\n", 1)[1].split("\n```", 1)[0])
     assert manifest["id"] == "persona-lotse" and manifest["persona"]["figure"] == LAYERS
+
+
+@pytest.mark.asyncio
+async def test_the_batch_routes_answer_the_batch_its_tasks_and_the_stop(
+    client: TestClient, world: ProjectStore
+) -> None:
+    """The person's batch through the API: created, listed, read with its tasks, stopped; a check
+    of open issues in a project without any starts nothing."""
+    from tests.conftest import AUTH
+
+    runs = client.app.state.project_runs
+    fake = FakeAgents(client)
+    runs._agents = fake
+    runs.second_look = FakeLook()
+    project_id, ids = await _project_with_tasks(world, 2)
+
+    created = client.post(
+        f"/api/project/projects/{project_id}/batches",
+        headers=AUTH,
+        json={"node_ids": [str(i) for i in ids], "max_runs": 2},
+    )
+    assert created.status_code == 201
+    batch = created.json()
+    assert batch["node_ids"] == [str(i) for i in ids] and batch["status"] == "active"
+    listed = client.get(f"/api/project/projects/{project_id}/batches", headers=AUTH).json()
+    assert [b["id"] for b in listed["batches"]] == [batch["id"]]
+
+    detail = client.get(f"/api/project/batches/{batch['id']}", headers=AUTH).json()
+    assert [t["node_id"] for t in detail["tasks"]] == [str(i) for i in ids]
+    first = detail["tasks"][0]
+    assert first["status"] == "in_progress" and first["application"] == "dev"
+    assert "class" in first and "class_" not in first  # the key keeps its name
+
+    stopped = client.post(f"/api/project/batches/{batch['id']}/stop", headers=AUTH).json()
+    assert stopped["id"] == batch["id"] and stopped["status"] == "stopped"
+
+    none = client.post(
+        "/api/project/issues/check-open", headers=AUTH, json={"project_id": str(project_id)}
+    )
+    assert none.status_code == 201 and none.json() == {"batch": None, "count": 0}
