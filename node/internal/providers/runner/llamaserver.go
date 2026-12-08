@@ -118,7 +118,7 @@ type LlamaServer struct {
 
 	loadSem chan struct{} // loads are serialized (VRAM measurement, ports); a channel so a waiting load can be canceled
 
-	repack map[string]int64 // repacked weight buffers of the last CPU load per model (repack.go); guarded by mu
+	repack map[string]int64 // weight buffers beyond the file of the last CPU load per model (repack.go); guarded by mu
 }
 
 type instance struct {
@@ -1037,8 +1037,8 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 		backend = llamacpp.BackendCPU // no device in use, whatever build runs it
 	}
 	if backend == llamacpp.BackendCPU {
-		if mb, ok := repackBuffersMB(logText); ok {
-			l.setRepackMB(name, mb) // counted by the memory guard next time (#488)
+		if mb, ok := extraHostMB(logText); ok {
+			l.setRepackMB(name, mb) // counted by the memory guard next time (#488, #795)
 		}
 	}
 	in := &instance{
@@ -1246,7 +1246,7 @@ func (l *LlamaServer) fitInput(ctx context.Context, m modelFile, floor, slots in
 	meta, _ := gguf.ReadFile(m.Path)
 	mm := memfit.Model{FileBytes: m.Size, Meta: meta, Slots: slots, GPU: !plan.cpu && (plan.gpuLayers == nil || *plan.gpuLayers > 0)}
 	if !mm.GPU {
-		mm.RepackMB = l.repackMB(m.Name)
+		mm.ExtraHostMB = l.repackMB(m.Name)
 	}
 	if mm.GPU && l.opts.GPU != nil {
 		gpus, _ := l.opts.GPU.GPUs(ctx)
@@ -1288,7 +1288,7 @@ func (l *LlamaServer) checkMemory(ctx context.Context, m modelFile, name string,
 	meta, _ := gguf.ReadFile(m.Path) // unreadable metadata: the KV cache is guessed
 	mm := memfit.Model{FileBytes: m.Size, Meta: meta, Context: ctxLen, Slots: slots, GPU: !plan.cpu && (plan.gpuLayers == nil || *plan.gpuLayers > 0)}
 	if !mm.GPU {
-		mm.RepackMB = l.repackMB(name)
+		mm.ExtraHostMB = l.repackMB(name)
 	}
 	if mm.GPU && l.opts.GPU != nil {
 		gpus, _ := l.opts.GPU.GPUs(ctx)
