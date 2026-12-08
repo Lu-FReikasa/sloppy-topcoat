@@ -17,7 +17,7 @@ func TestWindowsEventsEmptyAnswerSaysItsScope(t *testing.T) {
 	}
 	note, _ := out["note"].(string)
 	for _, want := range []string{"System log", "level information", "2026-10-04T12:00:00Z", "preset system_crash",
-		`0 of 37 events in the window contain "Kernel-Power"`, "not the source name", "last 24 hours"} {
+		`0 of 37 events in the window contain "Kernel-Power"`, "message text and the source name", "last 24 hours"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note lacks %q: %s", want, note)
 		}
@@ -82,7 +82,7 @@ func TestWindowsEventsBareListStillReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	note, _ := out["note"].(string)
-	if strings.Contains(note, "0 of") || !strings.Contains(note, "not the source name") {
+	if strings.Contains(note, "0 of") || !strings.Contains(note, "message text and the source name") {
 		t.Errorf("note: %s", note)
 	}
 }
@@ -139,5 +139,50 @@ func TestWindowsEventsTextAnswerClaimsNoWindowCount(t *testing.T) {
 	}
 	if _, ok := out["note"]; ok {
 		t.Errorf("a note on an answer that was not read: %v", out["note"])
+	}
+}
+
+// U12 (2026-12-08): a model put a source name into contains on every call, got 0 of 4 events and
+// answered "no crash". contains now also matches the source name, and when it matches none the
+// window's newest events come back under events_without_contains, with a note to read them.
+func TestWindowsEventsContainsMatchesTheSourceName(t *testing.T) {
+	ps := &fakePS{out: `{"window":4,"missing":[],"events":[]}`}
+	if _, err := winCall(t, ps, "windows.events", `{"preset":"system_crash","contains":"Kernel-Power"}`); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ps.script, "([string]$_.ProviderName) -like $c") || !strings.Contains(ps.script, "([string]$_.Message) -like $c") {
+		t.Errorf("the contains filter must test the message and the source name: %s", ps.script)
+	}
+}
+
+func TestWindowsEventsContainsThatMatchesNoneShowsTheWindow(t *testing.T) {
+	ps := &fakePS{out: `{"window":2,"missing":[],"events":[],"unfiltered":[` +
+		`{"time":"2026-12-06T14:48:22+01:00","Id":6008,"ProviderName":"EventLog","LevelDisplayName":"Error","message":"The previous system shutdown was unexpected.","data":null},` +
+		`{"time":"2026-12-06T14:48:12+01:00","Id":41,"ProviderName":"Microsoft-Windows-Kernel-Power","LevelDisplayName":"Critical","message":"The system has rebooted","data":null}]}`}
+	out, err := winCall(t, ps, "windows.events", `{"preset":"system_crash","contains":"unexpected shutdown"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evs, ok := out["data"].([]any); !ok || len(evs) != 0 {
+		t.Fatalf("data holds only what matched: %v", out["data"])
+	}
+	shown, _ := out["events_without_contains"].([]any)
+	if len(shown) != 2 {
+		t.Fatalf("events_without_contains: %v", out["events_without_contains"])
+	}
+	note, _ := out["note"].(string)
+	for _, want := range []string{`0 of 2 events in the window contain "unexpected shutdown"`, "newest 2 events without that filter are under events_without_contains"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("note lacks %q: %s", want, note)
+		}
+	}
+	// events that matched: nothing extra
+	ps.out = `{"window":2,"missing":[],"events":[{"time":"2026-12-06T14:48:22+01:00","Id":6008,"ProviderName":"EventLog","message":"x"}],"unfiltered":[]}`
+	out, err = winCall(t, ps, "windows.events", `{"contains":"EventLog"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, has := out["events_without_contains"]; has {
+		t.Errorf("a match needs no unfiltered list: %v", out)
 	}
 }
