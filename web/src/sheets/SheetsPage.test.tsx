@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
+import { installEscape } from "../desktop/client";
 import de from "../i18n/de.json";
 import { parseRoute } from "../route";
 import { mockFetch } from "../test/mockFetch";
@@ -439,6 +440,31 @@ describe("Sheets", () => {
     expect(screen.queryByTestId("sheet-stage")).toBeNull();
     // leaving opens the song paged to in the normal view
     expect(window.location.hash).toBe("#/sheets/s9");
+  });
+
+  it("in the desktop client, Esc leaves the stage before it hides the overlay (#599)", async () => {
+    const win = window as unknown as { topcoatClient?: { config: object; escape?: () => void } };
+    win.topcoatClient = { config: { key: "ctrl+alt+Space" } };
+    const assign = vi.fn();
+    const where = vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
+    const stop = installEscape();
+    try {
+      const { api } = client({
+        "GET /api/sheets": { sheets: [SUMMARY] },
+        "GET /api/sheets/research": { jobs: [] },
+        "GET /api/sheets/s1": detail(true, ["G", "D"]),
+      });
+      render(<SheetsPage api={api} id="s1" />);
+      fireEvent.click(await screen.findByTestId("sheet-stage-open"));
+      await screen.findByTestId("sheet-stage");
+      win.topcoatClient.escape?.(); // the client's global Esc
+      await waitFor(() => expect(screen.queryByTestId("sheet-stage")).toBeNull());
+      expect(assign).not.toHaveBeenCalled(); // the overlay stays up
+    } finally {
+      stop();
+      where.mockRestore();
+      delete win.topcoatClient;
+    }
   });
 
   it("opens a song on the stage in its remembered key, transposes it there and remembers that", async () => {

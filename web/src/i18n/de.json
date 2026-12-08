@@ -276,7 +276,7 @@
   },
   "pairing": {
     "heading": "Node hinzufügen",
-    "intro": "Lade auf dem neuen Rechner die Knoten-Datei für sein Betriebssystem herunter (GitHub → Actions → neuester grüner CI-Lauf auf main → Artifacts „topcoat-node-test-…“) und führe im Download-Ordner einen dieser Befehle aus.",
+    "intro": "Lade auf dem neuen Rechner die Node-Datei für sein Betriebssystem herunter (GitHub → Actions → neuester grüner CI-Lauf auf main → Artifacts „topcoat-node-test-…“) und führe im Download-Ordner einen dieser Befehle aus.",
     "code": "Kopplungscode",
     "expires": "Gültig bis {{time}}",
     "command": "Nur koppeln (Vordergrund, zum Ausprobieren)",
@@ -1344,7 +1344,6 @@
     }
   },
   "order": {
-    "steps": "Schritt {{n}} von höchstens {{max}}",
     "noGoal": "Prüfung der Systeme",
     "target": "Maschine: {{target}}",
     "window": "Zeitraum: {{window}}",
@@ -1607,8 +1606,8 @@
     "fast": "Schnell",
     "balanced": "Ausgewogen",
     "thorough": "Gründlich",
-    "fastHint": "Schnell: sofort auf der schnellsten bereiten Node (Ziel: etwa 5 Minuten Rechenzeit), höchstens 2 Werkzeugaufrufe, keine Nachprüfung.",
-    "balancedHint": "Ausgewogen: ein gutes Modell auf einer GPU-Node (Ziel: etwa 30 Minuten Rechenzeit).",
+    "fastHint": "Schnell: sofort auf dem schnellsten bereiten Node (Ziel: etwa 5 Minuten Rechenzeit), höchstens 2 Werkzeugaufrufe, keine Nachprüfung.",
+    "balancedHint": "Ausgewogen: ein gutes Modell auf einem GPU-Node (Ziel: etwa 30 Minuten Rechenzeit).",
     "thoroughHint": "Gründlich: das beste Ergebnis, egal wie lange; das große Modell sieht sich jede Antwort noch einmal an.",
     "models": "Antwort: {{model}}",
     "verifyModel": "Nachprüfung: {{model}}",
@@ -1810,7 +1809,7 @@
       "exampleEn": "Beispielsatz (Englisch)",
       "humorNote": "Bei Fehlern, Störungen und Risiko ist der Humor immer aus.",
       "voice": "Stimme",
-      "voiceHint": "Für Push-to-Talk: der Name einer Stimme der Sprachausgabe auf dem Knoten (zum Beispiel de_DE-thorsten-medium). Leer: die eigene Stimme des Knotens."
+      "voiceHint": "Für Push-to-Talk: der Name einer Stimme der Sprachausgabe auf dem Node (zum Beispiel de_DE-thorsten-medium). Leer: die eigene Stimme des Nodes."
     },
     "verdict": {
       "helped": "Hat geholfen",
@@ -1953,8 +1952,8 @@
   },
   "identity": {
     "heading": "Identitäten",
-    "intro": "Wer in welcher Gruppe ist und welche Gruppe welche App öffnet, gelesen aus Keycloak über eine Werkzeug-Node. Hier wird nichts verändert. Die Seite zeigt, wie alt der Blick ist und was er nicht sehen kann.",
-    "none": "Hier ist keine Quelle sichtbar: Ein Admin muss dir keycloak.snapshot auf einer Node erlauben, deren Connectors-Datei den Abschnitt keycloak hat.",
+    "intro": "Wer in welcher Gruppe ist und welche Gruppe welche App öffnet, gelesen aus Keycloak über einen Werkzeug-Node. Hier wird nichts verändert. Die Seite zeigt, wie alt der Blick ist und was er nicht sehen kann.",
+    "none": "Hier ist keine Quelle sichtbar: Ein Admin muss dir keycloak.snapshot auf einem Node erlauben, dessen Connectors-Datei den Abschnitt keycloak hat.",
     "realm": "Realm {{realm}}",
     "refresh": "Neu lesen",
     "sourceFailed": "Diese Quelle ließ sich nicht lesen: {{message}}",
@@ -1995,10 +1994,6 @@
     "karten": "Karten, wenn nichts offen ist"
   },
   "library": {
-    "heading": "Ablage",
-    "intro": "Berichte und Dokumente, die der Assistent für dich erstellt hat, getrennt von deinen Chats. Ein Chat gibt nur eine Aufgabe ab, das Ergebnis liegt hier.",
-    "empty": "Noch keine Berichte. Gib dem Assistenten eine Aufgabe, dann erscheint ihr Bericht hier.",
-    "new": "neu",
     "madeBy": "Erstellt {{when}}",
     "task": "Aufgabe",
     "fromChat": "In einem Chat abgegeben",
@@ -2207,8 +2202,8 @@
       }
     },
     "embeddingLabel": "Embedding-Modell (Notizen und Wissenssuche)",
-    "embeddingAuto": "Automatisch: erstes bge-m3, das eine Node anbietet",
-    "embeddingHint": "Wähle ein kleines Modell, das neben dem Standardmodell seiner Node noch in den Speicher passt; nach einer Änderung werden die Notizen neu eingebettet.",
+    "embeddingAuto": "Automatisch: erstes bge-m3, das ein Node anbietet",
+    "embeddingHint": "Wähle ein kleines Modell, das neben dem Standardmodell seines Nodes noch in den Speicher passt; nach einer Änderung werden die Notizen neu eingebettet.",
     "appsHeading": "Anwendungen",
     "appsHint": "Die Modelle werden der Reihe nach probiert, auf der ersten Maschine der Zeile, die sie nehmen kann. Was eine Person im Gespräch wählt, gilt immer.",
     "rowEmpty": "Nichts eingestellt: Der Hub nimmt das größte Modell, das auf irgendeiner Maschine schnell genug ist.",
@@ -2740,6 +2735,7 @@
     "scopeAction": "Aktion",
     "scopeLevel": "Freigabe",
     "grantNone": "nicht erlaubt",
+    "grantFor": "{{target}}: {{action}}",
     "grantFree": "frei (ohne Rückfrage)",
     "grantConfirm": "nach meiner Bestätigung",
     "targets": {
@@ -3271,6 +3267,7 @@
     "palette": "Anwendungen",
     "paletteHint": "Alles finden und öffnen (Strg+K)",
     "paletteSearch": "Anwendung, Ansicht, Einstellung …",
+    "paletteKey": "Strg+K",
     "paletteNothing": "Nichts gefunden.",
     "programs": "Anwendungen",
     "program": "Anwendung",
@@ -3537,7 +3534,7 @@
     "houseRank": "Platz {{rank}}",
     "houseFirst": "Zuerst",
     "houseFirstLabel": "Hausmodell von {{node}} zuerst nehmen",
-    "houseHint": "Eine Node mit Hausmodell hält es geladen und erledigt damit alle Textarbeit; Anwendungen wählen dann nur noch die Node. Eine Worker-Node übernimmt Hintergrundarbeit (Zusammenfassungen, Notizen) zuerst, mit einem kleinen Modell.",
+    "houseHint": "Ein Node mit Hausmodell hält es geladen und erledigt damit alle Textarbeit; Anwendungen wählen dann nur noch den Node. Ein Worker-Node übernimmt Hintergrundarbeit (Zusammenfassungen, Notizen) zuerst, mit einem kleinen Modell.",
     "onDemand": "Hausmodell nur bei Bedarf laden",
     "onDemandHint": "(nicht dauerhaft geladen, bei Leerlauf entladen – für einen PC, den du auch selbst nutzt)",
     "worker": "Worker für Hintergrundarbeit",
@@ -4009,10 +4006,6 @@
     "waiting": "Wartende Arbeit"
   },
   "reports": {
-    "heading": "Recherche-Berichte",
-    "intro": "Eine gründliche Recherche endet als Bericht: ein Dokument mit Vorwort, Inhaltsverzeichnis, nummerierten Zitaten, Quellenverzeichnis und einem Vermerk, wie es entstanden ist. Lesen, kommentieren, freigeben oder überarbeiten lassen.",
-    "empty": "Noch keine Berichte. Stelle in der Recherche auf Gründlich eine Frage, dann erscheint hier ihr Bericht.",
-    "new": "neu",
     "status": {
       "draft": "Entwurf",
       "reviewed": "Geprüft",
@@ -4198,8 +4191,7 @@
       "meter": "Strg+Umschalt+F zeigt den Bildmesser (Bilder pro Sekunde, Grafikkarte).",
       "tileNew": "Fenster kacheln",
       "tileHint": "Jedes Fenster bekommt seinen Teil des Bildschirms, neue auch; aus, schweben die Fenster dort, wo sie waren.",
-      "clipperKey": "Taste für den Assistenten am Fenster",
-      "keyClipperSaved": "Gespeichert. AltGr+C und Co. gelten sofort."
+      "clipperKey": "Taste für den Assistenten am Fenster"
     }
   },
   "herald": {
@@ -4701,7 +4693,7 @@
       "micDenied": "Das Mikrofon ist nicht erlaubt. Erlaube es für diese Seite im Browser (oder im Desktop-Client) und versuch es noch einmal.",
       "nothingHeard": "Es war nichts zu hören. Halte die Taste, während du sprichst.",
       "tooLong": "Das war zu lang für eine Nachricht. Bleib unter einer Minute.",
-      "noNode": "Gerade kann keine Maschine zuhören: Sprache zu Text braucht einen Knoten, auf dem Sprache eingeschaltet ist.",
+      "noNode": "Gerade kann keine Maschine zuhören: Sprache zu Text braucht einen Node, auf dem Sprache eingeschaltet ist.",
       "connection": "Die Verbindung zum Hub für Sprache ist abgerissen. Versuch es noch einmal.",
       "failed": "Sprache hat gerade nicht geklappt. Versuch es gleich noch einmal."
     },
@@ -4903,5 +4895,17 @@
     "stop": "Beenden",
     "skip": "Diesen Schritt überspringen",
     "following": "Die Schritte werden aktualisiert, während du sie machst."
+  },
+  "folderRelease": {
+    "heading": "Ordnerfreigaben",
+    "intro": "Ordner, die du für eine Frage mit einem Klick auf die Karte des Assistenten freigegeben hast. Nur lesen; jede endet von selbst.",
+    "cardLine": "Diesen Ordner einmal zum Lesen freigeben:",
+    "release": "Ordner freigeben",
+    "until": "Freigegeben bis {{when}}. Die nächste Frage in diesem Gespräch darf ihn lesen.",
+    "ended": "Die Freigabe ist beendet.",
+    "end": "Jetzt beenden",
+    "badge": "freigegeben",
+    "state": "bis {{when}} · {{uses}} von {{reads}} Lesezugriffen genutzt",
+    "waiting": "Wartet auf die nächste Frage im Gespräch."
   }
 }

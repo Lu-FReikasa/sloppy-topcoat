@@ -381,6 +381,11 @@ class Settings(BaseSettings):
     # this long after the run's last request (a run the hub lost track of).
     gateway_lease_seconds: float = 1800.0
     block_room_wait_seconds: float = 600.0
+    # The context a block program's planner step (``"role": "planner"``: the lead of an issue
+    # investigation, the plan of a thorough research) asks a node to load its model with: it reads
+    # everything found so far (#604). 0 = do not ask; every ask step is still cut to the context
+    # the node has (blocks/prompt_budget.py).
+    block_planner_min_context: int = 16384
 
     # Chat (E2-01). The default model is the default of the pool (PRG-00 R2): the admin picks
     # it on the pools page (stored in hub_settings), else the best answering model of the pools.

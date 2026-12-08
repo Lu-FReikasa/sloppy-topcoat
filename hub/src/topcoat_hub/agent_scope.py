@@ -10,7 +10,7 @@ nothing about those."""
 
 import re
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 
 from topcoat_hub.question_time import Window
@@ -39,23 +39,33 @@ TIMED: dict[str, timedelta | None] = {
     "compose.logs": None,
     "media.history": None,
 }
+# reads that take a since/until without a zone, today and yesterday in the node's own local zone
+# (windows.events since #777: the PC's clock, like its event times); the others read them as UTC.
+# The hub does not know a node's zone; for a Windows PC the person's own zone is the best guess.
+# files.search also reads them locally, but often on a server whose zone is UTC: left as UTC.
+LOCAL_TIMES = frozenset({"windows.events"})
 _DURATION = re.compile(r"^(\d+)\s*([mhdw])$", re.I)
 _UNITS = {"m": "minutes", "h": "hours", "d": "days", "w": "weeks"}
 
 
 def _utc(at: datetime) -> datetime:
-    """A time without a zone, in UTC: the node reads a since/until without a zone as UTC, and the
+    """A time in UTC without a zone (a time without a zone is taken as UTC already); the
     question's window carries the person's offset (question_time)."""
     return at.astimezone(UTC).replace(tzinfo=None) if at.tzinfo is not None else at
 
 
-def _when(text: Any, now: datetime) -> datetime | None:
-    """A since/until as the tools read it; ``None`` when the hub cannot tell."""
+def _when(text: Any, now: datetime, zone: tzinfo | None = None) -> datetime | None:
+    """A since/until as the tools read it; ``None`` when the hub cannot tell. ``now`` is UTC
+    without a zone; with ``zone``, a time without a zone, today and yesterday are read in it."""
     if not isinstance(text, str) or not text.strip():
         return None
     t = text.strip().lower()
     if m := _DURATION.match(t):
         return now - timedelta(**{_UNITS[m.group(2).lower()]: int(m.group(1))})
+    if zone is not None and t in ("today", "yesterday"):
+        local = now.replace(tzinfo=UTC).astimezone(zone)
+        day = local.date() - timedelta(days=1 if t == "yesterday" else 0)
+        return _utc(datetime(day.year, day.month, day.day, tzinfo=zone))
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     if t == "today":
         return midnight
@@ -65,21 +75,25 @@ def _when(text: Any, now: datetime) -> datetime | None:
         at = datetime.fromisoformat(t.upper().replace("Z", "+00:00"))
     except ValueError:
         return None
+    if at.tzinfo is None and zone is not None:
+        at = at.replace(tzinfo=zone)
     return _utc(at)
 
 
 def searched(
-    given: Mapping[str, Any], now: datetime, capability: str
+    given: Mapping[str, Any], now: datetime, capability: str, zone: tzinfo | None = None
 ) -> tuple[datetime, datetime] | None:
-    """The range a time-filtered read looked at; ``None`` when the hub cannot tell (a since it
-    cannot read, or no since on a tool that then reads lines of any age)."""
+    """The range a time-filtered read looked at, in UTC; ``None`` when the hub cannot tell (a
+    since it cannot read, or no since on a tool that then reads lines of any age). ``zone`` is
+    the node's guessed local zone, used only by the reads in ``LOCAL_TIMES``."""
+    local = zone if capability in LOCAL_TIMES else None
     since, until = given.get("since"), given.get("until")
     if since:
-        start = _when(since, now)
+        start = _when(since, now, local)
     else:
         default = TIMED.get(capability)
         start = now - default if default is not None else None
-    end = _when(until, now) if until else now
+    end = _when(until, now, local) if until else now
     if start is None or end is None:
         return None
     return start, end
@@ -112,7 +126,9 @@ def missed_range(
         }
         if not timed:
             continue
-        read = {r: searched(given, now, cap) for r, (cap, given) in timed.items()}
+        # the person's zone (when the window carries it) stands in for a Windows PC's own zone
+        zone = window.since.tzinfo
+        read = {r: searched(given, now, cap, zone) for r, (cap, given) in timed.items()}
         ranges = {r: rg for r, rg in read.items() if rg is not None}
         if len(ranges) < len(read):
             continue  # a range the hub cannot read: it does not judge it

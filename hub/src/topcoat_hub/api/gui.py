@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import __version__, clock, node_rename
+from topcoat_hub import __version__, clock, folder_releases, node_rename
 from topcoat_hub.api.answers import EventStream
 from topcoat_hub.api.gui_answers import (
     ActionResult,
@@ -269,6 +269,8 @@ async def put_node_config(
     except ValueError as exc:  # also ProtocolError
         message = str(exc) if isinstance(exc, ProtocolError) else "body is not valid JSON"
         raise _error(400, "invalid_config", message) from exc
+    if refused := folder_releases.config_refused(config):
+        raise _error(400, "invalid_config", refused)
 
     service = _service(request)
     new_hash = await service.set_config(node_id, config)
@@ -289,6 +291,8 @@ async def _change_config(
         if not mutate(config):
             return False
         schemas.validate("node_config", config)
+        if refused := folder_releases.config_refused(config):
+            raise ProtocolError(refused)
         return True
 
     try:

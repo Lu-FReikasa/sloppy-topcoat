@@ -12,6 +12,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.api.knowledge_answers import (
+    KnowledgeStatus,
+    SearchAnswer,
+    SourceDetail,
+    SourceOut,
+    Uploaded,
+)
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.db import get_db
 from topcoat_hub.knowledge import KnowledgeError, KnowledgeService
@@ -86,7 +93,7 @@ def source_view(
     }
 
 
-@router.get("/sources")
+@router.get("/sources", response_model=list[SourceOut])
 async def list_sources(
     request: Request, db: AsyncSession = Depends(get_db), user: CurrentUser = Depends(api_user)
 ) -> list[dict[str, Any]]:
@@ -95,7 +102,7 @@ async def list_sources(
     return [source_view(s, user.uuid, embedded.get(s.id, 0)) for s in await store.sources()]
 
 
-@router.post("/sources", status_code=201)
+@router.post("/sources", status_code=201, response_model=SourceOut)
 async def create_source(
     body: SourceCreate, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -110,7 +117,7 @@ async def create_source(
     return source_view(source, admin.uuid)
 
 
-@router.post("/uploads", status_code=201)
+@router.post("/uploads", status_code=201, response_model=Uploaded)
 async def upload(
     body: UploadBody, request: Request, admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -141,7 +148,7 @@ async def delete_upload_file(
         raise _error(404, "not_found", "unknown upload file")
 
 
-@router.get("/sources/{source_id}")
+@router.get("/sources/{source_id}", response_model=SourceDetail, response_model_exclude_unset=True)
 async def get_source(
     source_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
@@ -155,7 +162,7 @@ async def get_source(
     return view
 
 
-@router.post("/sources/{source_id}/reindex")
+@router.post("/sources/{source_id}/reindex", response_model=SourceOut)
 async def reindex(
     source_id: uuid.UUID,
     request: Request,
@@ -185,7 +192,7 @@ async def delete_source(
         raise _error(404, "not_found", "unknown source")
 
 
-@router.get("/search")
+@router.get("/search", response_model=SearchAnswer, response_model_exclude_unset=True)
 async def search(
     request: Request,
     q: str = Query(min_length=1, max_length=300),
@@ -203,7 +210,7 @@ async def search(
     return body
 
 
-@router.get("/status")
+@router.get("/status", response_model=KnowledgeStatus)
 async def status(
     request: Request, db: AsyncSession = Depends(get_db), user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:

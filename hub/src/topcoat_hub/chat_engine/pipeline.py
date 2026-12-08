@@ -76,7 +76,23 @@ async def reserve(state: Any, turn: Turn) -> Any:
         except GatewayError:
             raise exc from None
         away = turn.requested.partition("@")[2]
-        turn.chain_from, turn.chain_state = away or turn.requested, "offline"
+        # why the pick was passed over: the row keeps its machine free, or it cannot serve now (the
+        # log names the code: model_unavailable, wake_timeout, ...), so a measured lane that ran
+        # elsewhere says why (live u-d07i)
+        log.info(
+            "chat: %s not served (%s: %s); %s stands in",
+            turn.requested,
+            exc.code,
+            exc.message,
+            choice.requested,
+        )
+        # the states node_chain gives a passed-over first entry, which the GUI knows ("paused" =
+        # kept for other use)
+        if exc.code == "node_kept_free":
+            why = "paused"
+        else:
+            why = "busy_gaming" if "busy" in exc.message else "offline"
+        turn.chain_from, turn.chain_state = away or turn.requested, why
         turn.requested, turn.model = choice.requested, choice.model
         return placement
 

@@ -28,6 +28,7 @@ watches and is kept on the :class:`RunResult`.
 
 import asyncio
 import contextvars
+import inspect
 import json
 import random
 import re
@@ -81,6 +82,16 @@ class EmptyAnswer(BlockFailure):
 _JSON_IN_TEXT = re.compile(r"(\[[^\[\]]*(?:\[[^\[\]]*\][^\[\]]*)*\]|\{.*\})", re.S)
 
 
+def _takes(func: Callable[..., Any], name: str) -> bool:
+    """Does ``func`` take a keyword ``name``? A port written before a parameter is called as
+    before."""
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in params or any(p.kind is p.VAR_KEYWORD for p in params.values())
+
+
 def json_from_reasoning(reasoning: str) -> str | None:
     """The last JSON value in a model's reasoning, as text; ``None`` when there is none. Live
     2026-11-18: gpt-oss twice ended a step that asks for one JSON list with an empty answer and
@@ -125,10 +136,13 @@ class Ports(Protocol):
         temperature: float,
         think: bool | None = None,
         schema: dict[str, Any] | None = None,
+        role: str = "",
     ) -> tuple[str, str]:
         """``(text, model that wrote it)``. ``think``: the model's reasoning on (True), off
         (False) or the hub's default (None). ``schema``: the JSON form the answer must have
-        (output_schemas.py); passed only when a block names one."""
+        (output_schemas.py); passed only when a block names one. ``role``: the block's role
+        (a ``planner`` asks for a larger context, #604); passed only when the block has one and
+        the port takes it."""
         ...
 
     async def agent(
@@ -522,7 +536,10 @@ class BlockEngine:
             form = output_schemas.per_run(name, columns)
         else:
             form = output_schemas.get(name)
-        extra = {"schema": form} if form is not None else {}
+        extra: dict[str, Any] = {"schema": form} if form is not None else {}
+        role = block.get("role")
+        if isinstance(role, str) and role and _takes(self.ports.ask, "role"):
+            extra["role"] = role
         messages = ([{"role": "system", "content": system}] if system else []) + [
             {"role": "user", "content": user}
         ]
