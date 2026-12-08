@@ -584,7 +584,16 @@ def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
         "Der Client lehnte Direct Play nach wenigen Sekunden ab [E5].",
         "Plex first allowed direct play, then the app gave up and it switched to a transcode [E5].",
         "It switched from direct play to a transcode [E5].",
+        "Plex hat zunächst Direct Play erlaubt, dann lief aber doch ein Transcode [E5].",
     ):
         assert gave_up not in cases.j_u1(base + said, m, {}), said
-    # naming the transcode alone is not the give-up
-    assert gave_up in cases.j_u1(base + "Plex transkodiert die Datei [E5].", m, {})
+    # naming the transcode alone is not the give-up, nor "erst/first ... direct play ... dann/then"
+    # in advice or next to "erstellt", nor "ab" before a number (review of PR #807)
+    for said in (
+        "Plex transkodiert die Datei [E5].",
+        "Die mit MKVToolNix erstellte Datei kann per Direct Play laufen, dann ist alles gut.",
+        "Stelle erst sicher, dass Direct Play erlaubt ist, dann sollte es gehen.",
+        "First, enable direct play in the settings, then restart the server.",
+        "Der Client lehnt sich an die Profile an; ab 4K rechnet Plex um.",
+    ):
+        assert gave_up in cases.j_u1(base + said, m, {}), said
