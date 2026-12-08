@@ -134,6 +134,8 @@ class Turn:
     # a regenerate: the answer rows it replaces; they are deleted only once the new answer has its
     # place (replace_old_answer), so a refusal (no node, queue full) leaves the old answer (C1)
     replaces: list[int] = field(default_factory=list)
+    # the person asks for a one-off folder release card (D137): the check proposes it
+    release_asked: bool = False
     # the question a "ja bitte" accepted (the offer first, the request before it as context)
     accepted_question: str = ""
     # a "ja bitte" to an offer to explain: answered without a check, told what the yes agreed to

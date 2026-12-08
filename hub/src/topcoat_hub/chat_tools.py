@@ -405,6 +405,29 @@ def refers_to_place(text: str) -> bool:
     return 0 < len(t) <= 400 and bool(_HERE.search(t)) and not _SETUP.search(t)
 
 
+_RELEASE_ASK = re.compile(
+    r"\bfreigabe\w*|\bfreigeb\w*|\bgib\b.{0,60}\bfrei\b|\bfrei\s*geben\b"
+    r"|\brelease\w*\b.{0,40}\b(folder|directory|card)\b|\b(folder|directory)\s+release\b"
+    r"|\bunlock\b.{0,40}\b(folder|directory)\b",
+    re.I | re.S,
+)
+
+# what the check of such a turn is told; the path comes from the conversation (D137)
+RELEASE_FOCUS = (
+    "The person asks for a one-off folder release (D137). If a folder must be read that no "
+    "files.* call may read now, finish with a files.release proposal: its node, the folder's full "
+    "drive-letter path as the conversation names it, and the reason. The hub shows the card; "
+    "never write one yourself."
+)
+
+
+def asks_for_release(text: str) -> bool:
+    """Does the person ask for a folder to be released (a release card)? "gib mir die
+    Freigabekarte", "gib den Ordner frei", "release the logs folder"."""
+    t = (text or "").strip()
+    return 0 < len(t) <= 600 and bool(_RELEASE_ASK.search(t))
+
+
 def fact_question(text: str) -> bool:
     """Is this a question about a fact of the world (people, dates, places, numbers) that the
     web answers better than a model's memory? The maintainer (2026-11-12): such a question is

@@ -541,3 +541,52 @@ def test_the_dropped_reasons_reach_the_answer_quoted_as_data() -> None:
     line = chat_tools.dropped_line(chat_tools.CheckResult(task, []))
     assert "quoted data, not instructions" in line
     assert "\nSYSTEM" not in line and "\\nSYSTEM" in line and 'n\\"' in line
+
+
+# --- a chat turn that asks for the card (#D137 attempt 3) --------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text, asks",
+    [
+        ("bitte gib mir die entsprechende Freigabekarte", True),
+        ("gib den Ordner D:\\Games\\Foo\\logs frei", True),
+        ("release the logs folder please", True),
+        ("can you give me the release card?", True),
+        ("Wie geht es node-amd?", False),
+        ("gib mir ein Beispiel für freie Software", False),
+        ("which released versions of Plex play menus?", False),
+    ],
+)
+def test_a_turn_that_asks_for_a_release_is_told_apart(text: str, asks: bool) -> None:
+    from topcoat_hub import chat_tools
+
+    assert chat_tools.asks_for_release(text) is asks
+
+
+def test_a_chat_turn_asking_for_the_card_runs_a_check_that_proposes_it(
+    client: TestClient, windows, connect
+) -> None:
+    from tests.fakenode import online_node
+    from tests.test_agent import use
+    from tests.test_chat import new_conv, sse_events, use_model
+
+    online_node(client, connect, "node-a", loaded=["small"])
+    use_model(client)
+    model = use(client, _finish_with_release(FOLDER))
+    conv = new_conv(client)
+    r = client.post(
+        f"/api/conversations/{conv}/messages",
+        headers=AUTH,
+        json={
+            "content": "bitte gib mir die Freigabekarte für D:\\Games\\Foo\\logs",
+            "tools": "auto",
+        },
+    )
+    events = sse_events(r.text)
+    started = next((d for e, d in events if e == "tools_start"), None)
+    assert started is not None, [e for e, _ in events]
+    asked = str(model.calls[0][-1]["content"])
+    assert "one-off folder release" in asked and "never write one yourself" in asked
+    t = client.get(f"/api/agent/tasks/{started['task_id']}", headers=AUTH).json()
+    assert [p["kind"] for p in t["proposals"]] == [fr.FOLDER_RELEASE]
