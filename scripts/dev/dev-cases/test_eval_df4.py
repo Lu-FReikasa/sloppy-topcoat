@@ -2,7 +2,6 @@
 
 import pytest
 from fastapi.testclient import TestClient
-
 from tests.test_agent import finish, start, tool, use, vm, wait_for  # noqa: F401
 from topcoat_hub.inventory import LIST_SCHEMA
 

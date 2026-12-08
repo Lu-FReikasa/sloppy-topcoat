@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub.api.identity_answers import AppGroups, Explanations, IdentityView
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.identity import IdentityService, explain
 from topcoat_hub.services import services
@@ -32,7 +33,7 @@ class AppGroupsRequest(BaseModel):
     app_groups: dict[str, list[str]] = Field(default_factory=dict, max_length=50)
 
 
-@router.get("")
+@router.get("", response_model=IdentityView, response_model_exclude_unset=True)
 async def identity_view(
     request: Request,
     refresh: bool = Query(False, description="read the node now instead of using a young look"),
@@ -43,7 +44,7 @@ async def identity_view(
     return await _identity(request).view(Caller.of(user), refresh)
 
 
-@router.get("/explain")
+@router.get("/explain", response_model=Explanations, response_model_exclude_unset=True)
 async def identity_explain(
     request: Request,
     person: str = Query(min_length=1, max_length=100),
@@ -61,7 +62,7 @@ async def identity_explain(
     }
 
 
-@router.put("/app-groups")
+@router.put("/app-groups", response_model=AppGroups)
 async def put_app_groups(
     body: AppGroupsRequest, request: Request, _admin: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:

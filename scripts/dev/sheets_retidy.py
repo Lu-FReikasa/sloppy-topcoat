@@ -16,7 +16,6 @@ import asyncio
 from collections import defaultdict
 
 from sqlalchemy import select
-
 from topcoat_hub.config import Settings
 from topcoat_hub.db import make_engine, make_sessionmaker
 from topcoat_hub.models import SheetRow

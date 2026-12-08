@@ -112,6 +112,7 @@ def test_the_admin_runs_a_capability_and_it_is_audited(client: TestClient, conne
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["ok"] is True and body["output"] == PS_OUTPUT and body["capability"] == "docker.ps"
+    assert "error" not in body  # a call that worked answers without the failure's key
     assert node.capability_calls == [{"capability": "docker.ps", "input": {"all": True}}]
     rows = audit_rows(node_id)
     assert [(r["capability"], r["ok"], r["via"]) for r in rows] == [("docker.ps", True, "gui")]
@@ -134,6 +135,7 @@ def test_a_capability_that_failed_on_the_node_is_a_failed_result_not_an_http_err
     r = run(client, node_id, "docker.ps")
     assert r.status_code == 200 and r.json()["ok"] is False
     assert r.json()["error"]["code"] == "capability_failed"
+    assert "output" not in r.json() and "bytes" not in r.json()  # nor a failure with output
     row = audit_rows(node_id)[-1]
     assert (row["ok"], row["code"]) == (False, "capability_failed")
 

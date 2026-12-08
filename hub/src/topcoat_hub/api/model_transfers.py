@@ -9,6 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub.api.transfer_answers import TransferList, TransferOut
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.model_transfers import TransferCoordinator, TransferError, view
 from topcoat_hub.services import services
@@ -40,7 +41,7 @@ def _http(exc: TransferError) -> HTTPException:
     return _error(exc.status, exc.code, exc.message)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=TransferOut)
 async def create_transfer(
     body: TransferRequest, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -58,7 +59,7 @@ async def create_transfer(
     return view(row)
 
 
-@router.get("")
+@router.get("", response_model=TransferList)
 async def list_transfers(
     request: Request,
     node_id: Annotated[uuid.UUID | None, Query()] = None,
@@ -68,7 +69,7 @@ async def list_transfers(
     return {"transfers": [view(r) for r in rows]}
 
 
-@router.get("/{transfer_id}")
+@router.get("/{transfer_id}", response_model=TransferOut)
 async def get_transfer(
     transfer_id: uuid.UUID, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:
@@ -78,7 +79,7 @@ async def get_transfer(
     return view(row)
 
 
-@router.post("/{transfer_id}/cancel")
+@router.post("/{transfer_id}/cancel", response_model=TransferOut)
 async def cancel_transfer(
     transfer_id: uuid.UUID, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> dict[str, Any]:

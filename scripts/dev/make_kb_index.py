@@ -26,8 +26,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hub" / "src"))
-from topcoat_hub import knowledge_directory as kd  # noqa: E402
-from topcoat_hub import knowledge_rules as rules  # noqa: E402
+from topcoat_hub import knowledge_directory as kd
+from topcoat_hub import knowledge_rules as rules
 
 PEEK_LINES = 3  # lines under a heading that count as "the section is about it"
 

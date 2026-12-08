@@ -102,7 +102,8 @@ def main() -> int:
             except Exception as exc:  # a node that is gone: the answer is the reason
                 results[model][qid] = {"seconds": 0, "answer": f"[failed: {str(exc)[:100]}]"}
             print(f"{model} {qid} {results[model][qid]['seconds']}s", flush=True)
-        json.dump(results, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump(results, f, ensure_ascii=False, indent=1)
     return 0
 
 

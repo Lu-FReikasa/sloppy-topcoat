@@ -3,7 +3,6 @@
 import json
 
 from fastapi.testclient import TestClient
-
 from topcoat_hub import chat_tools
 
 
