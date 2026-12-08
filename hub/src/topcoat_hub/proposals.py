@@ -30,7 +30,7 @@ import jsonschema
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import desktop_guide, node_actions
+from topcoat_hub import desktop_guide, folder_releases, node_actions
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.config import Settings
@@ -40,7 +40,7 @@ from topcoat_hub.models import AgentEvidence, AgentProposal, Node, User
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_mandates import active as mandate_active
 from topcoat_hub.project_store import ProjectError, ProjectStore
-from topcoat_hub.tools import Caller, ToolError, ToolService
+from topcoat_hub.tools import Caller, ToolError, ToolService, granted
 
 if TYPE_CHECKING:
     from topcoat_hub.model_downloads import DownloadsService
@@ -298,8 +298,8 @@ def content_hash(p: AgentProposal) -> str:
     }
     if p.preview:  # only when set, so a proposal stored before the column keeps its hash
         body["preview"] = p.preview
-    if p.kind == node_actions.NODE_ACTION:  # only then, so every earlier proposal keeps its hash
-        body["kind"] = p.kind
+    if p.kind in (node_actions.NODE_ACTION, folder_releases.FOLDER_RELEASE):
+        body["kind"] = p.kind  # only then, so every earlier proposal keeps its hash
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -385,6 +385,8 @@ class ProposalService:
         # and the node event log the action is written to like the admin's own click (main.py)
         self.downloads: DownloadsService | None = None
         self.record_event: Callable[..., Awaitable[bool]] | None = None
+        # one-off folder releases (D137): a folder_release card's click makes one
+        self.releases: folder_releases.FolderReleases | None = None
 
     @property
     def enabled(self) -> bool:
@@ -506,6 +508,8 @@ class ProposalService:
             return self._check_node_action(
                 caller, task_id, item, tool, tool_input, evidence, tags, language
             )
+        if tool.get("kind") == folder_releases.FOLDER_RELEASE:
+            return self._check_folder_release(caller, task_id, item, tool, tool_input, language)
         fields = {k: _text(item.get(k)) for k in ("reason", "effect", "who_notices", "way_back")}
         missing = [k for k, v in fields.items() if not v]
         if missing:
@@ -629,6 +633,45 @@ class ProposalService:
             expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
             reason=reason,
             **node_actions.texts(cap, tool["node"], args, language),
+        )
+        p.content_hash = content_hash(p)
+        return p, ""
+
+    def _check_folder_release(
+        self,
+        caller: Caller,
+        task_id: uuid.UUID,
+        item: dict[str, Any],
+        tool: dict[str, Any],
+        args: dict[str, Any],
+        language: str | None,
+    ) -> tuple[AgentProposal | None, str]:
+        """A one-off folder release (D137): the folder and the model's reason; the path rules the
+        hub can check; the card's other texts are the hub's. No evidence: the person decides on the
+        folder and the reason the card shows."""
+        cap = tool["capability"]
+        reason = _text(item.get("reason"))
+        if not reason:
+            return None, f"{cap}: missing reason (why the folder must be read)"
+        path = args.get("path")
+        why = folder_releases.path_refused(path)
+        if why:
+            return None, f"{cap}: {why}"
+        p = AgentProposal(
+            id=uuid.uuid4(),
+            task_id=task_id,
+            user_id=caller.user_id,
+            node_id=uuid.UUID(tool["node_id"]),
+            node_name=tool["node"],
+            kind=folder_releases.FOLDER_RELEASE,
+            capability=cap,
+            input={"path": path},
+            evidence=[],
+            preview="",
+            status="pending",
+            expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+            reason=reason[: folder_releases.MAX_REASON],
+            **folder_releases.texts(tool["node"], str(path), language),
         )
         p.content_hash = content_hash(p)
         return p, ""
@@ -1078,7 +1121,7 @@ class ProposalService:
             if claimed.rowcount == 0:
                 raise ProposalError(409, "not_pending", "this proposal was already decided")
             node_id, cap, tool_input = p.node_id, p.capability, dict(p.input)
-            task_id, digest, kind = p.task_id, p.content_hash, p.kind
+            task_id, digest, kind, reason = p.task_id, p.content_hash, p.kind, p.reason
         self.publish(
             "agent_proposal",
             {
@@ -1094,6 +1137,8 @@ class ProposalService:
         try:
             if kind == node_actions.NODE_ACTION:
                 run = await self._node_action(caller, node_id, cap, tool_input)
+            elif kind == folder_releases.FOLDER_RELEASE:
+                run = await self._folder_release(caller, pid, node_id, tool_input, task_id, reason)
             else:
                 run = await self.tools.execute_confirmed(
                     caller, node_id, cap, tool_input, pid, digest, task_id
@@ -1190,6 +1235,37 @@ class ProposalService:
         if result.get("ok"):
             return {"ok": True, "output": result.get("result"), "at": utcnow().isoformat()}
         return {"ok": False, "error": result.get("error")}
+
+    async def _folder_release(
+        self,
+        caller: Caller,
+        pid: uuid.UUID,
+        node_id: uuid.UUID,
+        args: dict[str, Any],
+        task_id: uuid.UUID | None,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Make ONE folder release (D137) after :meth:`execute` checked owner, state, expiry and
+        hash and claimed the row. Checked again here: the person may still read files on the node
+        (a grant taken back since the card fails), and the path rules."""
+        if self.releases is None:
+            raise ToolError(409, "releases_off", "folder releases are not available on this hub")
+        async with self.sessionmaker() as db:
+            grants = await self.tools.grants_of(db, caller.user_id, node_id)
+            node = await db.get(Node, node_id)
+        if node is None:
+            raise ToolError(404, "not_found", "unknown node")
+        if not granted(caller, grants, "files.read") or "files.read" not in node.config.get(
+            "capabilities", []
+        ):
+            raise ToolError(403, "not_granted", "you may not read files on this node")
+        try:
+            out = await self.releases.create(
+                caller.user_id, node_id, str(args.get("path", "")), reason, pid, task_id
+            )
+        except folder_releases.ReleaseError as exc:
+            raise ToolError(exc.status, exc.code, exc.message) from exc
+        return {"ok": True, "output": out, "at": utcnow().isoformat()}
 
     # --- a started guide (D131, #318) -------------------------------------------------------
 

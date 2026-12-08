@@ -1095,6 +1095,8 @@ def _gave_up_part(call: Call, ref: str, out: Any, n: Any, history: bool) -> str:
     Plex's reason, so the model reads them in the note itself (live U1 r2: the decision lines
     were in a result the answer never cited, and it said the decision was not shown)."""
     since = call.input.get("since", "")
+    if until := call.input.get("until"):
+        since = f"{since} until {until}"  # a date the question named
     # 14 days of rotated logs can run past the node's time or byte budget (or its file limit):
     # then the older files were not read, and "none" holds only for the files it did read
     files = out.get("files") if isinstance(out, dict) else None

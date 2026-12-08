@@ -934,6 +934,38 @@ def foreign(node: str, model: str) -> list[str]:
     return [m["name"] for m in node_record(node).get("loaded", []) if m["name"] != model]
 
 
+def meta_event(stream: bytes) -> dict:
+    """The ``meta`` event that opens an answer's event stream (who answered, in place of whom and
+    why), or {} when the stream has none."""
+    for frame in re.split(r"\r?\n\r?\n", stream.decode("utf-8", "replace")):
+        lines = re.split(r"\r?\n", frame)
+        if "event: meta" in lines:
+            data = "".join(x[len("data: ") :] for x in lines if x.startswith("data: "))
+            try:
+                return json.loads(data)
+            except ValueError:
+                return {}
+    return {}
+
+
+def off_lane(lane: str, placed: dict, answer: dict) -> str:
+    """Why a turn measured something other than its lane, or "" (live u-d07i: a lane pinned to one
+    node ran every request on another node's model). A pick the hub cannot serve is answered by
+    the row of the program (D85); the answer then names the node it stood in for. Requests of
+    other models next to the lane's own (a step check, a second look) are no reason by themselves;
+    a turn with requests and none of them on the lane is."""
+    why = []
+    if answer.get("fallback_from"):
+        why.append(
+            f"the answer ran on {answer.get('node') or '?'} in place of {answer['fallback_from']}"
+            f" ({answer.get('fallback_state') or '?'})"
+        )
+    if placed and not placed.get(lane):
+        ran = ", ".join(f"{k} x{n}" for k, n in sorted(placed.items()))
+        why.append(f"no request ran on {lane} ({ran})")
+    return "; ".join(why)
+
+
 def clear(node: str, model: str) -> list[str]:
     """Unload every other model of the node: a measurement is of one model alone on its card."""
     others = foreign(node, model)
@@ -1017,8 +1049,13 @@ def _run_turns(
         since = psql("select now()")[0][0]
         t0 = time.time()
         err = None
+        meta: dict = {}
         try:
-            api("POST", f"/api/conversations/{cid}/messages", {"content": text, "tools": "auto"})
+            meta = meta_event(
+                api(
+                    "POST", f"/api/conversations/{cid}/messages", {"content": text, "tools": "auto"}
+                )
+            )
         except Exception as exc:  # noqa: BLE001
             err = str(exc)
         secs = round(time.time() - t0, 1)
@@ -1041,6 +1078,10 @@ def _run_turns(
             problems += judge(body, m, state)
         if OFFERS.search(body):
             problems.append("offers to look instead of looking")
+        # the stored message has no fallback_state: the answer's meta event carries it
+        seen = {**answer, "fallback_state": meta.get("fallback_state")}
+        if elsewhere := off_lane(lane, m.get("placed") or {}, seen):
+            problems.append(f"not a measurement of the lane: {elsewhere}")
         during = foreign(node, model)
         try:  # #570: the slots and context the lane's model had on its node at the end of the turn
             slot = next(

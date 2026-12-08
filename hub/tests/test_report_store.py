@@ -240,6 +240,8 @@ def test_the_api_lists_reads_versions_comments_and_clicks(client: TestClient) ->
     )
     diff = client.get(f"/api/reports/{rid}/diff?from=1&to=2", headers=AUTH).json()
     assert (diff["added"], diff["removed"]) == (1, 1)
+    # the typed answer keeps the key "from" (an alias of the model's from_), never "from_"
+    assert (diff["from"], diff["to"]) == (1, 2) and "from_" not in diff
 
     posted = client.post(
         f"/api/reports/{rid}/comments", headers=AUTH, json={"text": "Beleg?", "anchor": "x"}
