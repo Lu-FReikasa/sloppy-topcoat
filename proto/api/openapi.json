@@ -969,6 +969,226 @@
     "title": "Budget",
     "type": "object"
    },
+   "BuildNode": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "state"
+    ],
+    "title": "BuildNode",
+    "type": "object"
+   },
+   "BuildOut": {
+    "additionalProperties": false,
+    "description": "A release build (``releases.build_view``).",
+    "properties": {
+     "artifacts": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Artifacts",
+      "type": "array"
+     },
+     "changes": {
+      "title": "Changes",
+      "type": "string"
+     },
+     "channel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Channel"
+     },
+     "commit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commit"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Id"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "log": {
+      "title": "Log",
+      "type": "string"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "published_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published At"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string"
+     },
+     "rollout": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Rollout",
+      "type": "array"
+     },
+     "smoke": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smoke"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "source",
+     "ref",
+     "commit",
+     "version",
+     "state",
+     "node",
+     "changes",
+     "artifacts",
+     "smoke",
+     "rollout",
+     "log",
+     "error",
+     "channel",
+     "key_id",
+     "created_at",
+     "started_at",
+     "finished_at",
+     "published_at"
+    ],
+    "title": "BuildOut",
+    "type": "object"
+   },
    "CardNonce": {
     "additionalProperties": false,
     "description": "A one-time nonce for an approval card (D130); both null without a sign-in session.",
@@ -1163,6 +1383,160 @@
      "depths"
     ],
     "title": "Catalogue",
+    "type": "object"
+   },
+   "ChainDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "chain": {
+      "$ref": "#/components/schemas/ChainOut"
+     },
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/NodeOut"
+      },
+      "title": "Messages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "chain",
+     "messages"
+    ],
+    "title": "ChainDetail",
+    "type": "object"
+   },
+   "ChainList": {
+    "additionalProperties": false,
+    "properties": {
+     "chains": {
+      "items": {
+       "$ref": "#/components/schemas/ChainOut"
+      },
+      "title": "Chains",
+      "type": "array"
+     }
+    },
+    "required": [
+     "chains"
+    ],
+    "title": "ChainList",
+    "type": "object"
+   },
+   "ChainOut": {
+    "additionalProperties": false,
+    "description": "A chain of messages (``project_messages.chain_view``).",
+    "properties": {
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "flag_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Flag Reason"
+     },
+     "flagged_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Flagged At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "rounds": {
+      "title": "Rounds",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "stopped_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stopped At"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "id",
+     "project_id",
+     "title",
+     "status",
+     "rounds",
+     "flagged_at",
+     "flag_reason",
+     "stopped_at",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "ChainOut",
+    "type": "object"
+   },
+   "ChainStopped": {
+    "additionalProperties": false,
+    "properties": {
+     "chain": {
+      "$ref": "#/components/schemas/ChainOut"
+     },
+     "stopped": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Stopped",
+      "type": "array"
+     }
+    },
+    "required": [
+     "chain",
+     "stopped"
+    ],
+    "title": "ChainStopped",
     "type": "object"
    },
    "ChatModel": {
@@ -4144,6 +4518,233 @@
     "title": "HalflifeDays",
     "type": "object"
    },
+   "HandoverFile": {
+    "additionalProperties": false,
+    "properties": {
+     "file": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "File"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "knowledge_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Knowledge Path"
+     },
+     "markdown": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Markdown"
+     }
+    },
+    "required": [
+     "id",
+     "markdown",
+     "file",
+     "knowledge_path"
+    ],
+    "title": "HandoverFile",
+    "type": "object"
+   },
+   "HandoverList": {
+    "additionalProperties": false,
+    "properties": {
+     "handovers": {
+      "items": {
+       "$ref": "#/components/schemas/HandoverOut"
+      },
+      "title": "Handovers",
+      "type": "array"
+     }
+    },
+    "required": [
+     "handovers"
+    ],
+    "title": "HandoverList",
+    "type": "object"
+   },
+   "HandoverOut": {
+    "additionalProperties": false,
+    "description": "A hand-over (``handover.view``).",
+    "properties": {
+     "class": {
+      "title": "Class",
+      "type": "string"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "dossier": {
+      "additionalProperties": true,
+      "title": "Dossier",
+      "type": "object"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "from_application": {
+      "title": "From Application",
+      "type": "string"
+     },
+     "has_file": {
+      "title": "Has File",
+      "type": "boolean"
+     },
+     "hash": {
+      "title": "Hash",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "knowledge_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Knowledge Path"
+     },
+     "result_summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Result Summary"
+     },
+     "sent_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sent At"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "target_conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Conversation Id"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     },
+     "to_application": {
+      "title": "To Application",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "from_application",
+     "to_application",
+     "conversation_id",
+     "target_conversation_id",
+     "task_id",
+     "dossier",
+     "class",
+     "hash",
+     "status",
+     "result_summary",
+     "error",
+     "created_at",
+     "sent_at",
+     "finished_at",
+     "has_file",
+     "knowledge_path"
+    ],
+    "title": "HandoverOut",
+    "type": "object"
+   },
    "HouseUpdate": {
     "additionalProperties": false,
     "description": "The house model of each node (a node left out has none) and the background workers.",
@@ -4258,6 +4859,151 @@
      "height"
     ],
     "title": "ImageRef",
+    "type": "object"
+   },
+   "InboxCounts": {
+    "additionalProperties": false,
+    "properties": {
+     "applications": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Applications",
+      "type": "object"
+     },
+     "unread": {
+      "title": "Unread",
+      "type": "integer"
+     },
+     "urgent": {
+      "title": "Urgent",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "unread",
+     "urgent",
+     "applications"
+    ],
+    "title": "InboxCounts",
+    "type": "object"
+   },
+   "InboxItemOut": {
+    "additionalProperties": false,
+    "description": "An inbox item (``inbox.item_view``).",
+    "properties": {
+     "application": {
+      "title": "Application",
+      "type": "string"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "group": {
+      "title": "Group",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "read": {
+      "title": "Read",
+      "type": "boolean"
+     },
+     "read_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Read At"
+     },
+     "ref": {
+      "additionalProperties": true,
+      "title": "Ref",
+      "type": "object"
+     },
+     "resolved_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resolved At"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "unresolved": {
+      "title": "Unresolved",
+      "type": "boolean"
+     },
+     "urgent": {
+      "title": "Urgent",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "application",
+     "kind",
+     "title",
+     "summary",
+     "ref",
+     "urgent",
+     "unresolved",
+     "read",
+     "group",
+     "created_at",
+     "read_at",
+     "resolved_at"
+    ],
+    "title": "InboxItemOut",
+    "type": "object"
+   },
+   "InboxListing": {
+    "additionalProperties": false,
+    "properties": {
+     "counts": {
+      "$ref": "#/components/schemas/InboxCounts"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/InboxItemOut"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items",
+     "counts"
+    ],
+    "title": "InboxListing",
     "type": "object"
    },
    "InternetNode": {
@@ -5052,6 +5798,40 @@
     "title": "MachinesBody",
     "type": "object"
    },
+   "Manifest": {
+    "additionalProperties": false,
+    "properties": {
+     "manifest": {
+      "title": "Manifest",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "platform": {
+      "title": "Platform",
+      "type": "string"
+     },
+     "sha256": {
+      "title": "Sha256",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "platform",
+     "name",
+     "size",
+     "sha256",
+     "manifest"
+    ],
+    "title": "Manifest",
+    "type": "object"
+   },
    "ManifestProblems": {
     "additionalProperties": false,
     "properties": {
@@ -5067,6 +5847,58 @@
      "problems"
     ],
     "title": "ManifestProblems",
+    "type": "object"
+   },
+   "Manifests": {
+    "additionalProperties": false,
+    "description": "What the admin signs: the manifests, their time and the keys the hub accepts.",
+    "properties": {
+     "build": {
+      "$ref": "#/components/schemas/BuildOut"
+     },
+     "channel": {
+      "title": "Channel",
+      "type": "string"
+     },
+     "created": {
+      "title": "Created",
+      "type": "string"
+     },
+     "key_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Key Ids",
+      "type": "array"
+     },
+     "manifests": {
+      "items": {
+       "$ref": "#/components/schemas/Manifest"
+      },
+      "title": "Manifests",
+      "type": "array"
+     },
+     "previous_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previous Version"
+     }
+    },
+    "required": [
+     "channel",
+     "created",
+     "previous_version",
+     "key_ids",
+     "build",
+     "manifests"
+    ],
+    "title": "Manifests",
     "type": "object"
    },
    "ManualProposalRequest": {
@@ -6662,6 +7494,113 @@
      }
     },
     "title": "MessageFeedback",
+    "type": "object"
+   },
+   "MessageList": {
+    "additionalProperties": false,
+    "properties": {
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/NodeOut"
+      },
+      "title": "Messages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "messages"
+    ],
+    "title": "MessageList",
+    "type": "object"
+   },
+   "MessageRegistry": {
+    "additionalProperties": false,
+    "properties": {
+     "responsibilities": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "title": "Responsibilities",
+      "type": "object"
+     },
+     "states": {
+      "items": {
+       "type": "string"
+      },
+      "title": "States",
+      "type": "array"
+     },
+     "types": {
+      "items": {
+       "$ref": "#/components/schemas/MessageTypeOut"
+      },
+      "title": "Types",
+      "type": "array"
+     }
+    },
+    "required": [
+     "types",
+     "responsibilities",
+     "states"
+    ],
+    "title": "MessageRegistry",
+    "type": "object"
+   },
+   "MessageTypeOut": {
+    "additionalProperties": false,
+    "description": "A message type of the registry (``proto/messages/registry.json``).",
+    "properties": {
+     "effect": {
+      "title": "Effect",
+      "type": "string"
+     },
+     "from": {
+      "items": {
+       "type": "string"
+      },
+      "title": "From",
+      "type": "array"
+     },
+     "label": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Label",
+      "type": "object"
+     },
+     "needs_review": {
+      "title": "Needs Review",
+      "type": "boolean"
+     },
+     "to": {
+      "items": {
+       "type": "string"
+      },
+      "title": "To",
+      "type": "array"
+     },
+     "trust": {
+      "title": "Trust",
+      "type": "string"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "from",
+     "to",
+     "trust",
+     "needs_review",
+     "effect",
+     "label"
+    ],
+    "title": "MessageTypeOut",
     "type": "object"
    },
    "ModelNode": {
@@ -9096,6 +10035,167 @@
     "title": "PageUpdate",
     "type": "object"
    },
+   "ParamChange": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "By"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "new": {
+      "title": "New"
+     },
+     "old": {
+      "title": "Old"
+     },
+     "reset": {
+      "title": "Reset",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "old",
+     "new",
+     "reset",
+     "by",
+     "at"
+    ],
+    "title": "ParamChange",
+    "type": "object"
+   },
+   "ParamList": {
+    "additionalProperties": false,
+    "properties": {
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "params": {
+      "items": {
+       "$ref": "#/components/schemas/ParamOut"
+      },
+      "title": "Params",
+      "type": "array"
+     }
+    },
+    "required": [
+     "groups",
+     "params"
+    ],
+    "title": "ParamList",
+    "type": "object"
+   },
+   "ParamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "choices": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Choices",
+      "type": "array"
+     },
+     "default": {
+      "title": "Default"
+     },
+     "group": {
+      "title": "Group",
+      "type": "string"
+     },
+     "high": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "High"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "low": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Low"
+     },
+     "overridden": {
+      "title": "Overridden",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "unit": {
+      "title": "Unit",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value"
+     }
+    },
+    "required": [
+     "key",
+     "group",
+     "kind",
+     "text",
+     "unit",
+     "low",
+     "high",
+     "choices",
+     "default",
+     "value",
+     "overridden"
+    ],
+    "title": "ParamOut",
+    "type": "object"
+   },
    "ParamPreset": {
     "additionalProperties": false,
     "properties": {
@@ -9114,6 +10214,50 @@
      "values"
     ],
     "title": "ParamPreset",
+    "type": "object"
+   },
+   "ParamPresetOut": {
+    "additionalProperties": false,
+    "description": "The overrides alone, a preset to keep and put back.",
+    "properties": {
+     "values": {
+      "additionalProperties": true,
+      "title": "Values",
+      "type": "object"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "values"
+    ],
+    "title": "ParamPresetOut",
+    "type": "object"
+   },
+   "ParamSet": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "overridden": {
+      "title": "Overridden",
+      "type": "boolean"
+     },
+     "value": {
+      "title": "Value"
+     }
+    },
+    "required": [
+     "key",
+     "value",
+     "overridden"
+    ],
+    "title": "ParamSet",
     "type": "object"
    },
    "ParamValue": {
@@ -10310,6 +11454,23 @@
     "title": "Prepare",
     "type": "object"
    },
+   "PresetApplied": {
+    "additionalProperties": false,
+    "properties": {
+     "applied": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Applied",
+      "type": "array"
+     }
+    },
+    "required": [
+     "applied"
+    ],
+    "title": "PresetApplied",
+    "type": "object"
+   },
    "ProbeRequest": {
     "additionalProperties": false,
     "properties": {
@@ -11361,6 +12522,51 @@
     "title": "PublishBody",
     "type": "object"
    },
+   "PublishedRelease": {
+    "additionalProperties": false,
+    "description": "A release in the update store (``updates.Release.public``).",
+    "properties": {
+     "arch": {
+      "title": "Arch",
+      "type": "string"
+     },
+     "channel": {
+      "title": "Channel",
+      "type": "string"
+     },
+     "created": {
+      "title": "Created",
+      "type": "string"
+     },
+     "os": {
+      "title": "Os",
+      "type": "string"
+     },
+     "sha256": {
+      "title": "Sha256",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "channel",
+     "os",
+     "arch",
+     "version",
+     "size",
+     "sha256",
+     "created"
+    ],
+    "title": "PublishedRelease",
+    "type": "object"
+   },
    "PurgeBody": {
     "additionalProperties": false,
     "description": "Delete for good: type the title; ``keep_timeline`` keeps the lines of the Akte (without their\ntexts), ``remove_everything`` (a project only) removes them as well.",
@@ -11715,6 +12921,20 @@
     "title": "Rating",
     "type": "object"
    },
+   "ReadAll": {
+    "additionalProperties": false,
+    "properties": {
+     "read": {
+      "title": "Read",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "read"
+    ],
+    "title": "ReadAll",
+    "type": "object"
+   },
    "RecentChat": {
     "additionalProperties": false,
     "properties": {
@@ -11915,6 +13135,69 @@
      }
     },
     "title": "ReleaseBody",
+    "type": "object"
+   },
+   "ReleasesOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "build_nodes": {
+      "items": {
+       "$ref": "#/components/schemas/BuildNode"
+      },
+      "title": "Build Nodes",
+      "type": "array"
+     },
+     "builds": {
+      "items": {
+       "$ref": "#/components/schemas/BuildOut"
+      },
+      "title": "Builds",
+      "type": "array"
+     },
+     "channel_enabled": {
+      "title": "Channel Enabled",
+      "type": "boolean"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "key_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Key Ids",
+      "type": "array"
+     },
+     "published": {
+      "items": {
+       "$ref": "#/components/schemas/PublishedRelease"
+      },
+      "title": "Published",
+      "type": "array"
+     },
+     "rollout_node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rollout Node"
+     }
+    },
+    "required": [
+     "enabled",
+     "channel_enabled",
+     "key_ids",
+     "build_nodes",
+     "rollout_node",
+     "builds",
+     "published"
+    ],
+    "title": "ReleasesOverview",
     "type": "object"
    },
    "ReminderBody": {
@@ -15258,6 +16541,31 @@
     "title": "SystemVersion",
     "type": "object"
    },
+   "TabAnswered": {
+    "additionalProperties": false,
+    "properties": {
+     "asked": {
+      "additionalProperties": true,
+      "title": "Asked",
+      "type": "object"
+     },
+     "message": {
+      "additionalProperties": true,
+      "title": "Message",
+      "type": "object"
+     },
+     "tab": {
+      "$ref": "#/components/schemas/TabOut"
+     }
+    },
+    "required": [
+     "message",
+     "asked",
+     "tab"
+    ],
+    "title": "TabAnswered",
+    "type": "object"
+   },
    "TabCreate": {
     "additionalProperties": false,
     "properties": {
@@ -15268,6 +16576,78 @@
      }
     },
     "title": "TabCreate",
+    "type": "object"
+   },
+   "TabList": {
+    "additionalProperties": false,
+    "properties": {
+     "tabs": {
+      "items": {
+       "$ref": "#/components/schemas/TabOut"
+      },
+      "title": "Tabs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "tabs"
+    ],
+    "title": "TabList",
+    "type": "object"
+   },
+   "TabOut": {
+    "additionalProperties": false,
+    "description": "A tab (``incognito.Tab.view``); ``messages`` only where the route shows the turns (the\nroutes answer with ``response_model_exclude_unset``). Times are epoch seconds.",
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "created_at": {
+      "title": "Created At",
+      "type": "number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "internet": {
+      "title": "Internet",
+      "type": "boolean"
+     },
+     "messages": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Messages"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "title": "Updated At",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "internet",
+     "count",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "TabOut",
     "type": "object"
    },
    "TabUpdate": {
@@ -18780,7 +20160,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response List Params Api Admin Params Get"
+         "$ref": "#/components/schemas/ParamList"
         }
        }
       },
@@ -18798,7 +20178,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Export Params Api Admin Params Export Get"
+         "$ref": "#/components/schemas/ParamPresetOut"
         }
        }
       },
@@ -18827,7 +20207,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Import Params Api Admin Params Import Put"
+         "$ref": "#/components/schemas/PresetApplied"
         }
        }
       },
@@ -18866,7 +20246,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Reset Param Api Admin Params  Key  Delete"
+         "$ref": "#/components/schemas/ParamSet"
         }
        }
       },
@@ -18913,7 +20293,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Set Param Api Admin Params  Key  Put"
+         "$ref": "#/components/schemas/ParamSet"
         }
        }
       },
@@ -18952,7 +20332,11 @@
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Param History Api Admin Params  Key  History Get"
+         "items": {
+          "$ref": "#/components/schemas/ParamChange"
+         },
+         "title": "Response Param History Api Admin Params  Key  History Get",
+         "type": "array"
         }
        }
       },
@@ -23109,9 +24493,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Listing Api Handovers Get",
-         "type": "object"
+         "$ref": "#/components/schemas/HandoverList"
         }
        }
       },
@@ -23137,9 +24519,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Prepare Api Handovers Post",
-         "type": "object"
+         "$ref": "#/components/schemas/HandoverOut"
         }
        }
       },
@@ -23179,9 +24559,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Api Handovers  Handover Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/HandoverOut"
         }
        }
       },
@@ -23221,9 +24599,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Cancel Api Handovers  Handover Id  Cancel Post",
-         "type": "object"
+         "$ref": "#/components/schemas/HandoverOut"
         }
        }
       },
@@ -23264,9 +24640,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response File Api Handovers  Handover Id  File Get",
-         "type": "object"
+         "$ref": "#/components/schemas/HandoverFile"
         }
        }
       },
@@ -23317,9 +24691,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Send Api Handovers  Handover Id  Send Post",
-         "type": "object"
+         "$ref": "#/components/schemas/HandoverOut"
         }
        }
       },
@@ -23530,9 +24902,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Listing Api Inbox Get",
-         "type": "object"
+         "$ref": "#/components/schemas/InboxListing"
         }
        }
       },
@@ -23560,9 +24930,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Counts Api Inbox Counts Get",
-         "type": "object"
+         "$ref": "#/components/schemas/InboxCounts"
         }
        }
       },
@@ -23599,9 +24967,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read All Api Inbox Read All Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ReadAll"
         }
        }
       },
@@ -23675,9 +25041,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Open Item Api Inbox  Item Id  Open Post",
-         "type": "object"
+         "$ref": "#/components/schemas/InboxItemOut"
         }
        }
       },
@@ -23718,9 +25082,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Resolve Item Api Inbox  Item Id  Resolve Post",
-         "type": "object"
+         "$ref": "#/components/schemas/InboxItemOut"
         }
        }
       },
@@ -23757,9 +25119,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Listing Api Incognito Get",
-         "type": "object"
+         "$ref": "#/components/schemas/TabList"
         }
        }
       },
@@ -23785,9 +25145,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Create Api Incognito Post",
-         "type": "object"
+         "$ref": "#/components/schemas/TabOut"
         }
        }
       },
@@ -23856,9 +25214,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Tab Api Incognito  Tab Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/TabOut"
         }
        }
       },
@@ -23905,9 +25261,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Update Tab Api Incognito  Tab Id  Patch",
-         "type": "object"
+         "$ref": "#/components/schemas/TabOut"
         }
        }
       },
@@ -23954,11 +25308,9 @@
     "responses": {
      "200": {
       "content": {
-       "application/json": {
-        "schema": {}
-       }
+       "image/*": {}
       },
-      "description": "Successful Response"
+      "description": "the picture"
      },
      "422": {
       "content": {
@@ -24004,9 +25356,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Send Api Incognito  Tab Id  Messages Post",
-         "type": "object"
+         "$ref": "#/components/schemas/TabAnswered"
         }
        }
       },
@@ -28101,9 +29451,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Chain Api Project Chains  Chain Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ChainDetail"
         }
        }
       },
@@ -28144,9 +29492,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Stop Chain Api Project Chains  Chain Id  Stop Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ChainStopped"
         }
        }
       },
@@ -28827,9 +30173,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Message Registry Api Project Messages Registry Get",
-         "type": "object"
+         "$ref": "#/components/schemas/MessageRegistry"
         }
        }
       },
@@ -29834,9 +31178,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Decide Proposal Api Project Nodes  Node Id  Proposal Post",
-         "type": "object"
+         "$ref": "#/components/schemas/NodeOut"
         }
        }
       },
@@ -30895,9 +32237,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Chains Api Project Projects  Project Id  Chains Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ChainList"
         }
        }
       },
@@ -31153,9 +32493,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Messages Api Project Projects  Project Id  Messages Get",
-         "type": "object"
+         "$ref": "#/components/schemas/MessageList"
         }
        }
       },
@@ -32079,9 +33417,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Overview Api Releases Get",
-         "type": "object"
+         "$ref": "#/components/schemas/ReleasesOverview"
         }
        }
       },
@@ -32109,9 +33445,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Start Build Api Releases Builds Post",
-         "type": "object"
+         "$ref": "#/components/schemas/BuildOut"
         }
        }
       },
@@ -32151,9 +33485,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Read Build Api Releases Builds  Build Id  Get",
-         "type": "object"
+         "$ref": "#/components/schemas/BuildOut"
         }
        }
       },
@@ -32205,9 +33537,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Manifests Api Releases Builds  Build Id  Manifests Get",
-         "type": "object"
+         "$ref": "#/components/schemas/Manifests"
         }
        }
       },
@@ -32257,9 +33587,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Publish Api Releases Builds  Build Id  Publish Post",
-         "type": "object"
+         "$ref": "#/components/schemas/BuildOut"
         }
        }
       },
@@ -32310,9 +33638,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Rollout Api Releases Builds  Build Id  Rollout Post",
-         "type": "object"
+         "$ref": "#/components/schemas/BuildOut"
         }
        }
       },
