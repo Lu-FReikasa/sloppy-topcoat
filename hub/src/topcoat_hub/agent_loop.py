@@ -424,6 +424,20 @@ def drop_stray_keys(
     return {k: v for k, v in call_input.items() if k not in dropped}, dropped
 
 
+def _earlier_inputs(s: "_Run", node: str) -> list[tuple[str, dict[str, Any]]]:
+    """(capability, input) of the run's calls on this node that brought a result, oldest first
+    (``s.seen`` keeps the call keys in the order the results came)."""
+    out: list[tuple[str, dict[str, Any]]] = []
+    for key in s.seen:
+        try:
+            n, capability, call_input = json.loads(key)
+        except (ValueError, TypeError):
+            continue
+        if n == node and isinstance(call_input, dict):
+            out.append((str(capability), call_input))
+    return out
+
+
 def call_key(node: str, capability: str, call_input: dict[str, Any]) -> str:
     """What makes two tool calls "the same call": the node, the capability and the input as it
     reads after normalisation (a shell command without display flags and ``| head``, a search
@@ -2311,10 +2325,33 @@ class AgentLoop:
                 a.capability, a.input, match.get("input_schema"), self._named_window(s)
             )
             fitted += timed
+            a.input, filled, unsent = tool_inputs.missing_required(
+                a.capability,
+                a.input,
+                match.get("input_schema"),
+                _earlier_inputs(s, a.node),
+                [str(t["capability"]) for t in tools if t["node"] == a.node],
+            )
+            fitted += filled
             if fitted:
                 notes += fitted
                 info = {**info, "input": a.input}
             changed += fitted
+            if unsent is not None:
+                # a required input stays missing: the node would refuse it (invalid_input) and
+                # its words name no place to read (live U1 u-d08d: three calls, then no_progress)
+                key = call_key(a.node, a.capability, a.input)
+                if key in s.failed_keys:
+                    s.repeats += 1
+                    s.same_results.append("a repeat of a failed call")
+                s.failed_keys[key] = f"invalid_input: {unsent[:200]}"
+                await self._observe(
+                    s,
+                    "error",
+                    prompts.observation(None, label, f"invalid_input: {unsent}"),
+                    tool={**info, "ok": False, "code": "invalid_input"},
+                )
+                return
         raw_input = json.dumps(a.input, ensure_ascii=False) if isinstance(a.input, dict) else ""
         if _ID_START.search(raw_input):
             seen = "\n".join(str(m.get("content") or "") for m in s.transcript)

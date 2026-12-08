@@ -23,6 +23,13 @@ Since node build 0.2.23, docker.logs failed on ``lines: 1000`` (the node takes a
   media.history on nodes before 0.2.29) refused a call with ``until`` although its intent is
   clear. ``until`` is left out and the note says the read runs from since to now, so later
   entries may be in the answer. A tool that takes ``until`` is left alone.
+* ``missing_required``: a call without a text input its schema requires (live U1 u-d08d: three
+  files.search calls without ``path``, each refused by the node as invalid_input, and the run ended
+  without progress). When the run's earlier calls of the same tool group on the same node that
+  brought a result used exactly one value for it, that value is filled in, with a note: the call
+  then reads where the run already read. Otherwise the hub refuses the call before it goes out,
+  naming the missing input with its schema text, the values the run already used there and, for a
+  file tool, files.list (which names the released folders).
 
 Nothing here widens what a call may do: the input only gets narrower or moves to another read-only
 capability of the same node that the run already has, and the call then passes every check a
@@ -63,6 +70,62 @@ def blank_text(
         del out[key]
         notes.append(f"left out the empty {key}: {capability} without it uses its default")
     return out, notes
+
+
+def _blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and value.strip().lower() in _NOTHING)
+
+
+def missing_required(
+    capability: str,
+    call_input: dict[str, Any],
+    schema: Any,
+    earlier: list[tuple[str, dict[str, Any]]],
+    offered: list[str],
+) -> tuple[dict[str, Any], list[str], str | None]:
+    """The input with a missing required text input filled from the run's own earlier calls, its
+    notes, and a refusal when one stays missing (see the module text). ``earlier`` are the
+    (capability, input) of the run's calls on this node that brought a result, oldest first;
+    ``offered`` the capabilities the run has on this node."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict) or not isinstance(call_input, dict):
+        return call_input, [], None
+    required = [k for k in schema.get("required") or [] if isinstance(k, str)]
+    missing = [
+        k
+        for k in required
+        if isinstance(props.get(k), dict)
+        and props[k].get("type") == "string"
+        and _blank(call_input.get(k))
+    ]
+    if not missing:
+        return call_input, [], None
+    group = capability.split(".", 1)[0] + "."
+    out, notes, left = dict(call_input), [], []
+    for key in missing:
+        used: list[str] = []
+        for cap, inp in earlier:
+            value = inp.get(key) if cap.startswith(group) and isinstance(inp, dict) else None
+            if isinstance(value, str) and value.strip() and value.strip() not in used:
+                used.append(value.strip())
+        if len(used) == 1:
+            out[key] = used[0]
+            notes.append(
+                f"added {key}={used[0]!r}: {capability} needs a {key} and this run read there"
+            )
+            continue
+        text = str(props[key].get("description") or "").strip()
+        line = f"{capability} needs the input {key!r}" + (f" ({text})" if text else "")
+        if used:
+            shown = ", ".join(repr(u[:200]) for u in used[:8])
+            line += f"; this run used {shown} on this node"
+        left.append(line)
+    if not left:
+        return out, notes, None
+    refusal = "The call was not sent: " + "; ".join(left) + "."
+    if group == "files." and "files.list" in offered and capability != "files.list":
+        refusal += " files.list without a path names the released folders."
+    return out, notes, refusal
 
 
 _NOT_TIMED = ("github.", "web.", "repo.", "project.")
