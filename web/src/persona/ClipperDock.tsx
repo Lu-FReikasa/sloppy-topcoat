@@ -253,7 +253,8 @@ export function ClipperDock({
         value={text}
         placeholder={t("figure.dock.placeholder", { name: figure.name })}
         aria-label={t("figure.dock.placeholder", { name: figure.name })}
-        data-esc-first=""
+        // only while typing here: the dock is on screen all the time (#815)
+        data-esc-first="focus"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
@@ -339,7 +340,8 @@ export function ClipperDock({
               value={text}
               placeholder={t("figure.dock.placeholder", { name: figure.name })}
               aria-label={t("figure.dock.placeholder", { name: figure.name })}
-              data-esc-first=""
+              // only while typing here (#815)
+              data-esc-first="focus"
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {

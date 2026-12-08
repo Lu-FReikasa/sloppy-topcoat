@@ -308,3 +308,58 @@ async def test_the_card_makes_the_scope_and_the_view_shows_it(client: TestClient
     assert made_en.status_code == 201, made_en.text
     assert made_en.json()["mandate"]["text"] == before["large_task"]["scope_text"]["en"]
     assert "14 days" in made_en.json()["mandate"]["text"]
+
+
+@pytest.mark.asyncio
+async def test_the_routes_answer_the_sub_tasks_and_a_tick_of_a_finished_large_task(
+    client: TestClient,
+) -> None:
+    """The view with its sub-tasks and a tick through the API: a large task whose sub-tasks are all
+    done ends at once (nothing starts) and its rollout is ready."""
+    store, large, coord, _ = await _setup(client)
+    await coord.decompose(USER, large.id, asker(ANSWER), read)
+    shown = client.get(f"/api/project/nodes/{large.id}/large-task", headers=AUTH).json()
+    by_id = {s["id"]: s for s in shown["subtasks"]}
+    assert by_id["s2"]["depends_on"] == ["s1"] and by_id["s1"]["result"] is None
+    assert by_id["s1"]["status"] == "todo" and by_id["s1"]["next"]
+    for s in shown["subtasks"]:
+        node = await store.get_node(USER, uuid.UUID(s["node_id"]))
+        await store.update_node(USER, node.id, revision=node.revision, status="done")
+    ticked = client.post(f"/api/project/nodes/{large.id}/large-task/tick", headers=AUTH)
+    assert ticked.status_code == 200, ticked.text
+    body = ticked.json()
+    assert body["tick"] == {
+        "started": [], "replanned": [], "blocked": [], "stopped": "", "done": True
+    }  # fmt: skip
+    assert body["large_task"]["rollout"] == {"ready": True}
+    assert body["large_task"]["large_task"]["state"] == "done"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("grant", ["free", None])
+async def test_the_decompose_route_answers_filed_or_a_change_set(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, grant: str | None
+) -> None:
+    """``POST /decompose`` through the API with the model port faked: under the grant the sub-tasks
+    are filed at once, without it the answer names a change set; both answers carry the view."""
+    from topcoat_hub.api import vorhaben as api_vorhaben
+
+    async def outline(path: str) -> list[dict[str, Any]]:
+        return []
+
+    monkeypatch.setattr(
+        api_vorhaben, "_ports", lambda request, user_id, large: (asker(ANSWER), read, outline)
+    )
+    _, large, _, _ = await _setup(client, grant=grant)
+    made = client.post(f"/api/project/nodes/{large.id}/decompose", headers=AUTH)
+    assert made.status_code == 201, made.text
+    body = made.json()
+    assert body["summary"] == "Teilaufgaben" and body["model"] == "coder@node-amd"
+    assert body["large_task"]["large_task"]["id"] == str(large.id)
+    if grant == "free":
+        assert len(body["filed"]) == 4 and body["change_set"] is None
+        assert {s["id"] for s in body["large_task"]["subtasks"]} == {"s1", "s2", "s3", "r1"}
+    else:
+        assert body["filed"] == [] and body["change_set"]
+        assert body["large_task"]["subtasks"] == []
+        assert body["large_task"]["large_task"]["state"] == "planning"

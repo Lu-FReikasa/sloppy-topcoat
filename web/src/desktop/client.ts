@@ -71,12 +71,32 @@ export function onClientResult(fn: (r: ClientResult) => void): () => void {
 }
 
 /** What stands open on the page and closes with Esc before the overlay does. */
-const CLOSES_FIRST =
-  "[aria-modal='true'], .dt-palette-backdrop, .dt-me-menu, [data-esc-first], details[open][data-esc-open]";
+const CLOSES_FIRST = "[aria-modal='true'], .dt-palette-backdrop, .dt-me-menu, details[open][data-esc-open]";
 
 /** A `<details data-esc-open>` menu counts only while open; Esc with the focus outside it closes it
  *  here, since the page's own Esc handling on the menu would not get the key. */
 const OPEN_DETAILS_MENU = "details[open][data-esc-open]";
+
+/** Whether a `[data-esc-first]` element is in use now (#815). Being on the page is not enough: the
+ *  figure dock's input sits there all the time, and a page kept in a window behind another one does
+ *  not take the key either. It counts only while it is shown, its window (if any) is the one in
+ *  front, and, for `data-esc-first="focus"`, while the focus is inside it. */
+function escFirstInUse(el: Element): boolean {
+  if (el.getAttribute("data-esc-first") === "focus" && !el.contains(document.activeElement)) return false;
+  if (el.closest("[hidden], [inert], [aria-hidden='true']")) return false;
+  if (typeof (el as HTMLElement).checkVisibility === "function" && !(el as HTMLElement).checkVisibility()) return false;
+  const win = el.closest(".dt-program");
+  return !win || win.classList.contains("dt-focused");
+}
+
+/** The element that takes this Esc before the overlay does, or null. */
+function closesFirst(): Element | null {
+  return (
+    document.querySelector(CLOSES_FIRST) ??
+    Array.from(document.querySelectorAll("[data-esc-first]")).find(escFirstInUse) ??
+    null
+  );
+}
 
 /** Esc while the overlay is up is the client's key; it gives it to the page here: something open
  *  closes (the page's own Esc handling gets the key), else the overlay goes. */
@@ -84,7 +104,7 @@ export function installEscape(): () => void {
   const c = global();
   if (!c) return () => undefined;
   const escape = () => {
-    const open = document.querySelector(CLOSES_FIRST);
+    const open = closesFirst();
     if (open) {
       const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
       if (open.matches(OPEN_DETAILS_MENU) && !open.contains(target)) {
