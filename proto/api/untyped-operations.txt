@@ -1,17 +1,7 @@
 # Operations whose success answer has no typed body yet (openapi_contract.py).
 # The list may only shrink: type an operation, then run the --shrink command.
-GET /api/node/update/binary
-GET /api/project/nodes/{node_id}/large-task
 GET /api/project/projects/{project_id}/export
-GET /api/project/projects/{project_id}/mandates
-GET /api/updates
 GET /v1/models
-POST /api/project/mandates/{mandate_id}/revoke
-POST /api/project/nodes/{issue_id}/probe-mandate
-POST /api/project/nodes/{node_id}/decompose
-POST /api/project/nodes/{node_id}/large-task/tick
-POST /api/project/nodes/{node_id}/workshop-scope
-POST /api/project/nodes/{order_id}/mandate
 POST /v1/chat/completions
 POST /v1/completions
 POST /v1/embeddings

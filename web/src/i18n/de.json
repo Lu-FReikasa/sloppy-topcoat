@@ -4286,6 +4286,7 @@
     "heading": "Anwendungen",
     "intro": "Alles, was Topcoat kann, an einem Ort. Ein Klick öffnet die Anwendung; an jedem Fenster holst du den Assistenten mit AltGr+C.",
     "paletteHint": "Schneller: Strg+K findet jede Anwendung, Ansicht und Einstellung beim Namen.",
+    "newChat": "Neuer Chat",
     "purpose": {
       "research": "Fragen gründlich recherchieren lassen; Berichte und Quellen in der Ablage.",
       "project": "Projekte planen: Aufgaben, Entscheidungen, offene Fragen.",
@@ -4315,7 +4316,10 @@
     "pin": "Offen halten",
     "unpin": "Lösen",
     "done": "Erledigt",
-    "running": "arbeitet"
+    "running": "arbeitet",
+    "newTitle": "Neuer Chat",
+    "newWith": "Neuer Chat mit {{app}}",
+    "newFailed": "Der Chat konnte nicht gestartet werden. Versuch es noch einmal."
   },
   "confirm": {
     "yes": "Ja",

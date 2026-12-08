@@ -169,7 +169,7 @@ export function renderModule(
   const { api, me, nodes } = ctx;
   switch (id) {
     case "page.home":
-      return <HomePage workspaces={win.boot?.workspaces ?? []} modules={win.boot?.modules ?? []} self={win.workspace} />;
+      return <HomePage api={api} workspaces={win.boot?.workspaces ?? []} modules={win.boot?.modules ?? []} self={win.workspace} />;
     case "page.inbox":
       return <InboxPage api={api} tick={ctx.inboxTick} />;
     case "page.incognito":

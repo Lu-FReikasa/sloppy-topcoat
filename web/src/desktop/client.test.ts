@@ -92,6 +92,62 @@ describe("the client's Esc", () => {
   });
 });
 
+describe("the client's Esc and esc-first elements (#815)", () => {
+  const setup = () => {
+    (window as unknown as { topcoatClient: object }).topcoatClient = { config: { key: "ctrl+alt+Space" } };
+    const assign = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
+    const stop = installEscape();
+    const escape = (window as unknown as { topcoatClient: { escape: () => void } }).topcoatClient.escape;
+    return { assign, stop, escape };
+  };
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("a mounted but idle esc-first input does not block hiding; while typing in it, it takes Esc", () => {
+    const { assign, stop, escape } = setup();
+    document.body.innerHTML = '<button id="elsewhere">x</button><textarea data-esc-first="focus"></textarea>';
+    const dock = document.querySelector("textarea")!;
+    const pressed = vi.fn();
+    dock.addEventListener("keydown", pressed);
+    (document.getElementById("elsewhere") as HTMLButtonElement).focus();
+    escape();
+    expect(assign).toHaveBeenCalledWith("?client=hide");
+    expect(pressed).not.toHaveBeenCalled();
+
+    assign.mockClear();
+    dock.focus();
+    escape();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(assign).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("an esc-first page in a window behind another, or a hidden one, does not block hiding", () => {
+    const { assign, stop, escape } = setup();
+    document.body.innerHTML =
+      '<div class="dt-program"><div class="sheet-stage" data-esc-first=""></div></div>' +
+      '<div class="dt-program dt-focused"><p>front</p></div>' +
+      '<div hidden><input data-esc-first=""></div>';
+    escape();
+    expect(assign).toHaveBeenCalledWith("?client=hide");
+
+    // the stage's window in front: the stage takes Esc first
+    assign.mockClear();
+    const wins = document.querySelectorAll(".dt-program");
+    wins[1]!.classList.remove("dt-focused");
+    wins[0]!.classList.add("dt-focused");
+    const pressed = vi.fn();
+    document.addEventListener("keydown", pressed);
+    escape();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(assign).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", pressed);
+    stop();
+  });
+});
+
 describe("installOverlayMotion", () => {
   it("plays the arrival when shown and the leaving before it asks to hide", () => {
     vi.useFakeTimers();
