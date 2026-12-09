@@ -883,3 +883,31 @@ message in the employee's words: the task, what to find out, and its result as i
 context, D74: the filter of D65 stands only in front of the secretary), its question back, or that it is not done
 yet. A later click returns the same conversation while it exists, else makes a new one. 404 for an order that is not
 the person's. The button is the person's own click and changes nothing but the person's conversations.
+
+### Sheets
+
+The program Sheets (chord sheets, setlists, the research profile `sheets`); data model, capo and
+transposition and the research are described in [SHEETS.md](SHEETS.md). Every route is scoped to the
+caller (D20): another person's sheet, setlist or research job is a 404. Errors are
+`{code, message}`; `422 invalid` for a text that is no sheet.
+
+- **Sheets.** `GET /api/sheets` → `{sheets: [summary]}` (summary: `id, title, artist, instrument, key, capo,
+  capo_view, view_transpose, version_note, sources` (a count), `report_id, created_at, updated_at`).
+  `POST /api/sheets {text (≤ 100 000), format? chordpro|plain, instrument? guitar|piano, title?, artist?,
+  version_note?}` → `201` the sheet. `GET /api/sheets/{id}?instrument=&capo_view=&transpose=-11..11` → the
+  summary plus `view` (the rendered sheet for that view; the query changes only this view) and
+  `source_list [{url, title, version, note}]`. `PATCH /api/sheets/{id}` with any of `text, format,
+  instrument, capo_view, capo (0..12), transpose (-11..11, rewrites the chords), view_transpose (-11..11),
+  title, artist, version_note` → the sheet. `DELETE /api/sheets/{id}` → `204` (its setlist items go with it).
+- **Compare.** `GET /api/sheets/{id}/compare?source=n` or `?other={sheet id}` → the differences after
+  transposition and capo are taken out (`kind, where, a, b, note` each).
+- **Setlists** (declared before `/{id}`). `GET /api/sheets/setlists` → `{setlists: [{id, name, items:
+  [{sheet_id, newest}], created_at, updated_at}]}`; `POST /api/sheets/setlists {name, items?}` → `201`;
+  `GET|PATCH|DELETE /api/sheets/setlists/{id}` (PATCH: `name?`, `items?` = the whole new order, at most
+  200).
+- **Research.** `POST /api/sheets/research {song (1-200), artist?, instrument? guitar|piano, wish? (≤ 300)}` →
+  `202` job (`409 no_web` / `no_markup` without a usable web node, `429 busy` with 2 running);
+  `GET /api/sheets/research` → `{jobs}`; `GET /api/sheets/research/{id}` → job `{id, profile, song, artist,
+  instrument, wish, status, steps (the last 40), sheet_id, report_id, error, started, finished}`. Jobs live in
+  memory, an hour after they end.
+
