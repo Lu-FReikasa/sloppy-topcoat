@@ -670,19 +670,11 @@ export function TalkPage({
                   settings?.user.internet ?? true,
                 )
               }
+              screenRead={screenRead}
               pinned={detail.pinned}
               onPin={(pinned) => void update(detail.id, { pinned })}
               onDone={() => void update(detail.id, { done: true })}
             />
-          )}
-          {screenRead && (
-            <p
-              className="talk-screen-mark"
-              data-testid="screen-read-mark"
-              title={t("talk.screenReadHint")}
-            >
-              {t("talk.screenRead")}
-            </p>
           )}
           {headerActions && (
             <div className="talk-head-actions">{headerActions}</div>

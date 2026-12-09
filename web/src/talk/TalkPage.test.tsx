@@ -216,11 +216,38 @@ describe("TalkPage", () => {
       ],
     });
     const mark = await screen.findByTestId("screen-read-mark");
-    expect(mark.textContent).toBe("Bildschirm gelesen: kein Internet, kein Gedächtnis");
-    expect(screen.getByTestId("talk-head").contains(mark)).toBe(true);
+    expect(mark.textContent).toBe("Bildschirm gelesen, kein Gedächtnis");
+    // in the origin's one line, not a line of its own
+    expect(screen.getByTestId("chat-origin").contains(mark)).toBe(true);
     // the origin beside it says what holds now, not "internet on"
     expect(screen.getByTestId("talk-head").textContent).toContain("Internet aus");
     expect(screen.getByTestId("talk-head").textContent).not.toContain("Internet an");
+  });
+
+  it("keeps the header to one short line: the tool list, in the person's language, behind Tools", async () => {
+    const tools = {
+      groups: [
+        { key: "docker", label: "Docker containers, their logs and compose projects" },
+        { key: "brand-new", label: "Brand-new group" },
+      ],
+      nodes: [],
+      internet: { node: null },
+    };
+    const mock = setup({ ...CONV, messages: [msg(1, "user", "Hello?")] }, [CONV], {
+      "GET /api/chat/tools": tools,
+      "GET /api/chat/tools?application=chat": tools,
+    });
+    await screen.findByText("Hello?");
+    await waitFor(() => expect(mock.calls.some((c) => c.url.startsWith("/api/chat/tools"))).toBe(true));
+    const origin = screen.getByTestId("chat-origin");
+    const list = screen.getByTestId("chat-origin-tools") as HTMLDetailsElement;
+    expect(list.open).toBe(false);
+    expect(origin.textContent).toContain("Werkzeuge");
+    expect(origin.textContent).toMatch(/Internet (an|aus)/);
+    await waitFor(() => expect(list.textContent).toContain("Docker-Container"));
+    // the hub's English label is the fallback for a group the GUI has no name for
+    expect(list.textContent).toContain("Brand-new group");
+    expect(list.textContent).not.toContain("Docker containers, their logs");
   });
 
   it("shows no screen mark in a chat that never read the screen", async () => {

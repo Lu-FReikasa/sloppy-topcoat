@@ -2261,7 +2261,7 @@
     }
   },
   "talk": {
-    "screenRead": "Bildschirm gelesen: kein Internet, kein Gedächtnis",
+    "screenReadShort": "Bildschirm gelesen, kein Gedächtnis",
     "screenReadHint": "Eine Antwort in diesem Chat hat deinen Bildschirm gelesen. Bildschirmtext bleibt in deinem Netz, darum sucht dieser Chat nicht im Internet und merkt sich nichts. Frag in einem neuen Chat nach dem Internet.",
     "reference": "Referenz kopieren",
     "copied": "Kopiert",
@@ -4338,6 +4338,7 @@
     "started": "Recherche gestartet – der Fortschritt steht unten, der Bericht kommt in Recherche › Bibliothek."
   },
   "chatOrigin": {
+    "toolsButton": "Werkzeuge",
     "tools": "darf nutzen: {{tools}}",
     "noTools": "keine Werkzeuge",
     "internetOn": "Internet an",

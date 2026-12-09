@@ -2261,7 +2261,7 @@
     }
   },
   "talk": {
-    "screenRead": "Read your screen: no internet, no memory",
+    "screenReadShort": "Screen read, no memory",
     "screenReadHint": "An answer in this chat read your screen. Screen text stays on your network, so this chat makes no internet search and keeps nothing in the memory. Ask for the internet in a new chat.",
     "reference": "Copy reference",
     "copied": "Copied",
@@ -4338,6 +4338,7 @@
     "started": "Research started – its progress follows below, the report goes to Research › Shelf."
   },
   "chatOrigin": {
+    "toolsButton": "Tools",
     "tools": "may use: {{tools}}",
     "noTools": "no tools",
     "internetOn": "internet on",
