@@ -155,12 +155,18 @@ _CARD_PLACEHOLDER = re.compile(
     r"|confirmation[ \t]+card|card)\b[^\]\[()\n]*[\])][ \t*_.]*$\n?",
     re.I | re.M,
 )
+# a fenced code block, fence lines included (an unclosed fence runs to the end)
+_CODE_FENCE = re.compile(r"(^[ \t]*(?:```|~~~).*?(?:^[ \t]*(?:```|~~~)[^\n]*$|\Z))", re.M | re.S)
 
 
 def strip_card_placeholder(text: str) -> str:
     """The answer without lines that stand in for a card ("[Karte zur Freigabe …]"): the hub
     shows a real card under the answer or none, never one written as text."""
-    out = _CARD_PLACEHOLDER.sub("", text)
+    # code the person asked for stays as written (an INI section "[card]" is no placeholder)
+    parts = _CODE_FENCE.split(text)
+    out = "".join(p if i % 2 else _CARD_PLACEHOLDER.sub("", p) for i, p in enumerate(parts))
+    if out == text:
+        return text  # nothing stood in for a card: the answer is not touched at all
     return re.sub(r"\n{3,}", "\n\n", out).strip() or text
 
 
