@@ -10,7 +10,8 @@ window, region or tab, or what frame is around it.
   folder holds the view component, its helpers and their tests, nothing else.
 - The component takes plain props: the API client, the props the module registry passes
   (`layout/modules/meta.ts` lists them), and the ticks it reloads on. It reads data through the API client
-  and shows confirmations through the trusted shell (`shell/`), never through its own dialogs.
+  and asks for confirmations through the trusted shell (`shell/`; until those parts move, `components/askConfirm`
+  and `agent/Proposals`), never through its own dialogs.
 - A view may import shared building blocks (`api/`, `chat/Markdown`, `components/`, `types`, i18n) and
   other views' exported pieces.
 

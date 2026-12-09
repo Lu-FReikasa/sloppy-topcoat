@@ -2,9 +2,13 @@
 
 The **trusted shell** (D113): the parts no theme may restyle or replace, because they carry a person's
 decision or identity. Theme CSS is nested under the desktop root (`.dt-root`, `desktop/theme.ts`), so
-only what is drawn outside that root is out of a theme's reach. Sign-in already is; the approval cards
-and confirmations are still drawn inside the views today, so a theme's CSS reaches them. Moving each
-part here is where it gets out of the theme's reach.
+only what is drawn outside that root is out of a theme's reach. Where each part stands today:
+
+- Sign-in is drawn before the desktop exists: out of reach.
+- `askConfirm` is the browser's own `confirm`, or in the desktop client a dialog appended to
+  `document.body`: out of reach.
+- The approval cards (`ProposalCard`) and `Dialog` are drawn inside the views, under `.dt-root`: a
+  theme's CSS reaches them. Moving them here, drawn outside that root, is where D113's promise gets built.
 
 **What goes here**
 
