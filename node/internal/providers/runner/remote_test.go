@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -16,6 +17,9 @@ import (
 // allow-list, the log arrives for the memory figures, and the gateway reaches the server through
 // the part's socket.
 func TestALoadRunsInTheModelRunnerPart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the model-runner part runs in a Linux container only; runner.part is a unix:///path socket")
+	}
 	fs := &fakeStarter{log: cudaLog}
 	var client *modelrunner.Client
 	var part *modelrunner.Server

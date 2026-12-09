@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -97,6 +98,7 @@ type fixture struct {
 
 func setup(t *testing.T) *fixture {
 	t.Helper()
+	skipOffLinux(t)
 	dir := t.TempDir()
 	f := &fixture{runtime: filepath.Join(dir, "runtime"), models: filepath.Join(dir, "models")}
 	for _, d := range []string{filepath.Join(f.runtime, "b1-cpu"), f.models, filepath.Join(dir, "keys")} {
@@ -367,5 +369,70 @@ func TestMemoryComesFromACgroupV1Too(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(v1, "memory.limit_in_bytes"), []byte("9223372036854771712\n"), 0o600)
 	if lim, _ := memoryFrom(dir, "/nonexistent"); lim != 0 {
 		t.Fatalf("no limit in v1 is no limit: %d", lim)
+	}
+}
+
+// Starts that run at the same time count against MaxProcesses before their process exists
+// (review of PR #906): the check and the insert are apart, with the start in between.
+func TestConcurrentStartsStayWithinMaxProcesses(t *testing.T) {
+	f := setup(t)
+	gate := make(chan struct{})
+	var entered sync.WaitGroup
+	inner := f.srv.opts.Start
+	var innerMu sync.Mutex // the fixture's starter appends to a slice
+	f.srv.opts.Start = func(ctx context.Context, bin string, args []string, dir string, out io.Writer) (proc.Process, error) {
+		entered.Done()
+		<-gate
+		innerMu.Lock()
+		defer innerMu.Unlock()
+		return inner(ctx, bin, args, dir, out)
+	}
+	n := MaxProcesses + 1
+	ports := make([]int, n)
+	for i := range ports {
+		p, err := f.client.FreePort()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ports[i] = p
+	}
+	key := nodeKey(t)
+	entered.Add(MaxProcesses)
+	errs := make(chan error, n)
+	for _, port := range ports {
+		go func() {
+			_, err := f.client.Starter()(context.Background(), f.bin, f.args(port, key), "", io.Discard)
+			errs <- err
+		}()
+	}
+	refused := 0
+	// MaxProcesses starts wait in the starter; the one more is refused while they wait
+	select {
+	case err := <-errs:
+		if err == nil || !strings.Contains(err.Error(), "servers already") {
+			t.Fatalf("the start past the cap: %v", err)
+		}
+		refused++
+	case <-time.After(5 * time.Second):
+		t.Fatal("no start was refused while the cap was taken by starts in flight")
+	}
+	entered.Wait()
+	close(gate)
+	for range MaxProcesses {
+		if err := <-errs; err != nil {
+			t.Fatalf("a start within the cap: %v", err)
+		}
+	}
+	if refused != 1 {
+		t.Fatalf("refused %d", refused)
+	}
+}
+
+// skipOffLinux: the part runs only in a Linux container and runner.part is a unix:///path socket;
+// a Windows node never drives one (its temp paths are no such URL, and bind fails on long ones).
+func skipOffLinux(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the model-runner part runs in a Linux container only")
 	}
 }

@@ -81,6 +81,9 @@ type Server struct {
 	next  int
 	procs map[int]*process
 	ports map[int]time.Time // handed out by /port, not used by a start yet
+	// starting counts starts past the checks whose process is not in procs yet: MaxProcesses
+	// holds for concurrent starts too.
+	starting int
 }
 
 type process struct {
@@ -201,7 +204,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	if len(s.procs) >= MaxProcesses {
+	if len(s.procs)+s.starting >= MaxProcesses {
 		s.mu.Unlock()
 		s.refuse(w, "start", fmt.Errorf("the part runs %d servers already", MaxProcesses))
 		return
@@ -214,18 +217,28 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	delete(s.ports, port)
 	s.next++
 	id := s.next
+	s.starting++
 	s.mu.Unlock()
-	if err := os.WriteFile(keyFile, []byte(req.Key), 0o600); err != nil {
+	started := false
+	defer func() {
+		s.mu.Lock()
+		s.starting--
+		s.mu.Unlock()
+		if !started {
+			_ = os.Remove(keyFile)
+		}
+	}()
+	if err := writeNew(keyFile, req.Key); err != nil {
 		http.Error(w, "write the key file: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	out := &logBuffer{}
 	p, err := s.opts.Start(r.Context(), bin, args, filepath.Dir(bin), out)
 	if err != nil {
-		_ = os.Remove(keyFile)
 		http.Error(w, "start llama-server: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	started = true
 	pr := &process{id: id, port: port, p: p, out: out, key: keyFile}
 	s.mu.Lock()
 	s.procs[id] = pr
@@ -236,6 +249,20 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	}()
 	s.log.Info("llama-server started", "id", id, "port", port, "pid", p.PID())
 	writeJSON(w, map[string]int{"id": id, "pid": p.PID()})
+}
+
+// writeNew writes a new key file (0600) and never one that exists: two starts never share or
+// overwrite a key.
+func writeNew(path, key string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // a name the part builds in its own key dir
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(key); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // checkBin accepts only llama-server inside the runtime volume (after resolving links).
