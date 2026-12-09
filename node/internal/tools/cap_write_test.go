@@ -76,6 +76,7 @@ func TestWriteCapabilitiesAreNotReadOnlyAndExistOnlyWhereTheConfigNamesWhatMayRe
 func TestDockerRestartRestartsOnlyAListedContainerAndReportsTheStateAfterwards(t *testing.T) {
 	p := newFakeWriteProxy(t)
 	d := dockerWithTwoContainers(t)
+	d.inspect["blocked"] = `{"Id":"cccccccccccc","Name":"/blocked","State":{"Status":"running"}}`
 	o := Options{Docker: d.client(), DockerWrite: p.writer(t), RestartContainers: []string{"web", "blocked", "ghost"}}
 	out, err := invoke(t, o, "docker.restart", `{"container":"web","timeout_seconds":5}`)
 	if err != nil {
@@ -154,5 +155,36 @@ func TestServiceRestartRestartsOnlyAListedUnit(t *testing.T) {
 	}
 	if c.called() != n {
 		t.Fatalf("a refused unit ran a command: %v", c.calls)
+	}
+}
+
+// the restart reaches the container the person confirmed or none: the daemon also answers a
+// reference with the container whose ID starts with it, so a name that no container has (removed,
+// renamed, or hex digits that look like an ID) is refused before the write proxy is asked
+func TestDockerRestartRefusesANameThatNoContainerHas(t *testing.T) {
+	p := newFakeWriteProxy(t)
+	d := dockerWithTwoContainers(t)
+	// what the daemon answers for these references: another container (an ID prefix, a rename)
+	d.inspect["cafe"] = d.inspect["bbbbbbbbbbbbffff"]
+	d.inspect["dbe"] = d.inspect["bbbbbbbbbbbbffff"]
+	d.inspect["web-old"] = d.inspect["aaaaaaaaaaaaffff"]
+	o := Options{Docker: d.client(), DockerWrite: p.writer(t), RestartContainers: []string{"cafe", "d*", "web-old", "gone"}}
+	for _, name := range []string{"cafe", "dbe", "web-old"} {
+		_, err := invoke(t, o, "docker.restart", `{"container":"`+name+`"}`)
+		if err == nil || !strings.Contains(err.Error(), "no container is named "+name) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// removed: the daemon has nothing for it
+	if _, err := invoke(t, o, "docker.restart", `{"container":"gone"}`); err == nil || !strings.Contains(err.Error(), "no such container") {
+		t.Errorf("gone: %v", err)
+	}
+	if len(p.paths) != 0 {
+		t.Fatalf("reached the write proxy: %v", p.paths)
+	}
+	// without the read path the write proxy's own check stands: the call goes to it
+	o.Docker = nil
+	if _, err := invoke(t, o, "docker.restart", `{"container":"gone"}`); err == nil || len(p.paths) != 1 {
+		t.Fatalf("%v %v", err, p.paths)
 	}
 }

@@ -33,6 +33,25 @@ func allowedByList(name string, patterns []string) bool {
 	return false
 }
 
+// namedContainer checks over the read path, right before a restart, that a container has exactly
+// this name: the daemon also takes an ID for a name, and the restart must reach the container the
+// person confirmed or none. The write proxy makes the same check itself (it restarts by the full
+// ID it looked up), so a node without the read path still restarts nothing else.
+func namedContainer(ctx context.Context, o Options, name string) error {
+	d, err := o.docker()
+	if err != nil {
+		return nil //nolint:nilerr // no read path: the write proxy's own check stands
+	}
+	ins, err := inspectContainer(ctx, d, name)
+	if err != nil {
+		return fmt.Errorf("container %s: %w", name, err)
+	}
+	if ins.Name != "/"+name {
+		return inputErr("no container is named %s: nothing was restarted", name)
+	}
+	return nil
+}
+
 func dockerRestart(o Options) capability.Capability {
 	return writeFn{fn{
 		name: "docker.restart",
@@ -59,6 +78,9 @@ func dockerRestart(o Options) capability.Capability {
 			}
 			if !allowedByList(in.Container, o.RestartContainers) {
 				return nil, inputErr("container %s is not on this node's list of containers that may be restarted", in.Container)
+			}
+			if err := namedContainer(ctx, o, in.Container); err != nil {
+				return nil, err
 			}
 			t := in.TimeoutSeconds
 			if t == 0 {
