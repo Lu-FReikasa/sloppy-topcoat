@@ -186,10 +186,14 @@ def test_without_a_seeing_model_the_picture_is_dropped_and_the_caller_told(
 def test_the_admin_action_route_runs_no_capability(client: TestClient, connect) -> None:
     # /nodes/{id}/actions answers with the node's result as it is: capabilities run only through
     # the tool service (grants, releases, the audit row; a capture's picture goes to a vision
-    # model), so the raw route refuses capability.invoke and capability.execute for any of them
+    # model), so the raw route refuses capability.invoke and capability.execute for any of them,
+    # and the manage actions (tools.manage: signed-in admin on the GUI, audited) as well
     node_id, node = capture_node(client, connect)
-    set_config(client, node_id, lambda c: c["allowed_actions"].append("capability.execute"))
-    for name in ("capability.invoke", "capability.execute"):
+    manage = ("workshop.manage", "build.manage", "hub.manage")
+    set_config(
+        client, node_id, lambda c: c["allowed_actions"].extend(("capability.execute", *manage))
+    )
+    for name in ("capability.invoke", "capability.execute", *manage):
         for capability in (screen_look.CAPABILITY, "desktop.tree", "files.read"):
             r = client.post(
                 f"/api/nodes/{node_id}/actions",

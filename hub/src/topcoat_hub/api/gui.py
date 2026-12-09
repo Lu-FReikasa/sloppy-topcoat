@@ -42,6 +42,7 @@ from topcoat_hub.service import NodeService
 from topcoat_hub.services import services
 from topcoat_hub.stopping import stopping
 from topcoat_hub.tools import ACTION as CAPABILITY_INVOKE
+from topcoat_hub.tools import BUILD_MANAGE, HUB_MANAGE, MANAGE
 from topcoat_hub.tools import EXECUTE as CAPABILITY_EXECUTE
 from topcoat_hub.views import node_summary
 from topcoat_hub.wake import send_to, wake_addresses
@@ -498,10 +499,12 @@ async def node_events(
     return await _service(request).recent_events(db, node_id, limit)
 
 
-CAPABILITY_ACTIONS = (CAPABILITY_INVOKE, CAPABILITY_EXECUTE)
+# every node action that runs a capability: the two of the tool service and the person's own
+# steps of the workshop, the build service and the hub roll-out (tools.manage, their pages only)
+CAPABILITY_ACTIONS = (CAPABILITY_INVOKE, CAPABILITY_EXECUTE, MANAGE, BUILD_MANAGE, HUB_MANAGE)
 CAPABILITY_REFUSAL = (
-    "capabilities run through POST /api/nodes/{id}/capabilities/{name} (or a confirmed proposal), "
-    "not as a raw node action"
+    "capabilities run through POST /api/nodes/{id}/capabilities/{name} (or a confirmed proposal; "
+    "workshop, build and hub steps from their own pages), not as a raw node action"
 )
 
 
@@ -531,8 +534,8 @@ async def trigger_action(
     if action.name not in node.config.get("allowed_actions", []):
         raise _error(403, "not_allowed", f"action {action.name!r} is not allowed on this node")
     if action.name in CAPABILITY_ACTIONS:
-        # capabilities run through the tool service (POST /nodes/{id}/capabilities/{name}): it
-        # checks the caller's grants and folder releases and records the call
+        # capabilities run through the tool service (POST /nodes/{id}/capabilities/{name}) or
+        # tools.manage: they check the caller, grants and folder releases and record the call
         raise _error(403, "not_allowed", CAPABILITY_REFUSAL)
 
     state = services(request)
