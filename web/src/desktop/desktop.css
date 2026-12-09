@@ -219,7 +219,10 @@
   color: var(--muted);
 }
 
-/* a view inside a program: the whole of it, scrolling inside */
+/* a view inside a program: the whole of it, scrolling inside. A chat window's page is not clipped: it
+   has nothing to scroll while header, stream and composer fit (the stream's `position: relative` in
+   talk.css keeps its hidden buttons inside it), and in a window too low for them it scrolls, so the
+   composer stays reachable (PR #903 review: `overflow: clip` cut the Send button off) */
 .ws-page {
   height: 100%;
   min-height: 0;
@@ -237,14 +240,6 @@
 
 .ws-page .chat {
   min-height: 0;
-}
-
-/* a chat window's page never scrolls as a whole: only its stream does. `clip`, not `hidden`, so a
-   focus or scrollIntoView inside the chat cannot scroll the page either; that moved the conversation
-   and the composer up and left an empty band below it (Lu, 2026-12-09: composer at 60 % of the
-   window while a check ran) */
-.ws-page:has(> .chat-window) {
-  overflow: clip;
 }
 
 .ws-note,
