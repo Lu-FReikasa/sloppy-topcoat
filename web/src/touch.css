@@ -84,4 +84,9 @@
     min-height: 40px;
     min-width: 40px;
   }
+
+  /* the node chips stand in a column: a short name keeps its left edge in line with the others */
+  .mt-chips li > a {
+    justify-content: flex-start;
+  }
 }
