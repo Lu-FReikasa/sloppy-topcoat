@@ -696,3 +696,8 @@ async def test_a_confidential_akte_reports_only_a_pointer(client: TestClient) ->
     assert "done" in status and FINDINGS_SUMMARY not in status
     [card] = await secretary.cards(sm, DEV_ADMIN_ID, conv)
     assert card["status"] == "done" and card["summary"] is None
+
+
+def test_the_akte_title_of_a_report_stays_plain_text() -> None:
+    assert secretary._plain("Backup R") == "Backup R"
+    assert secretary._plain("**x** [y](http://a)\n_z_") == r"\*\*x\*\* \[y\](http://a) \_z\_"
