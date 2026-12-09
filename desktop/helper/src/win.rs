@@ -191,6 +191,8 @@ pub fn run(service_sid: &str) -> Result<(), String> {
     let guides = Arc::new(Guides::new(format!("{started:x}")));
     crate::guide_win::spawn(guides.clone());
     let desktop = Uia::new(guides)?;
+    // the browser extension's host processes connect on a pipe of their own (#322)
+    crate::browser_win::serve(session, desktop.browsers.clone());
     loop {
         if let Err(e) = unsafe { ConnectNamedPipe(pipe, None) } {
             if e.code() != ERROR_PIPE_CONNECTED.to_hresult() {
@@ -215,6 +217,8 @@ pub(crate) struct Uia {
     guides: Arc<Guides>,
     /// the windows asked for their tree before (Desktop::first_read)
     seen: RefCell<HashSet<String>>,
+    /// the browsers whose Topcoat extension is connected (#322), filled by browser_win's thread
+    pub(crate) browsers: Arc<crate::browser::Browsers>,
 }
 
 impl Uia {
@@ -227,6 +231,7 @@ impl Uia {
             rules: Rules::new(&[]),
             guides,
             seen: RefCell::new(HashSet::new()),
+            browsers: Arc::default(),
         })
     }
 
@@ -853,6 +858,10 @@ impl Desktop for Uia {
 
     fn guides(&self) -> &Guides {
         &self.guides
+    }
+
+    fn browsers(&self) -> &crate::browser::Browsers {
+        &self.browsers
     }
 
     fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String> {

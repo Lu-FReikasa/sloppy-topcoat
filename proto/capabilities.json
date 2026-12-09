@@ -101,6 +101,8 @@
     {"name": "desktop.guide", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131, #318); state-changing: only through capability.execute after the person's click on the Show me card"},
     {"name": "desktop.guide_status", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131, #318)"},
     {"name": "desktop.guide_control", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131, #318)"},
+    {"name": "desktop.browser_tabs", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper, which asks the Topcoat browser extension over native messaging (D131, #322)"},
+    {"name": "desktop.browser_page", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper, which asks the Topcoat browser extension over native messaging (D131, #322)"},
     {"name": "browser.act", "group": "browser", "roles": [], "note": "offered only where the workshop runner has a browser image (E6-02)"},
     {"name": "browser.animations", "group": "browser", "roles": [], "note": "offered only where the workshop runner has a browser image (E6-02)"},
     {"name": "browser.audit", "group": "browser", "roles": [], "note": "offered only where the workshop runner has a browser image (E6-02)"},

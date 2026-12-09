@@ -1,0 +1,9 @@
+{
+  "name": { "message": "Topcoat: read this tab" },
+  "description": {
+    "message": "Lets Topcoat read the tabs you allow with a click, through the Topcoat desktop helper on this PC. Never private windows, never form fields."
+  },
+  "titleOff": { "message": "Topcoat may not read this tab. Click to allow it." },
+  "titleOn": { "message": "Topcoat may read this tab. Click to stop." },
+  "titleRefused": { "message": "Topcoat cannot read this kind of page." }
+}

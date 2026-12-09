@@ -160,6 +160,9 @@ for part in "${PARTS[@]}"; do
       fi
       ;;
     desktop)
+      if command -v node >/dev/null; then
+        run "browser extension: node --test" desktop/browser-extension npm test
+      fi
       if ! command -v cargo >/dev/null; then
         SUMMARY+=("skip  -     desktop: no cargo (install Rust from https://rustup.rs)")
         continue
