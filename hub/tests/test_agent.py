@@ -649,7 +649,6 @@ def test_a_model_the_person_pinned_fails_as_before(client: TestClient, vm) -> No
     assert not [s for s in t["steps"] if s["data"].get("moved_from")]
 
 
-
 def test_a_cut_answer_of_a_model_the_person_pinned_fails_as_before(client: TestClient, vm) -> None:
     """#520 for a broken-off answer too: the person's model@node is not moved elsewhere."""
     cut = ModelFailure(
@@ -658,6 +657,7 @@ def test_a_cut_answer_of_a_model_the_person_pinned_fails_as_before(client: TestC
     use(client, cut, finish("never"))
     t = wait_for(client, start(client, model="big@node-amd").json()["id"], "failed")
     assert not [s for s in t["steps"] if s["data"].get("moved_from")]
+
 
 def test_a_part_leaves_its_lease_on_each_move_and_stops_after_the_last_one(
     client: TestClient, vm
