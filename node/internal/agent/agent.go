@@ -622,11 +622,12 @@ func (a *Agent) sendHeartbeat(ctx context.Context) {
 		return
 	}
 	a.sendLive(env, false)
-	a.checkParts(ctx)
 }
 
-// checkParts asks the parts of the node's stack once per heartbeat (#845). When one starts or stops
-// answering, the hub gets a fresh inventory: the capabilities it offers change with it.
+// checkParts asks the parts of the node's stack once per heartbeat interval (#845), from the
+// heartbeat ticker only: the many event-driven heartbeats (pause, game, load) must not wait for a
+// probe. When one starts or stops answering, the hub gets a fresh inventory: the capabilities it
+// offers change with it.
 func (a *Agent) checkParts(ctx context.Context) {
 	infos, changed := a.parts.Check(ctx)
 	if !changed {

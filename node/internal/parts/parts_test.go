@@ -150,4 +150,19 @@ func TestTheMonitorReportsChangesAndNamesTheMissingPart(t *testing.T) {
 	if p, _ := m.Missing("system.info"); p != "" {
 		t.Fatalf("system.info needs no part: %q", p)
 	}
+	// a half-updated stack: the part answers in another version and still serves (D132 amendment rule 4)
+	state = protocol.PartWrongVersion
+	if _, changed := m.Check(context.Background()); !changed {
+		t.Fatal("another version: a change")
+	}
+	if p, _ := m.Missing("docker.ps"); p != "" {
+		t.Fatalf("docker.ps with a part of another version: %q, want it kept", p)
+	}
+	for _, st := range []string{protocol.PartDenied, protocol.PartError} {
+		state = st
+		m.Check(context.Background())
+		if p, _ := m.Missing("docker.ps"); p != "docker-read-proxy" {
+			t.Fatalf("docker.ps with the part %s: %q", st, p)
+		}
+	}
 }

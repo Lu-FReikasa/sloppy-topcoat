@@ -86,3 +86,27 @@ func TestANodeWithoutPartsReportsNone(t *testing.T) {
 		t.Fatal("docker.ps is offered as before")
 	}
 }
+
+func TestAPartThatStopsSendsAFreshInventoryWithoutItsCapabilities(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "p.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: parts.WithStatus(protocol.PartDockerRead, http.NotFoundHandler())}
+	go func() { _ = srv.Serve(ln) }()
+	h, hc, inv := toolsSetup(t, partsConfig(sock))
+	if !inventoryNames(inv)["docker.ps"] {
+		t.Fatal("docker.ps must be offered while its part answers")
+	}
+	_ = srv.Shutdown(context.Background()) // the part stops; its socket goes with it
+	h.agent.checkParts(context.Background())
+	env := hc.waitType(t, protocol.TypeInventory)
+	var next protocol.Inventory
+	if err := env.DecodeBody(&next); err != nil {
+		t.Fatal(err)
+	}
+	if inventoryNames(next)["docker.ps"] || len(next.Parts) != 1 || next.Parts[0].State != protocol.PartMissing {
+		t.Fatalf("after the part stopped: parts %+v, docker.ps offered %v", next.Parts, inventoryNames(next)["docker.ps"])
+	}
+}

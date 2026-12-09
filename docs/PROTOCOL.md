@@ -529,10 +529,12 @@ The node view (`GET /api/nodes/{id}`) carries them as `parts` (`[]` when none); 
 **Config `parts`** (boolean, #845). On, the sockets of `tools.docker_host` (the read proxy) and
 `tools.docker_write_host` (the restart proxy) are parts of the node's stack. The node asks each with
 `GET /_topcoat/part` (no query, no body; the answer is `{"kind", "version"}`, never passed to Docker) once per
-heartbeat and with every inventory. A part whose state changes makes the node send a fresh inventory; while a part
+heartbeat interval and, before the first check, with the inventory. A part whose state changes makes the node send a fresh inventory; while a part
 does not answer, the capabilities that need it (`docker.ps/inspect/logs/stats`, `compose.projects/logs` need the read
 proxy, `docker.restart` and `compose.restart` the restart proxy) are left out of the inventory and a call to one of
-them is refused with `not_allowed` naming the part. Collecting capabilities (`inventory.snapshot`, `health.check`,
+them is refused with `not_allowed` naming the part. A part of another version (`wrong_version`, also a proxy from
+before #845 that refuses the status path) still answers: its capabilities stay offered and the GUI asks to update
+the stack (D132 amendment, rule 4). Collecting capabilities (`inventory.snapshot`, `health.check`,
 `logs.digest`) stay offered and say per section what they could not read. Off or absent: no parts, as before.
 
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
