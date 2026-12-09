@@ -144,14 +144,21 @@ export function overlayAudit() {
           `${name}: ${p.className || p.tagName} scrolls around the conversation (${p.scrollHeight} > ${p.clientHeight})`,
         );
     }
+    // the composer closes the chat's own column: the window's bottom, or the top of a panel that
+    // a narrow window stacks below the chat (the Akten board, D138 step 4: "below in a narrow
+    // window", Lu 2026-12-09); that column itself must not run past the page
     const page = stream.closest(".ws-page");
-    const composer = page?.querySelector(".talk-composer");
-    if (page && composer) {
-      const gap = box(page).bottom - box(composer).bottom;
+    const column = stream.closest(".chat-window") ?? page;
+    const composer = column?.querySelector(".talk-composer");
+    if (page && column && composer) {
+      const gap = box(column).bottom - box(composer).bottom;
       if (gap > 40 || gap < -1)
         problems.push(
-          `${name}: the composer is ${Math.round(gap)} px off the window's bottom`,
+          `${name}: the composer is ${Math.round(gap)} px off the chat's bottom`,
         );
+      const past = box(column).bottom - box(page).bottom;
+      if (past > 1)
+        problems.push(`${name}: the chat runs ${Math.round(past)} px past the window's bottom`);
     }
   }
 
