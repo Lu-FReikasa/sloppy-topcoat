@@ -10,6 +10,26 @@ class SensitivePage(Answer):
     why: str
 
 
+class RestartPeer(Answer):
+    name: str | None
+    state: str | None
+
+
+class RestartTarget(Answer):
+    """A restart's target as the node showed it when the card was made (D132 section 6)."""
+
+    at: str
+    container: str | None = None
+    image: str | None = None
+    state: str | None = None
+    started_at: str | None = None
+    restart_count: int | None = None
+    networks: list[str] | None = None
+    compose_project: str | None = None
+    peers: list[RestartPeer] | None = None
+    unavailable: str | None = None
+
+
 class Proposal(Answer):
     """A proposed action as its card shows it. ``input``, ``result`` and ``preview`` are what the
     capability takes and gave back; ``guide_sensitive`` is there only on a guide's card (use the
@@ -28,6 +48,7 @@ class Proposal(Answer):
     way_back: str
     evidence: list[Any]
     preview: str | None
+    target: RestartTarget | None = None
     hash: str
     status: str
     expires_at: str | None

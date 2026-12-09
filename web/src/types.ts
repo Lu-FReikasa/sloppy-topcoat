@@ -1103,6 +1103,8 @@ export interface AgentProposal {
   evidence: string[];
   /** shown with the card; a push: the diff that will be committed */
   preview?: string | null;
+  /** a restart's target as the node showed it when the card was made (D132 section 6) */
+  target?: RestartTarget | null;
   hash: string;
   status: ProposalStatus;
   expires_at: string | null;
@@ -1117,6 +1119,20 @@ export interface AgentProposal {
   created_at: string | null;
   /** a guide's Settings pages that change how the PC is secured (the card warns) */
   guide_sensitive?: { page: string; why: string }[];
+}
+
+/** What a restart card shows about its target, read from the node when the card was made. */
+export interface RestartTarget {
+  at: string;
+  container?: string | null;
+  image?: string | null;
+  state?: string | null;
+  started_at?: string | null;
+  restart_count?: number | null;
+  networks?: string[] | null;
+  compose_project?: string | null;
+  peers?: { name: string | null; state: string | null }[] | null;
+  unavailable?: string | null;
 }
 
 /** A guide's plan (proto/desktop/guide.schema.json): steps the person does themselves. */

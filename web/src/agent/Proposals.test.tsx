@@ -49,6 +49,49 @@ function setup(
   return { mock, onChanged };
 }
 
+describe("a restart card's target", () => {
+  it("shows the container as the node showed it, its stack and what could not be read", () => {
+    setup({}, [
+      proposal({
+        target: {
+          at: "2026-10-02T15:30:00Z",
+          container: "web",
+          image: "nginx:1.27",
+          state: "running",
+          started_at: "2026-10-01T08:00:00Z",
+          restart_count: 2,
+          networks: ["site_default"],
+          compose_project: "site",
+          peers: [{ name: "site-db-1", state: "running" }],
+        },
+      }),
+    ]);
+    const box = screen.getByTestId("proposal-target");
+    expect(box.textContent).toContain("nginx:1.27");
+    expect(box.textContent).toContain("running seit");
+    expect(box.textContent).toContain("bisher Neustarts: 2");
+    expect(box.textContent).toContain("site_default");
+    expect(box.textContent).toContain("site-db-1");
+    expect(box.textContent).not.toContain("ließ sich");
+  });
+
+  it("says when the node could not be read, and a card without a target shows nothing extra", () => {
+    setup({}, [
+      proposal({
+        target: {
+          at: "2026-10-02T15:30:00Z",
+          unavailable: "no such container",
+        },
+      }),
+      proposal({ id: "p2" }),
+    ]);
+    expect(screen.getAllByTestId("proposal-target")).toHaveLength(1);
+    expect(
+      screen.getByText(/Nicht alles ließ sich lesen: no such container/),
+    ).toBeTruthy();
+  });
+});
+
 describe("Proposals", () => {
   it("shows nothing without proposals", () => {
     const { container } = render(

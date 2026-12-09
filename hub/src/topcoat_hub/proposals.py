@@ -30,7 +30,7 @@ import jsonschema
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import desktop_guide, folder_releases, node_actions
+from topcoat_hub import desktop_guide, folder_releases, node_actions, restart_target
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.config import Settings
@@ -341,6 +341,7 @@ def view(p: AgentProposal) -> dict[str, Any]:
         "way_back": p.way_back,
         "evidence": p.evidence,
         "preview": p.preview,
+        "target": p.target,
         "hash": p.content_hash,
         "status": p.status,
         "expires_at": p.expires_at.isoformat() if p.expires_at else None,
@@ -493,6 +494,10 @@ class ProposalService:
                     if p is None:
                         notes.append(f"a proposal was dropped: {why}")
                         continue
+                    if p.node_id is not None:
+                        p.target = await restart_target.collect(
+                            self.tools, caller, p.node_id, p.capability, p.input
+                        )
                     db.add(p)
                     made += 1
                 if len(raw) > self.settings.proposals_max_per_task:
@@ -790,6 +795,7 @@ class ProposalService:
             raise ProposalError(
                 422, "invalid_input", f"the input does not fit ({exc.message[:120]})"
             ) from exc
+        target = await restart_target.collect(self.tools, caller, node_id, capability, tool_input)
         async with self.sessionmaker() as db:
             user = await db.get(User, caller.user_id)
             texts = manual_texts(capability, tool_input, user.language if user else None)
@@ -821,6 +827,7 @@ class ProposalService:
                 evidence=[],
                 status="pending",
                 expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+                target=target,
                 **texts,
             )
             p.content_hash = content_hash(p)
