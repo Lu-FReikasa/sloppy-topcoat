@@ -11,6 +11,8 @@ import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { IncognitoMessage, IncognitoTab } from "../types";
 import { burnFrame } from "./Burning";
 import { IncognitoPage } from "./IncognitoPage";
+import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "../voice/fake";
+import { VoiceDepsContext } from "../voice/usePushToTalk";
 
 function tab(id: string, over: Partial<IncognitoTab> = {}): IncognitoTab {
   return {
@@ -25,10 +27,11 @@ function tab(id: string, over: Partial<IncognitoTab> = {}): IncognitoTab {
 }
 
 /** A small hub that keeps the tabs in memory, like the real one. */
-function hub(start: IncognitoTab[] = [], hold?: Promise<void>) {
+function hub(start: IncognitoTab[] = [], hold?: Promise<void>, voice?: { transcribe: boolean; speak: boolean }) {
   let tabs = start;
   const messages: Record<string, IncognitoMessage[]> = {};
   const mock = mockFetch({
+    ...(voice ? { "GET /api/voice": () => jsonResponse(voice) } : {}),
     "GET /api/incognito": () => jsonResponse({ tabs }),
     "POST /api/incognito": () => {
       const made = tab("t1");
@@ -269,5 +272,35 @@ describe("burnFrame", () => {
     expect(burnt(2)).toBeGreaterThan(burnt(0));
     expect(burnt(5)).toBeGreaterThanOrEqual(burnt(2));
     expect(burnt(7)).toBeGreaterThan(burnt(2));
+  });
+
+  it("push to talk sends what was said as an incognito message and reads the answer out (#600)", async () => {
+    const { api, mock } = hub([tab("t1")], undefined, { transcribe: true, speak: true });
+    const link = new FakeVoiceLink();
+    link.transcripts.push("Hauptstadt von Deutschland?");
+    const deps = () => ({ link, mic: new FakeMicrophone(), player: new FakePlayer() });
+    render(
+      <VoiceDepsContext.Provider value={deps}>
+        <IncognitoPage api={api} />
+      </VoiceDepsContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("tab", { name: "Neuer Tab" }));
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.pointerUp(key, { pointerId: 1 });
+    await waitFor(
+      () =>
+        expect(mock.calls.find((c) => c.url === "/api/incognito/t1/messages")?.body).toEqual({
+          content: "Hauptstadt von Deutschland?",
+        }),
+      { timeout: 5000 },
+    );
+    expect(await screen.findByText("Berlin.")).toBeTruthy();
+    // the recording and the read-out answer both go to the hub as incognito (no audit row)
+    expect(link.listened[0]).toMatchObject({ incognito: true });
+    await waitFor(() => expect(link.spoken.map((x) => x.text)).toEqual(["Berlin."]));
+    expect(link.spoken[0]!.opts.incognito).toBe(true);
+    expect(mock.calls.some((c) => c.url.startsWith("/api/conversations"))).toBe(false);
   });
 });
