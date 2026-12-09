@@ -272,23 +272,29 @@ class OrderStore:
             .limit(1)
         )
 
-    async def release_task(self, order: Order) -> uuid.UUID | None:
-        """The task of the order's request when it proposed a folder release (D137): its card is
-        shown on the work card in the conversation, where the person asked (live D137: the
-        employee found the folder not released and the card never reached the chat)."""
-        if order.message_id is None or order.user_id != self.user_id:
-            return None
-        return await self.db.scalar(
-            select(AgentProposal.task_id)
-            .join(ProjectNode, ProjectNode.task_id == AgentProposal.task_id)
+    async def release_tasks(self, orders: list[Order]) -> dict[uuid.UUID, uuid.UUID | None]:
+        """Per order, the task of its request when it proposed a folder release (D137): its card
+        is shown on the work card in the conversation, where the person asked (live D137: the
+        employee found the folder not released and the card never reached the chat). One query
+        for all the cards of a conversation, which the GUI asks for every few seconds."""
+        by_message = {
+            o.message_id: o.id
+            for o in orders
+            if o.message_id is not None and o.user_id == self.user_id
+        }
+        if not by_message:
+            return {}
+        rows = await self.db.execute(
+            select(ProjectNode.id, AgentProposal.task_id)
+            .join(AgentProposal, AgentProposal.task_id == ProjectNode.task_id)
             .where(
-                ProjectNode.id == order.message_id,
+                ProjectNode.id.in_(list(by_message)),
                 ProjectNode.user_id == self.user_id,
                 AgentProposal.user_id == self.user_id,
                 AgentProposal.kind == folder_releases.FOLDER_RELEASE,
             )
-            .limit(1)
         )
+        return {by_message[message]: task for message, task in rows.all()}
 
     async def replies_to(self, order: Order) -> list[ProjectNode]:
         """Every message filed in reply to the order's request (results, questions back),
@@ -618,7 +624,7 @@ async def cards(
     async with sessionmaker() as db:
         store = OrderStore(db, user_id)
         orders = await store.listed(conversation_id, limit=CARDS)
-        releases = {o.id: await store.release_task(o) for o in orders}
+        releases = await store.release_tasks(orders)
         forms: dict[uuid.UUID, result_forms.ForSecretary] = {}
         if any(o.status == "done" for o in orders):
             hosts, users, domains = await _private_names(db)

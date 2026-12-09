@@ -349,6 +349,29 @@ def test_in_chat_the_secretary_answering_itself_keeps_the_answer(
     assert meta.get("node") != "hub"  # the model wrote the answer, nothing was handed on
 
 
+def test_in_chat_an_ask_for_a_release_card_is_not_handed_on(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live D137: "gib mir die Freigabekarte" was handed on, and the employee answered "I cannot
+    create release cards"; the check of this chat proposes the card (#820)."""
+    client.app.state.settings.secretary_routing = True
+    asked: list[str] = []
+
+    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+        asked.append(text)
+        return secretary.Route("answer")
+
+    monkeypatch.setattr(secretary, "route", route)
+    conv = _chat(client)
+    status, events, _ = ask_with(client, conv, "bitte gib mir die Freigabekarte dafür")
+    assert status == 200 and events[-1][0] == "done"
+    assert asked == []  # the secretary was not asked: the turn stays in this chat
+    ask_with(client, conv, "Have research compare two backup tools")
+    assert asked == ["Have research compare two backup tools"]
+
+
 async def test_a_dev_answer_comes_back_unreviewed_too(client: TestClient) -> None:
     fake = QueueFake(client.app.state.sessionmaker)
     conv = await _conversation(client, DEV_ADMIN_ID)

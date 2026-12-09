@@ -1762,12 +1762,13 @@ class AgentLoop:
                 s,
                 "error",
                 f"Your read of {json.dumps(path[:200], ensure_ascii=False)} on "
-                f"{json.dumps(node[:80], ensure_ascii=False)} was refused because no folder "
-                "release covers it (the node's words are in the error above). If the answer "
-                "needs that folder, finish with a files.release proposal: the node, the folder's "
-                "full drive-letter path and the reason; the person gets a card and the next "
-                "question may read it. If it is not needed, say plainly that the folder is not "
-                "released and that a card can release it. Never write a card yourself.",
+                f"{json.dumps(node[:80], ensure_ascii=False)} was refused: no folder release "
+                "covers it, or it does not exist (the node's words are in the error above). If "
+                "the answer needs that folder and its path is right, finish with a files.release "
+                "proposal: the node, the folder's full drive-letter path and the reason; the "
+                "person gets a card and the next question may read it. If it is not needed, say "
+                "plainly that the folder is not released and that a card can release it. Never "
+                "write a card yourself.",
             )
             return True
         if f.proposals and not s.proposal_nudged and self.proposals is not None:
