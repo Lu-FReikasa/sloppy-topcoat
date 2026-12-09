@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+import time
 import uuid
 from typing import Any
 
@@ -703,31 +704,133 @@ def test_a_queued_chat_starts_at_once_and_a_busy_one_waits_for_a_free_node(
     client: TestClient, world
 ) -> None:
     digester, _ = world
-    started: list[uuid.UUID] = []
+    summarised: list[uuid.UUID] = []
+    checked: list[uuid.UUID] = []
     busy_once: set[uuid.UUID] = set()
     first, second = uuid.uuid4(), uuid.uuid4()
     busy_once.add(second)
 
-    async def fake_close(user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
+    async def fake_summary(user_id: uuid.UUID, conversation_id: uuid.UUID) -> Any:
         if conversation_id in busy_once:
             busy_once.discard(conversation_id)
             return "busy"  # no node could take it now
-        started.append(conversation_id)
+        summarised.append(conversation_id)
+        return ("small", "node-a")
+
+    async def fake_check(user_id: uuid.UUID, conversation_id: uuid.UUID, picked: Any) -> str:
+        checked.append(conversation_id)
         return "checked"
 
     async def go() -> None:
         del digester.kick  # the real queue: the fixture only holds it for the other tests
-        digester.close = fake_close  # type: ignore[method-assign]
+        digester._summary_stage = fake_summary  # type: ignore[method-assign]
+        digester._check_stage = fake_check  # type: ignore[method-assign]
         digester.enqueue(A_ID, first)  # no timer: it starts at once
         digester.enqueue(A_ID, second)  # busy: it waits in the queue
-        await asyncio.sleep(0.05)
-        assert started == [first] and list(digester._pending) == [second]
+        await asyncio.sleep(0.2)
+        assert summarised == [first] and checked == [first]
+        assert list(digester._pending) == [second]
         assert digester.work_state(second) == "waiting"
         digester.kick()  # a node frees a place: the waiting chat starts now
-        await asyncio.sleep(0.05)
-        assert started == [first, second] and not digester._pending
+        await asyncio.sleep(0.2)
+        assert summarised == [first, second] and checked == [first, second]
+        assert not digester._pending and not digester._checks
+        assert digester.status() == {"running": 0, "waiting": 0}
 
     client.portal.call(go)
+
+
+def test_the_queue_does_not_wait_for_the_slowest_checker(client: TestClient, world) -> None:
+    """#891: summaries and checks are two stages. While the slow node checks one chat, the fast
+    node writes the next summaries, and when the other model's node is busy, the author's model
+    on the free fast node checks (busy counts as "cannot check"). A queue of N chats ends in about
+    the slow node's time for ONE check, not N of them."""
+    digester, _ = world
+    slow = 1.0
+    chats = [uuid.UUID(two_questions(client)) for _ in range(4)]
+    digester.stop()  # the chat answers queued them; the test starts the queue itself
+    order: list[tuple[str, str]] = []
+
+    gw = client.app.state.gateway
+    real_call = gw.call
+
+    async def call(target: str, path: str, payload: dict, **kw: Any) -> Any:
+        order.append((target, kw.get("label", "")))
+        if kw.get("label") == "digest_check" and target.endswith("@node-b"):
+            await asyncio.sleep(slow)  # the slow laptop node
+        return await real_call(target, path, payload, **kw)
+
+    gw.call = call  # type: ignore[method-assign]
+
+    async def go() -> float:
+        del digester.kick  # the real queue
+        start = time.monotonic()
+        for c in chats:
+            digester.enqueue(A_ID, c)
+        while digester._pending or digester._checks or digester._active:
+            await asyncio.sleep(0.02)
+            assert time.monotonic() - start < 4 * slow + 5, "the queue did not finish"
+        return time.monotonic() - start
+
+    took = client.portal.call(go)
+    statuses = [digest_of(client, str(c)).status for c in chats]
+    assert statuses == ["checked"] * 4
+    checks = [t for t, label in order if label == "digest_check"]
+    assert len(checks) == 4
+    assert any(t.endswith("@node-a") for t in checks)  # the free fast node helped
+    assert sum(t.endswith("@node-b") for t in checks) < 4
+    assert took < 2.5 * slow, took  # serial would be at least 4 * slow
+
+
+def test_a_test_chat_gets_no_summary_and_teaches_nothing(client: TestClient, world) -> None:
+    """#891: chats of the live scripts are titled ``TEST …``; they are not digested, so they
+    write no summary and no learned note, and catch-ups leave them out."""
+    digester, calls = world
+    conv = two_questions(client)
+    todo = two_questions(client)
+    engine = create_engine(client.app.state.settings.database_url)
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE conversations SET title = 'TEST yard F1' WHERE id = :c"), {"c": conv}
+        )
+    engine.dispose()
+    assert client.portal.call(lambda: digester.close(A_ID, uuid.UUID(conv))) == "skipped"
+    assert client.portal.call(lambda: digester.summarise_now(A_ID, uuid.UUID(conv))) == "skipped"
+    assert not [c for c in calls if c[1] in ("summary", "check")]
+    assert digest_of(client, conv) is None
+    assert not [n for n in notes(client) if n["source_type"] == "chat_digest"]
+
+    async def queued() -> set[uuid.UUID]:
+        digester.stop()
+        await digester.catch_up(A_ID)
+        caught = set(digester._pending)
+        digester.stop()
+        await digester.run_now(A_ID)
+        asked = set(digester._pending)
+        digester.stop()
+        return caught | asked
+
+    keys = client.portal.call(queued)
+    assert uuid.UUID(todo) in keys and uuid.UUID(conv) not in keys
+    assert chat_digest.is_test_title("TEST night check")
+    assert not chat_digest.is_test_title("Tests of the backup") and not chat_digest.is_test_title(
+        None
+    )
+
+
+def test_a_new_answer_while_the_chat_waits_for_its_check_sends_it_back_to_the_summary(
+    client: TestClient, world
+) -> None:
+    digester, _ = world
+    conv = uuid.uuid4()
+    digester._checks[conv] = (A_ID, ("small", "node-a"))
+    digester.enqueue(A_ID, conv)  # the fixture's kick does nothing: only the queues change
+    assert conv in digester._pending and conv not in digester._checks
+    # while a look at it runs, the chat is marked and looked at again afterwards
+    digester._active[conv] = A_ID
+    digester.enqueue(A_ID, conv)
+    assert conv in digester._dirty
+    digester.stop()
 
 
 def test_a_message_number_in_a_list_or_with_words_is_still_the_number() -> None:
