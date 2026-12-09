@@ -161,6 +161,9 @@ export function InboxPage({ api, tick }: Props) {
       </span>
       <AppTag application={item.application} />
       <span className="inbox-title">{titleOf(item, t)}</span>
+      {item.ref.akte && item.ref.akte.title !== item.title && (
+        <span className="inbox-akte">{item.ref.akte.title}</span>
+      )}
       {item.unresolved && <span className="chip urgent">{t("inbox.urgent")}</span>}
     </button>
   );
@@ -283,6 +286,12 @@ export function InboxPage({ api, tick }: Props) {
             {reading.created_at
               ? ` · ${formatDateTime(reading.created_at, i18n.language) ?? ""}`
               : ""}
+            {/* in the same paragraph: its own one stood a blank line below the kind */}
+            {reading.ref.akte && (
+              <span className="inbox-reading-akte" data-testid="inbox-akte">
+                {t("inbox.akte", { title: reading.ref.akte.title })}
+              </span>
+            )}
           </p>
           {reading.summary && (
             <p className="inbox-summary">

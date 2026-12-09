@@ -508,7 +508,12 @@
       "layerCount": "Schichten auf der GPU",
       "moe": "Experten im RAM (MoE-Modelle)",
       "moeCount": "Schichten, deren Experten im RAM bleiben",
-      "noHost": "Keine angehefteten Host-Puffer (Versuch)"
+      "noHost": "Keine angehefteten Host-Puffer (Versuch)",
+      "kvCache": "KV-Cache",
+      "kvDefault": "KV-Cache: Standard",
+      "kvQ8": "KV-Cache: q8_0 (halb)",
+      "kvQ4": "KV-Cache: q4_0 (Viertel)",
+      "kvF16": "KV-Cache: f16"
     },
     "grace": {
       "label": "Wartezeit (Sekunden)",
@@ -897,7 +902,8 @@
       "pending": "das Speichern noch läuft — schau gleich im Gedächtnis nach",
       "failed": "beim Speichern ein Fehler aufgetreten ist (siehe Hub-Log)",
       "on_request": "ich nur notiere, worum du mich bittest (zum Beispiel „notiere das“)",
-      "screen_read": "dieses Gespräch deinen Bildschirm gelesen hat und nichts davon ins Gedächtnis kommt — sag es mir in einem neuen Gespräch noch einmal"
+      "screen_read": "dieses Gespräch deinen Bildschirm gelesen hat und nichts davon ins Gedächtnis kommt — sag es mir in einem neuen Gespräch noch einmal",
+      "akte_read": "du in dieser Runde nach einer Akte gefragt hast und ihr Inhalt in diesem Gespräch bleibt — sag es mir in einer Runde zu etwas anderem noch einmal"
     },
     "reviews": {
       "heading": "Nachprüfung kürzlicher Chats",
@@ -1543,6 +1549,16 @@
     "effect": "Was es tut",
     "whoNotices": "Wer es merkt",
     "wayBack": "Der Rückweg",
+    "target": {
+      "heading": "So zeigte es der Node ({{when}})",
+      "image": "Image",
+      "state": "Zustand",
+      "stateSince": "{{state}} seit {{since}}",
+      "restarts": "bisher Neustarts: {{count}}",
+      "networks": "Netzwerke",
+      "project": "Compose-Stack",
+      "unavailable": "Nicht alles ließ sich lesen: {{why}}"
+    },
     "expires": "Gültig bis {{when}}",
     "run": "Ausführen",
     "running": "Läuft …",
@@ -1845,6 +1861,8 @@
   "report": {
     "proposalsHeading": "Vorgeschlagene Änderungen",
     "proposalsIntro": "Es wird nichts geschrieben, bevor du bei einer Karte auf „Ausführen“ klickst. Jede Änderung wird einzeln entschieden und kann abgelehnt werden.",
+    "releaseHeading": "Ordnerfreigabe",
+    "releaseIntro": "Es wird nichts gelesen, bevor du auf der Karte „Ordner freigeben“ klickst; du kannst sie auch ablehnen.",
     "title": "Bericht",
     "summary": "Kurzfazit",
     "findings": "Befunde",
@@ -2261,10 +2279,11 @@
     }
   },
   "talk": {
-    "screenRead": "Bildschirm gelesen: kein Internet, kein Gedächtnis",
+    "screenReadShort": "Bildschirm gelesen, kein Gedächtnis",
     "screenReadHint": "Eine Antwort in diesem Chat hat deinen Bildschirm gelesen. Bildschirmtext bleibt in deinem Netz, darum sucht dieser Chat nicht im Internet und merkt sich nichts. Frag in einem neuen Chat nach dem Internet.",
     "reference": "Referenz kopieren",
     "copied": "Kopiert",
+    "moreActions": "Mehr zu dieser Nachricht",
     "investigate": "In Entwicklung untersuchen",
     "investigateText": "Wie wurde diese Antwort verarbeitet? Geh die Schritte mit mir anhand des Codes durch. {{reference}}",
     "report": "Ergebnis der Prüfung",
@@ -2316,7 +2335,7 @@
       "hint": "Das zweite Modell hat kleine Mängel oder Zweifel gefunden, die keine Quelle klärt. Die Einzelheiten stehen unter der Antwort.",
       "error": "Das zweite Modell hat etwas gefunden, dem eine Quelle widerspricht. Der Assistent greift es in einer eigenen Nachricht auf."
     },
-    "reviewAsk": "Prüfen lassen",
+    "reviewAsk": "Prüfen",
     "reviewAsked": "Wird geprüft …",
     "reviewAskHint": "Ein Modell liest diese Antwort gegen das Gespräch und die Werkzeugergebnisse."
   },
@@ -2622,7 +2641,10 @@
       "fix_blocked": "Ein Fix wartet auf dich: die Entwürfe scheitern immer wieder",
       "handover_result": "Eine Antwort ist zurück",
       "handover_failed": "Eine Übergabe ist gescheitert",
-      "lab_finding": "Labor-Übersicht"
+      "lab_finding": "Labor-Übersicht",
+      "order_waiting": "Ein Auftrag einer Akte wartet auf dich",
+      "order_done": "Ein Auftrag einer Akte ist fertig",
+      "order_failed": "Ein Auftrag einer Akte ist fehlgeschlagen"
     },
     "bundle": {
       "title": "{{count}} Hinweise vom zweiten Blick",
@@ -2660,7 +2682,8 @@
         "unit_failed": "fehlgeschlagen",
         "unit_restart": "neu gestartet"
       }
-    }
+    },
+    "akte": "Akte: {{title}}"
   },
   "handover": {
     "class": {
@@ -3257,7 +3280,11 @@
     "reopenDo": "Wieder öffnen",
     "closedDone": "Abgeschlossen.",
     "reopenedDone": "Wieder geöffnet.",
-    "closedHint": "Geschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern."
+    "closedHint": "Geschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern.",
+    "reportOrders": "Erledigte Aufträge dieser Akte im Chat melden",
+    "reportOrdersSaved": "Die Meldeeinstellung ist gespeichert.",
+    "confidential": "Vertraulich: Clipper und Meldungen verweisen nur auf diese Akte",
+    "confidentialSaved": "Die Vertraulichkeit der Akte ist gespeichert."
   },
   "incognito": {
     "title": "Inkognito",
@@ -4304,6 +4331,7 @@
     "running": "läuft …",
     "done": "Fertig. Der Bericht liegt in der Bibliothek.",
     "failed": "Nicht fertig geworden: {{why}}",
+    "stopped": "Abgebrochen.",
     "openReport": "Bericht öffnen",
     "stop": "Abbrechen",
     "again": "Noch einmal versuchen",
@@ -4338,6 +4366,7 @@
     "started": "Recherche gestartet – der Fortschritt steht unten, der Bericht kommt in Recherche › Bibliothek."
   },
   "chatOrigin": {
+    "toolsButton": "Werkzeuge",
     "tools": "darf nutzen: {{tools}}",
     "noTools": "keine Werkzeuge",
     "internetOn": "Internet an",
@@ -4352,6 +4381,7 @@
     "running": "arbeitet",
     "newTitle": "Neuer Chat",
     "newWith": "Neuer Chat mit {{app}}",
+    "newMenu": "Chat mit einer anderen Anwendung beginnen",
     "newFailed": "Der Chat konnte nicht gestartet werden. Versuch es noch einmal."
   },
   "confirm": {
@@ -4891,6 +4921,28 @@
     "gpuDetectionFailed": "Dieser Rechner kann seine Grafikkarte nicht lesen: Modelle und Stimme laufen auf der CPU, viel zu langsam zum Sprechen. Meist ein Treiber-Update, das einen Neustart braucht.",
     "gpuNoneForBackend": "Dieser Rechner ist für seine Grafikkarte eingerichtet, sieht aber gerade keine: Modelle laufen auf der CPU. Treiber prüfen und den Rechner neu starten."
   },
+  "nodeParts": {
+    "heading": "Teile",
+    "warning": "Nicht jeder Teil antwortet ({{names}}): was ihn braucht, wird erst wieder angeboten, wenn er läuft.",
+    "version": "Version {{version}}",
+    "kind": {
+      "docker-read-proxy": "Docker-Lese-Proxy",
+      "docker-restart-proxy": "Docker-Neustart-Proxy",
+      "model-runner": "Modell-Runner"
+    },
+    "state": {
+      "ok": "antwortet",
+      "missing": "läuft nicht (sein Socket fehlt)",
+      "denied": "kein Zugriff auf seinen Socket",
+      "wrong_version": "andere Version als der Node: Stack aktualisieren",
+      "error": "antwortet falsch"
+    },
+    "needs": {
+      "docker-read-proxy": "Docker-Lesen ist aus",
+      "docker-restart-proxy": "Neustarts nach Klick sind aus",
+      "model-runner": "Modelle können nicht laden"
+    }
+  },
   "guide": {
     "showMe": "Zeig es mir",
     "intro": "Topcoat ändert hier nichts: Es rahmt jedes Bedienelement auf deinem Bildschirm ein, und du machst den Schritt selbst. Strg+Alt+Esc beendet es jederzeit.",
@@ -5003,6 +5055,34 @@
     "write": "An Clipper schreiben",
     "send": "Senden",
     "board": "Akten",
+    "col": {
+      "new": "Neu",
+      "working": "In Arbeit",
+      "waiting": "Wartet auf dich",
+      "done": "Erledigt"
+    }
+  },
+  "akten": {
+    "filedIn": "Abgelegt in {{place}}",
+    "refile": "Anders ablegen",
+    "suggested": "Gehört zu {{place}}?",
+    "fileHere": "Hier ablegen",
+    "otherAkte": "Andere Akte …",
+    "notFiled": "Nicht abgelegt",
+    "file": "Ablegen …",
+    "choose": "Akte wählen",
+    "noAkte": "Keine Akte",
+    "cancel": "Abbrechen",
+    "newAkte": "Neue Akte?",
+    "title": "Titel",
+    "ablage": "Ablage",
+    "create": "Anlegen",
+    "notNow": "Nicht jetzt",
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "board": "Akten",
+    "boardFailed": "Die Akten konnten nicht geladen werden.",
+    "empty": "Keine",
+    "pending": "wartet auf deinen Klick",
     "col": {
       "new": "Neu",
       "working": "In Arbeit",

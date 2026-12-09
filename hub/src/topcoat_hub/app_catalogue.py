@@ -12,16 +12,12 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import plugin_registry, tool_groups
+from topcoat_hub import applications, plugin_registry, tool_groups
 from topcoat_hub.ui.store import TemplateStore
 
-# the applications a task names in "Zielanwendung:" (project_runs.APPLICATIONS), with their name
-TARGETS = (
-    ("research", "Research"),
-    ("dev", "Entwicklung"),
-    ("admin", "Verwaltung"),
-    ("project", "Projekte"),
-)
+# the applications a task names in "Zielanwendung:" (applications.task_targets()), with their
+# German name from proto/ui/applications.json
+TARGETS = tuple((key, applications.names("de")[key]) for key in applications.task_targets())
 # what a task most often needs; a target without one of these says so plainly
 KEY_GROUPS = ("topcoat", "workshop", "wiki", "notes", "project")
 LABELS = {key: label for key, label, _ in tool_groups.GROUPS}
@@ -31,7 +27,8 @@ RULES = (
     "needs another application gets a task of its own there, and the task that uses its result "
     "depends on it (depends_on). Chat is no application a task runs in. A question about the "
     "machines, their models or Topcoat's settings needs Verwaltung (admin); a question about "
-    "the internet needs Research or Verwaltung; a question about the code needs Entwicklung."
+    "the internet needs Recherche (research) or Verwaltung; a question about the code needs "
+    "Entwicklung."
 )
 
 

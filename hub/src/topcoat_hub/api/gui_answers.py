@@ -48,6 +48,7 @@ class NodeSummary(Answer):
     addresses: list[Any]
     gpu_problem: Any
     voice: Any
+    parts: list[dict[str, Any]]
     allowed_actions: list[str]
     roles: list[str]
     capabilities: list[str]

@@ -419,6 +419,42 @@
             }
           }
         },
+        "parts": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "the parts of this node (D132 amendment, #845): containers of the same stack that do one privileged job each (Docker read proxy, Docker restart proxy, model runner), reached over Unix sockets the node's config names. The node asks each once per heartbeat window and on a config change. Absent = a node without parts (PCs, other hosts)",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "kind", "state"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$",
+                "description": "the part's name in the stack, e.g. docker-read-proxy"
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["docker-read-proxy", "docker-restart-proxy", "model-runner"]
+              },
+              "state": {
+                "type": "string",
+                "enum": ["ok", "missing", "denied", "wrong_version", "error"],
+                "description": "ok: the part answered; missing: its socket does not exist (the part is not running); denied: the node may not open the socket (group or mode); wrong_version: it answered with another version than the node's (a half-updated stack); error: it answered, but not as a part should"
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 50,
+                "description": "the version the part reported"
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "what went wrong, in a few words; absent when ok"
+              }
+            }
+          }
+        },
         "update": {
           "type": "object",
           "additionalProperties": false,

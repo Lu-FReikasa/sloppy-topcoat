@@ -1260,3 +1260,11 @@
 .subtask-failed {
   border-color: var(--warn);
 }
+
+/* D138 step 5: an Akte's own switches above its grants */
+.project-akte-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.75rem;
+}

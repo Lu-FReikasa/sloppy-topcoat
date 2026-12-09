@@ -62,6 +62,9 @@
 }
 .inbox-group {
   display: grid;
+  /* one column no wider than the window: an auto track grows to the rows' nowrap text (the
+     Akte label's max-width in percent does not count there), and the window scrolls sideways */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
 }
 .inbox-group-title {
@@ -73,6 +76,7 @@
 }
 .inbox-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.2rem;
   margin: 0;
   padding: 0;
@@ -107,6 +111,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.inbox-akte {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.85em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox-reading-akte {
+  display: block;
+  overflow-wrap: anywhere;
 }
 .chip.urgent {
   border-color: var(--bad);

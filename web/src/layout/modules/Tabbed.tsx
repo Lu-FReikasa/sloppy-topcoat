@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { moduleMeta } from "./meta";
 import { useTabList } from "../../components/useTabList";
@@ -46,7 +46,8 @@ export function Tabbed({ tabs, initial }: { tabs: TabSpec[]; initial?: string })
           ))}
         </div>
       )}
-      {shown.render()}
+      {/* a tab's page loads its chunk on first use (#509): the tab bar stays while it does */}
+      <Suspense fallback={<p className="muted ws-loading">{t("app.loading")}</p>}>{shown.render()}</Suspense>
     </section>
   );
 }

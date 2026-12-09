@@ -309,3 +309,23 @@ func TestWeightBuffersBeyondTheFileCountOnTheCPUOnly(t *testing.T) {
 		t.Fatalf("igpu %+v", igpu)
 	}
 }
+
+// A quantized KV cache counts at its own size: q8_0 stores 32 values in 34 bytes, q4_0 in 18,
+// f16 in 64 (the same Gemma 4 layout as above, 16384 tokens).
+func TestQuantizedKVCacheCountsAtItsSize(t *testing.T) {
+	f16 := int64(8)*1*(512+512)*2*16384 + int64(40)*8*(256+256)*2*(1024+512)
+	for _, c := range []struct {
+		typ      string
+		num, den int64
+	}{{"", 1, 1}, {"f16", 1, 1}, {"q8_0", 34, 64}, {"q4_0", 18, 64}} {
+		m := Model{FileBytes: 7 << 30, Meta: gemma4Meta(), Context: 16384, Slots: 1, GPU: true, FreeVRAMMB: 14000, KVCacheType: c.typ}
+		if got, want := Estimate(m).KVMB, (f16*c.num/c.den+mb-1)/mb; got != want {
+			t.Errorf("%q: KV %d MB, want %d", c.typ, got, want)
+		}
+	}
+	// no header: the guess shrinks the same way
+	guess := Estimate(Model{FileBytes: 8 << 30, Context: 16384}).KVMB
+	if q8 := Estimate(Model{FileBytes: 8 << 30, Context: 16384, KVCacheType: "q8_0"}).KVMB; q8 != guess*34/64 {
+		t.Errorf("guessed q8_0 KV %d MB, f16 %d MB", q8, guess)
+	}
+}

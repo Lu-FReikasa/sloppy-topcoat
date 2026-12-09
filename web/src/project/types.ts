@@ -71,6 +71,10 @@ export interface Project {
   trashed_at?: string | null;
   // D138: sits deeper than Ablage/Akte (made before the rule); shown flagged, never moved
   too_deep?: boolean;
+  // D138 step 5: an Akte reports its finished orders into the chat (the person's switch)
+  report_orders?: boolean;
+  // D138: a confidential Akte reaches Clipper and its reports only as a pointer
+  confidential?: boolean;
   revision: number;
   created_at: string | null;
   updated_at: string | null;

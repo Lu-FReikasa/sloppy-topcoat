@@ -10,7 +10,9 @@ a capability that never ran against the real service fails here, not in a person
     connector_smoke.py --node tools-node
 
 Only capabilities that run without a click (read-only) are called. A capability with required
-input is called only when SAMPLES below has an input for it; otherwise it is listed as skipped.
+input is called only when SAMPLES below has an input for it; otherwise it is listed as skipped, as
+are the ones one call cannot test (SKIP, SKIP_PREFIXES: a browser session, a live stream), so a
+FAIL is a real fault. Calls go through the tool route (/api/nodes/{id}/capabilities/{name}).
 Token and URL as in hubapi.py (hub.env on the host, loopback address).
 """
 
@@ -34,8 +36,18 @@ SAMPLES: dict[str, dict] = {
     "omada.clients": {"limit": 5},
     "logs.search": {"pattern": "error", "since": "1h", "max_matches": 5},
 }
-# inputs a schema does not mark as required but the capability cannot do without
-SKIP = {"omada.firmware": "needs a device MAC", "keycloak.user": "needs a user name"}
+# capabilities a single call with a made-up input cannot test: a FAIL must mean a real fault, not the
+# script's own (2026-12-09 core test: 7 of 8 FAILs were these)
+SKIP = {
+    # inputs a schema does not mark as required but the capability cannot do without
+    "omada.firmware": "needs a device MAC",
+    "keycloak.user": "needs a user name",
+    "media.probe": "needs a media file inside read_roots",
+    # not a one-shot call
+    "voice.dialogue": "a live stream, not a single call (scripts/dev/voice_dialogue_check.py)",
+}
+# whole families that only work inside a session another call opened
+SKIP_PREFIXES = {"browser.": "needs an open browser session of a workshop run"}
 
 
 def api(method: str, path: str, body: object | None = None, timeout: int = 120) -> dict:
@@ -50,6 +62,18 @@ def needs_input(info: dict) -> bool:
         except ValueError:
             return False
     return bool(schema.get("required"))
+
+
+def skip_reason(name: str, info: dict) -> str | None:
+    """Why ``name`` is not called, or ``None`` when it is."""
+    if name in SKIP:
+        return SKIP[name]
+    for prefix, why in SKIP_PREFIXES.items():
+        if name.startswith(prefix):
+            return why
+    if name not in SAMPLES and needs_input(info):
+        return "needs input (add it to SAMPLES)"
+    return None
 
 
 def main() -> int:
@@ -73,14 +97,11 @@ def main() -> int:
         offered = {c["name"]: c for c in caps.get("offered", [])}
         names = [n for n in sorted(caps.get("usable", [])) if args.all or n.startswith(families)]
         for name in names:
-            sample = SAMPLES.get(name)
-            if name in SKIP:
-                print(f"  skip {node['name']:<18} {name:<22} {SKIP[name]}")
+            why = skip_reason(name, offered.get(name, {}))
+            if why is not None:
+                print(f"  skip {node['name']:<18} {name:<22} {why}")
                 continue
-            if sample is None and needs_input(offered.get(name, {})):
-                print(f"  skip {node['name']:<18} {name:<22} needs input (add it to SAMPLES)")
-                continue
-            body = sample or {}
+            body = SAMPLES.get(name) or {}
             t0 = time.monotonic()
             try:
                 res = api("POST", f"/api/nodes/{node['id']}/capabilities/{name}", {"input": body})

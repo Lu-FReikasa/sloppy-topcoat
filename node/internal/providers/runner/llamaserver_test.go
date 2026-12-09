@@ -1436,6 +1436,22 @@ func TestTheExpertOffloadIsPassedOnRequest(t *testing.T) {
 	}
 }
 
+func TestTheKVCacheTypeIsPassedOnRequest(t *testing.T) {
+	args := loadArgs(t, iris, 5<<30, func(o *LlamaServerOptions) {
+		o.ModelBackends = map[string]ModelBackend{"m": {KVCacheType: "q8_0"}}
+	})
+	for _, plan := range args { // every attempt, the CPU fallback too
+		a := strings.Join(plan, " ")
+		if !strings.Contains(a, "--cache-type-k q8_0") || !strings.Contains(a, "--cache-type-v q8_0") {
+			t.Errorf("missing the KV cache type: %v", plan)
+		}
+	}
+	plain := loadArgs(t, iris, 5<<30, nil)
+	if slices.Contains(plain[0], "--cache-type-k") || slices.Contains(plain[0], "--cache-type-v") {
+		t.Errorf("the KV cache type is an opt-in: %v", plain[0])
+	}
+}
+
 func TestEmbeddingModelsStartAsEmbeddingServers(t *testing.T) {
 	l, _ := newTestServer(t, "cpu", &fakeStarter{})
 	plan := loadPlan{cpu: true}

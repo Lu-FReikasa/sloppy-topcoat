@@ -32,6 +32,7 @@ import { DownloadDialog, DownloadList } from "./Downloads";
 import { diskLow, useDiskText } from "./NodeFacts";
 import { GpuProblemLine, VoiceSection } from "./NodeVoice";
 import { NodeHeader } from "./NodeHeader";
+import { PartsSection } from "./NodeParts";
 import { PressureSettings } from "./PressureSettings";
 import { PowerSettings, YieldSettings } from "./YieldSettings";
 import { FolderReleasesSection } from "./FolderReleasesSection";
@@ -146,6 +147,7 @@ function DetailBody({
     <>
       <NodeHeader node={node} actions={actions} isTools={isTools} />
       <GpuProblemLine problem={node.gpu_problem} />
+      <PartsSection parts={node.parts} />
       <RareFacts node={node} isTools={isTools} />
       <div
         className="inbox-tabs node-tabs"

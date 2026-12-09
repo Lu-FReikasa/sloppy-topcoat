@@ -24,6 +24,8 @@ import (
 	"strings"
 	"time"
 
+	"topcoat/node/internal/parts"
+	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/restartproxy"
 	"topcoat/node/internal/secretkey"
 )
@@ -376,6 +378,8 @@ func Serve(ctx context.Context, listen, upstream string, logger *slog.Logger, so
 	if err != nil {
 		return err
 	}
+	// a part of a node's stack says what it is and which version runs (#845)
+	h = parts.WithStatus(protocol.PartDockerRead, h)
 	ln, err := restartproxy.ListenShared(listen, socketGroup)
 	if err != nil {
 		return err

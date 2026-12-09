@@ -79,6 +79,13 @@ from topcoat_hub.project_filter import FilterError, help_text
 from topcoat_hub.project_iterations import IterationStore, iteration_view, results_of
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_runs import ProgramsBusy, RunError, batch_view
+from topcoat_hub.project_shapes import (
+    label_view,
+    node_view,
+    project_view,
+    relation_view,
+    reminder_view,
+)
 from topcoat_hub.project_sort import SortError
 from topcoat_hub.project_store import (
     APPLICATION,
@@ -89,13 +96,6 @@ from topcoat_hub.project_store import (
 )
 from topcoat_hub.project_tick import read_prefs, write_prefs
 from topcoat_hub.project_versions import version_view
-from topcoat_hub.project_views import (
-    label_view,
-    node_view,
-    project_view,
-    relation_view,
-    reminder_view,
-)
 from topcoat_hub.services import services
 from topcoat_hub.tools import Caller, ToolError
 
@@ -126,6 +126,13 @@ class ProjectPatch(BaseModel):
     color: str | None = Field(default=None, max_length=20)
     identifier: str | None = Field(default=None, max_length=10)
     parent_id: uuid.UUID | None = None
+
+
+class SwitchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revision: int
+    on: bool
 
 
 class ScopeBody(BaseModel):
@@ -408,6 +415,42 @@ async def set_scope(
     try:
         project = await _store(request).set_scope(
             user.uuid, project_id, revision=body.revision, scope=body.scope
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    return project_view(project)
+
+
+@router.put("/projects/{project_id}/report_orders", response_model=ProjectOut)
+async def set_report_orders(
+    project_id: uuid.UUID,
+    body: SwitchBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """D138 step 5: whether this Akte reports its finished orders into the conversation that
+    handed them on (on by default). The person's switch; no agent tool sets it."""
+    try:
+        project = await _store(request).set_report_orders(
+            user.uuid, project_id, revision=body.revision, on=body.on
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    return project_view(project)
+
+
+@router.put("/projects/{project_id}/confidential", response_model=ProjectOut)
+async def set_confidential(
+    project_id: uuid.UUID,
+    body: SwitchBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """D138: a confidential Akte reaches Clipper and its reports only as a pointer. The
+    person's switch; no agent tool sets it."""
+    try:
+        project = await _store(request).set_confidential(
+            user.uuid, project_id, revision=body.revision, on=body.on
         )
     except ProjectError as exc:
         raise _refused(exc) from exc
@@ -1014,7 +1057,9 @@ async def node_at(
     rev: int = Query(ge=1),
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
-    """The title and body of a node as they were at a revision."""
+    """The title and body of a node as they were at a revision. For API clients (scripts, an
+    agent reading a node's history): the web GUI shows a revision through ``/diff`` and puts one
+    back through ``/revert`` (#615)."""
     try:
         return await _store(request).node_at(user.uuid, node_id, rev)
     except ProjectError as exc:
@@ -1069,7 +1114,8 @@ async def node_diff(
 @router.get("/akte/size", response_model=AkteSize)
 async def akte_size(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """How big the Akte is, for the admin: rows and bytes of the event and version tables, and
-    whether they passed the soft warning level. Nothing is deleted because of it."""
+    whether they passed the soft warning level. Nothing is deleted because of it. For API clients
+    (an admin's script or monitoring); the web GUI has no view of it yet (#615)."""
     if not user.is_admin:
         raise HTTPException(403, {"error": "forbidden", "message": "only an admin sees the sizes"})
     report = await _store(request).size_report()

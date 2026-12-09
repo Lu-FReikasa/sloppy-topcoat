@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -340,5 +341,108 @@ func TestRefusalNamesTheReleaseWay(t *testing.T) {
 	}
 	if _, err := invoke(t, Options{ReadRoots: []string{lasting}}, "files.read", in); err == nil || strings.Contains(err.Error(), "files.release") {
 		t.Fatalf("a node without releases names them: %v", err)
+	}
+}
+
+// TestRefusalsSayWhatTheyAre: a link is called a link, and each refusal of a released folder
+// names its own reason (live D137: "not a regular file", "does not exist" and one sentence for
+// every refused folder became "the path leads nowhere" and "no folder is released" in answers).
+func TestRefusalsSayWhatTheyAre(t *testing.T) {
+	rel, _ := releaseTree(t)
+	outside := filepath.Join(filepath.Dir(rel), "outside")
+	if err := os.MkdirAll(outside, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "hosts"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(rel, "aussen")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	l := NewReleaseLedger(nil)
+	l.Apply(nil)
+	l.Apply([]protocol.TempReadRoot{testRelease(rel, time.Now().Add(30*time.Minute))})
+	ctx := releaseCtx(t, l, relID, relTask)
+	o := releaseOpts(Options{})
+	for _, c := range []struct{ capability, path string }{
+		{"files.list", filepath.Join(rel, "aussen")},
+		{"files.read", filepath.Join(rel, "aussen", "hosts")},
+	} {
+		_, err := invokeAs(ctx, t, o, c.capability, mustJSON(map[string]any{"path": c.path}))
+		if err == nil || !strings.Contains(err.Error(), "link") || strings.Contains(err.Error(), "does not exist") {
+			t.Errorf("%s %s: %v", c.capability, c.path, err)
+		}
+	}
+	// a missing file behind a link that leads out is still called a link (dangling target side)
+	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "aussen", "missing.log")})); err == nil || !strings.Contains(err.Error(), "link") {
+		t.Errorf("missing behind an outward link: %v", err)
+	}
+	// a link that stays inside the released folder is followed: a missing file behind it is missing
+	if err := os.MkdirAll(filepath.Join(rel, "sub"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(rel, "sub"), filepath.Join(rel, "innen")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "innen", "missing.log")})); err == nil || strings.Contains(err.Error(), "link") || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("missing behind an inner link: %v", err)
+	}
+	// the released folder itself still reads
+	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "crash.log")})); err != nil {
+		t.Fatal(err)
+	}
+	// a released folder reached through a link names the link and the way out
+	err := o.releaseRootRefused(filepath.Join(rel, "aussen"))
+	if err == nil || !strings.Contains(err.Error(), "link") || !strings.Contains(err.Error(), "aussen") || !strings.Contains(err.Error(), "never released this way") {
+		t.Errorf("link root: %v", err)
+	}
+	win := Options{ReleasesOn: true, winRules: true, SystemRoot: `C:\Windows`, ProfilesDir: func() string { return `C:\Users` },
+		FixedVolume: func(p string) bool { return strings.EqualFold(p[:1], "C") }, evalRoot: func(p string) string { return p }}
+	for p, want := range map[string]string{
+		`C:\`:                           "whole drive",
+		`C:\Windows\Logs`:               "Windows folder",
+		`D:\Games\logs`:                 "local fixed drive",
+		`C:\Program Files\Game\Cookies`: `"Cookies"`,
+	} {
+		if err := win.releaseRootRefused(p); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q in %v", p, want, err)
+		}
+	}
+}
+
+// TestReleaseCheckSaysWhatAReadWouldSay: files.list check_release runs the release rules on a
+// folder before any card (D137: a card was offered for a junction the node then refused), and
+// reads and lists nothing.
+func TestReleaseCheckSaysWhatAReadWouldSay(t *testing.T) {
+	rel, _ := releaseTree(t)
+	link := filepath.Join(filepath.Dir(rel), "via")
+	if err := os.Symlink(rel, link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	o := releaseOpts(Options{})
+	check := func(path string) map[string]any {
+		t.Helper()
+		out, err := invoke(t, o, "files.list", mustJSON(map[string]any{"path": path, "check_release": true}))
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		return out
+	}
+	if out := check(rel); out["releasable"] != true || out["entries"] != nil {
+		t.Fatalf("plain folder: %v", out)
+	}
+	if out := check(link); out["releasable"] != false || !strings.Contains(fmt.Sprint(out["reason"]), "link") {
+		t.Fatalf("link: %v", out)
+	}
+	if out := check(filepath.Join(rel, "Local Storage")); out["releasable"] != false {
+		t.Fatalf("deny list: %v", out)
+	}
+	if out := check("relative/logs"); out["releasable"] != false {
+		t.Fatalf("relative: %v", out)
+	}
+	// a node that takes no releases neither offers nor answers it
+	plain := Options{ReadRoots: []string{rel}}
+	if _, err := invoke(t, plain, "files.list", mustJSON(map[string]any{"path": rel, "check_release": true})); err == nil {
+		t.Fatal("check_release answered on a node without releases")
 	}
 }

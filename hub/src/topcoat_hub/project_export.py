@@ -35,7 +35,7 @@ from topcoat_hub.project_base import by_number, get_nodes, get_project, owned
 from topcoat_hub.project_events import KINDS, EventLog, verify
 from topcoat_hub.project_events import view as event_view
 from topcoat_hub.project_progress import progress
-from topcoat_hub.project_views import node_view, project_view, reminder_view
+from topcoat_hub.project_shapes import node_view, project_view, reminder_view
 
 FORMAT = "topcoat-project-export"
 VERSION = 1

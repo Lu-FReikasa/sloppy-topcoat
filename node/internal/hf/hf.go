@@ -265,6 +265,10 @@ func (c *Client) Download(ctx context.Context, src Source, dest string, progress
 		_ = os.Remove(part)
 		return info, fmt.Errorf("%w for %s (got %s, expected %s); partial file removed", ErrChecksum, src.File, got, want)
 	}
+	// group-readable: the model-runner part (#845) reads the models volume through the node's group
+	if err := os.Chmod(part, 0o640); err != nil { //nolint:gosec // the node's group only (#845), never others
+		return info, err
+	}
 	if err := os.Rename(part, dest); err != nil {
 		return info, err
 	}

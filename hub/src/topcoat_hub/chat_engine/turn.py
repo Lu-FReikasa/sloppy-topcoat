@@ -136,6 +136,9 @@ class Turn:
     replaces: list[int] = field(default_factory=list)
     # the person asks for a one-off folder release card (D137): the check proposes it
     release_asked: bool = False
+    # the folders the person released by a card click in this conversation that no check has read
+    # yet (D137): this turn reads them again instead of answering from the history
+    released: tuple[dict[str, Any], ...] = ()
     # the question a "ja bitte" accepted (the offer first, the request before it as context)
     accepted_question: str = ""
     # a "ja bitte" to an offer to explain: answered without a check, told what the yes agreed to

@@ -18,10 +18,10 @@ from zoneinfo import ZoneInfo
 
 from topcoat_hub import clock
 from topcoat_hub.project_base import RELATION_KINDS, Conflict, Invalid, NotFound
+from topcoat_hub.project_saved_views import VIEW_TYPES
+from topcoat_hub.project_shapes import label_view, node_view, project_view, reminder_view
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_templates import TemplateStore
-from topcoat_hub.project_view_defs import VIEW_TYPES
-from topcoat_hub.project_views import label_view, node_view, project_view, reminder_view
 
 _UUID = {
     "type": "string",

@@ -20,6 +20,7 @@ A block never adds a right: tools, rights of the person and the node whitelist s
 
 import copy
 import re
+from collections.abc import Iterator
 from typing import Any
 
 from topcoat_hub import agent_hooks, templating
@@ -524,57 +525,44 @@ class _Walker:
         return env
 
 
+def iter_blocks(stack: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """Every block of a stack, nested ones included, in reading order: a block, then the blocks of
+    its ``stack``, ``then`` and ``else``, then those of each lane. The one walk over a program's
+    C-shaped blocks: a new one with a nested stack is added here, not in every reader (#615)."""
+    for b in stack:
+        yield b
+        for key in ("stack", "then", "else"):
+            if isinstance(b.get(key), list):
+                yield from iter_blocks(b[key])
+        for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
+            if isinstance(lane, list):
+                yield from iter_blocks(lane)
+
+
 def with_roles(program: dict[str, Any], models: dict[str, str]) -> dict[str, Any]:
     """A copy of ``program`` in which every block with a ``role`` named in ``models`` asks exactly
     that model (``model`` or ``model@node``), whatever pick it had. A role nobody names keeps the
     block's own pick. Used to compare models on the same program without changing it."""
     out = copy.deepcopy(program)
-
-    def walk(blocks: list[dict[str, Any]]) -> None:
-        for b in blocks:
-            role = b.get("role")
-            if b.get("b") in ROLE_BLOCKS and isinstance(role, str) and role in models:
-                b["pick"] = {"fixed": models[role]}
-            for key in ("stack", "then", "else"):
-                if isinstance(b.get(key), list):
-                    walk(b[key])
-            for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
-                walk(lane)
-
-    walk(out.get("stack") or [])
+    for b in iter_blocks(out.get("stack") or []):
+        role = b.get("role")
+        if b.get("b") in ROLE_BLOCKS and isinstance(role, str) and role in models:
+            b["pick"] = {"fixed": models[role]}
     return out
 
 
 def roles(program: dict[str, Any]) -> list[str]:
     """The roles a program's blocks name, in order of first use."""
     found: list[str] = []
-
-    def walk(blocks: list[dict[str, Any]]) -> None:
-        for b in blocks:
-            if isinstance(b.get("role"), str) and b["role"] not in found:
-                found.append(b["role"])
-            for key in ("stack", "then", "else"):
-                if isinstance(b.get(key), list):
-                    walk(b[key])
-            for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
-                walk(lane)
-
-    walk(program.get("stack") or [])
+    for b in iter_blocks(program.get("stack") or []):
+        if isinstance(b.get("role"), str) and b["role"] not in found:
+            found.append(b["role"])
     return found
 
 
 def _agents(stack: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The agent blocks of a stack, nested stacks and lanes included."""
-    out: list[dict[str, Any]] = []
-    for b in stack:
-        if b.get("b") == "agent":
-            out.append(b)
-        for key in ("stack", "then", "else"):
-            if isinstance(b.get(key), list):
-                out += _agents(b[key])
-        for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
-            out += _agents(lane)
-    return out
+    return [b for b in iter_blocks(stack) if b.get("b") == "agent"]
 
 
 def written(stack: list[dict[str, Any]]) -> list[str]:
@@ -585,41 +573,24 @@ def written(stack: list[dict[str, Any]]) -> list[str]:
         if isinstance(name, str) and name not in out:
             out.append(name)
 
-    def walk(blocks: list[dict[str, Any]]) -> None:
-        for b in blocks:
-            if "out" in b:
-                add(b["out"])
-            if b.get("b") == "tool" and "ref" in b:
-                add(b["ref"])
-            if b.get("b") == "pool" and "parts" in b:
-                add(b["parts"])
-            for key in ("stack", "then", "else"):
-                if key == "stack" and b.get("b") == "for_each" and "into" in b:
-                    add(b["into"])  # what the loop gathers exists after it
-                if isinstance(b.get(key), list):
-                    walk(b[key])
-            for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
-                walk(lane)
-
-    walk(stack)
+    for b in iter_blocks(stack):
+        if "out" in b:
+            add(b["out"])
+        if b.get("b") == "tool" and "ref" in b:
+            add(b["ref"])
+        if b.get("b") == "pool" and "parts" in b:
+            add(b["parts"])
+        if b.get("b") == "for_each" and "into" in b:
+            add(b["into"])  # what the loop gathers exists after it, before its own blocks' names
     return out
 
 
 def loop_names(stack: list[dict[str, Any]]) -> list[str]:
     """The item names (``as``) of the for_each loops in a stack, nested stacks included."""
     out: list[str] = []
-
-    def walk(blocks: list[dict[str, Any]]) -> None:
-        for b in blocks:
-            if b.get("b") == "for_each" and isinstance(b.get("as"), str) and b["as"] not in out:
-                out.append(b["as"])
-            for key in ("stack", "then", "else"):
-                if isinstance(b.get(key), list):
-                    walk(b[key])
-            for lane in b.get("lanes", []) if isinstance(b.get("lanes"), list) else []:
-                walk(lane)
-
-    walk(stack)
+    for b in iter_blocks(stack):
+        if b.get("b") == "for_each" and isinstance(b.get("as"), str) and b["as"] not in out:
+            out.append(b["as"])
     return out
 
 

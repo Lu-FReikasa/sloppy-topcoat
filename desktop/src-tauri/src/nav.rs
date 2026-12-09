@@ -175,6 +175,21 @@ pub fn screen_at(point: (f64, f64), screens: &[Screen]) -> Option<usize> {
     })
 }
 
+/// Whether a window (the centre of its frame) lies on a screen where no overlay window is shown:
+/// then the overlay stays up when that window takes the focus (the overlay on the main screen, a
+/// program on the second one, Lu 2026-12-09). A centre outside every screen counts as covered, so
+/// the overlay goes as before.
+pub fn on_uncovered_screen(centre: (f64, f64), screens: &[Screen], covered: &[Screen]) -> bool {
+    let (px, py) = centre;
+    screens
+        .iter()
+        .find(|s| {
+            let (x, y) = (s.0 as f64, s.1 as f64);
+            px >= x && px < x + s.2 as f64 && py >= y && py < y + s.3 as f64
+        })
+        .is_some_and(|s| !covered.contains(s))
+}
+
 /// The screen after `from` in the list, round (where a program goes that is sent on).
 pub fn next_screen(from: usize, count: usize) -> Option<usize> {
     (count > 1).then(|| (from + 1) % count)
@@ -592,6 +607,30 @@ mod tests {
         assert_eq!(next_screen(0, 2), Some(1));
         assert_eq!(next_screen(1, 2), Some(0));
         assert_eq!(next_screen(0, 1), None);
+    }
+
+    #[test]
+    fn a_program_on_a_screen_without_overlay_keeps_it_up() {
+        let main = (0, 0, 1920, 1080);
+        let second = (1920, -200, 2560, 1440);
+        let screens = [main, second];
+        // the overlay on the main screen only: a program on the second one leaves it up
+        assert!(on_uncovered_screen((3000.0, 400.0), &screens, &[main]));
+        // a program on the main screen (under the overlay) takes it away
+        assert!(!on_uncovered_screen((900.0, 500.0), &screens, &[main]));
+        // the overlay on every screen: any program takes it away
+        assert!(!on_uncovered_screen(
+            (3000.0, 400.0),
+            &screens,
+            &[main, second]
+        ));
+        // a window whose centre is on no screen (a minimised one at -32000): as before
+        assert!(!on_uncovered_screen(
+            (-32000.0, -32000.0),
+            &screens,
+            &[main]
+        ));
+        assert!(!on_uncovered_screen((10.0, 10.0), &[], &[]));
     }
 
     #[test]

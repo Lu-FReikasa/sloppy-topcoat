@@ -322,3 +322,59 @@ func startHubMode(t *testing.T) (*harness, *hubConn) {
 	}
 	return h, hc
 }
+
+// Seen live on a node without residents: the only model, loaded on demand, was yielded for VRAM
+// pressure. With nothing loaded and no resident to reload the loop stopped sampling, so the
+// episode never saw the pressure end and the node stayed "yielded" (the hub refused every model
+// there). The episode must end on the first sample without pressure, also with nothing loaded.
+func TestYieldOfTheOnlyOnDemandModelEndsWhenTheMemoryIsBack(t *testing.T) {
+	hub := newFakeHub(t)
+	h := newHarness(t, hub.srv.URL, t.TempDir(), pressureProfile(), func(o *Options) {
+		o.PressurePoll = 50 * time.Millisecond
+	})
+	h.start(t)
+	hc := hub.accept(t)
+	cfg := `{"roles":["gpu"],"runner":{"type":"fake"},` +
+		`"allowed_actions":["models.list","models.load","models.unload"],` +
+		`"heartbeat_interval_seconds":10,"idle_ttl_seconds":0,"watcher":{"rules":[]},"capabilities":[],` +
+		`"pressure":{"sustain_seconds":1,"reload_after_seconds":1,"min_off_seconds":0}}`
+	hc.handshake(t, cfg)
+	if res := hc.action(t, "models.load", `{"model":"fake-llm-8b-q4"}`); !res.OK {
+		t.Fatalf("load: %+v", res)
+	}
+	time.Sleep(300 * time.Millisecond) // a few samples with the model: the foreign baseline is set
+	if err := h.world.SetOther(0, fake.Other{ForeignVRAMMB: 6000, ForeignUtil: 95}); err != nil {
+		t.Fatal(err)
+	}
+	if unloaded := hc.waitEvent(t, protocol.EventModelUnloaded); unloaded["reason"] != "vram_pressure" {
+		t.Fatalf("model_unloaded %v", unloaded)
+	}
+	hc.waitFor(t, "heartbeat yielded", func(e protocol.Envelope) bool {
+		hb, ok := heartbeatState(t, e)
+		return ok && hb.State == protocol.StateYielded
+	})
+	if c, _, _ := h.agent.config(); h.agent.isIdle(c) {
+		t.Fatal("a node in a pressure episode is not idle: its polls must not back off")
+	}
+
+	// The other program frees its memory: free VRAM is far above the target again.
+	if err := h.world.SetOther(0, fake.Other{}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	eventually(t, "the yield ends", func() bool { return !h.agent.press.Active(time.Now()) })
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("the yield ended after %v (the poll is 50 ms)", took)
+	}
+	eventually(t, "the node reports it", func() bool {
+		h.agent.mu.Lock()
+		defer h.agent.mu.Unlock()
+		return !h.agent.yieldedState
+	})
+	if got := h.agent.refreshState(context.Background()); got != protocol.StateAvailable {
+		t.Fatalf("state %s", got)
+	}
+	if names := loadedNames(t, h.world); len(names) != 0 {
+		t.Fatalf("a model nobody keeps resident came back: %v", names)
+	}
+}

@@ -1,3 +1,4 @@
+import { NewChatMenu } from "../chat/NewChatMenu";
 import { OpenChatsList } from "../chat/OpenChatsList";
 import { chatApplications } from "../chat/startChat";
 import { memo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -92,6 +93,17 @@ function ProgramWindowView({
   const self = useRef<HTMLElement>(null);
   const title = programTitle(program, t);
   const views = navViews(program, modules);
+  // Start (the program with views and the plain chat): the other applications a chat can start with
+  const otherChats =
+    views.length > 1 && program.modules.includes("page.chat")
+      ? chatApplications(boot?.workspaces ?? [])
+          .filter((key) => key !== program.key)
+          .map((key) => {
+            const w = boot?.workspaces.find((x) => x.key === key);
+            // named like the groups of the open chats (Start's own conversations are Chat's)
+            return { key, title: t(`workspace.${key}`, { defaultValue: w ? programTitle(w, t) : key }) };
+          })
+      : [];
   const buttons: Record<ChromeButton, ReactNode> = {
     minimise: (
       <button key="minimise" type="button" className="dt-minimise" onClick={onMinimise} aria-label={t("desktop.minimise", { program: title })}>
@@ -222,16 +234,26 @@ function ProgramWindowView({
       <div className="dt-program-body" inert={scaled || undefined}>
         {views.length > 1 && (
           <nav className="dt-nav" aria-label={t("desktop.views", { program: title })}>
-            {views.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={view.module === id ? "page" : undefined}
-                onClick={() => onView(id)}
-              >
-                {viewTitle(id, t)}
-              </button>
-            ))}
+            {views.map((id) => {
+              const entry = (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={view.module === id ? "page" : undefined}
+                  onClick={() => onView(id)}
+                >
+                  {viewTitle(id, t)}
+                </button>
+              );
+              // Start's "Chat" starts the plain chat; "⋯" beside it a chat with another application
+              if (id !== "page.chat" || otherChats.length === 0) return entry;
+              return (
+                <div key={id} className="start-nav-chat">
+                  {entry}
+                  <NewChatMenu api={ctx.api} program={program.key} applications={otherChats} />
+                </div>
+              );
+            })}
           </nav>
         )}
         {views.length > 1 && program.modules.includes("page.chat") && (
@@ -241,11 +263,6 @@ function ProgramWindowView({
             program={program.key}
             current={view.module === "page.chat" && typeof view.props.id === "string" ? view.props.id : undefined}
             tick={ctx.tick}
-            applications={chatApplications(boot?.workspaces ?? []).map((key) => {
-              const w = boot?.workspaces.find((x) => x.key === key);
-              // named like the groups above (Start's own conversations are Chat's)
-              return { key, title: t(`workspace.${key}`, { defaultValue: w ? programTitle(w, t) : key }) };
-            })}
           />
         )}
         <div className="dt-view">

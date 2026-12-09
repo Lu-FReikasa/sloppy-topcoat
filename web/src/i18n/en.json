@@ -508,7 +508,12 @@
       "layerCount": "Layers on the GPU",
       "moe": "Experts in RAM (MoE models)",
       "moeCount": "Layers whose experts stay in RAM",
-      "noHost": "No pinned host buffers (experiment)"
+      "noHost": "No pinned host buffers (experiment)",
+      "kvCache": "KV cache",
+      "kvDefault": "KV cache: default",
+      "kvQ8": "KV cache: q8_0 (half)",
+      "kvQ4": "KV cache: q4_0 (quarter)",
+      "kvF16": "KV cache: f16"
     },
     "grace": {
       "label": "Grace period (seconds)",
@@ -897,7 +902,8 @@
       "pending": "saving is still going on — look into the memory in a moment",
       "failed": "an error occurred while saving (see the hub log)",
       "on_request": "I only note something when you ask me to (for example “note this”)",
-      "screen_read": "this conversation read your screen, and nothing of it goes into the memory — tell me again in a new conversation"
+      "screen_read": "this conversation read your screen, and nothing of it goes into the memory — tell me again in a new conversation",
+      "akte_read": "you asked about an Akte in this turn, and what it holds stays in this conversation — tell me again in a turn about something else"
     },
     "reviews": {
       "heading": "Second look at recent chats",
@@ -1543,6 +1549,16 @@
     "effect": "What it does",
     "whoNotices": "Who notices",
     "wayBack": "The way back",
+    "target": {
+      "heading": "As the node showed it ({{when}})",
+      "image": "Image",
+      "state": "State",
+      "stateSince": "{{state}} since {{since}}",
+      "restarts": "restarts so far: {{count}}",
+      "networks": "Networks",
+      "project": "Compose stack",
+      "unavailable": "Not all of it could be read: {{why}}"
+    },
     "expires": "Valid until {{when}}",
     "run": "Run",
     "running": "Running …",
@@ -1845,6 +1861,8 @@
   "report": {
     "proposalsHeading": "Proposed changes",
     "proposalsIntro": "Nothing is written until you click Run on a card. Each change is decided on its own and can be refused.",
+    "releaseHeading": "Folder release",
+    "releaseIntro": "Nothing is read until you click “Release folder” on the card; you can also refuse it.",
     "title": "Report",
     "summary": "Summary",
     "findings": "Findings",
@@ -2261,10 +2279,11 @@
     }
   },
   "talk": {
-    "screenRead": "Read your screen: no internet, no memory",
+    "screenReadShort": "Screen read, no memory",
     "screenReadHint": "An answer in this chat read your screen. Screen text stays on your network, so this chat makes no internet search and keeps nothing in the memory. Ask for the internet in a new chat.",
     "reference": "Copy reference",
     "copied": "Copied",
+    "moreActions": "More for this message",
     "investigate": "Look at this in Development",
     "investigateText": "How was this answer handled? Walk through the steps with me in the code. {{reference}}",
     "report": "Result of the check",
@@ -2316,7 +2335,7 @@
       "hint": "The second model found small flaws or doubts that no source settles. Details are shown below the answer.",
       "error": "The second model found something that a source contradicts. The assistant takes it up in a message of its own."
     },
-    "reviewAsk": "Have it checked",
+    "reviewAsk": "Check",
     "reviewAsked": "Being checked …",
     "reviewAskHint": "A model reads this answer against the conversation and the tool results."
   },
@@ -2622,7 +2641,10 @@
       "fix_blocked": "A fix waits for you: its drafts keep failing",
       "handover_result": "An answer came back",
       "handover_failed": "A hand-over failed",
-      "lab_finding": "Lab digest"
+      "lab_finding": "Lab digest",
+      "order_waiting": "An order of an Akte waits for you",
+      "order_done": "An order of an Akte is done",
+      "order_failed": "An order of an Akte failed"
     },
     "bundle": {
       "title": "{{count}} notes of the second look",
@@ -2660,7 +2682,8 @@
         "unit_failed": "failed",
         "unit_restart": "restarted"
       }
-    }
+    },
+    "akte": "Akte: {{title}}"
   },
   "handover": {
     "class": {
@@ -3257,7 +3280,11 @@
     "reopenDo": "Reopen",
     "closedDone": "Closed.",
     "reopenedDone": "Reopened.",
-    "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it."
+    "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it.",
+    "reportOrders": "Report finished orders of this Akte in the chat",
+    "reportOrdersSaved": "The report setting is saved.",
+    "confidential": "Confidential: Clipper and reports only point to this Akte",
+    "confidentialSaved": "The Akte's confidentiality is saved."
   },
   "incognito": {
     "title": "Incognito",
@@ -4304,6 +4331,7 @@
     "running": "running …",
     "done": "Done. The report is in the shelf.",
     "failed": "Did not finish: {{why}}",
+    "stopped": "Stopped.",
     "openReport": "Open report",
     "stop": "Stop",
     "again": "Try again",
@@ -4338,6 +4366,7 @@
     "started": "Research started – its progress follows below, the report goes to Research › Shelf."
   },
   "chatOrigin": {
+    "toolsButton": "Tools",
     "tools": "may use: {{tools}}",
     "noTools": "no tools",
     "internetOn": "internet on",
@@ -4352,6 +4381,7 @@
     "running": "working",
     "newTitle": "New chat",
     "newWith": "New chat with {{app}}",
+    "newMenu": "Start a chat with another application",
     "newFailed": "The chat could not be started. Try again."
   },
   "confirm": {
@@ -4891,6 +4921,28 @@
     "gpuDetectionFailed": "This node cannot read its GPU: models and the voice run on the CPU, far too slow to talk. Usually a driver update that needs a restart of the machine.",
     "gpuNoneForBackend": "This node was set up for its GPU but sees none now: models run on the CPU. Check the driver and restart the machine."
   },
+  "nodeParts": {
+    "heading": "Parts",
+    "warning": "Not every part answers ({{names}}): what needs it is not offered until it runs again.",
+    "version": "version {{version}}",
+    "kind": {
+      "docker-read-proxy": "Docker read proxy",
+      "docker-restart-proxy": "Docker restart proxy",
+      "model-runner": "model runner"
+    },
+    "state": {
+      "ok": "answers",
+      "missing": "not running (its socket is missing)",
+      "denied": "no access to its socket",
+      "wrong_version": "another version than the node: update the stack",
+      "error": "answers wrongly"
+    },
+    "needs": {
+      "docker-read-proxy": "Docker reading is off",
+      "docker-restart-proxy": "restarts after a click are off",
+      "model-runner": "models cannot load"
+    }
+  },
   "guide": {
     "showMe": "Show me",
     "intro": "Topcoat changes nothing here: it frames each control on your screen and you do the step yourself. Ctrl+Alt+Esc stops it at any time.",
@@ -5003,6 +5055,34 @@
     "write": "Write to Clipper",
     "send": "Send",
     "board": "Akten",
+    "col": {
+      "new": "New",
+      "working": "In progress",
+      "waiting": "Waiting for you",
+      "done": "Done"
+    }
+  },
+  "akten": {
+    "filedIn": "Filed in {{place}}",
+    "refile": "File elsewhere",
+    "suggested": "Belongs in {{place}}?",
+    "fileHere": "File here",
+    "otherAkte": "Other Akte…",
+    "notFiled": "Not filed",
+    "file": "File…",
+    "choose": "Choose an Akte",
+    "noAkte": "No Akte",
+    "cancel": "Cancel",
+    "newAkte": "New Akte?",
+    "title": "Title",
+    "ablage": "Ablage",
+    "create": "Create",
+    "notNow": "Not now",
+    "failed": "That did not work. Try again.",
+    "board": "Akten",
+    "boardFailed": "The Akten could not be loaded.",
+    "empty": "None",
+    "pending": "waits for your click",
     "col": {
       "new": "New",
       "working": "In progress",

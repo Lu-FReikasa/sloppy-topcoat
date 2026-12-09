@@ -366,6 +366,9 @@ enough: its `ALLOW_RESTARTS` switch lets `stop` and `kill` through as well, and 
 binary brings its own small proxy, `topcoat-node docker-restart-proxy`: it forwards
 `POST /containers/<name>/restart[?t=N]` for the containers on **its own restart list** and answers
 **403** to every other request (other methods, paths, query parameters, bodies, other containers).
+Before a restart it looks the name up itself and restarts the container that has exactly that name,
+by its full ID; a name no container has is answered with 404 and nothing is restarted. The node
+makes the same check over its read path first.
 It listens on a **Unix socket only**, never on a TCP port: a loopback port is reachable by every
 local user, every container with host networking and every web page open in a browser on the
 machine. systemd opens the socket for the node's user alone (mode 0600) and hands it to the proxy,

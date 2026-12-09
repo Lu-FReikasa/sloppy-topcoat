@@ -76,11 +76,17 @@
   .archive-list li > a,
   td.model-name > a,
   .mt-title > a,
+  .mt-chips li > a,
   .link-row > a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-height: 40px;
     min-width: 40px;
+  }
+
+  /* the node chips stand in a column: a short name keeps its left edge in line with the others */
+  .mt-chips li > a {
+    justify-content: flex-start;
   }
 }
