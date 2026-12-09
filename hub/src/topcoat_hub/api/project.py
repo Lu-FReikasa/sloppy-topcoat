@@ -1252,7 +1252,8 @@ async def end_link(
     except ProjectError as exc:
         raise _refused(exc) from exc
     ended = link.valid_to
-    assert ended is not None  # end_project_link sets it
+    if ended is None:  # end_project_link sets it; never None here
+        raise _refused(NotFound("link"))
     return {"id": str(link.id), "valid_to": ended.isoformat()}
 
 
