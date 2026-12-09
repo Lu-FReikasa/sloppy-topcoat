@@ -64,10 +64,10 @@ describe("the web shell", () => {
     expect(within(side).getByRole("button", { name: /Posteingang/ }).textContent).toContain("3");
     // the inbox is on top, not again under Chat; Research opened lists its two views under it
     expect(within(side).getAllByRole("button", { name: /Posteingang/ })).toHaveLength(1);
-    expect(within(side).queryByRole("button", { name: "Ablage" })).toBeNull();
+    expect(within(side).queryByRole("button", { name: "Bibliothek" })).toBeNull();
     fireEvent.click(within(side).getByRole("button", { name: /Research/ }));
     await waitFor(() => expect(window.location.hash).toBe("#/w/research"));
-    expect(within(side).getByRole("button", { name: "Ablage" })).toBeTruthy();
+    expect(within(side).getByRole("button", { name: "Bibliothek" })).toBeTruthy();
     expect(within(side).getByText("System")).toBeTruthy();
     // an application has its ⚙ to Settings; a view of Settings is one click away
     fireEvent.click(screen.getByRole("button", { name: /Einstellungen von Research/ }));

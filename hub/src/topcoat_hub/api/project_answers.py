@@ -30,6 +30,8 @@ class ProjectOut(Answer):
     revision: int
     created_at: str | None
     updated_at: str | None
+    # D138: sits deeper than Ablage/Akte (made before the rule); left where it is, shown flagged
+    too_deep: bool = False
 
 
 class ProjectList(Answer):
@@ -185,6 +187,42 @@ class RelationOut(Answer):
     other: RelatedNode
     valid_from: str | None
     valid_to: str | None
+
+
+class LinkedProject(Answer):
+    id: str
+    title: str
+    parent_id: str | None
+
+
+class LinkOut(Answer):
+    """A link between two projects (D138): ``direction`` ``out`` = this project builds on / refers
+    to ``other``, ``in`` = ``other`` builds on / refers to this one."""
+
+    id: str
+    kind: str
+    direction: str
+    other: LinkedProject
+    valid_from: str | None
+    valid_to: str | None
+
+
+class LinkList(Answer):
+    links: list[LinkOut]
+
+
+class LinkedConversation(Answer):
+    """A conversation that caused lines in the project's Verlauf (D138 step 2)."""
+
+    id: str
+    title: str
+    application: str | None
+    lines: int
+    last_at: str
+
+
+class LinkedConversations(Answer):
+    conversations: list[LinkedConversation]
 
 
 class RelationList(Answer):

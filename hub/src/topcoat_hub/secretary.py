@@ -355,7 +355,10 @@ async def hand_on(
         payload["report_when_done"] = True
     messages.validate(type_, APPLICATION, decision.to, payload)  # MessageError is a ValueError
     project_id = await secretary_project(service, user_id)
-    store = service._as(Actor("app", app=APPLICATION))
+    # the lines of the hand-on name the conversation and the message it came from (D138 step 2)
+    store = service._as(
+        Actor("app", app=APPLICATION, conversation_id=conversation_id, message_id=chat_message_id)
+    )
     chain = await store.start_chain(user_id, project_id, title=decision.topic)
     node = await store.add_message(
         user_id, project_id, type=type_, sender=APPLICATION, receiver=decision.to,

@@ -964,7 +964,7 @@ def research_mode(application: str | None, level: str | None, from_hub: bool) ->
 _RESEARCH_OFFER = {
     "de": (
         "Dafür lohnt sich eine richtige Recherche: Ich suche im Web und in deinen Notizen, prüfe "
-        "meinen Entwurf und lege einen Bericht in die Ablage. Das dauert einige Minuten; den "
+        "meinen Entwurf und lege einen Bericht in die Bibliothek. Das dauert einige Minuten; den "
         "Fortschritt siehst du hier. Für eine schnelle Antwort ohne Recherche stelle die Qualität "
         "auf „Schnell“."
     ),
@@ -2418,7 +2418,7 @@ async def _closing_fallback(
 _RESEARCH_LINE = research_chat.STARTED
 # the chat's pointer to the report a research run filed in the Ablage (the document is the answer)
 _RESEARCH_POINTER = {
-    "de": "Der Bericht [„{title}“](#/library/report%3A{id}) liegt in der Ablage.",
+    "de": "Der Bericht [„{title}“](#/library/report%3A{id}) liegt in der Bibliothek.",
     "en": 'The report ["{title}"](#/library/report%3A{id}) is in the library.',
 }
 
