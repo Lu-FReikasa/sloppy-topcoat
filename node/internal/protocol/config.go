@@ -37,6 +37,9 @@ type RunnerConfig struct {
 	LlamaCppRelease string `json:"llamacpp_release,omitempty"`
 	// Threads is the default CPU thread count (0 = runner default).
 	Threads int `json:"threads,omitempty"`
+	// Part is the socket of the model-runner part (unix:///path, D132 amendment, #845): llama-server
+	// runs there, not in the node's own container. Empty = local processes.
+	Part string `json:"part,omitempty"`
 	// DefaultContextLength is -c for loads that do not ask for a context (0 = runner
 	// default, 8192). ModelContextLengths overrides it per model name.
 	DefaultContextLength int `json:"default_context_length,omitempty"`
@@ -266,7 +269,7 @@ const (
 
 // Equal reports whether two runner configs are the same.
 func (r RunnerConfig) Equal(o RunnerConfig) bool {
-	if r.Type != o.Type || r.Backend != o.Backend || r.LlamaCppRelease != o.LlamaCppRelease ||
+	if r.Type != o.Type || r.Backend != o.Backend || r.LlamaCppRelease != o.LlamaCppRelease || r.Part != o.Part ||
 		r.Threads != o.Threads || r.FitMarginMB != o.FitMarginMB || len(r.ModelDirs) != len(o.ModelDirs) {
 		return false
 	}
@@ -359,6 +362,9 @@ type NodeConfig struct {
 	Transfer *TransferConfig `json:"transfer,omitempty"`
 	// Images switches the image runner on (stable-diffusion.cpp, D126); nil = off.
 	Images *ImagesConfig `json:"images,omitempty"`
+	// Parts: this node runs as one service with parts (D132 amendment, #845); the sockets of its
+	// proxies belong to containers of its stack and are reported as inventory.parts.
+	Parts bool `json:"parts,omitempty"`
 }
 
 // Direct model transfer defaults (E2-07).

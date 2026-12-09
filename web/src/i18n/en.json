@@ -4892,6 +4892,28 @@
     "gpuDetectionFailed": "This node cannot read its GPU: models and the voice run on the CPU, far too slow to talk. Usually a driver update that needs a restart of the machine.",
     "gpuNoneForBackend": "This node was set up for its GPU but sees none now: models run on the CPU. Check the driver and restart the machine."
   },
+  "nodeParts": {
+    "heading": "Parts",
+    "warning": "Not every part answers ({{names}}): what needs it is not offered until it runs again.",
+    "version": "version {{version}}",
+    "kind": {
+      "docker-read-proxy": "Docker read proxy",
+      "docker-restart-proxy": "Docker restart proxy",
+      "model-runner": "model runner"
+    },
+    "state": {
+      "ok": "answers",
+      "missing": "not running (its socket is missing)",
+      "denied": "no access to its socket",
+      "wrong_version": "another version than the node: update the stack",
+      "error": "answers wrongly"
+    },
+    "needs": {
+      "docker-read-proxy": "Docker reading is off",
+      "docker-restart-proxy": "restarts after a click are off",
+      "model-runner": "models cannot load"
+    }
+  },
   "guide": {
     "showMe": "Show me",
     "intro": "Topcoat changes nothing here: it frames each control on your screen and you do the step yourself. Ctrl+Alt+Esc stops it at any time.",

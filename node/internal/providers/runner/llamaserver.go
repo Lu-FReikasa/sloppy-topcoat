@@ -54,6 +54,14 @@ type LlamaServerOptions struct {
 	Start      proc.Starter
 	Exec       ExecFunc
 	HTTPClient *http.Client
+	// FreePort picks the port of a new server (default: a free loopback port of this machine);
+	// ProxyClient carries the gateway's requests to the servers (default: a loopback client).
+	// The model-runner part (#845) replaces both, with Start and HTTPClient: its servers listen
+	// in the part's own network namespace and are reached through its socket.
+	FreePort    func() (int, error)
+	ProxyClient *http.Client
+	// NoBench: llama-bench cannot run here (the model-runner part runs only llama-server).
+	NoBench bool
 
 	ReadyTimeout time.Duration // default 10 min (large models from a slow disk)
 	StopTimeout  time.Duration // default 10 s
@@ -152,6 +160,12 @@ func NewLlamaServer(opts LlamaServerOptions) *LlamaServer {
 	}
 	if opts.HTTPClient == nil {
 		opts.HTTPClient = &http.Client{Timeout: 3 * time.Second}
+	}
+	if opts.FreePort == nil {
+		opts.FreePort = freePort
+	}
+	if opts.ProxyClient == nil {
+		opts.ProxyClient = loopbackClient
 	}
 	if opts.HF == nil {
 		opts.HF = &hf.Client{Token: os.Getenv("HF_TOKEN")}
@@ -965,7 +979,7 @@ func (l *LlamaServer) emit(kind string, data map[string]any) {
 // launch starts one llama-server for a plan and waits until it answers.
 func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m modelFile, name string, ctxLen, slots int, jinja bool, plan loadPlan) (LoadedModel, error) {
 	before := l.gpuUsed(ctx)
-	port, err := freePort()
+	port, err := l.opts.FreePort()
 	if err != nil {
 		return LoadedModel{}, err
 	}
@@ -1021,6 +1035,9 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 		}
 		closeFile(logFile)
 		return LoadedModel{}, fmt.Errorf("%w\n%s", err, lastLines(ring.String(), 8))
+	}
+	if s, ok := p.(interface{ Sync() }); ok {
+		s.Sync() // a server in the model-runner part: its output arrives by polling (#845)
 	}
 	logText := ring.String()
 	vram := deviceBuffersMB(logText)
@@ -1464,6 +1481,9 @@ func (l *LlamaServer) unloadAll(ctx context.Context) ([]LoadedModel, error) {
 
 // BenchTarget implements Benchmarkable.
 func (l *LlamaServer) BenchTarget(ctx context.Context) (BenchTarget, error) {
+	if l.opts.NoBench {
+		return BenchTarget{}, errors.New("benchmarks do not run on a node whose models run in the model-runner part (#845)")
+	}
 	inst, err := l.installation()
 	if err != nil {
 		return BenchTarget{}, err
@@ -1632,7 +1652,7 @@ func (l *LlamaServer) ProxyTarget(_ context.Context, name string) (ProxyTarget, 
 	if !ok || in.lm.Port <= 0 {
 		return ProxyTarget{}, fmt.Errorf("%w: %s", ErrNotLoaded, name)
 	}
-	return ProxyTarget{BaseURL: "http://127.0.0.1:" + strconv.Itoa(in.lm.Port), Client: loopbackClient, APIKey: in.key}, nil
+	return ProxyTarget{BaseURL: "http://127.0.0.1:" + strconv.Itoa(in.lm.Port), Client: l.opts.ProxyClient, APIKey: in.key}, nil
 }
 
 // headerCache keeps the header facts of a model file until the file changes: the inventory is

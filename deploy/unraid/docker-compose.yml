@@ -1,0 +1,104 @@
+# Topcoat on an Unraid host as ONE service (#845, D132 amendment): one node (one identity, one row
+# in the GUI) and its parts, each a container of the same image with one privilege. Install and
+# update it as a whole with the Compose Manager plug-in; nobody creates containers at run time.
+#   cp deploy/unraid/stack.env.example deploy/unraid/stack.env     # then edit
+#   docker compose -f deploy/unraid/docker-compose.yml --env-file deploy/unraid/stack.env up -d
+# No container publishes a port; only the node has a network (outbound to the hub and, for the
+# pinned llama.cpp build and the models, to their download hosts). See README.md here.
+# UNVERIFIED on real hardware until the maintainer's first run.
+name: topcoat
+
+services:
+  node:
+    image: ${TOPCOAT_IMAGE:-sloppy-topcoat-unraid:local}
+    container_name: topcoat-node
+    init: true
+    restart: unless-stopped
+    read_only: true
+    # no capabilities and no gain through setuid programs of the image (su, mount, ...)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    user: "10001:10001"
+    # 2100 opens the read proxy's socket, 2106 the model runner's; never the restart group 2103
+    # unless the restart part (#392) is set up
+    group_add: ["2100", "2106"]
+    environment:
+      TZ: ${TOPCOAT_TZ:-Europe/Berlin}
+      TOPCOAT_NODE_NAME: ${TOPCOAT_NODE_NAME:-unraid-host}
+      TOPCOAT_HOST_NAME: ${TOPCOAT_HOST_NAME:-}
+      TOPCOAT_HUB_URL: ${TOPCOAT_HUB_URL:-}
+      TOPCOAT_PAIR_CODE: ${TOPCOAT_PAIR_CODE:-}
+      TOPCOAT_CA_FINGERPRINT: ${TOPCOAT_CA_FINGERPRINT:-}
+    volumes:
+      - node-data:/data
+      # the same two volumes at the same paths in the model runner (read-only there)
+      - models:/data/models
+      - runtime:/data/runtime
+      - sock-dr:/run/topcoat-dr:ro
+      - sock-mr:/run/topcoat-mr:ro
+      - /proc:/host/proc:ro
+      # the cleaned snapshot (D132 section 3), once the User Scripts job runs:
+      # - /var/local/topcoat/snapshot:/var/local/topcoat/snapshot:ro
+      # released folders, at the same path as on the host (never the whole of /mnt/user):
+      # - /mnt/user/<share>:/mnt/user/<share>:ro
+    depends_on: [docker-read-proxy, model-runner]
+
+  docker-read-proxy:
+    image: ${TOPCOAT_IMAGE:-sloppy-topcoat-unraid:local}
+    container_name: topcoat-docker-read
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    # no capabilities and no gain through setuid programs of the image (su, mount, ...)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # its own user; the socket's group as its primary group, so it can give the socket to it
+    user: "2102:2100"
+    # the group that owns docker.sock on this host: stat -c %g /var/run/docker.sock
+    group_add: ["${TOPCOAT_DOCKER_GID:-281}"]
+    entrypoint: ["topcoat-node"]
+    command: ["docker-read-proxy", "--listen", "unix:///run/topcoat-dr/docker.sock", "--socket-group", "2100",
+              "--docker", "unix:///var/run/docker.sock"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - sock-dr:/run/topcoat-dr
+
+  model-runner:
+    image: ${TOPCOAT_IMAGE:-sloppy-topcoat-unraid:local}
+    container_name: topcoat-model-runner
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    # no capabilities and no gain through setuid programs of the image (su, mount, ...)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    # its own user; the socket's group as its primary group (see the read proxy)
+    user: "2105:2106"
+    # 10001 reads the models and the runtime the node wrote (0640/0750); it opens nothing else here
+    group_add: ["10001"]
+    entrypoint: ["topcoat-node"]
+    command: ["model-runner", "--listen", "unix:///run/topcoat-mr/runner.sock", "--socket-group", "2106",
+              "--runtime", "/data/runtime", "--models", "/data/models", "--key-dir", "/tmp"]
+    volumes:
+      - models:/data/models:ro
+      - runtime:/data/runtime:ro
+      - sock-mr:/run/topcoat-mr
+    # the node fits models into this limit (it reads it from the part)
+    mem_limit: ${TOPCOAT_MODEL_MEM_LIMIT:-6g}
+    cpus: ${TOPCOAT_MODEL_CPUS:-4}
+
+volumes:
+  # the identity of the earlier tools container: kept, so the node needs no new pairing
+  node-data:
+    external: true
+    name: topcoat-tools-data
+  models:
+    name: topcoat-models
+  runtime:
+    name: topcoat-llama
+  sock-dr:
+    name: topcoat-sock-dr
+  sock-mr:
+    name: topcoat-sock-mr

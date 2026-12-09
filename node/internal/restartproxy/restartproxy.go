@@ -25,6 +25,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"topcoat/node/internal/parts"
+	"topcoat/node/internal/protocol"
 )
 
 // restartPath is the one allowed path; an API version prefix (/v1.45/) is accepted because clients
@@ -188,6 +191,8 @@ func Serve(ctx context.Context, listen, upstream string, allow []string, logger 
 	if err != nil {
 		return err
 	}
+	// a part of a node's stack says what it is and which version runs (#845)
+	h = parts.WithStatus(protocol.PartDockerRestart, h)
 	ln, err := ListenShared(listen, socketGroup)
 	if err != nil {
 		return err

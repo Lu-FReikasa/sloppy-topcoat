@@ -320,6 +320,34 @@ type Inventory struct {
 	Images *ImagesInfo `json:"images,omitempty"`
 	// Voice is the voice models and what runs now (D127); absent = config.tools.voice off.
 	Voice *VoiceInfo `json:"voice,omitempty"`
+	// Parts are the containers of this node's stack that do one privileged job each (D132
+	// amendment, #845); absent = a node without parts.
+	Parts []PartInfo `json:"parts,omitempty"`
+}
+
+// Part kinds (inventory.parts[].kind).
+const (
+	PartDockerRead    = "docker-read-proxy"
+	PartDockerRestart = "docker-restart-proxy"
+	PartModelRunner   = "model-runner"
+)
+
+// Part states (inventory.parts[].state).
+const (
+	PartOK           = "ok"
+	PartMissing      = "missing"
+	PartDenied       = "denied"
+	PartWrongVersion = "wrong_version"
+	PartError        = "error"
+)
+
+// PartInfo is one entry of inventory.parts: a part of the node's stack and whether it answers.
+type PartInfo struct {
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	State   string `json:"state"`
+	Version string `json:"version,omitempty"`
+	Detail  string `json:"detail,omitempty"`
 }
 
 // VoiceInfo is inventory.voice: the voice models of the node and what runs now.
