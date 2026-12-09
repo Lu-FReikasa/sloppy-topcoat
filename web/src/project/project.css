@@ -173,6 +173,15 @@
   padding: 0;
 }
 
+/* D138 step 2: the conversations a project's Verlauf names, one per line, the title as a link */
+.project-linked li {
+  padding: 0.2rem 0;
+}
+
+.project-linked button.link {
+  text-align: left;
+}
+
 .project-row {
   display: flex;
   align-items: center;

@@ -57,11 +57,12 @@ export function Conversations({
       {linked && linked.length === 0 && (
         <p className="project-muted">{t("project.noLinkedConversations")}</p>
       )}
-      <ul className="project-list">
+      <ul className="project-list project-linked">
         {(linked ?? []).map((c) => (
           <li key={c.id} data-conversation={c.id}>
             <button
               type="button"
+              className="link"
               onClick={() =>
                 requestOpen({
                   module: "page.chat",
@@ -70,7 +71,7 @@ export function Conversations({
                 })
               }
             >
-              {c.title || c.id.slice(0, 8)}
+              {c.title || t("chat.untitled")}
             </button>{" "}
             <span className="project-muted">
               {t("project.linkedLines", { count: c.lines })}
@@ -85,7 +86,7 @@ export function Conversations({
       <ul className="project-list">
         {(chains ?? []).map((c) => (
           <li key={c.id} data-chain={c.id}>
-            <strong>{c.title || c.id.slice(0, 8)}</strong>{" "}
+            <strong>{c.title || t("chat.untitled")}</strong>{" "}
             <span className="project-muted">
               {t(`project.chainStatus.${c.status}`)} ·{" "}
               {t("project.chainRounds", { count: c.rounds })}
