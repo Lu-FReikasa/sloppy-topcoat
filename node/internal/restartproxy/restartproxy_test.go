@@ -359,3 +359,30 @@ func TestAnOddLookUpAnswerRestartsNothing(t *testing.T) {
 		up.Close()
 	}
 }
+
+// a hex-only name that a container really has still works, by pattern too, and reaches that
+// container, not the one whose ID starts with the same digits
+func TestAHexNameThatAContainerHasRestartsThatContainer(t *testing.T) {
+	fd := newFakeDocker()
+	const realCafeID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	const realDbeID = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+	fd.containers["cafe"] = realCafeID
+	fd.containers["dbe"] = realDbeID
+	up := httptest.NewServer(fd)
+	t.Cleanup(up.Close)
+	h, err := Handler("tcp://"+strings.TrimPrefix(up.URL, "http://"), []string{"cafe", "db*"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	px := httptest.NewServer(h)
+	t.Cleanup(px.Close)
+	for _, name := range []string{"cafe", "dbe"} {
+		if c := do(t, "POST", px.URL+"/containers/"+name+"/restart", ""); c != http.StatusNoContent {
+			t.Fatalf("%s: %d", name, c)
+		}
+	}
+	want := []string{"POST /containers/" + realCafeID + "/restart", "POST /containers/" + realDbeID + "/restart"}
+	if !slices.Equal(fd.seen, want) {
+		t.Fatalf("forwarded %v, want %v", fd.seen, want)
+	}
+}
