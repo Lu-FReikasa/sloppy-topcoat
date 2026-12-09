@@ -240,14 +240,21 @@ describe("TalkPage", () => {
     await screen.findByText("Hello?");
     await waitFor(() => expect(mock.calls.some((c) => c.url.startsWith("/api/chat/tools"))).toBe(true));
     const origin = screen.getByTestId("chat-origin");
-    const list = screen.getByTestId("chat-origin-tools") as HTMLDetailsElement;
-    expect(list.open).toBe(false);
-    expect(origin.textContent).toContain("Werkzeuge");
+    const button = screen.getByTestId("chat-origin-tools-button");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("chat-origin-tools")).toBeNull();
+    expect(button.textContent).toBe("Werkzeuge");
     expect(origin.textContent).toMatch(/Internet (an|aus)/);
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const list = screen.getByTestId("chat-origin-tools");
+    expect(button.getAttribute("aria-controls")).toBe(list.id);
     await waitFor(() => expect(list.textContent).toContain("Docker-Container"));
     // the hub's English label is the fallback for a group the GUI has no name for
     expect(list.textContent).toContain("Brand-new group");
     expect(list.textContent).not.toContain("Docker containers, their logs");
+    fireEvent.click(button);
+    expect(screen.queryByTestId("chat-origin-tools")).toBeNull();
   });
 
   it("shows no screen mark in a chat that never read the screen", async () => {

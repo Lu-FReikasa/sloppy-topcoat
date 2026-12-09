@@ -4307,21 +4307,11 @@ pre.diff {
   padding: 0.25rem 0.5rem;
   border-left: 3px solid hsl(var(--pg-hue, 140) 60% 50%);
 }
-/* the tool list is behind "Tools": one short line until the person asks (2026-12-09) */
-.chat-origin-tools > summary {
-  display: inline;
-  cursor: pointer;
-  list-style: none;
-}
-.chat-origin-tools > summary::-webkit-details-marker {
-  display: none;
-}
-.chat-origin-tools[open] {
+/* the tool list is behind "Tools": one short line until the person asks (2026-12-09); the list
+   takes a line of its own below, the buttons stay where they were */
+.chat-origin-tools {
   flex: 1 0 100%;
-  order: 10;
-}
-.chat-origin-tools > p {
-  margin: 0.2rem 0 0;
+  margin: 0;
 }
 .chat-origin-app {
   font-weight: 600;
@@ -4449,7 +4439,6 @@ pre.diff {
   border-radius: 50%;
   background: var(--accent, #6ee27a);
 }
-
 
 /* askConfirm: the yes/no question of the desktop client (a native dialog froze its windows) */
 .confirm-backdrop {
