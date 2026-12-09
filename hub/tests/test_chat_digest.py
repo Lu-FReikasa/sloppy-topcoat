@@ -782,6 +782,42 @@ def test_the_queue_does_not_wait_for_the_slowest_checker(client: TestClient, wor
     assert took < 2.5 * slow, took  # serial would be at least 4 * slow
 
 
+def test_a_check_waits_while_every_checker_is_busy_and_starts_on_the_next_free_node(
+    client: TestClient, world
+) -> None:
+    """#891: busy is "cannot check for now", not "cannot check at all": while every node that
+    could check is busy, the chat waits for its check (no ``no_checker`` is written), and the next
+    free place starts it."""
+    digester, calls = world
+    conv = two_questions(client)
+    digester.stop()  # the chat answers queued it; the test starts the queue itself
+    gw = client.app.state.gateway
+    busy = [{"node": "node-a"}, {"node": "node-b"}]
+    gw.activity = lambda: busy  # type: ignore[method-assign]
+
+    async def until(cond: Any) -> None:
+        for _ in range(250):
+            if cond():
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError("timed out")
+
+    async def go() -> None:
+        del digester.kick  # the real queue
+        digester.enqueue(A_ID, uuid.UUID(conv))
+        await until(lambda: uuid.UUID(conv) in digester._checks and not digester._active)
+        await asyncio.sleep(0.1)
+        assert not [c for c in calls if c[1] == "check"]
+        assert digester.work_state(uuid.UUID(conv)) == "waiting"
+        busy.clear()  # the nodes are free again
+        digester.kick()
+        await until(lambda: not digester._checks and not digester._active)
+
+    client.portal.call(go)
+    assert ("node-b", "check") in calls
+    assert digest_of(client, conv).status == "checked"
+
+
 def test_a_test_chat_gets_no_summary_and_teaches_nothing(client: TestClient, world) -> None:
     """#891: chats of the live scripts are titled ``TEST …``; they are not digested, so they
     write no summary and no learned note, and catch-ups leave them out."""
