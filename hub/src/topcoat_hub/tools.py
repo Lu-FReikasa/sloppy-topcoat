@@ -398,7 +398,8 @@ class ToolService:
 
     async def node_presence(self, caller: Caller) -> tuple[list[str], list[tuple[str, bool]]]:
         """``(connected, offline)``: the names of the nodes with a live session, and those the hub
-        knows without one (right after a hub restart, before they are back; #844), each with
+        knows without one (right after a hub restart, before they are back; #844) that the caller
+        is an admin for or holds a grant on, each with
         whether it would take a folder release for this caller once back (the test of
         :meth:`proposable_tools`, D137)."""
         async with self.sessionmaker() as db:
@@ -421,6 +422,8 @@ class ToolService:
             if self.sessions.get(node.id) is not None:
                 connected.append(node.name)
                 continue
+            if not caller.admin and not grants.get(node.id):
+                continue  # a node this person may not use: not theirs to hear about
             off = offered(inventories.get(node.id))
             release = (
                 self.releases is not None

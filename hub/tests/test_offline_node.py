@@ -19,16 +19,19 @@ from topcoat_hub import chat_tools
     [
         ("Wie ist der Stand von node-amd?", ["node-amd"]),
         ("what does NODE-AMD do right now", ["node-amd"]),
-        ("check the logs on alpha", ["tools-alpha"]),  # by the last part of its name
+        ("check the logs on gamma", ["tools-gamma"]),  # by the last part of its name
         # a connected node's whole name does not also name an offline one by its last part
         ("check the logs on node-alpha", []),
+        # the machine "alpha" is there (node-alpha): its offline tools node is no reason for a line
+        ("check the logs on alpha", []),
         ("check node-alpha and tools-alpha", ["tools-alpha"]),
         ("Hallo, wie geht's?", []),
     ],
 )
 def test_the_offline_nodes_a_message_names(text: str, named: list[str]) -> None:
     connected = ["node-alpha", "node-a"]
-    assert chat_tools.named_offline(text, connected, ["node-amd", "tools-alpha"]) == named
+    offline = ["node-amd", "tools-alpha", "tools-gamma"]
+    assert chat_tools.named_offline(text, connected, offline) == named
 
 
 def test_the_line_names_the_nodes_in_the_persons_language() -> None:
@@ -42,8 +45,11 @@ def test_the_line_names_the_nodes_in_the_persons_language() -> None:
     )
     release = chat_tools.offline_line("en", ["node-amd"], release=True)
     assert "release card needs node-amd" in release and "it is not connected" in release
-    assert "brauche ich node-amd oder node-b" in chat_tools.offline_line(
-        "de", ["node-amd", "node-b"], release=True
+    de_two = chat_tools.offline_line("de", ["node-amd", "node-b"], release=True)
+    assert "brauche ich node-amd oder node-b" in de_two
+    assert "keiner davon ist gerade verbunden" in de_two  # no double negation
+    assert "when one of them is back" in chat_tools.offline_line(
+        "en", ["node-amd", "node-b"], release=True
     )
 
 
@@ -155,3 +161,30 @@ def test_checks_switched_off_leave_the_turn_alone(
     _gone(client, windows)
     events, _ = _ask(client, "What is the state of node-amd?", tools="off")
     assert "not connected right now" not in _said(events)
+
+
+def test_only_nodes_the_person_may_use_count_as_offline(
+    client: TestClient,
+    windows: Any,  # noqa: F811
+) -> None:
+    # a person without a grant on node-amd does not hear about it; an admin and a grant do
+    import uuid
+
+    from tests.conftest import DEV_ADMIN_ID
+    from tests.test_folder_releases import _add
+    from topcoat_hub.models import CapabilityGrant
+    from topcoat_hub.tools import Caller
+
+    node_id, _ = windows
+    _gone(client, windows)
+    port = client.app.state.tools
+
+    def presence(admin: bool) -> list[tuple[str, bool]]:
+        caller = Caller(user_id=DEV_ADMIN_ID, admin=admin, via="agent")
+        return client.portal.call(port.node_presence, caller)[1]
+
+    assert presence(True) == [("node-amd", True)]
+    assert presence(False) == []
+    grant = CapabilityGrant(user_id=DEV_ADMIN_ID, node_id=uuid.UUID(node_id), capability="*")
+    client.portal.call(_add, client, grant)
+    assert presence(False) == [("node-amd", False)]  # "*" never opens a folder (named-only)
