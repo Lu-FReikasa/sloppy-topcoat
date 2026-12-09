@@ -620,6 +620,15 @@ table.benchmarks tr.best td {
   gap: 0.4rem;
 }
 
+/* Research › runs: the cards line up with the form above them, not the browser's list indent (#622) */
+ul.research-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
 button.danger {
   color: var(--bad);
 }

@@ -14,7 +14,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub import research_chat, research_profile
-from topcoat_hub.api.research_answers import ResearchRun, ResearchRuns, ResearchStopped
+from topcoat_hub.api.research_answers import (
+    ResearchRemoved,
+    ResearchRun,
+    ResearchRuns,
+    ResearchStopped,
+)
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.blocks.service import BlockError, LiveBlockRun
 from topcoat_hub.chat import hub_language
@@ -111,3 +116,15 @@ async def stop(run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(
     if not stopped:
         raise HTTPException(404, {"code": "no_run", "message": "there is no such research"})
     return {"stopped": True}
+
+
+@router.delete("/runs/{run_id}", response_model=ResearchRemoved)
+async def remove(run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)) -> Any:
+    """Take an ended research off the page's list (#622: a failed run is removed by hand instead of
+    waiting until the hub drops it). Its report, if it filed one, stays in the shelf."""
+    removed = _service(request).forget(user.uuid, run_id)
+    if removed is None:
+        raise HTTPException(404, {"code": "no_run", "message": "there is no such research"})
+    if not removed:
+        raise HTTPException(409, {"code": "still_running", "message": "stop the research first"})
+    return {"removed": True}

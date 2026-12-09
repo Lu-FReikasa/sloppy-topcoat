@@ -886,6 +886,18 @@ class BlockService:
         run.task = asyncio.ensure_future(drive())
         return run
 
+    def forget(self, user_id: uuid.UUID, run_id: uuid.UUID) -> bool | None:
+        """Drop one of this person's ENDED runs from the list before its time is up (#622). True
+        when it was dropped, False when it still runs (stop it first), None when there is none.
+        Its report stays in the shelf."""
+        run = self.get(user_id, run_id)
+        if run is None:
+            return None
+        if not run.finished:
+            return False
+        self._runs.pop(run_id, None)
+        return True
+
     async def stop(self, user_id: uuid.UUID, run_id: uuid.UUID, wait: float = 10.0) -> bool:
         run = self.get(user_id, run_id)
         if run is None or run.finished or run.task is None:

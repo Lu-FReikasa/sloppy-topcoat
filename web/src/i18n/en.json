@@ -4280,6 +4280,8 @@
     "failed": "Did not finish: {{why}}",
     "openReport": "Open report",
     "stop": "Stop",
+    "again": "Try again",
+    "remove": "Remove from the list",
     "shelfHint": "All reports are under Shelf › Research.",
     "why": {
       "no_valid_action": "the model gave no usable answer {{n}} times in a row",

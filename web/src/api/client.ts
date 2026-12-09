@@ -2003,6 +2003,11 @@ export class ApiClient {
     return this.request<{ stopped: boolean }>("POST", `/api/research/runs/${encodeURIComponent(id)}/stop`);
   }
 
+  /** Takes an ended research off the list (#622); its report stays in the shelf. */
+  removeResearch(id: string): Promise<{ removed: boolean }> {
+    return this.request<{ removed: boolean }>("DELETE", `/api/research/runs/${encodeURIComponent(id)}`);
+  }
+
   /** Everything read (of one application, if named); what waits for an action stays. */
   readAllInbox(application?: string): Promise<{ read: number }> {
     const q = application ? `?application=${encodeURIComponent(application)}` : "";

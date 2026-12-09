@@ -17576,6 +17576,20 @@
     "title": "ResearchJobs",
     "type": "object"
    },
+   "ResearchRemoved": {
+    "additionalProperties": false,
+    "properties": {
+     "removed": {
+      "title": "Removed",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "removed"
+    ],
+    "title": "ResearchRemoved",
+    "type": "object"
+   },
    "ResearchRun": {
     "additionalProperties": false,
     "properties": {
@@ -39489,6 +39503,47 @@
      }
     },
     "summary": "Start"
+   }
+  },
+  "/api/research/runs/{run_id}": {
+   "delete": {
+    "description": "Take an ended research off the page's list (#622: a failed run is removed by hand instead of\nwaiting until the hub drops it). Its report, if it filed one, stays in the shelf.",
+    "operationId": "remove_api_research_runs__run_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResearchRemoved"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove"
    }
   },
   "/api/research/runs/{run_id}/stop": {
