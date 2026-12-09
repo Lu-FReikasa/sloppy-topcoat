@@ -4959,5 +4959,32 @@
     "pairAccent": "Text on the highlight: {{ratio}}:1",
     "low": "hard to read (below 4.5:1)",
     "reset": "Back to the theme's colours"
+  },
+  "aktenMock": {
+    "banner": "Layout mock (D138 step 4): sample data, nothing here works yet.",
+    "conversation": "Conversation with Clipper",
+    "filedIn": "Filed in {{place}}",
+    "refile": "File elsewhere",
+    "suggested": "Belongs in {{place}}?",
+    "fileHere": "File here",
+    "otherAkte": "Other Akte…",
+    "notFiled": "Not filed",
+    "file": "File…",
+    "openAkte": "Open the Akte",
+    "newAkte": "New Akte?",
+    "title": "Title",
+    "ablage": "Ablage",
+    "reason": "Why",
+    "create": "Create",
+    "notNow": "Not now",
+    "write": "Write to Clipper",
+    "send": "Send",
+    "board": "Akten",
+    "col": {
+      "new": "New",
+      "working": "In progress",
+      "waiting": "Waiting for you",
+      "done": "Done"
+    }
   }
 }
