@@ -240,6 +240,7 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D36](decisions/D36.md) | The internet is a switch of its own in the chat, not one of the tool groups | Current |
 | [D89](decisions/D89.md) | The agent may read the host thoroughly, and reads files only from folders named per node | Current; amended by D137 (not built) |
 | [D137](decisions/D137.md) | A folder can be released for one task, by a click; a deny list no card can lift | Decided, not built |
+| [D139](decisions/D139.md) | Files shows a node's folders to the person, guides a config fix, and lists every folder release | Draft (#892) |
 | [D132](decisions/D132.md) | Topcoat reads an Unraid host through containers and a cleaned snapshot | Draft (#393) |
 | [D25](decisions/D25.md) | A durable, per-user queue for deep tasks | Replaced |
 
