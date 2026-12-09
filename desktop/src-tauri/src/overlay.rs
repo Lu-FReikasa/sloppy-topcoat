@@ -640,7 +640,7 @@ fn watch(app: &AppHandle, w: &WebviewWindow) {
                 }
                 if screenshot_in_front() {
                     hold(&app, true);
-                } else if front_on_uncovered_screen(&app) {
+                } else if front_on_uncovered_screen(&app) == Some(true) {
                     hold(&app, false);
                 } else {
                     hide(&app);
@@ -689,33 +689,35 @@ fn screenshot_in_front() -> bool {
 }
 
 /// Whether the window in front lies on a screen where no overlay window is shown (the overlay on
-/// the main screen, a program on the second one): then the overlay stays up.
-fn front_on_uncovered_screen(app: &AppHandle) -> bool {
+/// the main screen, a program on the second one): then the overlay stays up. None when no window
+/// is in front (Windows passes through "none" while the focus moves between two programs).
+fn front_on_uncovered_screen(app: &AppHandle) -> Option<bool> {
     #[cfg(windows)]
     {
-        let Some(centre) = crate::wm_win::foreground_centre() else {
-            return false;
-        };
+        let centre = crate::wm_win::foreground_centre()?;
         let Ok(all) = spots(app) else {
-            return false;
+            return Some(false);
         };
         let screens: Vec<nav::Screen> = all.iter().map(|s| s.geometry).collect();
+        // the shown windows first: asking a window waits for the main thread, whose events
+        // (`forget`) take the lock
+        let labels: Vec<String> = shown(app).iter().map(|w| w.label().to_string()).collect();
         let covered: Vec<nav::Screen> = {
             let state = app.state::<Overlay>();
             let Ok(built) = state.built.lock() else {
-                return false;
+                return Some(false);
             };
-            shown(app)
+            labels
                 .iter()
-                .filter_map(|w| built.get(w.label()).copied())
+                .filter_map(|l| built.get(l).copied())
                 .collect()
         };
-        nav::on_uncovered_screen(centre, &screens, &covered)
+        Some(nav::on_uncovered_screen(centre, &screens, &covered))
     }
     #[cfg(not(windows))]
     {
         let _ = app;
-        false
+        Some(false)
     }
 }
 
@@ -764,9 +766,15 @@ fn hold(app: &AppHandle, screenshot: bool) {
                 take_back = true;
                 continue;
             }
-            if front_on_uncovered_screen(&app) {
-                take_back = false; // a program on the other screen: it keeps the focus
-                continue;
+            match front_on_uncovered_screen(&app) {
+                Some(true) => {
+                    take_back = false; // a program on the other screen: it keeps the focus
+                    continue;
+                }
+                // no window in front for a moment (the focus moves between two programs on the
+                // other screen): look again rather than hide
+                None if !take_back => continue,
+                _ => {}
             }
             if !take_back {
                 hide(&app); // a program on a covered screen took the focus: as after Alt+Tab
@@ -780,7 +788,7 @@ fn hold(app: &AppHandle, screenshot: bool) {
             if state.shown.load(Ordering::SeqCst) != showing || !unfocused(&app) {
                 break; // shown anew by the key meanwhile, or the focus came back
             }
-            if screenshot_in_front() || front_on_uncovered_screen(&app) {
+            if screenshot_in_front() || front_on_uncovered_screen(&app) == Some(true) {
                 // the next capture started at once (its Focused(false) found this wait running),
                 // or Windows gave the focus to a program on the other screen
                 let _ = app.global_shortcut().unregister(esc());
