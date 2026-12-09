@@ -30,9 +30,11 @@ brackets become real chords, tab staves and the page header go). They are idempo
 
 **Versions and songs.** A sheet is one *version*. Which sheets are versions of one *song* is decided in
 the web only (`web/src/sheets/group.ts`: same title and artist, compared case- and punctuation-free);
-the newest version of a song is the one in use (library, setlists, stage, print). The hub has no song key
-(maintainer decision on #617: keep it in the web until setlists grow). `setlist_items.newest` is stored
-as the GUI sends it; the hub does not resolve it.
+the newest version of a song is the one in use (library, setlists, stage, print). The hub stores no song
+key (maintainer decision on #617: keep it in the web until setlists grow). `setlist_items.newest` is stored
+as the GUI sends it; the hub does not resolve it. The hub uses the same grouping in one place only
+(`store.song_key`): when a sheet is deleted, setlist items that name it move to the newest other version
+of its song, and only the last version of a song leaves the setlists.
 
 **Limits.** A sheet text is at most 100 000 characters (`MAX_TEXT`); a setlist holds at most 200 songs
 (`MAX_ITEMS`), a person at most 500 setlists (`MAX_SETLISTS`).

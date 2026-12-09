@@ -888,8 +888,9 @@ the person's. The button is the person's own click and changes nothing but the p
 
 The program Sheets (chord sheets, setlists, the research profile `sheets`); data model, capo and
 transposition and the research are described in [SHEETS.md](SHEETS.md). Every route is scoped to the
-caller (D20): another person's sheet, setlist or research job is a 404. Errors are
-`{code, message}`; `422 invalid` for a text that is no sheet.
+caller (D20): another person's sheet, setlist or research job is a 404. The hub's own refusals are
+`{detail: {code, message}}` (`404 not_found`; `422 invalid` for a text that is no sheet, has no chords or
+no title); a body that breaks the field limits is FastAPI's plain 422.
 
 - **Sheets.** `GET /api/sheets` → `{sheets: [summary]}` (summary: `id, title, artist, instrument, key, capo,
   capo_view, view_transpose, version_note, sources` (a count), `report_id, created_at, updated_at`).
@@ -898,9 +899,12 @@ caller (D20): another person's sheet, setlist or research job is a 404. Errors a
   summary plus `view` (the rendered sheet for that view; the query changes only this view) and
   `source_list [{url, title, version, note}]`. `PATCH /api/sheets/{id}` with any of `text, format,
   instrument, capo_view, capo (0..12), transpose (-11..11, rewrites the chords), view_transpose (-11..11),
-  title, artist, version_note` → the sheet. `DELETE /api/sheets/{id}` → `204` (its setlist items go with it).
-- **Compare.** `GET /api/sheets/{id}/compare?source=n` or `?other={sheet id}` → the differences after
-  transposition and capo are taken out (`kind, where, a, b, note` each).
+  title, artist, version_note` → the sheet. `DELETE /api/sheets/{id}` → `204`; setlist items that name it move to the newest other version of the
+  same song (same title and artist), and only the last version of a song leaves the setlists.
+- **Compare.** `GET /api/sheets/{id}/compare?source=n` (index into `source_list`) or `?other={sheet id}`
+  (exactly one of them, else `422`; an unknown source is `404`) → `{against, key_a, key_b, shift, capo_a,
+  capo_b, lyrics_similarity, chords_similarity, differences [{kind, where, a, b, note}], counts}`, compared
+  after transposition and capo are taken out.
 - **Setlists** (declared before `/{id}`). `GET /api/sheets/setlists` → `{setlists: [{id, name, items:
   [{sheet_id, newest}], created_at, updated_at}]}`; `POST /api/sheets/setlists {name, items?}` → `201`;
   `GET|PATCH|DELETE /api/sheets/setlists/{id}` (PATCH: `name?`, `items?` = the whole new order, at most
