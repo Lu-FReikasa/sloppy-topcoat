@@ -18,6 +18,7 @@ import { Markdown } from "../chat/Markdown";
 import { RememberedNotes } from "../chat/MemoryNotes";
 import { DoneSteps, ProgressLine } from "../chat/MessageView";
 import { PreparedChanges } from "../chat/PreparedChanges";
+import { TaskProposals } from "../chat/TaskProposals";
 import { ResearchOffer } from "../chat/ResearchOffer";
 import { ReportCardView } from "../chat/ReportCard";
 import { ReviewNote, useReviewLights, useReviews } from "../chat/ReviewNote";
@@ -694,10 +695,16 @@ export function TalkPage({
                   className={`talk-msg ${m.role === "user" ? "talk-user" : "talk-assistant"}`}
                 >
                   {m.kind === "report" && m.report ? (
-                    <details className="talk-report">
-                      <summary>{t("talk.report")}</summary>
-                      <ReportCardView card={m.report} api={api} />
-                    </details>
+                    <>
+                      <details className="talk-report">
+                        <summary>{t("talk.report")}</summary>
+                        <ReportCardView card={m.report} api={api} withProposals={false} />
+                      </details>
+                      {m.report.proposals_for && api && (
+                        // a card that asks for a click is never behind the fold (#842)
+                        <TaskProposals api={api} taskId={m.report.proposals_for} />
+                      )}
+                    </>
                   ) : m.role === "assistant" ? (
                     <>
                       <ThemeCardContext.Provider value={api}><Markdown text={m.content} /></ThemeCardContext.Provider>
@@ -721,6 +728,7 @@ export function TalkPage({
                         card={report.report}
                         api={api}
                         withChanges={false}
+                        withProposals={false}
                       />
                     </details>
                   )}
@@ -730,6 +738,10 @@ export function TalkPage({
                       api={api}
                       taskId={report.report.changes_for}
                     />
+                  )}
+                  {report?.report?.proposals_for && api && (
+                    // what the check proposes waits for a click: open under the answer (#842)
+                    <TaskProposals api={api} taskId={report.report.proposals_for} />
                   )}
                 </div>
               )}
