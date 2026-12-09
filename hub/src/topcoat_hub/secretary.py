@@ -51,6 +51,10 @@ TOPIC_CHARS = 300
 QUESTION_CHARS = 500
 MAX_QUESTIONS = 5
 ROUTE_TOKENS = 400
+# of the person's message the routing call reads: what is asked stands at its start or end, and a
+# pasted log in between must not overflow the context (whose 400 would read as a refusal of the
+# form and drop the grammar for that model for good, see _NO_SCHEMA)
+ROUTE_TEXT_CHARS = 2000
 # the request's message state -> the order's status as the secretary says it
 STATUS_OF = {
     "sent": "sent",
@@ -222,6 +226,10 @@ async def route(
     from topcoat_hub.gateway import GatewayError
     from topcoat_hub.memory import parse_json_object
 
+    text = text.strip()
+    if len(text) > ROUTE_TEXT_CHARS:
+        half = ROUTE_TEXT_CHARS // 2
+        text = f"{text[:half]}\n[…]\n{text[-half:]}"
     user = (f"Conversation so far:\n{history}\n\n" if history else "") + f"Message:\n{text}"
     payload: dict[str, Any] = {
         "stream": False,
@@ -366,9 +374,17 @@ class OrderStore:
         return list(rows)
 
     async def listed(
-        self, conversation_id: uuid.UUID | None = None, open_only: bool = False, limit: int = 20
+        self,
+        conversation_id: uuid.UUID | None = None,
+        open_only: bool = False,
+        limit: int = 20,
+        checks: bool = True,
     ) -> list[Order]:
+        """The person's orders, newest first; ``checks=False`` leaves out the parts of checks
+        (D140): their card is the check's, under the checked answer."""
         stmt = select(Order).where(Order.user_id == self.user_id)
+        if not checks:
+            stmt = stmt.where(Order.check_id.is_(None))
         if conversation_id is not None:
             stmt = stmt.where(Order.conversation_id == conversation_id)
         if open_only:
@@ -803,7 +819,7 @@ async def cards(
     lang = "de" if language == "de" else "en"
     async with sessionmaker() as db:
         store = OrderStore(db, user_id)
-        orders = await store.listed(conversation_id, limit=CARDS)
+        orders = await store.listed(conversation_id, limit=CARDS, checks=False)
         releases = await store.release_tasks(orders)
         forms: dict[uuid.UUID, result_forms.ForSecretary] = {}
         closed = await _confidential(db, user_id, orders)
