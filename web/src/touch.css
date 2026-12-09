@@ -76,6 +76,7 @@
   .archive-list li > a,
   td.model-name > a,
   .mt-title > a,
+  .mt-chips li > a,
   .link-row > a {
     display: inline-flex;
     align-items: center;
