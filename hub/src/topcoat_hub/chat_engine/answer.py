@@ -930,7 +930,7 @@ def research_mode(application: str | None, level: str | None, from_hub: bool) ->
 _RESEARCH_OFFER = {
     "de": (
         "Dafür lohnt sich eine richtige Recherche: Ich suche im Web und in deinen Notizen, prüfe "
-        "meinen Entwurf und lege einen Bericht in die Ablage. Das dauert einige Minuten; den "
+        "meinen Entwurf und lege einen Bericht in die Bibliothek. Das dauert einige Minuten; den "
         "Fortschritt siehst du hier. Für eine schnelle Antwort ohne Recherche stelle die Qualität "
         "auf „Schnell“."
     ),
