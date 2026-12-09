@@ -194,6 +194,18 @@ def test_gpu_seconds_and_an_avoided_node_show_in_the_tables() -> None:
     )
     shown = ab.stage_table(results, frozenset({"node-nvidia"}))
     assert "wall 100 s, GPU 40 s" in shown
-    assert "node node-nvidia: busy 30 s (30% of the wall time)" in shown
+    assert "node node-nvidia: busy 30 s (30% of the wall time), model changes 0" in shown
     assert "used a node it must not: node-nvidia" in shown
     assert "used a node" not in ab.stage_table(results)
+
+
+def test_model_changes_per_node_count_likely_reloads() -> None:
+    picks = [
+        {"event": "pick", "path": "stack[0]", "model": "big", "node": "node-amd"},
+        {"event": "pick", "path": "stack[1]", "model": "big", "node": "node-amd"},
+        {"event": "pick", "path": "stack[2]", "model": "small", "node": "node-amd"},
+        {"event": "pick", "path": "stack[3]", "model": "big", "node": "node-amd"},
+        {"event": "pick", "path": "stack[3]", "model": "small", "node": "node-nvidia"},
+        {"event": "pick", "path": "stack[4]", "model": "x", "node": ""},
+    ]
+    assert ab.swaps(picks) == {"node-amd": 2}

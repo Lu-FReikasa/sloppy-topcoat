@@ -23,7 +23,7 @@ backed share is not lower, sources and hosts are higher, the reader prefers the 
 ``stages`` shows where each run's time went: per top-level block of the program its wall time, the model
 time of its calls and agents (side-by-side work counts once per lane, so model time above wall time means
 parallel work) and its tool waits, then the node time per node and the GPU seconds of the run (the sum of
-the nodes' busy time, the cost in GPU load). ``--avoid`` (also on ``run`` and ``table``) names nodes the
+the nodes' busy time, the cost in GPU load) with the model changes per node (likely unloads and loads). ``--avoid`` (also on ``run`` and ``table``) names nodes the
 measurement must not use, such as a person's working PC: a run that used one is flagged in every table.
 
 Scores are rules only (the report's metadata and the run's steps); no model judges them. The thresholds
@@ -215,6 +215,21 @@ def stages(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def swaps(steps: list[dict[str, Any]]) -> dict[str, int]:
+    """Per node, how often a pick put a different model there than the pick before it: each is a
+    likely unload and load (exclusive picks, a small card holds one model), time no step shows."""
+    now: dict[str, str] = {}
+    out: dict[str, int] = {}
+    for s in steps:
+        if s.get("event") != "pick" or not s.get("node"):
+            continue
+        node, model = str(s["node"]), str(s.get("model") or "")
+        if node in now and now[node] != model:
+            out[node] = out.get(node, 0) + 1
+        now[node] = model
+    return dict(sorted(out.items()))
+
+
 def measure(view: dict[str, Any], meta: dict[str, Any], body: str) -> dict[str, Any]:
     """The rule numbers of one run and its report."""
     steps = list(view.get("steps") or [])
@@ -273,6 +288,7 @@ def measure(view: dict[str, Any], meta: dict[str, Any], body: str) -> dict[str, 
         "busy_s": {k: round(v) for k, v in sorted(busy.items())},
         "gpu_s": round(sum(busy.values())),  # the run's cost in node (GPU) time
         "stages": stages(steps),
+        "swaps": swaps(steps),
         "parallel_share": parallel_share(spans, start, end),
         "waits": sum(
             1 for s in steps if s.get("event") == "activity" and s.get("what") == "tools_wait"
@@ -389,8 +405,12 @@ def stage_table(
                     f"  {st['stage'][:34]:<34} {st['wall_s']:>7} {st['model_s']:>8} {st['waits']:>6}"
                 )
             wall = r["wall_s"] or 1
+            swapped = r.get("swaps") or {}
             for node, busy in (r.get("busy_s") or {}).items():
-                out.append(f"  node {node}: busy {busy} s ({busy / wall:.0%} of the wall time)")
+                out.append(
+                    f"  node {node}: busy {busy} s ({busy / wall:.0%} of the wall time), "
+                    f"model changes {swapped.get(node, 0)}"
+                )
             if used := avoided(r, avoid):
                 out.append(f"  used a node it must not: {', '.join(used)}")
     return "\n".join(out)
