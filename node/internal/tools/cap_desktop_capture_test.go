@@ -120,3 +120,21 @@ func TestDesktopCaptureChecksItsInput(t *testing.T) {
 		}
 	}
 }
+
+// The largest picture the helper may send (MaxImageBytes, a third larger in base64) must fit the
+// capability's own output limit: the node's default limit (HardMaxOutputBytes) is far too small,
+// so without one every picture over about 196 KiB failed as "output too large" (#868 review).
+func TestDesktopCaptureOutputLimitHoldsTheLargestPicture(t *testing.T) {
+	rep := gameCapture()
+	rep.Window.Title = strings.Repeat("é", 300)
+	rep.Image.Data = fakeJPEG(deskhelper.MaxImageBytes)
+	c, _ := NewRegistry(Options{Desktop: &fakeDesktop{reply: rep}}).Get("desktop.capture")
+	raw, err := c.Invoke(context.Background(), json.RawMessage(`{"handle":"0x20","question":"`+strings.Repeat(" ", 500)+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	limit := c.(interface{ Info() capability.Info }).Info().MaxOutputBytes
+	if len(raw) <= HardMaxOutputBytes+4096 || len(raw) > limit || limit > capability.MaxOutputCeiling {
+		t.Fatalf("output %d bytes, limit %d", len(raw), limit)
+	}
+}

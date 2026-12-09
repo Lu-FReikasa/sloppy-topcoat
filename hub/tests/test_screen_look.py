@@ -181,3 +181,22 @@ def test_without_a_seeing_model_the_picture_is_dropped_and_the_caller_told(
     out = r.json()["output"]
     assert out["no_vision"] is True and "image" not in out
     assert SimpleNamespace(**out).description is None
+
+
+def test_the_admin_action_route_cannot_run_a_capture(client: TestClient, connect) -> None:
+    # /nodes/{id}/actions answers with the node's result as it is: a capture there would hand
+    # the admin the picture, past the vision model (#868 review)
+    node_id, node = capture_node(client, connect)
+    set_config(client, node_id, lambda c: c["allowed_actions"].append("capability.execute"))
+    for name in ("capability.invoke", "capability.execute"):
+        r = client.post(
+            f"/api/nodes/{node_id}/actions",
+            headers=AUTH,
+            json={
+                "name": name,
+                "args": {"capability": screen_look.CAPABILITY, "input": {"handle": "0x20"}},
+            },
+        )
+        assert r.status_code == 403, r.text
+        assert "vision model" in r.json()["detail"]["message"]
+    assert not [m for m in node.received if m.get("type") == "action"]

@@ -173,6 +173,10 @@ func desktopCaps(o Options) []capability.Capability {
 	}
 }
 
+// captureMaxOutput is the most bytes a desktop.capture output can take: the largest picture in
+// base64 plus the window, the question and the other fields.
+const captureMaxOutput = deskhelper.MaxImageBytes*4/3 + 64<<10
+
 // desktopCapture takes the picture of one window (#323, D131): the last resort for a program that
 // shows nothing to UI Automation (games, custom-drawn apps). Same rules as desktop.tree: the window
 // must be one desktop.windows lists now, and the node decides again on the window the helper took.
@@ -189,6 +193,9 @@ func desktopCapture(o Options, rules deskhelper.Rules, extra []string) capabilit
 		schema: `{"type":"object","additionalProperties":false,"required":["handle"],"properties":{` +
 			`"handle":{"type":"string","pattern":"^0x[0-9a-f]{1,16}$","description":"the window's handle as desktop.windows gave it"},` +
 			`"question":{"type":"string","maxLength":500,"description":"what to look for in the window; empty: describe it"}}}`,
+		// the picture cannot be cut: a JPEG of MaxImageBytes is a third larger in base64, which
+		// passes the node's default output limit (HardMaxOutputBytes)
+		maxOutput: captureMaxOutput,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
 				Handle   string `json:"handle"`

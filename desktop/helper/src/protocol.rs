@@ -1069,6 +1069,10 @@ mod tests {
             w.handle = format!("0x{i}");
         }
         let first = f.windows[3].handle.clone(); // "Diary", notes.exe
+        f.trees = std::cell::RefCell::new(vec![vec![
+            node(0, "Window", "Diary", "notes.exe"),
+            node(1, "Pane", "", "notes.exe"),
+        ]]);
         let r = ask(
             &f,
             &format!("{{\"v\":1,\"op\":\"capture\",\"handle\":\"{first}\"}}\n"),
@@ -1103,5 +1107,44 @@ mod tests {
             2,
             "nothing withheld was captured"
         );
+    }
+
+    #[test]
+    fn a_capture_is_withheld_when_the_window_hosts_a_withheld_program() {
+        // the picture shows a hosted child window too: the same element check as `tree`
+        for hosted in [
+            node(1, "Pane", "Vault", "keepassxc.exe"),
+            node(1, "Pane", "", ""),
+            node(1, "Window", "InPrivate", "notes.exe"),
+        ] {
+            let mut f = fake();
+            for (i, w) in f.windows.iter_mut().enumerate() {
+                w.handle = format!("0x{i}");
+            }
+            let h = f.windows[3].handle.clone();
+            f.trees = std::cell::RefCell::new(vec![vec![
+                node(0, "Window", "Diary", "notes.exe"),
+                hosted.clone(),
+            ]]);
+            let r = ask(
+                &f,
+                &format!("{{\"v\":1,\"op\":\"capture\",\"handle\":\"{h}\"}}\n"),
+            );
+            assert_eq!(r[0]["withheld"], 1, "{hosted:?}");
+            assert!(r[0].get("image").is_none());
+            assert!(f.captures.borrow().is_empty(), "{hosted:?}");
+        }
+        // no tree to check: no picture either
+        let mut f = fake();
+        for (i, w) in f.windows.iter_mut().enumerate() {
+            w.handle = format!("0x{i}");
+        }
+        let h = f.windows[3].handle.clone();
+        let r = ask(
+            &f,
+            &format!("{{\"v\":1,\"op\":\"capture\",\"handle\":\"{h}\"}}\n"),
+        );
+        assert!(r[0]["error"].is_string() && r[0].get("image").is_none());
+        assert!(f.captures.borrow().is_empty());
     }
 }

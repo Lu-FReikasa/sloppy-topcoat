@@ -101,6 +101,22 @@ pub fn answer(handle: &str, rules: &Rules, desktop: &dyn Desktop, reply: &mut Re
     let Some(w) = listed_window(handle, rules, desktop, reply) else {
         return;
     };
+    // The picture holds whatever the window hosts, child windows of other programs too: the same
+    // element check as `tree` (every element's program, inner private titles) comes first.
+    match desktop
+        .tree(handle)
+        .map(|nodes| rules.filter_tree(nodes).is_some())
+    {
+        Ok(true) => {}
+        Ok(false) => {
+            reply.withheld = 1;
+            return;
+        }
+        Err(e) => {
+            reply.error = e;
+            return;
+        }
+    }
     for side in SIDES {
         match desktop.capture(handle, side) {
             Ok(img) if img.jpeg.len() <= MAX_JPEG && img.jpeg.starts_with(&[0xFF, 0xD8, 0xFF]) => {
