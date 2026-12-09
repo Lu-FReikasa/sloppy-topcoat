@@ -165,3 +165,35 @@ def test_a_run_over_two_questions_writes_results_pairs_and_key(tmp_path: Path, m
     texts = {key["01"][x]: (pair / f"{x}.md").read_text() for x in ("A", "B")}
     assert texts == {"research_report": "report 1", "research_team": "report 2"}
     assert not (tmp_path / "o" / "pairs" / "key.json").exists()  # the key is not among the pairs
+
+
+def test_stages_say_where_the_time_went() -> None:
+    st = ab.stages(steps())
+    assert [s["stage"] for s in st] == [
+        "stack[0] ask -> subs",
+        "stack[2]",
+        "stack[5] set -> draft",
+        "stack[6] compare -> verdict",
+        "stack[7]",
+    ]
+    by = {s["stage"].split()[0]: s for s in st}
+    assert by["stack[0]"]["wall_s"] == 10 and by["stack[0]"]["model_s"] == 10
+    # two agents side by side: 40 s of wall time, 60 s of model time, one tool wait
+    assert by["stack[2]"]["wall_s"] == 40 and by["stack[2]"]["model_s"] == 60
+    assert by["stack[2]"]["waits"] == 1
+    assert by["stack[7]"]["wall_s"] == 5
+
+
+def test_gpu_seconds_and_an_avoided_node_show_in_the_tables() -> None:
+    r = ab.measure({"status": "ok", "filed": ["r1"], "steps": steps()}, META, "x" * 5000)
+    assert r["gpu_s"] == 40  # node-amd 10 + node-nvidia 30
+    assert ab.avoided(r, frozenset({"node-nvidia", "node-x"})) == ["node-nvidia"]
+    results = {"01": {"research_team": r}}
+    assert "used a node it must not: node-nvidia" in ab.table(
+        results, "research_report", "research_team", frozenset({"node-nvidia"})
+    )
+    shown = ab.stage_table(results, frozenset({"node-nvidia"}))
+    assert "wall 100 s, GPU 40 s" in shown
+    assert "node node-nvidia: busy 30 s (30% of the wall time)" in shown
+    assert "used a node it must not: node-nvidia" in shown
+    assert "used a node" not in ab.stage_table(results)
