@@ -187,6 +187,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D118](decisions/D118.md) | Each application has a contract | Current |
 | [D112](decisions/D112.md) | A secretary is the first contact; reading tasks go out without a click | Built (issues #34–#37); amended by D138 |
 | [D138](decisions/D138.md) | One conversation with Clipper; Ablagen hold Akten; nothing is filed or created silently | Accepted; being built (step 1) |
+| [D141](decisions/D141.md) | The answer path is one ordered route table; the chat engine takes the hub's services | Draft (#612) |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |
 | [D66](decisions/D66.md) | Effort is a variable of the run | Amended |
