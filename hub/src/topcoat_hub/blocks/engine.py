@@ -213,21 +213,7 @@ class RunResult:
 def _file_blocks(stack: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The file_report blocks of a stack, nested ones included, last first (the last one files
     the finished report; an earlier one may file a part)."""
-    found: list[dict[str, Any]] = []
-
-    def walk(blocks: list[dict[str, Any]]) -> None:
-        for b in blocks:
-            if b.get("b") == "file_report":
-                found.append(b)
-            for key in ("stack", "then", "else"):
-                if isinstance(b.get(key), list):
-                    walk(b[key])
-            for lane in b.get("lanes") or []:
-                if isinstance(lane, list):
-                    walk(lane)
-
-    walk(stack)
-    return list(reversed(found))
+    return list(reversed([b for b in prog.iter_blocks(stack) if b.get("b") == "file_report"]))
 
 
 def _preview(value: Any) -> str:

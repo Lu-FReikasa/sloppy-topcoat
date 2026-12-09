@@ -79,6 +79,13 @@ from topcoat_hub.project_filter import FilterError, help_text
 from topcoat_hub.project_iterations import IterationStore, iteration_view, results_of
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_runs import ProgramsBusy, RunError, batch_view
+from topcoat_hub.project_shapes import (
+    label_view,
+    node_view,
+    project_view,
+    relation_view,
+    reminder_view,
+)
 from topcoat_hub.project_sort import SortError
 from topcoat_hub.project_store import (
     APPLICATION,
@@ -89,13 +96,6 @@ from topcoat_hub.project_store import (
 )
 from topcoat_hub.project_tick import read_prefs, write_prefs
 from topcoat_hub.project_versions import version_view
-from topcoat_hub.project_views import (
-    label_view,
-    node_view,
-    project_view,
-    relation_view,
-    reminder_view,
-)
 from topcoat_hub.services import services
 from topcoat_hub.tools import Caller, ToolError
 
@@ -1014,7 +1014,9 @@ async def node_at(
     rev: int = Query(ge=1),
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
-    """The title and body of a node as they were at a revision."""
+    """The title and body of a node as they were at a revision. For API clients (scripts, an
+    agent reading a node's history): the web GUI shows a revision through ``/diff`` and puts one
+    back through ``/revert`` (#615)."""
     try:
         return await _store(request).node_at(user.uuid, node_id, rev)
     except ProjectError as exc:
@@ -1069,7 +1071,8 @@ async def node_diff(
 @router.get("/akte/size", response_model=AkteSize)
 async def akte_size(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """How big the Akte is, for the admin: rows and bytes of the event and version tables, and
-    whether they passed the soft warning level. Nothing is deleted because of it."""
+    whether they passed the soft warning level. Nothing is deleted because of it. For API clients
+    (an admin's script or monitoring); the web GUI has no view of it yet (#615)."""
     if not user.is_admin:
         raise HTTPException(403, {"error": "forbidden", "message": "only an admin sees the sizes"})
     report = await _store(request).size_report()

@@ -48,8 +48,8 @@ from topcoat_hub.project_runs import (
     check_right,
     unfinished_blockers,
 )
+from topcoat_hub.project_shapes import node_view, project_view
 from topcoat_hub.project_store import Conflict, Invalid, NotFound, ProjectError, ProjectStore
-from topcoat_hub.project_views import node_view, project_view
 from topcoat_hub.project_write_tools import WRITE_NAMES, WRITE_SPECS, run_write
 from topcoat_hub.project_write_tools import preview as write_preview
 from topcoat_hub.research_profile import DEPTH_GUIDE

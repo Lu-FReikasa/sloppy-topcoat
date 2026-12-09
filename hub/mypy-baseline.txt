@@ -134,8 +134,8 @@ src/topcoat_hub/project_tools.py: [arg-type] Argument "payload" to "send_request
 src/topcoat_hub/project_tools.py: [misc] Cannot infer value of type parameter "KT" of <dict>
 src/topcoat_hub/project_versions.py: [dict-item] Dict entry 0 has incompatible type "str": "list[str | None] | None"; expected "str": "str"
 src/topcoat_hub/project_versions.py: [dict-item] Dict entry 1 has incompatible type "str": "list[list[Any]] | None"; expected "str": "str"
-src/topcoat_hub/project_views.py: [arg-type] Argument 1 to "list" has incompatible type "list[dict[str, Any]]"; expected "Iterable[str]"
-src/topcoat_hub/project_views.py: [misc] List comprehension has incompatible type List[dict[str, Any]]; expected List[str]
+src/topcoat_hub/project_shapes.py: [arg-type] Argument 1 to "list" has incompatible type "list[dict[str, Any]]"; expected "Iterable[str]"
+src/topcoat_hub/project_shapes.py: [misc] List comprehension has incompatible type List[dict[str, Any]]; expected List[str]
 src/topcoat_hub/proposals.py: [assignment] Incompatible types in assignment (expression has type "None", variable has type "ProjectMandate")
 src/topcoat_hub/proposals.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
 src/topcoat_hub/proposals.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
