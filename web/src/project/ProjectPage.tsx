@@ -435,9 +435,13 @@ export function ProjectPage({
                   type="button"
                   className={`project-row${p.id === selected ? " is-selected" : ""}`}
                   onClick={() => select(p.id)}
-                  aria-label={`${t(depth === 0 ? "project.ablage" : "project.akte")}: ${p.title}`}
                 >
-                  <span className="project-name">{p.title}</span>
+                  <span className="sr-only">
+                    {t(depth === 0 ? "project.ablage" : "project.akte")}:{" "}
+                  </span>
+                  <span className="project-name" title={p.title}>
+                    {p.title}
+                  </span>
                   {tooDeep && (
                     <span
                       className="project-too-deep"
