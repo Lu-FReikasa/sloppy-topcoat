@@ -259,8 +259,8 @@
   padding: 0.5rem 0;
 }
 
-/* The line under a message: time, number, two ways to point at it (on hover and keyboard focus only;
-   where there is no hover, touch, they stay visible) and, under an answer, "Have it checked". */
+/* The line under a message: time, number, under an answer "Check" (D140), and "⋯", which opens two
+   ways to point at the message in the same line (D140 Q1: out of the row until asked for). */
 .message-line {
   display: flex;
   flex-wrap: wrap;
@@ -268,8 +268,6 @@
   gap: 0.25rem 0.5rem;
   font-size: 0.75rem;
   color: var(--muted); /* not opacity: the buttons in the line keep their full contrast */
-  /* as high as one of its buttons (line, padding, border), so showing them on hover does not push
-     the messages below down */
   min-height: calc(1lh + 0.2rem + 2px);
 }
 
@@ -278,35 +276,15 @@
   padding: 0.1rem 0.5rem;
 }
 
-/* The two ways to point at a message are out of sight and out of the line until the row is hovered
-   or focused: a hidden button that kept its place pushed the line into a second, empty row at narrow
-   widths. They stay reachable by Tab. "Have it checked" (.talk-review-ask) is always there (#77). */
-.message-line button:not(.talk-review-ask) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* as high as "Check" beside it: with line-height 1 it was 5 px lower and the smallest target in the line */
+.message-line .message-more {
+  padding: 0.1rem 0.4rem;
 }
 
-.talk-row:hover .message-line button:not(.talk-review-ask),
-.message-line:focus-within button:not(.talk-review-ask) {
-  position: static;
-  width: auto;
-  height: auto;
-  overflow: visible;
-  clip-path: none;
-}
-
-@media (hover: none) {
-  .message-line button:not(.talk-review-ask) {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-  }
+.message-more-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
 }
 
 /* --- images in the chat (D125) ------------------------------------------------------------------ */

@@ -2265,6 +2265,7 @@
     "screenReadHint": "An answer in this chat read your screen. Screen text stays on your network, so this chat makes no internet search and keeps nothing in the memory. Ask for the internet in a new chat.",
     "reference": "Copy reference",
     "copied": "Copied",
+    "moreActions": "More for this message",
     "investigate": "Look at this in Development",
     "investigateText": "How was this answer handled? Walk through the steps with me in the code. {{reference}}",
     "report": "Result of the check",
@@ -2316,7 +2317,7 @@
       "hint": "The second model found small flaws or doubts that no source settles. Details are shown below the answer.",
       "error": "The second model found something that a source contradicts. The assistant takes it up in a message of its own."
     },
-    "reviewAsk": "Have it checked",
+    "reviewAsk": "Check",
     "reviewAsked": "Being checked …",
     "reviewAskHint": "A model reads this answer against the conversation and the tool results."
   },
