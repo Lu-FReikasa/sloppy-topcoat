@@ -12,6 +12,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+
 from topcoat_hub import project_issues
 
 DEV = Path(__file__).resolve().parents[2] / "scripts" / "dev"
@@ -596,7 +597,12 @@ def test_calibrate_names_a_judge_that_says_the_wrong_thing(monkeypatch, capsys) 
 
 def test_a_hub_judge_gets_its_own_empty_database(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     calls: list[list[str]] = []
-    monkeypatch.setattr(runner.subprocess, "run", lambda argv, **kw: calls.append(argv))
+
+    def run(argv, **kw):  # type: ignore[no-untyped-def]
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
     monkeypatch.setenv(
         "TOPCOAT_TEST_DATABASE_URL", "postgresql+psycopg://tc:pw@db.example.lan:5433/topcoat_test"
     )
@@ -613,3 +619,28 @@ def test_a_hub_judge_gets_its_own_empty_database(monkeypatch) -> None:  # type: 
         ["createdb", *login, name],
         ["dropdb", "--if-exists", *login, name],
     ]
+
+
+def test_a_ref_name_makes_a_plain_database_name(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    calls: list[list[str]] = []
+
+    def run(argv, **kw):  # type: ignore[no-untyped-def]
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    monkeypatch.delenv("TOPCOAT_TEST_DATABASE_URL", raising=False)
+    with runner.fresh_test_db("DF8_origin/main"):
+        inside = os.environ["TOPCOAT_TEST_DATABASE_URL"]
+    assert inside.endswith("/topcoat_test_cal_df8_origin_main")
+    assert calls[1][-1] == "topcoat_test_cal_df8_origin_main"
+
+
+def test_a_failed_createdb_says_why(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    def run(argv, **kw):  # type: ignore[no-untyped-def]
+        code = 1 if argv[0] == "createdb" else 0
+        return subprocess.CompletedProcess(argv, code, "", "permission denied to create database")
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    with pytest.raises(SystemExit, match="permission denied"), runner.fresh_test_db("DF4_abc"):
+        pass

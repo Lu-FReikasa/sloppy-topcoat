@@ -647,7 +647,9 @@ def fresh_test_db(tag: str) -> Iterator[None]:
     command line tools as the test role (a superuser, as for the hub's own tests)."""
     base = os.environ.get("TOPCOAT_TEST_DATABASE_URL", TEST_DB_DEFAULT)
     url = urllib.parse.urlsplit(base.replace("postgresql+psycopg://", "postgresql://", 1))
-    name = f"{url.path.lstrip('/') or 'topcoat_test'}_cal_{tag.lower()}"
+    # the tag may hold a ref name ("DF8_origin/main"): keep the database name to [a-z0-9_]
+    safe = re.sub(r"[^a-z0-9_]", "_", tag.lower())
+    name = f"{url.path.lstrip('/') or 'topcoat_test'}_cal_{safe}"
     login = [
         "-h",
         url.hostname or "localhost",
@@ -658,7 +660,9 @@ def fresh_test_db(tag: str) -> Iterator[None]:
     ]
     env = {**os.environ, "PGPASSWORD": urllib.parse.unquote(url.password or "")}
     subprocess.run(["dropdb", "--if-exists", *login, name], env=env, capture_output=True)
-    subprocess.run(["createdb", *login, name], env=env, capture_output=True, check=True)
+    made = subprocess.run(["createdb", *login, name], env=env, capture_output=True, text=True)
+    if made.returncode != 0:
+        raise SystemExit(f"createdb {name} failed: {made.stderr.strip()}")
     os.environ["TOPCOAT_TEST_DATABASE_URL"] = base.rsplit("/", 1)[0] + "/" + name
     try:
         yield
