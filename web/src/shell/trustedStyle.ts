@@ -5,14 +5,116 @@
  *
  * - `:host` resets every property the host could be given or inherit. Declarations marked
  *   `!important` inside a shadow tree win over the page's own `!important` ones on the host, so no
- *   theme rule can hide, move, fade or recolour the host itself.
- * - Nothing here reads a theme token (`var(--…)` from outside): the card has its own palette,
- *   light or dark after the system setting, so a theme cannot make its text invisible.
+ *   theme rule can hide, move, fade or recolour the host itself. The host's own `::before` and
+ *   `::after` are styled from outside, so they are switched off here; the host is a grid, which
+ *   has no `::first-line` or `::first-letter` a theme could shrink or hide.
+ * - No custom property at all, the card's own included: a page-wide `@property` can register a
+ *   name with another syntax and turn every `var()` of it into nothing. The colours are written
+ *   out, light or dark after the system setting.
+ * - Only generic font families: a page-wide `@font-face` can take any family name ("Segoe UI",
+ *   "Consolas") and draw other letters, but not `system-ui`, `sans-serif` or `monospace`.
  */
+
+interface Palette {
+  bg: string;
+  text: string;
+  muted: string;
+  border: string;
+  accent: string;
+  onAccent: string;
+  bad: string;
+  ok: string;
+  warn: string;
+  code: string;
+  scheme: "light" | "dark";
+}
+
+const LIGHT: Palette = {
+  bg: "#ffffff",
+  text: "#1b1f24",
+  muted: "#4a5260",
+  border: "#8a94a3",
+  accent: "#1d5fd1",
+  onAccent: "#ffffff",
+  bad: "#b42318",
+  ok: "#1f7a45",
+  warn: "#8a5a00",
+  code: "#eef1f5",
+  scheme: "light",
+};
+
+const DARK: Palette = {
+  bg: "#1e2127",
+  text: "#e6e8eb",
+  muted: "#a3aab5",
+  border: "#6b7380",
+  accent: "#6c9af2",
+  onAccent: "#0b1220",
+  bad: "#ff8080",
+  ok: "#4cc386",
+  warn: "#e0a040",
+  code: "#2a2e35",
+  scheme: "dark",
+};
+
+/** Every rule that carries a colour, for one palette. */
+function colours(c: Palette): string {
+  return `
+.trusted {
+  color-scheme: ${c.scheme};
+  background: ${c.bg};
+  color: ${c.text};
+  border: 2px solid ${c.accent};
+}
+.trusted code,
+.trusted pre {
+  background: ${c.code};
+}
+.trusted .muted,
+.trusted .event-data {
+  color: ${c.muted};
+}
+.trusted .notice {
+  color: ${c.accent};
+}
+.trusted .error {
+  color: ${c.bad};
+}
+.trusted .warn-text {
+  color: ${c.warn};
+}
+.trusted .badge-guide-done {
+  color: ${c.ok};
+}
+.trusted .badge-guide-timeout,
+.trusted .badge-guide-lost,
+.trusted .badge-guide-skipped,
+.trusted .badge-guide-stopped {
+  color: ${c.warn};
+}
+.trusted .guide-step[aria-current="step"] {
+  border-left: 3px solid ${c.accent};
+}
+.trusted button {
+  border: 1px solid ${c.border};
+  background: ${c.bg};
+  color: ${c.text};
+}
+.trusted button.primary {
+  background: ${c.accent};
+  border-color: ${c.accent};
+  color: ${c.onAccent};
+}
+.trusted button:focus-visible,
+.trusted summary:focus-visible {
+  outline: 2px solid ${c.accent};
+}`;
+}
+
 export const TRUSTED_CSS = `
 :host {
   all: initial !important;
-  display: block !important;
+  display: grid !important;
   position: relative !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -25,27 +127,19 @@ export const TRUSTED_CSS = `
   content-visibility: visible !important;
   margin: 0.4rem 0 !important;
 }
+:host::before,
+:host::after {
+  content: none !important;
+  display: none !important;
+}
 .trusted {
-  --t-bg: #ffffff;
-  --t-text: #1b1f24;
-  --t-muted: #4a5260;
-  --t-border: #8a94a3;
-  --t-accent: #1d5fd1;
-  --t-on-accent: #ffffff;
-  --t-bad: #b42318;
-  --t-ok: #1f7a45;
-  --t-warn: #8a5a00;
-  --t-code: #eef1f5;
-  color-scheme: light;
   display: block;
   visibility: visible;
   box-sizing: border-box;
-  background: var(--t-bg);
-  color: var(--t-text);
-  border: 2px solid var(--t-accent);
+  min-width: 0;
   border-radius: 8px;
   padding: 0.6rem 0.8rem;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: system-ui, sans-serif;
   font-size: 15px;
   font-weight: 400;
   font-style: normal;
@@ -59,21 +153,7 @@ export const TRUSTED_CSS = `
   white-space: normal;
   overflow-wrap: anywhere;
   direction: ltr;
-}
-@media (prefers-color-scheme: dark) {
-  .trusted {
-    --t-bg: #1e2127;
-    --t-text: #e6e8eb;
-    --t-muted: #a3aab5;
-    --t-border: #6b7380;
-    --t-accent: #6c9af2;
-    --t-on-accent: #0b1220;
-    --t-bad: #ff8080;
-    --t-ok: #4cc386;
-    --t-warn: #e0a040;
-    --t-code: #2a2e35;
-    color-scheme: dark;
-  }
+  container-type: inline-size;
 }
 .trusted *,
 .trusted *::before,
@@ -90,9 +170,8 @@ export const TRUSTED_CSS = `
 }
 .trusted code,
 .trusted pre {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: monospace, monospace;
   font-size: 0.85em;
-  background: var(--t-code);
   border-radius: 4px;
 }
 .trusted code {
@@ -123,10 +202,6 @@ export const TRUSTED_CSS = `
   font-weight: 600;
   white-space: nowrap;
 }
-.trusted .muted,
-.trusted .event-data {
-  color: var(--t-muted);
-}
 .trusted .small,
 .trusted .event-data {
   font-size: 0.85rem;
@@ -134,24 +209,6 @@ export const TRUSTED_CSS = `
 .trusted .event-data {
   display: block;
   word-break: break-all;
-}
-.trusted .notice {
-  color: var(--t-accent);
-}
-.trusted .error {
-  color: var(--t-bad);
-}
-.trusted .warn-text {
-  color: var(--t-warn);
-}
-.trusted .badge-guide-done {
-  color: var(--t-ok);
-}
-.trusted .badge-guide-timeout,
-.trusted .badge-guide-lost,
-.trusted .badge-guide-skipped,
-.trusted .badge-guide-stopped {
-  color: var(--t-warn);
 }
 .trusted details summary {
   cursor: pointer;
@@ -168,6 +225,16 @@ export const TRUSTED_CSS = `
 .trusted dl.proposal-facts dd {
   margin: 0;
 }
+/* a narrow card (phones, a small window): each fact under its label, not squeezed beside it */
+@container (max-width: 30rem) {
+  .trusted dl.proposal-facts {
+    grid-template-columns: 1fr;
+    row-gap: 0;
+  }
+  .trusted dl.proposal-facts dd {
+    margin: 0 0 0.35rem 0.8rem;
+  }
+}
 .trusted .guide-steps {
   margin: 0.5rem 0;
   padding-left: 1.4rem;
@@ -176,7 +243,6 @@ export const TRUSTED_CSS = `
   margin: 0.4rem 0;
 }
 .trusted .guide-step[aria-current="step"] {
-  border-left: 3px solid var(--t-accent);
   padding-left: 0.5rem;
 }
 .trusted .guide-say {
@@ -199,16 +265,10 @@ export const TRUSTED_CSS = `
   font: inherit;
   min-height: 40px;
   padding: 0.35rem 0.8rem;
-  border: 1px solid var(--t-border);
   border-radius: 8px;
-  background: var(--t-bg);
-  color: var(--t-text);
   cursor: pointer;
 }
 .trusted button.primary {
-  background: var(--t-accent);
-  border-color: var(--t-accent);
-  color: var(--t-on-accent);
   font-weight: 600;
 }
 .trusted button:disabled {
@@ -217,7 +277,9 @@ export const TRUSTED_CSS = `
 }
 .trusted button:focus-visible,
 .trusted summary:focus-visible {
-  outline: 2px solid var(--t-accent);
   outline-offset: 2px;
+}
+${colours(LIGHT)}
+@media (prefers-color-scheme: dark) {${colours(DARK)}
 }
 `;
