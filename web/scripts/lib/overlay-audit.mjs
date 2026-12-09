@@ -130,7 +130,7 @@ export function overlayAudit() {
   }
 
   // a chat window has one scroll area, its conversation: no page or frame around it scrolls too, and
-  // the composer stays at the window's bottom (Lu, 2026-12-09: a second scroll bar, and after the
+  // the composer stays at the bottom of the chat (Lu, 2026-12-09: a second scroll bar, and after the
   // wheel went past the conversation's end the composer stood at 60 % of the window)
   for (const stream of document.querySelectorAll(".talk-stream")) {
     const program = stream.closest(".dt-program");
@@ -160,6 +160,10 @@ export function overlayAudit() {
       if (past > 1)
         problems.push(`${name}: the chat runs ${Math.round(past)} px past the window's bottom`);
     }
+    // a panel stacked below the chat must leave the messages room to read (PR #890 review: a
+    // 2fr:1fr split in a short window left 0 px for them)
+    if (stream.clientHeight < 120)
+      problems.push(`${name}: the messages get only ${stream.clientHeight} px of the window`);
   }
 
   return {
