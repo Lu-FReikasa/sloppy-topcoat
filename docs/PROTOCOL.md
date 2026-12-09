@@ -1149,7 +1149,9 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   to such a node (an older node would refuse the key). The field is not a change of the tools config: pushing a
   release does not rebuild the capabilities.
 - **`config.tools.release_deny`** (D137; additive): at most 100 folder or file names (globs, case-insensitive) added
-  to the fixed deny list of folder releases. It can only lengthen that list.
+  to the fixed deny list of folder releases. It can only lengthen that list. The deny list (fixed list plus
+  `release_deny`) also holds for every `files.*` read below a saved `read_roots` folder: a file or folder whose resolved
+  path has a name of the list in it (the saved folder's own path included) is refused or hidden, as a secret name is.
 - **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
   `topcoat-node docker-read-proxy`, which forwards only the four reads below and drops the
   container's environment from the inspect answer; default `unix:///var/run/docker.sock`, the

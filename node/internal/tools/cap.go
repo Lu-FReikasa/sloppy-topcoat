@@ -49,7 +49,7 @@ type Options struct {
 	ReadRoots []string
 	// ReleasesOn lets files.* read under a one-off folder release (D137, config.tools.temp_read_roots)
 	// named by capability.invoke; set on Windows nodes. ReleaseDeny lengthens the fixed deny list
-	// (proto/files/release-deny.json).
+	// (proto/files/release-deny.json), which every files.* read checks, below a read root too.
 	ReleasesOn  bool
 	ReleaseDeny []string
 	// NodeDirs are the node's own folders and files (data folder, install folder, connectors file):
