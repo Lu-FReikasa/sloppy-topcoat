@@ -31,7 +31,12 @@ func (f *fakeWorkers) launch(t *testing.T) func(ctx context.Context, model, voic
 		n := len(f.stdins)
 		f.stdins = append(f.stdins, false)
 		f.mu.Unlock()
+		// The worker records each message in the reply callback, before it answers, so a test
+		// that saw the answer also sees the message (#637).
 		w, r, got := scriptedWorker(t, readyLine, func(in map[string]any) []string {
+			f.mu.Lock()
+			f.got = append(f.got, in)
+			f.mu.Unlock()
 			id, _ := in["id"].(string)
 			switch in["type"] {
 			case "add_voice":
@@ -45,10 +50,7 @@ func (f *fakeWorkers) launch(t *testing.T) func(ctx context.Context, model, voic
 			return nil
 		})
 		go func() {
-			for in := range got {
-				f.mu.Lock()
-				f.got = append(f.got, in)
-				f.mu.Unlock()
+			for range got { // keep the worker's buffered channel from filling up
 			}
 		}()
 		k, err := startWorker(ctx, closeNote{w, func() { f.mu.Lock(); f.stdins[n] = true; f.mu.Unlock() }}, r, nil)
