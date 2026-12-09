@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ApiClient } from "../api/client";
-import { jsonResponse, mockFetch } from "../test/mockFetch";
-import type { Handover } from "../types";
+import { ApiClient } from "../../api/client";
+import { jsonResponse, mockFetch } from "../../test/mockFetch";
+import type { Handover } from "../../types";
 import { HandoversPage } from "./HandoversPage";
 
 function handover(over: Partial<Handover> = {}): Handover {

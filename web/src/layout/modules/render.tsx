@@ -47,7 +47,7 @@ import { ProgramsPage } from "../../blocks/ProgramsPage";
 import { ParamsPage } from "../../params/ParamsPage";
 import { ReleasesPage } from "../../releases/ReleasesPage";
 import { SchedulingPage } from "../../scheduling/SchedulingPage";
-import { HandoversPage } from "../../handover/HandoversPage";
+import { HandoversPage } from "../../views/handovers/HandoversPage";
 import { ThemesPage } from "../../desktop/ThemesPage";
 import { ThemeWorkshop } from "../../desktop/ThemeWorkshop";
 import { IncognitoPage } from "../../incognito/IncognitoPage";
