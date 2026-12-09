@@ -1,7 +1,7 @@
 """mv01: nearest-neighbour indexes on memory_items.embedding, per vector size (#608)
 
 Revision ID: mv01_memory_vector_index
-Revises: bc01_benchmark_cancel
+Revises: ak02_event_messages
 Create Date: 2026-12-09
 
 SCHEMA CHANGE (indexes only). ``memory_items.embedding`` stays an untyped ``vector``: the
@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "mv01_memory_vector_index"
-down_revision: str | None = "bc01_benchmark_cancel"
+down_revision: str | None = "ak02_event_messages"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
