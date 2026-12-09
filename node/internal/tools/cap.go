@@ -94,6 +94,9 @@ type Options struct {
 	// Registry reads HKLM for windows.registry (#317); HKCU goes through Desktop.
 	Registry    RegistryAPI
 	DesktopDeny []string
+	// HubOrigin is the hub's address (https://hub.example.lan:8443): desktop.browser_* never read a
+	// page of it, Topcoat's own web GUI in an ordinary tab (#322).
+	HubOrigin string
 	// Web switches the web capabilities on (web.search needs the SearXNG URL, web.fetch an explicit
 	// opt-in): they are not offered otherwise.
 	Web WebOptions

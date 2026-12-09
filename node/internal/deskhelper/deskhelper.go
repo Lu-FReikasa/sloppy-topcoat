@@ -77,6 +77,9 @@ type Request struct {
 	Guide string `json:"guide,omitempty"`
 	After uint64 `json:"after,omitempty"`
 	Do    string `json:"do,omitempty"`
+	// Browser and Tab name the tab an OpBrowserPage request reads, as OpBrowserTabs named it (#322).
+	Browser string `json:"browser,omitempty"`
+	Tab     uint64 `json:"tab,omitempty"`
 }
 
 // RegValue is one registry value as the helper sends it: Type is string, number, strings, binary
@@ -183,6 +186,11 @@ type Reply struct {
 	Events  []GuideEvent  `json:"events,omitempty"`
 	Ended   bool          `json:"ended,omitempty"`
 	Gone    bool          `json:"gone,omitempty"`
+	// Browser extension (#322): the tabs the person allowed, the page of one of them, and NoBrowser
+	// when no browser with the Topcoat extension is connected to the helper.
+	Tabs      []Tab `json:"tabs,omitempty"`
+	Page      *Page `json:"page,omitempty"`
+	NoBrowser bool  `json:"no_browser,omitempty"`
 }
 
 // Ask sends one request and reads one reply.

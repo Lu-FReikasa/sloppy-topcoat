@@ -6,6 +6,7 @@ use std::io::{BufRead, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::browser::{self, Browsers, Miss, Page, Tab};
 use crate::guide::{self, Control, Event, Guides, Refusal};
 use crate::registry::{self, RegKey};
 use crate::rules::Rules;
@@ -39,6 +40,11 @@ pub struct Request {
     /// `guide_control`: `stop` or `skip`.
     #[serde(default, rename = "do")]
     pub action: String,
+    /// `browser_page`: the browser (`chrome.exe`) and its tab, as `browser_tabs` named them (#322).
+    #[serde(default)]
+    pub browser: String,
+    #[serde(default)]
+    pub tab: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -180,6 +186,15 @@ pub struct Reply {
     /// restarted).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
+    /// `browser_tabs`: the tabs the person allowed in the browser extension (#322).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<Vec<Tab>>,
+    /// `browser_page`: the page of one of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<Page>,
+    /// `browser_tabs`, `browser_page`: no browser with the Topcoat extension is connected.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_browser: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
 }
@@ -211,6 +226,8 @@ pub trait Desktop {
     fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String>;
     /// The guide of this session (#318), shared with the thread that draws its frame.
     fn guides(&self) -> &Guides;
+    /// The browsers whose Topcoat extension is connected now (#322).
+    fn browsers(&self) -> &Browsers;
 }
 
 /// The window class of every Chromium-based program (Chrome, Edge, Electron).
@@ -386,6 +403,29 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
             };
             reply.gone = !desktop.guides().control(&req.guide, what);
         }
+        "browser_tabs" => match desktop.browsers().tabs(&rules, browser::WAIT) {
+            Ok((tabs, withheld)) => {
+                reply.tabs = Some(tabs);
+                reply.withheld = withheld;
+            }
+            Err(Miss::NoBrowser) => {
+                reply.tabs = Some(Vec::new());
+                reply.no_browser = true;
+            }
+            Err(Miss::Withheld) => reply.tabs = Some(Vec::new()),
+            Err(Miss::Error(e)) => reply.error = e,
+        },
+        "browser_page" => {
+            match desktop
+                .browsers()
+                .page(&req.browser, req.tab, &rules, browser::WAIT)
+            {
+                Ok(p) => reply.page = Some(p),
+                Err(Miss::NoBrowser) => reply.no_browser = true,
+                Err(Miss::Withheld) => reply.withheld = 1,
+                Err(Miss::Error(e)) => reply.error = e,
+            }
+        }
         _ => reply.error = "unknown request".into(),
     }
     reply
@@ -457,6 +497,7 @@ mod tests {
         seen: std::cell::RefCell<Vec<String>>,
         settled: std::cell::Cell<usize>,
         guides: Guides,
+        browsers: Browsers,
     }
 
     impl Desktop for Fake {
@@ -511,6 +552,9 @@ mod tests {
         fn guides(&self) -> &Guides {
             &self.guides
         }
+        fn browsers(&self) -> &Browsers {
+            &self.browsers
+        }
     }
 
     fn win(title: &str, process: &str) -> Window {
@@ -551,6 +595,7 @@ mod tests {
             seen: std::cell::RefCell::new(Vec::new()),
             settled: std::cell::Cell::new(0),
             guides: Guides::new("test".into()),
+            browsers: Browsers::default(),
         }
     }
 
@@ -1019,5 +1064,67 @@ mod tests {
         assert!(line.len() < MAX_REQUEST, "{}", line.len());
         let got = ask(&f, &line);
         assert!(got[0]["guide"].is_string(), "{got:?}");
+    }
+
+    #[test]
+    fn the_browser_ops_say_when_no_browser_is_connected_and_relay_one_that_is() {
+        use std::io::{BufReader, Write as _};
+        let f = fake();
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_tabs"}
+"#,
+        );
+        assert_eq!(r[0]["no_browser"], true);
+        assert_eq!(r[0]["tabs"], serde_json::json!([]));
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_page","browser":"chrome.exe","tab":7}
+"#,
+        );
+        assert_eq!(r[0]["no_browser"], true);
+        assert!(r[0].get("page").is_none());
+
+        // a fake extension: lists one tab and gives its page
+        let (from_helper, to_ext) = std::io::pipe().unwrap();
+        let (from_ext, mut to_helper) = std::io::pipe().unwrap();
+        std::thread::spawn(move || {
+            let mut lines = BufReader::new(from_helper).lines();
+            while let Some(Ok(line)) = lines.next() {
+                let req: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let mut a = if req["op"] == "tabs" {
+                    serde_json::json!({"tabs": [{"tab": 7, "url": "https://example.org/", "title": "Example"}]})
+                } else {
+                    serde_json::json!({"page": {"tab": 7, "url": "https://example.org/", "title": "Example", "text": "# Hello"}})
+                };
+                a["id"] = req["id"].clone();
+                writeln!(to_helper, "{a}").unwrap();
+            }
+        });
+        f.browsers.add(browser::Conn::start(
+            "chrome.exe",
+            BufReader::new(from_ext),
+            Box::new(to_ext),
+        ));
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_tabs"}
+"#,
+        );
+        assert_eq!(r[0]["tabs"][0]["browser"], "chrome.exe");
+        assert!(r[0].get("no_browser").is_none());
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_page","browser":"chrome.exe","tab":7}
+"#,
+        );
+        assert_eq!(r[0]["page"]["text"], "# Hello");
+        // the person's deny list reaches the browser too
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_page","browser":"chrome.exe","tab":7,"deny":["chrome.exe"]}
+"#,
+        );
+        assert_eq!(r[0]["withheld"], 1);
     }
 }

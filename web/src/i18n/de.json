@@ -1142,7 +1142,9 @@
         "tree": "Die Elemente eines Fensters auf deinem Bildschirm (Schaltflächen, Texte, Felder mit ihren Namen); nie der Inhalt eines Felds, nichts von Passwortmanagern oder privaten Browserfenstern.",
         "guide": "Dir Schritt für Schritt auf deinem Bildschirm zeigen, wie du etwas selbst machst: öffnet eine Einstellungsseite oder eine Datei im Explorer und rahmt ein, was du anklicken sollst. Ändert nichts; startet erst nach deinem Klick auf „Zeig es mir“.",
         "guide_status": "Wie weit eine Anleitung auf deinem Bildschirm ist (welcher Schritt, erledigt, übersprungen, beendet).",
-        "guide_control": "Eine Anleitung auf deinem Bildschirm beenden oder ihren aktuellen Schritt überspringen."
+        "guide_control": "Eine Anleitung auf deinem Bildschirm beenden oder ihren aktuellen Schritt überspringen.",
+        "browser_tabs": "Die Browser-Tabs, die du Topcoat mit einem Klick auf die Topcoat-Erweiterung in Chrome oder Edge freigegeben hast; nie private Fenster.",
+        "browser_page": "Die Seite eines freigegebenen Browser-Tabs: ihr sichtbarer Text und ihre Links; nie, was du in ein Formularfeld getippt hast, nie Topcoats eigene Seiten."
       },
       "windows": {
         "system": "Windows-Version und Build, Laufzeit, Modell, RAM, CPU, BIOS, Zeitzone und die neuesten Updates.",
