@@ -143,6 +143,8 @@ def test_tuned_colours_are_kept_per_theme_and_only_as_colours() -> None:
     for bad in (
         {"terminal": {"--text": "rgb(0,0,0)"}},
         {"terminal": {"--text": "#000000;}body{x:url(y)"}},
+        {"terminal": {"--text": "#000000\n"}},
+        {"terminal\n": {"hue": 1}},
         {"terminal": {"--paper": "#ffffff"}},
         {"terminal": {"hue": 400}},
         {"Bad Key": {"hue": 1}},

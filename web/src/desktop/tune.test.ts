@@ -22,6 +22,7 @@ describe("tuned colours (#840)", () => {
     ).toEqual({ hue: 20, "--text": "#aabbcc" }); // --bg is no control of the desk
     expect(cleanTuned(terminal, { hue: 400, "--text": "#000000;}body{" })).toEqual({});
     expect(cleanTuned(terminal, null)).toEqual({});
+    expect(cleanTuned(terminal, { "--text": "#000000\n" })).toEqual({});
   });
 
   it("writes a style sheet that beats the base's own rules, and nothing else", () => {

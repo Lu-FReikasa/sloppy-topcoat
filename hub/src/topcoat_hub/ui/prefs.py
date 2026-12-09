@@ -97,7 +97,8 @@ def _tuned(raw: Any) -> dict[str, Any]:
         out["hue"] = round(hue)
     for name in TUNABLE_COLOURS:
         value = raw.get(name)
-        if isinstance(value, str) and HEX.match(value.lower()):
+        # fullmatch: `$` of match() also takes a trailing newline
+        if isinstance(value, str) and HEX.fullmatch(value.lower()):
             out[name] = value.lower()
     return out
 
@@ -110,7 +111,7 @@ def sanitize_colours(raw: Any) -> dict[str, Any]:
     for key, values in raw.items():
         if len(out) >= MAX_TUNED_THEMES:
             break
-        if isinstance(key, str) and LOOK.match(key) and (tuned := _tuned(values)):
+        if isinstance(key, str) and LOOK.fullmatch(key) and (tuned := _tuned(values)):
             out[key] = tuned
     return out
 
@@ -175,7 +176,7 @@ def apply_patch(stored: Any, patch: dict[str, Any]) -> dict[str, Any]:
             raise PrefsError("colours must be an object of theme keys")
         colours = dict(current["colours"])
         for key, values in patch["colours"].items():
-            if not isinstance(key, str) or not LOOK.match(key):
+            if not isinstance(key, str) or not LOOK.fullmatch(key):
                 raise PrefsError("colours: a key is the key of a theme")
             if values is None:
                 colours.pop(key, None)
