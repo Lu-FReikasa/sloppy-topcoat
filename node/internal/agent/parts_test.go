@@ -88,6 +88,7 @@ func TestANodeWithoutPartsReportsNone(t *testing.T) {
 }
 
 func TestAPartThatStopsSendsAFreshInventoryWithoutItsCapabilities(t *testing.T) {
+	unixOnly(t)
 	sock := filepath.Join(t.TempDir(), "p.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
