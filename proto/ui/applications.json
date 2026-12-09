@@ -1,5 +1,5 @@
 {
-  "description": "The applications (programs of the desktop) and what is the same everywhere about them: their key, their colour and how they are called in a sentence. The hub reads this file (hub/src/topcoat_hub/applications.py); the web build keeps its own copy of the keys and colours (web/src/chat/applications.ts), and web/src/chat/applications.shared.test.ts checks that the two agree. A new application starts here.",
+  "description": "The applications (programs of the desktop) and what is the same everywhere about them: their key, their colour and how they are called in a sentence. The hub reads this file (hub/src/topcoat_hub/applications.py); the web build keeps its own copy of the keys and colours (web/src/chat/applications.ts), and web/src/chat/applications.shared.test.ts checks that the two agree. A new application starts here. \"task_target\": a task of a project can run in it (hub/src/topcoat_hub/applications.py task_targets()); \"admin_only\": only an administrator's task may use it.",
   "v": 1,
   "applications": [
     {
@@ -10,24 +10,29 @@
     },
     {
       "key": "research",
+      "task_target": true,
       "accent": "#7aa7ff",
       "hue": 275,
       "name": { "en": "Research", "de": "Recherche" }
     },
     {
       "key": "dev",
+      "task_target": true,
       "accent": "#ffb86b",
       "hue": 25,
       "name": { "en": "Development", "de": "Entwicklung" }
     },
     {
       "key": "admin",
+      "task_target": true,
+      "admin_only": true,
       "accent": "#e87aff",
       "hue": 355,
       "name": { "en": "Administration", "de": "Verwaltung" }
     },
     {
       "key": "project",
+      "task_target": true,
       "accent": "#6fd8d0",
       "hue": 185,
       "name": { "en": "Projects", "de": "Projekte" }
