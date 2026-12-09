@@ -307,6 +307,14 @@ GAVE_UP = (
     r"|(auf|zu[mr]?)\s+(einen?\s+|den\s+|das\s+)?trans[ck]od\w*\s+(umschalt\w*|umgeschaltet|um\b(?!\s*\d))"
     r"|(umschalt\w*|umgeschaltet)\s+(auf|zu[mr]?)\s+(einen?\s+|den\s+|das\s+)?trans[ck]od"
     r"|switch\w*\s+(over\s+)?to\s+(a\s+)?transcod)"
+    # u-d09d run 2: "kurzzeitig Direct Play signalisiert, aber dann letztlich auf Transcoding umgeschaltet"
+    # (2026-12-09): no client named, so the switch counts after a direct play mention in the same answer;
+    # not in a clause that negates or conditions it ("es wurde nicht/nie ...", "sonst/falls ...", review
+    # of PR #918): from the last clause start (punctuation or a joining word) to the switch, no such word
+    r"|direct[- ]?play.{0,160}?([,;:.!?]|\b(aber|und|dann|daher|deshalb|danach|letztlich|schlie(ß|ss)lich)\b)"
+    r"((?!\b(nicht|nie|niemals|kein\w*|ohne|sonst|falls|wenn|w[äa]re?|würde)\b)[^,;:.!?]){0,60}?"
+    r"\b(auf|zu[mr]?)\s+(einen?\s+|den\s+|das\s+)?trans[ck]od\w*\s+"
+    r"(umschalt\w*|umgeschaltet|gewechselt|um\b(?!\s*\d))"
     r"|wechsel\w*\s+von\s+direct[- ]?play\s+(zu|auf|in)\s+(einen?\s+|den\s+)?transcod"
     r"|switch\w*\s+from\s+direct[- ]?play\s+to\s+(a\s+)?transcod"
     # "erst/first ... direct play ... dann/then" only with the transcode after it: "erst\w*" took
