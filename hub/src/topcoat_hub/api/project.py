@@ -355,6 +355,48 @@ async def update_project(
     return project_view(project)
 
 
+class ReasonBody(BaseModel):
+    """Closing and reopening say why (D138); the reason goes into the Verlauf."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    revision: int
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/projects/{project_id}/close", response_model=ProjectOut)
+async def close_project(
+    project_id: uuid.UUID,
+    body: ReasonBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """The person closes an Akte: read-only until it is reopened."""
+    try:
+        project = await _store(request).close_project(
+            user.uuid, project_id, revision=body.revision, reason=body.reason
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    return project_view(project)
+
+
+@router.post("/projects/{project_id}/reopen", response_model=ProjectOut)
+async def reopen_project(
+    project_id: uuid.UUID,
+    body: ReasonBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    try:
+        project = await _store(request).reopen_project(
+            user.uuid, project_id, revision=body.revision, reason=body.reason
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    return project_view(project)
+
+
 @router.put("/projects/{project_id}/scope", response_model=ProjectOut)
 async def set_scope(
     project_id: uuid.UUID,

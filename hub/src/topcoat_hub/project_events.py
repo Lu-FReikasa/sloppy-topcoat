@@ -35,6 +35,7 @@ from topcoat_hub.models import (
     ProjectEvent,
     ProjectNode,
 )
+from topcoat_hub.project_errors import Closed
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +87,9 @@ KINDS: dict[str, dict[str, str]] = {
     "project.seeded": {"en": "Default area set up", "de": "Vorgegebene Ablage angelegt"},
     "project.linked": {"en": "Case linked", "de": "Akte verknüpft"},
     "project.unlinked": {"en": "Case link ended", "de": "Verknüpfung der Akte beendet"},
+    "project.closed": {"en": "Case closed", "de": "Akte abgeschlossen"},
+    "project.reopened": {"en": "Case reopened", "de": "Akte wieder geöffnet"},
+    "project.merged": {"en": "Case merged", "de": "Akte zusammengeführt"},
     "node.created": {"en": "Created", "de": "Angelegt"},
     "node.updated": {"en": "Changed", "de": "Geändert"},
     "node.moved": {"en": "Moved", "de": "Verschoben"},
@@ -129,6 +133,30 @@ KINDS: dict[str, dict[str, str]] = {
     "mandate.used": {"en": "Mandate used", "de": "Mandat genutzt"},
     "mandate.revoked": {"en": "Mandate revoked", "de": "Mandat widerrufen"},
 }
+
+# What may still happen to a closed project (D138): it is read-only until it is reopened. Its links,
+# the trash, and what was already on its way (a late answer to an order, a reminder that fires, a
+# chain that ends, a prepared change that is refused) still write their line; nothing else does.
+WHEN_CLOSED = frozenset(
+    {
+        "project.closed",
+        "project.reopened",
+        "project.merged",
+        "project.linked",
+        "project.unlinked",
+        "project.trashed",
+        "project.restored",
+        "project.purged",
+        "message.received",
+        "message.state_changed",
+        "chain.finished",
+        "chain.stopped",
+        "chain.flagged",
+        "changeset.refused",
+        "mandate.revoked",
+        "reminder.fired",
+    }
+)
 
 # --- the hash chain (pure) ----------------------------------------------------------------------
 
@@ -297,6 +325,10 @@ class EventLog:
     ) -> ProjectEvent:
         if kind not in KINDS:
             raise ValueError(f"unknown event kind: {kind}")
+        if project.status == "closed" and kind not in WHEN_CLOSED:
+            # every change writes its line here, in its own transaction: refusing the line
+            # refuses the change (D138, a closed Akte is read-only)
+            raise Closed(f"“{project.title}” is closed; reopen it with a reason to change it")
         actor = actor or SYSTEM
         await db.execute(select(Project.id).where(Project.id == project.id).with_for_update())
         last = (

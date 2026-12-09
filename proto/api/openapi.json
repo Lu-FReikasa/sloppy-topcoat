@@ -16621,6 +16621,28 @@
     "title": "ReadAll",
     "type": "object"
    },
+   "ReasonBody": {
+    "additionalProperties": false,
+    "description": "Closing and reopening say why (D138); the reason goes into the Verlauf.",
+    "properties": {
+     "reason": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "reason"
+    ],
+    "title": "ReasonBody",
+    "type": "object"
+   },
    "RecentChat": {
     "additionalProperties": false,
     "properties": {
@@ -37723,6 +37745,57 @@
     "summary": "Read Chains"
    }
   },
+  "/api/project/projects/{project_id}/close": {
+   "post": {
+    "description": "The person closes an Akte: read-only until it is reopened.",
+    "operationId": "close_project_api_project_projects__project_id__close_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReasonBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Close Project"
+   }
+  },
   "/api/project/projects/{project_id}/conversations": {
    "get": {
     "description": "The person's conversations that asked for changes in this project (its Verlauf names\nthem), the most recent first.",
@@ -38208,6 +38281,56 @@
      }
     },
     "summary": "Purge Project"
+   }
+  },
+  "/api/project/projects/{project_id}/reopen": {
+   "post": {
+    "operationId": "reopen_project_api_project_projects__project_id__reopen_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReasonBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Reopen Project"
    }
   },
   "/api/project/projects/{project_id}/restore": {

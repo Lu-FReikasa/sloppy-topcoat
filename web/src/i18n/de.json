@@ -2724,7 +2724,8 @@
       "active": "Aktiv",
       "paused": "Pausiert",
       "done": "Abgeschlossen",
-      "dropped": "Archiviert"
+      "dropped": "Archiviert",
+      "closed": "Abgeschlossen"
     },
     "archive": "Archivieren",
     "archived": "Archiviert.",
@@ -3244,7 +3245,15 @@
     "tooDeepHelp": "Liegt in einer Akte. Eine Akte liegt nur direkt in einer Ablage: verschiebe sie in eine Ablage oder verknüpfe sie mit der Akte.",
     "linkedConversations": "Gespräche dazu",
     "noLinkedConversations": "Noch kein Gespräch hat hier etwas geändert.",
-    "linkedLines": "Einträge im Verlauf: {{count}}"
+    "linkedLines": "Einträge im Verlauf: {{count}}",
+    "close": "Abschließen …",
+    "reopen": "Wieder öffnen …",
+    "reasonLabel": "Warum?",
+    "closeDo": "Abschließen",
+    "reopenDo": "Wieder öffnen",
+    "closedDone": "Abgeschlossen.",
+    "reopenedDone": "Wieder geöffnet.",
+    "closedHint": "Abgeschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern."
   },
   "incognito": {
     "title": "Inkognito",
@@ -3886,7 +3895,10 @@
       "reminderCancel": "Erinnerung aufheben",
       "viewSave": "Ansicht speichern",
       "orderDraft": "Auftrag vorbereiten",
-      "projectBatch": "Batch von Aufgaben starten"
+      "projectBatch": "Batch von Aufgaben starten",
+      "projectClose": "Akte abschließen",
+      "projectReopen": "Akte wieder öffnen",
+      "projectMerge": "In eine andere Akte zusammenführen"
     },
     "field": {
       "tasks": "Aufgaben in der Reihenfolge",
@@ -3916,7 +3928,9 @@
       "identifier": "Kürzel",
       "filter": "Filter",
       "sort": "Sortierung",
-      "type": "Darstellung"
+      "type": "Darstellung",
+      "reason": "Grund",
+      "into": "In"
     }
   },
   "machines": {

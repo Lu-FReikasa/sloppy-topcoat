@@ -35,6 +35,10 @@ const CAPABILITY_KEY: Record<string, string> = {
   "project.reminder.add": "reminderAdd",
   "project.reminder.cancel": "reminderCancel",
   "project.view.save": "viewSave",
+  // D138 step 3: only ever a card for an agent
+  "project.close": "projectClose",
+  "project.reopen": "projectReopen",
+  "project.merge": "projectMerge",
 };
 
 const CREATE = "project.node.create";

@@ -7,7 +7,7 @@ import type { MessageState } from "./messages";
 
 export type { MessageState };
 
-export type ProjectStatus = "active" | "paused" | "done" | "dropped";
+export type ProjectStatus = "active" | "paused" | "done" | "dropped" | "closed";
 export type ProjectNodeKind = "topic" | "task" | "report";
 export type ProjectTaskStatus =
   | "todo"

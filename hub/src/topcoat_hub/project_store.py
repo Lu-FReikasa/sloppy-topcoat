@@ -30,6 +30,7 @@ from topcoat_hub.models import (
     Project,
     ProjectEvent,
     ProjectLabel,
+    ProjectLink,
     ProjectNode,
     ProjectNodeVersion,
 )
@@ -39,6 +40,7 @@ from topcoat_hub.project_base import (
     NODE_KINDS,
     PROJECT_STATUSES,
     REPORT_KINDS,
+    SETTABLE_STATUSES,
     TASK_STATUSES,
     UNSET,
     Conflict,
@@ -131,6 +133,9 @@ MUTATORS = (
     "seed_ablagen",
     "link_projects",
     "end_project_link",
+    "close_project",
+    "reopen_project",
+    "merge_project",
 )
 # changes that belong to no project: a label's definition is a person's own, only its use on a node
 # is a line in that node's project
@@ -177,6 +182,14 @@ READS = (
 
 
 AKTE_IN_AKTE = "an Akte sits directly in an Ablage; an Akte cannot hold another Akte (link it)"
+
+
+def _reason(reason: str) -> str:
+    """Closing, reopening and merging say why (D138); the reason goes into the Verlauf."""
+    text = (reason or "").strip()
+    if not text:
+        raise Invalid("a reason is needed")
+    return text[:2000]
 
 
 def _check_identifier(value: str | None) -> str | None:
@@ -311,7 +324,7 @@ class ProjectStore(
         parent_id: Any = UNSET,
     ) -> Project:
         if status is not None:
-            check_one_of(status, PROJECT_STATUSES)
+            check_one_of(status, SETTABLE_STATUSES)
         if title is not None:
             check_title(title)
         async with self._sessionmaker() as db:
@@ -379,6 +392,98 @@ class ProjectStore(
         )
         if held is not None:
             raise Invalid("an Ablage that holds Akten cannot move into another Ablage")
+
+    # --- closing, reopening, merging (D138) ------------------------------------------------------
+
+    async def close_project(
+        self, user_id: uuid.UUID, project_id: uuid.UUID, *, revision: int, reason: str
+    ) -> Project:
+        """Close an Akte (or Ablage) with a reason: it becomes read-only (project_events refuses
+        every other line) and the closing line ends its chain until it is reopened."""
+        reason = _reason(reason)
+        async with self._sessionmaker() as db:
+            project = await get_project(db, user_id, project_id, lock=True)
+            check_revision(project.revision, revision)
+            if project.status == "closed":
+                raise Invalid("it is closed already")
+            before = project.status
+            project.status = "closed"
+            bump(project)
+            await self._record(
+                db, user_id, project, "project.closed", payload={"from": before}, reason=reason
+            )
+            await db.commit()
+            return project
+
+    async def reopen_project(
+        self, user_id: uuid.UUID, project_id: uuid.UUID, *, revision: int, reason: str
+    ) -> Project:
+        """Reopen a closed Akte with a reason; the line names the message that asked for it (the
+        actor's, D138 step 2)."""
+        reason = _reason(reason)
+        async with self._sessionmaker() as db:
+            project = await get_project(db, user_id, project_id, lock=True)
+            check_revision(project.revision, revision)
+            if project.status != "closed":
+                raise Invalid("only a closed project can be reopened")
+            project.status = "active"
+            bump(project)
+            await self._record(db, user_id, project, "project.reopened", reason=reason)
+            await db.commit()
+            return project
+
+    async def merge_project(
+        self,
+        user_id: uuid.UUID,
+        project_id: uuid.UUID,
+        into_id: uuid.UUID,
+        *,
+        revision: int,
+        reason: str,
+    ) -> Project:
+        """Merge an Akte into another: its content stays where it is and readable, it is closed
+        with the reason, and a ``refers_to`` link points it at the Akte it went into, so one case
+        is worked on from then on. A line in both Verläufe."""
+        reason = _reason(reason)
+        if project_id == into_id:
+            raise Invalid("a project cannot be merged into itself")
+        async with self._sessionmaker() as db:
+            project = await get_project(db, user_id, project_id, lock=True)
+            into = await get_project(db, user_id, into_id, lock=True)
+            check_revision(project.revision, revision)
+            if project.status == "closed":
+                raise Invalid("it is closed already")
+            if into.status == "closed" or into.trashed_at is not None:
+                raise Invalid("the project to merge into is closed or in the trash")
+            payload = {
+                "from": {"id": str(project.id), "title": project.title},
+                "into": {"id": str(into.id), "title": into.title},
+            }
+            project.status = "closed"
+            bump(project)
+            link = ProjectLink(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                from_id=project.id,
+                to_id=into.id,
+                kind="refers_to",
+                valid_from=clock.hub_now(),
+            )
+            db.add(link)
+            await flush(db, "this link exists")
+            group = uuid.uuid4()
+            for side in (into, project):
+                await self._record(
+                    db,
+                    user_id,
+                    side,
+                    "project.merged",
+                    payload={**payload, "link_id": str(link.id)},
+                    group_id=group,
+                    reason=reason,
+                )
+            await db.commit()
+            return project
 
     async def set_scope(
         self, user_id: uuid.UUID, project_id: uuid.UUID, *, revision: int, scope: Any

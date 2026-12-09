@@ -2724,7 +2724,8 @@
       "active": "Active",
       "paused": "Paused",
       "done": "Done",
-      "dropped": "Archived"
+      "dropped": "Archived",
+      "closed": "Closed"
     },
     "archive": "Archive",
     "archived": "This is archived.",
@@ -3244,7 +3245,15 @@
     "tooDeepHelp": "This sits inside a case. A case sits only directly in an area: move it into an area, or link it to the case.",
     "linkedConversations": "Conversations about it",
     "noLinkedConversations": "No conversation has changed anything here yet.",
-    "linkedLines": "Lines in the history: {{count}}"
+    "linkedLines": "Lines in the history: {{count}}",
+    "close": "Close…",
+    "reopen": "Reopen…",
+    "reasonLabel": "Why?",
+    "closeDo": "Close",
+    "reopenDo": "Reopen",
+    "closedDone": "Closed.",
+    "reopenedDone": "Reopened.",
+    "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it."
   },
   "incognito": {
     "title": "Incognito",
@@ -3886,7 +3895,10 @@
       "reminderCancel": "Cancel a reminder",
       "viewSave": "Save a view",
       "orderDraft": "Prepare an order",
-      "projectBatch": "Start a batch of tasks"
+      "projectBatch": "Start a batch of tasks",
+      "projectClose": "Close a project",
+      "projectReopen": "Reopen a project",
+      "projectMerge": "Merge into another project"
     },
     "field": {
       "tasks": "Tasks, in order",
@@ -3916,7 +3928,9 @@
       "identifier": "Short code",
       "filter": "Filter",
       "sort": "Sort",
-      "type": "Layout"
+      "type": "Layout",
+      "reason": "Reason",
+      "into": "Into"
     }
   },
   "machines": {

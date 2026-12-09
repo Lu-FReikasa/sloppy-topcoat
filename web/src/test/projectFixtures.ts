@@ -97,6 +97,8 @@ export function fakeApi(detail: ProjectDetail) {
     projectProject: vi.fn(async () => detail),
     createProject: vi.fn(async () => detail.project),
     updateProject: vi.fn(async () => detail.project),
+    closeProject: vi.fn(async () => detail.project),
+    reopenProject: vi.fn(async () => detail.project),
     setProjectScope: vi.fn(async () => detail.project),
     createProjectNode: vi.fn(
       async (_project: string, _body: ProjectNodeCreate) =>

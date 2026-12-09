@@ -1461,6 +1461,15 @@ export class ApiClient {
     return this.request("PATCH", `/api/project/projects/${encodeURIComponent(id)}`, body);
   }
 
+  /** Close an Akte with a reason (D138): read-only until it is reopened. */
+  closeProject(id: string, body: { revision: number; reason: string }): Promise<Project> {
+    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/close`, body);
+  }
+
+  reopenProject(id: string, body: { revision: number; reason: string }): Promise<Project> {
+    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/reopen`, body);
+  }
+
   createProjectNode(projectId: string, body: ProjectNodeCreate): Promise<ProjectNode> {
     return this.request("POST", `/api/project/projects/${encodeURIComponent(projectId)}/nodes`, body);
   }
