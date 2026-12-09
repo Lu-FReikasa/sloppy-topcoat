@@ -11914,7 +11914,7 @@
    },
    "NodeOut": {
     "additionalProperties": false,
-    "description": "A node (``project_views.node_view``); the optional keys belong to one kind of node.",
+    "description": "A node (``project_shapes.node_view``); the optional keys belong to one kind of node.",
     "properties": {
      "answer": {
       "anyOf": [
@@ -25092,7 +25092,7 @@
    },
    "topcoat_hub__api__project_answers__MessageOut": {
     "additionalProperties": false,
-    "description": "What a message adds to its node (``project_views.message_view``).",
+    "description": "What a message adds to its node (``project_shapes.message_view``).",
     "properties": {
      "chain_id": {
       "anyOf": [
@@ -34600,7 +34600,7 @@
   },
   "/api/project/akte/size": {
    "get": {
-    "description": "How big the Akte is, for the admin: rows and bytes of the event and version tables, and\nwhether they passed the soft warning level. Nothing is deleted because of it.",
+    "description": "How big the Akte is, for the admin: rows and bytes of the event and version tables, and\nwhether they passed the soft warning level. Nothing is deleted because of it. For API clients\n(an admin's script or monitoring); the web GUI has no view of it yet (#615).",
     "operationId": "akte_size_api_project_akte_size_get",
     "responses": {
      "200": {
@@ -35666,7 +35666,7 @@
   },
   "/api/project/nodes/{node_id}/at": {
    "get": {
-    "description": "The title and body of a node as they were at a revision.",
+    "description": "The title and body of a node as they were at a revision. For API clients (scripts, an\nagent reading a node's history): the web GUI shows a revision through ``/diff`` and puts one\nback through ``/revert`` (#615).",
     "operationId": "node_at_api_project_nodes__node_id__at_get",
     "parameters": [
      {

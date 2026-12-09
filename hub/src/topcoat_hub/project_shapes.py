@@ -1,4 +1,5 @@
 """How a Projekte row looks to the web page and to the project agent (PPH-01b, rework 2026-10-27).
+The row shapes; saved views (the ``project_views`` table) are ``project_saved_views`` (#615).
 
 One place for the shape, so the REST routes and the agent's tools answer with the same fields,
 and both carry ``revision`` for the optimistic lock. A node's ``ref`` is the way to name it in

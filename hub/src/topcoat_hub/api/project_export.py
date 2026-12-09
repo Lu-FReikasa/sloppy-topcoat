@@ -18,9 +18,9 @@ from topcoat_hub.api.template_answers import TemplateList, TemplateOut
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.project_events import PERSON
 from topcoat_hub.project_export import ProjectExporter, slug, to_zip
+from topcoat_hub.project_shapes import project_view
 from topcoat_hub.project_store import ProjectError, ProjectStore
 from topcoat_hub.project_templates import TemplateStore, view
-from topcoat_hub.project_views import project_view
 from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/project")

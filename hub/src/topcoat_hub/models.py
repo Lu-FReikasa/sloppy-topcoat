@@ -2179,7 +2179,7 @@ class ProjectReminder(Base):
 
 
 class ProjectView(Base):
-    """A saved view: a filter, a sort rule and a layout under a title (``project_view_defs.py``).
+    """A saved view: a filter, a sort rule and a layout under a title (``project_saved_views.py``).
     A view with a ``project_id`` belongs to that project, one without works across all of the
     person's projects. ``builtin`` names a seeded view. Personal (D20)."""
 

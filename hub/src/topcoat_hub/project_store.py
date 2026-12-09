@@ -69,11 +69,11 @@ from topcoat_hub.project_messages import MessageMixin
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_relations import RelationMixin
 from topcoat_hub.project_reminders import ReminderMixin, recompute_reminders
+from topcoat_hub.project_saved_views import ViewMixin
 from topcoat_hub.project_sort import child_counts, parse_sort, sort_nodes
 from topcoat_hub.project_trash import TrashMixin
 from topcoat_hub.project_tree import check_parent
 from topcoat_hub.project_versions import VersionLog, display_diff, make_diff
-from topcoat_hub.project_view_defs import ViewMixin
 
 __all__ = [
     "APPLICATION",
