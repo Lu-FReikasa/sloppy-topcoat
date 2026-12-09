@@ -4299,9 +4299,19 @@ pre.diff {
 
 /* the application a conversation belongs to, and its rights (2026-11-13) */
 .chat-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
   margin: 0 0 0.6rem;
   padding: 0.25rem 0.5rem;
   border-left: 3px solid hsl(var(--pg-hue, 140) 60% 50%);
+}
+/* the tool list is behind "Tools": one short line until the person asks (2026-12-09); the list
+   takes a line of its own below, the buttons stay where they were */
+.chat-origin-tools {
+  flex: 1 0 100%;
+  margin: 0;
 }
 .chat-origin-app {
   font-weight: 600;
@@ -4409,9 +4419,6 @@ pre.diff {
   margin-right: 0.3rem;
   border-radius: 50%;
   background: var(--accent, #6ee27a);
-}
-.chat-origin .linklike {
-  margin-left: 0.6rem;
 }
 
 /* askConfirm: the yes/no question of the desktop client (a native dialog froze its windows) */

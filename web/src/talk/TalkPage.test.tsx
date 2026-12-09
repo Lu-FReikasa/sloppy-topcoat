@@ -216,11 +216,45 @@ describe("TalkPage", () => {
       ],
     });
     const mark = await screen.findByTestId("screen-read-mark");
-    expect(mark.textContent).toBe("Bildschirm gelesen: kein Internet, kein Gedächtnis");
-    expect(screen.getByTestId("talk-head").contains(mark)).toBe(true);
+    expect(mark.textContent).toBe("Bildschirm gelesen, kein Gedächtnis");
+    // in the origin's one line, not a line of its own
+    expect(screen.getByTestId("chat-origin").contains(mark)).toBe(true);
     // the origin beside it says what holds now, not "internet on"
     expect(screen.getByTestId("talk-head").textContent).toContain("Internet aus");
     expect(screen.getByTestId("talk-head").textContent).not.toContain("Internet an");
+  });
+
+  it("keeps the header to one short line: the tool list, in the person's language, behind Tools", async () => {
+    const tools = {
+      groups: [
+        { key: "docker", label: "Docker containers, their logs and compose projects" },
+        { key: "brand-new", label: "Brand-new group" },
+      ],
+      nodes: [],
+      internet: { node: null },
+    };
+    const mock = setup({ ...CONV, messages: [msg(1, "user", "Hello?")] }, [CONV], {
+      "GET /api/chat/tools": tools,
+      "GET /api/chat/tools?application=chat": tools,
+    });
+    await screen.findByText("Hello?");
+    await waitFor(() => expect(mock.calls.some((c) => c.url.startsWith("/api/chat/tools"))).toBe(true));
+    const origin = screen.getByTestId("chat-origin");
+    const button = screen.getByTestId("chat-origin-tools-button");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("chat-origin-tools")).toBeNull();
+    expect(button.textContent).toBe("Werkzeuge");
+    expect(origin.textContent).toMatch(/Internet (an|aus)/);
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const list = screen.getByTestId("chat-origin-tools");
+    expect(button.getAttribute("aria-controls")).toBe(list.id);
+    await waitFor(() => expect(list.textContent).toContain("Docker-Container"));
+    // the hub's English label is the fallback for a group the GUI has no name for
+    expect(list.textContent).toContain("Brand-new group");
+    expect(list.textContent).not.toContain("Docker containers, their logs");
+    fireEvent.click(button);
+    expect(screen.queryByTestId("chat-origin-tools")).toBeNull();
   });
 
   it("shows no screen mark in a chat that never read the screen", async () => {
