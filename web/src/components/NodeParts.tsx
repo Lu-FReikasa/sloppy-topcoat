@@ -23,8 +23,9 @@ export function PartsSection({
         </p>
       )}
       <dl className="facts">
-        {parts.map((p) => (
-          <PartRow key={p.name} part={p} />
+        {parts.map((p, i) => (
+          // names are not unique by schema: the index keeps React's keys apart
+          <PartRow key={`${p.name}-${i}`} part={p} />
         ))}
       </dl>
     </section>
