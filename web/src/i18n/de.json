@@ -5009,5 +5009,33 @@
       "waiting": "Wartet auf dich",
       "done": "Erledigt"
     }
+  },
+  "akten": {
+    "filedIn": "Abgelegt in {{place}}",
+    "refile": "Anders ablegen",
+    "suggested": "Gehört zu {{place}}?",
+    "fileHere": "Hier ablegen",
+    "otherAkte": "Andere Akte …",
+    "notFiled": "Nicht abgelegt",
+    "file": "Ablegen …",
+    "choose": "Akte wählen",
+    "noAkte": "Keine Akte",
+    "cancel": "Abbrechen",
+    "newAkte": "Neue Akte?",
+    "title": "Titel",
+    "ablage": "Ablage",
+    "create": "Anlegen",
+    "notNow": "Nicht jetzt",
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "board": "Akten",
+    "boardFailed": "Die Akten konnten nicht geladen werden.",
+    "empty": "Keine",
+    "pending": "wartet auf deinen Klick",
+    "col": {
+      "new": "Neu",
+      "working": "In Arbeit",
+      "waiting": "Wartet auf dich",
+      "done": "Erledigt"
+    }
   }
 }

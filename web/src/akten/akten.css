@@ -1,0 +1,181 @@
+/* D138 step 5: the conversation with Clipper beside its Akten board; the board goes below the
+   conversation in a narrow window (the window's width, not the screen's), as in the step 4 mock. */
+
+.akten-layout {
+  height: 100%;
+  min-height: 0;
+  container: akten / inline-size;
+}
+
+/* the conversation keeps its own scrolling and input; the board scrolls on its own */
+.akten-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1rem;
+  height: 100%;
+}
+
+.akten-grid > .chat-window {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* a container query styles descendants only, so the grid sits inside the container */
+/* narrow: the conversation above with its input in view, the board below it, each scrolling in
+   its own share of the window's height (an auto row let the chat's input slide over the board) */
+@container akten (max-width: 46rem) {
+  .akten-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+}
+
+.akten-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin-top: 0.35rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.75rem;
+  font-size: 0.8em;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.akten-chip-filed {
+  border: 1px solid var(--chat-accent, var(--accent));
+}
+
+.akten-chip-suggested {
+  border: 1px dashed var(--chat-accent, var(--accent));
+}
+
+.akten-chip-none {
+  border: 1px dashed var(--border);
+  color: var(--muted);
+}
+
+.akten-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.akten-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+}
+
+.akten-picker select {
+  max-width: 100%;
+  font: inherit;
+}
+
+.akten-failed {
+  margin: 0.3rem 0 0;
+  color: var(--danger, var(--warn));
+}
+
+.akten-card {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--chat-accent, var(--accent));
+  border-radius: 0.5rem;
+}
+
+.akten-card dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.75rem;
+  margin: 0.4rem 0;
+}
+
+.akten-card dt {
+  color: var(--muted);
+}
+
+.akten-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.akten-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.akten-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 0.75rem 0.75rem 0;
+}
+
+@container akten (max-width: 46rem) {
+  .akten-board {
+    padding: 0 0.75rem 0.75rem;
+  }
+}
+
+.akten-col h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95em;
+}
+
+.akten-count,
+.akten-none {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.akten-none {
+  margin: 0;
+  font-size: 0.85em;
+}
+
+.akten-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.akten-akte {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.akten-col-waiting .akten-akte {
+  border-color: var(--warn);
+}
+
+.akten-ablage,
+.akten-line {
+  font-size: 0.8em;
+  color: var(--muted);
+}

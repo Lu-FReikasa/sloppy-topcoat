@@ -11,6 +11,7 @@ import type {
   SheetViewParams,
 } from "../sheets/types";
 import type { ThemeManifest } from "../desktop/theme";
+import type { AktenBoard, TurnFiling } from "../akten/types";
 import type { WorkshopTurnResult } from "../desktop/workshop";
 import type { ProjectBatch } from "../project/types";
 import type {
@@ -1907,6 +1908,25 @@ export class ApiClient {
 
   refuseProjectChangeSet(id: string): Promise<ProjectChangeSet> {
     return this.request("POST", `/api/project/changesets/${encodeURIComponent(id)}/refuse`);
+  }
+
+  // --- D138 step 5: which Akte each turn of a conversation is filed in, and the board ----------
+
+  conversationAkten(conversationId: string): Promise<{ filings: TurnFiling[] }> {
+    return this.request("GET", `/api/conversations/${encodeURIComponent(conversationId)}/akten`);
+  }
+
+  /** The person files one turn into an open Akte of theirs, or into none (``null``). */
+  fileTurn(conversationId: string, messageId: number, projectId: string | null): Promise<TurnFiling> {
+    return this.request(
+      "PUT",
+      `/api/conversations/${encodeURIComponent(conversationId)}/akten/${messageId}`,
+      { project_id: projectId },
+    );
+  }
+
+  aktenBoard(): Promise<AktenBoard> {
+    return this.request("GET", "/api/akten/board");
   }
 
   // --- PPH-04 04h and 04j: quiet hours, the person's time zone, export, templates ---------------

@@ -5009,5 +5009,33 @@
       "waiting": "Waiting for you",
       "done": "Done"
     }
+  },
+  "akten": {
+    "filedIn": "Filed in {{place}}",
+    "refile": "File elsewhere",
+    "suggested": "Belongs in {{place}}?",
+    "fileHere": "File here",
+    "otherAkte": "Other Akte…",
+    "notFiled": "Not filed",
+    "file": "File…",
+    "choose": "Choose an Akte",
+    "noAkte": "No Akte",
+    "cancel": "Cancel",
+    "newAkte": "New Akte?",
+    "title": "Title",
+    "ablage": "Ablage",
+    "create": "Create",
+    "notNow": "Not now",
+    "failed": "That did not work. Try again.",
+    "board": "Akten",
+    "boardFailed": "The Akten could not be loaded.",
+    "empty": "None",
+    "pending": "waits for your click",
+    "col": {
+      "new": "New",
+      "working": "In progress",
+      "waiting": "Waiting for you",
+      "done": "Done"
+    }
   }
 }

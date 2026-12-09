@@ -1,0 +1,298 @@
+// D138 step 5: under each answer of the conversation with Clipper, which Akte the turn is filed in
+// (a chip), and the create card of a new Akte inline in the answer. Layout as in the step 4 mock
+// Lu approved (note 2026-12-09): solid chip = filed, dashed = only suggested, grey = none.
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { ApiClient } from "../api/client";
+import { aktenChanged, type BoardCard, type TurnFiling } from "./types";
+
+/** The filings of one conversation by message id; reads again when ``version`` changes (a new
+ *  answer finished). */
+export function useTurnFilings(
+  api: ApiClient | undefined,
+  conversationId: string | undefined,
+  version: string,
+): {
+  filings: Map<number, TurnFiling>;
+  changed: (filing: TurnFiling) => void;
+  reload: () => void;
+} {
+  // kept with the conversation they belong to, so another conversation never shows them
+  const [read, setRead] = useState<{
+    of: string;
+    filings: Map<number, TurnFiling>;
+  } | null>(null);
+  const [kick, setKick] = useState(0);
+  useEffect(() => {
+    if (!api || !conversationId) return;
+    let alive = true;
+    const load = async (): Promise<void> => {
+      try {
+        const r = await api.conversationAkten(conversationId);
+        if (alive)
+          setRead({
+            of: conversationId,
+            filings: new Map(r.filings.map((f) => [f.message_id, f])),
+          });
+      } catch {
+        // no chips is the old chat, not an error the person must read
+      }
+    };
+    void load();
+    return () => {
+      alive = false;
+    };
+  }, [api, conversationId, version, kick]);
+  const changed = useCallback((filing: TurnFiling) => {
+    setRead((now) =>
+      now
+        ? {
+            ...now,
+            filings: new Map(now.filings).set(filing.message_id, filing),
+          }
+        : now,
+    );
+    aktenChanged();
+  }, []);
+  const reload = useCallback(() => {
+    setKick((k) => k + 1);
+    aktenChanged();
+  }, []);
+  const filings =
+    api && conversationId && read?.of === conversationId ? read.filings : NONE;
+  return { filings, changed, reload };
+}
+
+const NONE: Map<number, TurnFiling> = new Map();
+
+function place(filing: TurnFiling): string {
+  return filing.ablage ? `${filing.ablage} › ${filing.title}` : filing.title;
+}
+
+/** The open Akten to choose from, read when the picker opens; the turn can also go into none. */
+function Picker({
+  api,
+  current,
+  onPick,
+  onCancel,
+}: {
+  api: ApiClient;
+  current: string | null;
+  onPick: (projectId: string | null) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState<BoardCard[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = async (): Promise<void> => {
+      try {
+        const b = await api.aktenBoard();
+        if (alive)
+          setOpen([...b.working, ...b.waiting].filter((c) => c.id !== null));
+      } catch {
+        if (alive) setOpen([]);
+      }
+    };
+    void load();
+    return () => {
+      alive = false;
+    };
+  }, [api]);
+  return (
+    <span className="akten-picker">
+      <select
+        aria-label={t("akten.choose")}
+        value=""
+        disabled={open === null}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v) onPick(v === "-" ? null : v);
+        }}
+      >
+        <option value="">{t("akten.choose")}</option>
+        {(open ?? [])
+          .filter((c) => c.id !== current)
+          .map((c) => (
+            <option key={c.id} value={c.id ?? ""}>
+              {c.ablage ? `${c.ablage} › ${c.title}` : c.title}
+            </option>
+          ))}
+        {current !== null && <option value="-">{t("akten.noAkte")}</option>}
+      </select>
+      <button type="button" className="akten-link" onClick={onCancel}>
+        {t("akten.cancel")}
+      </button>
+    </span>
+  );
+}
+
+/** The chip under one answer: where the turn is filed, with the person's way to change it. */
+export function TurnChip({
+  api,
+  conversationId,
+  filing,
+  onChanged,
+}: {
+  api: ApiClient;
+  conversationId: string;
+  filing: TurnFiling;
+  onChanged: (filing: TurnFiling) => void;
+}) {
+  const { t } = useTranslation();
+  const [picking, setPicking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (filing.state === "proposed") return null; // the card in the answer says it
+  const file = async (projectId: string | null): Promise<void> => {
+    setFailed(false);
+    try {
+      const next = await api.fileTurn(
+        conversationId,
+        filing.message_id,
+        projectId,
+      );
+      setPicking(false);
+      onChanged(next);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const picker = picking && (
+    <Picker
+      api={api}
+      current={filing.state === "filed" ? filing.project_id : null}
+      onPick={(v) => void file(v)}
+      onCancel={() => setPicking(false)}
+    />
+  );
+  const error = failed && (
+    <span className="akten-failed" role="alert">
+      {t("akten.failed")}
+    </span>
+  );
+  if (filing.state === "none")
+    return (
+      <div className="akten-chip akten-chip-none" data-testid="akten-chip">
+        <span>{t("akten.notFiled")}</span>
+        {picker || (
+          <button
+            type="button"
+            className="akten-link"
+            onClick={() => setPicking(true)}
+          >
+            {t("akten.file")}
+          </button>
+        )}
+        {error}
+      </div>
+    );
+  if (filing.state === "filed")
+    return (
+      <div className="akten-chip akten-chip-filed" data-testid="akten-chip">
+        <span>{t("akten.filedIn", { place: place(filing) })}</span>
+        {picker || (
+          <button
+            type="button"
+            className="akten-link"
+            onClick={() => setPicking(true)}
+          >
+            {t("akten.refile")}
+          </button>
+        )}
+        {error}
+      </div>
+    );
+  return (
+    <div className="akten-chip akten-chip-suggested" data-testid="akten-chip">
+      <span>{t("akten.suggested", { place: place(filing) })}</span>
+      {picker || (
+        <>
+          <button
+            type="button"
+            className="akten-link"
+            onClick={() => void file(filing.project_id)}
+          >
+            {t("akten.fileHere")}
+          </button>
+          <button
+            type="button"
+            className="akten-link"
+            onClick={() => setPicking(true)}
+          >
+            {t("akten.otherAkte")}
+          </button>
+        </>
+      )}
+      {error}
+    </div>
+  );
+}
+
+/** The create card of a new Akte the routing proposed (D83: nothing is created without this
+ *  click). Creating files the turn into the new Akte; "Not now" files it into none. */
+export function AkteProposal({
+  api,
+  filing,
+  onDecided,
+}: {
+  api: ApiClient;
+  filing: TurnFiling;
+  onDecided: () => void;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const id = filing.change_set_id;
+  if (filing.state !== "proposed" || !id) return null;
+  const decide = async (create: boolean): Promise<void> => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await (create
+        ? api.applyProjectChangeSet(id)
+        : api.refuseProjectChangeSet(id));
+      setBusy(false);
+      onDecided();
+    } catch {
+      setBusy(false);
+      setFailed(true);
+    }
+  };
+  return (
+    <div
+      className="akten-card"
+      role="group"
+      aria-label={t("akten.newAkte")}
+      data-testid="akten-proposal"
+    >
+      <strong>{t("akten.newAkte")}</strong>
+      <dl>
+        <dt>{t("akten.title")}</dt>
+        <dd>{filing.title}</dd>
+        {filing.ablage && (
+          <>
+            <dt>{t("akten.ablage")}</dt>
+            <dd>{filing.ablage}</dd>
+          </>
+        )}
+      </dl>
+      <div className="akten-actions">
+        <button type="button" disabled={busy} onClick={() => void decide(true)}>
+          {t("akten.create")}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void decide(false)}
+        >
+          {t("akten.notNow")}
+        </button>
+      </div>
+      {failed && (
+        <p className="akten-failed" role="alert">
+          {t("akten.failed")}
+        </p>
+      )}
+    </div>
+  );
+}
