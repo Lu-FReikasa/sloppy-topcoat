@@ -291,7 +291,7 @@ async def test_a_row_citing_everything_runs_again_on_another_model(client: TestC
 
 def test_the_filed_result_says_where_each_cited_read_was_made() -> None:
     # live 2026-11-18: the result of 3.1.2 said only "E14, E9" and nobody could look them up
-    from topcoat_hub.project_runs import result_document
+    from topcoat_hub.project_results import result_document
 
     rows = [{"Ergebnis": "keine Bildtools", "Beleg": "E14, E9"}, {"Ergebnis": "x", "Beleg": "E2"}]
     reads = [

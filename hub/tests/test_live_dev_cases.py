@@ -553,3 +553,94 @@ def test_a_judge_file_from_the_fix_commit_keeps_the_blob_bytes(tmp_path: Path) -
     tree = tmp_path / "tree"
     runner.put_judge(case, tree, repo)
     assert (tree / "web" / "x.test.ts").read_bytes() == blob
+
+
+def test_a_test_failed_only_when_a_runner_says_so() -> None:
+    assert runner.test_failed("===== 1 failed, 3 passed in 0.4s =====")  # pytest
+    assert runner.test_failed(" FAIL  src/talk/TalkPage.test.tsx > sends once\n")  # vitest
+    assert runner.test_failed("--- FAIL: TestReadListAndSearchHideSecrets (0.00s)\n")  # go test
+    # a setup error before any test ran is no failure of the judge
+    assert not runner.test_failed("1 passed, 1 error in 0.8s")
+    assert not runner.test_failed("Can't locate revision identified by 'vc01'")
+
+
+def test_calibration_fails_on_the_base_and_passes_on_the_fix_and_the_control_on_main() -> None:
+    df1 = cases.case("DF1")
+    assert runner.calibration_points(df1, "origin/main") == [
+        ("base", df1.base, False),
+        ("fix", df1.fixes[0], True),
+    ]
+    assert runner.calibration_points(cases.case("DF8"), "abc") == [("main", "abc", True)]
+
+
+def test_calibrate_names_a_judge_that_says_the_wrong_thing(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]
+    said = {
+        ("DF1", "base"): (False, "Tests  1 failed | 4 passed\n FAIL  x"),  # right: a test failed
+        ("DF1", "fix"): (True, "ok"),
+        ("DF2", "base"): (False, "go: cannot find module"),  # wrong: the setup broke
+        ("DF2", "fix"): (True, "ok"),
+        ("DF3", "base"): (True, "ok"),  # wrong: passes before the fix
+        ("DF3", "fix"): (True, "ok"),
+    }
+
+    def judge_at(case, rev, checkout):  # type: ignore[no-untyped-def]
+        label = "base" if rev == case.base else "fix"
+        return said[(case.key, label)]
+
+    monkeypatch.setattr(runner, "judge_at", judge_at)
+    assert runner.calibrate(["DF1"], Path("."), "main")
+    assert not runner.calibrate(["DF1", "DF2", "DF3"], Path("."), "main")
+    out = capsys.readouterr().out
+    assert "DF2 base" in out and "setup broke" in out
+    assert "DF3 base" in out and "WRONG, it fails there" in out
+
+
+def test_a_hub_judge_gets_its_own_empty_database(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    calls: list[list[str]] = []
+
+    def run(argv, **kw):  # type: ignore[no-untyped-def]
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    monkeypatch.setenv(
+        "TOPCOAT_TEST_DATABASE_URL", "postgresql+psycopg://tc:pw@db.example.lan:5433/topcoat_test"
+    )
+    with runner.fresh_test_db("DF4_9bbd0a4cbcd4"):
+        inside = os.environ["TOPCOAT_TEST_DATABASE_URL"]
+    assert (
+        inside == "postgresql+psycopg://tc:pw@db.example.lan:5433/topcoat_test_cal_df4_9bbd0a4cbcd4"
+    )
+    assert os.environ["TOPCOAT_TEST_DATABASE_URL"].endswith("/topcoat_test")
+    name = "topcoat_test_cal_df4_9bbd0a4cbcd4"
+    login = ["-h", "db.example.lan", "-p", "5433", "-U", "tc"]
+    assert calls == [
+        ["dropdb", "--if-exists", *login, name],
+        ["createdb", *login, name],
+        ["dropdb", "--if-exists", *login, name],
+    ]
+
+
+def test_a_ref_name_makes_a_plain_database_name(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    calls: list[list[str]] = []
+
+    def run(argv, **kw):  # type: ignore[no-untyped-def]
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    monkeypatch.delenv("TOPCOAT_TEST_DATABASE_URL", raising=False)
+    with runner.fresh_test_db("DF8_origin/main"):
+        inside = os.environ["TOPCOAT_TEST_DATABASE_URL"]
+    assert inside.endswith("/topcoat_test_cal_df8_origin_main")
+    assert calls[1][-1] == "topcoat_test_cal_df8_origin_main"
+
+
+def test_a_failed_createdb_says_why(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    def run(argv, **kw):  # type: ignore[no-untyped-def]
+        code = 1 if argv[0] == "createdb" else 0
+        return subprocess.CompletedProcess(argv, code, "", "permission denied to create database")
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    with pytest.raises(SystemExit, match="permission denied"), runner.fresh_test_db("DF4_abc"):
+        pass

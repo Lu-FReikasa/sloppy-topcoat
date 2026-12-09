@@ -6,7 +6,7 @@ import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
 import type { AgentProposal, GuidePlan } from "../types";
 import { HIDDEN } from "./GuideSteps";
-import { Proposals } from "./Proposals";
+import { Proposals } from "../agent/Proposals";
 
 const SETTINGS = {
   process: "SystemSettings.exe",

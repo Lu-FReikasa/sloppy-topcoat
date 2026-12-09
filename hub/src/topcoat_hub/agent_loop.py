@@ -1481,6 +1481,8 @@ class AgentLoop:
                     and not state.nudged
                     and not state.refused_writes
                     and not _asks_for_access(action)
+                    # a read refused as not released gets the more exact note in _sent_back
+                    and _unreleased_read(state, action) is None
                 ):
                     # (a refused proposal has its own, more exact note in _sent_back)
                     # a diagnosis nobody looked for: send the model to look first, once. "Looked"
@@ -1749,6 +1751,25 @@ class AgentLoop:
         if problem and not s.blanket_nudged:
             s.blanket_nudged = True  # once: a second draft like it is delivered (and checked)
             await self._observe(s, "error", problem)
+            return True
+        unreleased = _unreleased_read(s, f)
+        if unreleased is not None and not s.release_nudged:
+            # live D137: a read found the folder not released and the run finished without the
+            # card, so the person had to ask for it twice more
+            s.release_nudged = True
+            node, path = unreleased
+            await self._observe(
+                s,
+                "error",
+                f"Your read of {json.dumps(path[:200], ensure_ascii=False)} on "
+                f"{json.dumps(node[:80], ensure_ascii=False)} was refused: no folder release "
+                "covers it, or it does not exist (the node's words are in the error above). If "
+                "the answer needs that folder and its path is right, finish with a files.release "
+                "proposal: the node, the folder's full drive-letter path and the reason; the "
+                "person gets a card and the next question may read it. If it is not needed, say "
+                "plainly that the folder is not released and that a card can release it. Never "
+                "write a card yourself.",
+            )
             return True
         if f.proposals and not s.proposal_nudged and self.proposals is not None:
             # a proposal the hub would drop is told now, once, with the reason (live D137: a
@@ -3044,7 +3065,7 @@ class AgentLoop:
             # 2026-11-18: two corrected proposals in a row and the guard ended the run)
             s.informative += 1
         target = (
-            str(a.input.get("url") or a.input.get("query") or "")
+            str(a.input.get("url") or a.input.get("query") or a.input.get("path") or "")
             if isinstance(a.input, dict)
             else ""
         )
@@ -3387,6 +3408,34 @@ def _asks_for_access(f: prompts.Finish) -> bool:
     )
 
 
+# the node's refusal of a read outside every released folder (cap_files.go: errFilesNotAvailable,
+# and the one for a node with no lasting folder); a refused release root is another text
+_NOT_RELEASED = re.compile(
+    r"not inside a folder released for reading|no folder is released for reading", re.I
+)
+
+
+def _unreleased_read(s: "_Run", f: prompts.Finish) -> tuple[str, str] | None:
+    """``(node, path)`` of a files.* read this run made that the node refused because no release
+    covers it, when the run may propose a release on that node and its finish proposes none."""
+    if _asks_for_access(f):
+        return None
+    releasable = {
+        str(t.get("node")).lower()
+        for t in s.proposable
+        if t.get("kind") == folder_releases.FOLDER_RELEASE
+    }
+    for e in s.failed:
+        if (
+            e.get("capability") in folder_releases.READS
+            and str(e.get("node")).lower() in releasable
+            and e.get("target")
+            and _NOT_RELEASED.search(str(e.get("message") or ""))
+        ):
+            return str(e["node"]), str(e["target"])
+    return None
+
+
 def _plain_proposals(proposals: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The proposals of a finish that go the ordinary way (not a project's change set, batch or
     plan, which ``_propose_sets`` prepares with its own checks)."""
@@ -3486,6 +3535,7 @@ class _Run:
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
     proposal_nudged: bool = False  # a draft whose proposal the hub would drop was sent back once
+    release_nudged: bool = False  # a finish after a read refused as not released was sent back once
     prechecked: bool = False
     pages_nudged: int = 0  # a thorough research sent back for too few pages read
     author: str | None = None  # the model that wrote the answers of this run

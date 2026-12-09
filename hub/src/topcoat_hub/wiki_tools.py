@@ -21,6 +21,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import applications
 from topcoat_hub.knowledge import read_page
 from topcoat_hub.knowledge_store import utcnow
 from topcoat_hub.tools import Caller, ToolError
@@ -30,7 +31,7 @@ WIKI_NODE_ID = uuid.UUID("00000000-0000-4000-8000-00000000a1c1")
 WIKI_NODE = "wiki"
 LIST_CAPABILITY = "wiki.list"
 READ_CAPABILITY = "wiki.read"
-APPLICATIONS = ("project", "admin", "chat", "dev", "research")
+APPLICATIONS = applications.keys()  # every application's assistant has the wiki
 
 LIST_SCHEMA: dict[str, Any] = {
     "type": "object",

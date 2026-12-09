@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "type": "inventory",
+  "id": "7b1e9f00-0000-4000-8000-000000000845",
+  "ts": "2026-01-01T12:00:00Z",
+  "body": {
+    "hardware": {
+      "cpu": {
+        "model": "AMD Ryzen 7 5700G",
+        "cores": 8,
+        "threads": 16
+      },
+      "ram_total_mb": 65536,
+      "gpus": []
+    },
+    "runner": {
+      "type": "none",
+      "available": true
+    },
+    "models": [],
+    "loaded": [],
+    "parts": [
+      {
+        "name": "docker-read-proxy",
+        "kind": "docker-read-proxy",
+        "state": "ok",
+        "version": "0.2.40"
+      },
+      {
+        "name": "model-runner",
+        "kind": "model-runner",
+        "state": "missing",
+        "detail": "socket /run/topcoat-mr/runner.sock does not exist"
+      }
+    ]
+  }
+}

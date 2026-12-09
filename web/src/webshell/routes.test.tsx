@@ -61,8 +61,13 @@ async function load(address: string, b = boot()) {
   return {
     crumb: document.querySelector(".ws-crumb > span")?.textContent ?? null,
     hash: window.location.hash,
-    tab: document.querySelector('.ws-main [role="tab"][aria-selected="true"]')?.textContent ?? null,
-    section: document.querySelector('.ws-main [aria-current="page"]')?.textContent ?? null,
+    // read when asked: a page loads its own chunk on first use (#509)
+    get tab() {
+      return document.querySelector('.ws-main [role="tab"][aria-selected="true"]')?.textContent ?? null;
+    },
+    get section() {
+      return document.querySelector('.ws-main [aria-current="page"]')?.textContent ?? null;
+    },
     moved: document.querySelector(".ws-moved")?.textContent ?? null,
     asked: () => mock.calls.map((c) => c.url),
   };
@@ -142,8 +147,8 @@ describe("an address loaded fresh in the navigation shell shows the page it name
       const got = await load(address);
       expect(got.crumb).toBe(want.crumb);
       expect(got.hash).toBe(want.hash);
-      if (want.tab) expect(got.tab ?? got.section).toBe(want.tab);
-      if (want.asks) expect(got.asked().some((u) => u.includes(want.asks ?? ""))).toBe(true);
+      if (want.tab) await waitFor(() => expect(got.tab ?? got.section).toBe(want.tab));
+      if (want.asks) await waitFor(() => expect(got.asked().some((u) => u.includes(want.asks ?? ""))).toBe(true));
       expect(got.moved).toBe(want.moved ? MOVED : null);
     });
   }

@@ -332,7 +332,11 @@ func composeRestart(o Options) capability.Capability {
 			for _, c := range ordered {
 				name := trimName(c.Names)
 				started := time.Now()
-				if err := o.DockerWrite.Restart(ctx, name, t); err != nil {
+				err := namedContainer(ctx, o, name)
+				if err == nil {
+					err = o.DockerWrite.Restart(ctx, name, t)
+				}
+				if err != nil {
 					// a half-restarted stack is a state the person must know about: name both parts
 					return nil, fmt.Errorf("restarted %s; then restarting %s failed: %w; the rest of the stack was not touched", nameList(done), name, err)
 				}

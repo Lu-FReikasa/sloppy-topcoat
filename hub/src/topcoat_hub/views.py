@@ -103,6 +103,9 @@ def node_summary(
         "gpu_problem": hardware.get("gpu_problem"),
         # the voice models and what runs now: whisper, Piper, the dialogue worker (D127)
         "voice": inventory.get("voice"),
+        # the parts of the node's stack (read proxy, restart proxy, model runner) and whether each
+        # answers (D132 amendment, #845); [] = a node without parts
+        "parts": inventory.get("parts") or [],
         # what the hub lets this node run (the GUI greys out targets without models.receive)
         "allowed_actions": list((node.config or {}).get("allowed_actions") or []),
         # "gpu" = a compute node that holds and serves models, "tools" = a tool node (E2-04),

@@ -1929,7 +1929,7 @@ class MemoryService:
 
     async def _consolidate(self, user_id: uuid.UUID, stats: dict[str, Any]) -> str:
         started = time.monotonic()
-        model = current(self, "consolidation").step("merge").model or await self._model()
+        model = await self._model()
         stats["model"] = model
         stats["embedder"] = self.embedder.id
         # 1. vectors of an older embedder (or none) are refreshed; no model call needed

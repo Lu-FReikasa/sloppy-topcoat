@@ -24,6 +24,7 @@ from sqlalchemy import select, update
 
 from topcoat_hub import (
     agent_contract,
+    akten,
     answer_gate,
     answer_guard,
     app_scope,
@@ -73,6 +74,7 @@ from topcoat_hub.chat_engine.common import (
     hub_language,
     message_view,
     starts_with_fake_card,
+    strip_card_placeholder,
     strip_fake_card,
 )
 from topcoat_hub.chat_engine.turn import Turn, prepare
@@ -155,7 +157,7 @@ async def _store_answer(
 ) -> dict[str, Any]:
     """Store a finished, stopped or broken answer; a continued answer is appended to the
     message it continues (one answer for the user, sums for tokens and time)."""
-    content = strip_fake_card(content)
+    content = strip_card_placeholder(strip_fake_card(content))
     if turn.continues is None:  # a continued answer is judged once, as the whole it becomes
         verdict = answer_guard.review(
             content,
@@ -623,8 +625,13 @@ async def _answer(
                 screen_marked = bool(message.get("screen_read")) or await _screen_read(
                     request, user, turn
                 )
-                if screen_marked:
-                    noted = _not_noted_marked(turn, message["id"], text)
+                # a turn that read an Akte notes nothing of it: its content stays in this
+                # conversation (D138 step 5)
+                akte_read = not screen_marked and await _read_an_akte(request, user, turn)
+                if screen_marked or akte_read:
+                    noted = _not_noted_marked(
+                        turn, message["id"], text, "akte_read" if akte_read else "screen_read"
+                    )
                 else:
                     noted = await _remember(request, user, turn, message["id"], text, recalled)
                 if noted is not None:
@@ -692,11 +699,21 @@ async def _screen_read(request: Request, user: CurrentUser, turn: Turn) -> bool:
         return await screen_reads.conversation_marked(db, user.uuid, turn.conversation_id)
 
 
-def _not_noted_marked(turn: Turn, message_id: int, answer: str) -> dict[str, Any] | None:
-    """A marked conversation notes nothing (#456); the person who asked for a note, or an answer
-    that claims one, is told why."""
+async def _read_an_akte(request: Request, user: CurrentUser, turn: Turn) -> bool:
+    """Did this turn read an Akte on the person's request (D138 step 5)?"""
+    if turn.message_id is None or turn.application != "chat":
+        return False
+    async with services(request).sessionmaker() as db:
+        return await akten.read_in_turn(db, user.uuid, turn.message_id) is not None
+
+
+def _not_noted_marked(
+    turn: Turn, message_id: int, answer: str, reason: str = "screen_read"
+) -> dict[str, Any] | None:
+    """A marked conversation (#456) or a turn that read an Akte notes nothing; the person who
+    asked for a note, or an answer that claims one, is told why."""
     if explicit_request(turn.last_user_text) is not None or chat.claims_noted(answer):
-        return _not_noted(message_id, "screen_read")
+        return _not_noted(message_id, reason)
     return None
 
 
@@ -1984,8 +2001,14 @@ async def _plan_check(
     turn.release_asked = any(
         a.get("kind") == folder_releases.FOLDER_RELEASE for a in turn.actions
     ) and chat_tools.asks_for_release(turn.last_user_text)
+    # the person released a folder by a click and no check has read it yet (D137): this turn
+    # looks again, told that access changed; set before every return below
+    turn.released = await _waiting_releases(request, user, turn)
     if tools == "on":
         return "forced", None
+    if turn.released:
+        # never answered from the history (live D137: "the listing does not contain it")
+        return "detected", None
     # the contract in the language of the question (else the person's own, D118 / issue #6)
     own = agent_contract.long(
         turn.application, chat.hub_language(turn.language, turn.last_user_text)
@@ -2181,6 +2204,21 @@ async def _reaction_events(
     yield chat.sse("done", {"message": message_view(row) if row is not None else {}})
 
 
+async def _waiting_releases(
+    request: Request, user: CurrentUser, turn: Turn
+) -> tuple[dict[str, Any], ...]:
+    """The folders released by a card click in this conversation that no check has read yet
+    (D137). Empty for a continuation, an answer the hub started, or when none waits."""
+    releases = getattr(services(request), "folder_releases", None)
+    if releases is None or turn.continues is not None or turn.from_hub:
+        return ()
+    try:
+        return tuple(await releases.waiting(user.uuid, turn.conversation_id))
+    except Exception:  # a lookup that fails costs the hint, never the answer
+        log.exception("chat: could not read the folder releases of the conversation")
+        return ()
+
+
 # the last turns the routing decision sees ("do that", "and the other one"), each cut
 SECRETARY_TURNS = 4
 SECRETARY_TURN_CHARS = 300
@@ -2207,16 +2245,120 @@ async def _secretary_route(
         or not turn.last_user_text.strip()
     ):
         return None
+    if chat_tools.asks_for_release(turn.last_user_text):
+        # "gib mir die Freigabekarte": the check of this chat proposes the card (#820); a task
+        # handed on answered "I cannot create release cards" (live D137)
+        return None
+    if await _waiting_releases(request, user, turn):
+        # a folder released by a click waits for this conversation's next check, which is told
+        # so and reads it (D137); a task handed on would not see the release
+        return None
     earlier = [
         f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
         for role, text in turn.history[:-1][-SECRETARY_TURNS:]
     ]
+    async with state.sessionmaker() as db:
+        desk = await akten.desk(db, user.uuid)
     decision = await secretary.route(
-        state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier)
+        state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier), desk=desk
     )
+    if decision is not None and turn.message_id is not None:
+        await _file_turn(request, user, turn, decision, desk)
     if decision is None or not (decision.hands_on or decision.asks_status):
         return None  # the secretary answers it itself, as before
     return decision
+
+
+async def _file_turn(
+    request: Request,
+    user: CurrentUser,
+    turn: Turn,
+    decision: secretary.Route,
+    desk: akten.Desk,
+) -> None:
+    """D138 step 5: which Akte this turn belongs to, as the routing said. An open Akte is filed
+    into (or only suggested, under the measured bar); "neu" becomes a create card the person
+    clicks (D83: nothing is created without it); "keine" files it into none. A filing that cannot
+    be written does not stop the answer."""
+    state = services(request)
+    filings = akten.TurnFilings(state.sessionmaker)
+    conversation, message = turn.conversation_id, turn.message_id or 0
+    try:
+        akte = desk.akte(decision.akte)
+        if akte is not None:
+            await filings.file(
+                user.uuid, conversation, message, akte.id,
+                by="routing",
+                # the bar is the routing model's own: the one that answered, never the one asked for
+                suggest=not akten.files_turns(state.settings, decision.model),
+            )  # fmt: skip
+            if decision.read_akte:
+                # the person asked what is in it: read for this answer, the turn is marked
+                async with state.sessionmaker() as db:
+                    await akten.record_read(db, user.uuid, akte.id, conversation, message)
+                    await db.commit()
+        elif decision.akte == akten.NEW_WORD and decision.akte_title.strip():
+            ablage = desk.ablage(decision.ablage)
+            if ablage is None:
+                return
+            card, name = await _create_card(request, user, ablage, decision.akte_title.strip())
+            await filings.propose(user.uuid, conversation, message, ablage, name, card)
+        elif decision.akte == akten.NONE_WORD:
+            await filings.file(user.uuid, conversation, message, None, by="routing")
+            if decision.read_akte:
+                # "how do my Akten stand?": the Kurzlage of each for this answer, the turn marked
+                async with state.sessionmaker() as db:
+                    await akten.record_kurzlage(db, user.uuid, desk, conversation, message)
+                    await db.commit()
+    except (ProjectError, ValueError) as exc:
+        log.info("akten: the turn was not filed (%s)", exc)
+
+
+async def _create_card(
+    request: Request, user: CurrentUser, ablage: uuid.UUID, title: str
+) -> tuple[uuid.UUID, str]:
+    """The create card of a new Akte under ``ablage``: a change set of one ``project.create``,
+    run by the person's click like every prepared call (X4). Returns the card and the title it
+    shows (a taken title gets a number)."""
+    from topcoat_hub.project_changesets import ChangeSetStore
+    from topcoat_hub.project_write_tools import preview
+
+    state = services(request)
+    store = ProjectStore(state.sessionmaker, PERSON, state.settings.hub_timezone)
+    taken = {p.title for p in await store.list_projects(user.uuid, include_trashed=True)}
+    name, n = title[: akten.TITLE_CHARS], 2
+    while name in taken:  # the click would fail on a taken title
+        name, n = f"{title[: akten.TITLE_CHARS - 5]} ({n})", n + 1
+    args = {"title": name, "parent_id": str(ablage)}
+    shown = await preview(store, user.uuid, "project.create", args)
+    row = await ChangeSetStore(state.sessionmaker, state.settings.hub_timezone).stage_call(
+        user.uuid, None, None, "project.create", args, shown
+    )
+    return row.id, name
+
+
+async def _akten_block(request: Request, user: CurrentUser, turn: Turn) -> str:
+    """Clipper's standing context of the Akten (D138 step 5): one line per open Akte, never its
+    content. Only in the assistant's own conversation, while the secretary routes."""
+    state = services(request)
+    if turn.application != "chat" or not state.settings.secretary_routing:
+        return ""
+    async with state.sessionmaker() as db:
+        lines = akten.standing_lines(await akten.desk(db, user.uuid), turn.language)
+        # the content of an Akte only in the turn whose person asked to read it
+        read = (
+            await akten.read_in_turn(db, user.uuid, turn.message_id)
+            if turn.message_id is not None
+            else None
+        )
+        if read is not None and turn.message_id is not None:
+            block = (
+                await akten.kurzlage_block(db, user.uuid)
+                if await akten.kurzlage_in_turn(db, user.uuid, turn.message_id)
+                else await akten.read_block(db, user.uuid, read)
+            )
+            lines = (lines + "\n\n" if lines else "") + block
+    return lines + "\n\n" if lines else ""
 
 
 SECRETARY_SAY = {
@@ -2270,10 +2412,16 @@ async def _secretary_events(
         try:
             if refused:  # the worker's row keeps the pinned node free: no run that fails later
                 raise ValueError(refused)
+            filed = (
+                await akten.TurnFilings(state.sessionmaker).project_of(user.uuid, turn.message_id)
+                if turn.message_id is not None
+                else None
+            )
             handed = await secretary.hand_on(
                 service, user.uuid, user.is_admin, turn.conversation_id, decision,
                 chat_message_id=turn.message_id,
                 model=turn.pinned,  # the worker's run keeps the pin (not a stand-in of the answer)
+                project_id=filed,  # D138 step 5: the order goes into the Akte the turn is filed in
             )  # fmt: skip
         except (ValueError, ProjectError) as exc:
             text = say["failed"].format(reason=str(exc)[:200], who=who)
@@ -2282,7 +2430,11 @@ async def _secretary_events(
                 text = say["failed"].format(reason=handed.reason[:200], who=who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
-                text += say["report"] if decision.report_when_done else say["ask"]
+                # an order of an Akte reports by default (D138 step 5): promise what happens
+                reports = decision.report_when_done or await secretary.reports_by_default(
+                    state.sessionmaker, user.uuid, handed.order
+                )
+                text += say["report"] if reports else say["ask"]
                 if handed.reason:
                     text += say["held"].format(reason=handed.reason)
     async with state.sessionmaker() as db:
@@ -2699,6 +2851,8 @@ async def _checked_answer(
     if turn.release_asked:
         # also a check the hub starts with a fixed order (the question names one machine)
         task_text += f"\n\n({chat_tools.RELEASE_FOCUS})"
+    if turn.released:
+        task_text += f"\n\n({chat_tools.released_line(turn.released)})"
     if turn.segment_block:
         # the summary of the closed part of the chat: a check that follows up on it needs it too
         task_text += "\n\n(" + turn.segment_block[: chat_tools.TASK_ANSWER_CHARS].strip() + ")"

@@ -215,6 +215,29 @@ pub fn foreground_exe() -> Option<String> {
     }
 }
 
+/// The centre of the window in front (physical pixels of the virtual screen), or None when there is
+/// none. Only its frame is read (does a program on a screen without overlay have the focus?).
+pub fn foreground_centre() -> Option<(f64, f64)> {
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_invalid() {
+            return None;
+        }
+        let mut r = RECT::default();
+        DwmGetWindowAttribute(
+            front,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut r as *mut RECT as *mut _,
+            std::mem::size_of::<RECT>() as u32,
+        )
+        .ok()?;
+        Some((
+            (r.left as f64 + r.right as f64) / 2.0,
+            (r.top as f64 + r.bottom as f64) / 2.0,
+        ))
+    }
+}
+
 /// Alt+Shift+arrow: decide on the tracked windows, then bring the window forward. Called from the
 /// hotkey's own handler, so Windows lets this process set the foreground window. Returns what to
 /// say when a window is left alone.

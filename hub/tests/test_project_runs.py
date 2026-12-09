@@ -21,14 +21,13 @@ from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.models import AgentEvidence, AgentTask, ProjectNode
 from topcoat_hub.node_policy import AppRow, NodePolicy
 from topcoat_hub.project_check import SecondLookResult
+from topcoat_hub.project_results import result_problem, with_evidence
 from topcoat_hub.project_runs import (
     OUTCOME_TEXT,
     RunError,
     batch_places,
     check_right,
-    result_problem,
     run_prompt,
-    with_evidence,
 )
 from topcoat_hub.project_store import ProjectStore
 
@@ -654,7 +653,7 @@ async def test_the_result_of_a_run_is_filed_below_its_task(
 
 
 def test_a_run_that_left_nothing_files_nothing() -> None:
-    from topcoat_hub.project_runs import result_document
+    from topcoat_hub.project_results import result_document
 
     assert result_document({}, "blocked", "no table", "t") == ""
     text = result_document({"summary": "Kurz.", "next": "1.6 starten"}, "blocked", "", "t")

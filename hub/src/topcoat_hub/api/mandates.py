@@ -18,8 +18,8 @@ from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_mandates import DEFAULT_DAYS, MAX_DAYS, mandate_view
+from topcoat_hub.project_shapes import node_view
 from topcoat_hub.project_store import ProjectError
-from topcoat_hub.project_views import node_view
 from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/project")

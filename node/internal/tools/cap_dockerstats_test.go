@@ -1,7 +1,12 @@
 package tools
 
 import (
+	"context"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -188,5 +193,52 @@ func TestDockerStatsNamesAStoppedContainerInsteadOfShowingZero(t *testing.T) {
 	}
 	if got := mustJSON(out["containers"]); strings.Contains(got, `"cache"`) || mustJSON(out["not_running"]) != `["cache"]` || out["answered"] != float64(2) {
 		t.Fatalf("%s", mustJSON(out))
+	}
+}
+
+// D132 rule 3: a host without Docker does not offer the Docker reads (they could only fail); a
+// configured docker_host whose socket is missing still offers them, and a call says what is missing.
+func TestDockerReadsAreNotOfferedOnAHostWithoutDocker(t *testing.T) {
+	names := []string{"docker.ps", "docker.inspect", "docker.logs", "docker.stats", "compose.projects", "compose.logs"}
+	none := NewRegistry(Options{NoDocker: true, NoSystemd: true})
+	for _, n := range names {
+		if _, ok := none.Get(n); ok {
+			t.Errorf("%s offered on a host without Docker", n)
+		}
+	}
+	for _, n := range []string{"system.info", "health.check", "logs.search", "inventory.snapshot"} {
+		if _, ok := none.Get(n); !ok {
+			t.Errorf("%s not offered on a host without Docker", n)
+		}
+	}
+	with := NewRegistry(Options{})
+	for _, n := range names {
+		if _, ok := with.Get(n); !ok {
+			t.Errorf("%s not offered where Docker may be", n)
+		}
+	}
+
+	missing := func(string) (os.FileInfo, error) { return nil, fs.ErrNotExist }
+	present := func(string) (os.FileInfo, error) { return nil, nil }
+	if !DockerMissing("", missing) {
+		t.Error("no docker_host and no default socket: Docker should count as missing")
+	}
+	if DockerMissing("", present) {
+		t.Error("the default socket is there: Docker is not missing")
+	}
+	if DockerMissing("unix:///run/dr/docker.sock", missing) {
+		t.Error("a configured docker_host (the read proxy, maybe not started yet) must stay offered")
+	}
+
+	if runtime.GOOS == "windows" {
+		return // the socket error below is the Linux one (ENOENT); Windows nodes have no Docker reads
+	}
+	d, err := NewDocker("unix://" + filepath.Join(t.TempDir(), "none.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = d.Get(context.Background(), "/containers/json", nil)
+	if err == nil || !strings.Contains(err.Error(), "Docker is not installed on this host, or its read proxy is not running") {
+		t.Errorf("a missing socket should say so plainly, got %v", err)
 	}
 }

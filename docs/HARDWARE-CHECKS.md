@@ -19,10 +19,10 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 |---|---|---|
 | `node/internal/providers/gpu/nvml_linux.go` | NVML reads of memory and utilisation | `system.info` on the node; compare with `nvidia-smi` |
 | `node/internal/providers/gpu/nvidiasmi.go` | the `nvidia-smi` fallback parser | same check with NVML unavailable |
-| `node/internal/providers/runner/llamaserver.go` | process start, health and stop of the pinned llama-server; `--fit` and the fill sizing against real VRAM; the memory estimate; the vision projector (D125); the embedding model on the pinned build; `--n-cpu-moe` expert offload; the proxy target | load and unload a chat, a vision and an embedding model; a fill load with `nvidia-smi` beside it; an expert-offload load of a MoE model; one chat through the gateway |
+| `node/internal/providers/runner/llamaserver.go` | process start, health and stop of the pinned llama-server; `--fit` and the fill sizing against real VRAM; the memory estimate; the vision projector (D125); the embedding model on the pinned build; `--n-cpu-moe` expert offload; `--cache-type-k/v` (a quantized V cache needs flash attention); the proxy target | load and unload a chat, a vision and an embedding model; a fill load with `nvidia-smi` beside it; an expert-offload load of a MoE model; a load with `kv_cache_type: q8_0` (the log shows the q8_0 K and V buffers, the KV size about half of f16); one chat through the gateway |
 | `node/internal/providers/runner/repack.go` | the buffer names and the "model buffer size" line of a CPU load; that a `CPU_REPACK` load needs about the file, not the file plus the repack (#795) | one CPU load of an MXFP4 MoE; compare the read sizes with the llama-server log and with the process's private memory and working set |
 | `node/internal/bench/bench.go` | `llama-bench -fitt` without `-ngl` | a benchmark from the GUI |
-| `node/internal/protocol/config.go` | `no_host` and `n_cpu_moe` model options | `n_cpu_moe`: covered by the llama-server loads above; `no_host` is an iGPU experiment: one load with it on the iGPU node of section 2 |
+| `node/internal/protocol/config.go` | `no_host`, `n_cpu_moe` and `kv_cache_type` model options | `n_cpu_moe`: covered by the llama-server loads above; `no_host` is an iGPU experiment: one load with it on the iGPU node of section 2 |
 | `node/internal/agent/pressure.go` | the reload question to the hub in hub mode (D129) | free memory on the node and watch the resident come back |
 | `hub/tests/test_gateway_leases.py` | run leases on a node with real slots (fakes only) | two runs on a two-slot node |
 | `hub/tests/test_resident_keeper.py` | a pinned run waiting for room, `auto_reload` (fakes only) | a pinned run while the resident holds the GPU |
@@ -80,7 +80,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 
 | File | Unverified | Live check |
 |---|---|---|
-| `desktop/src-tauri/src/overlay.rs` | one window per screen with different DPI, the screen of the mouse, the rebuild after sleep, staying up for a screenshot tool and taking the focus back (#843) | two screens with different scaling; sleep and wake; overlay up, Win+Shift+S, capture, overlay still there, then Alt+Tab hides it |
+| `desktop/src-tauri/src/overlay.rs` | one window per screen with different DPI, the screen of the mouse, the rebuild after sleep, staying up for a screenshot tool and taking the focus back (#843), staying up while a program on a screen without overlay has the focus (`wm_win::foreground_centre`) | two screens with different scaling; sleep and wake; overlay up, Win+Shift+S, capture, overlay still there, then Alt+Tab hides it; overlay on the main screen only, click a program on the second screen: overlay stays, the program keeps the keys (Esc too), a click back into the overlay works, then a click on a program on the main screen hides it |
 | `desktop/src-tauri/src/wm_win.rs` | everything (type-checked without Windows) | move, tile and focus program windows |
 | `desktop/src-tauri/src/arrange_win.rs` | everything (type-checked without Windows) | the arranger with several windows |
 | `desktop/src-tauri/src/devtools.rs` | WebView2 reading its extra browser arguments | open the dev tools in a debug build |
@@ -108,6 +108,10 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `deploy/workshop/browser/helper.mjs` | the Playwright side of the browser helper | same run |
 | `deploy/unraid/topcoat-snapshot.sh` | the cleaned snapshot on a real Unraid host | the first snapshot run |
 | `deploy/node-tools/README.md` | the node tools container on its first run | the steps of the README once |
+| `deploy/unraid/README.md` | the stack of one node with its parts, its ids and volumes, the move from the two-node layout (#845) | the install, the move and the four live checks of the README |
+| `deploy/unraid/docker-compose.yml` | the stack file under the Compose Manager plug-in | same as the README |
+| `node/internal/modelrunner/server.go` | llama-server in the model-runner part's container (#845): start through the socket, the relay, suspend and stop | load and unload the embedding model on the Unraid stack; one embedding through the gateway |
+| `node/internal/modelrunner/memory.go` | the cgroup v2 memory figures of the part's container | `docker stats` of the part next to the node's memory guard during a load |
 | `hub/src/topcoat_hub/message_check.py` | how the workshop reports a Development result | one Development run to its result |
 | `scripts/dev/research_ab.py` | node use read from the run's steps | one A/B run with both variants |
 | `hub/src/topcoat_hub/blocks/builtin.py` | `FORM_MIN_TPS`, the speed a worker must reach before the form check goes to it (a guess) | one `research_team_workers` run with a CPU worker in the pool; compare its measured tokens per second |
@@ -131,4 +135,4 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 
 | File | Unverified | Live check |
 |---|---|---|
-| `docs/PROTOCOL.md` | `no_host` and `n_cpu_moe`, the voice reference and warm worker, the input helper log, sleep and wake | the checks of sections 1, 3 and 6 |
+| `docs/PROTOCOL.md` | `no_host`, `n_cpu_moe` and `kv_cache_type`, the voice reference and warm worker, the input helper log, sleep and wake | the checks of sections 1, 3 and 6 |

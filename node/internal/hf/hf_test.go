@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -135,6 +136,10 @@ func TestDownloadResumesAndVerifies(t *testing.T) {
 	}
 	if _, err := os.Stat(dest + ".part"); !os.IsNotExist(err) {
 		t.Fatal("part file left")
+	}
+	// the model-runner part (#845) reads the models volume through the node's group, nobody else
+	if st, err := os.Stat(dest); runtime.GOOS != "windows" && (err != nil || st.Mode().Perm() != 0o640) {
+		t.Fatalf("mode of the finished model: %v %v", st.Mode(), err)
 	}
 }
 

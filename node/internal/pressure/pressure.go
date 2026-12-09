@@ -752,6 +752,15 @@ func (c *Controller) Active(now time.Time) bool {
 	return false
 }
 
+// InEpisode reports whether a pressure episode runs: the node yielded and has not yet seen a
+// sample without pressure. The pressure loop keeps sampling meanwhile, also with nothing loaded,
+// or the episode (and the "yielded" state) would never end.
+func (c *Controller) InEpisode() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.vramEpisode || c.ramEpisode
+}
+
 // HasEvicted reports whether a model a game unloaded still waits to come back.
 func (c *Controller) HasEvicted() bool {
 	c.mu.Lock()

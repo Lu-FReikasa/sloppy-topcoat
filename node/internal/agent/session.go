@@ -370,6 +370,7 @@ func (a *Agent) startHeartbeats(ctx context.Context, s *session) {
 					return
 				case <-t.C:
 					a.sendHeartbeat(ctx)
+					a.checkParts(ctx)
 				}
 			}
 		}()
