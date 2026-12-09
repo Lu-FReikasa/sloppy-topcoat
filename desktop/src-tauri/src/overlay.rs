@@ -723,9 +723,15 @@ fn hold(app: &AppHandle) {
             }
             register_esc(&app);
             thread::sleep(FOCUS_GRACE);
-            if unfocused(&app) {
-                hide(&app); // Windows kept the focus elsewhere: as after Alt+Tab
+            if state.shown.load(Ordering::SeqCst) != showing || !unfocused(&app) {
+                break; // shown anew by the key meanwhile, or the focus came back
             }
+            if screenshot_in_front() {
+                // the next capture started at once: its Focused(false) found this wait running
+                let _ = app.global_shortcut().unregister(esc());
+                continue;
+            }
+            hide(&app); // Windows kept the focus elsewhere: as after Alt+Tab
             break;
         }
         app.state::<Overlay>()
