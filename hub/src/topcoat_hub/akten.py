@@ -53,6 +53,7 @@ class OpenAkte:
     ablage: str
     status: str
     waits: bool  # a card of this Akte waits for the person's click
+    confidential: bool = False  # reaches Clipper only as a pointer (D138)
 
 
 @dataclass(frozen=True)
@@ -118,7 +119,7 @@ async def desk(db: AsyncSession, user_id: uuid.UUID) -> Desk:
     ).all()
     return Desk(
         akten=tuple(
-            OpenAkte(p.id, p.title, p.parent_id, ablage, p.status, p.id in waiting)
+            OpenAkte(p.id, p.title, p.parent_id, ablage, p.status, p.id in waiting, p.confidential)
             for p, ablage, _ in rows
         ),
         ablagen=tuple((i, t) for i, t in ablagen),
@@ -179,8 +180,18 @@ def form_prompt(d: Desk) -> str:
 
 
 STATE_WORDS = {
-    "en": {"active": "open", "paused": "paused", "waits": "waits for you"},
-    "de": {"active": "offen", "paused": "pausiert", "waits": "wartet auf dich"},
+    "en": {
+        "active": "open",
+        "paused": "paused",
+        "waits": "waits for you",
+        "confidential": "confidential",
+    },
+    "de": {
+        "active": "offen",
+        "paused": "pausiert",
+        "waits": "wartet auf dich",
+        "confidential": "vertraulich",
+    },
 }
 
 
@@ -195,6 +206,7 @@ def standing_lines(d: Desk, language: str = "en") -> str:
     ]
     for a in d.akten:
         state = words.get(a.status, a.status) + (f", {words['waits']}" if a.waits else "")
+        state += f", {words['confidential']}" if a.confidential else ""
         lines.append(f"- {a.title} (Ablage {a.ablage}; {state})"[:LINE_CHARS])
     return "\n".join(lines)
 
@@ -253,6 +265,13 @@ async def read_block(db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID
     )
     if project is None:
         return ""
+    if project.confidential:
+        # D138, amends D65: a confidential Akte reaches the conversation as a pointer only
+        return (
+            f"The person asked about the Akte “{project.title}”. It is confidential: its content "
+            "does not reach this conversation. Say so, and that the person reads it on the "
+            "Akte's own page; do not guess what is in it."
+        )
     ablage = (
         await db.scalar(select(Project.title).where(Project.id == project.parent_id))
         if project.parent_id

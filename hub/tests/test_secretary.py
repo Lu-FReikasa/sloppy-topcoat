@@ -674,3 +674,25 @@ async def test_the_person_switches_the_reports_of_an_akte_off(client: TestClient
     assert plain.order.project_id is None
     await _answer(client, plain, fake2)
     assert await _messages(client, conv2) == []
+
+
+async def test_a_confidential_akte_reports_only_a_pointer(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/confidential",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": True},
+    )
+    assert r.status_code == 200 and r.json()["confidential"] is True, r.text
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    said = [m.content for m in await _messages(client, conv)]
+    assert len(said) == 1 and said[0].startswith("**Backup R** · ")
+    assert "confidential" in said[0]
+    assert FINDINGS_SUMMARY not in said[0] and "Compare two backup tools" not in said[0]
+    # "how far is it?" and the work card carry no brief of it either
+    sm = client.app.state.sessionmaker
+    status = await secretary.status_lines(sm, DEV_ADMIN_ID, conv)
+    assert "done" in status and FINDINGS_SUMMARY not in status
+    [card] = await secretary.cards(sm, DEV_ADMIN_ID, conv)
+    assert card["status"] == "done" and card["summary"] is None

@@ -482,3 +482,26 @@ async def test_an_order_joins_the_akte_the_person_files_its_turn_into(
     )
     async with client.app.state.sessionmaker() as db:
         assert (await db.get(Order, order.id)).project_id == backup.id  # type: ignore[union-attr]
+
+
+async def test_a_confidential_akte_reaches_clipper_as_a_pointer(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    _, backup, _ = await _shelf(store)
+    await store.create_node(DEV_ADMIN_ID, backup.id, kind="task", title="Swap the SECRET-DISK")
+    backup = await store.get_project(DEV_ADMIN_ID, backup.id)
+    await store.set_confidential(DEV_ADMIN_ID, backup.id, revision=backup.revision, on=True)
+    d = await _desk(client)
+    assert "Backup F (Ablage Homelab F; open, confidential)" in akten.standing_lines(d, "en")
+    _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id), read=True))
+    model = world[2]
+    conv = _chat(client)
+    status, _, _ = ask_with(client, conv, "What is open in the backup Akte?")
+    assert status == 200
+    prompts = _prompts(model, last=True)
+    assert any("It is confidential" in p for p in prompts)
+    assert not any("SECRET-DISK" in p for p in _prompts(model))

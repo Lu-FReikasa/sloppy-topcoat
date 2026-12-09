@@ -15660,6 +15660,11 @@
       ],
       "title": "Color"
      },
+     "confidential": {
+      "default": false,
+      "title": "Confidential",
+      "type": "boolean"
+     },
      "created_at": {
       "anyOf": [
        {
@@ -17630,25 +17635,6 @@
      "application"
     ],
     "title": "ReportNote",
-    "type": "object"
-   },
-   "ReportOrdersBody": {
-    "additionalProperties": false,
-    "properties": {
-     "on": {
-      "title": "On",
-      "type": "boolean"
-     },
-     "revision": {
-      "title": "Revision",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "revision",
-     "on"
-    ],
-    "title": "ReportOrdersBody",
     "type": "object"
    },
    "ReportOut": {
@@ -21081,6 +21067,25 @@
      "by_id"
     ],
     "title": "SupersedeBody",
+    "type": "object"
+   },
+   "SwitchBody": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "on"
+    ],
+    "title": "SwitchBody",
     "type": "object"
    },
    "SwitchCell": {
@@ -38247,6 +38252,57 @@
     "summary": "Close Project"
    }
   },
+  "/api/project/projects/{project_id}/confidential": {
+   "put": {
+    "description": "D138: a confidential Akte reaches Clipper and its reports only as a pointer. The\nperson's switch; no agent tool sets it.",
+    "operationId": "set_confidential_api_project_projects__project_id__confidential_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SwitchBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Confidential"
+   }
+  },
   "/api/project/projects/{project_id}/conversations": {
    "get": {
     "description": "The person's conversations that asked for changes in this project (its Verlauf names\nthem), the most recent first.",
@@ -38804,7 +38860,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/ReportOrdersBody"
+        "$ref": "#/components/schemas/SwitchBody"
        }
       }
      },

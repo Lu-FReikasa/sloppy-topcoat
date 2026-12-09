@@ -103,6 +103,7 @@ MUTATORS = (
     "update_project",
     "set_scope",
     "set_report_orders",
+    "set_confidential",
     "create_node",
     "update_node",
     "move_node",
@@ -522,19 +523,26 @@ class ProjectStore(
         """The person's switch whether this Akte reports its finished orders into the
         conversation that handed them on (D138 step 5). From the person's own page only: no
         tool reaches this method."""
+        return await self._switch(user_id, project_id, revision, "report_orders", on)
+
+    async def set_confidential(
+        self, user_id: uuid.UUID, project_id: uuid.UUID, *, revision: int, on: bool
+    ) -> Project:
+        """The person's switch whether this Akte is confidential: it then reaches Clipper and its
+        reports only as a pointer (D138). From the person's own page only: no tool reaches this
+        method."""
+        return await self._switch(user_id, project_id, revision, "confidential", on)
+
+    async def _switch(
+        self, user_id: uuid.UUID, project_id: uuid.UUID, revision: int, name: str, on: bool
+    ) -> Project:
         async with self._sessionmaker() as db:
             project = await get_project(db, user_id, project_id, lock=True)
             check_revision(project.revision, revision)
-            if project.report_orders != on:
-                project.report_orders = on
+            if getattr(project, name) != on:
+                setattr(project, name, on)
                 bump(project)
-                await self._record(
-                    db,
-                    user_id,
-                    project,
-                    "project.updated",
-                    payload={"report_orders": on},
-                )
+                await self._record(db, user_id, project, "project.updated", payload={name: on})
             await db.commit()
             return project
 

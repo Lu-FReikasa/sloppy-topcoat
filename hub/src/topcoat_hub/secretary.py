@@ -498,18 +498,21 @@ async def answered(
             return None
         order.status = STATUS_OF.get(state, order.status)
         report = ""
-        akte = await _reporting_akte(db, user_id, order)
+        akte = await _akte_of(db, user_id, order)
         if (
-            (order.report_when_done or akte is not None)
+            (order.report_when_done or (akte is not None and akte.report_orders is not False))
             and order.reported_at is None
             and order.status in ("done", "failed")
             and order.conversation_id is not None
         ):
             user = await db.get(User, user_id)
             language = (user.language if user else None) or "en"
-            report = await _report_text(db, order, result, language)
-            if akte is not None:  # one line names the Akte it belongs to
-                report = f"**{akte.title}** · {report}"
+            if akte is not None and akte.confidential:
+                report = f"**{akte.title}** · " + _pointer_text(order, language)
+            elif akte is not None:
+                report = f"**{akte.title}** · " + await _report_text(db, order, result, language)
+            else:
+                report = await _report_text(db, order, result, language)
             order.reported_at = datetime.now(UTC)
         await db.commit()
         await db.refresh(order)
@@ -528,17 +531,47 @@ async def answered(
     return order
 
 
-async def _reporting_akte(db: AsyncSession, user_id: uuid.UUID, order: Order) -> Project | None:
-    """The Akte of ``order`` when it reports by default (D138 step 5: an Akte reports its
-    finished orders unless the person switched that off), else ``None``."""
+async def _akte_of(db: AsyncSession, user_id: uuid.UUID, order: Order) -> Project | None:
+    """The Akte ``order`` belongs to (D138 step 5), ``None`` for an order of no Akte or one whose
+    Akte is in the trash. It reports by default unless the person switched that off
+    (``report_orders``); a confidential one reports only a pointer."""
     if order.project_id is None:
         return None
     akte = await db.scalar(
         select(Project).where(Project.id == order.project_id, Project.user_id == user_id)
     )
-    if akte is None or akte.trashed_at is not None or akte.report_orders is False:
-        return None
-    return akte
+    return None if akte is None or akte.trashed_at is not None else akte
+
+
+async def _confidential(
+    db: AsyncSession, user_id: uuid.UUID, orders: list[Order]
+) -> set[uuid.UUID]:
+    """The orders among ``orders`` whose Akte is confidential: their results do not reach the
+    secretary's conversation, not even as a brief (D138)."""
+    akten = {o.project_id for o in orders if o.project_id is not None}
+    if not akten:
+        return set()
+    secret = set(
+        (
+            await db.scalars(
+                select(Project.id).where(
+                    Project.id.in_(akten), Project.user_id == user_id, Project.confidential
+                )
+            )
+        ).all()
+    )
+    return {o.id for o in orders if o.project_id in secret}
+
+
+def _pointer_text(order: Order, language: str) -> str:
+    """The report of an order of a confidential Akte: who finished, nothing of what (D138)."""
+    title = _title(order.target, language)
+    if language == "de":
+        return (
+            f"{title} hat einen Auftrag dieser vertraulichen Akte abgeschlossen; "
+            "lies ihn in der Akte."
+        )
+    return f"{title} finished an order of this confidential Akte; read it in the Akte."
 
 
 async def _report_text(
@@ -598,10 +631,12 @@ async def status_lines(
         store = OrderStore(db, user_id)
         orders = await store.listed(conversation_id)
         briefs: dict[uuid.UUID, str] = {}
+        closed = await _confidential(db, user_id, orders)
         if any(o.status == "done" for o in orders):
             hosts, users, domains = await _private_names(db)
             for o in orders:
-                result = await store.result_of(o) if o.status == "done" else None
+                done = o.status == "done" and o.id not in closed
+                result = await store.result_of(o) if done else None
                 if result is not None:
                     form = result_forms.for_secretary(
                         result.message_type or "", result.payload or {}, hosts, users, domains, lang
@@ -659,10 +694,12 @@ async def cards(
         store = OrderStore(db, user_id)
         orders = await store.listed(conversation_id, limit=CARDS)
         forms: dict[uuid.UUID, result_forms.ForSecretary] = {}
+        closed = await _confidential(db, user_id, orders)
         if any(o.status == "done" for o in orders):
             hosts, users, domains = await _private_names(db)
             for o in orders:
-                result = await store.result_of(o) if o.status == "done" else None
+                done = o.status == "done" and o.id not in closed
+                result = await store.result_of(o) if done else None
                 if result is not None:
                     forms[o.id] = result_forms.for_secretary(
                         result.message_type or "", result.payload or {}, hosts, users, domains, lang

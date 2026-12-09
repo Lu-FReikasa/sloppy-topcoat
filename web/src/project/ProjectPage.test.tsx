@@ -148,6 +148,23 @@ describe("ProjectPage", () => {
     );
   });
 
+  it("makes an Akte confidential beside its grants (D138)", async () => {
+    const api = fakeApi({ project: project({ parent_id: "a1" }), nodes: [] });
+    await openProject(api);
+    chooseProjectAction("Grants for the agent");
+    const box = screen.getByRole("checkbox", {
+      name: "Confidential: Clipper and reports only point to this Akte",
+    }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(api.setProjectConfidential).toHaveBeenCalledWith("p1", {
+        revision: 1,
+        on: true,
+      }),
+    );
+  });
+
   it("has no report switch on a project that is no Akte", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     await openProject(api);

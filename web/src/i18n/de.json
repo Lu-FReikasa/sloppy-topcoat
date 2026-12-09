@@ -3260,7 +3260,9 @@
     "reopenedDone": "Wieder geöffnet.",
     "closedHint": "Geschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern.",
     "reportOrders": "Erledigte Aufträge dieser Akte im Chat melden",
-    "reportOrdersSaved": "Die Meldeeinstellung ist gespeichert."
+    "reportOrdersSaved": "Die Meldeeinstellung ist gespeichert.",
+    "confidential": "Vertraulich: Clipper und Meldungen verweisen nur auf diese Akte",
+    "confidentialSaved": "Die Vertraulichkeit der Akte ist gespeichert."
   },
   "incognito": {
     "title": "Inkognito",

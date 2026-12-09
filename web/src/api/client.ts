@@ -1572,6 +1572,18 @@ export class ApiClient {
     );
   }
 
+  /** D138: a confidential Akte reaches Clipper and its reports only as a pointer. */
+  setProjectConfidential(
+    projectId: string,
+    body: { revision: number; on: boolean },
+  ): Promise<Project> {
+    return this.request(
+      "PUT",
+      `/api/project/projects/${encodeURIComponent(projectId)}/confidential`,
+      body,
+    );
+  }
+
   async startProjectRun(
     projectId: string,
     body: { prompt: string; model?: string | null; scope: { project_id: string } },

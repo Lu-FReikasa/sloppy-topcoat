@@ -1746,6 +1746,9 @@ class Project(Base):
     # an Akte reports its finished orders into the conversation that handed them on (D138 step 5,
     # "report by default"); the person's switch, never an agent's
     report_orders: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # a confidential Akte reaches Clipper and its reports only as a pointer: its title and that it
+    # is confidential, never its content (D138, amends D65); the person's switch, never an agent's
+    confidential: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # in the trash: hidden, reversible (a project is deleted for good only by hand)
     trashed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revision: Mapped[int] = mapped_column(Integer, default=1)

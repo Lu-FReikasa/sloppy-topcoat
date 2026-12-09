@@ -26,6 +26,8 @@ class ProjectOut(Answer):
     favorite: bool
     # D138 step 5: an Akte reports its finished orders (the person's switch)
     report_orders: bool = True
+    # D138: a confidential Akte reaches Clipper and its reports only as a pointer
+    confidential: bool = False
     color: str | None
     identifier: str | None
     trashed_at: str | None

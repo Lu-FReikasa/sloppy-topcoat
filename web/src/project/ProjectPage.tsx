@@ -814,6 +814,26 @@ export function ProjectPage({
                     {t("project.reportOrders")}
                   </label>
                 )}
+                {current.parent_id && (
+                  // D138: a confidential Akte reaches Clipper only as a pointer
+                  <label className="project-akte-switch">
+                    <input
+                      type="checkbox"
+                      checked={current.confidential === true}
+                      onChange={(e) =>
+                        write(
+                          () =>
+                            api.setProjectConfidential(current.id, {
+                              revision: current.revision,
+                              on: e.target.checked,
+                            }),
+                          t("project.confidentialSaved"),
+                        )
+                      }
+                    />
+                    {t("project.confidential")}
+                  </label>
+                )}
                 <ScopeEditor
                   scope={current.scope}
                   onSave={(scope) =>
