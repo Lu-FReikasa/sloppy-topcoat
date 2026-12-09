@@ -508,7 +508,12 @@
       "layerCount": "Layers on the GPU",
       "moe": "Experts in RAM (MoE models)",
       "moeCount": "Layers whose experts stay in RAM",
-      "noHost": "No pinned host buffers (experiment)"
+      "noHost": "No pinned host buffers (experiment)",
+      "kvCache": "KV cache",
+      "kvDefault": "KV cache: default",
+      "kvQ8": "KV cache: q8_0 (half)",
+      "kvQ4": "KV cache: q4_0 (quarter)",
+      "kvF16": "KV cache: f16"
     },
     "grace": {
       "label": "Grace period (seconds)",

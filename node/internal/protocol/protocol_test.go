@@ -635,3 +635,26 @@ func TestFitMarginIsPartOfTheRunnerConfig(t *testing.T) {
 		t.Fatal("RunnerConfig.Equal ignores the fit margin")
 	}
 }
+
+// The KV cache type of a model is read, refused outside the enum, and a change of it is a changed
+// runner config (the next load of the model starts with the new --cache-type-k/v).
+func TestKVCacheTypeIsPartOfTheRunnerConfig(t *testing.T) {
+	base := `{"roles":["gpu"],"runner":{"type":"llamaserver","model_backends":{"m":{%s}}},"allowed_actions":["models.list"]}`
+	a, err := protocol.ParseNodeConfig([]byte(fmt.Sprintf(base, `"kv_cache_type":"q8_0"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := a.Runner.ModelBackends["m"].KVCacheType; got != protocol.KVCacheQ8 {
+		t.Fatalf("kv_cache_type %q", got)
+	}
+	b, err := protocol.ParseNodeConfig([]byte(fmt.Sprintf(base, `"kv_cache_type":"f16"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Runner.Equal(b.Runner) || !a.Runner.Equal(a.Runner) {
+		t.Fatal("RunnerConfig.Equal ignores the KV cache type")
+	}
+	if _, err := protocol.ParseNodeConfig([]byte(fmt.Sprintf(base, `"kv_cache_type":"q5_1"`))); err == nil {
+		t.Fatal("a KV cache type outside the list was accepted")
+	}
+}

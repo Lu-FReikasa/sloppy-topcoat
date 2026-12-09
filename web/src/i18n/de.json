@@ -508,7 +508,12 @@
       "layerCount": "Schichten auf der GPU",
       "moe": "Experten im RAM (MoE-Modelle)",
       "moeCount": "Schichten, deren Experten im RAM bleiben",
-      "noHost": "Keine angehefteten Host-Puffer (Versuch)"
+      "noHost": "Keine angehefteten Host-Puffer (Versuch)",
+      "kvCache": "KV-Cache",
+      "kvDefault": "KV-Cache: Standard",
+      "kvQ8": "KV-Cache: q8_0 (halb)",
+      "kvQ4": "KV-Cache: q4_0 (Viertel)",
+      "kvF16": "KV-Cache: f16"
     },
     "grace": {
       "label": "Wartezeit (Sekunden)",

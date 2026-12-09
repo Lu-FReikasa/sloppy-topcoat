@@ -873,7 +873,7 @@ func (l *LlamaServer) loadPlans(ctx context.Context, m modelFile, name string, c
 	if gpus, ok := l.integratedOnly(ctx); ok {
 		if budget, known := l.sharedBudgetMB(ctx, gpus); known {
 			meta, _ := gguf.ReadFile(m.Path)
-			need := memfit.Estimate(memfit.Model{FileBytes: m.Size, Meta: meta, Context: ctxLen, Slots: slots, GPU: true, Integrated: true}).SystemMB
+			need := memfit.Estimate(memfit.Model{FileBytes: m.Size, Meta: meta, KVCacheType: l.opts.ModelBackends[name].KVCacheType, Context: ctxLen, Slots: slots, GPU: true, Integrated: true}).SystemMB
 			if need <= budget {
 				return []loadPlan{{label: "all layers", all: true, noHost: noHost}, {label: "cpu", cpu: true}}
 			}
@@ -1200,6 +1200,11 @@ func (l *LlamaServer) serverArgs(path, name string, port, ctxLen, slots int, jin
 	if plan.nCPUMoe != nil {
 		args = append(args, "--n-cpu-moe", strconv.Itoa(*plan.nCPUMoe))
 	}
+	if t := l.opts.ModelBackends[name].KVCacheType; t != "" {
+		// UNVERIFIED on real hardware: a quantized V cache needs flash attention, which b11223
+		// turns on by itself where the backend has it (-fa auto)
+		args = append(args, "--cache-type-k", t, "--cache-type-v", t)
+	}
 	if plan.noHost {
 		// UNVERIFIED on real hardware: keeps the weights of layers that stay on the CPU out of the
 		// GPU backend's pinned host buffer (the "Vulkan_Host" buffer of an iGPU's shared memory)
@@ -1261,7 +1266,7 @@ func (l *LlamaServer) fitInput(ctx context.Context, m modelFile, floor, slots in
 	}
 	plan := plans[0]
 	meta, _ := gguf.ReadFile(m.Path)
-	mm := memfit.Model{FileBytes: m.Size, Meta: meta, Slots: slots, GPU: !plan.cpu && (plan.gpuLayers == nil || *plan.gpuLayers > 0)}
+	mm := memfit.Model{FileBytes: m.Size, Meta: meta, KVCacheType: l.opts.ModelBackends[m.Name].KVCacheType, Slots: slots, GPU: !plan.cpu && (plan.gpuLayers == nil || *plan.gpuLayers > 0)}
 	if !mm.GPU {
 		mm.ExtraHostMB = l.repackMB(m.Name)
 	}
@@ -1303,7 +1308,7 @@ func (l *LlamaServer) checkMemory(ctx context.Context, m modelFile, name string,
 		return nil // no measurement: no check
 	}
 	meta, _ := gguf.ReadFile(m.Path) // unreadable metadata: the KV cache is guessed
-	mm := memfit.Model{FileBytes: m.Size, Meta: meta, Context: ctxLen, Slots: slots, GPU: !plan.cpu && (plan.gpuLayers == nil || *plan.gpuLayers > 0)}
+	mm := memfit.Model{FileBytes: m.Size, Meta: meta, KVCacheType: l.opts.ModelBackends[name].KVCacheType, Context: ctxLen, Slots: slots, GPU: !plan.cpu && (plan.gpuLayers == nil || *plan.gpuLayers > 0)}
 	if !mm.GPU {
 		mm.ExtraHostMB = l.repackMB(name)
 	}

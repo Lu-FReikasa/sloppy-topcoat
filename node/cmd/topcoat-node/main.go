@@ -648,7 +648,7 @@ func realRunner(dataDir string, gpus gpu.GPUProvider, sys sysinfo.Provider, logg
 			if perModel == nil {
 				perModel = map[string]runner.ModelBackend{}
 			}
-			perModel[m] = runner.ModelBackend{Backend: mb.Backend, GPULayers: mb.GPULayers, NoHost: mb.NoHost, NCPUMoe: mb.NCPUMoe}
+			perModel[m] = runner.ModelBackend{Backend: mb.Backend, GPULayers: mb.GPULayers, NoHost: mb.NoHost, NCPUMoe: mb.NCPUMoe, KVCacheType: mb.KVCacheType}
 		}
 		guardMode, guardReserve := c.EffectiveGuard()
 		opts := runner.LlamaServerOptions{
