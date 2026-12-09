@@ -452,7 +452,7 @@ func Fetch(ctx context.Context, endpoints []string, certSHA256, token, dest stri
 	}
 	// group-readable, nothing more: the model-runner part (#845) reads the models volume through
 	// the node's group
-	if err := os.Chmod(part, 0o640); err != nil {
+	if err := os.Chmod(part, 0o640); err != nil { //nolint:gosec // the node's group only (#845), never others
 		return err
 	}
 	if err := os.Rename(part, dest); err != nil {
