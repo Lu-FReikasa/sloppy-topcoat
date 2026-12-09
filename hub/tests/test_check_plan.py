@@ -123,6 +123,10 @@ async def test_a_long_answer_is_cut_for_the_planner() -> None:
     user = gateway.payloads[0]["messages"][1]["content"]
     assert user.count("x") == check_plan.ANSWER_CHARS
     assert "The person asked" not in user
+    # a long message of the person (a pasted log) is cut too
+    gateway = FakeGateway(json.dumps(GOOD))
+    await check_plan.plan(gateway, "small", answer="a", asked="y" * 10_000, allowed=ALL)
+    assert gateway.payloads[0]["messages"][1]["content"].count("y") == check_plan.ASKED_CHARS
 
 
 async def test_a_server_without_the_form_is_asked_again_without_it() -> None:
@@ -149,3 +153,12 @@ async def test_no_plan_from_the_model_is_a_second_look_alone() -> None:
     assert await check_plan.plan(prose, "m", answer="a") == check_plan.fallback("en")
     # a 503 is no refusal of the form: not retried, not remembered
     assert "m" not in check_plan._NO_SCHEMA
+
+
+async def test_an_odd_server_answer_is_a_second_look_alone() -> None:
+    class Odd(FakeGateway):
+        async def call(self, requested: str, path: str, payload: dict[str, Any], **_: Any) -> Any:
+            return self.answers.pop(0)
+
+    for data in (["x"], {"choices": ["x"]}, {"choices": [{"message": "x"}]}, {"choices": []}):
+        assert await check_plan.plan(Odd(data), "m", answer="a") == check_plan.fallback("en")
