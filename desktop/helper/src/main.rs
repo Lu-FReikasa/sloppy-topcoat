@@ -7,6 +7,9 @@
 mod browser;
 #[cfg(windows)]
 mod browser_win;
+mod capture;
+#[cfg(windows)]
+mod capture_win;
 mod guide;
 #[cfg(windows)]
 mod guide_win;

@@ -133,13 +133,16 @@ type fn struct {
 	name, desc, schema string
 	// release: the capability reads under a one-off folder release (D137) when the call names one
 	release bool
-	run     func(ctx context.Context, in json.RawMessage) (any, error)
+	// maxOutput: the largest output this capability sends (capability.Info.MaxOutputBytes); 0 =
+	// the node's default for every capability
+	maxOutput int
+	run       func(ctx context.Context, in json.RawMessage) (any, error)
 }
 
 func (f fn) Name() string                 { return f.name }
 func (f fn) InputSchema() json.RawMessage { return json.RawMessage(f.schema) }
 func (f fn) Info() capability.Info {
-	return capability.Info{Description: f.desc, ReadOnly: true, Release: f.release}
+	return capability.Info{Description: f.desc, ReadOnly: true, Release: f.release, MaxOutputBytes: f.maxOutput}
 }
 
 func (f fn) Invoke(ctx context.Context, in json.RawMessage) (json.RawMessage, error) {

@@ -125,6 +125,7 @@ CHORE_LABELS = frozenset(
         "handover",
         "quality",  # the verdict on an answer (400 tokens, one JSON object)
         "precheck",  # the second model's look at an agent's draft (400 tokens, one JSON object)
+        "screen_look",  # a vision model's look at one window (desktop.capture, #323)
         "theme_workshop",  # a patch to a theme the person shapes live (api/theme_workshop.py)
     }
 )
