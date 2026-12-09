@@ -256,7 +256,9 @@ new node version plus a hub config change. While the build downloads, the runner
   about a quarter (18); the node's memory estimate, its fill sizing and the RAM guard count the
   cache at that size. The hub's fit estimate still counts `f16` (too high, never too low). Absent =
   llama.cpp's default (`f16`). A quantized V cache needs flash attention, which the pinned b11223
-  turns on by itself (`-fa auto`) where the backend has it. **UNVERIFIED on real hardware.**
+  turns on by itself (`-fa auto`) where the backend has it. A node from before this key ignores it
+  (its config reader skips unknown keys) and keeps loading with `f16`: update the node first.
+  **UNVERIFIED on real hardware.**
 - **Staged retry (discrete GPU).** If a load dies of an allocation failure (`failed to allocate`,
   `out of memory`, `ErrorOutOfDeviceMemory` …) the node tries again with fewer resources: fit →
   half of the layers → CPU only (`--device none`; the model then reports backend `cpu`). An
