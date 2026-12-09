@@ -897,7 +897,8 @@
       "pending": "das Speichern noch läuft — schau gleich im Gedächtnis nach",
       "failed": "beim Speichern ein Fehler aufgetreten ist (siehe Hub-Log)",
       "on_request": "ich nur notiere, worum du mich bittest (zum Beispiel „notiere das“)",
-      "screen_read": "dieses Gespräch deinen Bildschirm gelesen hat und nichts davon ins Gedächtnis kommt — sag es mir in einem neuen Gespräch noch einmal"
+      "screen_read": "dieses Gespräch deinen Bildschirm gelesen hat und nichts davon ins Gedächtnis kommt — sag es mir in einem neuen Gespräch noch einmal",
+      "akte_read": "du in dieser Runde nach einer Akte gefragt hast und ihr Inhalt in diesem Gespräch bleibt — sag es mir in einer Runde zu etwas anderem noch einmal"
     },
     "reviews": {
       "heading": "Nachprüfung kürzlicher Chats",
@@ -2624,7 +2625,10 @@
       "fix_blocked": "Ein Fix wartet auf dich: die Entwürfe scheitern immer wieder",
       "handover_result": "Eine Antwort ist zurück",
       "handover_failed": "Eine Übergabe ist gescheitert",
-      "lab_finding": "Labor-Übersicht"
+      "lab_finding": "Labor-Übersicht",
+      "order_waiting": "Ein Auftrag einer Akte wartet auf dich",
+      "order_done": "Ein Auftrag einer Akte ist fertig",
+      "order_failed": "Ein Auftrag einer Akte ist fehlgeschlagen"
     },
     "bundle": {
       "title": "{{count}} Hinweise vom zweiten Blick",
@@ -2662,7 +2666,8 @@
         "unit_failed": "fehlgeschlagen",
         "unit_restart": "neu gestartet"
       }
-    }
+    },
+    "akte": "Akte: {{title}}"
   },
   "handover": {
     "class": {
@@ -3259,7 +3264,11 @@
     "reopenDo": "Wieder öffnen",
     "closedDone": "Abgeschlossen.",
     "reopenedDone": "Wieder geöffnet.",
-    "closedHint": "Geschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern."
+    "closedHint": "Geschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern.",
+    "reportOrders": "Erledigte Aufträge dieser Akte im Chat melden",
+    "reportOrdersSaved": "Die Meldeeinstellung ist gespeichert.",
+    "confidential": "Vertraulich: Clipper und Meldungen verweisen nur auf diese Akte",
+    "confidentialSaved": "Die Vertraulichkeit der Akte ist gespeichert."
   },
   "incognito": {
     "title": "Inkognito",
@@ -5030,6 +5039,34 @@
     "write": "An Clipper schreiben",
     "send": "Senden",
     "board": "Akten",
+    "col": {
+      "new": "Neu",
+      "working": "In Arbeit",
+      "waiting": "Wartet auf dich",
+      "done": "Erledigt"
+    }
+  },
+  "akten": {
+    "filedIn": "Abgelegt in {{place}}",
+    "refile": "Anders ablegen",
+    "suggested": "Gehört zu {{place}}?",
+    "fileHere": "Hier ablegen",
+    "otherAkte": "Andere Akte …",
+    "notFiled": "Nicht abgelegt",
+    "file": "Ablegen …",
+    "choose": "Akte wählen",
+    "noAkte": "Keine Akte",
+    "cancel": "Abbrechen",
+    "newAkte": "Neue Akte?",
+    "title": "Titel",
+    "ablage": "Ablage",
+    "create": "Anlegen",
+    "notNow": "Nicht jetzt",
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "board": "Akten",
+    "boardFailed": "Die Akten konnten nicht geladen werden.",
+    "empty": "Keine",
+    "pending": "wartet auf deinen Klick",
     "col": {
       "new": "Neu",
       "working": "In Arbeit",

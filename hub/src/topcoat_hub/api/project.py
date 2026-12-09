@@ -128,6 +128,13 @@ class ProjectPatch(BaseModel):
     parent_id: uuid.UUID | None = None
 
 
+class SwitchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revision: int
+    on: bool
+
+
 class ScopeBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -408,6 +415,42 @@ async def set_scope(
     try:
         project = await _store(request).set_scope(
             user.uuid, project_id, revision=body.revision, scope=body.scope
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    return project_view(project)
+
+
+@router.put("/projects/{project_id}/report_orders", response_model=ProjectOut)
+async def set_report_orders(
+    project_id: uuid.UUID,
+    body: SwitchBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """D138 step 5: whether this Akte reports its finished orders into the conversation that
+    handed them on (on by default). The person's switch; no agent tool sets it."""
+    try:
+        project = await _store(request).set_report_orders(
+            user.uuid, project_id, revision=body.revision, on=body.on
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    return project_view(project)
+
+
+@router.put("/projects/{project_id}/confidential", response_model=ProjectOut)
+async def set_confidential(
+    project_id: uuid.UUID,
+    body: SwitchBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """D138: a confidential Akte reaches Clipper and its reports only as a pointer. The
+    person's switch; no agent tool sets it."""
+    try:
+        project = await _store(request).set_confidential(
+            user.uuid, project_id, revision=body.revision, on=body.on
         )
     except ProjectError as exc:
         raise _refused(exc) from exc

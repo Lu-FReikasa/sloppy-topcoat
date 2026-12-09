@@ -897,7 +897,8 @@
       "pending": "saving is still going on — look into the memory in a moment",
       "failed": "an error occurred while saving (see the hub log)",
       "on_request": "I only note something when you ask me to (for example “note this”)",
-      "screen_read": "this conversation read your screen, and nothing of it goes into the memory — tell me again in a new conversation"
+      "screen_read": "this conversation read your screen, and nothing of it goes into the memory — tell me again in a new conversation",
+      "akte_read": "you asked about an Akte in this turn, and what it holds stays in this conversation — tell me again in a turn about something else"
     },
     "reviews": {
       "heading": "Second look at recent chats",
@@ -2624,7 +2625,10 @@
       "fix_blocked": "A fix waits for you: its drafts keep failing",
       "handover_result": "An answer came back",
       "handover_failed": "A hand-over failed",
-      "lab_finding": "Lab digest"
+      "lab_finding": "Lab digest",
+      "order_waiting": "An order of an Akte waits for you",
+      "order_done": "An order of an Akte is done",
+      "order_failed": "An order of an Akte failed"
     },
     "bundle": {
       "title": "{{count}} notes of the second look",
@@ -2662,7 +2666,8 @@
         "unit_failed": "failed",
         "unit_restart": "restarted"
       }
-    }
+    },
+    "akte": "Akte: {{title}}"
   },
   "handover": {
     "class": {
@@ -3259,7 +3264,11 @@
     "reopenDo": "Reopen",
     "closedDone": "Closed.",
     "reopenedDone": "Reopened.",
-    "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it."
+    "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it.",
+    "reportOrders": "Report finished orders of this Akte in the chat",
+    "reportOrdersSaved": "The report setting is saved.",
+    "confidential": "Confidential: Clipper and reports only point to this Akte",
+    "confidentialSaved": "The Akte's confidentiality is saved."
   },
   "incognito": {
     "title": "Incognito",
@@ -5030,6 +5039,34 @@
     "write": "Write to Clipper",
     "send": "Send",
     "board": "Akten",
+    "col": {
+      "new": "New",
+      "working": "In progress",
+      "waiting": "Waiting for you",
+      "done": "Done"
+    }
+  },
+  "akten": {
+    "filedIn": "Filed in {{place}}",
+    "refile": "File elsewhere",
+    "suggested": "Belongs in {{place}}?",
+    "fileHere": "File here",
+    "otherAkte": "Other Akte…",
+    "notFiled": "Not filed",
+    "file": "File…",
+    "choose": "Choose an Akte",
+    "noAkte": "No Akte",
+    "cancel": "Cancel",
+    "newAkte": "New Akte?",
+    "title": "Title",
+    "ablage": "Ablage",
+    "create": "Create",
+    "notNow": "Not now",
+    "failed": "That did not work. Try again.",
+    "board": "Akten",
+    "boardFailed": "The Akten could not be loaded.",
+    "empty": "None",
+    "pending": "waits for your click",
     "col": {
       "new": "New",
       "working": "In progress",

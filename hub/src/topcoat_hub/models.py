@@ -1691,6 +1691,11 @@ class Order(Base):
     chat_message_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("messages.id", ondelete="SET NULL")
     )
+    # the Akte the order belongs to (D138 step 5): the Akte its turn was filed in, or the new one
+    # whose create card the person accepted; None for an order of no Akte (it stays in Secretary)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
     # the employee's own conversation that "talk to … directly" opened (issue #37)
     direct_conversation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
@@ -1738,6 +1743,12 @@ class Project(Base):
     favorite: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     color: Mapped[str | None] = mapped_column(String(20))
     identifier: Mapped[str | None] = mapped_column(String(10))
+    # an Akte reports its finished orders into the conversation that handed them on (D138 step 5,
+    # "report by default"); the person's switch, never an agent's
+    report_orders: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # a confidential Akte reaches Clipper and its reports only as a pointer: its title and that it
+    # is confidential, never its content (D138, amends D65); the person's switch, never an agent's
+    confidential: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # in the trash: hidden, reversible (a project is deleted for good only by hand)
     trashed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revision: Mapped[int] = mapped_column(Integer, default=1)
@@ -2184,6 +2195,51 @@ class ProjectLink(Base):
     kind: Mapped[str] = mapped_column(String(12))
     valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TurnFiling(Base):
+    """Which Akte one turn of the conversation with Clipper belongs to (D138 step 5). One row per
+    answer message (``message_id``, the turn's answer). ``state``: ``filed`` (in ``project_id``),
+    ``suggested`` (the routing named ``project_id``, the person confirms with one click),
+    ``proposed`` (a new Akte, waiting on the create card ``change_set_id``) or ``none``.
+    ``by``: who decided it last, ``routing`` or ``person``. Personal (D20): only through
+    :class:`topcoat_hub.akten.TurnFilings`, which scopes by ``user_id``."""
+
+    __tablename__ = "turn_filings"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('filed', 'suggested', 'proposed', 'none')", name="ck_turn_filings_state"
+        ),
+        UniqueConstraint("user_id", "message_id", name="uq_turn_filings_message"),
+        Index("ix_turn_filings_conversation", "user_id", "conversation_id"),
+        Index("ix_turn_filings_project", "user_id", "project_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE")
+    )
+    message_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("messages.id", ondelete="CASCADE")
+    )
+    state: Mapped[str] = mapped_column(String(10))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    # with "proposed": the Ablage and title the create card offers
+    ablage_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    change_set_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_change_sets.id", ondelete="SET NULL")
+    )
+    by: Mapped[str] = mapped_column(String(10), default="routing", server_default="routing")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class ProjectReminder(Base):

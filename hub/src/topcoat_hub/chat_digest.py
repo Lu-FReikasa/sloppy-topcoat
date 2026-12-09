@@ -99,6 +99,21 @@ def is_test_title(title: str | None) -> bool:
     return (title or "").startswith(TEST_TITLE_PREFIX)
 
 
+def without_turns(rows: list[Any], answers: set[int]) -> list[Any]:
+    """``rows`` (oldest first) without the answers in ``answers`` and the person's messages
+    they answer (the user rows right before each)."""
+    if not answers:
+        return rows
+    out: list[Any] = []
+    for row in rows:
+        if row.id in answers:
+            while out and out[-1].role == "user":
+                out.pop()
+            continue
+        out.append(row)
+    return out
+
+
 def transcript_of(rows: list[Any]) -> str:
     """The last part of the chat as text for a prompt."""
     lines = [f"{r.role}: {r.content.strip()[:MESSAGE_CHARS]}" for r in rows[-TRANSCRIPT_MESSAGES:]]
@@ -586,7 +601,36 @@ class ChatDigester:
                 {"u": user_id},
             )
             digest = await DigestStore(db, user_id).get(conversation_id)
-        return rows, enabled, digest
+            # the turns that read an Akte stay in this conversation: their content reaches no
+            # summary that another conversation reads; the turns filed into an Akte are kept by
+            # the Akte, so "Discussed last" leaves them out as well (D138 step 5, amends D100)
+            kept_out = set(
+                (
+                    await db.execute(
+                        text(
+                            "SELECT message_id FROM project_events WHERE user_id = :u "
+                            "AND conversation_id = :c AND kind = 'akte.read' "
+                            "AND message_id IS NOT NULL "
+                            "UNION SELECT message_id FROM turn_filings WHERE user_id = :u "
+                            "AND conversation_id = :c AND state = 'filed' "
+                            "AND project_id IS NOT NULL"
+                        ),
+                        {"c": conversation_id, "u": user_id},
+                    )
+                ).scalars()
+            )
+            kept = without_turns(list(rows), kept_out)
+            # a turn filed after the summary was written (the person confirmed a suggestion, a
+            # create card was applied) leaves "Discussed last" too: its statements are dropped
+            # from the stored digest, without a model
+            gone = {r.id for r in rows} - {r.id for r in kept}
+            refs = (digest.summary_refs or []) if digest is not None else []
+            if digest is not None and gone and any(r.get("message_id") in gone for r in refs):
+                left = [r for r in refs if r.get("message_id") not in gone]
+                digest.summary_refs = left
+                digest.summary = compose_summary(left)
+                await db.commit()
+        return kept, enabled, digest
 
     async def _close(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
         """Both passes one after the other (a direct call; the queue runs them as two stages)."""

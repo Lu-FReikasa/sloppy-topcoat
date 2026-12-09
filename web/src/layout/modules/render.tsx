@@ -13,6 +13,8 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { applicationAccent } from "../../chat/applications";
 import { aktenMockOn } from "../../mock/aktenMockOn";
+import { AktenBoard } from "../../akten/AktenBoard";
+import "../../akten/akten.css";
 
 // D138 step 4: the layout mock, loaded only when the page is opened with ?mock=akten
 const AktenMock = lazy(() =>
@@ -142,7 +144,7 @@ function ChatWindow({
     };
   }, [api, workspace]);
   if (scope === undefined) return <Loading />;
-  return (
+  const talk = (
     <div
       className="chat-window"
       data-app={workspace}
@@ -168,6 +170,17 @@ function ChatWindow({
           </button>
         }
       />
+    </div>
+  );
+  // D138 step 5: the conversation with Clipper sits beside the person's Akten (below them when
+  // the window is narrow), as in the step 4 mock
+  if (workspace !== "chat") return talk;
+  return (
+    <div className="akten-layout">
+      <div className="akten-grid">
+        {talk}
+        <AktenBoard api={api} />
+      </div>
     </div>
   );
 }

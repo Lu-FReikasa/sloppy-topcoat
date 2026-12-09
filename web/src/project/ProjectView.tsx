@@ -413,19 +413,61 @@ export function ProjectView({
           }}
         />
       ) : showScope ? (
-        <ScopeEditor
-          scope={current.scope}
-          onSave={(scope) =>
-            write(
-              () =>
-                api.setProjectScope(current.id, {
-                  revision: current.revision,
-                  scope,
-                }),
-              t("project.scopeSaved"),
-            )
-          }
-        />
+        <>
+          {current.parent_id && (
+            // D138 step 5: an Akte reports its finished orders by default
+            <label className="project-akte-switch">
+              <input
+                type="checkbox"
+                checked={current.report_orders !== false}
+                onChange={(e) =>
+                  write(
+                    () =>
+                      api.setProjectReportOrders(current.id, {
+                        revision: current.revision,
+                        on: e.target.checked,
+                      }),
+                    t("project.reportOrdersSaved"),
+                  )
+                }
+              />
+              {t("project.reportOrders")}
+            </label>
+          )}
+          {current.parent_id && (
+            // D138: a confidential Akte reaches Clipper only as a pointer
+            <label className="project-akte-switch">
+              <input
+                type="checkbox"
+                checked={current.confidential === true}
+                onChange={(e) =>
+                  write(
+                    () =>
+                      api.setProjectConfidential(current.id, {
+                        revision: current.revision,
+                        on: e.target.checked,
+                      }),
+                    t("project.confidentialSaved"),
+                  )
+                }
+              />
+              {t("project.confidential")}
+            </label>
+          )}
+          <ScopeEditor
+            scope={current.scope}
+            onSave={(scope) =>
+              write(
+                () =>
+                  api.setProjectScope(current.id, {
+                    revision: current.revision,
+                    scope,
+                  }),
+                t("project.scopeSaved"),
+              )
+            }
+          />
+        </>
       ) : (
         <>
           <p className="project-description">

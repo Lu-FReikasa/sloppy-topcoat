@@ -181,6 +181,64 @@ describe("TalkPage", () => {
     expect(mock.calls.some((c) => c.url.includes("/orders"))).toBe(false);
   });
 
+  it("shows the Akte of each turn and a new Akte's card in Clipper's conversation (D138)", async () => {
+    setup(
+      {
+        ...CONV,
+        application: "chat",
+        messages: [
+          msg(1, "user", "The backup failed"),
+          msg(2, "assistant", "I asked Administration."),
+          msg(3, "user", "Jellyfin buffers"),
+          msg(4, "assistant", "Shall I open an Akte?"),
+        ],
+      },
+      [CONV],
+      {
+        "GET /api/conversations/c1/akten": {
+          filings: [
+            {
+              message_id: 2,
+              state: "filed",
+              by: "routing",
+              project_id: "a1",
+              title: "Backup",
+              ablage: "Homelab",
+              change_set_id: null,
+            },
+            {
+              message_id: 4,
+              state: "proposed",
+              by: "routing",
+              project_id: null,
+              title: "Jellyfin",
+              ablage: "Media",
+              change_set_id: "cs1",
+            },
+          ],
+        },
+      },
+    );
+    const chip = await screen.findByTestId("akten-chip");
+    const rows = Array.from(document.querySelectorAll(".talk-row"));
+    expect(rows.find((r) => r.contains(chip))?.textContent).toContain("I asked Administration.");
+    expect(chip.textContent).toContain("Homelab › Backup");
+    // the new Akte is a card inside the answer, not a chip
+    const card = screen.getByTestId("akten-proposal");
+    expect(card.closest(".talk-assistant")?.textContent).toContain("Shall I open an Akte?");
+    expect(screen.getAllByTestId("akten-chip")).toHaveLength(1);
+  });
+
+  it("asks for no Akten in another program's conversation", async () => {
+    const mock = setup({
+      ...CONV,
+      application: "dev",
+      messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hallo zurück")],
+    });
+    await screen.findByText("Hallo zurück");
+    expect(mock.calls.some((c) => c.url.includes("/akten"))).toBe(false);
+  });
+
   it("puts the window's actions and the origin in the header above the stream (#173)", async () => {
     const mock = mockFetch({
       "GET /api/conversations": [CONV],

@@ -244,6 +244,8 @@ export const JSON_ROUTES = {
     m.role === "assistant" ? { ...m, prompt_hash: i < 20 ? HASH1 : HASH2, persona_ref: i < 20 ? "t1@2" : "t2@2" } : m),
     ...FINDING] },
   "/api/conversations/empty": { ...LIST[1], messages: [] },
+  // D138 step 5: the board beside the conversation with Clipper
+  "/api/akten/board": { new: [], working: [], waiting: [], done: [] },
   "/api/chat/models": [{ id: "qwen-7b", topcoat: { nodes: [{ node: "node-amd", loaded: true, state: "available" }] } }],
   "/api/chat/settings": {
     user: { system_prompt: null, temperature: null, default_model: null, address: "du", memory_enabled: true,
