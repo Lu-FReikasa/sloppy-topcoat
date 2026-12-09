@@ -1,3 +1,7 @@
+//go:build !windows
+
+// Parts are containers of a Linux host's stack, reached over unix:///path sockets only (#845).
+
 package parts
 
 import (
