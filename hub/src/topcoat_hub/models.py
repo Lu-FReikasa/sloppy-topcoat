@@ -1041,6 +1041,8 @@ class AgentProposal(Base):
     way_back: Mapped[str] = mapped_column(Text)
     # shown with the proposal and covered by its hash (a push: the diff that will be committed)
     preview: Mapped[str | None] = mapped_column(Text)
+    # a restart's target as the node showed it when the card was made (D132 section 6, rc01)
+    target: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     evidence: Mapped[list[str]] = mapped_column(JSONB, default=list)  # refs of the task's evidence
     content_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(10), default="pending")
@@ -1691,9 +1693,54 @@ class Order(Base):
     chat_message_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("messages.id", ondelete="SET NULL")
     )
+    # the Akte the order belongs to (D138 step 5): the Akte its turn was filed in, or the new one
+    # whose create card the person accepted; None for an order of no Akte (it stays in Secretary)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
     # the employee's own conversation that "talk to … directly" opened (issue #37)
     direct_conversation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
+    )
+    # the check (D140) this order is a part of; its card stands under the checked answer, so
+    # the order gets no work card of its own
+    check_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("check_runs.id", ondelete="SET NULL"), index=True
+    )
+
+
+class CheckRun(Base):
+    """A check of one assistant answer (D140): the plan's parts, each a second look or an order
+    handed to Research, Development or Administration, and later the verdict an agent worded
+    over their results. One per answer (a new press replaces an ended check). Personal (D20):
+    only ever read or written through :mod:`topcoat_hub.check_run`, which scopes by
+    ``user_id``."""
+
+    __tablename__ = "check_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    )
+    message_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("messages.id", ondelete="CASCADE"), unique=True
+    )
+    # planning | running (the parts' own states say when it is done) | failed
+    status: Mapped[str] = mapped_column(String(12), default="planning")
+    # the model's plan held the form (False: the fallback second look)
+    planned: Mapped[bool] = mapped_column(Boolean, default=False)
+    # [{kind, question, state, reason, order_id}]; an order part's state is its order's
+    parts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    # the verdict worded by the agent over the parts' results (D140 point 5); NULL = none
+    verdict: Mapped[str | None] = mapped_column(Text)
+    # NULL (not yet) | wording | worded | none (the agent step failed or timed out: no line)
+    verdict_state: Mapped[str | None] = mapped_column(String(12))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -1738,6 +1785,12 @@ class Project(Base):
     favorite: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     color: Mapped[str | None] = mapped_column(String(20))
     identifier: Mapped[str | None] = mapped_column(String(10))
+    # an Akte reports its finished orders into the conversation that handed them on (D138 step 5,
+    # "report by default"); the person's switch, never an agent's
+    report_orders: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # a confidential Akte reaches Clipper and its reports only as a pointer: its title and that it
+    # is confidential, never its content (D138, amends D65); the person's switch, never an agent's
+    confidential: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # in the trash: hidden, reversible (a project is deleted for good only by hand)
     trashed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revision: Mapped[int] = mapped_column(Integer, default=1)
@@ -2186,6 +2239,51 @@ class ProjectLink(Base):
     valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class TurnFiling(Base):
+    """Which Akte one turn of the conversation with Clipper belongs to (D138 step 5). One row per
+    answer message (``message_id``, the turn's answer). ``state``: ``filed`` (in ``project_id``),
+    ``suggested`` (the routing named ``project_id``, the person confirms with one click),
+    ``proposed`` (a new Akte, waiting on the create card ``change_set_id``) or ``none``.
+    ``by``: who decided it last, ``routing`` or ``person``. Personal (D20): only through
+    :class:`topcoat_hub.akten.TurnFilings`, which scopes by ``user_id``."""
+
+    __tablename__ = "turn_filings"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('filed', 'suggested', 'proposed', 'none')", name="ck_turn_filings_state"
+        ),
+        UniqueConstraint("user_id", "message_id", name="uq_turn_filings_message"),
+        Index("ix_turn_filings_conversation", "user_id", "conversation_id"),
+        Index("ix_turn_filings_project", "user_id", "project_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE")
+    )
+    message_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("messages.id", ondelete="CASCADE")
+    )
+    state: Mapped[str] = mapped_column(String(10))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    # with "proposed": the Ablage and title the create card offers
+    ablage_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    change_set_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_change_sets.id", ondelete="SET NULL")
+    )
+    by: Mapped[str] = mapped_column(String(10), default="routing", server_default="routing")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ProjectReminder(Base):
     """A reminder of a task: at an absolute time, or relative to its due, start or end date.
     ``fire_at`` is the instant it fires (recomputed in the transaction that changes a date; NULL
@@ -2223,7 +2321,7 @@ class ProjectReminder(Base):
 
 
 class ProjectView(Base):
-    """A saved view: a filter, a sort rule and a layout under a title (``project_view_defs.py``).
+    """A saved view: a filter, a sort rule and a layout under a title (``project_saved_views.py``).
     A view with a ``project_id`` belongs to that project, one without works across all of the
     person's projects. ``builtin`` names a seeded view. Personal (D20)."""
 

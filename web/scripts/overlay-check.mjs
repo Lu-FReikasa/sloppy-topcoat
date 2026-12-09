@@ -8,6 +8,7 @@
 // - nothing scrolls, the taskbar and every program that takes input stay on the screen, no program
 //   reaches under the taskbar, no text is cut in title bars, taskbar or navigation;
 // - for one, two and three programs, a maximised one, and with the command palette open;
+// - a chat with a long conversation, wheeled past its end: one scroll area, the composer at the bottom;
 // - per screen size and pixel ratio (the maintainer's two screens differ in DPI), look and language.
 //
 //   npm run build && npm run overlay-layout   (needs `playwright` or `playwright-core` and a Chromium)
@@ -114,6 +115,15 @@ const SCENES = MOCK
       { name: "three", desk: desk(["chat", "dev", "memory"]) },
       { name: "maximised", desk: desk(["chat", "dev"], { maximised: "dev" }) },
       { name: "palette", desk: desk(["chat", "dev"]), palette: true },
+      // a long conversation, scrolled with the wheel past its end: one scroll area, composer at
+      // the bottom (the chat part of the audit)
+      {
+        name: "chat-long",
+        desk: desk(["dev", "chat"], {
+          views: { chat: { module: "page.chat", props: { id: "long" } } },
+        }),
+        wheel: true,
+      },
     ];
 
 // the client's blur with its dark tint (overlay.rs: Color(8, 10, 14, 150)) over a busy desktop
@@ -176,6 +186,10 @@ try {
             .waitForSelector(".dt-taskbar", { timeout: 10000 })
             .catch(() => undefined);
           await page.waitForTimeout(400); // the theme's arrival
+          // a program page loads its chunk on first use (#509): audit the page, not its fallback
+          await page
+            .waitForFunction(() => !document.querySelector(".ws-loading"), null, { timeout: 10000 })
+            .catch(() => problems.push(`${where}: a program page is still loading after 10 s`));
           if (scene.palette) {
             await page.keyboard.press("Control+k");
             await page
@@ -184,6 +198,26 @@ try {
                 problems.push(`${where}: the palette does not open on Ctrl+K`),
               );
             await page.waitForTimeout(150);
+          }
+          if (scene.wheel) {
+            await page
+              .waitForSelector(".talk-row", { timeout: 5000 })
+              .catch(() =>
+                problems.push(`${where}: the conversation did not load`),
+              );
+            const at = await page.evaluate(() => {
+              const r = document
+                .querySelector(".talk-stream")
+                ?.getBoundingClientRect();
+              return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+            });
+            if (at) {
+              await page.mouse.move(at.x, at.y);
+              for (let i = 0; i < 4; i++) {
+                await page.mouse.wheel(0, 5000);
+                await page.waitForTimeout(100);
+              }
+            }
           }
           const m = await page.evaluate(overlayAudit);
           runs++;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
-import { ProposalCard } from "../agent/Proposals";
+import { ProposalCard } from "../shell/ProposalCard";
 import { Dialog } from "../components/Dialog";
 import { describeError, toActionError } from "../errors";
 import type { AgentProposal } from "../types";

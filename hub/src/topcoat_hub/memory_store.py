@@ -63,6 +63,33 @@ MAX_OPEN_PROPOSALS = 10
 REJECTED_SILENCE_DAYS = 90
 EXAMPLE_MAX = 240
 
+# the vector sizes with a nearest-neighbour index (migration mv01, #608): hashing-v1-384, bge-m3
+INDEXED_SIZES = (384, 1024)
+# pgvector from which an index scan keeps looking past rows the WHERE drops (other people, other
+# statuses): before it, HNSW hands over its first ef_search rows and the filter can leave fewer
+# than the LIMIT, so older versions keep the exact scan
+ITERATIVE_SCAN = (0, 8)
+_pgvector: dict[str, tuple[int, ...]] = {}
+
+
+async def _pgvector_version(db: AsyncSession) -> tuple[int, ...]:
+    """The installed pgvector version, read once per process."""
+    if "v" not in _pgvector:
+        raw = await db.scalar(text("SELECT extversion FROM pg_extension WHERE extname = 'vector'"))
+        parts = re.findall(r"\d+", str(raw or "0"))
+        _pgvector["v"] = tuple(int(x) for x in parts[:3])
+    return _pgvector["v"]
+
+
+async def use_vector_index(db: AsyncSession, size: int) -> bool:
+    """Whether a nearest-neighbour query over vectors of ``size`` goes through the index (#608):
+    the size has one and pgvector can scan it iteratively. Then the transaction's scans keep the
+    exact order (``strict_order``) and look further until the LIMIT is filled."""
+    if size not in INDEXED_SIZES or await _pgvector_version(db) < ITERATIVE_SCAN:
+        return False
+    await db.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
+    return True
+
 
 class PlacementError(ValueError):
     """A note cannot go there: a fact about a place or a day of work is always a program's own
@@ -664,14 +691,22 @@ class MemoryStore:
     ) -> list[tuple[MemoryItem, float]]:
         """Live items of this user (same embedder) by cosine similarity, best first."""
         visible, extra = self._visible_sql()
+        size = len(vec)
+        if await use_vector_index(self.db, size):
+            # the form the partial index of this size answers (mv01): the same order, faster
+            dist = f"(embedding::vector({size}) <=> CAST(:q AS vector({size})))"
+            sized = f"AND vector_dims(embedding) = {size} "
+        else:
+            dist, sized = "(embedding <=> CAST(:q AS vector))", ""
         rows = await self.db.execute(
             text(
-                "SELECT id, 1 - (embedding <=> CAST(:q AS vector)) AS sim FROM memory_items "  # noqa: S608 (the fragment is fixed text from _visible_sql)
+                f"SELECT id, 1 - {dist} AS sim FROM memory_items "  # noqa: S608 (fixed text: _visible_sql, an int size)
                 "WHERE user_id = :uid AND embedder = :emb AND embedding IS NOT NULL "
-                "AND status IN ('active', 'disputed') "
+                + sized
+                + "AND status IN ('active', 'disputed') "
                 "AND kind IN ('person', 'preference', 'operational') "
                 + visible
-                + " ORDER BY embedding <=> CAST(:q AS vector) LIMIT :n"
+                + f" ORDER BY {dist} LIMIT :n"
             ),
             {"q": vector_literal(vec), "uid": self.user_id, "emb": embedder, "n": limit, **extra},
         )
@@ -737,16 +772,29 @@ class MemoryStore:
             of = [i.id for i in await self.active(mirror=True)]
         if not of:
             return []
+        # one embedder writes one size; the index of that size answers the inner query (#608)
+        size = await self.db.scalar(
+            text(
+                "SELECT vector_dims(embedding) FROM memory_items "
+                "WHERE user_id = :uid AND embedder = :emb AND embedding IS NOT NULL LIMIT 1"
+            ),
+            {"uid": self.user_id, "emb": embedder},
+        )
+        if size is not None and await use_vector_index(self.db, int(size)):
+            n = int(size)
+            dist = f"(b.embedding::vector({n}) <=> a.embedding::vector({n}))"
+            sized = f"  AND vector_dims(b.embedding) = {n} AND vector_dims(a.embedding) = {n} "
+        else:
+            dist, sized = "(a.embedding <=> b.embedding)", ""
         stmt = text(
-            "SELECT a.id AS a, nb.id AS b, nb.sim AS sim FROM memory_items a "
+            "SELECT a.id AS a, nb.id AS b, nb.sim AS sim FROM memory_items a "  # noqa: S608 (fixed text, an int size)
             "CROSS JOIN LATERAL ("
-            "  SELECT b.id, 1 - (a.embedding <=> b.embedding) AS sim FROM memory_items b "
+            f"  SELECT b.id, 1 - {dist} AS sim FROM memory_items b "
             "  WHERE b.user_id = a.user_id AND b.embedder = a.embedder AND b.id <> a.id "
             "  AND b.status = 'active' AND b.kind IN ('person', 'preference', 'operational') "
             # one memory at a time (D74): the core with the core, a program with itself
             "  AND b.application IS NOT DISTINCT FROM a.application "
-            "  AND b.embedding IS NOT NULL "
-            "  ORDER BY a.embedding <=> b.embedding LIMIT :k"
+            "  AND b.embedding IS NOT NULL " + sized + f"  ORDER BY {dist} LIMIT :k"
             ") nb "
             "WHERE a.user_id = :uid AND a.embedder = :emb AND a.status = 'active' "
             "AND a.kind IN ('person', 'preference', 'operational') AND a.embedding IS NOT NULL "

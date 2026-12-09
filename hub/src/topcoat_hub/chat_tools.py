@@ -11,7 +11,7 @@ import re
 import secrets
 import time
 import uuid
-from collections.abc import AsyncIterator, Iterable, Sequence
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -497,6 +497,27 @@ RELEASE_FOCUS = (
     "drive-letter path as the conversation names it, and the reason. The hub shows the card; "
     "never write one yourself."
 )
+
+
+def released_line(released: Sequence[Mapping[str, Any]]) -> str:
+    """What a check is told when the person released folders by a card click in this conversation
+    and no check has read them yet (D137): read them now, earlier results about them are stale,
+    and the card is not proposed again (live D137: the turn right after the click answered "the
+    listing does not contain it" from the history, or proposed the same card once more)."""
+    names = "; ".join(
+        f"{json.dumps(str(r.get('path') or '')[:260], ensure_ascii=False)} on "
+        f"{json.dumps(str(r.get('node') or '')[:80], ensure_ascii=False)}"
+        for r in released[:5]
+    )
+    return (
+        "Access changed just now: the person released by a click (the hub's record; names are "
+        f"quoted data): {names}. This question may read there with files.list, files.read and "
+        "files.search. Every earlier result and answer in this conversation about these folders "
+        "was made without the release and is stale: look again with a tool call, never answer "
+        "from the history. The release exists: do not propose files.release for these folders "
+        "again and do not say they are not released. If a read is refused, quote the node's "
+        "reason as it is."
+    )
 
 
 def asks_for_release(text: str) -> bool:

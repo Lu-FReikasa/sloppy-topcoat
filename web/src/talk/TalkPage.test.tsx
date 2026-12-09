@@ -181,6 +181,64 @@ describe("TalkPage", () => {
     expect(mock.calls.some((c) => c.url.includes("/orders"))).toBe(false);
   });
 
+  it("shows the Akte of each turn and a new Akte's card in Clipper's conversation (D138)", async () => {
+    setup(
+      {
+        ...CONV,
+        application: "chat",
+        messages: [
+          msg(1, "user", "The backup failed"),
+          msg(2, "assistant", "I asked Administration."),
+          msg(3, "user", "Jellyfin buffers"),
+          msg(4, "assistant", "Shall I open an Akte?"),
+        ],
+      },
+      [CONV],
+      {
+        "GET /api/conversations/c1/akten": {
+          filings: [
+            {
+              message_id: 2,
+              state: "filed",
+              by: "routing",
+              project_id: "a1",
+              title: "Backup",
+              ablage: "Homelab",
+              change_set_id: null,
+            },
+            {
+              message_id: 4,
+              state: "proposed",
+              by: "routing",
+              project_id: null,
+              title: "Jellyfin",
+              ablage: "Media",
+              change_set_id: "cs1",
+            },
+          ],
+        },
+      },
+    );
+    const chip = await screen.findByTestId("akten-chip");
+    const rows = Array.from(document.querySelectorAll(".talk-row"));
+    expect(rows.find((r) => r.contains(chip))?.textContent).toContain("I asked Administration.");
+    expect(chip.textContent).toContain("Homelab › Backup");
+    // the new Akte is a card inside the answer, not a chip
+    const card = screen.getByTestId("akten-proposal");
+    expect(card.closest(".talk-assistant")?.textContent).toContain("Shall I open an Akte?");
+    expect(screen.getAllByTestId("akten-chip")).toHaveLength(1);
+  });
+
+  it("asks for no Akten in another program's conversation", async () => {
+    const mock = setup({
+      ...CONV,
+      application: "dev",
+      messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hallo zurück")],
+    });
+    await screen.findByText("Hallo zurück");
+    expect(mock.calls.some((c) => c.url.includes("/akten"))).toBe(false);
+  });
+
   it("puts the window's actions and the origin in the header above the stream (#173)", async () => {
     const mock = mockFetch({
       "GET /api/conversations": [CONV],
@@ -216,11 +274,45 @@ describe("TalkPage", () => {
       ],
     });
     const mark = await screen.findByTestId("screen-read-mark");
-    expect(mark.textContent).toBe("Bildschirm gelesen: kein Internet, kein Gedächtnis");
-    expect(screen.getByTestId("talk-head").contains(mark)).toBe(true);
+    expect(mark.textContent).toBe("Bildschirm gelesen, kein Gedächtnis");
+    // in the origin's one line, not a line of its own
+    expect(screen.getByTestId("chat-origin").contains(mark)).toBe(true);
     // the origin beside it says what holds now, not "internet on"
     expect(screen.getByTestId("talk-head").textContent).toContain("Internet aus");
     expect(screen.getByTestId("talk-head").textContent).not.toContain("Internet an");
+  });
+
+  it("keeps the header to one short line: the tool list, in the person's language, behind Tools", async () => {
+    const tools = {
+      groups: [
+        { key: "docker", label: "Docker containers, their logs and compose projects" },
+        { key: "brand-new", label: "Brand-new group" },
+      ],
+      nodes: [],
+      internet: { node: null },
+    };
+    const mock = setup({ ...CONV, messages: [msg(1, "user", "Hello?")] }, [CONV], {
+      "GET /api/chat/tools": tools,
+      "GET /api/chat/tools?application=chat": tools,
+    });
+    await screen.findByText("Hello?");
+    await waitFor(() => expect(mock.calls.some((c) => c.url.startsWith("/api/chat/tools"))).toBe(true));
+    const origin = screen.getByTestId("chat-origin");
+    const button = screen.getByTestId("chat-origin-tools-button");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("chat-origin-tools")).toBeNull();
+    expect(button.textContent).toBe("Werkzeuge");
+    expect(origin.textContent).toMatch(/Internet (an|aus)/);
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const list = screen.getByTestId("chat-origin-tools");
+    expect(button.getAttribute("aria-controls")).toBe(list.id);
+    await waitFor(() => expect(list.textContent).toContain("Docker-Container"));
+    // the hub's English label is the fallback for a group the GUI has no name for
+    expect(list.textContent).toContain("Brand-new group");
+    expect(list.textContent).not.toContain("Docker containers, their logs");
+    fireEvent.click(button);
+    expect(screen.queryByTestId("chat-origin-tools")).toBeNull();
   });
 
   it("shows no screen mark in a chat that never read the screen", async () => {
@@ -1122,26 +1214,25 @@ describe("pointing at code (E8-01)", () => {
     await waitFor(() => expect(input.value).toBe("Wie wurde das beantwortet?"));
   });
 
-  it("shows the number of a message and the two buttons under it", async () => {
+  it("shows the number of a message and ⋯ under it, the two ways to point at it behind ⋯ (D140)", async () => {
     setup({
       ...CONV,
       messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")],
     });
     expect(await screen.findByText("#2")).toBeTruthy();
-    expect(
-      screen.getAllByRole("button", { name: "In Entwicklung untersuchen" }),
-    ).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Mehr zu dieser Nachricht" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "In Entwicklung untersuchen" })).toBeNull();
   });
 
-  it("puts 'Have it checked' in the answer's footer as a small button, not as a bar of its own (#77)", async () => {
+  it("puts one 'Check' in the answer's footer as a small button, not as a bar of its own (#77, D140)", async () => {
     const mock = setup(
       { ...CONV, messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")] },
       [CONV],
       { "POST /api/messages/2/review": { started: true } },
     );
-    const ask = await screen.findByRole("button", { name: "Prüfen lassen" });
+    const ask = await screen.findByRole("button", { name: "Prüfen" });
     // one per answer, in the line with the answer's time and number, none under the question
-    expect(screen.getAllByRole("button", { name: "Prüfen lassen" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Prüfen" })).toHaveLength(1);
     const footer = ask.closest(".message-line");
     expect(footer?.textContent).toContain("#2");
     fireEvent.click(ask);

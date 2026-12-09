@@ -91,6 +91,29 @@ LEARNED_CONFIDENCE_CAP = 0.6  # a note nobody confirmed: below what the user sta
 SUMMARY_MAX = 600  # characters of the running summary text
 
 
+TEST_TITLE_PREFIX = "TEST"  # chats of the live scripts (live_cases, live_chat_check, live_suite)
+
+
+def is_test_title(title: str | None) -> bool:
+    """A conversation the scripts in scripts/dev opened to measure the hub: ``TEST …``."""
+    return (title or "").startswith(TEST_TITLE_PREFIX)
+
+
+def without_turns(rows: list[Any], answers: set[int]) -> list[Any]:
+    """``rows`` (oldest first) without the answers in ``answers`` and the person's messages
+    they answer (the user rows right before each)."""
+    if not answers:
+        return rows
+    out: list[Any] = []
+    for row in rows:
+        if row.id in answers:
+            while out and out[-1].role == "user":
+                out.pop()
+            continue
+        out.append(row)
+    return out
+
+
 def transcript_of(rows: list[Any]) -> str:
     """The last part of the chat as text for a prompt."""
     lines = [f"{r.role}: {r.content.strip()[:MESSAGE_CHARS]}" for r in rows[-TRANSCRIPT_MESSAGES:]]
@@ -260,10 +283,16 @@ class ChatDigester:
         self.memory = memory
         self.reviewer = reviewer
         self.settings = settings
-        # chats waiting for a node that can take their work: chat -> user (arrival order)
+        # chats waiting for their summary (pass 1): chat -> user (a dict keeps the arrival order)
         self._pending: dict[uuid.UUID, uuid.UUID] = {}
-        self._draining = False
+        # chats whose summary stands and that wait for a checker (pass 2): chat -> (user, author)
+        self._checks: dict[uuid.UUID, tuple[uuid.UUID, tuple[str | None, str | None]]] = {}
+        self._pumping = False
         self._again = False
+        self._summary_running = False
+        self._summary_blocked = False  # the last summary found no node: wait for a kick
+        self._claimed: dict[str, int] = {}  # nodes this queue started a check on (picked, running)
+        self._dirty: set[uuid.UUID] = set()  # got a new answer while a look at it was running
         self._owners: dict[uuid.UUID, uuid.UUID] = {}  # chat -> user, for the status
         self._active: dict[uuid.UUID, uuid.UUID] = {}  # chats being digested right now
 
@@ -274,14 +303,16 @@ class ChatDigester:
         def mine(chats: Any) -> int:
             return sum(1 for c in chats if user_id is None or self._owners.get(c) == user_id)
 
-        return {"running": mine(self._active), "waiting": mine(self._pending)}
+        waiting = (set(self._pending) | set(self._checks)) - set(self._active)
+        return {"running": mine(self._active), "waiting": mine(waiting)}
 
     def work_state(self, conversation_id: uuid.UUID) -> str:
         """What the background still does for this chat: ``running``, ``waiting`` (queued for a
         node) or ``idle``. The chat never waits for any of it; the page only says so."""
         if conversation_id in self._active:
             return "running"
-        return "waiting" if conversation_id in self._pending else "idle"
+        queued = conversation_id in self._pending or conversation_id in self._checks
+        return "waiting" if queued else "idle"
 
     def _bg(self) -> Background:
         return current(self, "chat_end")
@@ -292,49 +323,154 @@ class ChatDigester:
             self.enqueue(user_id, conversation_id)
 
     def enqueue(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
-        """Queue one chat (once; a chat already waiting keeps its place)."""
+        """Queue one chat (once; a chat already waiting keeps its place). A chat that waits for
+        its check goes back to the summary: the check would read an old state."""
         self._owners[conversation_id] = user_id
-        self._pending.setdefault(conversation_id, user_id)  # a dict keeps the arrival order
+        if conversation_id in self._active:
+            self._dirty.add(conversation_id)  # looked at now: once more when that ends
+        if conversation_id not in self._active:
+            self._checks.pop(conversation_id, None)
+        self._pending.setdefault(conversation_id, user_id)
         self.kick()
 
     def kick(self) -> None:
-        """Work the queue while a node takes the work. Called when a chat is queued and whenever a
-        node's queue frees a place (the gateway's free listeners): there is no timer to wait for."""
-        if self._draining:
-            self._again = True  # a node freed while we work: look once more before stopping
-            return
-        if not self._pending:
-            return
-        self._draining = True  # claimed here, so a second call in the same breath waits
-        spawn(self._drain())
+        """Work the queue while nodes take the work. Called when a chat is queued and whenever a
+        node's queue frees a place (the gateway's free listeners): there is no timer to wait for.
 
-    async def _drain(self) -> None:
-        """Finish the queued chats in order. A chat that finds no node to take it (``busy``) stays
-        where it is, and the next free node starts the queue again."""
-        self._again = False
+        The queue has two stages that run side by side (#891): one summary at a time (the
+        background model on its node) and a check for every free node that may check. So the
+        fast node writes the next summary while a slow node checks the last one, and the queue
+        never stands behind the slowest checker."""
+        self._summary_blocked = False  # something changed: a refused summary may try again
+        self._wake()
+
+    def _wake(self) -> None:
+        if self._pumping:
+            self._again = True  # a node freed while we look: look once more before stopping
+            return
+        if not self._pending and not self._checks:
+            return
+        self._pumping = True  # claimed here, so a second call in the same breath waits
+        spawn(self._pump())
+
+    async def _pump(self) -> None:
+        """Start what can start now: the next summary when none runs, and a check on each free
+        node. Every finished look wakes the queue again."""
         try:
-            while self._pending:
-                conversation_id, user_id = next(iter(self._pending.items()))
+            while True:
+                self._again = False
+                if not self._summary_running and not self._summary_blocked:
+                    nxt = next(
+                        ((c, u) for c, u in self._pending.items() if c not in self._active), None
+                    )
+                    if nxt is not None:
+                        self._summary_running = True
+                        self._active[nxt[0]] = nxt[1]
+                        spawn(self._run_summary(nxt[1], nxt[0]))
                 try:
-                    outcome = await self.close(user_id, conversation_id)
+                    await self._start_checks()
                 except asyncio.CancelledError:
                     raise
                 except Exception:
-                    log.exception("chat digest failed for %s", conversation_id)
-                    outcome = "failed"
-                if outcome == "busy":
-                    if self._again:
-                        self._again = False
-                        continue
+                    log.exception("chat digest: starting the checks failed")
+                if not self._again:
                     return
-                self._pending.pop(conversation_id, None)
         finally:
-            self._draining = False
+            self._pumping = False
+
+    @background_work
+    async def _run_summary(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
+        """Pass 1 of one queued chat; a chat that is due for a check moves to the check stage."""
+        try:
+            outcome = await self._summary_stage(user_id, conversation_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("chat summary failed for %s", conversation_id)
+            outcome = "failed"
+        finally:
+            self._active.pop(conversation_id, None)
+            self._summary_running = False
+        if outcome == "busy":
+            self._dirty.discard(conversation_id)
+            self._summary_blocked = True  # it stays first; the next free node starts it
+            self._wake()  # the checks may still start
+            return
+        if conversation_id in self._dirty:
+            self._dirty.discard(conversation_id)  # a new answer came: summarise once more
+        else:
+            self._pending.pop(conversation_id, None)
+            if isinstance(outcome, tuple):
+                self._checks[conversation_id] = (user_id, outcome)
+        self._wake()
+
+    async def _start_checks(self) -> None:
+        """Give each chat that waits for its check a free checker. "Free" means the node does
+        nothing for the hub now and this queue started nothing there: a busy node counts as one
+        that cannot check, so the author's own model on a free node checks rather than the queue
+        waiting for the other model (the rules of :func:`pick_checker` stay: never a load that
+        pushes a model out, another model before the own one)."""
+        waiting = [(c, v) for c, v in self._checks.items() if c not in self._active]
+        if not waiting:
+            return
+        bg = self._bg()
+        if not bg.on or not bg.step("check").on:
+            for c, _v in waiting:
+                self._checks.pop(c, None)  # the flow wants no second look: the summary stands
+            return
+        models = await self.gateway.list_models()
+        allowed = self.gateway.background_allowed()
+        chain = await self.gateway.resolver.chain("check")
+        configured = ""  # no model is named for the check: the hub picks one (#611)
+        nodes = {e["node"] for m in models for e in m["topcoat"]["nodes"]}
+        busy = {a["node"] for a in self.gateway.activity()} | set(self._claimed)
+        for conversation_id, (user_id, author) in waiting:
+            if conversation_id in self._active or conversation_id not in self._checks:
+                continue
+            free = (nodes if allowed is None else allowed & nodes) - busy
+            picked = pick_checker(models, author[0], author[1], configured, chain, free)
+            if picked is None:
+                if pick_checker(models, author[0], author[1], configured, chain, allowed) is None:
+                    picked_none: tuple[str, str] | None = None  # nobody could check at all
+                    self._active[conversation_id] = user_id
+                    spawn(self._run_check(user_id, conversation_id, picked_none))
+                continue  # every node that could check is busy: the next free one starts it
+            node = picked[1]
+            busy.add(node)
+            self._claimed[node] = self._claimed.get(node, 0) + 1
+            self._active[conversation_id] = user_id
+            spawn(self._run_check(user_id, conversation_id, picked))
+
+    @background_work
+    async def _run_check(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, picked: tuple[str, str] | None
+    ) -> None:
+        try:
+            outcome = await self._check_stage(user_id, conversation_id, picked)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("chat check failed for %s", conversation_id)
+            outcome = "failed"
+        finally:
+            self._active.pop(conversation_id, None)
+            if picked is not None:
+                left = self._claimed.get(picked[1], 1) - 1
+                if left > 0:
+                    self._claimed[picked[1]] = left
+                else:
+                    self._claimed.pop(picked[1], None)
+        self._checks.pop(conversation_id, None)
+        if outcome == "stale" or conversation_id in self._dirty:
+            self._dirty.discard(conversation_id)
+            self._pending.setdefault(conversation_id, user_id)  # summary first, then the check
+        self._wake()
 
     def stop(self) -> None:
         """The hub is going down: nothing is queued any more (the unfinished chats are caught up
         again after the restart)."""
         self._pending.clear()
+        self._checks.clear()
 
     async def catch_up(self, user_id: uuid.UUID | None = None, hours: int | None = None) -> int:
         """After a restart: queue every chat that finished (or half-finished) while the hub was
@@ -354,6 +490,7 @@ class ChatDigester:
                         "LEFT JOIN chat_digests d ON d.conversation_id = c.id "
                         "WHERE COALESCE(s.memory_enabled, true) "
                         "AND (CAST(:uid AS uuid) IS NULL OR c.user_id = CAST(:uid AS uuid)) "
+                        "AND c.title NOT LIKE 'TEST%' "
                         "AND NOT EXISTS (SELECT 1 FROM messages k WHERE k.conversation_id = c.id "
                         "AND k.user_id = c.user_id AND k.screen_read) "
                         "GROUP BY c.id, c.user_id, d.last_message_id, d.status "
@@ -387,7 +524,7 @@ class ChatDigester:
                         "SELECT c.id AS cid FROM conversations c "
                         "JOIN messages m ON m.conversation_id = c.id AND m.user_id = c.user_id "
                         "LEFT JOIN chat_digests d ON d.conversation_id = c.id "
-                        "WHERE c.user_id = :u "
+                        "WHERE c.user_id = :u AND c.title NOT LIKE 'TEST%' "
                         "AND NOT EXISTS (SELECT 1 FROM messages k WHERE k.conversation_id = c.id "
                         "AND k.user_id = c.user_id AND k.screen_read) "
                         "GROUP BY c.id, d.last_message_id, d.status "
@@ -411,6 +548,8 @@ class ChatDigester:
         if enabled is False or len(rows) < self.settings.chat_digest_min_messages:
             return "skipped"
         if await self._marked(user_id, conversation_id):
+            return "skipped"
+        if await self._test_chat(user_id, conversation_id):
             return "skipped"
         if not self._bg().step("summary").on:
             return "skipped"
@@ -462,13 +601,59 @@ class ChatDigester:
                 {"u": user_id},
             )
             digest = await DigestStore(db, user_id).get(conversation_id)
-        return rows, enabled, digest
+            # the turns that read an Akte stay in this conversation: their content reaches no
+            # summary that another conversation reads; the turns filed into an Akte are kept by
+            # the Akte, so "Discussed last" leaves them out as well (D138 step 5, amends D100)
+            kept_out = set(
+                (
+                    await db.execute(
+                        text(
+                            "SELECT message_id FROM project_events WHERE user_id = :u "
+                            "AND conversation_id = :c AND kind = 'akte.read' "
+                            "AND message_id IS NOT NULL "
+                            "UNION SELECT message_id FROM turn_filings WHERE user_id = :u "
+                            "AND conversation_id = :c AND state = 'filed' "
+                            "AND project_id IS NOT NULL"
+                        ),
+                        {"c": conversation_id, "u": user_id},
+                    )
+                ).scalars()
+            )
+            kept = without_turns(list(rows), kept_out)
+            # a turn filed after the summary was written (the person confirmed a suggestion, a
+            # create card was applied) leaves "Discussed last" too: its statements are dropped
+            # from the stored digest, without a model
+            gone = {r.id for r in rows} - {r.id for r in kept}
+            refs = (digest.summary_refs or []) if digest is not None else []
+            if digest is not None and gone and any(r.get("message_id") in gone for r in refs):
+                left = [r for r in refs if r.get("message_id") not in gone]
+                digest.summary_refs = left
+                digest.summary = compose_summary(left)
+                await db.commit()
+        return kept, enabled, digest
 
     async def _close(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
+        """Both passes one after the other (a direct call; the queue runs them as two stages)."""
+        stage = await self._summary_stage(user_id, conversation_id)
+        if isinstance(stage, str):
+            return stage
+        try:  # the checking node must take the model; whether somebody chats is no matter
+            await self.gateway.route(await self.memory._model())
+        except GatewayError:
+            return "busy"
+        return await self._check_stage(user_id, conversation_id, None)
+
+    async def _summary_stage(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> str | tuple[str | None, str | None]:
+        """Pass 1 where it is due. Returns the author (model, node) when the chat waits for its
+        check, else ``skipped``, ``busy`` or ``failed``."""
         rows, enabled, digest = await self._load(user_id, conversation_id)
         if enabled is False or len(rows) < self.settings.chat_digest_min_messages:
             return "skipped"
         if await self._marked(user_id, conversation_id):
+            return "skipped"
+        if await self._test_chat(user_id, conversation_id):
             return "skipped"
         bg = self._bg()
         if not bg.on or not bg.step("summary").on:
@@ -482,16 +667,39 @@ class ChatDigester:
                 return "busy"
             if summary is None:
                 return "failed"
-            summary_text, author = summary
+            author = summary[1]
         else:  # pass 1 is done for this state, pass 2 was not (a restart, a busy node)
-            summary_text, author = digest.summary, (digest.author_model, digest.author_node)
+            author = (digest.author_model, digest.author_node)
         if not bg.step("check").on:
             return "skipped"  # the summary stands; the flow wants no second look
-        try:  # the checking node must take the model; whether somebody chats is no matter
-            await self.gateway.route(await self.memory._model())
-        except GatewayError:
-            return "busy"
-        return await self._check(user_id, conversation_id, rows, summary_text, author)
+        return author
+
+    async def _check_stage(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, picked: tuple[str, str] | None
+    ) -> str:
+        """Pass 2 of the stored summary. ``stale`` when the chat got a new answer since (its
+        summary comes first again); ``picked`` is the checker the queue chose (``None``: choose)."""
+        rows, enabled, digest = await self._load(user_id, conversation_id)
+        if enabled is False or digest is None or not rows:
+            return "skipped"
+        if digest.last_message_id != rows[-1].id:
+            return "stale"
+        if digest.status == "checked":
+            return "skipped"
+        if not self._bg().step("check").on:
+            return "skipped"
+        author = (digest.author_model, digest.author_node)
+        return await self._check(user_id, conversation_id, rows, digest.summary, author, picked)
+
+    async def _test_chat(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
+        """A test chat (title ``TEST …``, written by the scripts in scripts/dev) teaches nothing:
+        no summary, no learned notes (#891)."""
+        async with self.sessionmaker() as db:
+            title = await db.scalar(
+                text("SELECT title FROM conversations WHERE id = :c AND user_id = :u"),
+                {"c": conversation_id, "u": user_id},
+            )
+        return is_test_title(title)
 
     async def _summarise(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, rows: list[Any], digest: Any = None
@@ -502,13 +710,8 @@ class ChatDigester:
         stored; ``"busy"`` if the try failed because the node could not take it now (offline,
         busy, restarting: worth trying again later); ``None`` if it could not be written."""
         tries: list[tuple[str, str | None]] = []
-        named = self._bg().step("summary").model
-        chosen = named or await self.memory._model()
-        log.info(
-            "pick: chat summary by %s (source=%s)",
-            chosen,
-            "flow step" if named else "background role",
-        )
+        chosen = await self.memory._model()
+        log.info("pick: chat summary by %s (source=background role)", chosen)
         model, sep, node = chosen.rpartition("@")
         tries.append((model, node) if sep else (chosen, None))
         refs = (digest.summary_refs if digest else None) or []
@@ -607,17 +810,20 @@ class ChatDigester:
         rows: list[Any],
         summary: str,
         author: tuple[str | None, str | None],
+        picked: tuple[str, str] | None = None,
     ) -> str:
-        """Pass 2: another model checks the summary and learns from the chat."""
+        """Pass 2: another model checks the summary and learns from the chat. ``picked``: the
+        checker the queue already chose for a free node."""
         bg = self._bg()
-        picked = pick_checker(
-            await self.gateway.list_models(),
-            author[0],
-            author[1],
-            bg.step("check").model,
-            await self.gateway.resolver.chain("check"),
-            self.gateway.background_allowed(),
-        )
+        if picked is None:
+            picked = pick_checker(
+                await self.gateway.list_models(),
+                author[0],
+                author[1],
+                "",  # no model is named for the check: the hub picks one
+                await self.gateway.resolver.chain("check"),
+                self.gateway.background_allowed(),
+            )
         if picked is None:
             await self._finish(user_id, conversation_id, "no_checker", None, 0, summary)
             return "no_checker"

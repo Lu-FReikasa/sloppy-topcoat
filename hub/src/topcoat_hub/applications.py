@@ -22,6 +22,8 @@ class Application:
     accent: str
     hue: int
     names: dict[str, str]
+    task_target: bool = False  # a task of a project can run in it
+    admin_only: bool = False  # only an administrator's task may use it
 
     def name(self, language: str) -> str:
         return self.names.get(language) or self.names.get("en") or self.key
@@ -36,7 +38,14 @@ def _path() -> Path:
 def load() -> tuple[Application, ...]:
     raw = json.loads(_path().read_text(encoding="utf-8"))
     out = tuple(
-        Application(a["key"], a["accent"], int(a["hue"]), dict(a["name"]))
+        Application(
+            a["key"],
+            a["accent"],
+            int(a["hue"]),
+            dict(a["name"]),
+            task_target=bool(a.get("task_target", False)),
+            admin_only=bool(a.get("admin_only", False)),
+        )
         for a in raw["applications"]
     )
     if not out or len({a.key for a in out}) != len(out):
@@ -46,6 +55,16 @@ def load() -> tuple[Application, ...]:
 
 def keys() -> tuple[str, ...]:
     return tuple(a.key for a in load())
+
+
+def task_targets() -> tuple[str, ...]:
+    """The applications a task of a project can run in (``run.application``), in file order."""
+    return tuple(a.key for a in load() if a.task_target)
+
+
+def admin_only() -> tuple[str, ...]:
+    """The task targets only an administrator's task may use: the administration has machines."""
+    return tuple(a.key for a in load() if a.task_target and a.admin_only)
 
 
 def get(key: str) -> Application | None:

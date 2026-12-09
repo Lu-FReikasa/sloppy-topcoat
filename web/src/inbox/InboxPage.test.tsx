@@ -254,6 +254,27 @@ describe("InboxPage", () => {
     window.removeEventListener(INTENT_EVENT, heard);
   });
 
+  it("names the Akte of an order and opens it (D138)", async () => {
+    const akte = { id: "p1", title: "Backup R" };
+    const ref = { module: "page.project", props: { project: "p1" }, akte };
+    const { api } = hub([
+      item("a", { kind: "order_done", title: "Compare two backup tools", ref }),
+      item("c", { kind: "order_done", title: "Backup R", ref }),
+    ]);
+    render(<InboxPage api={api} tick={0} />);
+    const row = await screen.findByRole("button", { name: /Compare two backup tools/ });
+    expect(within(row).getByText("Backup R")).toBeTruthy();
+    // a confidential Akte's item is called by the Akte: its title is not said twice
+    const secret = screen.getByRole("button", { name: /^\S+\s*Backup R/ });
+    expect(within(secret).getAllByText("Backup R")).toHaveLength(1);
+    fireEvent.click(row);
+    const reading = await screen.findByTestId("inbox-reading");
+    expect(within(reading).getByText("Ein Auftrag einer Akte ist fertig", { exact: false })).toBeTruthy();
+    expect(within(reading).getByTestId("inbox-akte").textContent).toBe("Akte: Backup R");
+    fireEvent.click(within(reading).getByRole("button", { name: "Zeigen" }));
+    expect(takeIntent()).toEqual({ module: "page.project", props: { project: "p1" } });
+  });
+
   it("offers a retry when the inbox cannot be loaded", async () => {
     const mock = mockFetch({
       "GET /api/inbox": () => jsonResponse({ detail: "down" }, 503),

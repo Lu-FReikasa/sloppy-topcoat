@@ -348,6 +348,7 @@ function emptyBackend(): BackendEntry {
     layers: 0,
     moeLayers: null,
     noHost: false,
+    kvCacheType: "",
   };
 }
 
@@ -417,6 +418,17 @@ function BackendRow({ item, set }: { item: BackendEntry; set: (next: BackendEntr
         />{" "}
         {t("nodeConfig.backends.noHost")}
       </label>
+      <select
+        aria-label={t("nodeConfig.backends.kvCache")}
+        title={t("nodeConfig.backends.kvCache")}
+        value={item.kvCacheType}
+        onChange={(e) => set({ ...item, kvCacheType: e.target.value as BackendEntry["kvCacheType"] })}
+      >
+        <option value="">{t("nodeConfig.backends.kvDefault")}</option>
+        <option value="q8_0">{t("nodeConfig.backends.kvQ8")}</option>
+        <option value="q4_0">{t("nodeConfig.backends.kvQ4")}</option>
+        <option value="f16">{t("nodeConfig.backends.kvF16")}</option>
+      </select>
     </>
   );
 }

@@ -58,7 +58,9 @@ A/B of two research programs (#354): `research_ab.py run QUESTIONS.json` asks ea
 metadata, revisions, wall time, time to the first draft, node use from the steps), the blind pairs `pairs/qNN/A.md`/`B.md`
 and their key; `research_ab.py table DIR --prefs prefs.json` applies the rule to adopt the candidate (backed share not lower,
 sources and hosts higher, preferred in 6 of 8 blind pairs, at most 1.25x the time). The example list is
-`research_ab.example.json`; keep the real one outside the repository.
+`research_ab.example.json`; keep the real one outside the repository. `research_ab.py stages DIR` shows where each run's
+time went (per top-level block: wall time, model time over all lanes, tool waits), each node's busy time and model changes
+(likely reloads) and the run's GPU seconds; `--avoid NODE[,NODE]` (on `run`, `table` and `stages`) flags a run that used a node the measurement must leave alone.
 
 Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint` (ruff and the mypy baseline), web `npm test`. Then push, open the PR and
 carry on; do not wait for GitHub CI (hub job ~13 min). `remote-ci.sh` ships only the files that differ from `origin/main`
@@ -180,7 +182,7 @@ Admin endpoints use `require_admin`, which accepts only the admin token — a ke
 | GET | `/api/nodes` | admin token | nodes with state + latest inventory/heartbeat |
 | GET | `/api/nodes/{id}` | admin token | node detail incl. config and last 50 events |
 | GET | `/api/nodes/{id}/events?limit=` | admin token | event log |
-| POST | `/api/nodes/{id}/actions` | admin token | `{name, args}` → node `action_result` body; a successful manual `models.unload` clears `auto_reload` of resident models, `models.load` sets it again (E1-06) |
+| POST | `/api/nodes/{id}/actions` | admin token | `{name, args}` → node `action_result` body; a successful manual `models.unload` clears `auto_reload` of resident models, `models.load` sets it again (E1-06); `capability.invoke`/`capability.execute` and `workshop.manage`/`build.manage`/`hub.manage` are refused (403 `not_allowed`): capabilities run through `POST /api/nodes/{id}/capabilities/{name}`, the manage steps from their own pages |
 | PUT | `/api/nodes/{id}/config` | admin token | replace the node config (validated against `node_config` schema, pushed to the node) |
 | PUT / DELETE | `/api/nodes/{id}/residents/{model}` | admin token | "Automatisch bereithalten": create or replace the model's `config.residents` entry (`{priority?, context_length?, auto_reload?}`, defaults 50 / – / true) or remove it (idempotent); returns `{config, config_hash, changed}` |
 | GET | `/api/nodes/{id}/benchmarks` | admin token | latest 200 `node_benchmarks` rows |
@@ -567,7 +569,8 @@ the browser's navigation shell second. Two tools, so nobody has to take screensh
 
 **1. Simulated overlay (anyone, no client, no hub).** `web/scripts/overlay-check.mjs` loads the built GUI as
 the client does: `?overlay=1&screen=s1`, with `window.topcoatClient.config` set before the page starts. Against
-the faked hub it checks one, two and three programs, a maximised one and the open command palette, on four
+the faked hub it checks one, two and three programs, a maximised one, the open command palette and a chat
+with a long conversation wheeled past its end (one scroll area, the composer at the bottom), on four
 screens (1920x1080, 2560x1440 at 150 %, 1366x768, 1280x800), three looks, German and English: overlay mode
 is on, the page paints no ground that covers the screen, nothing scrolls, the taskbar and the programs stay
 on the screen and off the taskbar, no text is cut in title bars, taskbar or navigation, no page errors.
@@ -577,7 +580,7 @@ picture or connection from somewhere else shows up here, not first on the hub.
 `SHOTS` keeps each step twice: see-through, and `-desk.png` over a busy desktop with the client's tint.
 
 ```
-cd web && npm run build && npm run overlay-layout                         # all 160 checks
+cd web && npm run build && npm run overlay-layout                         # all 192 checks
 SCREENS=2560x1440@1.5 LANGS=de LOOKS=terminal SHOTS=/tmp/shots npm run overlay-layout
 CHANNEL=msedge npm run overlay-layout                                     # Windows: the installed Edge
 ```

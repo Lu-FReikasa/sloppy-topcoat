@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -219,39 +220,44 @@ func (o Options) forCall(ctx context.Context) (Options, error) {
 }
 
 // releaseRootRefused says why a released folder may not be read, whatever the card said. It runs
-// on every call, on the folder as configured and as resolved.
+// on every call, on the folder as configured and as resolved. Each refusal names its own reason
+// (live D137: one sentence for all of them became "no folder is released" in the answer), and
+// says that the folder is never released this way, so it is not read as a release that is missing.
 func (o Options) releaseRootRefused(root string) error {
 	win := o.filesWin()
-	refuse := inputErr("this folder cannot be released: a drive root, the system folder, the profiles folder, a whole profile, a network or removable drive, or a folder of the deny list")
-	if linkInPath(root) {
+	refuse := func(why string) error {
+		return inputErr("this folder cannot be released: %s. It is never released this way, whatever a card said; nothing was read", why)
+	}
+	if link := firstLinkInPath(root); link != "" {
 		// Since Go 1.23 EvalSymlinks does not follow junctions or mount points on Windows, so the
 		// resolved form below would still be the link's own name while os.OpenRoot follows it: a
 		// released folder must be reached without any link, junction or mounted volume.
-		return refuse
+		return refuse(fmt.Sprintf("its path leads through a link (a junction, symlink or mounted volume) at %s, and Topcoat does not follow links when it releases a folder. Release the folder the link points to instead, if that one may be read", link))
 	}
 	for _, p := range []string{root, o.resolvedOr(root)} {
 		segs := splitPath(p, win)
 		if len(segs) < 1 || (win && len(segs) < 2) {
-			return refuse // a drive or filesystem root
+			return refuse("it is a whole drive (a drive or filesystem root)")
 		}
 		for _, s := range segs {
 			if SecretName(s) || releaseDenied(s, o.ReleaseDeny) {
-				return refuse
+				return refuse(fmt.Sprintf("the name %q marks a place that is never read (passwords, browser data, keys, system folders)", s))
 			}
 		}
 		if o.belowNodeDir(p) {
-			return refuse
+			return refuse("it is or lies in one of the node's own folders (its data, keys or program)")
 		}
 		if win {
 			if !o.fixedVolume(p) {
-				return refuse
+				return refuse("it is not on a local fixed drive (a network, removable or mapped drive)")
 			}
 			sys, prof := o.systemRoot(), o.profilesDir()
 			if sys == "" || prof == "" {
-				return refuse // where Windows keeps itself or the profiles is unknown: fail closed
+				// where Windows keeps itself or the profiles is unknown: fail closed
+				return refuse("the node cannot tell where Windows and the user profiles are")
 			}
 			if _, below := segmentsBelow(p, sys, true); below {
-				return refuse
+				return refuse("it is the Windows folder or lies in it")
 			}
 			{
 				if _, below := segmentsBelow(p, prof, true); below {
@@ -264,26 +270,70 @@ func (o Options) releaseRootRefused(root string) error {
 		}
 		for _, n := range releaseNeverLinux {
 			if _, below := segmentsBelow(p, n, false); below {
-				return refuse
+				return refuse(fmt.Sprintf("it lies in %s, which is never released", n))
 			}
 		}
 	}
 	return nil
 }
 
-// linkInPath reports whether p or a folder above it is a symlink, a junction or another reparse
-// point (a mounted volume). A part that does not exist is no link.
-func linkInPath(p string) bool {
+// releaseCheckProp is the files.list input that asks whether a folder could be released, on a node
+// that takes releases (D137): the hub asks it before it shows a card, so the person never clicks
+// a release the node would refuse.
+func releaseCheckProp(o Options) string {
+	if !o.ReleasesOn {
+		return ""
+	}
+	return `,"check_release":{"type":"boolean","description":"with path: only say whether that folder could be released once (D137), by the rules every read under a release checks; nothing is listed or read"}`
+}
+
+// releaseCheck answers check_release: whether the folder could be released, and if not, the
+// node's reason. It reads nothing and lists nothing; it runs the checks of every read under a
+// release (links, drives, system and profile folders, the node's own folders, the deny list) on
+// the path as written. That the folder exists is not checked (it is not said either).
+func (o Options) releaseCheck(path string) (any, error) {
+	if !o.ReleasesOn {
+		return nil, inputErr("this node takes no folder releases")
+	}
+	if o.release != nil {
+		return nil, inputErr("check_release is not taken under a release")
+	}
+	if path == "" || len(path) > 1024 {
+		return nil, inputErr("check_release needs the folder's full path")
+	}
+	if err := protocol.ValidReadRoot(path); err != nil {
+		return map[string]any{"path": path, "releasable": false, "reason": "the path is not a full, plain folder path: " + err.Error()}, nil
+	}
+	if err := o.formRefused(path); err != nil {
+		return map[string]any{"path": path, "releasable": false, "reason": err.Error()}, nil
+	}
+	if err := o.releaseRootRefused(path); err != nil {
+		return map[string]any{"path": path, "releasable": false, "reason": err.Error()}, nil
+	}
+	return map[string]any{"path": path, "releasable": true}, nil
+}
+
+// firstLinkInPath is the deepest part of p (p itself or a folder above it) that is a symlink, a
+// junction or another reparse point (a mounted volume), or "". A part that does not exist is no
+// link.
+func firstLinkInPath(p string) string {
 	for {
-		if st, err := os.Lstat(p); err == nil && st.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
-			return true
+		if isLink(p) {
+			return p
 		}
 		parent := filepath.Dir(p)
 		if parent == p || parent == "." {
-			return false
+			return ""
 		}
 		p = parent
 	}
+}
+
+// isLink: a symlink, or (Windows, Go 1.23+) a junction or mount point, which Lstat reports as
+// irregular. A part that does not exist is no link.
+func isLink(p string) bool {
+	st, err := os.Lstat(p)
+	return err == nil && st.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0
 }
 
 // releaseSegmentsRefused checks the whole resolved path of a file or folder (the released folder's

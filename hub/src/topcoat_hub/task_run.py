@@ -12,7 +12,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-APPLICATIONS = ("research", "dev", "project", "admin")
+from topcoat_hub import applications
+
+APPLICATIONS = applications.task_targets()
 MODES = ("read", "write")
 FREE = "free"  # program "free": a free agent run whatever the task looks like
 KEYS = ("application", "mode", "result", "program", "models", "area", "files", "page")

@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from topcoat_hub.project_runs import theme_result
+from topcoat_hub.project_results import theme_result
 from topcoat_hub.ui.themes import lint_theme_answer, surface, theme_lint
 
 BASE = {

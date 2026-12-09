@@ -37,6 +37,8 @@ class NodeFacts:
     arch: str | None
     hardware: dict[str, Any] | None
     reported: datetime | None
+    # inventory.parts: the node's stack parts (#845); only those that do not answer are named
+    parts: Any = None
 
 
 def _text(value: Any, limit: int = 120) -> str:
@@ -100,6 +102,21 @@ def node_facts(n: NodeFacts) -> list[str]:
     return out
 
 
+def _part_problems(parts: Any) -> list[str]:
+    """A part of the node's stack that does not answer (D132 amendment, #845): its capabilities are
+    not offered, which a model should know before it asks for them."""
+    out = []
+    for part in parts if isinstance(parts, list) else []:
+        if not isinstance(part, dict) or part.get("state") in (None, "ok"):
+            continue
+        said = _text(part.get("detail") or "", 200)
+        out.append(
+            f"part {_text(part.get('name') or '?')} {_text(part['state'])}"
+            + (f" ({said})" if said else "")
+        )
+    return out
+
+
 def lines(nodes: Iterable[NodeFacts], mapping: machines.MachineMap) -> list[str]:
     """One line per machine: the nodes on it, what their reports say and the date of the newest
     report. Nodes on the same machine (``node-x`` and ``tools-x``) share a line; the facts of the
@@ -119,11 +136,17 @@ def lines(nodes: Iterable[NodeFacts], mapping: machines.MachineMap) -> list[str]
             if facts:
                 source = n
                 break
-        if source is None:
+        # every node's parts count, not only the one whose hardware stands for the machine: on a
+        # host with a GPU node and a tools node the parts belong to the tools node (#845)
+        for n in group:
+            prefix = f"{n.name}: " if len(group) > 1 else ""
+            facts.extend(prefix + p for p in _part_problems(n.parts))
+        if not facts:
             continue
         names = " and ".join(n.name for n in group)
         same = " (same machine)" if len(group) > 1 else ""
-        when = f"; reported {source.reported.strftime('%Y-%m-%d')}" if source.reported else ""
+        reported = source.reported if source is not None else None
+        when = f"; reported {reported.strftime('%Y-%m-%d')}" if reported else ""
         out.append(f"- {names}{same}: {'; '.join(facts)}{when}")
         if len(out) >= MAX_MACHINES:
             break
@@ -162,6 +185,7 @@ async def read(db: AsyncSession) -> list[str]:
             arch=node.arch,
             hardware=((inv.inventory or {}).get("hardware") if inv is not None else None),
             reported=inv.updated_at if inv is not None else None,
+            parts=((inv.inventory or {}).get("parts") if inv is not None else None),
         )
         for node, inv in rows
     ]

@@ -25,8 +25,8 @@ from topcoat_hub.api.project_answers import NodeOut
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_messages import chain_view
+from topcoat_hub.project_shapes import node_view
 from topcoat_hub.project_store import ProjectError
-from topcoat_hub.project_views import node_view
 from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/project")

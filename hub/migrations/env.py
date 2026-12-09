@@ -17,7 +17,12 @@ target_metadata = Base.metadata
 # Indexes that only a migration creates: Alembic cannot compare an expression index with the
 # model (Postgres stores the expression in its own normalised spelling), so `alembic check`
 # would report a difference that is none.
-MIGRATION_ONLY_INDEXES = {"ix_knowledge_chunks_fts"}
+MIGRATION_ONLY_INDEXES = {
+    "ix_knowledge_chunks_fts",
+    # partial HNSW indexes per embedding size on a cast of the untyped column (#608)
+    "ix_memory_items_embedding_hnsw_384",
+    "ix_memory_items_embedding_hnsw_1024",
+}
 
 
 def include_object(_obj: object, name: str | None, type_: str, *_rest: object) -> bool:

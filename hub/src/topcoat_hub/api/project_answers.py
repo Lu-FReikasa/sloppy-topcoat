@@ -1,7 +1,7 @@
 """The typed answers of the project routes in ``api/project.py``: projects, nodes, labels,
 relations, reminders, saved views, the trash and the notification settings.
 
-The shapes come from ``project_views`` (one place for the REST routes and the project agent's
+The shapes come from ``project_shapes`` (one place for the REST routes and the project agent's
 tools).
 A node carries some keys only for its kind: a task's run setting and requirements, an iteration
 report's place in the chain, a message's envelope, the labels where the route loads them. Those are
@@ -24,6 +24,10 @@ class ProjectOut(Answer):
     scope: dict[str, Any]
     parent_id: str | None
     favorite: bool
+    # D138 step 5: an Akte reports its finished orders (the person's switch)
+    report_orders: bool = True
+    # D138: a confidential Akte reaches Clipper and its reports only as a pointer
+    confidential: bool = False
     color: str | None
     identifier: str | None
     trashed_at: str | None
@@ -50,7 +54,7 @@ class LabelList(Answer):
 
 
 class MessageOut(Answer):
-    """What a message adds to its node (``project_views.message_view``)."""
+    """What a message adds to its node (``project_shapes.message_view``)."""
 
     type: str
     from_: str | None = Field(alias="from")
@@ -68,7 +72,7 @@ class MessageOut(Answer):
 
 
 class NodeOut(Answer):
-    """A node (``project_views.node_view``); the optional keys belong to one kind of node."""
+    """A node (``project_shapes.node_view``); the optional keys belong to one kind of node."""
 
     id: str
     project_id: str
