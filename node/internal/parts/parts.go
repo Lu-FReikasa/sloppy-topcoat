@@ -236,6 +236,8 @@ func (m *Monitor) Last() []protocol.PartInfo {
 
 // Missing returns the part a capability needs when that part did not answer at the last check, and
 // a short reason; "" when the capability needs no part, the part answered, or nothing is checked yet.
+// A part of another version (wrong_version, also an older proxy that refuses the status path) still
+// serves its requests: the node keeps using it and only reports it (D132 amendment, rule 4).
 func (m *Monitor) Missing(capability string) (part, reason string) {
 	kind, ok := needs[capability]
 	if !ok {
@@ -244,7 +246,7 @@ func (m *Monitor) Missing(capability string) (part, reason string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, p := range m.last {
-		if p.Kind == kind && p.State != protocol.PartOK {
+		if p.Kind == kind && p.State != protocol.PartOK && p.State != protocol.PartWrongVersion {
 			reason = p.State
 			if p.Detail != "" {
 				reason += ": " + p.Detail
