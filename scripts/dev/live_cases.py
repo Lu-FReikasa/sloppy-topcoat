@@ -240,7 +240,10 @@ def f7_project(given: str | None) -> tuple[str, str]:
         api(
             "POST",
             "/api/project/projects",
-            {"title": F7_PROJECT, "description": "Yardstick project of live_cases.py (case F7); safe to empty."},
+            {
+                "title": F7_PROJECT,
+                "description": "Yardstick project of live_cases.py (case F7); safe to empty.",
+            },
         )
     )
     return made["id"], "created"
@@ -1410,7 +1413,9 @@ def main() -> int:
     ap.add_argument("lanes")
     ap.add_argument("--only", default="")
     ap.add_argument(
-        "--project", default=None, help=f"TEST project id for F7 (default: the project titled {F7_PROJECT!r})"
+        "--project",
+        default=None,
+        help=f"TEST project id for F7 (default: the project titled {F7_PROJECT!r})",
     )
     ap.add_argument(
         "--trace",
