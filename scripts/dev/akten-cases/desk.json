@@ -1,0 +1,18 @@
+{
+ "_comment": "The shared desk of the Akten routing cases (scripts/dev/akten_routing.py): Ablagen and the Akten open at the start of a case. Placeholders only, no real hosts.",
+ "ablagen": ["Homelab", "Medien", "PC", "Recherche", "Entwicklung", "Allgemein"],
+ "akten": [
+  {"id": "hub-abends", "title": "Hub hängt abends", "ablage": "Homelab", "line": "Hub antwortet abends langsam; Lagebericht der Verwaltung angefragt"},
+  {"id": "backup-nas", "title": "Backup des NAS prüfen", "ablage": "Homelab", "line": "Nächtliches Backup meldete zweimal einen Fehler; Ursache offen"},
+  {"id": "backup-pc", "title": "Backup des Spiele-PCs einrichten", "ablage": "PC", "line": "Ziel: wöchentliches Abbild von node-amd auf das NAS"},
+  {"id": "treiber-nvidia", "title": "Treiber-Update auf node-nvidia", "ablage": "PC", "line": "Neuer Grafiktreiber; vorher Modelle entladen"},
+  {"id": "treiber-amd", "title": "Treiber-Update auf node-amd", "ablage": "PC", "line": "ROCm-Version passt nicht zum llama-server-Build"},
+  {"id": "mediathek-dubletten", "title": "Doppelte Filme in der Mediathek", "ablage": "Medien", "line": "Liste der Dubletten liegt vor; Löschen wartet auf Klick"},
+  {"id": "untertitel", "title": "Untertitel für Serien automatisch laden", "ablage": "Medien", "line": "Recherche zu Werkzeugen läuft"},
+  {"id": "modelle-routing", "title": "Kleine Modelle für das Routing vergleichen", "ablage": "Recherche", "line": "Bericht mit drei Kandidaten fertig"},
+  {"id": "waermepumpe", "title": "Wärmepumpe: Förderung und Anbieter", "ablage": "Recherche", "line": "Förderbedingungen gesammelt; Angebote fehlen"},
+  {"id": "recherche-abbruch", "title": "Recherche bricht bei langen Berichten ab", "ablage": "Entwicklung", "line": "Fix-Vorschlag: Kapitel einzeln schreiben"},
+  {"id": "overlay-dpi", "title": "Overlay unscharf bei 150 % Skalierung", "ablage": "Entwicklung", "line": "Ursache vermutlich DPI-Awareness des Fensters"},
+  {"id": "urlaub-berge", "title": "Urlaub in den Bergen im Sommer planen", "ablage": "Allgemein", "line": "Zeitraum Juli; Unterkunft offen"}
+ ]
+}
