@@ -363,15 +363,20 @@ export function MachineFiles({
                 <button
                   key={r.path}
                   type="button"
-                  className={`files-row machine-row${r.available ? " files-dir" : " muted"}`}
-                  title={r.path}
+                  className={`files-row machine-row${r.available ? " files-dir" : ""}`}
+                  title={
+                    r.available
+                      ? r.path
+                      : `${r.path} (${t("machineFiles.unavailable")})`
+                  }
                   onClick={() => void list(r.path, r.path)}
                 >
                   <span aria-hidden="true" className="files-mark">
                     ▸
                   </span>{" "}
+                  {/* before the path: a long path is cut at its end */}
+                  {r.available ? "" : `(${t("machineFiles.unavailable")}) `}
                   {r.path}
-                  {r.available ? "" : ` (${t("machineFiles.unavailable")})`}
                 </button>
               ))}
             {folder && (
