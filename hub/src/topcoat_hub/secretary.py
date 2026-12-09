@@ -678,13 +678,20 @@ async def status_lines(
 # --- the Kurzlage of an Akte (D138 step 5) ------------------------------------------------------
 
 KURZLAGE_ORDERS = 5  # the newest orders of one Akte its Kurzlage names
+KURZLAGE_TOPIC_CHARS = 160  # an order's task in its line
+KURZLAGE_BRIEF_CHARS = 240  # a finished order's brief (it has up to BRIEF_CHARS)
 
 
 async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUID) -> list[str]:
     """The Kurzlage of one Akte: its newest orders with employee, task and state, a finished one
     with its brief through the private-data filter (D65). It reads only briefs, never a report's
     text or a turn (D138 amends D82), and is written by code from what is stored each time it is
-    read, so it never lags behind the Akte and needs no model (English, for the model)."""
+    read, so it never lags behind the Akte and needs no model (English, for the model). A
+    confidential Akte gives none of it (its callers name it only; this is the last guard)."""
+    if await db.scalar(
+        select(Project.confidential).where(Project.id == akte_id, Project.user_id == user_id)
+    ):
+        return ["- confidential: the person reads it on the Akte's own page"]
     rows = (
         await db.scalars(
             select(Order)
@@ -700,7 +707,8 @@ async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUI
     names: tuple[list[str], list[str], list[str]] | None = None
     out = []
     for o in rows:
-        line = f"- {_title(o.target, 'en')}: {o.topic} — {say.get(o.status, o.status)}"
+        topic = _cut(" ".join(o.topic.split()), KURZLAGE_TOPIC_CHARS)
+        line = f"- {_title(o.target, 'en')}: {topic} — {say.get(o.status, o.status)}"
         result = await store.result_of(o) if o.status == "done" else None
         if result is not None:
             if names is None:
@@ -709,9 +717,13 @@ async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUI
                 result.message_type or "", result.payload or {}, *names
             )
             if form.brief:
-                line += "\n  " + " ".join(form.brief.split())
+                line += "\n  " + _cut(" ".join(form.brief.split()), KURZLAGE_BRIEF_CHARS)
         out.append(line)
     return out
+
+
+def _cut(text: str, n: int) -> str:
+    return text if len(text) <= n else text[: n - 2] + " …"
 
 
 # --- work cards and "talk to … directly" (issue #37) ---------------------------------------------

@@ -622,3 +622,52 @@ async def test_reading_one_akte_starts_with_its_kurzlage(
     async with client.app.state.sessionmaker() as db:
         block = await akten.read_block(db, DEV_ADMIN_ID, backup.id)
     assert "Kurzlage" in block and "Compare KURZ-TOOLS — failed" in block
+
+
+async def test_the_kurzlage_of_many_akten_names_every_akte_within_its_size(
+    client: TestClient, store: ProjectStore
+) -> None:
+    ablage = await store.create_project(DEV_ADMIN_ID, title="Big F")
+    titles = [f"Akte {i:02} F" for i in range(akten.MAX_OPEN)]
+    for title in titles:
+        akte = await store.create_project(DEV_ADMIN_ID, title=title, parent_id=ablage.id)
+        for n in range(5):
+            await _order(client, akte, f"{title} task {n} " + "long words " * 20, "running")
+    async with client.app.state.sessionmaker() as db:
+        block = await akten.kurzlage_block(db, DEV_ADMIN_ID)
+    assert len(block) <= akten.READ_CHARS
+    assert all(f"Akte “{t}”" in block for t in titles)  # none cut off silently
+    assert "left out for length" in block
+    assert block.count("task 0 long words") >= 1  # the first ones keep their orders
+
+
+async def test_a_kurzlage_read_skips_an_akte_trashed_since_the_desk_was_read(
+    client: TestClient, store: ProjectStore
+) -> None:
+    import uuid as _uuid
+
+    ablage, backup, _ = await _shelf(store)
+    gone = await store.create_project(DEV_ADMIN_ID, title="Gone F", parent_id=ablage.id)
+    async with client.app.state.sessionmaker() as db:
+        d = await akten.desk(db, DEV_ADMIN_ID)
+    await store.trash_project(DEV_ADMIN_ID, gone.id)
+    async with client.app.state.sessionmaker() as db:
+        n = await akten.record_kurzlage(db, DEV_ADMIN_ID, d, _uuid.uuid4(), 4242)
+        await db.commit()
+    assert n == 1
+    lines = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "akte.read"]
+    assert len(lines) == 1
+
+
+async def test_the_kurzlage_lines_of_a_confidential_akte_give_nothing(
+    client: TestClient, store: ProjectStore
+) -> None:
+    from topcoat_hub.secretary import kurzlage_lines
+
+    ablage, _, _ = await _shelf(store)
+    secret = await store.create_project(DEV_ADMIN_ID, title="Tax G", parent_id=ablage.id)
+    await store.set_confidential(DEV_ADMIN_ID, secret.id, revision=secret.revision, on=True)
+    await _order(client, secret, "HIDDEN-TOPIC", "waiting")
+    async with client.app.state.sessionmaker() as db:
+        lines = await kurzlage_lines(db, DEV_ADMIN_ID, secret.id)
+    assert not any("HIDDEN-TOPIC" in line for line in lines)
