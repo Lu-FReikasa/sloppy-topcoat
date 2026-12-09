@@ -80,7 +80,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 
 | File | Unverified | Live check |
 |---|---|---|
-| `desktop/src-tauri/src/overlay.rs` | one window per screen with different DPI, the screen of the mouse, the rebuild after sleep | two screens with different scaling; sleep and wake |
+| `desktop/src-tauri/src/overlay.rs` | one window per screen with different DPI, the screen of the mouse, the rebuild after sleep, staying up for a screenshot tool and taking the focus back (#843) | two screens with different scaling; sleep and wake; overlay up, Win+Shift+S, capture, overlay still there, then Alt+Tab hides it |
 | `desktop/src-tauri/src/wm_win.rs` | everything (type-checked without Windows) | move, tile and focus program windows |
 | `desktop/src-tauri/src/arrange_win.rs` | everything (type-checked without Windows) | the arranger with several windows |
 | `desktop/src-tauri/src/devtools.rs` | WebView2 reading its extra browser arguments | open the dev tools in a debug build |
