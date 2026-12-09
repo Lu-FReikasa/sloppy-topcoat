@@ -10,9 +10,9 @@ containers of the same image that each hold one privilege (D132 and its amendmen
 | `topcoat-model-runner` | runs llama-server for the node (named requests only, no host data) | `2105:2106`, group `10001` | none, read-only | models and runtime volumes `:ro`, its socket volume |
 | `topcoat-docker-restart` (optional, #392) | Docker restart proxy: `POST /containers/<name>/restart` for the containers it names, nothing else | `2104:2103`, group of `docker.sock` | none, read-only | `docker.sock`, its socket volume |
 
-Every container runs read-only, without capabilities and with `no-new-privileges`. The restart part is optional
-and has its own group `2103`, so read access never opens it (see "The restart part" below). Nobody creates
-containers at run time: you install the stack once and update it as a whole. The node never sees `docker.sock`.
+Every container runs read-only, without capabilities and with `no-new-privileges`. The restart part is optional and
+has its own group `2103`, so read access never opens it (see "The restart part" below). Nobody creates containers
+at run time: you install the stack once and update it as a whole. The node never sees `docker.sock`.
 
 Placeholders: hub `https://hub.example.lan:8443`, host `unraid-host`. Status: UNVERIFIED on real hardware until
 the maintainer's first run.
@@ -72,7 +72,7 @@ that names the one container (or the one compose stack) and runs the guard check
 only propose it.
 
 1. In `stack.env`, `TOPCOAT_RESTART_ALLOW`: the containers, by name, comma-separated (`sonarr,radarr`). No
-   patterns: the part refuses `*`, `?`, `[`, `]`, `\` and any `topcoat-` name at start and then stays down, so the node
+   patterns: the part refuses `*`, `?`, `[`, `]` and any `topcoat-` name at start and then stays down, so the node
    shows it as missing. **Never on the list** (D132 section 6): VMs of any kind (they may run other Topcoat machines,
    the hub included), the media servers, databases (`postgres*`, `redis*`, `mariadb*`, ...), Topcoat's own
    containers, and a remote-access connector (restarting it can cut the only way in). Add a name deliberately.
