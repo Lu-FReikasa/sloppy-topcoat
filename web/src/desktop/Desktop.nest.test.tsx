@@ -317,4 +317,55 @@ describe("the nest layout", () => {
     field.remove();
     box.mockRestore();
   });
+  it("moves the window in front with Ctrl+Shift+arrow, and the others make room (#349)", async () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const pct = (v: string) => parseFloat(v || "0") / 100;
+      const [x, y, w, h] = [pct(this.style.left) * 1000, pct(this.style.top) * 800, pct(this.style.width) * 1000, pct(this.style.height) * 800];
+      return { x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, toJSON: () => ({}) } as DOMRect;
+    });
+    const h = show(desk(["settings", "archive"]));
+    const archive = await screen.findByRole("region", { name: "Archive" });
+    const settings = screen.getByRole("region", { name: "Settings" });
+    await waitFor(() => expect(place(archive)).toEqual(["50%", "0%", "50%", "100%"]));
+    fireEvent.keyDown(window, { key: "ArrowLeft", ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(place(archive)).toEqual(["0%", "0%", "50%", "100%"]));
+    expect(place(settings)).toEqual(["50%", "0%", "50%", "100%"]);
+    expect(h.prefs().desktop.focus).toBe("archive"); // it moved, the focus stayed with it
+    // at the edge nothing moves; in a text field the key selects by word
+    fireEvent.keyDown(window, { key: "ArrowLeft", ctrlKey: true, shiftKey: true });
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    fireEvent.keyDown(field, { key: "ArrowRight", ctrlKey: true, shiftKey: true });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(place(archive)).toEqual(["0%", "0%", "50%", "100%"]);
+    field.remove();
+    box.mockRestore();
+  });
+
+  it("walks on with plain arrows after Ctrl+arrow, until a click (#349)", async () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const pct = (v: string) => parseFloat(v || "0") / 100;
+      const [x, y, w, h] = [pct(this.style.left) * 1000, pct(this.style.top) * 800, pct(this.style.width) * 1000, pct(this.style.height) * 800];
+      return { x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, toJSON: () => ({}) } as DOMRect;
+    });
+    const h = show(desk(["settings", "archive"]));
+    const archive = await screen.findByRole("region", { name: "Archive" });
+    const settings = screen.getByRole("region", { name: "Settings" });
+    await waitFor(() => expect(place(archive)).toEqual(["50%", "0%", "50%", "100%"]));
+    // a plain arrow before any Ctrl+arrow belongs to the program
+    fireEvent.keyDown(archive, { key: "ArrowLeft" });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(h.prefs().desktop.focus).toBe("archive");
+    fireEvent.keyDown(window, { key: "ArrowLeft", ctrlKey: true });
+    await waitFor(() => expect(document.activeElement).toBe(settings));
+    fireEvent.keyDown(settings, { key: "ArrowRight" });
+    await waitFor(() => expect(h.prefs().desktop.focus).toBe("archive"));
+    await waitFor(() => expect(document.activeElement).toBe(archive));
+    // a click ends the walk: the arrows go back to the program
+    fireEvent.pointerDown(archive);
+    fireEvent.keyDown(archive, { key: "ArrowLeft" });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(h.prefs().desktop.focus).toBe("archive");
+    box.mockRestore();
+  });
 });

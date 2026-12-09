@@ -41,9 +41,12 @@ it. The admin may still copy and change programs.
 | `Escape` | close the palette; in a `nest` theme zoomed in (wide screen): out one level; otherwise minimise the focused program |
 | `Alt+↑` / `Alt+↓` / `Alt+0` | `nest` themes only: zoom in one level towards the focused program / out one level / the overview of all; `Alt`+wheel and a touchpad pinch zoom too |
 | `Ctrl+←` `Ctrl+→` `Ctrl+↑` `Ctrl+↓` | the focus goes to the neighbouring window in that direction (the nearest window on screen whose row or column overlaps comes first); at the edge nothing happens. The focused window is marked `aria-current` and gets the keyboard focus, so a screen reader follows |
+| `←` `→` `↑` `↓` after `Ctrl+arrow` | the **walk**: plain arrows go on moving the focus from window to window while the keyboard focus sits on a window's frame. A click or any other key ends it, so arrows inside a program (scrolling, lists, `Alt+arrow` reordering) are never taken; a click alone never starts it |
+| `Ctrl+Shift+←/→/↑/↓` | `nest` themes only (wide screen, also in the overlay): the window in front moves to that side of its neighbour in that direction, and the others make room (a window beside it in the same split swaps places with it). At the edge nothing moves. The move plays like a zoom |
 
 A key does nothing while the person types in a field, except `Ctrl+K` and `Escape`. That includes
-`Ctrl+arrow`, which moves by word or paragraph in a field; an extra modifier is no way out, since
+`Ctrl+arrow`, which moves by word or paragraph in a field, and `Ctrl+Shift+arrow`, which selects by
+word; an extra modifier is no way out, since
 `Ctrl+Alt` is `AltGr` on Windows and types characters. `Tab` or `Esc` leaves the field first.
 
 **The `nest` layout** (a theme's `layout.kind`, `nest.ts`): programs sit in splits that nest to any
