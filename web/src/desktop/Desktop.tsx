@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -16,7 +15,6 @@ import { AddNodeDialog } from "../components/AddNodeDialog";
 import type { Language } from "../i18n";
 import { PersonaPrompt } from "../instructions/PersonaPrompt";
 import { ClipperDock } from "../persona/ClipperDock";
-import { assistantFigure, useDefaultPersonaKey, useFigures } from "../persona/figures";
 import { TALK_SHARE, talkPlace } from "./talkPlace";
 import { INTENT_EVENT, requestOpen, takeIntent } from "../layout/intent";
 import { DOC_MODULE, docKey, docPrograms } from "./docs";
@@ -26,37 +24,26 @@ import type { Workspace } from "../layout/types";
 import { useNarrow } from "../layout/useNarrow";
 import { useUi } from "../layout/useUi";
 import { workspaceHref } from "../route";
-import { CommandPalette, type PaletteEntry } from "./CommandPalette";
+import { CommandPalette } from "./CommandPalette";
 import { APPLICATIONS } from "../chat/applications";
 import { LookContext, type LookControls } from "../settings/lookContext";
-import { SETTINGS } from "../settings/registry";
 import {
   barInset,
   firstBox,
   loadBoxes,
-  MIN,
   onScreens,
   pinHref,
   saveBoxes,
   screenOf,
   screensOf,
-  sizeBox,
-  snapLines,
-  snapMove,
-  snapSize,
   WHOLE,
-  zoneAt,
   type Box,
-  type Grip,
 } from "./floating";
 import {
   dwindle,
   inset,
   loadTiles,
-  ratioAt,
   saveTiles,
-  setRatio,
-  swap,
   tile,
   onTileNew,
   tileNew,
@@ -69,7 +56,7 @@ import { useThemeAssets } from "./themeAssets";
 import { clientCommand, clientConfig, installClientHandlers, installEscape, installOverlayMotion } from "./client";
 import { countRender } from "./frames";
 import { ProgramWindow, type TileInfo, type WindowHandlers } from "./ProgramWindow";
-import { navViews, programHue, programInfo, programTitle, viewTitle } from "./programs";
+import { programHue, programInfo, programTitle, viewTitle } from "./programs";
 import {
   closeProgram,
   EMPTY,
@@ -84,13 +71,10 @@ import {
   setView,
   soloHref,
   soloOf,
-  soloTalkOf,
-  type Talk,
   soloState,
   soloStep,
   soloViewOf,
   taskbarClick,
-  TAB_OF,
   toggleMaximise,
   viewFor,
   viewOf,
@@ -99,6 +83,9 @@ import {
   type DesktopState,
 } from "./state";
 import { Taskbar, type Signal } from "./Taskbar";
+import { useTalks } from "./useTalks";
+import { useWindowGrab } from "./useWindowGrab";
+import { usePaletteEntries } from "./usePaletteEntries";
 import { usePreviewTheme } from "./preview";
 import { allThemes, layoutRects, leaveMs, resolveTheme, safeCss, singleChrome, singleNav, themeEngine } from "./theme";
 import { Dashboard } from "./Dashboard";
@@ -147,8 +134,6 @@ const NEST_KEYS: Readonly<Record<string, "in" | "out" | "all">> = { ArrowUp: "in
 const NEST_SIDE = { left: "left", right: "right", up: "top", down: "bottom" } as const;
 // wheel events closer together than this are one gesture, so one flick zooms one level
 const WHEEL_GESTURE_MS = 250;
-/** How long the line "no assistant figure is installed" stays (AltGr+C without a figure, #20). */
-const NO_FIGURE_MS = 4000;
 
 /** The program windows on screen as boxes, for the Ctrl+arrow focus (inert and hidden ones left out). */
 function windowBoxes(): WindowBox[] {
@@ -176,68 +161,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const preview = usePreviewTheme(); // a theme that is being edited (ThemesPage)
   const narrow = useNarrow();
   const [palette, setPalette] = useState(false);
-  // the windows Clipper is attached to (AltGr+C on the window in front), with their talk; a solo
-  // window brings the talk of the window it was pinned from
-  const [talks, setTalks] = useState<Record<string, Talk>>(() => {
-    const key = soloOf(window.location.search);
-    const talk = soloTalkOf(window.location.search);
-    return key && talk ? { [key]: talk } : {};
-  });
-  const talksNow = useRef(talks);
-  useEffect(() => {
-    talksNow.current = talks;
-  }, [talks]);
-  const toggleTalk = useCallback(
-    (key: string) =>
-      setTalks((all) => {
-        if (all[key]) {
-          const { [key]: _gone, ...rest } = all;
-          return rest;
-        }
-        return { ...all, [key]: { open: false, conversationId: null } };
-      }),
-    [],
-  );
-  // the assistant figure comes with a data plug-in (Clipper first, #20): without one the desktop
-  // works, shows no figure, and AltGr+C says so
-  // (a talk kept while the figure is switched off comes back with it)
-  const figures = useFigures(api);
-  const personaKey = useDefaultPersonaKey(api);
-  const figure = assistantFigure(figures, personaKey);
-  const figureNow = useRef({ figure, loaded: figures !== undefined });
-  // talks called before the figures were known: taken back if none comes
-  const calledEarly = useRef<string[]>([]);
-  const [noFigure, setNoFigure] = useState(false);
-  useEffect(() => {
-    figureNow.current = { figure, loaded: figures !== undefined };
-    if (figures === undefined || calledEarly.current.length === 0) return;
-    const early = calledEarly.current;
-    calledEarly.current = [];
-    if (figure) return;
-    setTalks((all) => Object.fromEntries(Object.entries(all).filter(([k]) => !early.includes(k))));
-    setNoFigure(true);
-  }, [figure, figures]);
-  useEffect(() => {
-    if (!noFigure) return;
-    const gone = window.setTimeout(() => setNoFigure(false), NO_FIGURE_MS);
-    return () => window.clearTimeout(gone);
-  }, [noFigure]);
-  const callTalk = useCallback(
-    (key: string) => {
-      const { figure: now, loaded } = figureNow.current;
-      if (!now && loaded && !talksNow.current[key]) {
-        setNoFigure(true);
-        return;
-      }
-      if (!loaded && !talksNow.current[key]) calledEarly.current.push(key);
-      toggleTalk(key);
-    },
-    [toggleTalk],
-  );
-  const changeTalk = useCallback(
-    (key: string, over: Partial<Talk>) => setTalks((all) => (all[key] ? { ...all, [key]: { ...all[key], ...over } } : all)),
-    [],
-  );
+  const { talks, setTalks, talksNow, toggleTalk, callTalk, changeTalk, figure, noFigure } = useTalks(api);
   const [addNode, setAddNode] = useState(false);
   const [intentTick, setIntentTick] = useState(0);
   // what the inbox holds: its button on the taskbar lights up (amber unread, red urgent)
@@ -327,145 +251,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   // where a window would land if let go now (a snap zone, a new divider): drawn under the windows
   const [snapPreview, setPreview] = useState<Box | null>(null);
 
-  // Moving and sizing a window does not go through React: the pointer's moves are gathered to one
-  // per frame and written to this window's element only (a move as a transform, which the
-  // compositor does without layout); the box is set once, when the pointer lets go.
-  // A free window snaps to screen and window edges and, dragged to a screen's edge, takes a half,
-  // a quarter or the whole screen (Alt held: no snapping). A tiled window swaps places with the
-  // tile it is let go on, or joins the tiles of another screen; its divider moves the split.
-  const grab = useCallback((key: string, e: ReactPointerEvent<HTMLElement>, grip: Grip) => {
-    const area = stage.current?.getBoundingClientRect();
-    const el = e.currentTarget.closest<HTMLElement>(".dt-program");
-    if (e.button !== 0 || !el || !area || !area.width || !area.height) return;
-    // where the window stands now, as drawn (its own box, or the first place it got): the
-    // fractions of its style, read without a layout
-    const frac = (v: string) => parseFloat(v) / 100;
-    const boxOf = (node: HTMLElement): Box => ({
-      x: frac(node.style.left),
-      y: frac(node.style.top),
-      w: frac(node.style.width),
-      h: frac(node.style.height),
-    });
-    const start = boxOf(el);
-    if (![start.x, start.y, start.w, start.h].every(Number.isFinite)) return;
-    e.preventDefault();
-    const tiled = el.dataset.tileScreen !== undefined;
-    const others = [...(stage.current?.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)") ?? [])].filter((n) => n !== el);
-    const lines = snapLines(others.map(boxOf), screens);
-    const t = { x: 12 / area.width, y: 12 / area.height }; // snap within 12 px
-    const edge = { x: 6 / area.width, y: 6 / area.height }; // a zone within 6 px of a screen edge
-    const min = { w: MIN.w * primary.w, h: MIN.h * primary.h };
-    const [x0, y0] = [e.clientX, e.clientY];
-    const at = (ev: PointerEvent) => [(ev.clientX - area.left) / area.width, (ev.clientY - area.top) / area.height] as const;
-    let last = start;
-    let zone: Box | null = null;
-    let ratio: number | null = null;
-    let frame = 0;
-    let shown = "";
-    const show = (b: Box | null) => {
-      const k = b ? `${b.x},${b.y},${b.w},${b.h}` : "";
-      if (k !== shown) {
-        shown = k;
-        setPreview(b);
-      }
-    };
-    // Clipper attached to this window moves with it in the same frame (he hung behind until the
-    // window was let go, 2026-11-12): at its upper right corner, or the column inside its frame
-    const docks = [...(stage.current?.querySelectorAll<HTMLElement>(`[data-dock-for="${key}"]`) ?? [])];
-    const placeDocks = (b: Box) => {
-      for (const d of docks) Object.assign(d.style, talkPlace(b, d.dataset.talk === "column"));
-    };
-    const draw = () => {
-      frame = 0;
-      if (grip === "move") {
-        // the property `translate`, not `transform`: a theme's animation that keeps its last frame
-        // holds `transform` and would keep the window in place until it is let go (live 2026-11-16)
-        const move = `${(last.x - start.x) * area.width}px ${(last.y - start.y) * area.height}px`;
-        el.style.setProperty("translate", move);
-        for (const d of docks) d.style.setProperty("translate", move);
-      } else if (!tiled) {
-        el.style.left = pct(last.x);
-        el.style.top = pct(last.y);
-        el.style.width = pct(last.w);
-        el.style.height = pct(last.h);
-        placeDocks(last);
-      }
-    };
-    const onMove = (ev: PointerEvent) => {
-      const [px, py] = at(ev);
-      const free = sizeBox(start, grip, (ev.clientX - x0) / area.width, (ev.clientY - y0) / area.height, min);
-      if (tiled && grip !== "move") {
-        // the divider after this tile: a preview of the tile's new size, set on letting go
-        const [ax, ay, aw, ah] = (el.dataset.tileArea ?? "").split(",").map(Number) as [number, number, number, number];
-        const split = { x: ax, y: ay, w: aw, h: ah };
-        const vertical = el.dataset.tileSplit === "v";
-        ratio = ratioAt(split, vertical, px, py);
-        show(vertical ? { ...split, w: split.w * ratio } : { ...split, h: split.h * ratio });
-        return;
-      }
-      if (tiled || ev.altKey) {
-        last = free;
-        zone = null;
-        show(null);
-      } else {
-        const z = grip === "move" ? zoneAt(px, py, screens, edge.x, edge.y) : null;
-        zone = z?.box ?? null;
-        last = z ? free : snapSize(free, grip, lines, t.x, t.y, min);
-        if (grip === "move" && !z) last = snapMove(free, lines, t.x, t.y);
-        show(zone);
-      }
-      if (!frame) frame = requestAnimationFrame(draw);
-    };
-    const onUp = (ev: PointerEvent) => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      if (frame) cancelAnimationFrame(frame);
-      document.documentElement.classList.remove("tc-dragging");
-      el.classList.remove("dt-moving");
-      el.style.removeProperty("translate");
-      for (const d of docks) d.style.removeProperty("translate");
-      show(null);
-      if (tiled) {
-        const screen = Number(el.dataset.tileScreen);
-        if (grip !== "move") {
-          const index = Number(el.dataset.tileIndex);
-          if (ratio !== null) putTiles((all) => setRatio(all, screen, index, ratio as number));
-          return;
-        }
-        // let go on another tile: the two change places; on another screen: join its tiles
-        const [px, py] = at(ev);
-        const target = others.find((n) => {
-          if (n.dataset.tileScreen === undefined) return false;
-          const b = boxOf(n);
-          return px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
-        });
-        const other = target?.dataset.program;
-        if (other) {
-          putTiles((all) => swap(all, key, other));
-          return;
-        }
-        const to = screens.findIndex((sc) => px >= sc.x && px <= sc.x + sc.w && py >= sc.y && py <= sc.y + sc.h);
-        if (to >= 0 && to !== screen) putTiles((all) => tile(all, key, to));
-        return;
-      }
-      // a zone, or let go between two screens (where nobody sees it): onto the nearest one
-      last = zone ?? onScreens(last, screens);
-      // the element stands where React will put it, before React does (no jump back for a frame)
-      el.style.left = pct(last.x);
-      el.style.top = pct(last.y);
-      el.style.width = pct(last.w);
-      el.style.height = pct(last.h);
-      placeDocks(last);
-      setBoxes((b) => ({ ...b, [key]: last }));
-      saveBoxes({ ...boxesNow.current, [key]: last });
-    };
-    document.documentElement.classList.add("tc-dragging");
-    el.classList.add("dt-moving");
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-  }, [screens, primary, putTiles]);
+  const grab = useWindowGrab({ stage, screens, primary, boxesNow, setBoxes, setPreview, putTiles });
 
   // Esc in the overlay belongs to the client; it hands it to the page (client.ts)
   useEffect(() => (overlay ? installEscape() : undefined), [overlay]);
@@ -789,7 +575,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       change((s) => minimise(s, key));
       window.location.assign(href);
     },
-    [change, latestPrefs],
+    [change, latestPrefs, setTalks, talksNow],
   );
   // one overlay window per screen: a program goes to the next screen's window (the client opens it
   // there on the view it shows here) and leaves this one
@@ -838,9 +624,9 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
               zoomToProgram(key);
             },
             free: {
-              // eslint-disable-next-line react-hooks/refs -- handlers: the refs are read when they run, not during render
+               
               onGrab: (e, grip) => grab(key, e, grip),
-              // eslint-disable-next-line react-hooks/refs -- handler, see above
+               
               onPin: (el) => pin(key, el),
               onSend: canSend ? () => send(key) : undefined,
             },
@@ -1140,93 +926,21 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     return () => window.removeEventListener("wheel", onWheel);
   }, [nestKeys, palette, nestStep]);
 
-  const entries = useMemo<PaletteEntry[]>(() => {
-    const out: PaletteEntry[] = [];
-    for (const p of programs) {
-      const title = programTitle(p, t);
-      out.push({
-        id: `p-${p.key}`,
-        label: title,
-        hint: t("desktop.program"),
-        run: () => change((s) => openProgram(s, p.key)),
-      });
-      for (const m of navViews(p, modules)) {
-        out.push({
-          id: `v-${p.key}-${m}`,
-          label: viewTitle(m, t),
-          hint: title,
-          run: () => change((s) => setView(s, p.key, { module: m, props: {} })),
-        });
-        // the pages that are a tab of this view are found by their own name
-        for (const [tab, home] of Object.entries(TAB_OF)) {
-          if (home.module !== m || !(modules.get(tab)?.allowed ?? false)) continue;
-          out.push({
-            id: `v-${p.key}-${tab}`,
-            label: viewTitle(tab, t),
-            hint: title,
-            run: () => change((s) => setView(s, p.key, viewFor(tab, {}))),
-          });
-        }
-      }
-    }
-    // every option of Settings by its name: "temperatur" jumps to it (phase 4)
-    if (hasSettings) {
-      const settingsTitle = t("workspace.settings");
-      const inClient = clientConfig() !== null;
-      for (const e of SETTINGS) {
-        if ((e.section === "client" && !inClient) || (e.id === "shell" && inClient)) continue;
-        out.push({
-          id: `s-${e.id}`,
-          label: t(`settingsApp.item.${e.id}`),
-          hint: `${settingsTitle} › ${t(`settingsApp.section.${e.section}`)}`,
-          words: e.words,
-          quiet: true,
-          run: () =>
-            change((s) => setView(s, "settings", { module: "page.settings", props: { section: e.section, focus: e.id } })),
-        });
-      }
-    }
-    for (const th of allThemes(ui.boot?.themes ?? [])) {
-      out.push({
-        id: `t-${th.key}`,
-        label: th.name,
-        hint: t("desktop.look"),
-        run: () => void setPrefs({ look: th.key }),
-      });
-    }
-    if (ctx.isAdmin)
-      out.push({
-        id: "a-add-node",
-        label: t("header.addNode"),
-        hint: t("desktop.action"),
-        run: () => setAddNode(true),
-      });
-    // the assistant to the window in front (AltGr+C), for whoever does not know the key
-    if (state.focus) {
-      const front = state.focus;
-      // eslint-disable-next-line react-hooks/refs -- handler: it reads whether a figure is there when it runs
-      out.push({
-        id: "a-clipper",
-        label: t("figure.dock.call"),
-        hint: t("desktop.action"),
-        words: "clipper assistent assistant figur figure chat fragen ask altgr",
-        run: () => callTalk(front),
-      });
-    }
-    if (nestKeys) {
-      const words = "nest zoom ebene level gruppe group";
-      for (const [id, go] of [["zoomIn", "in"], ["zoomOut", "out"], ["overview", "all"]] as const)
-        // eslint-disable-next-line react-hooks/refs -- handler: the zoom reads its refs when it runs
-        out.push({ id: `n-${id}`, label: t(`desktop.nest.${id}`), hint: t("desktop.action"), words, run: () => nestStep(go) });
-    }
-    out.push({
-      id: "a-logout",
-      label: t("header.logout"),
-      hint: t("desktop.action"),
-      run: onLogout,
-    });
-    return out;
-  }, [programs, modules, ctx.isAdmin, t, change, onLogout, ui.boot, setPrefs, hasSettings, state.focus, callTalk, nestKeys, nestStep]);
+  const entries = usePaletteEntries({
+    programs,
+    modules,
+    isAdmin: ctx.isAdmin,
+    boot: ui.boot,
+    hasSettings,
+    focus: state.focus,
+    change,
+    setPrefs,
+    setAddNode,
+    callTalk,
+    nestKeys,
+    nestStep,
+    onLogout,
+  });
 
   // the theme's images, loaded with the token (D114); before the early returns: it is a hook
   const css = useThemeAssets(api, safeCss(themeNow));
