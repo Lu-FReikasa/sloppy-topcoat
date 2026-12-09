@@ -79,6 +79,13 @@ async def test_the_form_names_only_open_akten_of_the_person(
     bare = {k: v for k, v in good.items() if k not in ("akte", "ablage", "akte_title", "read_akte")}
     route = secretary.parse_route(bare, d)  # a model asked without the grammar left them out
     assert route is not None and route.akte == ""
+    # a model that left out only "read_akte" keeps its filing and reads nothing
+    no_read = {k: v for k, v in good.items() if k != "read_akte"}
+    route = secretary.parse_route(no_read, d)
+    assert route is not None and route.akte == good["akte"] and not route.read_akte
+    # a "read_akte" that is not a boolean is not taken as a yes
+    route = secretary.parse_route({**good, "read_akte": "yes"}, d)
+    assert route is not None and route.akte == good["akte"] and not route.read_akte
     assert secretary.parse_route({**good, "action": "fly"}, d) is None
     # without a desk the form is the one of D112, unchanged
     assert "akte" not in secretary.routing_schema()["properties"]
