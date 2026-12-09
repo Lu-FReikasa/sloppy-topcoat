@@ -7,6 +7,9 @@
 //   focus back to the menu button;
 // - the user menu wraps its items on its own surface, stays inside the window, closes on Escape and
 //   on a click outside, and gives the focus back to its button.
+// - in the narrow layout every control of the memory page, the instructions page with its persona
+//   questionnaire and the Machines table is a touch target of at least 40 px (touch.css, #601; the
+//   old `npm run layout` measured these until #208).
 //
 //   npm run build && npm run shell-layout      (needs the `playwright` package and a Chromium)
 //
@@ -94,6 +97,41 @@ function measure() {
   };
 }
 
+/** Runs in the page: the controls in the main area (and an open dialog) smaller than the touch floor
+ *  of touch.css (40 px high; buttons, tabs and role=button 40 px wide too). */
+function smallTargets(floor) {
+  const roots = [...document.querySelectorAll(".ws-main, [role='dialog']")];
+  const sel =
+    "button, select, summary, [role='tab'], [role='button'], " +
+    "input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='hidden']):not([type='file'])";
+  const wide = "button, [role='tab'], [role='button']";
+  const out = [];
+  const seen = new Set();
+  const name = (el) =>
+    `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""}` +
+    ` "${(el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || "").trim().slice(0, 30)}"`;
+  for (const root of roots)
+    for (const el of root.querySelectorAll(sel)) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      if (r.width === 0 || r.height === 0 || s.visibility === "hidden" || s.display === "none") continue;
+      if (el.closest("[aria-hidden='true'], .sr-only")) continue;
+      if (r.height < floor - 0.5) out.push(`${name(el)} is ${r.height.toFixed(0)} px high`);
+      else if (el.matches(wide) && r.width < floor - 0.5) out.push(`${name(el)} is ${r.width.toFixed(0)} px wide`);
+    }
+  // a checkbox or a radio is hit through its label
+  for (const root of roots)
+    for (const box of root.querySelectorAll("input[type='checkbox'], input[type='radio']")) {
+      const label = box.closest("label");
+      const r = (label ?? box).getBoundingClientRect();
+      if (r.width === 0 || getComputedStyle(box).display === "none") continue;
+      if (r.height < floor - 0.5) out.push(`${label ? "the label of" : "a label-less"} ${box.type} "${(label?.textContent ?? "").trim().slice(0, 30)}" is ${r.height.toFixed(0)} px high`);
+    }
+  return out;
+}
+
 /** Runs in the page: the user menu's surface against its items. */
 function measureMenu() {
   const menu = document.querySelector(".ws-me-menu");
@@ -113,6 +151,27 @@ function measureMenu() {
 /** Clicks like a person; false when something else covers it (that is the finding). */
 const tap = (page, sel) => page.click(sel, { timeout: 2000 }).then(() => true, () => false);
 const focusOn = (page, sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
+
+// the pages whose touch targets are measured (#601): the fake hub's memory program, and the
+// instructions page and the Machines table as programs of their own
+const TARGET_PAGES = [
+  { key: "memory", module: "page.memory" },
+  { key: "instructions", module: "page.instructions", open: { en: "Start the questionnaire", de: "Fragebogen starten" } },
+  { key: "machines", module: "page.overview" },
+];
+function withTargetPages(boot) {
+  const have = new Set(boot.modules.map((m) => m.id));
+  const modules = [...boot.modules];
+  for (const p of TARGET_PAGES)
+    if (!have.has(p.module)) modules.push({ id: p.module, kind: "page", admin: false, needs: null, allowed: true });
+  const keys = new Set(boot.workspaces.map((w) => w.key));
+  const workspaces = [...boot.workspaces];
+  TARGET_PAGES.forEach((p, i) => {
+    if (!keys.has(p.key))
+      workspaces.push({ ...boot.workspaces[2], key: p.key, title: p.key[0].toUpperCase() + p.key.slice(1), modules: [p.module], position: 60 + i * 10 });
+  });
+  return { ...boot, modules, workspaces };
+}
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? undefined, args: ["--no-sandbox"] });
 const server = await serve(dist);
@@ -134,7 +193,7 @@ try {
         if (path === "/api/stream") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
         let body = JSON_ROUTES[path];
         if (path === "/api/me") body = { ...body, name: NAME, language: lang };
-        if (path === "/api/ui/bootstrap") body = { ...body, prefs: { ...body.prefs, look } };
+        if (path === "/api/ui/bootstrap") body = withTargetPages({ ...body, prefs: { ...body.prefs, look } });
         return route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
       });
       await page.goto(`${base}#/w/dev`);
@@ -216,6 +275,25 @@ try {
       await page.waitForTimeout(50);
       if (await page.evaluate(measureMenu)) fail(`${where} menu`, "stays open on a click outside");
       runs++;
+
+      // touch targets of the pages that had their own check before (#601), in the narrow layout
+      if (narrow)
+        for (const p of TARGET_PAGES) {
+          await page.goto(`${base}#/w/${p.key}`);
+          await page.waitForSelector(".ws-main", { timeout: 10000 }).catch(() => undefined);
+          await page.waitForTimeout(400);
+          if (p.open) {
+            const opened = await tap(page, `button:has-text("${p.open[lang] ?? p.open.en}")`);
+            if (!opened) fail(`${where} ${p.key}`, `"${p.open[lang] ?? p.open.en}" cannot be clicked`);
+            await page.waitForTimeout(200);
+          }
+          await shot(`targets-${p.key}`);
+          const small = await page.evaluate(smallTargets, 40);
+          const controls = await page.evaluate(() => document.querySelectorAll(".ws-main button, .ws-main input, [role='dialog'] button").length);
+          runs++;
+          if (controls === 0) fail(`${where} ${p.key}`, "the page shows no controls to measure");
+          for (const t of small) fail(`${where} ${p.key}`, t);
+        }
       await ctx.close();
     }
   }
