@@ -439,7 +439,24 @@ def _load(out: Path) -> tuple[dict[str, dict[str, dict[str, Any]]], dict[str, di
     path = out / "results.json"
     results = json.loads(path.read_text()) if path.exists() else {}
     key_path = out / "key.json"
+    _fill(out, results)
     return results, (json.loads(key_path.read_text()) if key_path.exists() else {})
+
+
+def _fill(out: Path, results: dict[str, dict[str, dict[str, Any]]]) -> None:
+    """Give runs measured before ``stages``, ``swaps`` and ``gpu_s`` existed those numbers: the GPU
+    seconds from their node time, the rest from the steps their ``qNN-NAME.json`` file kept."""
+    for q, runs in results.items():
+        for name, r in runs.items():
+            if not isinstance(r, dict) or "wall_s" not in r:
+                continue  # the judge's entry
+            if "gpu_s" not in r and r.get("busy_s"):
+                r["gpu_s"] = round(sum(r["busy_s"].values()))
+            raw = out / f"q{q}-{name}.json"
+            if "stages" in r or not raw.exists():
+                continue
+            steps = list((json.loads(raw.read_text()).get("view") or {}).get("steps") or [])
+            r["stages"], r["swaps"] = stages(steps), swaps(steps)
 
 
 def _avoid(opts: dict[str, str]) -> frozenset[str]:
@@ -529,6 +546,8 @@ def main(argv: list[str]) -> int:
         return cmd_table(rest[1], opts)
     if len(rest) == 2 and rest[0] == "stages":
         results, _key = _load(Path(rest[1]).expanduser())
+        if not results:
+            sys.exit(f"no results.json in {rest[1]}")
         print(stage_table(results, _avoid(opts)))
         return 0
     print(__doc__)

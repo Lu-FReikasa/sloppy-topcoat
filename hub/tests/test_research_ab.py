@@ -209,3 +209,22 @@ def test_model_changes_per_node_count_likely_reloads() -> None:
         {"event": "pick", "path": "stack[4]", "model": "x", "node": ""},
     ]
     assert ab.swaps(picks) == {"node-amd": 2}
+
+
+def test_runs_measured_before_stages_get_them_from_their_saved_steps(tmp_path: Path) -> None:
+    old = {
+        "wall_s": 100,
+        "busy_s": {"node-amd": 10, "node-nvidia": 30},
+        "nodes": ["node-amd", "node-nvidia"],
+    }
+    (tmp_path / "results.json").write_text(
+        json.dumps({"01": {"research_team": old, "judge": {"winner": "="}}})
+    )
+    (tmp_path / "q01-research_team.json").write_text(
+        json.dumps({"view": {"steps": steps()}, "meta": {}})
+    )
+    results, _key = ab._load(tmp_path)
+    r = results["01"]["research_team"]
+    assert r["gpu_s"] == 40 and r["swaps"] == {}
+    assert [s["stage"] for s in r["stages"]][:2] == ["stack[0] ask -> subs", "stack[2]"]
+    assert results["01"]["judge"] == {"winner": "="}
