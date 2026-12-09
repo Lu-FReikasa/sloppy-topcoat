@@ -99,3 +99,20 @@ def test_the_done_line_and_the_summary_name_the_filed_title(
     done = client.portal.call(line)
     assert f"„{TOPIC}“" in done and "ich habe vorhin" not in done
     assert summaries == [TOPIC]
+
+
+def test_a_failed_title_read_keeps_the_done_line(monkeypatch) -> None:
+    """The report is filed: a database error while reading its title falls back to the question
+    instead of turning the done line into "something broke" (review of #870)."""
+    import asyncio
+
+    from topcoat_hub.auth import CurrentUser
+    from topcoat_hub.chat_engine import answer
+
+    def broken() -> Any:
+        raise OSError("database gone")
+
+    monkeypatch.setattr(answer, "services_of", lambda _app: SimpleNamespace(sessionmaker=broken))
+    user = CurrentUser(id=str(DEV_ADMIN_ID), name="", role="admin")
+    assert asyncio.run(answer._filed_title(None, user, str(uuid.uuid4()))) is None
+    assert asyncio.run(answer._filed_title(None, user, "not-an-id")) is None

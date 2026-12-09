@@ -2359,6 +2359,9 @@ async def _filed_title(app: Any, user: CurrentUser, report_id: str) -> str | Non
             return (await ReportStore(db, user.uuid).get(rid)).title
     except ValueError:  # not an id, or not a report of theirs (ReportError is one)
         return None
+    except Exception:  # the report is filed: a failed read must not make its done line a failure
+        log.exception("reading the title of report %s failed", report_id)
+        return None
 
 
 async def _filed_pointer(
