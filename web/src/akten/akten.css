@@ -4,7 +4,8 @@
 .akten-layout {
   height: 100%;
   min-height: 0;
-  container: akten / inline-size;
+  /* size, not inline-size: a narrow window that is also short hides the board (below) */
+  container: akten / size;
 }
 
 /* the conversation keeps its own scrolling and input; the board scrolls on its own */
@@ -30,6 +31,18 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
     gap: 0.5rem;
+  }
+}
+
+/* narrow and short: the conversation's header and input alone fill two thirds of the height, so
+   the board below would leave no room for the messages; the conversation keeps the window */
+@container akten (max-width: 46rem) and (max-height: 34rem) {
+  .akten-grid {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .akten-grid > .akten-board {
+    display: none;
   }
 }
 

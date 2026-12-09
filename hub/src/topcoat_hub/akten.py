@@ -398,6 +398,10 @@ class TurnFilings:
         )
         if card is None or card.status in ("pending", "running"):
             return False
+        # two reads at once (two tabs, the card's own reload) settle it once: one Verlauf line
+        await db.refresh(row, with_for_update=True)
+        if row.state != PROPOSED:
+            return False
         new_id = (card.result or {}).get("id") if card.status == "applied" else None
         project = None
         if new_id:

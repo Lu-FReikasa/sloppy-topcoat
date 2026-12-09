@@ -64,9 +64,16 @@ async def test_the_form_names_only_open_akten_of_the_person(
         "report_when_done": False, "akte": str(backup.id), "ablage": "keine", "akte_title": "",
     }  # fmt: skip
     assert secretary.parse_route(good, d) is not None
-    # an Akte that is closed, in the trash or another person's is outside the form
+    # an Akte that is closed, in the trash or another person's is outside the form: the
+    # decision stands without an Akte (a hand-on is not lost over its Akte fields)
     for wrong in (closed.id, trashed.id, uuid.uuid4()):
-        assert secretary.parse_route({**good, "akte": str(wrong)}, d) is None
+        hand_on = {**good, "action": "hand_on", "topic": "Check the backups"}
+        route = secretary.parse_route({**hand_on, "akte": str(wrong)}, d)
+        assert route is not None and route.hands_on and route.akte == ""
+    bare = {k: v for k, v in good.items() if k not in ("akte", "ablage", "akte_title")}
+    route = secretary.parse_route(bare, d)  # a model asked without the grammar left them out
+    assert route is not None and route.akte == ""
+    assert secretary.parse_route({**good, "action": "fly"}, d) is None
     # without a desk the form is the one of D112, unchanged
     assert "akte" not in secretary.routing_schema()["properties"]
 
@@ -230,6 +237,10 @@ async def test_a_new_akte_is_only_a_card_until_the_person_clicks(
     assert new.title == "Backup F (2)" and new.id != backup.id
     assert "turn.filed" in [e.kind for e in await store.timeline(DEV_ADMIN_ID, new.id)]
     assert client.get("/api/akten/board", headers=AUTH).json()["new"] == []
+    # read again: settled once, one line in the Verlauf
+    assert _filings(client, conv)[0]["state"] == "filed"
+    kinds = [e.kind for e in await store.timeline(DEV_ADMIN_ID, new.id)]
+    assert kinds.count("turn.filed") == 1
 
 
 async def test_no_akte_and_a_refused_card_file_the_turn_into_none(

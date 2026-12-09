@@ -163,13 +163,23 @@ class Route:
 
 
 def parse_route(raw: Any, desk: Any = None) -> Route | None:
-    """A routing answer that holds the form, else ``None`` (the secretary then answers itself)."""
+    """A routing answer that holds the form, else ``None`` (the secretary then answers itself).
+    The Akte fields (D138 step 5) only add to it: when they do not hold the form (a model asked
+    without the grammar, an Akte that is not open), the decision stands without an Akte and the
+    turn is not filed, instead of the hand-on being lost as well."""
     if not isinstance(raw, dict):
         return None
+    akte_keys = ("akte", "ablage", "akte_title")
     try:
         jsonschema.validate(raw, routing_schema(desk), cls=jsonschema.Draft202012Validator)
     except jsonschema.ValidationError:
-        return None
+        if desk is None:
+            return None
+        raw = {k: v for k, v in raw.items() if k not in akte_keys}
+        try:
+            jsonschema.validate(raw, routing_schema(), cls=jsonschema.Draft202012Validator)
+        except jsonschema.ValidationError:
+            return None
     return Route(
         action=raw["action"],
         to=raw["to"],
