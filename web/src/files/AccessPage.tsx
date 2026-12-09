@@ -134,6 +134,22 @@ export function AccessPage({
                 {r.task_id === null && (
                   <p className="muted small">{t("folderRelease.waiting")}</p>
                 )}
+                {r.conversation_id !== null && (
+                  <p className="small">
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() =>
+                        requestOpen({
+                          module: "page.chat",
+                          props: { id: r.conversation_id as string },
+                        })
+                      }
+                    >
+                      {t("fileAccess.openConversation")}
+                    </button>
+                  </p>
+                )}
                 <button
                   type="button"
                   disabled={busy === r.id}

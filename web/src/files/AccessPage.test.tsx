@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
+import { takeIntent } from "../layout/intent";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { FolderRelease, NodeDetail, NodeSummary } from "../types";
 import { AccessPage } from "./AccessPage";
@@ -110,5 +111,25 @@ describe("AccessPage", () => {
     const shown = screen.getByTestId("file-access").textContent ?? "";
     for (const name of ["keepass", "*.kdbx", "/proc"])
       expect(shown).toContain(name);
+  });
+
+  it("opens the conversation a release belongs to, and none for a release without one", async () => {
+    const mock = mockFetch({
+      "GET /api/folder-releases": {
+        releases: [
+          release(),
+          release({ id: "r2", path: "D:\\Other", conversation_id: null }),
+        ],
+      },
+      "GET /api/nodes/n1": amd,
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<AccessPage api={api} nodes={nodes} />);
+    await screen.findByText("D:\\Games\\Foo\\logs");
+    const open = screen.getAllByRole("button", { name: "Gespräch öffnen" });
+    expect(open).toHaveLength(1);
+    takeIntent();
+    fireEvent.click(open[0] as HTMLElement);
+    expect(takeIntent()).toEqual({ module: "page.chat", props: { id: "c1" } });
   });
 });
