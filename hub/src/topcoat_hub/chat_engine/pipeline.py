@@ -125,6 +125,16 @@ async def pipeline_events(
             async for chunk in events:
                 yield chunk
         return
+    offline = await steps._offline_line(request, user, turn, tools)
+    if offline is not None:
+        # the person asks for a node that is not connected (yet): one plain line, no check on
+        # another machine and no model (#844)
+        await replace_old_answer(state, user, turn)
+        outcome.set_result(None)
+        async with contextlib.aclosing(steps._offline_events(request, user, turn, offline)) as said:
+            async for chunk in said:
+                yield chunk
+        return
     set_job_context(
         user_id=user.uuid,
         conversation_id=turn.conversation_id,

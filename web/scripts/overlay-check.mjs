@@ -101,13 +101,20 @@ const desk = (open, extra = {}) => ({
   views: {},
   ...extra,
 });
-const SCENES = [
-  { name: "one", desk: desk(["chat"]) },
-  { name: "two", desk: desk(["chat", "dev"]) },
-  { name: "three", desk: desk(["chat", "dev", "memory"]) },
-  { name: "maximised", desk: desk(["chat", "dev"], { maximised: "dev" }) },
-  { name: "palette", desk: desk(["chat", "dev"]), palette: true },
-];
+// MOCK=akten shows a layout mock in the chat window (D138 step 4, src/mock/), alone and maximised
+const MOCK = process.env.MOCK;
+const SCENES = MOCK
+  ? [
+      { name: `${MOCK}-one`, desk: desk(["chat"]) },
+      { name: `${MOCK}-max`, desk: desk(["chat", "dev"], { maximised: "chat" }) },
+    ]
+  : [
+      { name: "one", desk: desk(["chat"]) },
+      { name: "two", desk: desk(["chat", "dev"]) },
+      { name: "three", desk: desk(["chat", "dev", "memory"]) },
+      { name: "maximised", desk: desk(["chat", "dev"], { maximised: "dev" }) },
+      { name: "palette", desk: desk(["chat", "dev"]), palette: true },
+    ];
 
 // the client's blur with its dark tint (overlay.rs: Color(8, 10, 14, 150)) over a busy desktop
 const DESK_CSS = `html.tc-overlay{background:linear-gradient(rgba(8,10,14,.59),rgba(8,10,14,.59)),
@@ -164,7 +171,7 @@ try {
             });
           });
           // the primary screen: the person's desktop from the hub, as the client opens it
-          await page.goto(`${base}?overlay=1&screen=s1`);
+          await page.goto(`${base}?overlay=1&screen=s1${MOCK ? `&mock=${MOCK}` : ""}`);
           await page
             .waitForSelector(".dt-taskbar", { timeout: 10000 })
             .catch(() => undefined);

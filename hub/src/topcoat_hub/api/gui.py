@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import __version__, clock, folder_releases, node_rename
+from topcoat_hub import __version__, clock, folder_releases, node_rename, screen_look
 from topcoat_hub.api.answers import EventStream
 from topcoat_hub.api.gui_answers import (
     ActionResult,
@@ -521,6 +521,9 @@ async def trigger_action(
     # Defence in depth: the node enforces its whitelist too.
     if action.name not in node.config.get("allowed_actions", []):
         raise _error(403, "not_allowed", f"action {action.name!r} is not allowed on this node")
+    if screen_look.raw_capture(action.name, action.args):
+        # a window's picture goes only to a vision model, through the tool service (#323)
+        raise _error(403, "not_allowed", screen_look.RAW_REFUSAL)
 
     state = services(request)
     try:

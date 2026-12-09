@@ -8,6 +8,7 @@ import { CommandPalette, type PaletteEntry } from "../desktop/CommandPalette";
 import { navViews, programInfo, programTitle, viewTitle } from "../desktop/programs";
 import { programFor, startKey, viewFor, type ProgramView } from "../desktop/state";
 import { allThemes, resolveTheme, safeCss } from "../desktop/theme";
+import { DEFAULT_HUE, themeTuning } from "../desktop/tune";
 import type { Language } from "../i18n";
 import { PersonaPrompt } from "../instructions/PersonaPrompt";
 import { INTENT_EVENT, takeIntent } from "../layout/intent";
@@ -233,13 +234,16 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
 
   const customThemes = ui.boot.themes ?? [];
   const theme = resolveTheme(ui.prefs?.look, customThemes);
-  const hue = ui.prefs?.hue ?? 140;
+  // the colours the person tuned for this theme (#840), drawn on top of the theme's own
+  const tuning = themeTuning(theme, ui.prefs, ui.setPrefs, DEFAULT_HUE);
+  const hue = tuning.hue;
   const look: LookControls = {
     theme,
     themes: allThemes(customThemes),
     hue,
+    tuned: tuning.tuned,
     onTheme: (l) => void ui.setPrefs({ look: l }),
-    onHue: (h) => void ui.setPrefs({ hue: h }, { lazy: true }),
+    onTune: tuning.onTune,
     onSaveLanguage,
   };
   const apps = programs.filter((p) => p.position < SYSTEM_FROM);
@@ -294,6 +298,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
         style={{ ["--ws-hue" as string]: String(hue), ["--ws-sat" as string]: "70%" }}
       >
         {css && <style data-testid="theme-css">{css}</style>}
+        {tuning.css && <style data-testid="theme-tune">{tuning.css}</style>}
         <header className="ws-top">
           {narrow && (
             <button

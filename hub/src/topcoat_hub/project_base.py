@@ -16,10 +16,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import clock
 from topcoat_hub.clock import hub_now
 from topcoat_hub.models import Project, ProjectEvent, ProjectNode, ProjectRelation, User
+from topcoat_hub.project_errors import Closed as Closed
+from topcoat_hub.project_errors import Conflict as Conflict
+from topcoat_hub.project_errors import Invalid as Invalid
+from topcoat_hub.project_errors import NotFound as NotFound
+from topcoat_hub.project_errors import ProjectError as ProjectError
 from topcoat_hub.project_events import SYSTEM, Actor, EventLog
 
 APPLICATION = "project"
-PROJECT_STATUSES = ("active", "paused", "done", "dropped")
+# closed (D138): read-only until reopened; set only by close/reopen, which ask for a reason
+PROJECT_STATUSES = ("active", "paused", "done", "dropped", "closed")
+SETTABLE_STATUSES = ("active", "paused", "done", "dropped")
 NODE_KINDS = ("topic", "task", "report")
 TASK_STATUSES = ("todo", "in_progress", "in_review", "blocked", "done", "dropped")
 REPORT_KINDS = ("note", "question", "decision", "document", "fact")
@@ -27,22 +34,6 @@ RELATION_KINDS = ("blocked_by", "related", "duplicate_of", "precedes", "copied_f
 
 # marks "not given" where None is a value (a node without a parent)
 UNSET: Any = object()
-
-
-class ProjectError(Exception):
-    """Base of the errors the application's callers handle."""
-
-
-class NotFound(ProjectError):
-    """No row of this person in this application (also for another person's row)."""
-
-
-class Conflict(ProjectError):
-    """The row changed since the caller read it (stale ``revision``)."""
-
-
-class Invalid(ProjectError):
-    """A value outside the allowed set, a tree rule that is broken, or a title already taken."""
 
 
 class StoreBase:
@@ -72,6 +63,7 @@ class StoreBase:
         payload: dict[str, Any] | None = None,
         group_id: uuid.UUID | None = None,
         at: datetime | None = None,
+        reason: str = "",
     ) -> ProjectEvent:
         return await EventLog.record(
             db,
@@ -80,6 +72,7 @@ class StoreBase:
             kind,
             node=node,
             payload=payload,
+            reason=reason,
             group_id=group_id,
             actor=self.actor,
             at=at,

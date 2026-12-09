@@ -58,6 +58,10 @@ EXPECTED = {
     "project.reminder.add",
     "project.reminder.cancel",
     "project.view.save",
+    # D138 step 3: structure changes an agent may only propose on a card
+    "project.close",
+    "project.reopen",
+    "project.merge",
 }
 
 
