@@ -162,7 +162,8 @@ async def _state_lines(
     )
     orders: dict[uuid.UUID, tuple[str, str]] = {}
     for pid, topic, status in rows:
-        orders.setdefault(pid, (topic, status))  # the newest of each Akte
+        if pid is not None:
+            orders.setdefault(pid, (topic, status))  # the newest of each Akte
     out: dict[uuid.UUID, str] = {}
     for p in akten:
         if p.confidential:
