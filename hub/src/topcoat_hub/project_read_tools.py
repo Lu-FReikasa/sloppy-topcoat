@@ -16,16 +16,16 @@ from topcoat_hub.project_events import KINDS
 from topcoat_hub.project_events import view as event_view
 from topcoat_hub.project_filter import FilterError
 from topcoat_hub.project_progress import progress
-from topcoat_hub.project_sort import SortError
-from topcoat_hub.project_store import Invalid, ProjectStore
-from topcoat_hub.project_versions import version_view
-from topcoat_hub.project_views import (
+from topcoat_hub.project_shapes import (
     label_view,
     node_view,
     project_view,
     relation_view,
     reminder_view,
 )
+from topcoat_hub.project_sort import SortError
+from topcoat_hub.project_store import Invalid, ProjectStore
+from topcoat_hub.project_versions import version_view
 
 _UUID = {
     "type": "string",

@@ -90,7 +90,19 @@ type ModelBackend struct {
 	// GPU with less VRAM than the model needs; nil = off. Without GPULayers every other layer
 	// goes to the GPU (-ngl all, no fit). UNVERIFIED on real hardware.
 	NCPUMoe *int `json:"n_cpu_moe,omitempty"`
+	// KVCacheType is the type of the KV cache, keys and values alike (llama-server
+	// --cache-type-k/--cache-type-v): f16, q8_0 or q4_0. q8_0 halves the cache against f16, which
+	// buys a longer context next to the person's own programs. "" = llama.cpp's default (f16).
+	// UNVERIFIED on real hardware.
+	KVCacheType string `json:"kv_cache_type,omitempty"`
 }
+
+// KV cache types (config.runner.model_backends.<model>.kv_cache_type).
+const (
+	KVCacheF16 = "f16"
+	KVCacheQ8  = "q8_0"
+	KVCacheQ4  = "q4_0"
+)
 
 // Memory guard modes (config.runner.memory_guard.mode).
 const (
@@ -302,7 +314,7 @@ func backendsKey(m map[string]ModelBackend) string {
 		if n := m[k].NCPUMoe; n != nil {
 			moe = strconv.Itoa(*n)
 		}
-		fmt.Fprintf(&b, "%s=%s/%s/%t/%s;", k, m[k].Backend, layers, m[k].NoHost, moe)
+		fmt.Fprintf(&b, "%s=%s/%s/%t/%s/%s;", k, m[k].Backend, layers, m[k].NoHost, moe, m[k].KVCacheType)
 	}
 	return b.String()
 }
@@ -1253,6 +1265,12 @@ func (c *NodeConfig) Validate() error {
 		}
 		if mb.GPULayers != nil && (*mb.GPULayers < 0 || *mb.GPULayers > 1000) {
 			return fmt.Errorf("config: runner.model_backends[%q].gpu_layers must be 0..1000", m)
+		}
+		switch mb.KVCacheType {
+		case "", KVCacheF16, KVCacheQ8, KVCacheQ4:
+		default:
+			// the value becomes a llama-server argument: only the listed types pass
+			return fmt.Errorf("config: runner.model_backends[%q].kv_cache_type %q must be f16, q8_0 or q4_0", m, mb.KVCacheType)
 		}
 	}
 	if g := c.Runner.MemoryGuard; g != nil {

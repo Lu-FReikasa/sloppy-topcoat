@@ -187,6 +187,8 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D118](decisions/D118.md) | Each application has a contract | Current |
 | [D112](decisions/D112.md) | A secretary is the first contact; reading tasks go out without a click | Built (issues #34–#37); amended by D138 |
 | [D138](decisions/D138.md) | One conversation with Clipper; Ablagen hold Akten; nothing is filed or created silently | Accepted; being built (step 1) |
+| [D140](decisions/D140.md) | One "Check" per answer: the check plans itself and hands each part to the application that can check it | Accepted; being built |
+| [D141](decisions/D141.md) | The answer path is one ordered route table; the chat engine takes the hub's services | Accepted; built after D140, D138 step 5 and M1 (#612) |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |
 | [D66](decisions/D66.md) | Effort is a variable of the run | Amended |
@@ -240,7 +242,8 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D36](decisions/D36.md) | The internet is a switch of its own in the chat, not one of the tool groups | Current |
 | [D89](decisions/D89.md) | The agent may read the host thoroughly, and reads files only from folders named per node | Current; amended by D137 (not built) |
 | [D137](decisions/D137.md) | A folder can be released for one task, by a click; a deny list no card can lift | Decided, not built |
-| [D132](decisions/D132.md) | Topcoat reads an Unraid host through containers and a cleaned snapshot | Draft (#393) |
+| [D139](decisions/D139.md) | Files shows a node's folders to the person, guides a config fix, and lists every folder release | Accepted; being built (#892) |
+| [D132](decisions/D132.md) | Topcoat reads an Unraid host through containers and a cleaned snapshot; one service per host with declared parts (#845) | Current; amended by #845 (not built) |
 | [D25](decisions/D25.md) | A durable, per-user queue for deep tasks | Replaced |
 
 ### Memory and knowledge

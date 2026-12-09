@@ -73,11 +73,11 @@ from topcoat_hub.project_messages import MessageMixin
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_relations import RelationMixin
 from topcoat_hub.project_reminders import ReminderMixin, recompute_reminders
+from topcoat_hub.project_saved_views import ViewMixin
 from topcoat_hub.project_sort import child_counts, parse_sort, sort_nodes
 from topcoat_hub.project_trash import TrashMixin
 from topcoat_hub.project_tree import check_parent
 from topcoat_hub.project_versions import VersionLog, display_diff, make_diff
-from topcoat_hub.project_view_defs import ViewMixin
 
 __all__ = [
     "APPLICATION",
@@ -102,6 +102,8 @@ MUTATORS = (
     "create_project",
     "update_project",
     "set_scope",
+    "set_report_orders",
+    "set_confidential",
     "create_node",
     "update_node",
     "move_node",
@@ -512,6 +514,35 @@ class ProjectStore(
                 "project.scope_changed",
                 payload={"before": before, "after": stored},
             )
+            await db.commit()
+            return project
+
+    async def set_report_orders(
+        self, user_id: uuid.UUID, project_id: uuid.UUID, *, revision: int, on: bool
+    ) -> Project:
+        """The person's switch whether this Akte reports its finished orders into the
+        conversation that handed them on (D138 step 5). From the person's own page only: no
+        tool reaches this method."""
+        return await self._switch(user_id, project_id, revision, "report_orders", on)
+
+    async def set_confidential(
+        self, user_id: uuid.UUID, project_id: uuid.UUID, *, revision: int, on: bool
+    ) -> Project:
+        """The person's switch whether this Akte is confidential: it then reaches Clipper and its
+        reports only as a pointer (D138). From the person's own page only: no tool reaches this
+        method."""
+        return await self._switch(user_id, project_id, revision, "confidential", on)
+
+    async def _switch(
+        self, user_id: uuid.UUID, project_id: uuid.UUID, revision: int, name: str, on: bool
+    ) -> Project:
+        async with self._sessionmaker() as db:
+            project = await get_project(db, user_id, project_id, lock=True)
+            check_revision(project.revision, revision)
+            if getattr(project, name) != on:
+                setattr(project, name, on)
+                bump(project)
+                await self._record(db, user_id, project, "project.updated", payload={name: on})
             await db.commit()
             return project
 

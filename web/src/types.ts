@@ -389,6 +389,8 @@ export interface WorkCard {
   summary: string | null;
   withheld: string[];
   direct_conversation_id: string | null;
+  /** The task whose folder release card stands on this work card (D137), or none. */
+  release_for?: string | null;
 }
 
 export interface ChatMessage {
@@ -1114,6 +1116,8 @@ export interface AgentProposal {
   evidence: string[];
   /** shown with the card; a push: the diff that will be committed */
   preview?: string | null;
+  /** a restart's target as the node showed it when the card was made (D132 section 6) */
+  target?: RestartTarget | null;
   hash: string;
   status: ProposalStatus;
   expires_at: string | null;
@@ -1128,6 +1132,20 @@ export interface AgentProposal {
   created_at: string | null;
   /** a guide's Settings pages that change how the PC is secured (the card warns) */
   guide_sensitive?: { page: string; why: string }[];
+}
+
+/** What a restart card shows about its target, read from the node when the card was made. */
+export interface RestartTarget {
+  at: string;
+  container?: string | null;
+  image?: string | null;
+  state?: string | null;
+  started_at?: string | null;
+  restart_count?: number | null;
+  networks?: string[] | null;
+  compose_project?: string | null;
+  peers?: { name: string | null; state: string | null }[] | null;
+  unavailable?: string | null;
 }
 
 /** A guide's plan (proto/desktop/guide.schema.json): steps the person does themselves. */
@@ -2099,6 +2117,8 @@ export interface InboxItem {
     task_id?: string;
     findings?: LabFindingRef[];
     total?: number;
+    /** The Akte the item is about (D138): its orders' items open it and show its title. */
+    akte?: { id: string; title: string };
   };
   urgent: boolean;
   /** Urgent and not yet settled: reading it does not put it away. */

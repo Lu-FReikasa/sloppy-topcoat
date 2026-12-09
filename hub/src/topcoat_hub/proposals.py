@@ -30,7 +30,7 @@ import jsonschema
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import desktop_guide, folder_releases, node_actions
+from topcoat_hub import desktop_guide, folder_releases, node_actions, restart_target
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.config import Settings
@@ -77,6 +77,8 @@ GUIDE_FOLLOW_SECONDS = 16 * 60
 GUIDE_MISSES = 5
 GUIDE_EVENTS = 200
 PREVIEW_WRITE_LINES = 80
+# the node's check before a folder release card (D137): no answer in time is no refusal
+CHECK_WAIT_SECONDS = 15.0
 
 
 def _norm_path(value: Any) -> str:
@@ -298,6 +300,8 @@ def content_hash(p: AgentProposal) -> str:
     }
     if p.preview:  # only when set, so a proposal stored before the column keeps its hash
         body["preview"] = p.preview
+    if p.target:  # a restart card's target as shown (D132 section 6); only when set, as preview
+        body["target"] = p.target
     if p.kind in (node_actions.NODE_ACTION, folder_releases.FOLDER_RELEASE):
         body["kind"] = p.kind  # only then, so every earlier proposal keeps its hash
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -341,6 +345,7 @@ def view(p: AgentProposal) -> dict[str, Any]:
         "way_back": p.way_back,
         "evidence": p.evidence,
         "preview": p.preview,
+        "target": p.target,
         "hash": p.content_hash,
         "status": p.status,
         "expires_at": p.expires_at.isoformat() if p.expires_at else None,
@@ -433,9 +438,12 @@ class ProposalService:
                         )
                     )
                 }
+            items = raw[: self.settings.proposals_max_per_task]
+            node_says = await self._release_refusals(caller, items, proposable)
             out: list[str] = []
-            for item in raw[: self.settings.proposals_max_per_task]:
+            for i, item in enumerate(items):
                 _, why = self._check(caller, task_id, item, proposable, evidence, evidence_tags)
+                why = why or node_says.get(i, "")
                 if why:
                     out.append(why)
             return out
@@ -486,13 +494,23 @@ class ProposalService:
                     .values(status="expired")
                 )
                 made = 0
-                for item in raw[: self.settings.proposals_max_per_task]:
+                items = raw[: self.settings.proposals_max_per_task]
+                node_says = await self._release_refusals(caller, items, proposable)
+                for i, item in enumerate(items):
                     p, why = self._check(
                         caller, task_id, item, proposable, evidence, evidence_tags, language
                     )
+                    if p is not None and i in node_says:
+                        p, why = None, node_says[i]
                     if p is None:
                         notes.append(f"a proposal was dropped: {why}")
                         continue
+                    if p.node_id is not None:
+                        p.target = await restart_target.collect(
+                            self.tools, caller, p.node_id, p.capability, p.input
+                        )
+                        if p.target is not None:  # the hash covers what the card shows
+                            p.content_hash = content_hash(p)
                     db.add(p)
                     made += 1
                 if len(raw) > self.settings.proposals_max_per_task:
@@ -675,6 +693,65 @@ class ProposalService:
         p.content_hash = content_hash(p)
         return p, ""
 
+    async def _release_refusals(
+        self, caller: Caller, items: list[dict[str, Any]], proposable: list[dict[str, Any]]
+    ) -> dict[int, str]:
+        """Why the node would refuse the folder of each release proposal, by its place in
+        ``items`` (live D137: a card was offered for a junction, and the node refused the release
+        only at the first read). The node runs the rules of every read under a release on the
+        path (``files.list`` with ``check_release``) and reads nothing. A node that cannot be
+        asked (offline, an older build, ``files.list`` not switched on) is no refusal: the node
+        still checks at the read, and the card says so."""
+        out: dict[int, str] = {}
+        for i, item in enumerate(items):
+            cap, name = _text(item.get("capability")), _text(item.get("node"))
+            tool = next(
+                (
+                    t
+                    for t in proposable
+                    if t.get("kind") == folder_releases.FOLDER_RELEASE
+                    and _same_action(t["capability"], cap)
+                    and t["node"].lower() == name.lower()
+                ),
+                None,
+            )
+            args = item.get("input")
+            if tool is None or not isinstance(args, dict):
+                continue
+            path = folder_releases.normal_path(args.get("path"))
+            if folder_releases.path_refused(path):
+                continue  # the hub's own reason comes from _check_folder_release
+            why = await self._node_refusal(caller, uuid.UUID(tool["node_id"]), str(path))
+            if why:
+                # the node's words are data: quoted, never the hub's own sentence
+                out[i] = (
+                    f"{tool['capability']}: the node {tool['node']} would refuse this folder, "
+                    f"so a card would not help: {json.dumps(why[:400], ensure_ascii=False)}"
+                )
+        return out
+
+    async def _node_refusal(self, caller: Caller, node_id: uuid.UUID, path: str) -> str:
+        """The node's reason for refusing ``path`` as a released folder, or ""."""
+        try:
+            # no task: a check must never claim a release of the conversation (bind_for_call)
+            out = await self.tools.invoke(
+                caller,
+                node_id,
+                folder_releases.CHECK_CAPABILITY,
+                {"path": path, "check_release": True},
+                quiet=True,
+                release_check=True,
+                # a slow node must not hold the run: no answer is no refusal
+                wait_seconds=CHECK_WAIT_SECONDS,
+            )
+        except Exception as exc:  # not switched on, an older node, offline: no answer
+            log.info("folder release: the node could not check %s (%s)", path, exc)
+            return ""
+        output = out.get("output") if out.get("ok") else None
+        if not isinstance(output, dict) or output.get("releasable") is not False:
+            return ""
+        return " ".join(str(output.get("reason") or "the node refuses this folder").split())
+
     def _check_folder_release(
         self,
         caller: Caller,
@@ -790,6 +867,7 @@ class ProposalService:
             raise ProposalError(
                 422, "invalid_input", f"the input does not fit ({exc.message[:120]})"
             ) from exc
+        target = await restart_target.collect(self.tools, caller, node_id, capability, tool_input)
         async with self.sessionmaker() as db:
             user = await db.get(User, caller.user_id)
             texts = manual_texts(capability, tool_input, user.language if user else None)
@@ -821,6 +899,7 @@ class ProposalService:
                 evidence=[],
                 status="pending",
                 expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+                target=target,
                 **texts,
             )
             p.content_hash = content_hash(p)

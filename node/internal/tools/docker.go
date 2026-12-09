@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -92,6 +94,22 @@ func newDocker(host string) (*Docker, error) {
 // holds a root-equivalent socket for read work; the read proxy is the place to point at.
 var rawDaemonSockets = map[string]bool{"/var/run/docker.sock": true, "/run/docker.sock": true}
 
+// DockerMissing reports a host without Docker: no docker_host is configured and nothing is at the
+// default socket. The node then does not offer the Docker reads (D132 rule 3). A configured
+// docker_host (the read proxy's socket) counts as Docker even while its socket is missing: the
+// proxy may start after the node, and each call then says what is missing.
+func DockerMissing(host string, stat func(string) (os.FileInfo, error)) bool {
+	if host != "" {
+		return false
+	}
+	u, err := url.Parse(DefaultDockerHost)
+	if err != nil {
+		return false
+	}
+	_, err = stat(u.Path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // DockerHostIsDaemon reports a docker_host (empty = the default) that is the Docker daemon's own
 // socket instead of the read proxy's (#388): the node warns, and the hub's node page says so.
 func DockerHostIsDaemon(host string) bool {
@@ -149,6 +167,9 @@ func (d *Docker) Get(ctx context.Context, path string, q url.Values) ([]byte, bo
 
 func dockerUnreachable(err error) error {
 	var op *net.OpError
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("no Docker socket at config.tools.docker_host (default /var/run/docker.sock): Docker is not installed on this host, or its read proxy is not running: %w", err)
+	}
 	if errors.As(err, &op) {
 		return fmt.Errorf("cannot reach the Docker API (is docker running, may the node's user read the socket?): %w", op.Err)
 	}

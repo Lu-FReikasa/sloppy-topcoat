@@ -18,8 +18,8 @@ from sqlalchemy import select
 from topcoat_hub.models import ProjectEvent
 from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_events import KINDS
+from topcoat_hub.project_saved_views import BUILTIN
 from topcoat_hub.project_store import ProjectStore
-from topcoat_hub.project_view_defs import BUILTIN
 
 MAX_CHARS = 1500
 MAX_PROJECTS = 12

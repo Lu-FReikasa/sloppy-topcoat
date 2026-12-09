@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./i18n";
+import { languageReady } from "./i18n";
 import { App } from "./App";
 import "./styles.css";
 import "./chat-layout.css";
@@ -23,8 +23,11 @@ if (new URLSearchParams(window.location.search).get("herald") === "1") document.
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing");
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// drawn once the language's catalogue is there (German is fetched, #886)
+void languageReady.then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

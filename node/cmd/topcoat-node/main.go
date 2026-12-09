@@ -655,7 +655,7 @@ func realRunner(dataDir string, gpus gpu.GPUProvider, sys sysinfo.Provider, logg
 			if perModel == nil {
 				perModel = map[string]runner.ModelBackend{}
 			}
-			perModel[m] = runner.ModelBackend{Backend: mb.Backend, GPULayers: mb.GPULayers, NoHost: mb.NoHost, NCPUMoe: mb.NCPUMoe}
+			perModel[m] = runner.ModelBackend{Backend: mb.Backend, GPULayers: mb.GPULayers, NoHost: mb.NoHost, NCPUMoe: mb.NCPUMoe, KVCacheType: mb.KVCacheType}
 		}
 		guardMode, guardReserve := c.EffectiveGuard()
 		opts := runner.LlamaServerOptions{
@@ -809,7 +809,11 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider,
 			logger.Warn("connector capabilities are off", "err", err) // the message holds no secret
 		}
 		d, err := tools.NewDocker(host)
-		if err != nil {
+		if tools.DockerMissing(host, os.Stat) {
+			// no Docker on this host (D132 rule 3): the Docker reads are not offered at all
+			o.NoDocker = true
+			logger.Info("no Docker on this host: docker.* and compose.* are not offered", "socket", tools.DefaultDockerHost)
+		} else if err != nil {
 			logger.Warn("docker capabilities are off", "err", err)
 		} else {
 			o.Docker = d

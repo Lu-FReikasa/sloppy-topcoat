@@ -13,53 +13,14 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { applicationAccent } from "../../chat/applications";
 import { aktenMockOn } from "../../mock/aktenMockOn";
+import { AktenBoard } from "../../akten/AktenBoard";
+import "../../akten/akten.css";
 
 // D138 step 4: the layout mock, loaded only when the page is opened with ?mock=akten
 const AktenMock = lazy(() =>
   import("../../mock/AktenMock").then((m) => ({ default: m.AktenMock })),
 );
 import type { ApiClient } from "../../api/client";
-import { TasksPage } from "../../agent/TasksPage";
-import { CarePage, SourcesPage } from "../../care/CarePage";
-import { SettingsApp } from "../../settings/SettingsApp";
-import { ApiAccess } from "../../components/ApiAccess";
-import { DevRepos } from "../../components/DevRepos";
-import { DevWorkshop } from "../../components/DevWorkshop";
-import { FilesPage } from "../../files/FilesPage";
-import { ModelCatalogue } from "../../components/ModelCatalogue";
-import { ModelDetail } from "../../components/ModelDetail";
-import { NodeDetailView } from "../../components/NodeDetail";
-import { Overview } from "../../components/Overview";
-import { IdentityPage } from "../../identity/IdentityPage";
-import { InstructionsPage } from "../../instructions/InstructionsPage";
-import { InventoryPage } from "../../inventory/InventoryPage";
-import { KnowledgePage } from "../../knowledge/KnowledgePage";
-import { ProjectPage } from "../../project/ProjectPage";
-import { ResearchPage } from "../../research/ResearchPage";
-import { ArchivePage } from "../../archive/ArchivePage";
-import { DocumentPage } from "../../library/DocumentPage";
-import { ShelfPage } from "../../library/ShelfPage";
-import { WikiPage } from "../../wiki/WikiPage";
-import { SheetsPage } from "../../sheets/SheetsPage";
-import { ProgramSettings } from "../../desktop/ProgramSettings";
-import { MemoryPage } from "../../memory/MemoryPage";
-import { BenchPanel } from "../../scheduling/BenchPanel";
-import { MeasurementsPanel } from "../../scheduling/MeasurementsPanel";
-import { ApplicationsPage } from "../../scheduling/ApplicationsPage";
-import { TaskKindsPage } from "../../scheduling/TaskKindsPage";
-import { PluginsPage } from "../../plugins/PluginsPage";
-import { ModelSwitchesPanel } from "../../scheduling/ModelSwitchesPanel";
-import { QualityPanel } from "../../scheduling/QualityPanel";
-import { PoolsPanel } from "../../scheduling/PoolsPanel";
-import { ProgramsPage } from "../../blocks/ProgramsPage";
-import { ParamsPage } from "../../params/ParamsPage";
-import { ReleasesPage } from "../../releases/ReleasesPage";
-import { SchedulingPage } from "../../scheduling/SchedulingPage";
-import { HandoversPage } from "../../views/handovers/HandoversPage";
-import { ThemesPage } from "../../desktop/ThemesPage";
-import { ThemeWorkshop } from "../../desktop/ThemeWorkshop";
-import { IncognitoPage } from "../../incognito/IncognitoPage";
-import { VoicePage } from "../../voice/VoicePage";
 import { HomePage } from "../../home/HomePage";
 import { InboxPage } from "../../inbox/InboxPage";
 import type { Action } from "../../state/store";
@@ -68,8 +29,62 @@ import type { Me, NodeSummary, ToolScope } from "../../types";
 import type { PropValue, UiBootstrap } from "../types";
 import { requestOpen } from "../intent";
 import { Tabbed, type TabSpec } from "./Tabbed";
-import { WorkspacesAdmin } from "./WorkspacesAdmin";
-import { ToolModes } from "../../agent/ToolModes";
+import { lazyPage } from "./lazyPage";
+// The stylesheets of the lazy pages stay in the main sheet, in the order they had before #509:
+// a chunk's CSS is added after touch.css and the theme sheets and would win over them.
+import "../../project/project.css";
+import "../../wiki/wiki.css";
+import "../../sheets/print.css";
+import "../../sheets/sheets.css";
+import "../../releases/releases.css";
+import "../../voice/voice.css";
+
+// Every page but the start ones (home, inbox, chat) is its own chunk (#509).
+const TasksPage = lazyPage(async () => (await import("../../agent/TasksPage")).TasksPage);
+const CarePage = lazyPage(async () => (await import("../../care/CarePage")).CarePage);
+const SourcesPage = lazyPage(async () => (await import("../../care/CarePage")).SourcesPage);
+const SettingsApp = lazyPage(async () => (await import("../../settings/SettingsApp")).SettingsApp);
+const ApiAccess = lazyPage(async () => (await import("../../components/ApiAccess")).ApiAccess);
+const DevRepos = lazyPage(async () => (await import("../../components/DevRepos")).DevRepos);
+const DevWorkshop = lazyPage(async () => (await import("../../components/DevWorkshop")).DevWorkshop);
+const AccessPage = lazyPage(async () => (await import("../../files/AccessPage")).AccessPage);
+const FilesPage = lazyPage(async () => (await import("../../files/FilesPage")).FilesPage);
+const ModelCatalogue = lazyPage(async () => (await import("../../components/ModelCatalogue")).ModelCatalogue);
+const ModelDetail = lazyPage(async () => (await import("../../components/ModelDetail")).ModelDetail);
+const NodeDetailView = lazyPage(async () => (await import("../../components/NodeDetail")).NodeDetailView);
+const Overview = lazyPage(async () => (await import("../../components/Overview")).Overview);
+const IdentityPage = lazyPage(async () => (await import("../../identity/IdentityPage")).IdentityPage);
+const InstructionsPage = lazyPage(async () => (await import("../../instructions/InstructionsPage")).InstructionsPage);
+const InventoryPage = lazyPage(async () => (await import("../../inventory/InventoryPage")).InventoryPage);
+const KnowledgePage = lazyPage(async () => (await import("../../knowledge/KnowledgePage")).KnowledgePage);
+const ProjectPage = lazyPage(async () => (await import("../../project/ProjectPage")).ProjectPage);
+const ResearchPage = lazyPage(async () => (await import("../../research/ResearchPage")).ResearchPage);
+const ArchivePage = lazyPage(async () => (await import("../../archive/ArchivePage")).ArchivePage);
+const DocumentPage = lazyPage(async () => (await import("../../library/DocumentPage")).DocumentPage);
+const ShelfPage = lazyPage(async () => (await import("../../library/ShelfPage")).ShelfPage);
+const WikiPage = lazyPage(async () => (await import("../../wiki/WikiPage")).WikiPage);
+const SheetsPage = lazyPage(async () => (await import("../../sheets/SheetsPage")).SheetsPage);
+const ProgramSettings = lazyPage(async () => (await import("../../desktop/ProgramSettings")).ProgramSettings);
+const MemoryPage = lazyPage(async () => (await import("../../memory/MemoryPage")).MemoryPage);
+const BenchPanel = lazyPage(async () => (await import("../../scheduling/BenchPanel")).BenchPanel);
+const MeasurementsPanel = lazyPage(async () => (await import("../../scheduling/MeasurementsPanel")).MeasurementsPanel);
+const ApplicationsPage = lazyPage(async () => (await import("../../scheduling/ApplicationsPage")).ApplicationsPage);
+const TaskKindsPage = lazyPage(async () => (await import("../../scheduling/TaskKindsPage")).TaskKindsPage);
+const PluginsPage = lazyPage(async () => (await import("../../plugins/PluginsPage")).PluginsPage);
+const ModelSwitchesPanel = lazyPage(async () => (await import("../../scheduling/ModelSwitchesPanel")).ModelSwitchesPanel);
+const QualityPanel = lazyPage(async () => (await import("../../scheduling/QualityPanel")).QualityPanel);
+const PoolsPanel = lazyPage(async () => (await import("../../scheduling/PoolsPanel")).PoolsPanel);
+const ProgramsPage = lazyPage(async () => (await import("../../blocks/ProgramsPage")).ProgramsPage);
+const ParamsPage = lazyPage(async () => (await import("../../params/ParamsPage")).ParamsPage);
+const ReleasesPage = lazyPage(async () => (await import("../../releases/ReleasesPage")).ReleasesPage);
+const SchedulingPage = lazyPage(async () => (await import("../../scheduling/SchedulingPage")).SchedulingPage);
+const HandoversPage = lazyPage(async () => (await import("../../views/handovers/HandoversPage")).HandoversPage);
+const ThemesPage = lazyPage(async () => (await import("../../desktop/ThemesPage")).ThemesPage);
+const ThemeWorkshop = lazyPage(async () => (await import("../../desktop/ThemeWorkshop")).ThemeWorkshop);
+const IncognitoPage = lazyPage(async () => (await import("../../incognito/IncognitoPage")).IncognitoPage);
+const VoicePage = lazyPage(async () => (await import("../../voice/VoicePage")).VoicePage);
+const WorkspacesAdmin = lazyPage(async () => (await import("./WorkspacesAdmin")).WorkspacesAdmin);
+const ToolModes = lazyPage(async () => (await import("../../agent/ToolModes")).ToolModes);
 
 function Loading() {
   const { t } = useTranslation();
@@ -130,7 +145,7 @@ function ChatWindow({
     };
   }, [api, workspace]);
   if (scope === undefined) return <Loading />;
-  return (
+  const talk = (
     <div
       className="chat-window"
       data-app={workspace}
@@ -156,6 +171,17 @@ function ChatWindow({
           </button>
         }
       />
+    </div>
+  );
+  // D138 step 5: the conversation with Clipper sits beside the person's Akten (below them when
+  // the window is narrow), as in the step 4 mock
+  if (workspace !== "chat") return talk;
+  return (
+    <div className="akten-layout">
+      <div className="akten-grid">
+        {talk}
+        <AktenBoard api={api} />
+      </div>
     </div>
   );
 }
@@ -445,6 +471,8 @@ export function renderModule(
       return <DevWorkshop api={api} nodes={nodes} />;
     case "page.files":
       return <FilesPage api={api} nodes={nodes} />;
+    case "page.file-access":
+      return <AccessPage api={api} nodes={nodes} />;
     case "page.care":
       return <CarePage api={api} />;
     case "page.sources":

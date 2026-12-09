@@ -102,3 +102,9 @@
   background: color-mix(in srgb, var(--app-dev, #2aa9c9) 22%, transparent);
   box-shadow: inset 3px 0 0 var(--app-dev, #2aa9c9);
 }
+
+/* Files › Access (D139): a little air between the releases and the nodes */
+.file-access .host-roots > li + li,
+.file-access-node + .file-access-node {
+  margin-top: 0.75rem;
+}

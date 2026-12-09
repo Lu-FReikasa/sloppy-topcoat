@@ -34,6 +34,7 @@ from topcoat_hub.api import assets as assets_api
 from topcoat_hub.api import bench as bench_api
 from topcoat_hub.api import blocks as blocks_api
 from topcoat_hub.api import chat, core, dev_repos, gui, keys, memory, node, v1
+from topcoat_hub.api import checks as checks_api
 from topcoat_hub.api import folder_releases as folder_releases_api
 from topcoat_hub.api import handovers as handovers_api
 from topcoat_hub.api import identity as identity_api
@@ -638,6 +639,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(wiki_api.router)
     app.include_router(wiki_api.project_router)
     app.include_router(reviews_api.router)
+    app.include_router(checks_api.router)
     app.include_router(knowledge_api.router)
     app.include_router(v1.router)
     if settings.web_dist.is_dir():

@@ -2844,6 +2844,23 @@ details.one-line > p {
   margin: 0.5rem 0;
 }
 
+/* A restart card's target as the node showed it (D132 section 6). */
+.proposal-target {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--border);
+}
+.proposal-target h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.proposal-target-peers {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.9em;
+}
+
 /* A guide on its card (D131): each step, its target and its state while the person does it. */
 .guide-steps {
   margin: 0.5rem 0;
@@ -4299,9 +4316,19 @@ pre.diff {
 
 /* the application a conversation belongs to, and its rights (2026-11-13) */
 .chat-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
   margin: 0 0 0.6rem;
   padding: 0.25rem 0.5rem;
   border-left: 3px solid hsl(var(--pg-hue, 140) 60% 50%);
+}
+/* the tool list is behind "Tools": one short line until the person asks (2026-12-09); the list
+   takes a line of its own below, the buttons stay where they were */
+.chat-origin-tools {
+  flex: 1 0 100%;
+  margin: 0;
 }
 .chat-origin-app {
   font-weight: 600;
@@ -4377,23 +4404,6 @@ pre.diff {
 .open-chats .open-chats-act[aria-pressed="true"] {
   opacity: 1;
 }
-/* a new chat with any application (#813): one line each, in the application's hue */
-.open-chats-new ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.open-chats .open-chats-new-app {
-  padding: 0.15rem 0.2rem;
-  text-align: left;
-  color: hsl(var(--pg-hue, 140) 60% 70%);
-}
-.open-chats .open-chats-new-app:hover {
-  color: var(--text);
-}
-.open-chats .open-chats-new-app:disabled {
-  cursor: progress;
-}
 /* the row of a narrow window: every group and conversation on one line */
 @container program (max-width: 640px) {
   .open-chats-head,
@@ -4401,9 +4411,7 @@ pre.diff {
     margin: 0;
   }
   .open-chats-group,
-  .open-chats-group ul,
-  .open-chats-new,
-  .open-chats-new ul {
+  .open-chats-group ul {
     display: flex;
     align-items: center;
     gap: 0.3rem;
@@ -4428,9 +4436,6 @@ pre.diff {
   margin-right: 0.3rem;
   border-radius: 50%;
   background: var(--accent, #6ee27a);
-}
-.chat-origin .linklike {
-  margin-left: 0.6rem;
 }
 
 /* askConfirm: the yes/no question of the desktop client (a native dialog froze its windows) */

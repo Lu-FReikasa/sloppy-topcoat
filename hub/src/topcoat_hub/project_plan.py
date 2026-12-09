@@ -12,7 +12,9 @@ from typing import Any
 
 import jsonschema
 
-APPLICATIONS = ("research", "dev", "project", "admin")
+from topcoat_hub import applications
+
+APPLICATIONS = applications.task_targets()
 MAX_TASKS = 30
 TOPIC_LOCAL = "plan"
 

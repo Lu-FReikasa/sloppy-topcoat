@@ -384,6 +384,48 @@
     "title": "AkteSize",
     "type": "object"
    },
+   "AktenBoard": {
+    "additionalProperties": false,
+    "description": "The Akten beside the conversation (D138): new, in progress, waiting for you, done.",
+    "properties": {
+     "done": {
+      "items": {
+       "$ref": "#/components/schemas/BoardCard"
+      },
+      "title": "Done",
+      "type": "array"
+     },
+     "new": {
+      "items": {
+       "$ref": "#/components/schemas/BoardCard"
+      },
+      "title": "New",
+      "type": "array"
+     },
+     "waiting": {
+      "items": {
+       "$ref": "#/components/schemas/BoardCard"
+      },
+      "title": "Waiting",
+      "type": "array"
+     },
+     "working": {
+      "items": {
+       "$ref": "#/components/schemas/BoardCard"
+      },
+      "title": "Working",
+      "type": "array"
+     }
+    },
+    "required": [
+     "new",
+     "working",
+     "waiting",
+     "done"
+    ],
+    "title": "AktenBoard",
+    "type": "object"
+   },
    "AnswerSummary": {
     "additionalProperties": false,
     "description": "What answering a question did: the note that is right now, when there is one.",
@@ -1589,6 +1631,56 @@
     "title": "BlockedOverview",
     "type": "object"
    },
+   "BoardCard": {
+    "additionalProperties": false,
+    "properties": {
+     "ablage": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ablage"
+     },
+     "change_set_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Change Set Id"
+     },
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "ablage",
+     "change_set_id"
+    ],
+    "title": "BoardCard",
+    "type": "object"
+   },
    "Bootstrap": {
     "additionalProperties": false,
     "properties": {
@@ -2780,6 +2872,163 @@
      "project_id"
     ],
     "title": "CheckIssuesBody",
+    "type": "object"
+   },
+   "CheckOut": {
+    "additionalProperties": false,
+    "properties": {
+     "conversation_id": {
+      "title": "Conversation Id",
+      "type": "string"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "message_id": {
+      "title": "Message Id",
+      "type": "integer"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/CheckPart"
+      },
+      "title": "Parts",
+      "type": "array"
+     },
+     "planned": {
+      "title": "Planned",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "verdict": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verdict"
+     }
+    },
+    "required": [
+     "id",
+     "conversation_id",
+     "message_id",
+     "status",
+     "planned",
+     "parts",
+     "verdict",
+     "created_at"
+    ],
+    "title": "CheckOut",
+    "type": "object"
+   },
+   "CheckPart": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "review": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CheckReview"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Summary"
+     },
+     "withheld": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Withheld",
+      "type": "array"
+     }
+    },
+    "required": [
+     "kind",
+     "question",
+     "state",
+     "reason",
+     "summary",
+     "withheld",
+     "review"
+    ],
+    "title": "CheckPart",
+    "type": "object"
+   },
+   "CheckReview": {
+    "additionalProperties": false,
+    "description": "The second look's result as a part shows it; findings are stored JSON.",
+    "properties": {
+     "findings": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Findings",
+      "type": "array"
+     },
+     "verdict": {
+      "title": "Verdict",
+      "type": "string"
+     }
+    },
+    "required": [
+     "verdict",
+     "findings"
+    ],
+    "title": "CheckReview",
     "type": "object"
    },
    "Child": {
@@ -5124,6 +5373,29 @@
      "helped"
     ],
     "title": "FeedbackBody",
+    "type": "object"
+   },
+   "FileBody": {
+    "additionalProperties": false,
+    "description": "The person files a turn: into an open Akte, or into none (``null``).",
+    "properties": {
+     "project_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     }
+    },
+    "required": [
+     "project_id"
+    ],
+    "title": "FileBody",
     "type": "object"
    },
    "FiledIssue": {
@@ -12129,7 +12401,7 @@
    },
    "NodeOut": {
     "additionalProperties": false,
-    "description": "A node (``project_views.node_view``); the optional keys belong to one kind of node.",
+    "description": "A node (``project_shapes.node_view``); the optional keys belong to one kind of node.",
     "properties": {
      "answer": {
       "anyOf": [
@@ -15563,6 +15835,11 @@
       ],
       "title": "Color"
      },
+     "confidential": {
+      "default": false,
+      "title": "Confidential",
+      "type": "boolean"
+     },
      "created_at": {
       "anyOf": [
        {
@@ -15607,6 +15884,11 @@
        }
       ],
       "title": "Parent Id"
+     },
+     "report_orders": {
+      "default": true,
+      "title": "Report Orders",
+      "type": "boolean"
      },
      "revision": {
       "title": "Revision",
@@ -16028,6 +16310,16 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "target": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RestartTarget"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "task_id": {
       "anyOf": [
@@ -17941,6 +18233,12 @@
       "title": "Report Id"
      },
      "status": {
+      "enum": [
+       "running",
+       "ok",
+       "failed",
+       "stopped"
+      ],
       "title": "Status",
       "type": "string"
      }
@@ -18057,6 +18355,159 @@
      }
     },
     "title": "ResidentRequest",
+    "type": "object"
+   },
+   "RestartPeer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     }
+    },
+    "required": [
+     "name",
+     "state"
+    ],
+    "title": "RestartPeer",
+    "type": "object"
+   },
+   "RestartTarget": {
+    "additionalProperties": false,
+    "description": "A restart's target as the node showed it when the card was made (D132 section 6).",
+    "properties": {
+     "at": {
+      "title": "At",
+      "type": "string"
+     },
+     "compose_project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Compose Project"
+     },
+     "container": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Container"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
+     },
+     "networks": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Networks"
+     },
+     "peers": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/RestartPeer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Peers"
+     },
+     "restart_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restart Count"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     },
+     "unavailable": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unavailable"
+     }
+    },
+    "required": [
+     "at"
+    ],
+    "title": "RestartTarget",
     "type": "object"
    },
    "ReviewLights": {
@@ -20962,6 +21413,25 @@
     "title": "SupersedeBody",
     "type": "object"
    },
+   "SwitchBody": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "on"
+    ],
+    "title": "SwitchBody",
+    "type": "object"
+   },
    "SwitchCell": {
     "additionalProperties": false,
     "description": "Loads and switches of one node on one day.",
@@ -22993,6 +23463,96 @@
     "title": "TurnBody",
     "type": "object"
    },
+   "TurnFilingOut": {
+    "additionalProperties": false,
+    "description": "Which Akte one turn of the conversation with Clipper belongs to (D138 step 5).",
+    "properties": {
+     "ablage": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ablage"
+     },
+     "by": {
+      "title": "By",
+      "type": "string"
+     },
+     "change_set_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Change Set Id"
+     },
+     "message_id": {
+      "title": "Message Id",
+      "type": "integer"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "required": [
+     "message_id",
+     "state",
+     "by",
+     "project_id",
+     "title",
+     "ablage",
+     "change_set_id"
+    ],
+    "title": "TurnFilingOut",
+    "type": "object"
+   },
+   "TurnFilings": {
+    "additionalProperties": false,
+    "properties": {
+     "filings": {
+      "items": {
+       "$ref": "#/components/schemas/TurnFilingOut"
+      },
+      "title": "Filings",
+      "type": "array"
+     }
+    },
+    "required": [
+     "filings"
+    ],
+    "title": "TurnFilings",
+    "type": "object"
+   },
    "UnseenReviews": {
     "additionalProperties": false,
     "properties": {
@@ -24045,6 +24605,17 @@
      "id": {
       "title": "Id",
       "type": "string"
+     },
+     "release_for": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Release For"
      },
      "report_when_done": {
       "title": "Report When Done",
@@ -25387,7 +25958,7 @@
    },
    "topcoat_hub__api__project_answers__MessageOut": {
     "additionalProperties": false,
-    "description": "What a message adds to its node (``project_views.message_view``).",
+    "description": "What a message adds to its node (``project_shapes.message_view``).",
     "properties": {
      "chain_id": {
       "anyOf": [
@@ -26520,6 +27091,25 @@
      }
     },
     "summary": "Task Proposals"
+   }
+  },
+  "/api/akten/board": {
+   "get": {
+    "description": "The Akten beside the conversation with Clipper (D138): new, in progress, waiting for you,\ndone.",
+    "operationId": "akten_board_api_akten_board_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AktenBoard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Akten Board"
    }
   },
   "/api/artifacts": {
@@ -28133,6 +28723,107 @@
     "summary": "Update Conversation"
    }
   },
+  "/api/conversations/{conversation_id}/akten": {
+   "get": {
+    "description": "Which Akte each turn of the conversation belongs to (D138 step 5): the chips.",
+    "operationId": "conversation_akten_api_conversations__conversation_id__akten_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TurnFilings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Conversation Akten"
+   }
+  },
+  "/api/conversations/{conversation_id}/akten/{message_id}": {
+   "put": {
+    "description": "The person's click on a chip: file the turn here, confirm a suggestion, file it elsewhere\nor into none. A line in the Akte's Verlauf names the conversation and the message.",
+    "operationId": "file_turn_api_conversations__conversation_id__akten__message_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "message_id",
+      "required": true,
+      "schema": {
+       "title": "Message Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FileBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TurnFilingOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "File Turn"
+   }
+  },
   "/api/conversations/{conversation_id}/background": {
    "get": {
     "description": "What the hub still does in the background for this chat (``running``, ``waiting`` or\n``idle``): the running summary and the second look. Writing never waits for it; the page\nshows a note while it is not ``idle``.",
@@ -28176,6 +28867,68 @@
      }
     },
     "summary": "Conversation Background"
+   }
+  },
+  "/api/conversations/{conversation_id}/checks": {
+   "get": {
+    "description": "The checks of a conversation's answers, by message id: one card under each.",
+    "operationId": "conversation_checks_api_conversations__conversation_id__checks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(en|de)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/CheckOut"
+         },
+         "title": "Response Conversation Checks Api Conversations  Conversation Id  Checks Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Conversation Checks"
    }
   },
   "/api/conversations/{conversation_id}/continue": {
@@ -33009,6 +33762,117 @@
     "summary": "Undo Correction"
    }
   },
+  "/api/messages/{message_id}/check": {
+   "get": {
+    "operationId": "get_check_api_messages__message_id__check_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "message_id",
+      "required": true,
+      "schema": {
+       "title": "Message Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(en|de)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CheckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Check"
+   },
+   "post": {
+    "description": "Check this answer: a model plans the check, each part goes to the application that can\ncheck it (only reading, D140 Q3). Runs in the background; 409 while this answer's check\nstill runs.",
+    "operationId": "start_check_api_messages__message_id__check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "message_id",
+      "required": true,
+      "schema": {
+       "title": "Message Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(en|de)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CheckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Check"
+   }
+  },
   "/api/messages/{message_id}/review": {
    "post": {
     "description": "A model reads this answer now (the person asked; nothing reads on its own any more). Runs in\nthe background; the light of the answer is yellow until the result is there.",
@@ -34953,7 +35817,7 @@
   },
   "/api/project/akte/size": {
    "get": {
-    "description": "How big the Akte is, for the admin: rows and bytes of the event and version tables, and\nwhether they passed the soft warning level. Nothing is deleted because of it.",
+    "description": "How big the Akte is, for the admin: rows and bytes of the event and version tables, and\nwhether they passed the soft warning level. Nothing is deleted because of it. For API clients\n(an admin's script or monitoring); the web GUI has no view of it yet (#615).",
     "operationId": "akte_size_api_project_akte_size_get",
     "responses": {
      "200": {
@@ -36059,7 +36923,7 @@
   },
   "/api/project/nodes/{node_id}/at": {
    "get": {
-    "description": "The title and body of a node as they were at a revision.",
+    "description": "The title and body of a node as they were at a revision. For API clients (scripts, an\nagent reading a node's history): the web GUI shows a revision through ``/diff`` and puts one\nback through ``/revert`` (#615).",
     "operationId": "node_at_api_project_nodes__node_id__at_get",
     "parameters": [
      {
@@ -37916,6 +38780,57 @@
     "summary": "Close Project"
    }
   },
+  "/api/project/projects/{project_id}/confidential": {
+   "put": {
+    "description": "D138: a confidential Akte reaches Clipper and its reports only as a pointer. The\nperson's switch; no agent tool sets it.",
+    "operationId": "set_confidential_api_project_projects__project_id__confidential_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SwitchBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Confidential"
+   }
+  },
   "/api/project/projects/{project_id}/conversations": {
    "get": {
     "description": "The person's conversations that asked for changes in this project (its Verlauf names\nthem), the most recent first.",
@@ -38451,6 +39366,57 @@
      }
     },
     "summary": "Reopen Project"
+   }
+  },
+  "/api/project/projects/{project_id}/report_orders": {
+   "put": {
+    "description": "D138 step 5: whether this Akte reports its finished orders into the conversation that\nhanded them on (on by default). The person's switch; no agent tool sets it.",
+    "operationId": "set_report_orders_api_project_projects__project_id__report_orders_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SwitchBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Report Orders"
    }
   },
   "/api/project/projects/{project_id}/restore": {
