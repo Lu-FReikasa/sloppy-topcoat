@@ -20,3 +20,7 @@ class ResearchRuns(Answer):
 
 class ResearchStopped(Answer):
     stopped: bool
+
+
+class ResearchRemoved(Answer):
+    removed: bool

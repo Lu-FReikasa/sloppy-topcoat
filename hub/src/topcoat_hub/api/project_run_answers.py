@@ -39,6 +39,9 @@ class EventOut(Answer):
     node_title: str | None
     actor: EventActor
     group_id: str | None
+    # D138 step 2: the conversation and chat message the line came from, when known
+    conversation_id: str | None = None
+    message_id: int | None = None
     payload: dict[str, Any] | None
     reason: str
 

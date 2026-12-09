@@ -75,6 +75,7 @@ export interface DesktopPrefs {
 }
 
 import type { ThemeManifest } from "../desktop/theme";
+import type { TunedValues } from "../desktop/tune";
 
 /** The look of the desktop is the key of a theme (docs/THEMES.md): a built-in one or one of the
  *  custom themes the hub stores. */
@@ -84,6 +85,9 @@ export interface UiPrefs {
   /** The hue (0–359): the accent of the terminal, the housing of the control room. */
   hue: number;
   look: Look;
+  /** Per theme key, the colours the person tuned (#840, desktop/tune.ts); a missing theme draws
+   *  with its own. Older hubs leave it out. */
+  colours?: Record<string, TunedValues | null>;
   desktop: DesktopPrefs;
 }
 

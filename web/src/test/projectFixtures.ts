@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import type {
   Project,
   ProjectChain,
+  ProjectLinkedConversation,
   ProjectMandate,
   ProjectChangeSet,
   ProjectDetail,
@@ -96,6 +97,8 @@ export function fakeApi(detail: ProjectDetail) {
     projectProject: vi.fn(async () => detail),
     createProject: vi.fn(async () => detail.project),
     updateProject: vi.fn(async () => detail.project),
+    closeProject: vi.fn(async () => detail.project),
+    reopenProject: vi.fn(async () => detail.project),
     setProjectScope: vi.fn(async () => detail.project),
     createProjectNode: vi.fn(
       async (_project: string, _body: ProjectNodeCreate) =>
@@ -114,6 +117,9 @@ export function fakeApi(detail: ProjectDetail) {
       queue_note: "",
     })),
     projectChains: vi.fn(async () => ({ chains: [] as ProjectChain[] })),
+    projectLinkedConversations: vi.fn(async () => ({
+      conversations: [] as ProjectLinkedConversation[],
+    })),
     stopProjectChain: vi.fn(async () => ({
       chain: CHAIN,
       stopped: [] as string[],

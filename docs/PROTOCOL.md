@@ -923,9 +923,9 @@ by a process of that session that runs the installed helper (the input helper's 
 
 The wire format is one JSON line each way, version 1, at most 1 MiB in (a guide's plan, #318: the largest plan the check lets through is about 540 KB) and 512 KiB out:
 
-- request `{"v":1, "op":"windows"|"focus"|"tree"|"registry", "deny":["notes.exe", …]?, "handle":"0x1a2b"?,
+- request `{"v":1, "op":"windows"|"focus"|"tree"|"registry"|"capture", "deny":["notes.exe", …]?, "handle":"0x1a2b"?,
   "path":"…"?}`: `deny` carries the programs of `config.tools.desktop_deny` that the helper does not know by itself;
-  `handle` names the window a `tree` request reads (#316); `path` the key below HKCU a `registry` request reads (#317);
+  `handle` names the window a `tree` or `capture` request reads (#316, #323); `path` the key below HKCU a `registry` request reads (#317);
 - reply `{"v":1, "windows":[…]?, "focus":[…]?, "withheld":n?, "browsers_unverified":n?, "error":"…"?}`, the shapes
   of the capabilities above; `browsers_unverified` counts the withheld windows (for a focus chain: 1) of a listed
   browser that is not yet in `browsers_verified` (#362).
@@ -956,6 +956,14 @@ The wire format is one JSON line each way, version 1, at most 1 MiB in (a guide'
   [{name, type, data}], subkeys: [names]}}` or `{missing: true}`; `type` is `string`, `number`, `strings`, `binary`
   (`data` in hex) or `other` (`data` names the type and size); at most 100 values, 501 subkeys, 600 characters a
   text, and 384 KiB in all (subkeys, then values, are dropped until the key fits). The node walks the subkeys, filters the value names and caps the answer.
+
+- `capture` (#323, additive): the picture of one window, the last resort for a program that shows nothing to UI
+  Automation (games, custom-drawn programs). The window must be one `windows` lists at that moment, under the same
+  rules as `tree`, its elements included: the picture shows hosted windows of other programs too, so a tree that
+  touches a withheld program withholds the picture (`withheld: 1`, no picture). The helper takes it with `Windows.Graphics.Capture` (Windows
+  draws its yellow capture border meanwhile; no mouse pointer), scales it to 1280, 960 or 640 pixels on its longer
+  side until the JPEG fits 300 KiB, and replies `{window, image: {content_type: "image/jpeg", width, height, data}}`
+  (`data` in base64). Never the whole screen, never written to disk.
 
 Another version, an unknown op or a line that is not JSON gets an `error` line; a request longer than the cap ends the
 connection. Every op only reads, except a guide's, which opens a place and draws a frame but changes nothing in any
@@ -1025,6 +1033,48 @@ step (the hash covers it); the card shows the steps in the person's language wit
 `events`, `ended`, `why?`) and announces each change; the end becomes a line in the task's transcript. The card's
 Stop and Skip call `POST /api/agent/proposals/{id}/guide {do}` (signed-in person only), which runs
 `desktop.guide_control`.
+
+#### Browser extension (#322)
+
+The browsers' pages are not in the UI Automation tree (D131 spike a), so a browser extension reads them: Topcoat's
+extension for Chrome and Edge (`desktop/browser-extension`, Manifest V3). The person allows a tab with a click on the
+extension's button (it holds `activeTab` for that tab, no host permissions); the allowance ends when the tab goes to
+another site, closes or is clicked off. The extension never runs in a private window (`"incognito": "not_allowed"`,
+and it refuses an incognito tab), reads no form field's value (it counts them as `fields_skipped`), leaves out
+hidden elements, scripts and styles, refuses every page but `http:` and `https:` and every page that carries
+Topcoat's own marker (`<meta name="topcoat" content="hub">`, set by the hub's web GUI).
+
+The browser starts the helper's program as its native messaging host `com.topcoat.desktop` (the host manifest is
+registered under `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.topcoat.desktop` and the same path under
+`Microsoft\Edge`; template `desktop/browser-extension/host/com.topcoat.desktop.json.example`). That process opens no
+port: it talks to the browser over stdin and stdout (each message a 32-bit little-endian length and JSON, at most
+1 MiB) and connects to the helper of its session over `\\.\pipe\topcoat-desktop-browser-<session>` (up to 4
+instances, remote clients rejected, an ACL for the person's own SID only). The helper serves that pipe only to a
+client that runs its own program file, and the host speaks only to a server that does. The host's first line is
+`{"browser":"chrome.exe"}` (the program of the window the browser passes as `--parent-window`, or, when that is
+`0` as for a service worker, the first program above the host that is not `cmd.exe`); after it each
+message becomes one JSON line each way. The helper asks with `{"id":n,"op":"tabs"}` → `{"id":n,"tabs":[{tab, url,
+title}]}` and `{"id":n,"op":"page","tab":t}` → `{"id":n,"page":{tab, url, title, text, links: [{text, href}],
+fields_skipped?, truncated?, topcoat?}}`, `{"id":n,"withheld":true}` or `{"id":n,"error":"…"}`, and waits at most
+5 s.
+
+Two more ops on the node's pipe (additive, version 1 stays):
+
+- `browser_tabs`: reply `{tabs: [{browser, tab, url, title}], withheld?, no_browser?}`. `no_browser`: no browser with
+  the extension is connected. A browser on the deny lists (the request's `deny` too) is not asked, the others are
+  asked at once (one 5 s wait in all); a tab whose
+  address is not `http(s)` or whose title has a private marker is withheld; at most 50.
+- `browser_page {browser, tab}`: reply `{page: {browser, tab, url, title, text, links, fields_skipped?, truncated?}}`,
+  `{withheld: 1}` or `{no_browser: true}`. The helper checks the page again (the tab asked for, `http(s)`, no
+  private marker, not Topcoat's marker, not a denied browser), strips control characters and cuts it: 60 000
+  characters of text, 60 links of at most 1 000 bytes (`http(s)` only), and 384 KiB in all.
+
+Node capabilities, offered and switched on like `desktop.windows`: `desktop.browser_tabs` (no input) and
+`desktop.browser_page {browser, tab}`. The node checks again: the browser's program against the deny lists, the
+address (`http(s)`, and never the hub's own host), the title's private markers, that the page is the tab that was
+asked for; it masks secrets in titles, text, link texts and addresses (a token in a query, a password in a URL),
+and every answer carries `untrusted`. A read through
+them is a `desktop.*` read: it marks the run (no web call afterwards, #344).
 
 ### Capability names (`proto/capabilities.json`)
 Every capability a node build can offer is listed once in `proto/capabilities.json`: `name`
@@ -1151,6 +1201,8 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 | `windows.registry` | `key` (an id of `proto/windows/registry.json`), `param?` (`file_association`: an extension `.pdf` or URL scheme `https`; `service`: a service name) | #317, offered and switched on like the other `windows.*`. Reads only the keys of the fixed list `proto/windows/registry.json` (startup `Run`/`RunOnce`/`StartupApproved`, installed apps, policies, Explorer options, file associations (`UserChoice\ProgId` only), a service's key, network profiles, Windows Update policies, display scaling), each in the hives the list names, down to its depth and with its value names only; never a path with a part of its `never` list (`SAM`, `SECURITY`, credentials, protected storage, browser profiles). HKLM is read by the node service (64-bit view); HKCU, the person's own hive, through the desktop helper (`registry` op), because the service account has no read right on it (D131 spike d); without a helper the HKCU part carries `error` and HKLM is still answered. Result `{key, param, hives: [{hive, entries: [{path, values: {name: value}}], missing?, truncated?, error?}], masked}`: strings and lists cut at 300 characters, numbers as numbers, binary up to 32 bytes as `hex:…` and longer by size; at most 300 entries per hive and 60 values per key; texts masked like every result, and a value whose name says it holds a secret (a token, a password) is withheld as `«masked:secret_key»` |
 | `desktop.windows` `desktop.focus` | none | **only on a Windows node where the desktop helper is installed, and only where an admin added the capability to the node's `capabilities`** (default off; a grant `*` does not cover `desktop.*`). Asked of the desktop helper in the person's session (see "Desktop helper"). `desktop.windows`: `{windows: [{handle, title, process, pid, bounds {x,y,w,h}, monitor, focused, class?}], withheld, browsers_unverified, masked, untrusted}`, at most 100, by roughly the Alt+Tab rule. `desktop.focus`: `{focus: [{control_type, name, automation_id?, class?, process?, is_password?}], withheld, browsers_unverified, masked?, untrusted}`, the focused element first, at most 32; never a value, never the name of a password field; a chain that touches a withheld program comes back empty with `withheld: true`. Withheld: the programs and title markers of `proto/desktop/deny.json` plus `config.tools.desktop_deny`, elevated programs and any program whose name cannot be read, and a browser's window (by program or window class) whose second check for private windows did not come back `clear` (#344; for a focus chain, the check of its top-level window), and every window of a listed browser until a real machine confirmed its private-window marker (`browsers_verified` in `deny.json`, empty for now; `browsers_unverified` counts them, for a focus chain `true`, #362); the helper checks the whole focus chain up to the top-level window before it cuts it to 32. Texts are cut at 300 characters; `untrusted` says the text is data from other programs (D131) |
 | `desktop.tree` | `handle` (required, `0x…` as `desktop.windows` gave it) | Offered and switched on like `desktop.windows` (#316). The UI Automation tree of one window that `desktop.windows` lists now, under the same rules: `{window: {handle, title, process, pid, bounds, monitor, focused, class?}, tree: [{depth, control_type, name, automation_id?, class?, process?, is_password?}], withheld, browsers_unverified, truncated, building, page_hidden, masked, untrusted}`, depth 0 = the window, at most 8 levels and 400 elements, in document order; never a value, never the name of a password field. A tree that touches a withheld program (a window can host another program's elements) comes back empty with `withheld: true`, as does a window the rules withhold; the node checks the window and every element again. `building`: a Chromium-based program had no page yet on the first contact, ask again; `page_hidden`: it showed only its frame again (browsers do not expose their page to this reader). Texts are cut at 300 characters |
+| `desktop.browser_tabs` `desktop.browser_page` | none / `browser` (`chrome.exe` as `desktop.browser_tabs` gave it), `tab` | #322, offered and switched on like `desktop.windows`. The tabs the person allowed in Topcoat's browser extension and the page of one of them, through the desktop helper (see "Browser extension" under the desktop helper). `desktop.browser_tabs`: `{tabs: [{browser, tab, url, title}], withheld, no_browser, masked?, say?, untrusted?}`; `desktop.browser_page`: `{page: {browser, tab, url, title, text, links: [{text, href}], fields_skipped?, truncated?}, withheld, masked, untrusted}` or `{page: null, withheld: true}`. Never a private window, a form field's value, a page but `http(s)`, or the hub's own pages; text at most 60 000 characters, 60 links |
+| `desktop.capture` | `handle` (required, `0x…` as `desktop.windows` gave it), `question?` (at most 500 characters) | Offered and switched on like `desktop.windows` (#323). The pixel fallback for a window whose `desktop.tree` shows nothing useful: the helper's `capture` op takes one window that `desktop.windows` lists now, under the same rules, and the node checks the window again and that the picture is a JPEG of at most 300 KiB and 1280 pixels. The node's result `{window, image, question, withheld, browsers_unverified, masked, untrusted}` never reaches the caller: the hub hands `image` to a loaded vision model on a node (D125; no outside service, D33), with the question or "describe this window", and drops it before anything is audited or returned; the admin's raw `/api/nodes/{id}/actions` refuses it. The caller gets `{window, description, seen_by, withheld, masked, untrusted}`, or `description: null` with `no_vision: true` (no loaded model sees) or `look_failed: true` and a `say` line. A withheld window comes back as `{withheld: true, browsers_unverified}`. The description is a model's reading of what other programs drew: untrusted data, and a desktop read for the no-network mark |
 | `desktop.guide` `desktop.guide_status` `desktop.guide_control` | `plan` / `guide`, `after?` / `guide`, `do` (`stop`, `skip`) | #318, offered and switched on like `desktop.windows`. `desktop.guide` is **state-changing**: `capability.invoke` refuses it, only `capability.execute` runs it after the person's click on the "Show me" card. The node checks the plan with the shared rules first (see "Guides" under the desktop helper) and passes the node's `desktop_deny` along; `{started, guide}` or `{started: false, refused: {code, step?}}`. `desktop.guide_status` gives `{events: [{n, step, state, reason?, offscreen?, window?: {process, class}}], ended, gone?}`; the node decides again on every window the helper reports and stops a guide whose window its rules withhold (`stopped`, `withheld`); window titles stay on the node. `desktop.guide_control` stops a guide or skips its step (`{done, gone}`) |
 
 - **Nothing can run an arbitrary command.** Docker is reached over `GET` of three endpoints

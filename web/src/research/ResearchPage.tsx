@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient, ResearchRun } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -19,6 +19,7 @@ export function ResearchPage({ api }: { api: ApiClient }) {
   const [runs, setRuns] = useState<ResearchRun[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
 
   const load = useCallback(() => {
     api.researchRuns().then(
@@ -50,6 +51,25 @@ export function ResearchPage({ api }: { api: ApiClient }) {
     }
   }
 
+  /** A failed run's question back in the form, to start it again as it is or changed (#622). */
+  function again(r: ResearchRun) {
+    setQuestion(r.question);
+    setError(null);
+    field.current?.focus();
+    field.current?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  async function remove(id: string) {
+    setError(null);
+    try {
+      await api.removeResearch(id);
+      setRuns((all) => all.filter((r) => r.id !== id));
+    } catch (err) {
+      setError(describeError(toActionError(err), t, i18n));
+      load();
+    }
+  }
+
   const openReport = (id: string) =>
     requestOpen({ module: "page.library", props: { id: `${REPORT_PREFIX}${id}` }, program: "research" });
 
@@ -61,6 +81,7 @@ export function ResearchPage({ api }: { api: ApiClient }) {
         <label>
           <span>{t("research.question")}</span>
           <textarea
+            ref={field}
             rows={4}
             maxLength={2000}
             value={question}
@@ -110,6 +131,16 @@ export function ResearchPage({ api }: { api: ApiClient }) {
                   {r.status === "running" && (
                     <button type="button" onClick={() => void api.stopResearch(r.id).then(load, load)}>
                       {t("research.stop")}
+                    </button>
+                  )}
+                  {r.status === "failed" && (
+                    <button type="button" className="primary" onClick={() => again(r)}>
+                      {t("research.again")}
+                    </button>
+                  )}
+                  {r.status !== "running" && (
+                    <button type="button" onClick={() => void remove(r.id)}>
+                      {t("research.remove")}
                     </button>
                   )}
                 </div>

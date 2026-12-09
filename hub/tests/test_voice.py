@@ -473,6 +473,42 @@ def test_the_persona_of_the_chat_speaks_with_its_voice(client: TestClient, conne
     )
 
 
+def test_a_voice_changed_while_the_socket_is_open_speaks_the_next_answer(
+    client: TestClient, connect: Any
+) -> None:
+    """#619: the voice was cached once per socket, so a persona's new voice only came after a
+    reconnect."""
+    node = voice_node(client, connect)
+    persona = client.post(
+        "/api/personas",
+        headers=AUTH,
+        json={"name": "Wechsler", "components": {"free_text": "Du sprichst kurz."}},
+    ).json()
+    client.put(f"/api/personas/{persona['id']}", headers=AUTH, json={"voice": "de_DE-thorsten"})
+    conv = client.post(
+        "/api/conversations", headers=AUTH, json={"persona_ref": persona["id"]}
+    ).json()
+
+    def say(ws: Any, sid: str) -> None:
+        ws.send_text(
+            json.dumps(
+                {"type": "speak", "id": sid, "text": "Hallo.", "conversation_id": conv["id"]}
+            )
+        )
+        assert ws.receive_json()["type"] == "audio"
+        ws.receive_bytes()
+        ws.receive_json()
+
+    with opened(client) as ws:
+        ws.receive_json()
+        say(ws, "s1")
+        assert node.capability_calls[-1]["input"]["voice"] == "de_DE-thorsten"
+        r = client.put(f"/api/personas/{persona['id']}", headers=AUTH, json={"voice": "de_DE-eva"})
+        assert r.status_code == 200, r.text
+        say(ws, "s2")
+        assert node.capability_calls[-1]["input"]["voice"] == "de_DE-eva"
+
+
 def test_a_voice_the_node_lacks_falls_back_to_its_own(client: TestClient, connect: Any) -> None:
     node = voice_node(client, connect)
     persona = client.post(
