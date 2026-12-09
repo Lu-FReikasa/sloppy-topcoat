@@ -143,8 +143,8 @@ pick by what the message is about, not by single words; when no open Akte fits, 
 
 def files_turns(settings: Any, *models: str | None) -> bool:
     """Whether a routing decision files the turn (else it only suggests the Akte): with
-    ``akten_file_turns`` always, else when one of ``models`` (the model that answered, the
-    conversation's model) is named in ``akten_file_models`` by its name or its family."""
+    ``akten_file_turns`` always, else when one of ``models`` (the model that made the routing
+    decision, ``Route.model``) is named in ``akten_file_models`` by its name or its family."""
     from topcoat_hub.model_profiles import family_of
 
     if settings.akten_file_turns:

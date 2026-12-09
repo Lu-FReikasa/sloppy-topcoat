@@ -2244,7 +2244,8 @@ async def _file_turn(
             await filings.file(
                 user.uuid, conversation, message, akte.id,
                 by="routing",
-                suggest=not akten.files_turns(state.settings, decision.model, turn.requested),
+                # the bar is the routing model's own: the one that answered, never the one asked for
+                suggest=not akten.files_turns(state.settings, decision.model),
             )  # fmt: skip
         elif decision.akte == akten.NEW_WORD and decision.akte_title.strip():
             ablage = desk.ablage(decision.ablage)
