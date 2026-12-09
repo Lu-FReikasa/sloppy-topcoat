@@ -114,8 +114,8 @@ def _routing(monkeypatch: pytest.MonkeyPatch, pick: Any) -> list[Any]:
     return seen
 
 
-def _answer(akte: str, ablage: str = "keine", title: str = "") -> secretary.Route:
-    return secretary.Route("answer", akte=akte, ablage=ablage, akte_title=title)
+def _answer(akte: str, ablage: str = "keine", title: str = "", model: str = "") -> secretary.Route:
+    return secretary.Route("answer", akte=akte, ablage=ablage, akte_title=title, model=model)
 
 
 def _filings(client: TestClient, conv: str) -> list[dict[str, Any]]:
@@ -132,8 +132,9 @@ async def test_under_the_bar_the_routing_only_suggests_and_the_click_files(
 ) -> None:
     client.app.state.settings.secretary_routing = True
     client.app.state.settings.akten_file_turns = False
+    # a model under the bar (measured 55 %): it suggests, the default bar names gemma only
     _, backup, _ = await _shelf(store)
-    seen = _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id)))
+    seen = _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id), model="gpt-oss-20b"))
     conv = _chat(client)
     status, events, _ = ask_with(client, conv, "The backup failed again")
     assert status == 200 and events[-1][0] == "done"
@@ -169,7 +170,7 @@ async def test_above_the_bar_the_turn_is_filed_and_its_order_goes_into_the_akte(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client.app.state.settings.secretary_routing = True
-    client.app.state.settings.akten_file_turns = True
+    client.app.state.settings.akten_file_turns = False  # the per-model bar decides
     _, backup, _ = await _shelf(store)
     fake = QueueFake(client.app.state.sessionmaker)
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
@@ -184,6 +185,7 @@ async def test_above_the_bar_the_turn_is_filed_and_its_order_goes_into_the_akte(
             akte=str(d.akten[0].id),
             ablage="keine",
             akte_title="",
+            model="gemma-3-12b@node-amd",
         ),
     )
     conv = _chat(client)
@@ -289,3 +291,16 @@ async def test_the_click_files_only_into_an_open_akte_of_the_person(
     assert client.get(f"/api/conversations/{conv}/akten", headers=other_auth).status_code == 404
     r = client.put(url, headers=other_auth, json={"project_id": None})
     assert r.status_code == 404
+
+
+def test_the_bar_is_per_model_by_name_or_family() -> None:
+    from types import SimpleNamespace
+
+    bar = SimpleNamespace(akten_file_turns=False, akten_file_models="gemma, qwen3-8b")
+    assert akten.files_turns(bar, "gemma-3-12b-it-Q4_K_M@node-amd")  # the family
+    assert akten.files_turns(bar, "", "Qwen3-8B")  # the name, the conversation's model
+    assert not akten.files_turns(bar, "gpt-oss-20b", "qwen3-14b")
+    assert not akten.files_turns(bar, None, "")
+    off = SimpleNamespace(akten_file_turns=False, akten_file_models="")
+    assert not akten.files_turns(off, "gemma")
+    assert akten.files_turns(SimpleNamespace(akten_file_turns=True, akten_file_models=""), "x")

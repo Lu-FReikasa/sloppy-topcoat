@@ -2243,7 +2243,8 @@ async def _file_turn(
         if akte is not None:
             await filings.file(
                 user.uuid, conversation, message, akte.id,
-                by="routing", suggest=not state.settings.akten_file_turns,
+                by="routing",
+                suggest=not akten.files_turns(state.settings, decision.model, turn.requested),
             )  # fmt: skip
         elif decision.akte == akten.NEW_WORD and decision.akte_title.strip():
             ablage = desk.ablage(decision.ablage)

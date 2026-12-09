@@ -97,6 +97,21 @@ async def test_the_model_decides_in_the_enforced_form() -> None:
     assert sent["response_format"]["json_schema"]["schema"] == secretary.routing_schema()
     assert sent["temperature"] == 0
     assert "Compare A and B" in sent["messages"][1]["content"]
+    # the decision names the model that made it (the per-model bar of D138 step 5)
+    assert decision.model == "small"
+
+
+async def test_the_decision_names_the_model_that_answered() -> None:
+    import json
+
+    class Named(FakeGateway):
+        async def call(
+            self, requested: str, path: str, payload: dict[str, Any], **_: Any
+        ) -> dict[str, Any]:
+            return {**await super().call(requested, path, payload), "model": "gemma-3-12b"}
+
+    decision = await secretary.route(Named(json.dumps(GOOD)), "auto", "Compare A and B")
+    assert decision is not None and decision.model == "gemma-3-12b"
 
 
 async def test_a_server_without_the_form_is_asked_again_without_it() -> None:

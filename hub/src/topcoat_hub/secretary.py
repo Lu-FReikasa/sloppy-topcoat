@@ -26,6 +26,7 @@ and reports by itself only when the person asked for that.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -152,6 +153,8 @@ class Route:
     akte: str = ""
     ablage: str = ""
     akte_title: str = ""
+    # the model that made the decision, as it answered (the per-model bar of D138 step 5)
+    model: str = ""
 
     @property
     def hands_on(self) -> bool:
@@ -239,7 +242,15 @@ async def route(
     choices = data.get("choices") if isinstance(data, dict) else None
     message = choices[0].get("message") if isinstance(choices, list) and choices else None
     content = message.get("content") if isinstance(message, dict) else None
-    return parse_route(parse_json_object(content or "") if isinstance(content, str) else None, desk)
+    decision = parse_route(
+        parse_json_object(content or "") if isinstance(content, str) else None, desk
+    )
+    if decision is None:
+        return None
+    answered = data.get("model") if isinstance(data, dict) else None
+    return dataclasses.replace(
+        decision, model=answered if isinstance(answered, str) and answered else requested
+    )
 
 
 # --- orders --------------------------------------------------------------------------------------

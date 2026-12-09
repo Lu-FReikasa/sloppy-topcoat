@@ -113,10 +113,13 @@ class Settings(BaseSettings):
     # Chat answer, so each turn waits for it; plain acknowledgements (thanks, ok) skip it. Set
     # TOPCOAT_SECRETARY_ROUTING=false to answer every Chat message directly.
     secretary_routing: bool = True
-    # D138 step 5: the routing files each turn into an open Akte only when its measured hit rate
-    # is at or above the bar of step 0 (75 %, scripts/dev/akten_routing.py); until then it only
-    # suggests the Akte and the person confirms with one click. TOPCOAT_AKTEN_FILE_TURNS=true
-    # once a model passed the bar.
+    # D138 step 5: the routing files each turn into an open Akte only when the model that routed
+    # it passed the bar of step 0 (75 %, scripts/dev/akten_routing.py); with any other model it
+    # only suggests the Akte and the person confirms with one click. ``akten_file_models``: the
+    # models that passed, comma separated, each a model name or a family (model_profiles.
+    # family_of). Measured live 2026-12-09: gemma 91 % (passed), gpt-oss 55 % (suggests).
+    # TOPCOAT_AKTEN_FILE_TURNS=true files with every model.
+    akten_file_models: str = "gemma"
     akten_file_turns: bool = False
     # The second look: a model other than the author reads answers of the last ``review_hours``.
     review_enabled: bool = True
