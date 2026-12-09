@@ -207,7 +207,7 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
         "admin",
     ),
     # revision 2 (D139, #892): the Access view beside the reader
-    _program("files", 2, "Files", "[]", 45, ["page.files", "page.file_access"], _NO_TOOLS, "admin"),
+    _program("files", 2, "Files", "[]", 45, ["page.files", "page.file-access"], _NO_TOOLS, "admin"),
     _program(
         "project",
         11,

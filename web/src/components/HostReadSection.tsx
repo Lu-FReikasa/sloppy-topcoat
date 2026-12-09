@@ -90,7 +90,7 @@ export function HostReadSection({ api, node, onSaved }: Props) {
         <button
           type="button"
           className="link"
-          onClick={() => requestOpen({ module: "page.file_access", props: {} })}
+          onClick={() => requestOpen({ module: "page.file-access", props: {} })}
         >
           {t("fileAccess.openAll")}
         </button>

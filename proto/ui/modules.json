@@ -204,7 +204,7 @@
       "needs": "workshop"
     },
     {
-      "id": "page.file_access",
+      "id": "page.file-access",
       "kind": "page",
       "admin": true
     },
