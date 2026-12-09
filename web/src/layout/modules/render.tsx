@@ -2,6 +2,8 @@
 // what `App` gives it (the API client, the person, the nodes, the agent tick). The metadata (titles,
 // who may use it) is in `meta.ts`.
 import {
+  lazy,
+  Suspense,
   useEffect,
   useState,
   type Dispatch,
@@ -10,6 +12,12 @@ import {
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { applicationAccent } from "../../chat/applications";
+import { aktenMockOn } from "../../mock/aktenMockOn";
+
+// D138 step 4: the layout mock, loaded only when the page is opened with ?mock=akten
+const AktenMock = lazy(() =>
+  import("../../mock/AktenMock").then((m) => ({ default: m.AktenMock })),
+);
 import type { ApiClient } from "../../api/client";
 import { HomePage } from "../../home/HomePage";
 import { InboxPage } from "../../inbox/InboxPage";
@@ -59,7 +67,7 @@ const ProgramsPage = lazyPage(async () => (await import("../../blocks/ProgramsPa
 const ParamsPage = lazyPage(async () => (await import("../../params/ParamsPage")).ParamsPage);
 const ReleasesPage = lazyPage(async () => (await import("../../releases/ReleasesPage")).ReleasesPage);
 const SchedulingPage = lazyPage(async () => (await import("../../scheduling/SchedulingPage")).SchedulingPage);
-const HandoversPage = lazyPage(async () => (await import("../../handover/HandoversPage")).HandoversPage);
+const HandoversPage = lazyPage(async () => (await import("../../views/handovers/HandoversPage")).HandoversPage);
 const ThemesPage = lazyPage(async () => (await import("../../desktop/ThemesPage")).ThemesPage);
 const ThemeWorkshop = lazyPage(async () => (await import("../../desktop/ThemeWorkshop")).ThemeWorkshop);
 const IncognitoPage = lazyPage(async () => (await import("../../incognito/IncognitoPage")).IncognitoPage);
@@ -238,6 +246,12 @@ export function renderModule(
         />
       );
     case "page.chat":
+      if (aktenMockOn())
+        return (
+          <Suspense fallback={null}>
+            <AktenMock />
+          </Suspense>
+        );
       return (
         <ChatWindow api={api} workspace={win.workspace} id={str(props.id)} />
       );

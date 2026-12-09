@@ -146,7 +146,8 @@ async def test_project_fields_identifier_and_parent(store: ProjectStore) -> None
         await store.create_project(DEV_ADMIN_ID, title="Other", identifier="TOP")
     with pytest.raises(Invalid):
         await store.create_project(DEV_ADMIN_ID, title="Bad", identifier="no spaces!")
-    with pytest.raises(Invalid, match="below itself"):
+    # below its own Akte: an Akte holds no Akte (D138), which also keeps out the loop
+    with pytest.raises(Invalid, match="Akte"):
         await store.update_project(
             DEV_ADMIN_ID, parent.id, revision=parent.revision, parent_id=child.id
         )

@@ -17,7 +17,9 @@
 //! at the next key press), and after the client's settings changed. Esc hides the overlay too;
 //! Esc is a global key only while the overlay is up (the hub's page gets no IPC, so the page cannot
 //! ask the client to hide), and so is the overlay itself: when another program takes the focus
-//! (Alt+Tab into a game), the overlay goes away and gives Esc back.
+//! (Alt+Tab into a game), the overlay goes away and gives Esc back. A screenshot tool is the
+//! exception (#843): while it is in front the overlay stays, so it can be captured, and Esc is
+//! the tool's (it cancels a capture); when the tool leaves, the overlay takes the focus back.
 //!
 //! The pin of a program window (web: `floating.ts`) sends the page to the program's solo address
 //! with `pin=x,y,w,h`; the client keeps the page where it is and opens the program's native window
@@ -29,8 +31,9 @@
 //!
 //! UNVERIFIED on real hardware: one window per screen with screens of different DPI, the screen of
 //! the mouse (`cursor_position` in physical pixels of the virtual screen), the rebuild after the
-//! displays slept, sending a program to the next screen; not covered is a game in exclusive full
-//! screen (the overlay cannot stand above it).
+//! displays slept, sending a program to the next screen, staying up for a screenshot tool and
+//! taking the focus back after it (Windows may refuse the focus: then the overlay goes as after
+//! Alt+Tab); not covered is a game in exclusive full screen (the overlay cannot stand above it).
 
 use std::{
     collections::HashMap,
@@ -70,6 +73,8 @@ pub struct Overlay {
     shown: AtomicU64,
     /// The overlay window the person used last: Esc, Clipper and answers go there.
     last: Mutex<Option<String>>,
+    /// A screenshot tool has the focus and the overlay waits for it to leave (#843).
+    holding: AtomicBool,
 }
 
 /// One screen as the overlay sees it: its window's label, its name for the page, where it lies
@@ -277,11 +282,7 @@ fn show(app: &AppHandle, spots_wanted: &[Spot]) -> Result<(), String> {
         }
     }
     // a second screen joining a shown overlay finds Esc registered already
-    if !app.global_shortcut().is_registered(esc()) {
-        if let Err(e) = app.global_shortcut().register(esc()) {
-            eprintln!("Esc could not be registered: {e}");
-        }
-    }
+    register_esc(app);
     Ok(())
 }
 
@@ -630,9 +631,13 @@ fn watch(app: &AppHandle, w: &WebviewWindow) {
         WindowEvent::Focused(false) => {
             let app = app.clone();
             thread::spawn(move || {
-                thread::sleep(Duration::from_millis(200));
-                let all = windows(&app);
-                if all.iter().any(visible) && !all.iter().any(|w| w.is_focused().unwrap_or(false)) {
+                thread::sleep(FOCUS_GRACE);
+                if !unfocused(&app) {
+                    return;
+                }
+                if screenshot_in_front() {
+                    hold(&app);
+                } else {
                     hide(&app);
                 }
             });
@@ -648,6 +653,90 @@ fn watch(app: &AppHandle, w: &WebviewWindow) {
             });
         }
         _ => {}
+    });
+}
+
+/// A click from one screen's overlay window to another's passes through "no focus" this long.
+const FOCUS_GRACE: Duration = Duration::from_millis(200);
+/// How often the overlay looks whether the screenshot tool is still in front.
+const HOLD_POLL: Duration = Duration::from_millis(250);
+
+fn focused(w: &WebviewWindow) -> bool {
+    w.is_focused().unwrap_or(false)
+}
+
+/// The overlay is up, but none of its windows has the keyboard.
+fn unfocused(app: &AppHandle) -> bool {
+    let all = windows(app);
+    all.iter().any(visible) && !all.iter().any(focused)
+}
+
+/// Whether the window in front belongs to a screenshot tool (#843).
+fn screenshot_in_front() -> bool {
+    #[cfg(windows)]
+    {
+        crate::wm_win::foreground_exe().is_some_and(|exe| crate::wm::is_screenshot_tool(&exe))
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+fn register_esc(app: &AppHandle) {
+    if !app.global_shortcut().is_registered(esc()) {
+        if let Err(e) = app.global_shortcut().register(esc()) {
+            eprintln!("Esc could not be registered: {e}");
+        }
+    }
+}
+
+/// A screenshot tool took the focus (#843): the overlay stays up so it can be captured, and Esc
+/// goes back to the tool while it is in front. When the tool leaves, the overlay window used last
+/// takes the focus back (so Esc and the rule above work again); should Windows refuse it, the
+/// overlay goes as after Alt+Tab. The key, a click into the overlay, or a hide ends the wait.
+/// UNVERIFIED on real hardware.
+fn hold(app: &AppHandle) {
+    let state = app.state::<Overlay>();
+    if state.holding.swap(true, Ordering::SeqCst) {
+        return; // one wait at a time
+    }
+    let _ = app.global_shortcut().unregister(esc());
+    let showing = state.shown.load(Ordering::SeqCst);
+    let app = app.clone();
+    thread::spawn(move || {
+        loop {
+            thread::sleep(HOLD_POLL);
+            let state = app.state::<Overlay>();
+            if !is_shown(&app) || state.shown.load(Ordering::SeqCst) != showing {
+                break; // hidden, or shown anew by the key (which registered Esc)
+            }
+            if !unfocused(&app) {
+                register_esc(&app); // the person clicked back into the overlay
+                break;
+            }
+            if screenshot_in_front() {
+                continue;
+            }
+            if let Some(w) = front(&app) {
+                let _ = w.set_focus();
+            }
+            register_esc(&app);
+            thread::sleep(FOCUS_GRACE);
+            if state.shown.load(Ordering::SeqCst) != showing || !unfocused(&app) {
+                break; // shown anew by the key meanwhile, or the focus came back
+            }
+            if screenshot_in_front() {
+                // the next capture started at once: its Focused(false) found this wait running
+                let _ = app.global_shortcut().unregister(esc());
+                continue;
+            }
+            hide(&app); // Windows kept the focus elsewhere: as after Alt+Tab
+            break;
+        }
+        app.state::<Overlay>()
+            .holding
+            .store(false, Ordering::SeqCst);
     });
 }
 

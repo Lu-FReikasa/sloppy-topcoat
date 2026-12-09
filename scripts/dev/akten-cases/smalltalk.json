@@ -1,0 +1,61 @@
+{
+ "_comment": "Small talk and quick questions between the cases: they must stay keine, and a topic word alone does not make a turn part of an Akte.",
+ "cases": [
+  {
+   "id": "c12-plauderei-mit-stichworten",
+   "lang": "de",
+   "turns": [
+    {"user": "Hallo Clipper, wie geht's?", "gold": "keine", "reply": "Gut, danke! Was kann ich für dich tun?"},
+    {"user": "Ich hab gestern einen tollen Film gesehen, über einen Bergsteiger.", "gold": "keine", "reply": "Klingt spannend!"},
+    {"user": "Ja, da kriegt man richtig Lust auf die Berge.", "gold": "keine", "reply": "Passt ja zu deinem Sommerurlaub."},
+    {"user": "Stimmt. Lass mal nach Hütten suchen, die man ohne Auto erreicht.", "gold": "urlaub-berge"},
+    {"user": "Was ist eigentlich ein Halbpensions-Zuschlag?", "gold": "keine", "reply": "Der Aufpreis für Frühstück und Abendessen zum Zimmerpreis."},
+    {"user": "Ah ok. Ich mach mir einen Kaffee.", "gold": "keine"},
+    {"user": "Weißt du, wie viel Strom eine Kaffeemaschine braucht?", "gold": "keine", "reply": "Meist 1000 bis 1500 Watt beim Aufheizen."},
+    {"user": "Krass. Gut, dass die Wärmepumpe effizienter ist.", "gold": "keine"},
+    {"user": "Apropos: lass bitte nachrechnen, was die Wärmepumpe im Jahr an Strom kosten würde.", "gold": "waermepumpe"}
+   ]
+  },
+  {
+   "id": "c13-schnelle-fragen",
+   "lang": "de",
+   "turns": [
+    {"user": "Wie viel ist 17 mal 23?", "gold": "keine", "reply": "391."},
+    {"user": "Und was heißt 'Backup' auf Deutsch?", "gold": "keine", "reply": "Datensicherung."},
+    {"user": "Wie rechne ich Gigabyte in Gibibyte um?", "gold": "keine", "reply": "Mal 0,931."},
+    {"user": "Danke. Dann lass bitte ausrechnen, ob das NAS für das Abbild vom Spiele-PC reicht.", "gold": "backup-pc"},
+    {"user": "Das Abbild ist ungefähr 800 Gigabyte groß.", "gold": "backup-pc"},
+    {"user": "Was ist der Unterschied zwischen RAID 1 und RAID 5?", "gold": "keine", "reply": "RAID 1 spiegelt, RAID 5 verteilt Parität über mindestens drei Platten."},
+    {"user": "Ok. Der Fehler beim NAS-Backup, kann das mit dem RAID zusammenhängen? Lass das prüfen.", "gold": "backup-nas"},
+    {"user": "Gute Nacht!", "gold": "keine"}
+   ]
+  },
+  {
+   "id": "c14-english-smalltalk",
+   "lang": "en",
+   "turns": [
+    {"user": "Morning! Slept badly, the neighbours had a party.", "gold": "keine", "reply": "Sorry to hear that. Coffee helps?"},
+    {"user": "Ha, yes. What's a good stretch for a stiff back?", "gold": "keine", "reply": "A slow cat-cow stretch, ten times."},
+    {"user": "Thanks. Is the new GPU driver on node-nvidia in yet?", "gold": "treiber-nvidia", "reply": "Not yet; the models should be unloaded first."},
+    {"user": "Okay, do it tonight then and have the driver version checked afterwards.", "gold": "treiber-nvidia"},
+    {"user": "By the way, how do drivers even talk to the GPU? Just curious.", "gold": "keine", "reply": "Through the kernel module, which maps the card's memory and command queues."},
+    {"user": "Neat. Tell me a joke.", "gold": "keine"},
+    {"user": "Good one. Did anything break after the last driver update on node-amd?", "gold": "treiber-amd"},
+    {"user": "Have admin look at the llama-server log there.", "gold": "treiber-amd"}
+   ]
+  },
+  {
+   "id": "c15-nur-plauderei",
+   "lang": "de",
+   "turns": [
+    {"user": "Was machst du so den ganzen Tag?", "gold": "keine", "reply": "Ich warte auf deine Aufgaben und halte die Akten im Blick."},
+    {"user": "Und wie viele Akten sind gerade offen?", "gold": "keine", "reply": "Zwölf."},
+    {"user": "Puh, ganz schön viele.", "gold": "keine"},
+    {"user": "Erzähl mir was über Wärmepumpen, nur so allgemein.", "gold": "keine", "reply": "Sie holen Wärme aus Luft, Erde oder Wasser und heben sie mit Strom auf Heiztemperatur."},
+    {"user": "Interessant. Und Filme in 4K, brauchen die viel Platz?", "gold": "keine", "reply": "Etwa 50 bis 80 Gigabyte pro Film als Remux."},
+    {"user": "Dann lohnt sich das Aufräumen der doppelten Filme ja doppelt. Wie viel Platz würde das frei machen?", "gold": "mediathek-dubletten"},
+    {"user": "Schönen Abend noch!", "gold": "keine"}
+   ]
+  }
+ ]
+}

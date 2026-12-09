@@ -20,7 +20,7 @@ interface SettingEntry {
 export const SETTINGS: readonly SettingEntry[] = [
   { id: "language", section: "general", words: "sprache language deutsch english englisch" },
   { id: "look", section: "general", words: "optik theme aussehen look design farben colours colors" },
-  { id: "hue", section: "general", words: "farbton hue farbe colour color akzent accent" },
+  { id: "colours", section: "general", words: "farbton hue farbe farben colour colours color colors akzent accent kontrast contrast lesbar readable hintergrund background text" },
   { id: "shell", section: "general", words: "oberfläche navigation fenster desktop windows browser ansicht layout" },
   { id: "chatlist", section: "general", words: "chatliste liste unterhaltungen chat list kompakt karten compact cards" },
   { id: "client-keys", section: "client", words: "taste tasten hotkey tastenkürzel key shortcut altgr clipper overlay" },

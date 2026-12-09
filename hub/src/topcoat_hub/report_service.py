@@ -224,6 +224,54 @@ def clean_title(text: str) -> str | None:
     return line
 
 
+# Titles that name no topic: a draft headed "# Bericht" keeps the question's title instead
+_GENERIC_TITLES = frozenset(
+    {
+        "bericht",
+        "report",
+        "recherche",
+        "research",
+        "research report",
+        "rechercheergebnis",
+        "rechercheergebnisse",
+        "recherchebericht",
+        "zusammenfassung",
+        "summary",
+        "ergebnis",
+        "ergebnisse",
+        "results",
+    }
+)
+# A document title line (one #): matches "# Plex und Jellyfin", not "## Vorwort" or "#tag".
+_DOC_TITLE = re.compile(r"^#\s+\S")
+# Where a draft's title may still come: the first lines, before any chapter
+_TITLE_LINES = 40
+
+
+def draft_title(draft: str) -> str | None:
+    """The topic a draft names in its own document title (its first ``# `` line before any chapter,
+    outside code), or ``None``: none, a question, or a word that names no topic (#828)."""
+    in_fence = False
+    for line in (draft or "").splitlines()[:_TITLE_LINES]:
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if line.startswith("## "):
+            return None  # the chapters began: the draft has no title of its own
+        if _DOC_TITLE.match(line):
+            title = clean_title(line)
+            return title if title and title.lower() not in _GENERIC_TITLES else None
+    return None
+
+
+def report_title(draft: str, question: str) -> str:
+    """The title a report is filed under: the draft's own topic title, else the question's first
+    sentence (#828: the raw question named reports such as "ich habe vorhin eine Recherche …")."""
+    return draft_title(draft) or title_of(question, question)
+
+
 async def file_for_task(
     sessionmaker: async_sessionmaker[AsyncSession],
     user_id: uuid.UUID,

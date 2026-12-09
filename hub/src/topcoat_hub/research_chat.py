@@ -13,7 +13,10 @@ PROGRAM = "research_report"  # the shipped block program of a thorough research 
 SUMMARY_CHARS = 12000  # of the report the chat reads for its summary (its context is limited)
 
 DONE = {
-    "de": "Recherche fertig. Der Bericht [„{title}“](#/library/report%3A{id}) liegt in der Ablage.",
+    "de": (
+        "Recherche fertig. Der Bericht [„{title}“](#/library/report%3A{id})"
+        " liegt in der Bibliothek."
+    ),
     "en": 'Research finished. The report ["{title}"](#/library/report%3A{id}) is in the library.',
 }
 FAILED = {
