@@ -486,8 +486,8 @@ type ToolsConfig struct {
 	// checks proto/files/release-deny.json on every read. They do not count as a change of the
 	// tools config (Equal leaves them out), so pushing one does not rebuild the capabilities.
 	TempReadRoots []TempReadRoot `json:"temp_read_roots,omitempty"`
-	// ReleaseDeny lengthens the fixed deny list of a folder release (proto/files/release-deny.json,
-	// D137) with more folder or file names; it never shortens it.
+	// ReleaseDeny lengthens the fixed deny list (proto/files/release-deny.json, D137) with more
+	// folder or file names; it never shortens it. The list holds for releases and saved read roots.
 	ReleaseDeny []string `json:"release_deny,omitempty"`
 	// MediaDatabases are the SQLite databases of media servers that media.history reads with fixed
 	// queries (#400): "plex" and/or "jellyfin" to the database file. Each is an entry of its own,

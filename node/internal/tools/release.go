@@ -26,7 +26,8 @@ import (
 //   - refuses what no card can release: a drive or filesystem root, the Windows folder, the
 //     profiles folder or a whole profile, a mapped or other non-fixed volume, the folders of
 //     never_linux, and every name of proto/files/release-deny.json plus the node's own secret
-//     names, checked on every read against the path it actually opened;
+//     names, checked on every read against the path it actually opened (the deny list holds for
+//     reads below a saved read root too, not only under a release);
 //   - refuses a file with more than one hard link (another name of the same file may be a secret).
 //
 // A folder inside a user profile is read by the desktop helper in the person's session (D137 step
@@ -336,13 +337,12 @@ func isLink(p string) bool {
 	return err == nil && st.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0
 }
 
-// releaseSegmentsRefused checks the whole resolved path of a file or folder (the released folder's
-// own segments included) against the deny list of a release.
+// releaseSegmentsRefused checks the whole resolved path of a file or folder (the folder's own
+// segments included) against the deny list. The deny list holds for every read, under a release and
+// below a saved read root alike: a saved folder that is or lies inside one of its places opens
+// nothing. Under a release the node's own folders are refused too.
 func (o Options) releaseSegmentsRefused(real string) bool {
-	if o.release == nil {
-		return false
-	}
-	if o.belowNodeDir(real) {
+	if o.release != nil && o.belowNodeDir(real) {
 		return true
 	}
 	for _, s := range splitPath(real, o.filesWin()) {
@@ -370,12 +370,13 @@ func (o Options) belowNodeDir(p string) bool {
 	return false
 }
 
-// secretName is SecretName plus, under a release, its deny list.
+// secretName is SecretName plus the deny list (proto/files/release-deny.json and
+// tools.release_deny), which holds for saved read roots as well as for releases.
 func (o Options) secretName(segment string) bool {
-	return SecretName(segment) || (o.release != nil && releaseDenied(segment, o.ReleaseDeny))
+	return SecretName(segment) || releaseDenied(segment, o.ReleaseDeny)
 }
 
-// secretBelow is secretBelow with the release's deny list.
+// secretBelow is secretBelow with the deny list.
 func (o Options) secretBelow(segs []string) bool {
 	for _, s := range segs {
 		if o.secretName(s) {

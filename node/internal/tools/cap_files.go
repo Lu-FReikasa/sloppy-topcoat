@@ -166,7 +166,7 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 	return resolvedFile{root: root, real: real, below: below, note: note}, nil
 }
 
-var errFilesSecret = inputErr("refused: the name of this file or of a folder on its path marks it as a secret (keys, credentials, .env files, browser profiles)")
+var errFilesSecret = inputErr("refused: the name of this file or of a folder on its path marks it as a secret (keys, credentials, .env files, browser profiles) or puts it on the deny list (mail, password managers, wallets, database files)")
 
 // fsReason is the part of an error a caller may see: the kind, never a path.
 func fsReason(err error) string {

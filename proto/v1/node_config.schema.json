@@ -611,7 +611,7 @@
           "maxItems": 100,
           "items": {"type": "string", "pattern": "^[^/\\\\:\\x00-\\x1f]{1,96}$"},
           "uniqueItems": true,
-          "description": "folder or file names (globs) added to the fixed deny list of folder releases (proto/files/release-deny.json, D137); it only lengthens that list"
+          "description": "folder or file names (globs) added to the fixed deny list (proto/files/release-deny.json, D137); it only lengthens that list. The list holds for folder releases and for reads below read_roots"
         },
         "media_databases": {
           "type": "object",
