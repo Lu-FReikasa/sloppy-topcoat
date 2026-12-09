@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_project_queue import QueueFake
@@ -255,10 +255,63 @@ async def test_one_running_check_per_answer_and_a_new_press_replaces_an_ended_on
             order.status = "done"
         await db.commit()
     again = await checker.start(DEV_ADMIN_ID, True, mid)
-    assert again.id != run.id
+    assert again.status == "planning" and again.parts == [] and again.created_at > run.created_at
     async with client.app.state.sessionmaker() as db:
         rows = list(await db.scalars(select(CheckRun).where(CheckRun.message_id == mid)))
         assert [r.id for r in rows] == [again.id]
+        # the ended check's orders still belong to a check: no work cards of their own
+        orders = list(await db.scalars(select(Order).where(Order.user_id == DEV_ADMIN_ID)))
+        assert orders and all(o.check_id == again.id for o in orders)
+    conv = rows[0].conversation_id
+    assert await secretary.cards(client.app.state.sessionmaker, DEV_ADMIN_ID, conv) == []
+    # the old run, if it still went on (a lost plan coming back late), writes nothing over it
+    await checker._save(DEV_ADMIN_ID, run.id, [{"kind": "second_look", "state": "done"}])
+    async with client.app.state.sessionmaker() as db:
+        found = await check_run.of_message(db, DEV_ADMIN_ID, mid)
+        assert found is not None and found.parts == [] and found.status == "planning"
+
+
+async def test_an_error_mid_run_ends_the_parts_the_hub_runs_itself(client: TestClient) -> None:
+    state = _state(client, Gateway(json.dumps(PLAN), json.dumps(PLAN)))
+
+    async def broken(user_id: uuid.UUID, message_id: int) -> bool:
+        raise RuntimeError("reviewer broke")
+
+    state.reviewer.review_now = broken
+    _, mid = await _answer(client)
+    card = await _check(state, mid)
+    look = card["parts"][0]
+    assert look["state"] == "failed" and look["reason"]
+    async with client.app.state.sessionmaker() as db:
+        for order in await db.scalars(select(Order).where(Order.user_id == DEV_ADMIN_ID)):
+            order.status = "done"
+        await db.commit()
+    # every part ended: a new press is taken, not refused for good
+    await check_run.Checker(state).start(DEV_ADMIN_ID, True, mid)
+
+
+async def test_a_part_left_running_by_a_restart_counts_as_failed(client: TestClient) -> None:
+    _, mid = await _answer(client)
+    state = _state(client, Gateway())
+    run = await check_run.Checker(state).start(DEV_ADMIN_ID, True, mid)
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(CheckRun, run.id)
+        assert row is not None
+        row.status = "running"
+        row.parts = [{"kind": "second_look", "question": "q", "state": "running", "reason": ""}]
+        await db.commit()
+        await db.refresh(row)
+        card = await check_run.view(db, DEV_ADMIN_ID, row)
+        assert card["status"] == "running"
+        await db.execute(
+            text("UPDATE check_runs SET updated_at = now() - interval '11 minutes' WHERE id = :r"),
+            {"r": run.id},
+        )
+        await db.commit()
+        await db.refresh(row)
+        card = await check_run.view(db, DEV_ADMIN_ID, row)
+    assert card["status"] == "done"  # every part ended: a new press is taken
+    assert card["parts"][0]["state"] == "failed"
 
 
 async def test_only_the_persons_own_finished_answer_is_checked(client: TestClient) -> None:
@@ -283,6 +336,34 @@ def test_the_routes_are_scoped_to_the_caller(client: TestClient) -> None:
     assert client.get(f"/api/conversations/{conv}/checks", headers=AUTH).json() == []
     assert client.get(f"/api/conversations/{conv}/checks", headers=headers).status_code == 404
     del other
+
+
+async def test_the_routes_answer_a_check_in_their_typed_form(
+    client: TestClient, monkeypatch: Any
+) -> None:
+    """Every route once with a real check, so its answer model is validated at runtime."""
+    state = _state(client, Gateway(json.dumps(PLAN)))
+    conv, mid = await _answer(client)
+    await _check(state, mid)
+    card = client.get(f"/api/messages/{mid}/check", headers=AUTH)
+    assert card.status_code == 200, card.text
+    body = card.json()
+    assert [p["kind"] for p in body["parts"]] == ["second_look", "research", "admin"]
+    assert body["parts"][0]["review"]["verdict"] == "hint"
+    listed = client.get(f"/api/conversations/{conv}/checks", headers=AUTH)
+    assert listed.status_code == 200 and [c["id"] for c in listed.json()] == [body["id"]]
+    # the parts still run: a new press is refused
+    again = client.post(f"/api/messages/{mid}/check", headers=AUTH)
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "check_running"
+
+    async def no_run(self: Any, user_id: uuid.UUID, is_admin: bool, run_id: uuid.UUID) -> None:
+        return None
+
+    monkeypatch.setattr(check_run.Checker, "run", no_run)
+    _, fresh = await _answer(client)
+    started = client.post(f"/api/messages/{fresh}/check?language=de", headers=AUTH)
+    assert started.status_code == 202, started.text
+    assert started.json()["status"] == "planning" and started.json()["parts"] == []
 
 
 # --- the verdict (step 4) -------------------------------------------------------------------------
@@ -399,3 +480,4 @@ def test_the_parts_texts_reach_the_verdict_turn_as_quoted_data() -> None:
     result = next(ln for ln in lines if ln.startswith("Result: "))
     assert json.loads(result.removeprefix("Result: ")).startswith("Fine. Part 9:")
     assert 'State: failed (reason: "boom Part 7")' in lines
+
