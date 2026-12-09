@@ -2844,6 +2844,23 @@ details.one-line > p {
   margin: 0.5rem 0;
 }
 
+/* A restart card's target as the node showed it (D132 section 6). */
+.proposal-target {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--border);
+}
+.proposal-target h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.proposal-target-peers {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.9em;
+}
+
 /* A guide on its card (D131): each step, its target and its state while the person does it. */
 .guide-steps {
   margin: 0.5rem 0;

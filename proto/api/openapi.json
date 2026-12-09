@@ -16311,6 +16311,16 @@
       "title": "Status",
       "type": "string"
      },
+     "target": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RestartTarget"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "task_id": {
       "anyOf": [
        {
@@ -18345,6 +18355,159 @@
      }
     },
     "title": "ResidentRequest",
+    "type": "object"
+   },
+   "RestartPeer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     }
+    },
+    "required": [
+     "name",
+     "state"
+    ],
+    "title": "RestartPeer",
+    "type": "object"
+   },
+   "RestartTarget": {
+    "additionalProperties": false,
+    "description": "A restart's target as the node showed it when the card was made (D132 section 6).",
+    "properties": {
+     "at": {
+      "title": "At",
+      "type": "string"
+     },
+     "compose_project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Compose Project"
+     },
+     "container": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Container"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
+     },
+     "networks": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Networks"
+     },
+     "peers": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/RestartPeer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Peers"
+     },
+     "restart_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restart Count"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     },
+     "unavailable": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unavailable"
+     }
+    },
+    "required": [
+     "at"
+    ],
+    "title": "RestartTarget",
     "type": "object"
    },
    "ReviewLights": {

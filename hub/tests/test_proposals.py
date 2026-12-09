@@ -117,7 +117,14 @@ def test_the_agent_proposes_and_nothing_runs(client: TestClient, vm) -> None:
     assert "vm-docker: docker.restart(container*: string)" in system
     # nothing was sent to the node and nothing was audited as a restart
     assert node.execute_calls == []
-    assert [r["capability"] for r in audit(node_id)] == ["docker.ps", "docker.logs"]
+    # the agent's two reads, then the card's own read of its target (D132 section 6): this fake
+    # node does not offer docker.inspect, so that read is refused and audited; it runs nothing
+    assert [r["capability"] for r in audit(node_id)] == [
+        "docker.ps",
+        "docker.logs",
+        "docker.inspect",
+    ]
+    assert "not" in (p["target"] or {}).get("unavailable", "")
 
 
 def test_a_finish_with_slightly_broken_json_still_makes_the_proposal(

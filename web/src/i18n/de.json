@@ -1549,6 +1549,16 @@
     "effect": "Was es tut",
     "whoNotices": "Wer es merkt",
     "wayBack": "Der Rückweg",
+    "target": {
+      "heading": "So zeigte es der Node ({{when}})",
+      "image": "Image",
+      "state": "Zustand",
+      "stateSince": "{{state}} seit {{since}}",
+      "restarts": "bisher Neustarts: {{count}}",
+      "networks": "Netzwerke",
+      "project": "Compose-Stack",
+      "unavailable": "Nicht alles ließ sich lesen: {{why}}"
+    },
     "expires": "Gültig bis {{when}}",
     "run": "Ausführen",
     "running": "Läuft …",

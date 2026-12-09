@@ -235,6 +235,21 @@ export const TRUSTED_CSS = `
     margin: 0 0 0.35rem 0.8rem;
   }
 }
+.trusted .proposal-target {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid ${c.border};
+}
+.trusted .proposal-target h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.trusted .proposal-target-peers {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.9em;
+}
 .trusted .guide-steps {
   margin: 0.5rem 0;
   padding-left: 1.4rem;

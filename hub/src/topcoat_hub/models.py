@@ -1041,6 +1041,8 @@ class AgentProposal(Base):
     way_back: Mapped[str] = mapped_column(Text)
     # shown with the proposal and covered by its hash (a push: the diff that will be committed)
     preview: Mapped[str | None] = mapped_column(Text)
+    # a restart's target as the node showed it when the card was made (D132 section 6, rc01)
+    target: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     evidence: Mapped[list[str]] = mapped_column(JSONB, default=list)  # refs of the task's evidence
     content_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(10), default="pending")
