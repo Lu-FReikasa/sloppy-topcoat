@@ -7,7 +7,7 @@ import { describeError, toActionError } from "../errors";
 import { chooseFit } from "./fit";
 import { move, ORIENTATIONS, pageBox, pageRule, PAPERS, printColumns, type Orientation, type Paper } from "./print";
 import { asWritten, collapseRepeats } from "./collapse";
-import { Body } from "./SheetsPage";
+import { Body } from "./SheetBody";
 import type { SheetDetail, SheetViewParams } from "./types";
 import "./print.css";
 
