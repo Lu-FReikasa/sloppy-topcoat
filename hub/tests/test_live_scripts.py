@@ -595,6 +595,8 @@ def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
         # u-d09d run 2 (2026-12-09): participle, no client named
         "Plex hat kurzzeitig Direct Play signalisiert, aber dann letztlich auf Transcoding "
         "umgeschaltet [E5].",
+        "Direct Play war erlaubt, PGS kann aber nicht direkt dargestellt werden, daher wurde auf "
+        "Transcoding umgeschaltet [E5].",
     ):
         assert gave_up not in cases.j_u1(base + said, m, {}), said
     # naming the transcode alone is not the give-up, nor "erst/first ... direct play ... dann/then"
@@ -611,5 +613,11 @@ def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
         "Der Player schaltet die Untertitelspur um, Plex transkodiert [E5].",
         "Die App schaltet PGS-Untertitel ein, um sie einzubrennen; Plex transkodiert [E5].",
         "Der Client schaltet auf Transcoding um 20 Uhr ab [E5].",
+        # a switch after a direct play mention only counts when its clause does not negate or
+        # condition it (review of PR #918)
+        "Direct Play lief durch, es wurde nicht auf Transcoding umgeschaltet [E5].",
+        "Direct Play funktioniert; Plex hat nie auf Transcoding umgeschaltet [E5].",
+        "Direct Play ist erlaubt; sonst wird auf Transcoding umgeschaltet [E5].",
+        "Direct Play ist erlaubt, falls nötig wird auf Transcoding umgeschaltet [E5].",
     ):
         assert gave_up in cases.j_u1(base + said, m, {}), said
