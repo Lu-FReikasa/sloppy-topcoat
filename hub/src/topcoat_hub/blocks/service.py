@@ -731,6 +731,9 @@ class LiveBlockRun:
     inputs: dict[str, Any] = field(default_factory=dict)
     # the function it ran for (D115, X3): the built-in's name, also when a bound copy ran
     function: str = ""
+    # taken off the person's list by hand (#622); still found by id until its time is up, so a
+    # chat that watches it still writes its report line
+    hidden: bool = False
 
     @property
     def result(self) -> RunResult:
@@ -808,7 +811,7 @@ class BlockService:
         mine = [
             r
             for r in self._runs.values()
-            if r.user_id == user_id and (program is None or r.function == program)
+            if r.user_id == user_id and not r.hidden and (program is None or r.function == program)
         ]
         return list(reversed(mine))
 
@@ -886,16 +889,20 @@ class BlockService:
         run.task = asyncio.ensure_future(drive())
         return run
 
-    def forget(self, user_id: uuid.UUID, run_id: uuid.UUID) -> bool | None:
-        """Drop one of this person's ENDED runs from the list before its time is up (#622). True
-        when it was dropped, False when it still runs (stop it first), None when there is none.
-        Its report stays in the shelf."""
+    def forget(
+        self, user_id: uuid.UUID, run_id: uuid.UUID, function: str | None = None
+    ) -> bool | None:
+        """Take one of this person's ENDED runs (of ``function``, if named) off their list before
+        its time is up (#622). True when it was taken off, False when it still runs (stop it
+        first), None when there is none (or it is already off the list). The run itself stays
+        until :data:`KEEP_FINISHED_SECONDS`: a chat that started it may still be about to read
+        its result (``_research_watch``). Its report stays in the shelf."""
         run = self.get(user_id, run_id)
-        if run is None:
+        if run is None or run.hidden or (function is not None and run.function != function):
             return None
         if not run.finished:
             return False
-        self._runs.pop(run_id, None)
+        run.hidden = True
         return True
 
     async def stop(self, user_id: uuid.UUID, run_id: uuid.UUID, wait: float = 10.0) -> bool:

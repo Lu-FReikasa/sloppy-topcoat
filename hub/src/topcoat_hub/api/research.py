@@ -122,7 +122,7 @@ async def stop(run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(
 async def remove(run_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)) -> Any:
     """Take an ended research off the page's list (#622: a failed run is removed by hand instead of
     waiting until the hub drops it). Its report, if it filed one, stays in the shelf."""
-    removed = _service(request).forget(user.uuid, run_id)
+    removed = _service(request).forget(user.uuid, run_id, research_chat.PROGRAM)
     if removed is None:
         raise HTTPException(404, {"code": "no_run", "message": "there is no such research"})
     if not removed:
