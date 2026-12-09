@@ -776,3 +776,157 @@ async def _set_inventory(client: TestClient, node_id: uuid.UUID, inventory: dict
         row = await db.get(NodeInventory, node_id)
         row.inventory = {**inventory}
         await db.commit()
+
+
+# --- the turn after the click (live D137: the next question answered from the history) ---------
+
+
+def _plain_finish(summary: str = "The folder holds crash.log.") -> str:
+    import json
+
+    return json.dumps({"action": "finish", "summary": summary, "findings": [], "next": ""})
+
+
+def test_waiting_lists_the_unread_releases_of_the_conversation_only(
+    client: TestClient, windows
+) -> None:
+    node_id, _ = windows
+    svc: fr.FolderReleases = client.app.state.folder_releases
+    conv, other = conversation(client), conversation(client)
+    asker = a_task(client, conv, status="done")
+    nid = uuid.UUID(node_id)
+    call(client, svc.create, DEV_ADMIN_ID, nid, FOLDER, "crash", None, asker)
+    waiting = call(client, svc.waiting, DEV_ADMIN_ID, conv)
+    assert [(w["path"], w["node"]) for w in waiting] == [(FOLDER, "node-amd")]
+    assert call(client, svc.waiting, DEV_ADMIN_ID, other) == []
+    assert call(client, svc.waiting, uuid.uuid4(), conv) == []
+    # once a check of the conversation read under it, it no longer waits
+    reader = a_task(client, conv)
+    assert call(client, svc.bind_for_call, DEV_ADMIN_ID, nid, reader, FOLDER) is not None
+    assert call(client, svc.waiting, DEV_ADMIN_ID, conv) == []
+
+
+def test_the_turn_after_the_click_reads_again_and_is_told_why(
+    client: TestClient, windows, connect
+) -> None:
+    from tests.fakenode import online_node
+    from tests.test_agent import use
+    from tests.test_chat import new_conv, sse_events, use_model
+
+    node_id, _ = windows
+    online_node(client, connect, "node-a", loaded=["small"])
+    use_model(client)
+    # the secretary would otherwise take a plain question of the Chat and hand it on
+    client.app.state.settings.secretary_routing = True
+    conv = uuid.UUID(new_conv(client))
+    asker = a_task(client, conv, status="done")
+    svc: fr.FolderReleases = client.app.state.folder_releases
+    call(client, svc.create, DEV_ADMIN_ID, uuid.UUID(node_id), FOLDER, "crash", None, asker)
+
+    model = use(client, _plain_finish())
+    r = client.post(
+        f"/api/conversations/{conv}/messages",
+        headers=AUTH,
+        json={"content": "und was ist da jetzt drin?", "tools": "auto"},
+    )
+    events = sse_events(r.text)
+    assert any(e == "tools_start" for e, _ in events), [e for e, _ in events]
+    asked = str(model.calls[0][-1]["content"])
+    assert "Access changed just now" in asked and json_quoted(FOLDER) in asked
+    assert "never answer from the history" in asked and "do not propose files.release" in asked
+
+
+def json_quoted(s: str) -> str:
+    import json
+
+    return json.dumps(s)
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("Klick sie an.\n\n[Karte zur Freigabe des Ordners D:\\X auf node-amd]\n", "Klick sie an."),
+        ("Intro\n**[Release card: D:\\Games\\logs]**\nend", "Intro\nend"),
+        ("Hier:\n📋 [Freigabekarte für D:\\x]\nfertig", "Hier:\nfertig"),
+        ("- [ ] Karte prüfen", "- [ ] Karte prüfen"),
+        ("Siehe [card](https://example.org)", "Siehe [card](https://example.org)"),
+        ("1. [Karte] lesen", "1. [Karte] lesen"),
+    ],
+)
+def test_a_card_written_as_text_never_reaches_the_person(text: str, kept: str) -> None:
+    from topcoat_hub.chat_engine.common import strip_card_placeholder
+
+    assert strip_card_placeholder(text) == kept
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Config:\n```ini\n[card]\nwidth=3\n```\nDone.",
+        "  ~~~\n  (Karte)\n  ~~~",
+        "    indented code first\n\n\n\nthen text",
+    ],
+)
+def test_code_and_answers_without_a_placeholder_stay_untouched(text: str) -> None:
+    from topcoat_hub.chat_engine.common import strip_card_placeholder
+
+    assert strip_card_placeholder(text) == text
+
+
+def test_a_read_refused_as_not_released_ends_with_the_card_not_without(
+    client: TestClient, windows
+) -> None:
+    """Live D137: a run read a folder no release covers, the node said so, and the run finished
+    with "not released" and no card; the person had to ask twice more."""
+    from tests.test_agent import start, tool, use, wait_for
+
+    _, node = windows
+    node.capability_answers["files.read"] = {
+        "error": {
+            "code": "invalid_args",
+            "message": "that path is not available: it is not inside a folder released for "
+            "reading on this node (config.tools.read_roots), or it does not exist. To read a "
+            "folder once, propose files.release with its path: the person releases it with "
+            "one click",
+        }
+    }
+    import json
+
+    plain = json.dumps(
+        {"action": "finish", "summary": "The folder is not released.", "findings": [], "next": ""}
+    )
+    model = use(
+        client,
+        tool("node-amd", "files.read", path=FOLDER + "\\crash.log"),
+        plain,
+        _finish_with_release(FOLDER),
+    )
+    t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
+    assert len(model.calls) == 3
+    told = str(model.calls[2][-1]["content"])
+    assert "no folder release covers it" in told and FOLDER.replace("\\", "\\\\") in told
+    assert "brought back a result" not in told  # the more exact note, not the generic one
+    assert [p["input"] for p in t["proposals"]] == [{"path": FOLDER}]
+
+
+def test_a_refused_release_root_is_no_reason_to_propose_the_card_again(
+    client: TestClient, windows
+) -> None:
+    from tests.test_agent import start, tool, use, wait_for
+
+    _, node = windows
+    node.capability_answers["files.list"] = {
+        "error": {
+            "code": "invalid_args",
+            "message": "this folder cannot be released: its path leads through a link",
+        }
+    }
+    import json
+
+    plain = json.dumps(
+        {"action": "finish", "summary": "The node refuses that folder.", "findings": [], "next": ""}
+    )
+    model = use(client, tool("node-amd", "files.list", path=FOLDER), plain, plain)
+    wait_for(client, start(client, "list the Foo logs").json()["id"], "done")
+    told = " ".join(str(m.get("content")) for c in model.calls for m in c)
+    assert "no folder release covers it" not in told

@@ -36,9 +36,9 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import agent_contract, result_forms
+from topcoat_hub import agent_contract, folder_releases, result_forms
 from topcoat_hub.config import get_settings
-from topcoat_hub.models import Node, Order, ProjectNode, User
+from topcoat_hub.models import AgentProposal, Node, Order, ProjectNode, User
 
 log = logging.getLogger(__name__)
 
@@ -271,6 +271,30 @@ class OrderStore:
             .order_by(ProjectNode.created_at.desc())
             .limit(1)
         )
+
+    async def release_tasks(self, orders: list[Order]) -> dict[uuid.UUID, uuid.UUID | None]:
+        """Per order, the task of its request when it proposed a folder release (D137): its card
+        is shown on the work card in the conversation, where the person asked (live D137: the
+        employee found the folder not released and the card never reached the chat). One query
+        for all the cards of a conversation, which the GUI asks for every few seconds."""
+        by_message = {
+            o.message_id: o.id
+            for o in orders
+            if o.message_id is not None and o.user_id == self.user_id
+        }
+        if not by_message:
+            return {}
+        rows = await self.db.execute(
+            select(ProjectNode.id, AgentProposal.task_id)
+            .join(AgentProposal, AgentProposal.task_id == ProjectNode.task_id)
+            .where(
+                ProjectNode.id.in_(list(by_message)),
+                ProjectNode.user_id == self.user_id,
+                AgentProposal.user_id == self.user_id,
+                AgentProposal.kind == folder_releases.FOLDER_RELEASE,
+            )
+        )
+        return {by_message[message]: task for message, task in rows.all()}
 
     async def replies_to(self, order: Order) -> list[ProjectNode]:
         """Every message filed in reply to the order's request (results, questions back),
@@ -558,7 +582,12 @@ async def status_lines(
 CARDS = 50  # the work cards one conversation shows at most (newest)
 
 
-def _card(order: Order, language: str, form: result_forms.ForSecretary | None) -> dict[str, Any]:
+def _card(
+    order: Order,
+    language: str,
+    form: result_forms.ForSecretary | None,
+    release_for: uuid.UUID | None = None,
+) -> dict[str, Any]:
     """One work card: the employee, the task, the state and, for a finished task, the result
     summary as it may enter the secretary's conversation (through the filter of D65). No ids of
     the project behind it: only the order's own id, for the button."""
@@ -576,6 +605,9 @@ def _card(order: Order, language: str, form: result_forms.ForSecretary | None) -
         "direct_conversation_id": (
             str(order.direct_conversation_id) if order.direct_conversation_id else None
         ),
+        # the task whose folder release card the work card shows (D137); the person's click on it
+        # releases the folder for the next question of this conversation
+        "release_for": str(release_for) if release_for else None,
     }
 
 
@@ -592,6 +624,7 @@ async def cards(
     async with sessionmaker() as db:
         store = OrderStore(db, user_id)
         orders = await store.listed(conversation_id, limit=CARDS)
+        releases = await store.release_tasks(orders)
         forms: dict[uuid.UUID, result_forms.ForSecretary] = {}
         if any(o.status == "done" for o in orders):
             hosts, users, domains = await _private_names(db)
@@ -601,7 +634,7 @@ async def cards(
                     forms[o.id] = result_forms.for_secretary(
                         result.message_type or "", result.payload or {}, hosts, users, domains, lang
                     )
-    return [_card(o, lang, forms.get(o.id)) for o in reversed(orders)]
+    return [_card(o, lang, forms.get(o.id), releases.get(o.id)) for o in reversed(orders)]
 
 
 _DIRECT = {

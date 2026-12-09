@@ -1845,6 +1845,8 @@
   "report": {
     "proposalsHeading": "Proposed changes",
     "proposalsIntro": "Nothing is written until you click Run on a card. Each change is decided on its own and can be refused.",
+    "releaseHeading": "Folder release",
+    "releaseIntro": "Nothing is read until you click “Release folder” on the card; you can also refuse it.",
     "title": "Report",
     "summary": "Summary",
     "findings": "Findings",

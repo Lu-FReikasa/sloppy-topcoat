@@ -43,7 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.desktop_guide import local_path_ok
-from topcoat_hub.models import AgentTask, FolderRelease, Node
+from topcoat_hub.models import AgentTask, FolderRelease, Node, Order, ProjectNode
 
 log = logging.getLogger(__name__)
 
@@ -238,6 +238,25 @@ class Bound:
     task_id: uuid.UUID
 
 
+async def conversation_of(db: AsyncSession, task: AgentTask) -> uuid.UUID | None:
+    """The conversation a task works for: its own (a check of a chat, a hand-over), else the one
+    the secretary handed its request on from (D112: the employee's task carries none itself; live
+    D137: a release proposed by such a task could never be read, and its card never reached the
+    chat)."""
+    if task.conversation_id is not None:
+        return task.conversation_id
+    return await db.scalar(
+        select(Order.conversation_id)
+        .join(ProjectNode, ProjectNode.id == Order.message_id)
+        .where(
+            ProjectNode.task_id == task.id,
+            ProjectNode.user_id == task.user_id,
+            Order.user_id == task.user_id,
+        )
+        .limit(1)
+    )
+
+
 class ReleaseError(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
@@ -291,7 +310,7 @@ class FolderReleases:
             if source_task is not None:
                 task = await db.get(AgentTask, source_task)
                 if task is not None and task.user_id == user_id:
-                    conversation = task.conversation_id
+                    conversation = await conversation_of(db, task)
             live = await self._live(db, node_id)
             if len(live) >= MAX_LIVE_PER_NODE:
                 raise ReleaseError(409, "too_many", "this node has too many folder releases open")
@@ -358,10 +377,11 @@ class FolderReleases:
             if task is None or task.user_id != user_id:
                 return None
             conds = [FolderRelease.task_id == task_id]
-            if task.conversation_id is not None:
+            conversation = await conversation_of(db, task)
+            if conversation is not None:
                 conds.append(
                     (FolderRelease.task_id.is_(None))
-                    & (FolderRelease.conversation_id == task.conversation_id)
+                    & (FolderRelease.conversation_id == conversation)
                 )
             rows = await db.scalars(
                 select(FolderRelease)
@@ -391,6 +411,25 @@ class FolderReleases:
                 await self._push(node_id)
                 return Bound(r.id, task_id)
         return None
+
+    async def waiting(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> list[dict[str, Any]]:
+        """The live releases of a conversation that no task has read under yet: the person
+        clicked the card and the next question may read (live D137: the turn after the click
+        answered from the history, or proposed the card again, because nothing told it)."""
+        async with self.sessionmaker() as db:
+            rows = await db.scalars(
+                select(FolderRelease)
+                .where(
+                    FolderRelease.user_id == user_id,
+                    FolderRelease.conversation_id == conversation_id,
+                    FolderRelease.task_id.is_(None),
+                    FolderRelease.ended_at.is_(None),
+                    FolderRelease.expires_at > utcnow(),
+                )
+                .order_by(FolderRelease.created_at)
+                .limit(MAX_LIVE_PER_NODE)
+            )
+            return [view(r) for r in rows]
 
     async def used(self, user_id: uuid.UUID, release_id: uuid.UUID) -> None:
         async with self.sessionmaker() as db:

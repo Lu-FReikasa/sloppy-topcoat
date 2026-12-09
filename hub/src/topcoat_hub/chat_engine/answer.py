@@ -73,6 +73,7 @@ from topcoat_hub.chat_engine.common import (
     hub_language,
     message_view,
     starts_with_fake_card,
+    strip_card_placeholder,
     strip_fake_card,
 )
 from topcoat_hub.chat_engine.turn import Turn, prepare
@@ -155,7 +156,7 @@ async def _store_answer(
 ) -> dict[str, Any]:
     """Store a finished, stopped or broken answer; a continued answer is appended to the
     message it continues (one answer for the user, sums for tokens and time)."""
-    content = strip_fake_card(content)
+    content = strip_card_placeholder(strip_fake_card(content))
     if turn.continues is None:  # a continued answer is judged once, as the whole it becomes
         verdict = answer_guard.review(
             content,
@@ -1984,8 +1985,14 @@ async def _plan_check(
     turn.release_asked = any(
         a.get("kind") == folder_releases.FOLDER_RELEASE for a in turn.actions
     ) and chat_tools.asks_for_release(turn.last_user_text)
+    # the person released a folder by a click and no check has read it yet (D137): this turn
+    # looks again, told that access changed; set before every return below
+    turn.released = await _waiting_releases(request, user, turn)
     if tools == "on":
         return "forced", None
+    if turn.released:
+        # never answered from the history (live D137: "the listing does not contain it")
+        return "detected", None
     # the contract in the language of the question (else the person's own, D118 / issue #6)
     own = agent_contract.long(
         turn.application, chat.hub_language(turn.language, turn.last_user_text)
@@ -2181,6 +2188,21 @@ async def _reaction_events(
     yield chat.sse("done", {"message": message_view(row) if row is not None else {}})
 
 
+async def _waiting_releases(
+    request: Request, user: CurrentUser, turn: Turn
+) -> tuple[dict[str, Any], ...]:
+    """The folders released by a card click in this conversation that no check has read yet
+    (D137). Empty for a continuation, an answer the hub started, or when none waits."""
+    releases = getattr(services(request), "folder_releases", None)
+    if releases is None or turn.continues is not None or turn.from_hub:
+        return ()
+    try:
+        return tuple(await releases.waiting(user.uuid, turn.conversation_id))
+    except Exception:  # a lookup that fails costs the hint, never the answer
+        log.exception("chat: could not read the folder releases of the conversation")
+        return ()
+
+
 # the last turns the routing decision sees ("do that", "and the other one"), each cut
 SECRETARY_TURNS = 4
 SECRETARY_TURN_CHARS = 300
@@ -2206,6 +2228,14 @@ async def _secretary_route(
         or not secretary.targets()
         or not turn.last_user_text.strip()
     ):
+        return None
+    if chat_tools.asks_for_release(turn.last_user_text):
+        # "gib mir die Freigabekarte": the check of this chat proposes the card (#820); a task
+        # handed on answered "I cannot create release cards" (live D137)
+        return None
+    if await _waiting_releases(request, user, turn):
+        # a folder released by a click waits for this conversation's next check, which is told
+        # so and reads it (D137); a task handed on would not see the release
         return None
     earlier = [
         f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
@@ -2699,6 +2729,8 @@ async def _checked_answer(
     if turn.release_asked:
         # also a check the hub starts with a fixed order (the question names one machine)
         task_text += f"\n\n({chat_tools.RELEASE_FOCUS})"
+    if turn.released:
+        task_text += f"\n\n({chat_tools.released_line(turn.released)})"
     if turn.segment_block:
         # the summary of the closed part of the chat: a check that follows up on it needs it too
         task_text += "\n\n(" + turn.segment_block[: chat_tools.TASK_ANSWER_CHARS].strip() + ")"

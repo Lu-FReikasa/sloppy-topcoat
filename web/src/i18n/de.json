@@ -1845,6 +1845,8 @@
   "report": {
     "proposalsHeading": "Vorgeschlagene Änderungen",
     "proposalsIntro": "Es wird nichts geschrieben, bevor du bei einer Karte auf „Ausführen“ klickst. Jede Änderung wird einzeln entschieden und kann abgelehnt werden.",
+    "releaseHeading": "Ordnerfreigabe",
+    "releaseIntro": "Es wird nichts gelesen, bevor du auf der Karte „Ordner freigeben“ klickst; du kannst sie auch ablehnen.",
     "title": "Bericht",
     "summary": "Kurzfazit",
     "findings": "Befunde",

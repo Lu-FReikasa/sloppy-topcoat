@@ -349,6 +349,29 @@ def test_in_chat_the_secretary_answering_itself_keeps_the_answer(
     assert meta.get("node") != "hub"  # the model wrote the answer, nothing was handed on
 
 
+def test_in_chat_an_ask_for_a_release_card_is_not_handed_on(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live D137: "gib mir die Freigabekarte" was handed on, and the employee answered "I cannot
+    create release cards"; the check of this chat proposes the card (#820)."""
+    client.app.state.settings.secretary_routing = True
+    asked: list[str] = []
+
+    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+        asked.append(text)
+        return secretary.Route("answer")
+
+    monkeypatch.setattr(secretary, "route", route)
+    conv = _chat(client)
+    status, events, _ = ask_with(client, conv, "bitte gib mir die Freigabekarte dafür")
+    assert status == 200 and events[-1][0] == "done"
+    assert asked == []  # the secretary was not asked: the turn stays in this chat
+    ask_with(client, conv, "Have research compare two backup tools")
+    assert asked == ["Have research compare two backup tools"]
+
+
 async def test_a_dev_answer_comes_back_unreviewed_too(client: TestClient) -> None:
     fake = QueueFake(client.app.state.sessionmaker)
     conv = await _conversation(client, DEV_ADMIN_ID)
@@ -597,3 +620,67 @@ async def test_an_unmarked_order_reports_unmarked(client: TestClient) -> None:
     handed, fake, conv = await _hand_on(client, report=True)
     await _answer(client, handed, fake)
     assert [m.screen_read for m in await _messages(client, conv)] == [False]
+
+
+# --- a folder release the employee proposed (D137) ---------------------------------------------
+
+
+async def test_the_employees_release_card_reaches_the_chat_and_its_release_the_conversation(
+    client: TestClient,
+) -> None:
+    """Live D137: a task handed on found a folder not released; its card never reached the chat
+    and a release clicked from it could not be read by any later question."""
+    from datetime import UTC, datetime, timedelta
+
+    from topcoat_hub import folder_releases as fr
+    from topcoat_hub.models import AgentProposal, AgentTask
+
+    handed, fake, conv = await _hand_on(client, report=False)
+    sm = client.app.state.sessionmaker
+    service = _service(client, fake)
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    assert request is not None and request.task_id is not None
+    employee_task = request.task_id
+    node = _node(f"node-{uuid.uuid4().hex[:6]}")
+    async with sm() as db:
+        db.add(node)
+        await db.commit()
+        await db.refresh(node)
+        node_id = node.id
+    # no release proposed: the work card carries none
+    cards = await secretary.cards(sm, DEV_ADMIN_ID, conv)
+    assert cards[0]["release_for"] is None
+    path = "D:\\Games\\Foo\\logs"
+    async with sm() as db:
+        db.add(
+            AgentProposal(
+                task_id=employee_task, user_id=DEV_ADMIN_ID, node_id=node_id,
+                node_name=node.name, kind=fr.FOLDER_RELEASE, capability=fr.CAPABILITY,
+                input={"path": path}, reason="the crash log", effect="e", who_notices="w",
+                way_back="b", preview="", evidence=[], content_hash="h" * 64,
+                expires_at=datetime.now(UTC) + timedelta(minutes=30),
+            )
+        )  # fmt: skip
+        await db.commit()
+    cards = await secretary.cards(sm, DEV_ADMIN_ID, conv)
+    assert cards[0]["release_for"] == str(employee_task)
+    listed = client.get(f"/api/conversations/{conv}/orders", headers=AUTH).json()
+    assert listed[0]["release_for"] == str(employee_task)
+    # another person sees no card at all
+    other, _ = make_user(TEST_DB_URL, "release-stranger")
+    assert await secretary.cards(sm, other, conv) == []
+
+    # the click: the release belongs to the conversation the task was handed on from
+    releases: fr.FolderReleases = client.app.state.folder_releases
+    made = await releases.create(DEV_ADMIN_ID, node_id, path, "crash", None, employee_task)
+    assert made["conversation_id"] == str(conv)
+    # the next question of that conversation (a check of the chat) reads under it
+    async with sm() as db:
+        reader = AgentTask(
+            id=uuid.uuid4(), user_id=DEV_ADMIN_ID, prompt="what is in it?", title="t",
+            origin="chat", conversation_id=conv, status="running",
+        )  # fmt: skip
+        db.add(reader)
+        await db.commit()
+    bound = await releases.bind_for_call(DEV_ADMIN_ID, node_id, reader.id, path + "\\a.log")
+    assert bound is not None and str(bound.id) == made["id"]
