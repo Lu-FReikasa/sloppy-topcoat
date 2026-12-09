@@ -20,6 +20,8 @@ services:
     restart: unless-stopped
     network_mode: none
     read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # its own user; the socket's group as its primary group (see the read proxy)
     user: "2104:2103"
     group_add: ["${TOPCOAT_DOCKER_GID:-281}"]
