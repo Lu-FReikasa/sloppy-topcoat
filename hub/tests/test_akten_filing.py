@@ -671,3 +671,32 @@ async def test_the_kurzlage_lines_of_a_confidential_akte_give_nothing(
     async with client.app.state.sessionmaker() as db:
         lines = await kurzlage_lines(db, DEV_ADMIN_ID, secret.id)
     assert not any("HIDDEN-TOPIC" in line for line in lines)
+
+
+async def test_the_routing_names_each_open_akte_with_its_state_line(
+    client: TestClient, store: ProjectStore
+) -> None:
+    ablage, backup, _ = await _shelf(store)
+    nas = await store.create_project(
+        DEV_ADMIN_ID, title="NAS F", parent_id=ablage.id,
+        description="Nightly backup failed twice\nSECOND-LINE stays out",
+    )  # fmt: skip
+    tax = await store.create_project(
+        DEV_ADMIN_ID, title="Tax F", parent_id=ablage.id, description="TAX-DESCRIPTION"
+    )
+    await store.set_confidential(DEV_ADMIN_ID, tax.id, revision=tax.revision, on=True)
+    await _order(client, nas, "Find the cause", "done")
+    await _order(client, nas, "Compare two tools", "running")
+    await _order(client, tax, "TAX-ORDER", "running")
+    prompt = akten.form_prompt(await _desk(client))
+    assert (
+        f"- {nas.id} (Ablage Homelab F): NAS F - Nightly backup failed twice; "
+        "last order: Compare two tools (in work)"
+    ) in prompt
+    assert f"- {backup.id} (Ablage Homelab F): Backup F\n" in prompt + "\n"
+    assert "SECOND-LINE" not in prompt and "Find the cause" not in prompt
+    # a confidential Akte: its title only, as before
+    assert f"- {tax.id} (Ablage Homelab F): Tax F\n" in prompt + "\n"
+    assert "TAX-" not in prompt
+    # the standing context of Clipper stays without content
+    assert "Nightly" not in akten.standing_lines(await _desk(client), "en")

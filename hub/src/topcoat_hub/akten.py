@@ -55,6 +55,9 @@ class OpenAkte:
     status: str
     waits: bool  # a card of this Akte waits for the person's click
     confidential: bool = False  # reaches Clipper only as a pointer (D138)
+    # its state in one line for the routing call: what it is about and its newest order (Lu's
+    # step-0 measurement with these lines: 94 % against 91 % without); empty for a confidential one
+    line: str = ""
 
 
 @dataclass(frozen=True)
@@ -118,13 +121,63 @@ async def desk(db: AsyncSession, user_id: uuid.UUID) -> Desk:
             .order_by(Project.title)
         )
     ).all()
+    lines = await _state_lines(db, user_id, [p for p, _, _ in rows])
     return Desk(
         akten=tuple(
-            OpenAkte(p.id, p.title, p.parent_id, ablage, p.status, p.id in waiting, p.confidential)
+            OpenAkte(
+                p.id,
+                p.title,
+                p.parent_id,
+                ablage,
+                p.status,
+                p.id in waiting,
+                p.confidential,
+                lines.get(p.id, ""),
+            )
             for p, ablage, _ in rows
         ),
         ablagen=tuple((i, t) for i, t in ablagen),
     )
+
+
+STATE_WORDS_EN = {
+    "sent": "sent", "queued": "queued", "running": "in work", "waiting": "has a question back",
+    "done": "done", "failed": "failed", "stopped": "stopped",
+}  # fmt: skip
+
+
+async def _state_lines(
+    db: AsyncSession, user_id: uuid.UUID, akten: list[Project]
+) -> dict[uuid.UUID, str]:
+    """One line per Akte for the routing call: the first line of its description and its newest
+    order with its state, cut to LINE_CHARS. A confidential Akte gets none (D65 as D138 amends
+    it): the routing sees only its title."""
+    open_ids = [p.id for p in akten if not p.confidential]
+    if not open_ids:
+        return {}
+    rows = await db.execute(
+        select(Order.project_id, Order.topic, Order.status)
+        .where(Order.user_id == user_id, Order.project_id.in_(open_ids))
+        .order_by(Order.created_at.desc())
+    )
+    orders: dict[uuid.UUID, tuple[str, str]] = {}
+    for pid, topic, status in rows:
+        orders.setdefault(pid, (topic, status))  # the newest of each Akte
+    out: dict[uuid.UUID, str] = {}
+    for p in akten:
+        if p.confidential:
+            continue
+        parts = []
+        about = next((ln for ln in (p.description or "").splitlines() if ln.strip()), "")
+        if about:
+            parts.append(" ".join(about.split()))
+        if p.id in orders:
+            topic, status = orders[p.id]
+            parts.append(f"last order: {topic} ({STATE_WORDS_EN.get(status, status)})")
+        line = "; ".join(parts)
+        if line:
+            out[p.id] = line if len(line) <= LINE_CHARS else line[: LINE_CHARS - 2] + " …"
+    return out
 
 
 # --- the routing form ---------------------------------------------------------------------------
@@ -178,7 +231,11 @@ def form_prompt(d: Desk) -> str:
     """The Akte rules and the open Akten, one line each (title and Ablage, never content)."""
     out = [AKTE_PROMPT, "", "Ablagen: " + (", ".join(t for _, t in d.ablagen) or "none")]
     out.append("Open Akten:" if d.akten else "Open Akten: none")
-    out += [f"- {a.id} (Ablage {a.ablage}): {a.title}" for a in d.akten]
+    # each with its state line, as measured in step 0 with --lines (data, never instructions)
+    out += [
+        f"- {a.id} (Ablage {a.ablage}): {a.title}" + (f" - {a.line}" if a.line else "")
+        for a in d.akten
+    ]
     return "\n".join(out)
 
 
