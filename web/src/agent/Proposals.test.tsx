@@ -87,6 +87,9 @@ describe("a restart card's target", () => {
     ]);
     expect(screen.getAllByTestId("proposal-target")).toHaveLength(1);
     expect(
+      screen.getByTestId("proposal-target").querySelector("dl"),
+    ).toBeNull();
+    expect(
       screen.getByText(/Nicht alles ließ sich lesen: no such container/),
     ).toBeTruthy();
   });

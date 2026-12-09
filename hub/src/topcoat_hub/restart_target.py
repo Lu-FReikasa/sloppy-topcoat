@@ -1,7 +1,8 @@
 """What a restart card shows about its target as it is now (D132 section 6): the container's image,
 state, start time and compose project with the project's other containers, read from the node when
-the card is made. The facts are for the person's decision only: they are not part of the action,
-its hash or its checks, which run again on the node when the person clicks."""
+the card is made. The facts are for the person's decision only: they are not part of the action or
+its checks, which run again on the node when the person clicks. The card's hash covers them, like
+everything else the card shows, so a stored target changed later does not run."""
 
 import logging
 import uuid
@@ -14,10 +15,15 @@ log = logging.getLogger(__name__)
 
 RESTARTS = frozenset({"docker.restart", "compose.restart"})
 MAX_PEERS = 20
+MAX_WHY = 300  # the node's own error text, shown on the card as data
 
 
 def _text(v: Any, limit: int = 200) -> str | None:
     return str(v)[:limit] if isinstance(v, str) and v else None
+
+
+def _list(v: Any) -> list[Any]:
+    return v if isinstance(v, list) else []
 
 
 async def _read(
@@ -26,13 +32,15 @@ async def _read(
     try:
         run = await tools.invoke(caller, node_id, cap, args, quiet=True)
     except ToolError as exc:
-        return None, exc.message
+        return None, exc.message[:MAX_WHY]
     except Exception:
         log.exception("restart card: reading %s failed", cap)
         return None, "the node could not be read"
     out = run.get("output") if run.get("ok") else None
     if not isinstance(out, dict):
-        return None, str((run.get("error") or {}).get("message") or "the node could not be read")
+        err = run.get("error")
+        why = err.get("message") if isinstance(err, dict) else None
+        return None, str(why or "the node could not be read")[:MAX_WHY]
     return out, None
 
 
@@ -41,7 +49,7 @@ def _peers(listing: dict[str, Any] | None, project: str | None) -> list[dict[str
         return []
     found = [
         {"name": _text(c.get("name"), 128), "state": _text(c.get("state"), 20)}
-        for c in listing.get("containers") or []
+        for c in _list(listing.get("containers"))
         if isinstance(c, dict) and c.get("compose_project") == project
     ]
     return sorted((p for p in found if p["name"]), key=lambda p: p["name"] or "")[:MAX_PEERS]
@@ -78,7 +86,9 @@ async def collect(
                 "restart_count": ins.get("restart_count")
                 if isinstance(ins.get("restart_count"), int)
                 else None,
-                "networks": [n for n in ins.get("networks") or [] if isinstance(n, str)][:10],
+                "networks": [n[:128] for n in _list(ins.get("networks")) if isinstance(n, str)][
+                    :10
+                ],
             }
         )
         project = _text(ins.get("compose_project"), 128)

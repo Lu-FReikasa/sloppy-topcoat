@@ -1,13 +1,14 @@
 """A restart card shows its target as it is now (D132 section 6): image, state, start time and
 the compose project with its other containers, read from the node when the card is made. The facts
-are for the decision only: the action, its hash and its checks stay as they were."""
+are for the decision only: the action and its checks stay as they were; the hash covers them."""
 
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
-from tests.conftest import AUTH
+from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair, tools_inventory
 from tests.test_stacks import ask, click
 from tests.test_tools import set_config
@@ -128,3 +129,28 @@ def test_a_card_whose_target_cannot_be_read_says_so_and_stays(
     assert r.status_code == 200, r.text
     t = r.json()["target"]
     assert "no such container" in t["unavailable"] and "image" not in t
+
+
+def test_a_target_changed_in_the_database_does_not_run(
+    client: TestClient, vm: tuple[str, FakeNode]
+) -> None:
+    node_id, node = vm
+    p = ask(client, node_id, "docker.restart", {"container": "web"}).json()
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE agent_proposals SET target = jsonb_set(target, '{image}', '\"x:1\"')")
+        )
+    engine.dispose()
+    r = click(client, p["id"])
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "content_changed"
+    assert node.execute_calls == []
+
+
+def test_a_long_node_error_is_cut(client: TestClient, vm: tuple[str, FakeNode]) -> None:
+    node_id, node = vm
+    node.capability_answers["docker.inspect"] = {
+        "error": {"code": "invalid_args", "message": "x" * 5000}
+    }
+    t = ask(client, node_id, "docker.restart", {"container": "web"}).json()["target"]
+    assert len(t["unavailable"]) <= 300

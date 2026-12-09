@@ -298,6 +298,8 @@ def content_hash(p: AgentProposal) -> str:
     }
     if p.preview:  # only when set, so a proposal stored before the column keeps its hash
         body["preview"] = p.preview
+    if p.target:  # a restart card's target as shown (D132 section 6); only when set, as preview
+        body["target"] = p.target
     if p.kind in (node_actions.NODE_ACTION, folder_releases.FOLDER_RELEASE):
         body["kind"] = p.kind  # only then, so every earlier proposal keeps its hash
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -498,6 +500,8 @@ class ProposalService:
                         p.target = await restart_target.collect(
                             self.tools, caller, p.node_id, p.capability, p.input
                         )
+                        if p.target is not None:  # the hash covers what the card shows
+                            p.content_hash = content_hash(p)
                     db.add(p)
                     made += 1
                 if len(raw) > self.settings.proposals_max_per_task:

@@ -341,6 +341,13 @@ function TargetNow({ target: x }: { target: RestartTarget }) {
   const { t, i18n } = useTranslation();
   const since = formatDateTime(x.started_at ?? null, i18n.language);
   const peers = x.peers ?? [];
+  // a target that could not be read has no facts: no empty list under the heading
+  const facts = Boolean(
+    x.image ||
+    x.state ||
+    (x.networks && x.networks.length > 0) ||
+    x.compose_project,
+  );
   return (
     <section className="proposal-target" data-testid="proposal-target">
       <h4>
@@ -348,52 +355,54 @@ function TargetNow({ target: x }: { target: RestartTarget }) {
           when: formatDateTime(x.at, i18n.language) ?? x.at,
         })}
       </h4>
-      <dl className="proposal-facts">
-        {x.image && (
-          <>
-            <dt>{t("proposal.target.image")}</dt>
-            <dd>
-              <code>{x.image}</code>
-            </dd>
-          </>
-        )}
-        {x.state && (
-          <>
-            <dt>{t("proposal.target.state")}</dt>
-            <dd>
-              {since
-                ? t("proposal.target.stateSince", { state: x.state, since })
-                : x.state}
-              {x.restart_count != null &&
-                x.restart_count > 0 &&
-                ` · ${t("proposal.target.restarts", { count: x.restart_count })}`}
-            </dd>
-          </>
-        )}
-        {x.networks && x.networks.length > 0 && (
-          <>
-            <dt>{t("proposal.target.networks")}</dt>
-            <dd>{x.networks.join(", ")}</dd>
-          </>
-        )}
-        {x.compose_project && (
-          <>
-            <dt>{t("proposal.target.project")}</dt>
-            <dd>
-              <code>{x.compose_project}</code>
-              {peers.length > 0 && (
-                <ul className="proposal-target-peers">
-                  {peers.map((peer) => (
-                    <li key={peer.name ?? ""}>
-                      <code>{peer.name}</code> {peer.state}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </dd>
-          </>
-        )}
-      </dl>
+      {facts && (
+        <dl className="proposal-facts">
+          {x.image && (
+            <>
+              <dt>{t("proposal.target.image")}</dt>
+              <dd>
+                <code>{x.image}</code>
+              </dd>
+            </>
+          )}
+          {x.state && (
+            <>
+              <dt>{t("proposal.target.state")}</dt>
+              <dd>
+                {since
+                  ? t("proposal.target.stateSince", { state: x.state, since })
+                  : x.state}
+                {x.restart_count != null &&
+                  x.restart_count > 0 &&
+                  ` · ${t("proposal.target.restarts", { count: x.restart_count })}`}
+              </dd>
+            </>
+          )}
+          {x.networks && x.networks.length > 0 && (
+            <>
+              <dt>{t("proposal.target.networks")}</dt>
+              <dd>{x.networks.join(", ")}</dd>
+            </>
+          )}
+          {x.compose_project && (
+            <>
+              <dt>{t("proposal.target.project")}</dt>
+              <dd>
+                <code>{x.compose_project}</code>
+                {peers.length > 0 && (
+                  <ul className="proposal-target-peers">
+                    {peers.map((peer) => (
+                      <li key={peer.name ?? ""}>
+                        <code>{peer.name}</code> {peer.state}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
       {x.unavailable && (
         <p className="warn-text small">
           {t("proposal.target.unavailable", { why: x.unavailable })}
