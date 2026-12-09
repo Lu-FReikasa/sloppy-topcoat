@@ -2925,6 +2925,17 @@
        }
       ],
       "title": "Verdict"
+     },
+     "verdict_state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verdict State"
      }
     },
     "required": [
@@ -2935,6 +2946,7 @@
      "planned",
      "parts",
      "verdict",
+     "verdict_state",
      "created_at"
     ],
     "title": "CheckOut",

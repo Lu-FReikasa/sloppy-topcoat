@@ -17,6 +17,7 @@ import { ActivityTimeline } from "../chat/ActivityTimeline";
 import { CheckControls } from "../chat/CheckControls";
 import { ExportButtons } from "../chat/ExportButtons";
 import { HandoffCard } from "../chat/HandoffCard";
+import { CheckCardView, checkOpen, useChecks } from "../chat/CheckCards";
 import { placeCards, useWorkCards, WorkCardView } from "../chat/WorkCards";
 import { InternetSwitch, internetOn } from "../chat/InternetSwitch";
 import { ScopeHint } from "../chat/ScopeHint";
@@ -321,29 +322,49 @@ export function TalkPage({
   const messageCount = detail?.messages.length ?? 0;
   // the second look's findings under the answers, what the memory did with an answer, and the
   // offer to check an answer against the servers
-  // a look the person asked for (reviewAnswer) asks the reviews again a few times until it is in
-  const [reviewTick, setReviewTick] = useState(0);
-  const reviews = useReviews(api, id ?? "", messageCount + reviewTick * 100000);
+  // "Prüfen" (D140): the hub plans the check and hands its parts on; its card stands under the
+  // answer and the second look's light follows it
+  const [checkKick, setCheckKick] = useState(0);
+  const checks = useChecks(api, id, messageCount, checkKick);
+  // how far the checks are: the reviews and lights are asked again as a part ends
+  const checkProgress = [...checks.values()].reduce(
+    (n, c) =>
+      n +
+      c.parts.filter((p) => p.state !== "running").length +
+      (c.verdict_state ? 1 : 0),
+    0,
+  );
+  const reviews = useReviews(
+    api,
+    id ?? "",
+    messageCount + checkProgress * 100000,
+  );
   const lights = useReviewLights(
     api,
     id ?? "",
-    messageCount + reviewTick * 100000,
+    messageCount + checkProgress * 100000,
   );
   const [asked, setAsked] = useState<Set<number>>(new Set());
-  const reviewAnswer = (messageId: number) => {
+  const checkAnswer = (messageId: number) => {
     if (!api) return;
     setAsked((prev) => new Set(prev).add(messageId));
-    void api.reviewMessage(messageId).then(
+    const language = i18n.language?.startsWith("de") ? "de" : "en";
+    const done = () =>
+      setAsked((prev) => {
+        const next = new Set(prev);
+        next.delete(messageId);
+        return next;
+      });
+    void api.startCheck(messageId, language).then(
       () => {
-        for (const ms of [3000, 8000, 20000, 45000])
-          window.setTimeout(() => setReviewTick((n) => n + 1), ms);
+        done();
+        setCheckKick((n) => n + 1);
       },
-      () =>
-        setAsked((prev) => {
-          const next = new Set(prev);
-          next.delete(messageId);
-          return next;
-        }),
+      () => {
+        // a check that still runs (409) shows on its card; any other refusal frees the button
+        done();
+        setCheckKick((n) => n + 1);
+      },
     );
   };
   const notes = id ? state.notes[id] : undefined;
@@ -778,11 +799,18 @@ export function TalkPage({
                     <>
                       <details className="talk-report">
                         <summary>{t("talk.report")}</summary>
-                        <ReportCardView card={m.report} api={api} withProposals={false} />
+                        <ReportCardView
+                          card={m.report}
+                          api={api}
+                          withProposals={false}
+                        />
                       </details>
                       {m.report.proposals_for && api && (
                         // a card that asks for a click is never behind the fold (#842)
-                        <TaskProposals api={api} taskId={m.report.proposals_for} />
+                        <TaskProposals
+                          api={api}
+                          taskId={m.report.proposals_for}
+                        />
                       )}
                     </>
                   ) : m.role === "assistant" ? (
@@ -828,7 +856,10 @@ export function TalkPage({
                   )}
                   {report?.report?.proposals_for && api && (
                     // what the check proposes waits for a click: open under the answer (#842)
-                    <TaskProposals api={api} taskId={report.report.proposals_for} />
+                    <TaskProposals
+                      api={api}
+                      taskId={report.report.proposals_for}
+                    />
                   )}
                   {api && akten.filings.get(m.id) && (
                     // D138: a new Akte is a card in the answer, created only by this click
@@ -852,18 +883,21 @@ export function TalkPage({
                 <MessageLine api={api} conversationId={id} message={m}>
                   {m.role === "assistant" &&
                     m.status === "complete" &&
-                    (m.kind ?? "say") === "say" &&
-                    (reviews[m.id]?.reviewer_model ?? "hub") === "hub" && (
+                    (m.kind ?? "say") === "say" && (
                       // in the answer's footer, a small button: as a bar of its own it read as a
                       // separator between messages (#77)
                       <button
                         type="button"
                         className="talk-review-ask"
-                        disabled={asked.has(m.id)}
-                        onClick={() => reviewAnswer(m.id)}
+                        disabled={
+                          asked.has(m.id) ||
+                          (checks.has(m.id) && checkOpen(checks.get(m.id)!))
+                        }
+                        onClick={() => checkAnswer(m.id)}
                         title={t("talk.reviewAskHint")}
                       >
-                        {asked.has(m.id)
+                        {asked.has(m.id) ||
+                        (checks.has(m.id) && checkOpen(checks.get(m.id)!))
                           ? t("talk.reviewAsked")
                           : t("talk.reviewAsk")}
                       </button>
@@ -884,8 +918,13 @@ export function TalkPage({
                   onUndo={(noteId, kind) => void undoNote(id, noteId, kind)}
                 />
               )}
-              {reviews[m.id] !== undefined && (
-                <ReviewNote review={reviews[m.id]!} api={api} />
+              {checks.has(m.id) ? (
+                // the check's card shows the second look among its parts
+                <CheckCardView card={checks.get(m.id)!} />
+              ) : (
+                reviews[m.id] !== undefined && (
+                  <ReviewNote review={reviews[m.id]!} api={api} />
+                )
               )}
               {m.role === "assistant" &&
                 m.activity?.some((a) => a.data?.event === "vision_blind") && (

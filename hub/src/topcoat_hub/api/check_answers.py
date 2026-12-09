@@ -29,5 +29,6 @@ class CheckOut(Answer):
     status: str  # planning | running | done | failed
     planned: bool
     parts: list[CheckPart]
-    verdict: str | None
+    verdict: str | None  # worded by the conversation's model over the parts' results
+    verdict_state: str | None  # None (not yet) | wording | worded | none (no line)
     created_at: str | None

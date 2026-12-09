@@ -4864,6 +4864,35 @@
       "dependencies": "starts when the sub-tasks before it are done"
     }
   },
+  "checkCard": {
+    "label": "Check of this answer",
+    "title": "Check",
+    "status": {
+      "planning": "Planning the check",
+      "running": "Checking",
+      "done": "Checked",
+      "failed": "Could not be checked"
+    },
+    "state": {
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "kind": {
+      "second_look": "Second look",
+      "research": "Research",
+      "dev": "Development",
+      "admin": "Administration"
+    },
+    "review": {
+      "ok": "Nothing contradicts the answer.",
+      "hint": "Points that are not backed by a source:",
+      "error": "Points that a source contradicts:"
+    },
+    "wording": "The result is being summarised …",
+    "partRunning": "Still at it.",
+    "nothingBack": "Nothing came back."
+  },
   "workCard": {
     "label": "Task for {{employee}}",
     "status": {

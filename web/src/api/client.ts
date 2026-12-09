@@ -173,6 +173,7 @@ import type {
   ToolResult,
   UserRow,
   WorkCard,
+  CheckCard,
 } from "../types";
 
 /** Error raised for any non-2xx hub response or network failure. */
@@ -2457,6 +2458,21 @@ export class ApiClient {
       ...(onDemand ? { on_demand: onDemand } : {}),
     };
     return this.request<PoolsView>("PUT", "/api/scheduling/house", body);
+  }
+
+  /** "Prüfen" (D140): the hub plans the check of this answer and hands its parts on. */
+  startCheck(messageId: number, language?: string): Promise<CheckCard> {
+    const q = language === "de" || language === "en" ? `?language=${language}` : "";
+    return this.request<CheckCard>("POST", `/api/messages/${messageId}/check${q}`);
+  }
+
+  /** The checks of a conversation's answers, one card under each checked answer. */
+  conversationChecks(id: string, language?: string): Promise<CheckCard[]> {
+    const q = language === "de" || language === "en" ? `?language=${language}` : "";
+    return this.request<CheckCard[]>(
+      "GET",
+      `/api/conversations/${encodeURIComponent(id)}/checks${q}`,
+    );
   }
 
   /** A model reads this answer now (the person asked); the light is yellow until it is done. */

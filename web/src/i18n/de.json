@@ -4864,6 +4864,35 @@
       "dependencies": "startet, wenn die Teilaufgaben davor fertig sind"
     }
   },
+  "checkCard": {
+    "label": "Prüfung dieser Antwort",
+    "title": "Prüfung",
+    "status": {
+      "planning": "Prüfung wird geplant",
+      "running": "Wird geprüft",
+      "done": "Geprüft",
+      "failed": "Konnte nicht geprüft werden"
+    },
+    "state": {
+      "running": "Läuft",
+      "done": "Fertig",
+      "failed": "Fehlgeschlagen"
+    },
+    "kind": {
+      "second_look": "Zweiter Blick",
+      "research": "Recherche",
+      "dev": "Entwicklung",
+      "admin": "Verwaltung"
+    },
+    "review": {
+      "ok": "Nichts widerspricht der Antwort.",
+      "hint": "Punkte ohne Beleg:",
+      "error": "Punkte, denen eine Quelle widerspricht:"
+    },
+    "wording": "Das Ergebnis wird zusammengefasst …",
+    "partRunning": "Noch dabei.",
+    "nothingBack": "Es kam nichts zurück."
+  },
   "workCard": {
     "label": "Aufgabe für {{employee}}",
     "status": {
