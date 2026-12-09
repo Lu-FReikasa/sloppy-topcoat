@@ -448,11 +448,15 @@ async def file_turn(
     or into none. A line in the Akte's Verlauf names the conversation and the message."""
     filings = akten.TurnFilings(services(request).sessionmaker)
     try:
-        return await filings.file(
+        filed = await filings.file(
             user.uuid, conversation_id, message_id, body.project_id, by="person"
         )
     except ProjectError:
         raise _http(404, "not_found", "unknown message or Akte") from None
+    if filed.get("state") == akten.FILED:
+        # the running summary may already hold this turn: the digest drops it (D138 amends D100)
+        services(request).digester.after_answer(user.uuid, conversation_id)
+    return filed
 
 
 @router.get("/akten/board", response_model=AktenBoard)
