@@ -289,19 +289,24 @@ func filesListCap(o Options) capability.Capability {
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"path":{"type":"string","maxLength":1024,"description":"absolute path of a folder inside a released folder; omit to list the released folders. A relative path or a \\\\host\\share path is read as the one released folder it fits"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":500,"description":"entries per call (default 200)"},` +
-			`"after":{"type":"string","maxLength":260,"description":"list only names after this one (the previous call's next_after)"}}}`,
+			`"after":{"type":"string","maxLength":260,"description":"list only names after this one (the previous call's next_after)"}` +
+			releaseCheckProp(o) + `}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			o, err := o.forCall(ctx)
 			if err != nil {
 				return nil, err
 			}
 			var in struct {
-				Path  string `json:"path"`
-				Limit int    `json:"limit"`
-				After string `json:"after"`
+				Path         string `json:"path"`
+				Limit        int    `json:"limit"`
+				After        string `json:"after"`
+				CheckRelease bool   `json:"check_release"`
 			}
 			if err := decodeInput(raw, &in); err != nil {
 				return nil, err
+			}
+			if in.CheckRelease {
+				return o.releaseCheck(in.Path)
 			}
 			limit := in.Limit
 			if limit == 0 {

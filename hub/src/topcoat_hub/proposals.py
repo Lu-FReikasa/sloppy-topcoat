@@ -433,9 +433,12 @@ class ProposalService:
                         )
                     )
                 }
+            items = raw[: self.settings.proposals_max_per_task]
+            node_says = await self._release_refusals(caller, items, proposable)
             out: list[str] = []
-            for item in raw[: self.settings.proposals_max_per_task]:
+            for i, item in enumerate(items):
                 _, why = self._check(caller, task_id, item, proposable, evidence, evidence_tags)
+                why = why or node_says.get(i, "")
                 if why:
                     out.append(why)
             return out
@@ -486,10 +489,14 @@ class ProposalService:
                     .values(status="expired")
                 )
                 made = 0
-                for item in raw[: self.settings.proposals_max_per_task]:
+                items = raw[: self.settings.proposals_max_per_task]
+                node_says = await self._release_refusals(caller, items, proposable)
+                for i, item in enumerate(items):
                     p, why = self._check(
                         caller, task_id, item, proposable, evidence, evidence_tags, language
                     )
+                    if p is not None and i in node_says:
+                        p, why = None, node_says[i]
                     if p is None:
                         notes.append(f"a proposal was dropped: {why}")
                         continue
@@ -674,6 +681,62 @@ class ProposalService:
         )
         p.content_hash = content_hash(p)
         return p, ""
+
+    async def _release_refusals(
+        self, caller: Caller, items: list[dict[str, Any]], proposable: list[dict[str, Any]]
+    ) -> dict[int, str]:
+        """Why the node would refuse the folder of each release proposal, by its place in
+        ``items`` (live D137: a card was offered for a junction, and the node refused the release
+        only at the first read). The node runs the rules of every read under a release on the
+        path (``files.list`` with ``check_release``) and reads nothing. A node that cannot be
+        asked (offline, an older build, ``files.list`` not switched on) is no refusal: the node
+        still checks at the read, and the card says so."""
+        out: dict[int, str] = {}
+        for i, item in enumerate(items):
+            cap, name = _text(item.get("capability")), _text(item.get("node"))
+            tool = next(
+                (
+                    t
+                    for t in proposable
+                    if t.get("kind") == folder_releases.FOLDER_RELEASE
+                    and _same_action(t["capability"], cap)
+                    and t["node"].lower() == name.lower()
+                ),
+                None,
+            )
+            args = item.get("input")
+            if tool is None or not isinstance(args, dict):
+                continue
+            path = folder_releases.normal_path(args.get("path"))
+            if folder_releases.path_refused(path):
+                continue  # the hub's own reason comes from _check_folder_release
+            why = await self._node_refusal(caller, uuid.UUID(tool["node_id"]), str(path))
+            if why:
+                # the node's words are data: quoted, never the hub's own sentence
+                out[i] = (
+                    f"{tool['capability']}: the node {tool['node']} would refuse this folder, "
+                    f"so a card would not help: {json.dumps(why[:400], ensure_ascii=False)}"
+                )
+        return out
+
+    async def _node_refusal(self, caller: Caller, node_id: uuid.UUID, path: str) -> str:
+        """The node's reason for refusing ``path`` as a released folder, or ""."""
+        try:
+            # no task: a check must never claim a release of the conversation (bind_for_call)
+            out = await self.tools.invoke(
+                caller,
+                node_id,
+                folder_releases.CHECK_CAPABILITY,
+                {"path": path, "check_release": True},
+                quiet=True,
+            )
+        except Exception as exc:  # not switched on, an older node, offline: no answer
+            log.info("folder release: the node could not check %s (%s)", path, exc)
+            return ""
+        output = out.get("output") if out.get("ok") else None
+        if not isinstance(output, dict) or output.get("releasable") is not False:
+            return ""
+        return " ".join(str(output.get("reason") or "the node refuses this folder").split())
 
     def _check_folder_release(
         self,

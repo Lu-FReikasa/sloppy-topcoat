@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -392,5 +393,42 @@ func TestRefusalsSayWhatTheyAre(t *testing.T) {
 		if err := win.releaseRootRefused(p); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: want %q in %v", p, want, err)
 		}
+	}
+}
+
+// TestReleaseCheckSaysWhatAReadWouldSay: files.list check_release runs the release rules on a
+// folder before any card (D137: a card was offered for a junction the node then refused), and
+// reads and lists nothing.
+func TestReleaseCheckSaysWhatAReadWouldSay(t *testing.T) {
+	rel, _ := releaseTree(t)
+	link := filepath.Join(filepath.Dir(rel), "via")
+	if err := os.Symlink(rel, link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	o := releaseOpts(Options{})
+	check := func(path string) map[string]any {
+		t.Helper()
+		out, err := invoke(t, o, "files.list", mustJSON(map[string]any{"path": path, "check_release": true}))
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		return out
+	}
+	if out := check(rel); out["releasable"] != true || out["entries"] != nil {
+		t.Fatalf("plain folder: %v", out)
+	}
+	if out := check(link); out["releasable"] != false || !strings.Contains(fmt.Sprint(out["reason"]), "link") {
+		t.Fatalf("link: %v", out)
+	}
+	if out := check(filepath.Join(rel, "Local Storage")); out["releasable"] != false {
+		t.Fatalf("deny list: %v", out)
+	}
+	if out := check("relative/logs"); out["releasable"] != false {
+		t.Fatalf("relative: %v", out)
+	}
+	// a node that takes no releases neither offers nor answers it
+	plain := Options{ReadRoots: []string{rel}}
+	if _, err := invoke(t, plain, "files.list", mustJSON(map[string]any{"path": rel, "check_release": true})); err == nil {
+		t.Fatal("check_release answered on a node without releases")
 	}
 }

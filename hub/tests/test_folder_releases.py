@@ -164,6 +164,9 @@ def released_inventory() -> dict[str, Any]:
     for c in inv["capabilities"]:
         if c["name"] in fr.READS:
             c["release"] = True
+        if c["name"] == "files.list":
+            # a node that takes releases answers check_release (D137)
+            c["input_schema"]["properties"]["check_release"] = {"type": "boolean"}
     return inv
 
 
@@ -645,3 +648,54 @@ def test_no_release_check_where_the_chat_may_not_propose_one(
     use(client, _finish_with_release(FOLDER))
     events, _ = _ask_in_chat(client, "bitte gib mir die Freigabekarte")
     assert not any(e == "tools_start" for e, _ in events), [e for e, _ in events]
+
+
+# --- the node is asked before the card (live D137: a card for a junction the node refused) -----
+
+
+def test_no_card_for_a_folder_the_node_would_refuse(client: TestClient, windows) -> None:
+    from tests.test_agent import start, use, wait_for
+    from topcoat_hub import chat_tools
+
+    _, node = windows
+    node.capability_answers["files.list"] = {
+        "path": FOLDER,
+        "releasable": False,
+        "reason": "this folder cannot be released: its path leads through a link (a junction, "
+        "symlink or mounted volume) at D:\\Games\\Foo",
+    }
+    model = use(client, _finish_with_release(FOLDER), _finish_with_release(FOLDER))
+    tid = start(client, "look at the crash logs of Foo").json()["id"]
+    t = wait_for(client, tid, "done")
+    assert t["proposals"] == []
+    told = str(model.calls[1][-1]["content"])
+    assert "would refuse this folder" in told and "through a link" in told
+    checks = [c for c in node.capability_calls if c["capability"] == "files.list"]
+    assert checks and checks[-1]["input"] == {"path": FOLDER, "check_release": True}
+    assert all("release" not in c for c in checks)  # a check never reads under a release
+    task = client.portal.call(_get, client, AgentTask, uuid.UUID(tid))
+    line = chat_tools.dropped_line(chat_tools.CheckResult(task, []))
+    assert "through a link" in line and "no card was shown" in line
+
+
+def test_a_folder_the_node_takes_gets_its_card(client: TestClient, windows) -> None:
+    from tests.test_agent import start, use, wait_for
+
+    _, node = windows
+    node.capability_answers["files.list"] = {"path": FOLDER, "releasable": True}
+    use(client, _finish_with_release(FOLDER))
+    t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
+    assert [p["input"] for p in t["proposals"]] == [{"path": FOLDER}]
+    assert "through a link" in t["proposals"][0]["effect"]  # the node checks again at the read
+
+
+def test_a_node_that_cannot_be_asked_still_gets_the_card(client: TestClient, windows) -> None:
+    from tests.test_agent import start, use, wait_for
+
+    _, node = windows
+    node.capability_answers["files.list"] = {
+        "error": {"code": "invalid_args", "message": "invalid input: unknown field"}
+    }
+    use(client, _finish_with_release(FOLDER))
+    t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
+    assert [p["input"] for p in t["proposals"]] == [{"path": FOLDER}]

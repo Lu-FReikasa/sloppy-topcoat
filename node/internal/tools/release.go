@@ -277,6 +277,42 @@ func (o Options) releaseRootRefused(root string) error {
 	return nil
 }
 
+// releaseCheckProp is the files.list input that asks whether a folder could be released, on a node
+// that takes releases (D137): the hub asks it before it shows a card, so the person never clicks
+// a release the node would refuse.
+func releaseCheckProp(o Options) string {
+	if !o.ReleasesOn {
+		return ""
+	}
+	return `,"check_release":{"type":"boolean","description":"with path: only say whether that folder could be released once (D137), by the rules every read under a release checks; nothing is listed or read"}`
+}
+
+// releaseCheck answers check_release: whether the folder could be released, and if not, the
+// node's reason. It reads nothing and lists nothing; it runs the checks of every read under a
+// release (links, drives, system and profile folders, the node's own folders, the deny list) on
+// the path as written. That the folder exists is not checked (it is not said either).
+func (o Options) releaseCheck(path string) (any, error) {
+	if !o.ReleasesOn {
+		return nil, inputErr("this node takes no folder releases")
+	}
+	if o.release != nil {
+		return nil, inputErr("check_release is not taken under a release")
+	}
+	if path == "" || len(path) > 1024 {
+		return nil, inputErr("check_release needs the folder's full path")
+	}
+	if err := protocol.ValidReadRoot(path); err != nil {
+		return map[string]any{"path": path, "releasable": false, "reason": "the path is not a full, plain folder path: " + err.Error()}, nil
+	}
+	if err := o.formRefused(path); err != nil {
+		return map[string]any{"path": path, "releasable": false, "reason": err.Error()}, nil
+	}
+	if err := o.releaseRootRefused(path); err != nil {
+		return map[string]any{"path": path, "releasable": false, "reason": err.Error()}, nil
+	}
+	return map[string]any{"path": path, "releasable": true}, nil
+}
+
 // firstLinkInPath is the deepest part of p (p itself or a folder above it) that is a symlink, a
 // junction or another reparse point (a mounted volume), or "". A part that does not exist is no
 // link.

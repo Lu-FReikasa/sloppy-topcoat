@@ -50,6 +50,8 @@ log = logging.getLogger(__name__)
 FOLDER_RELEASE = "folder_release"  # the proposal kind
 CAPABILITY = "files.release"  # the name the card and the model use
 READS = ("files.list", "files.read", "files.search")
+# asks the node before a card whether it would take the folder (``check_release``, D137)
+CHECK_CAPABILITY = "files.list"
 MINUTES = 30
 MAX_MINUTES = 120  # the node ends a release 2 h after it saw it, whatever the hub says
 MAX_READS = 200
@@ -88,7 +90,8 @@ _TEXTS: dict[str, dict[str, str]] = {
         "effect": "Topcoat may read the folder {path} on {node}: list it, read and search its "
         "files, nothing else. Only the next question in this conversation may read it, for "
         "{minutes} minutes and at most {reads} reads and {mb} MB. Password stores, browser data "
-        "and keys inside it stay closed. Nothing on {node} changes.",
+        "and keys inside it stay closed. Nothing on {node} changes. {node} checks the folder "
+        "again at every read and refuses it if it is reached through a link (a junction).",
         "who_notices": "Nobody: reading changes nothing. What is read stays in Topcoat, and that "
         "run makes no web call afterwards.",
         "way_back": "The release ends by itself after {minutes} minutes or when that question is "
@@ -98,7 +101,9 @@ _TEXTS: dict[str, dict[str, str]] = {
         "effect": "Topcoat darf den Ordner {path} auf {node} lesen: auflisten, Dateien lesen und "
         "durchsuchen, sonst nichts. Nur die nächste Frage in diesem Gespräch darf ihn lesen, "
         "{minutes} Minuten lang und höchstens {reads} Lesezugriffe und {mb} MB. Passwortspeicher, "
-        "Browserdaten und Schlüssel darin bleiben zu. Auf {node} ändert sich nichts.",
+        "Browserdaten und Schlüssel darin bleiben zu. Auf {node} ändert sich nichts. {node} prüft "
+        "den Ordner bei jedem Lesen erneut und lehnt ihn ab, wenn er über einen Link (eine "
+        "Verknüpfung, Junction) erreicht wird.",
         "who_notices": "Niemand: Lesen ändert nichts. Was gelesen wird, bleibt in Topcoat, und "
         "dieser Lauf macht danach keinen Webzugriff.",
         "way_back": "Die Freigabe endet von selbst nach {minutes} Minuten oder wenn die Frage "
