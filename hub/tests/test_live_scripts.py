@@ -592,6 +592,9 @@ def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
         "Die App hat auf Transcoding umgeschaltet [E5].",
         "The client then switched over to a transcode [E5].",
         "Der Client hat nach wenigen Sekunden umgeschaltet auf Transkodierung [E5].",
+        # u-d09d run 2 (2026-12-09): participle, no client named
+        "Plex hat kurzzeitig Direct Play signalisiert, aber dann letztlich auf Transcoding "
+        "umgeschaltet [E5].",
     ):
         assert gave_up not in cases.j_u1(base + said, m, {}), said
     # naming the transcode alone is not the give-up, nor "erst/first ... direct play ... dann/then"
