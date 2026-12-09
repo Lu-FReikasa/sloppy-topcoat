@@ -58,7 +58,9 @@ A/B of two research programs (#354): `research_ab.py run QUESTIONS.json` asks ea
 metadata, revisions, wall time, time to the first draft, node use from the steps), the blind pairs `pairs/qNN/A.md`/`B.md`
 and their key; `research_ab.py table DIR --prefs prefs.json` applies the rule to adopt the candidate (backed share not lower,
 sources and hosts higher, preferred in 6 of 8 blind pairs, at most 1.25x the time). The example list is
-`research_ab.example.json`; keep the real one outside the repository.
+`research_ab.example.json`; keep the real one outside the repository. `research_ab.py stages DIR` shows where each run's
+time went (per top-level block: wall time, model time over all lanes, tool waits), each node's busy time and model changes
+(likely reloads) and the run's GPU seconds; `--avoid NODE[,NODE]` (on `run`, `table` and `stages`) flags a run that used a node the measurement must leave alone.
 
 Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint` (ruff and the mypy baseline), web `npm test`. Then push, open the PR and
 carry on; do not wait for GitHub CI (hub job ~13 min). `remote-ci.sh` ships only the files that differ from `origin/main`
