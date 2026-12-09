@@ -836,6 +836,33 @@ async def _task_proposals(
         return []
 
 
+def _waiting_cards_line(offered: list[dict[str, Any]]) -> str:
+    """The line the closing answer gets when the check left proposals that wait for the person's
+    click: the card is shown under the answer, so the answer points at it in one line instead of
+    saying it cannot give one (#842, live 2026-12-08: a stored folder release, and the answer said
+    "Ich kann dir keine Karte direkt geben"). Empty when nothing waits."""
+    pending = [p for p in offered if p.get("status") == "pending"]
+    if not pending:
+        return ""
+    what: list[str] = []
+    for p in pending:
+        path = (p.get("input") or {}).get("path") if p.get("kind") == "folder_release" else None
+        what.append(
+            f"release of the folder {path} on {p.get('node')}"
+            if isinstance(path, str) and path
+            else f"{p.get('capability')} on {p.get('node')}"
+        )
+    n = len(pending)
+    return (
+        f"\n\nWaiting for the person's click (the hub's record): {n} "
+        f"{'card' if n == 1 else 'cards'} under this answer: "
+        + "; ".join(what)
+        + ". The hub shows the card itself, with its button. Say in one line that it waits below "
+        "the answer and what the click does; do not draw the card in text, do not repeat its "
+        "fields, and never say that you cannot give a card or that nothing was prepared."
+    )
+
+
 def _change_facts(
     prepared: list[Any], task: Any
 ) -> tuple[int, list[dict[str, Any]], tuple[bool, str] | None]:
@@ -2815,6 +2842,7 @@ async def _checked_answer(
             # nothing waits for a click: the answer must not say it does (live 2026-11-15: "der
             # Batch ist vorbereitet" over a run that prepared nothing; 7 of 70 answers in 5 days)
             block += "\n\n" + chat_tools.NOTHING_PREPARED + chat_tools.dropped_line(check.result)
+        block += _waiting_cards_line(offered)  # #842: a card under the answer, the answer knows
         system = chat.system_prompt(
             turn.user_prompt,
             turn.address,
