@@ -42,6 +42,9 @@ QUESTION_CHARS = 300
 PLAN_TOKENS = 500
 # how much of the answer the planner reads: enough to see what it claims
 ANSWER_CHARS = 4000
+# and of the person's message: a pasted log there must not overflow the context, whose 400 would
+# read as a refusal of the form and drop the grammar for that model for good
+ASKED_CHARS = 1500
 
 FALLBACK_QUESTION = {
     "en": "Does the answer hold against the conversation and the tool results?",
@@ -63,7 +66,7 @@ class Part:
 @dataclass(frozen=True)
 class Plan:
     parts: tuple[Part, ...]
-    # the model's plan held the form (False: the fallback, or what was left after the checks)
+    # False: the fallback second look (no plan held the form, or nothing was left after the checks)
     planned: bool = True
 
 
@@ -182,7 +185,8 @@ async def plan(
     from topcoat_hub.gateway import GatewayError
     from topcoat_hub.memory import parse_json_object
 
-    user = (f"The person asked:\n{asked.strip()}\n\n" if asked.strip() else "") + (
+    asked = asked.strip()[:ASKED_CHARS]
+    user = (f"The person asked:\n{asked}\n\n" if asked else "") + (
         f"The answer to check:\n{answer.strip()[:ANSWER_CHARS]}"
     )
     payload: dict[str, Any] = {
@@ -217,7 +221,8 @@ async def plan(
         log.info("check plan: no plan (%s)", exc)
         return fallback(language)
     choices = data.get("choices") if isinstance(data, dict) else None
-    message = choices[0].get("message") if isinstance(choices, list) and choices else None
+    first = choices[0] if isinstance(choices, list) and choices else None
+    message = first.get("message") if isinstance(first, dict) else None
     content = message.get("content") if isinstance(message, dict) else None
     raw = parse_json_object(content) if isinstance(content, str) else None
     return parse_plan(raw, allowed=allowed, screen_read=screen_read, language=language)
