@@ -73,6 +73,7 @@ from topcoat_hub.github_access import GITHUB_NODE
 from topcoat_hub.identity import IDENTITY_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
 from topcoat_hub.knowledge import KNOWLEDGE_NODE
+from topcoat_hub.message_service import MessageService
 from topcoat_hub.model_downloads import MODELS_NODE
 from topcoat_hub.models import (
     Conversation,
@@ -81,6 +82,8 @@ from topcoat_hub.models import (
     User,
 )
 from topcoat_hub.personas import PersonaError, PersonaStore
+from topcoat_hub.project_events import SYSTEM
+from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.segments import SegmentStore, parse_breaks, split
 from topcoat_hub.services import services, services_of
 from topcoat_hub.steering import SteeringError
@@ -421,6 +424,36 @@ async def talk_to_employee_directly(
         raise _http(404, "not_found", "unknown order")
     conversation_id, application = found
     return {"conversation_id": str(conversation_id), "application": application}
+
+
+@router.post("/orders/{order_id}/retry", response_model=WorkCard)
+async def retry_order(
+    order_id: uuid.UUID,
+    request: Request,
+    language: str | None = Query(None, pattern="^(en|de)$"),
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """The button "try again" on a failed work card (D138, answer 9): the order's task starts
+    anew and the order follows it. The person's own click; the task is the same reading task the
+    secretary handed on, nothing is widened."""
+    s = services(request)
+    store = ProjectStore(s.sessionmaker, SYSTEM, s.settings.hub_timezone)
+    service = MessageService(store, s.agents, s.proposals)
+    try:
+        reason = await secretary.retry_order(service, user.uuid, user.is_admin, order_id)
+    except LookupError:
+        raise _http(404, "not_found", "unknown order") from None
+    if reason:
+        raise _http(409, "not_retried", reason)
+    lang = await _card_language(request, user, language)
+    async with s.sessionmaker() as db:
+        order = await secretary.OrderStore(db, user.uuid).get(order_id)
+        conversation_id = order.conversation_id if order else None
+    if conversation_id is not None:
+        for card in await secretary.cards(s.sessionmaker, user.uuid, conversation_id, lang):
+            if card.get("id") == str(order_id):
+                return card
+    raise _http(404, "not_found", "unknown order")
 
 
 @router.get(

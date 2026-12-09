@@ -415,7 +415,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer) int {
 		opts.Sleeper = power.NewSystem()
 		opts.Watcher = watcher.NewSystem()
 		opts.NewRunner = realRunner(d.Path, opts.GPU, opts.SysInfo, logger)
-		opts.NewCapabilities = realCapabilities(logger, d.Path, opts.GPU)
+		opts.NewCapabilities = realCapabilities(logger, d.Path, opts.GPU, id.HubURL)
 		// one-off folder releases (D137) come to Windows nodes first; the ledger outlives the
 		// capability registry, which is rebuilt when config.tools changes
 		if runtime.GOOS == "windows" {
@@ -668,7 +668,7 @@ func realImageRunner(dataDir string, gpus gpu.GPUProvider, logger *slog.Logger) 
 // Docker over the configured socket or loopback proxy, journalctl and systemctl by fixed
 // argument lists, /proc for the rest. A Docker host that is configured wrongly leaves the
 // docker.* and compose.* capabilities answering with the reason; the others still work.
-func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider) func(*protocol.ToolsConfig) *capability.Registry {
+func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider, hubURL string) func(*protocol.ToolsConfig) *capability.Registry {
 	return func(c *protocol.ToolsConfig) *capability.Registry {
 		var o tools.Options
 		// a container node with the host's /proc mounted read-only (system.memory sees the host)
@@ -721,6 +721,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider)
 		if runtime.GOOS == "windows" {
 			o.Windows = tools.PowerShell{}
 			o.Desktop = deskhelper.Client{} // desktop.* asks the helper in the person's session (D131)
+			o.HubOrigin = hubURL            // desktop.browser_* never read the hub's own pages (#322)
 			o.Registry = winreg.Local{}     // windows.registry reads HKLM itself, HKCU through the helper (#317)
 			o.ReleasesOn = true             // files.* read under a one-off folder release (D137)
 			// no release reaches the node's own folders: data (keys, config), install, connectors file

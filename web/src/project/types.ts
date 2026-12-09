@@ -7,7 +7,7 @@ import type { MessageState } from "./messages";
 
 export type { MessageState };
 
-export type ProjectStatus = "active" | "paused" | "done" | "dropped";
+export type ProjectStatus = "active" | "paused" | "done" | "dropped" | "closed";
 export type ProjectNodeKind = "topic" | "task" | "report";
 export type ProjectTaskStatus =
   | "todo"
@@ -69,9 +69,20 @@ export interface Project {
   color?: string | null;
   identifier?: string | null;
   trashed_at?: string | null;
+  // D138: sits deeper than Ablage/Akte (made before the rule); shown flagged, never moved
+  too_deep?: boolean;
   revision: number;
   created_at: string | null;
   updated_at: string | null;
+}
+
+/** A conversation that caused lines in a project's Verlauf (D138 step 2). */
+export interface ProjectLinkedConversation {
+  id: string;
+  title: string;
+  application: string | null;
+  lines: number;
+  last_at: string;
 }
 
 /** One approval of several task nodes, run one after another (project_runs.py). */
@@ -263,6 +274,8 @@ export interface ProjectDetail {
 export interface ProjectCreate {
   title: string;
   description: string;
+  /** the Ablage a new Akte goes into (D138); none makes a new Ablage */
+  parent_id?: string | null;
 }
 
 export interface ProjectPatch {

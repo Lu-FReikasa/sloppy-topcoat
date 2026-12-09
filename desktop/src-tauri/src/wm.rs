@@ -297,6 +297,29 @@ impl Tracker {
     }
 }
 
+/// Programs that take the focus to capture the screen (#843): while one of them is in front, the
+/// overlay stays up instead of going away as for Alt+Tab, so it can be captured. Lower case,
+/// file name only.
+const SCREENSHOT_TOOLS: [&str; 7] = [
+    "snippingtool.exe", // Snipping Tool (Print key, Win+Shift+S opens it on Windows 11)
+    "screenclippinghost.exe", // the clipping overlay of Win+Shift+S
+    "screensketch.exe", // Snip & Sketch (Windows 10)
+    "sharex.exe",
+    "greenshot.exe",
+    "lightshot.exe",
+    "flameshot.exe",
+];
+
+/// Whether the process with this executable (a full path or a bare file name, any case) is a
+/// screenshot tool.
+pub fn is_screenshot_tool(exe: &str) -> bool {
+    let name = exe.rsplit(['\\', '/']).next().unwrap_or("").trim();
+    !name.is_empty()
+        && SCREENSHOT_TOOLS
+            .iter()
+            .any(|t| name.eq_ignore_ascii_case(t))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,5 +487,32 @@ mod tests {
         assert_eq!(t.foreground, None);
         assert_eq!(t.step(Dir::Up), Step::Focus(2));
         assert_eq!(Tracker::default().step(Dir::Up), Step::Edge);
+    }
+
+    #[test]
+    fn screenshot_tools_by_name() {
+        for exe in [
+            r"C:\Windows\System32\SnippingTool.exe",
+            r"C:\Program Files\WindowsApps\Microsoft.ScreenSketch_11.2409.25.0_x64__8wekyb3d8bbwe\SnippingTool\SnippingTool.exe",
+            r"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\ScreenClippingHost.exe",
+            "ScreenSketch.exe",
+            r"C:\Program Files\ShareX\ShareX.exe",
+            r"C:\Program Files\Greenshot\GREENSHOT.EXE",
+            "lightshot.exe",
+            "C:/Tools/flameshot/bin/flameshot.exe",
+        ] {
+            assert!(is_screenshot_tool(exe), "{exe}");
+        }
+        for exe in [
+            "",
+            r"C:\Windows\explorer.exe",
+            r"C:\Games\game.exe",
+            "SnippingTool.exe.bak",
+            "notSnippingTool.exe",
+            r"C:\SnippingTool.exe\other.exe",
+            r"C:\Tools\",
+        ] {
+            assert!(!is_screenshot_tool(exe), "{exe}");
+        }
     }
 }

@@ -24,7 +24,7 @@
     "settings": "Settings",
     "memory": "Memory",
     "tasks": "Tasks",
-    "project": "Projects",
+    "project": "Cases",
     "knowledge": "Knowledge",
     "instructions": "Instructions",
     "inventory": "Inventory",
@@ -815,7 +815,7 @@
       "research": "What Research knows for itself.",
       "dev": "What Dev knows: repositories, branches, how the tests run, the notes of a day of work. They go stale quickly and are checked against the real state.",
       "admin": "What Admin knows about your machines and systems. These notes go stale fast, so the care run checks them against the servers and corrects them with evidence.",
-      "project": "What Projects knows: how planning goes, which decisions stand and what is open. The projects themselves live in their tree, not here.",
+      "project": "What Cases knows: how planning goes, which decisions stand and what is open. The cases themselves live in their tree, not here.",
       "archive": "Notes put away because they were not useful, not reliable any more and unused for a long time. Nothing is deleted by age; you can restore any of them.",
       "core": "What the assistant knows about you as a person: who you are, what you like, how you want answers. Every program reads it, except the sensitive branches you did not release for it."
     },
@@ -939,7 +939,7 @@
         "knowledge": "Knowledge",
         "development": "Development",
         "infrastructure": "Infrastructure",
-        "project": "Projects"
+        "project": "Cases"
       },
       "person": "you",
       "decides": "decides: {{who}}",
@@ -971,7 +971,7 @@
         "knowledge": "Topics, sources and what was found out",
         "development": "Repositories, code, tests, the workshop",
         "infrastructure": "Servers, devices, services, the network",
-        "project": "Projects being planned: description, the numbered tree, open questions"
+        "project": "Cases being planned: description, the numbered tree, open questions"
       },
       "seeded": {
         "health": "Health",
@@ -1140,9 +1140,12 @@
         "windows": "The windows open on your screen (title, program, position, which one has the focus); password managers, sign-in prompts and private browser windows are never listed.",
         "focus": "The element that has the keyboard focus on your screen and its parents; never the value of a field.",
         "tree": "The elements of one window on your screen (buttons, texts, fields, with their names); never the value of a field, nothing of password managers or private browser windows.",
+        "capture": "Look at one window on your screen when its elements cannot be read (games, custom-drawn programs): a vision model on your machines describes its picture, which is kept nowhere. Windows shows a yellow border meanwhile; nothing of password managers or private browser windows.",
         "guide": "Show you, step by step on your screen, how to do something yourself: opens a Settings page or a file in Explorer and frames what to click. Changes nothing; starts only after you clicked \"Show me\".",
         "guide_status": "How far a guide on your screen has come (which step, done, skipped, stopped).",
-        "guide_control": "Stop a guide on your screen, or skip its current step."
+        "guide_control": "Stop a guide on your screen, or skip its current step.",
+        "browser_tabs": "The browser tabs you allowed Topcoat to read, with a click on the Topcoat extension in Chrome or Edge; never private windows.",
+        "browser_page": "The page of a browser tab you allowed: its visible text and links; never what you typed into a form field, never Topcoat's own pages."
       },
       "windows": {
         "system": "Windows version and build, uptime, model, RAM, CPU, BIOS, time zone and the newest updates.",
@@ -1639,7 +1642,7 @@
       "screen": "Your screen (read only)",
       "workshop": "Dev workshop",
       "trace": "How an answer was handled",
-      "project": "Projects",
+      "project": "Cases",
       "wiki": "Wiki",
       "sheets": "Sheets"
     }
@@ -2029,6 +2032,7 @@
       "chat": "Chat answer",
       "digest_summary": "Chat summary",
       "digest_check": "Summary check",
+      "screen_look": "Looking at a window",
       "care": "Memory care",
       "memory": "Memory work",
       "review": "Answer review",
@@ -2487,7 +2491,7 @@
     "admin": "Administration",
     "chat": "Chat",
     "research": "Research",
-    "project": "Projects",
+    "project": "Cases",
     "inbox": "Inbox",
     "incognito": "Incognito",
     "settings": "Settings",
@@ -2602,7 +2606,7 @@
       "research": "Research",
       "dev": "Dev",
       "admin": "Admin",
-      "project": "Projects"
+      "project": "Cases"
     },
     "kind": {
       "memory_question": "A question about your notes",
@@ -2667,7 +2671,7 @@
     },
     "criticalHint": "I approve sending this secret-bearing hand-over once",
     "title": "Hand-overs",
-    "intro": "Hand this request to another application. The agent prepares the request first; you read it, and only then it is sent. Every hand-over keeps a file (Akte): the request, the report with its sources and the steps.",
+    "intro": "Hand this request to another application. The agent prepares the request first; you read it, and only then it is sent. Every hand-over keeps a dossier: the request, the report with its sources and the steps.",
     "introIncognito": "Hand the question of this tab to an application. Only the question goes, no context, and nothing says it came from a tab.",
     "note": "Optional: say in a few words what should be done",
     "prepare": "Prepare the request",
@@ -2695,12 +2699,12 @@
       "failed": "failed",
       "cancelled": "withdrawn"
     },
-    "fileOpen": "Open the file",
-    "fileClose": "Close the file",
+    "fileOpen": "Open the dossier",
+    "fileClose": "Close the dossier",
     "fileCopy": "Copy as Markdown",
     "fileDownload": "Download (.md)",
     "filed": "Filed in the knowledge base: {{path}}",
-    "fileFailed": "The file could not be loaded.",
+    "fileFailed": "The dossier could not be loaded.",
     "fullText": "Full request",
     "group": {
       "waiting": "Waiting for you",
@@ -2710,24 +2714,25 @@
     }
   },
   "project": {
-    "title": "Projects",
-    "loading": "Loading the projects …",
-    "projects": "Projects",
-    "empty": "No projects yet. Create the first one on the left.",
-    "pick": "Pick a project on the left.",
-    "newProject": "New project",
+    "title": "Cases",
+    "loading": "Loading the areas and cases …",
+    "projects": "Areas and cases",
+    "empty": "No areas yet. Create the first one on the left.",
+    "pick": "Pick an area or a case on the left.",
+    "newProject": "New case or area",
     "titleLabel": "Title",
     "description": "Description",
-    "noDescription": "No description yet. Write here what this project is about.",
+    "noDescription": "No description yet. Write here what this case is about.",
     "create": "Create",
     "statuses": {
       "active": "Active",
       "paused": "Paused",
       "done": "Done",
-      "dropped": "Archived"
+      "dropped": "Archived",
+      "closed": "Closed"
     },
-    "archive": "Archive project",
-    "archived": "The project is archived.",
+    "archive": "Archive",
+    "archived": "This is archived.",
     "scope": "Grants for the agent",
     "scopeHelp": "What the project agent may do in this project. Anything not set is not allowed.",
     "scopeNever": "Never allowed: pushing, merging, applying updates, deploying, deleting.",
@@ -2778,7 +2783,7 @@
     "app": {
       "research": "Research",
       "dev": "Development",
-      "project": "Projects",
+      "project": "Cases",
       "admin": "Administration",
       "adminRights": "admin rights"
     },
@@ -2827,7 +2832,7 @@
     "decline": "Decline",
     "ask": "Ask the project agent",
     "askPlaceholder": "What should the agent plan, check or look at?",
-    "runScope": "The agent may change the entries of “{{project}}” on its own, until this run ends. Nothing outside this project, nothing is deleted, and every change shows in the Akte.",
+    "runScope": "The agent may change the entries of “{{project}}” on its own, until this run ends. Nothing outside it, nothing is deleted, and every change shows in its history.",
     "send": "Send to the agent",
     "started": "The project agent has started a run. Its answer appears in the Tasks page.",
     "conflict": "This changed meanwhile. The page was reloaded; check it and try again.",
@@ -3016,8 +3021,8 @@
       "agent": "Agent",
       "system": "System"
     },
-    "verifyChain": "Check the Akte",
-    "chainOk": "The chain of the Akte is intact.",
+    "verifyChain": "Check the history",
+    "chainOk": "The chain of the history is intact.",
     "chainBroken": "The chain is broken: {{problems}}",
     "viaChangeSet": "via a change set",
     "history": "History",
@@ -3037,7 +3042,7 @@
     "trashed": "Moved to the trash.",
     "restore": "Restore",
     "restored": "Restored.",
-    "trashedProjects": "Projects",
+    "trashedProjects": "Areas and cases",
     "trashedNodes": "Entries",
     "cancel": "Cancel",
     "deleteForGood": "Delete for good",
@@ -3147,7 +3152,7 @@
       "foreign": "from outside"
     },
     "apps": {
-      "project": "Projects",
+      "project": "Cases",
       "research": "Research",
       "dev": "Development",
       "admin": "Administration"
@@ -3235,7 +3240,24 @@
     },
     "labDigest": "Lab digest in my inbox",
     "labDigestHelp": "Every hour while nobody chats and once at night the hub reads the logs, health and monitors of the machines you may read, and puts what is new in your inbox (held back in the quiet hours).",
-    "labDigestHubOff": "The lab digest is switched off for the whole hub."
+    "labDigestHubOff": "The lab digest is switched off for the whole hub.",
+    "inAblage": "In area",
+    "newAblage": "none: a new area",
+    "ablage": "Area",
+    "akte": "Case",
+    "tooDeep": "too deep",
+    "tooDeepHelp": "This sits inside a case. A case sits only directly in an area: move it into an area, or link it to the case.",
+    "linkedConversations": "Conversations about it",
+    "noLinkedConversations": "No conversation has changed anything here yet.",
+    "linkedLines": "Lines in the history: {{count}}",
+    "close": "Close…",
+    "reopen": "Reopen…",
+    "reasonLabel": "Why?",
+    "closeDo": "Close",
+    "reopenDo": "Reopen",
+    "closedDone": "Closed.",
+    "reopenedDone": "Reopened.",
+    "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it."
   },
   "incognito": {
     "title": "Incognito",
@@ -3286,7 +3308,6 @@
     "close": "Close {{program}}",
     "altKey": "Alt+{{n}}",
     "me": "Me",
-    "hue": "Colour",
     "empty": "No application is open. Press Ctrl+K or pick one.",
     "look": "Look",
     "looks": {
@@ -3404,7 +3425,7 @@
         "moved": "moved off {{node}} (busy or gone) to another free machine"
       }
     },
-    "filed": "Filed in the Ablage: {{ids}}",
+    "filed": "Filed in the library: {{ids}}",
     "palette": "Add a block",
     "add": "Add block: {{kind}}",
     "addHint": "Click to add after the selected block, or drag it to a place between blocks",
@@ -3877,7 +3898,10 @@
       "reminderCancel": "Cancel a reminder",
       "viewSave": "Save a view",
       "orderDraft": "Prepare an order",
-      "projectBatch": "Start a batch of tasks"
+      "projectBatch": "Start a batch of tasks",
+      "projectClose": "Close a project",
+      "projectReopen": "Reopen a project",
+      "projectMerge": "Merge into another project"
     },
     "field": {
       "tasks": "Tasks, in order",
@@ -3907,7 +3931,9 @@
       "identifier": "Short code",
       "filter": "Filter",
       "sort": "Sort",
-      "type": "Layout"
+      "type": "Layout",
+      "reason": "Reason",
+      "into": "Into"
     }
   },
   "machines": {
@@ -4146,7 +4172,7 @@
     "takeOverTitle": "Into the wiki",
     "takeOverNew": "Wiki: {{path}} - new page",
     "takeOverVersion": "Wiki: {{path}} - version {{n}}",
-    "takeOverChars": "{{chars}} characters. From then on this text is the page; the assistants of Projects and Administration read it.",
+    "takeOverChars": "{{chars}} characters. From then on this text is the page; the assistants of Cases and Administration read it.",
     "takeOverConfirm": "Take over",
     "takeOverUnchanged": "The page {{path}} already has this text.",
     "takenOver": "Taken over as version {{n}}.",
@@ -4229,7 +4255,7 @@
     "item": {
       "language": "Language",
       "look": "Look",
-      "hue": "Hue",
+      "colours": "Colours of the theme",
       "chatlist": "List of conversations",
       "client-keys": "Keys",
       "client-look": "Backdrop and screens",
@@ -4280,6 +4306,8 @@
     "failed": "Did not finish: {{why}}",
     "openReport": "Open report",
     "stop": "Stop",
+    "again": "Try again",
+    "remove": "Remove from the list",
     "shelfHint": "All reports are under Shelf › Research.",
     "why": {
       "no_valid_action": "the model gave no usable answer {{n}} times in a row",
@@ -4294,7 +4322,7 @@
     "newChat": "New chat",
     "purpose": {
       "research": "Have questions researched thoroughly; reports and sources in the shelf.",
-      "project": "Plan projects: tasks, decisions, open questions.",
+      "project": "Your areas and cases: tasks, decisions, open questions.",
       "wiki": "Read and arrange Topcoat's wiki.",
       "dev": "Repositories, tests and the assistant's workshop.",
       "files": "See and edit files on the machines.",
@@ -4819,7 +4847,9 @@
     },
     "reportWhenDone": "I'll tell you here when it is done.",
     "talkDirectly": "Talk to {{employee}} directly",
-    "openFailed": "The conversation could not be opened. Please try again."
+    "openFailed": "The conversation could not be opened. Please try again.",
+    "retry": "Try again",
+    "retryFailed": "It could not be started again. Please try once more later."
   },
   "nodeHeader": {
     "version": "Agent {{version}}",
@@ -4933,5 +4963,51 @@
     },
     "ok": "ok",
     "failed": "failed ({{code}})"
+  },
+  "tune": {
+    "heading": "Colours of this theme",
+    "intro": "What this theme lets you change. You see each change at once; it is kept for this theme only.",
+    "hue": "Hue",
+    "bg": "Background",
+    "surface": "Panels",
+    "text": "Text",
+    "muted": "Secondary text",
+    "border": "Lines",
+    "accent": "Highlight",
+    "accentText": "Text on the highlight",
+    "paper": "Paper",
+    "onPaper": "On the desk the inks are set on the paper of the windows; each program keeps its own paper.",
+    "contrast": "Contrast",
+    "pair": "{{fg}} on {{bg}}: {{ratio}}:1",
+    "pairAccent": "Text on the highlight: {{ratio}}:1",
+    "low": "hard to read (below 4.5:1)",
+    "reset": "Back to the theme's colours"
+  },
+  "aktenMock": {
+    "banner": "Layout mock (D138 step 4): sample data, nothing here works yet.",
+    "conversation": "Conversation with Clipper",
+    "filedIn": "Filed in {{place}}",
+    "refile": "File elsewhere",
+    "suggested": "Belongs in {{place}}?",
+    "fileHere": "File here",
+    "otherAkte": "Other Akte…",
+    "notFiled": "Not filed",
+    "file": "File…",
+    "openAkte": "Open the Akte",
+    "newAkte": "New Akte?",
+    "title": "Title",
+    "ablage": "Ablage",
+    "reason": "Why",
+    "create": "Create",
+    "notNow": "Not now",
+    "write": "Write to Clipper",
+    "send": "Send",
+    "board": "Akten",
+    "col": {
+      "new": "New",
+      "working": "In progress",
+      "waiting": "Waiting for you",
+      "done": "Done"
+    }
   }
 }

@@ -79,6 +79,12 @@ impl Rules {
         self.processes.contains(&image(p))
     }
 
+    /// Is this program (a path or an image name) one that is never read: the fixed lists, Topcoat's
+    /// own programs and the person's additions? For a browser the extension reads (#322).
+    pub fn program_denied(&self, p: &str) -> bool {
+        self.denied_process(p)
+    }
+
     /// Does a title (or the name of a browser's own control) mark a private window?
     pub fn private_title(&self, t: &str) -> bool {
         let t = t.to_lowercase();

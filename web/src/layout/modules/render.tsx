@@ -2,6 +2,8 @@
 // what `App` gives it (the API client, the person, the nodes, the agent tick). The metadata (titles,
 // who may use it) is in `meta.ts`.
 import {
+  lazy,
+  Suspense,
   useEffect,
   useState,
   type Dispatch,
@@ -10,6 +12,12 @@ import {
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { applicationAccent } from "../../chat/applications";
+import { aktenMockOn } from "../../mock/aktenMockOn";
+
+// D138 step 4: the layout mock, loaded only when the page is opened with ?mock=akten
+const AktenMock = lazy(() =>
+  import("../../mock/AktenMock").then((m) => ({ default: m.AktenMock })),
+);
 import type { ApiClient } from "../../api/client";
 import { TasksPage } from "../../agent/TasksPage";
 import { CarePage, SourcesPage } from "../../care/CarePage";
@@ -47,7 +55,7 @@ import { ProgramsPage } from "../../blocks/ProgramsPage";
 import { ParamsPage } from "../../params/ParamsPage";
 import { ReleasesPage } from "../../releases/ReleasesPage";
 import { SchedulingPage } from "../../scheduling/SchedulingPage";
-import { HandoversPage } from "../../handover/HandoversPage";
+import { HandoversPage } from "../../views/handovers/HandoversPage";
 import { ThemesPage } from "../../desktop/ThemesPage";
 import { ThemeWorkshop } from "../../desktop/ThemeWorkshop";
 import { IncognitoPage } from "../../incognito/IncognitoPage";
@@ -234,6 +242,12 @@ export function renderModule(
         />
       );
     case "page.chat":
+      if (aktenMockOn())
+        return (
+          <Suspense fallback={null}>
+            <AktenMock />
+          </Suspense>
+        );
       return (
         <ChatWindow api={api} workspace={win.workspace} id={str(props.id)} />
       );

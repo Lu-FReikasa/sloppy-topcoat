@@ -128,6 +128,7 @@ overlay of the desktop client keeps one per screen window).
 | `Alt+↓`, `Alt`+wheel down, pinch together | zoom out one level (in the browser `Esc` does the same while zoomed in) |
 | `Alt+0` | the overview: everything at once |
 | `Ctrl+←/→/↑/↓` | the focus goes to the neighbouring window in that direction (every layout, see DESKTOP.md) |
+| `Ctrl+Shift+←/→/↑/↓` | the window in front moves to that side of its neighbour; the others make room (#349) |
 
 A plain wheel stays the programs' scrolling; one wheel flick or pinch (events less than 250 ms
 apart) is one level. The three zoom commands are also in the command palette. Bringing a program forward that lies outside the frame
@@ -274,6 +275,30 @@ the pages too (a light theme sets `--bg`, `--surface` and `--text` light and dar
 | `--app-chat`, `--app-research`, `--app-dev`, `--app-admin`, `--app-project` | the colour of each application: its inbox tag, its rule, a task's badge |
 | `--on-app` | text on an application colour used as a fill |
 | `--radius` | the corner radius of the pages' controls |
+
+## Tuning a theme's colours (#840)
+
+A person tunes the theme they use in *Settings › General › Appearance*, under the gallery: the
+controls are the ones the theme's base offers, and each change shows at once on the desktop around
+it (and in the browser's navigation shell). Next to them the contrast of the text pairs is measured
+where they are drawn (WCAG ratio); a pair below 4.5:1 is marked. *Back to the theme's colours*
+drops what was tuned for that theme.
+
+| base | controls |
+|---|---|
+| `terminal` (and every theme on it: Terminal Nest, Dashboard, Terminal Single) | hue, `--bg`, `--surface`, `--text`, `--muted`, `--border`, `--accent`, `--accent-text` |
+| `leitstand` | the same: the hue tints the housing, the tokens are its screens |
+| `schreibtisch` | hue (the cutting mat), and on the paper of the windows `--text` (with the slip's `--ink`), `--muted`, `--border`, `--accent`, `--accent-text`; each program keeps its own paper |
+
+A custom theme gets the controls of its base. The values are stored per person and per theme on the
+hub (`colours` in `ui_prefs`, `{"<theme key>": {"hue": 20, "--text": "#eeeeee"}}`, clamped by
+`hub/src/topcoat_hub/ui/prefs.py`): only these names, the hue as 0 to 359 and every colour as
+`#rrggbb`, so what the web build writes from them is never more than a colour. `PUT /api/ui/prefs`
+with `{"colours": {"<theme key>": null}}` resets one theme; the others stay. The web build draws
+them as one small style sheet after the theme's own (`web/src/desktop/tune.ts`); its selectors carry
+the weight of the theme's nesting and one class more, so a tuned colour wins over the base and over
+the theme's own style sheet. The general `hue` of the preferences stays as the hue of a theme that
+has none tuned.
 
 ## What a style sheet can reach
 
