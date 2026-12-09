@@ -334,18 +334,25 @@ class MessageService:
                 if task is not None:
                     screen_read = bool((task.scope or {}).get("screen_read"))
                     model = task.model
-        started, reason = await self._start_task(user_id, admin, request, screen_read, model)
-        if started is None:
-            return reason
         retried = dict((request.stats or {}).get(RETRIED_KEY) or {})
         retried["manual"] = [*retried.get("manual", []), str(old) if old else None]
-        await self._as(Actor("person")).set_message_state(
-            user_id,
-            request.id,
-            "queued",
-            reason="tried again by the person",
-            task_id=started.id,
-            stats={RETRIED_KEY: retried},
+        try:  # claimed under the row's lock: a second click (another tab) starts nothing
+            await self._as(Actor("person")).set_message_state(
+                user_id,
+                request.id,
+                "queued",
+                reason="tried again by the person",
+                stats={RETRIED_KEY: retried},
+                expect="failed",
+            )
+        except Invalid:
+            return "only a failed order can be tried again"
+        started, reason = await self._start_task(user_id, admin, request, screen_read, model)
+        if started is None:
+            await self._as(SYSTEM).set_message_state(user_id, request.id, "failed", reason=reason)
+            return reason
+        await self._as(SYSTEM).set_message_state(
+            user_id, request.id, "queued", reason="in the agent queue", task_id=started.id
         )
         await self._tell_secretary(user_id, request, "queued")
         return ""

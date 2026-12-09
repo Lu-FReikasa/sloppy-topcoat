@@ -170,3 +170,33 @@ def test_the_route_answers_409_for_an_order_that_did_not_fail(client: TestClient
     got = client.post(f"/api/orders/{order_id}/retry", headers=AUTH)
     assert got.status_code == 409, got.text
     assert got.json()["detail"]["code"] == "not_retried"
+
+
+async def test_two_clicks_at_once_start_one_task(client: TestClient) -> None:
+    """Two tabs press "try again" together: the request is claimed under its row's lock, so only
+    one new task starts and the other click is told the order no longer failed."""
+    import asyncio
+
+    handed, fake, _ = await _hand_on(client, report=False)
+    service = _service(client, fake)
+    await _fail_current(client, service, handed, "boom")
+    reasons = await asyncio.gather(
+        secretary.retry_order(service, DEV_ADMIN_ID, True, handed.order.id),
+        secretary.retry_order(service, DEV_ADMIN_ID, True, handed.order.id),
+    )
+    assert sorted(reasons) == ["", "only a failed order can be tried again"]
+    assert len(fake.calls) == 2  # the first run and one retry
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    assert request.msg_state == "queued"
+
+
+async def test_a_refused_retry_leaves_the_order_failed(client: TestClient) -> None:
+    handed, fake, _ = await _hand_on(client, report=False)
+    service = _service(client, fake)
+    first = await _fail_current(client, service, handed, "boom")
+    fake.refuse = "the agent is off"
+    reason = await secretary.retry_order(service, DEV_ADMIN_ID, True, handed.order.id)
+    assert "refused" in reason
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    assert request.msg_state == "failed" and request.task_id == first
+    assert (await _order(client, handed)).status == "failed"

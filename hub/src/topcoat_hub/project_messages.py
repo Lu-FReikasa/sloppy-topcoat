@@ -300,12 +300,17 @@ class MessageMixin(StoreBase):
         task_id: uuid.UUID | None = None,
         stats: dict[str, Any] | None = None,
         verification: dict[str, Any] | None = None,
+        expect: str | None = None,
     ) -> ProjectNode:
-        """Move a message to another state along :data:`TRANSITIONS`, and say why."""
+        """Move a message to another state along :data:`TRANSITIONS`, and say why. ``expect``: the
+        state it must be in now (checked under the row's lock), for a move only one caller may
+        make."""
         async with self._sessionmaker() as db:
             node = await get_node(db, user_id, node_id, lock=True)
             if node.message_type is None or node.msg_state is None:
                 raise Invalid("this is not a message")
+            if expect is not None and node.msg_state != expect:
+                raise Invalid(f"the message is {node.msg_state}, not {expect}")
             if state not in TRANSITIONS.get(node.msg_state, ()):
                 raise Invalid(f"a message that is {node.msg_state} cannot become {state}")
             project = await get_project(db, user_id, node.project_id, lock=True)

@@ -1,10 +1,23 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { takeIntent } from "../layout/intent";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { ChatMessage, WorkCard } from "../types";
-import { CARD_REFRESH_MAX_MS, CARD_REFRESH_MS, placeCards, useWorkCards, WorkCardView } from "./WorkCards";
+import {
+  CARD_REFRESH_MAX_MS,
+  CARD_REFRESH_MS,
+  placeCards,
+  useWorkCards,
+  WorkCardView,
+} from "./WorkCards";
 
 const card = (over: Partial<WorkCard> = {}): WorkCard => ({
   id: "o1",
@@ -21,7 +34,8 @@ const card = (over: Partial<WorkCard> = {}): WorkCard => ({
   ...over,
 });
 
-const at = (id: number, created_at: string) => ({ id, created_at }) as unknown as ChatMessage;
+const at = (id: number, created_at: string) =>
+  ({ id, created_at }) as unknown as ChatMessage;
 
 describe("placeCards", () => {
   const messages = [
@@ -32,7 +46,10 @@ describe("placeCards", () => {
   ];
 
   it("puts a card under the message that handed it on", () => {
-    const placed = placeCards(messages, [card(), card({ id: "o2", chat_message_id: 4 })]);
+    const placed = placeCards(messages, [
+      card(),
+      card({ id: "o2", chat_message_id: 4 }),
+    ]);
     expect(placed.get(2)?.map((c) => c.id)).toEqual(["o1"]);
     expect(placed.get(4)?.map((c) => c.id)).toEqual(["o2"]);
   });
@@ -40,7 +57,11 @@ describe("placeCards", () => {
   it("without that message, under the last one written before the card", () => {
     const placed = placeCards(messages, [
       card({ chat_message_id: null, created_at: "2026-01-01T10:01:30Z" }),
-      card({ id: "o2", chat_message_id: 99, created_at: "2025-12-31T00:00:00Z" }),
+      card({
+        id: "o2",
+        chat_message_id: 99,
+        created_at: "2025-12-31T00:00:00Z",
+      }),
       card({ id: "o3", chat_message_id: null, created_at: null }),
     ]);
     expect(placed.get(3)?.map((c) => c.id)).toEqual(["o1"]);
@@ -58,7 +79,9 @@ describe("WorkCardView", () => {
     render(<WorkCardView card={card({ report_when_done: true })} />);
     expect(screen.getByText("Verwaltung")).toBeTruthy();
     expect(screen.getByText("Plattenplatz ansehen")).toBeTruthy();
-    expect(screen.getByTestId("work-card-state").textContent).toBe("Wartet in der Warteschlange");
+    expect(screen.getByTestId("work-card-state").textContent).toBe(
+      "Wartet in der Warteschlange",
+    );
     expect(screen.getByText(/Bescheid, wenn es fertig ist/)).toBeTruthy();
     expect(screen.queryByTestId("work-card-result")).toBeNull();
   });
@@ -66,7 +89,11 @@ describe("WorkCardView", () => {
   it("shows a finished task's summary and no promise to report", () => {
     render(
       <WorkCardView
-        card={card({ status: "done", report_when_done: true, summary: "Die Platte ist zu **80 %** voll." })}
+        card={card({
+          status: "done",
+          report_when_done: true,
+          summary: "Die Platte ist zu **80 %** voll.",
+        })}
       />,
     );
     expect(screen.getByTestId("work-card-state").textContent).toBe("Fertig");
@@ -83,10 +110,18 @@ describe("WorkCardView", () => {
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<WorkCardView card={card()} api={api} />);
-    fireEvent.click(screen.getByRole("button", { name: "Direkt mit Verwaltung sprechen" }));
-    await waitFor(() => expect(mock.calls.some((c) => c.method === "POST")).toBe(true));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Direkt mit Verwaltung sprechen" }),
+    );
     await waitFor(() =>
-      expect(takeIntent()).toEqual({ module: "page.chat", props: { id: "c9" }, program: "admin" }),
+      expect(mock.calls.some((c) => c.method === "POST")).toBe(true),
+    );
+    await waitFor(() =>
+      expect(takeIntent()).toEqual({
+        module: "page.chat",
+        props: { id: "c9" },
+        program: "admin",
+      }),
     );
   });
 
@@ -94,27 +129,73 @@ describe("WorkCardView", () => {
     const mock = mockFetch({});
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<WorkCardView card={card()} api={api} />);
-    fireEvent.click(screen.getByRole("button", { name: "Direkt mit Verwaltung sprechen" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/nicht öffnen/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Direkt mit Verwaltung sprechen" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /nicht öffnen/,
+    );
     expect(takeIntent()).toBeNull();
   });
 
   it("offers to try a failed task again and shows the card the hub answers", async () => {
     const mock = mockFetch({
-      "POST /api/orders/o1/retry?language=de": jsonResponse(card({ status: "queued" })),
+      "POST /api/orders/o1/retry?language=de": jsonResponse(
+        card({ status: "queued" }),
+      ),
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<WorkCardView card={card({ status: "failed" })} api={api} />);
-    fireEvent.click(screen.getByRole("button", { name: "Noch einmal versuchen" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("work-card-state").textContent).toBe("Wartet in der Warteschlange"),
+    fireEvent.click(
+      screen.getByRole("button", { name: "Noch einmal versuchen" }),
     );
-    expect(screen.queryByRole("button", { name: "Noch einmal versuchen" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId("work-card-state").textContent).toBe(
+        "Wartet in der Warteschlange",
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Noch einmal versuchen" }),
+    ).toBeNull();
+  });
+
+  it("asks for the cards again after a retry, and a newer card from the hub wins", async () => {
+    const mock = mockFetch({
+      "POST /api/orders/o1/retry?language=de": jsonResponse(
+        card({ status: "queued" }),
+      ),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const onRetried = vi.fn();
+    const { rerender } = render(
+      <WorkCardView
+        card={card({ status: "failed" })}
+        api={api}
+        onRetried={onRetried}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Noch einmal versuchen" }),
+    );
+    await waitFor(() => expect(onRetried).toHaveBeenCalledTimes(1));
+    // the next look: the new run failed as well, so the card says so and offers it again
+    rerender(
+      <WorkCardView
+        card={card({ status: "failed" })}
+        api={api}
+        onRetried={onRetried}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Noch einmal versuchen" }),
+    ).toBeTruthy();
   });
 
   it("offers no retry for a task that did not fail", () => {
     render(<WorkCardView card={card({ status: "done" })} />);
-    expect(screen.queryByRole("button", { name: "Noch einmal versuchen" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Noch einmal versuchen" }),
+    ).toBeNull();
   });
 });
 
@@ -124,11 +205,13 @@ describe("useWorkCards", () => {
     try {
       let status: WorkCard["status"] = "running";
       const mock = mockFetch({
-        "GET /api/conversations/c1/orders?language=de": () => jsonResponse([card({ status })]),
+        "GET /api/conversations/c1/orders?language=de": () =>
+          jsonResponse([card({ status })]),
       });
       const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
       const { result } = renderHook(() => useWorkCards(api, "c1", true, 0));
-      const looks = () => mock.calls.filter((c) => c.url.includes("/orders")).length;
+      const looks = () =>
+        mock.calls.filter((c) => c.url.includes("/orders")).length;
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
@@ -163,11 +246,14 @@ describe("useWorkCards", () => {
       let down = false;
       const mock = mockFetch({
         "GET /api/conversations/c1/orders?language=de": () =>
-          down ? jsonResponse({ detail: "down" }, 500) : jsonResponse([card({ status: "running" })]),
+          down
+            ? jsonResponse({ detail: "down" }, 500)
+            : jsonResponse([card({ status: "running" })]),
       });
       const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
       renderHook(() => useWorkCards(api, "c1", true, 0));
-      const looks = () => mock.calls.filter((c) => c.url.includes("/orders")).length;
+      const looks = () =>
+        mock.calls.filter((c) => c.url.includes("/orders")).length;
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
@@ -181,6 +267,36 @@ describe("useWorkCards", () => {
         await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS * 2);
       });
       expect(looks()).toBe(3); // asked again all the same
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("looks again when a card was tried again, even with no task open", async () => {
+    vi.useFakeTimers();
+    try {
+      const mock = mockFetch({
+        "GET /api/conversations/c1/orders?language=de": () =>
+          jsonResponse([card({ status: "failed" })]),
+      });
+      const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+      const { rerender } = renderHook(
+        ({ kick }) => useWorkCards(api, "c1", true, 0, kick),
+        {
+          initialProps: { kick: 0 },
+        },
+      );
+      const looks = () =>
+        mock.calls.filter((c) => c.url.includes("/orders")).length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MAX_MS);
+      });
+      expect(looks()).toBe(1); // nothing open: no more looks
+      rerender({ kick: 1 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(looks()).toBe(2);
     } finally {
       vi.useRealTimers();
     }
