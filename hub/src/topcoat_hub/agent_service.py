@@ -275,10 +275,11 @@ class GatewayModel:
 
     def _bound_node(self, name: str) -> str:
         """The one node a request for ``name`` was bound to: its pin (``model@node``), else the node
-        the current run holds its lease on; "" when the request could go to several nodes."""
+        the current run holds its lease on (also when the pin names several nodes: the lease says
+        which one answered); "" when nothing says which node it was."""
         model, pin = split_model(name)
-        if pin:
-            return pin if "," not in pin else ""
+        if pin and "," not in pin:
+            return pin
         lease_node = getattr(self.gateway, "lease_node", None)
         return (lease_node(model) or "") if lease_node is not None else ""
 
