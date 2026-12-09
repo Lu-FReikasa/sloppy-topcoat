@@ -407,7 +407,9 @@ def test_in_chat_an_ask_for_a_release_card_is_not_handed_on(
     client.app.state.settings.secretary_routing = True
     asked: list[str] = []
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         asked.append(text)
         return secretary.Route("answer")
 
