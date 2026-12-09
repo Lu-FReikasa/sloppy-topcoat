@@ -72,8 +72,8 @@ that names the one container (or the one compose stack) and runs the guard check
 only propose it.
 
 1. In `stack.env`, `TOPCOAT_RESTART_ALLOW`: the containers, by name, comma-separated (`sonarr,radarr`). No
-   patterns: the part refuses `*`, `?`, `[`, `]` and any `topcoat-` name at start and then stays down, so the node
-   shows it as missing. **Never on the list** (D132 section 6): VMs of any kind (they may run other Topcoat machines,
+   patterns: the part refuses `*`, `?`, `[`, `]` and any `topcoat-` name at start and exits (Docker keeps restarting
+   it, it never serves), so the node shows it as missing. **Never on the list** (D132 section 6): VMs of any kind (they may run other Topcoat machines,
    the hub included), the media servers, databases (`postgres*`, `redis*`, `mariadb*`, ...), Topcoat's own
    containers, and a remote-access connector (restarting it can cut the only way in). Add a name deliberately.
 2. Compose Up with both files (in Compose Manager, the restart file as an override):

@@ -27,7 +27,8 @@ services:
     group_add: ["${TOPCOAT_DOCKER_GID:-281}"]
     entrypoint: ["topcoat-node"]
     # --names-only: the list names each container (no patterns, none of Topcoat's own); an empty or
-    # wrong list stops the part at start, so the node shows it as missing
+    # wrong list makes the part exit at start (Docker keeps restarting it, it never serves), so the node
+    # shows it as missing
     command: ["docker-restart-proxy", "--names-only", "--allow", "${TOPCOAT_RESTART_ALLOW:?name the containers that may be restarted}",
               "--listen", "unix:///run/topcoat-rs/docker.sock", "--socket-group", "2103",
               "--docker", "unix:///var/run/docker.sock"]
