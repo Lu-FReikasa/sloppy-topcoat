@@ -286,12 +286,13 @@ export function InboxPage({ api, tick }: Props) {
             {reading.created_at
               ? ` · ${formatDateTime(reading.created_at, i18n.language) ?? ""}`
               : ""}
+            {/* in the same paragraph: its own one stood a blank line below the kind */}
+            {reading.ref.akte && (
+              <span className="inbox-reading-akte" data-testid="inbox-akte">
+                {t("inbox.akte", { title: reading.ref.akte.title })}
+              </span>
+            )}
           </p>
-          {reading.ref.akte && (
-            <p className="muted small" data-testid="inbox-akte">
-              {t("inbox.akte", { title: reading.ref.akte.title })}
-            </p>
-          )}
           {reading.summary && (
             <p className="inbox-summary">
               {reading.kind === LAB_FINDING ? labSummary(reading, t) : reading.summary}

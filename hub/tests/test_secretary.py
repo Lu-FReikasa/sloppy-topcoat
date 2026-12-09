@@ -779,3 +779,48 @@ async def test_an_order_that_waits_for_the_person_is_always_told(client: TestCli
     # once the order goes on, the item is settled and leaves the inbox
     await _set_status(client, handed, "running")
     assert _inbox(client) == []
+
+
+async def test_an_akte_made_confidential_later_hides_the_topic_of_its_open_items(
+    client: TestClient,
+) -> None:
+    # review of PR #911: the item was made while the Akte was not confidential; a waiting item
+    # stays in the inbox after it was read, and the store only renews unread titles
+    akte = await _akte(client)
+    handed, _, _ = await _hand_on_into(client, akte.id)
+    await _set_status(client, handed, "waiting")
+    [item] = _inbox(client)
+    assert item["title"] == "Compare two backup tools"
+    r = client.post(f"/api/inbox/{item['id']}/open", headers=AUTH)
+    assert r.status_code == 200, r.text
+    r = client.put(
+        f"/api/project/projects/{akte.id}/confidential",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": True},
+    )
+    assert r.status_code == 200, r.text
+    [item] = _inbox(client)
+    assert item["title"] == "Backup R" and item["summary"] == ""
+    assert "Compare two backup tools" not in json.dumps(item)
+
+
+async def test_a_waiting_order_is_not_crowded_out_by_many_finished_ones(
+    client: TestClient,
+) -> None:
+    akte = await _akte(client)
+    handed, _, _ = await _hand_on_into(client, akte.id)
+    await _set_status(client, handed, "waiting")
+    async with client.app.state.sessionmaker() as db:
+        for n in range(70):
+            db.add(
+                Order(
+                    user_id=handed.order.user_id,
+                    target="research",
+                    topic=f"Older finished order {n}",
+                    status="done",
+                    project_id=akte.id,
+                )
+            )
+        await db.commit()
+    waiting = [i for i in _inbox(client) if i["kind"] == "order_waiting"]
+    assert len(waiting) == 1 and waiting[0]["unresolved"]
