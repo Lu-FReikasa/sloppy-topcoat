@@ -27,7 +27,8 @@ RULES = (
     "needs another application gets a task of its own there, and the task that uses its result "
     "depends on it (depends_on). Chat is no application a task runs in. A question about the "
     "machines, their models or Topcoat's settings needs Verwaltung (admin); a question about "
-    "the internet needs Research or Verwaltung; a question about the code needs Entwicklung."
+    "the internet needs Recherche (research) or Verwaltung; a question about the code needs "
+    "Entwicklung."
 )
 
 
