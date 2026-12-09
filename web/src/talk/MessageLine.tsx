@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { MessageTime } from "../chat/MessageView";
@@ -25,6 +25,7 @@ export function MessageLine({
   const [copied, setCopied] = useState(false);
   const [more, setMore] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const moreId = useId();
 
   async function reference(): Promise<string | null> {
     try {
@@ -52,7 +53,7 @@ export function MessageLine({
     requestCompose("dev", t("talk.investigateText", { reference: ref }));
   }
 
-  const onKey = (e: KeyboardEvent<HTMLSpanElement>) => {
+  const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
@@ -65,20 +66,25 @@ export function MessageLine({
       <MessageTime at={message.created_at} />
       <span className="message-number">#{message.id}</span>
       {children}
+      {/* Escape on "⋯" or on what it opens closes them and gives the focus back to "⋯". In the desktop
+          overlay Esc is the client's key; while they are open and the focus is on one of them it
+          comes here first (data-esc-first="focus"). */}
       <button
         type="button"
         ref={moreButton}
         className="message-more"
         aria-expanded={more}
+        aria-controls={more ? moreId : undefined}
         aria-label={t("talk.moreActions")}
         title={t("talk.moreActions")}
+        data-esc-first={more ? "focus" : undefined}
+        onKeyDown={more ? onKey : undefined}
         onClick={() => setMore((v) => !v)}
       >
         ⋯
       </button>
       {more && (
-        // in the desktop overlay Esc is the client's key: while the focus is here it closes these
-        <span className="message-more-actions" data-esc-first="focus" onKeyDown={onKey}>
+        <span id={moreId} className="message-more-actions" data-esc-first="focus" onKeyDown={onKey}>
           <button type="button" onClick={() => void copy()}>
             {copied ? t("talk.copied") : t("talk.reference")}
           </button>

@@ -276,9 +276,9 @@
   padding: 0.1rem 0.5rem;
 }
 
+/* as high as "Check" beside it: with line-height 1 it was 5 px lower and the smallest target in the line */
 .message-line .message-more {
   padding: 0.1rem 0.4rem;
-  line-height: 1;
 }
 
 .message-more-actions {

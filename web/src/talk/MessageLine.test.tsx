@@ -47,6 +47,23 @@ describe("MessageLine", () => {
     expect(document.activeElement).toBe(more);
   });
 
+  it("closes the two with Escape on ⋯ too, which takes the overlay's Esc while they are open", () => {
+    setup();
+    const more = screen.getByRole("button", { name: "Mehr zu dieser Nachricht" });
+    // closed: Esc stays the overlay's key
+    expect(more.hasAttribute("data-esc-first")).toBe(false);
+    fireEvent.click(more);
+    more.focus();
+    expect(more.getAttribute("data-esc-first")).toBe("focus");
+    expect(more.getAttribute("aria-controls")).toBe(
+      screen.getByRole("button", { name: "Referenz kopieren" }).parentElement?.id,
+    );
+    fireEvent.keyDown(more, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Referenz kopieren" })).toBeNull();
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+  });
+
   it("shows the time and the number of the message", () => {
     setup();
     expect(document.querySelector("time")?.getAttribute("datetime")).toBe(
