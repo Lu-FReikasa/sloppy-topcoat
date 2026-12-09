@@ -1,4 +1,4 @@
-// The entries of the command palette: the programs and their views, the documents, the actions
+// The entries of the command palette: the programs and their views, the settings, the looks, the actions
 // (Desktop.tsx; moved here for #510).
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -108,7 +108,6 @@ export function usePaletteEntries({
     // the assistant to the window in front (AltGr+C), for whoever does not know the key
     if (focus) {
       const front = focus;
-       
       out.push({
         id: "a-clipper",
         label: t("figure.dock.call"),
@@ -120,7 +119,6 @@ export function usePaletteEntries({
     if (nestKeys) {
       const words = "nest zoom ebene level gruppe group";
       for (const [id, go] of [["zoomIn", "in"], ["zoomOut", "out"], ["overview", "all"]] as const)
-         
         out.push({ id: `n-${id}`, label: t(`desktop.nest.${id}`), hint: t("desktop.action"), words, run: () => nestStep(go) });
     }
     out.push({

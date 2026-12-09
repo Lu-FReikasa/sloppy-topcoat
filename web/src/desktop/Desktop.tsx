@@ -624,9 +624,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
               zoomToProgram(key);
             },
             free: {
-               
               onGrab: (e, grip) => grab(key, e, grip),
-               
               onPin: (el) => pin(key, el),
               onSend: canSend ? () => send(key) : undefined,
             },
