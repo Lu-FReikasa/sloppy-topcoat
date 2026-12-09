@@ -61,7 +61,11 @@ export function ProjectView({
   zone: string;
   /** The page's error and message lines. */
   notices: ReactNode;
-  write: (action: () => Promise<unknown>, done?: string, beside?: string) => Promise<void>;
+  write: (
+    action: () => Promise<unknown>,
+    done?: string,
+    beside?: string,
+  ) => Promise<void>;
   complete: (node: ProjectNode) => Promise<void>;
   fail: (err: unknown) => void;
   setError: (text: string | null) => void;
@@ -110,104 +114,104 @@ export function ProjectView({
     setTemplateName,
   } = detail;
 
-    const exportAs = async (id: string, format: "json" | "markdown") => {
-      setError(null);
-      try {
-        const file = await api.downloadProjectExport(id, format);
-        saveBlob(file.blob, file.filename);
-        setMessage(t("project.exported"));
-      } catch (err) {
-        fail(err);
-      }
-    };
+  const exportAs = async (id: string, format: "json" | "markdown") => {
+    setError(null);
+    try {
+      const file = await api.downloadProjectExport(id, format);
+      saveBlob(file.blob, file.filename);
+      setMessage(t("project.exported"));
+    } catch (err) {
+      fail(err);
+    }
+  };
 
-    const saveTemplate = async (project: Project) => {
-      const name = templateName.trim();
-      if (!name) return;
-      await write(async () => {
-        await api.saveProjectTemplate({ project_id: project.id, name });
-        setNaming(false);
-        setTemplateName("");
-      }, t("project.templateSaved"));
-    };
+  const saveTemplate = async (project: Project) => {
+    const name = templateName.trim();
+    if (!name) return;
+    await write(async () => {
+      await api.saveProjectTemplate({ project_id: project.id, name });
+      setNaming(false);
+      setTemplateName("");
+    }, t("project.templateSaved"));
+  };
 
-    const moveTo = (task: ProjectNode, status: ProjectTaskStatus) => {
-      if (task.status === status) return;
-      void write(
-        () => api.updateProjectNode(task.id, { revision: task.revision, status }),
-        t("project.saved"),
-      );
-    };
+  const moveTo = (task: ProjectNode, status: ProjectTaskStatus) => {
+    if (task.status === status) return;
+    void write(
+      () => api.updateProjectNode(task.id, { revision: task.revision, status }),
+      t("project.saved"),
+    );
+  };
 
-    /** Make a task from the quick add line; its labels are found by name or made. */
-    const quickCreate = async (
-      project: Project,
-      body: ProjectNodeCreate,
-      labels: string[],
-    ) => {
-      await write(async () => {
-        const created = await api.createProjectNode(project.id, body);
-        if (labels.length > 0) {
-          const known = (await api.projectLabels()).labels;
-          const ids: string[] = [];
-          for (const name of labels) {
-            const hit = known.find(
-              (l) => l.title.toLowerCase() === name.toLowerCase(),
-            );
-            ids.push(
-              hit ? hit.id : (await api.createProjectLabel({ title: name })).id,
-            );
-          }
-          await api.setProjectNodeLabels(created.id, { add: ids });
-        }
-      }, t("project.created"));
-    };
-
-    const saveView = (title: string) =>
-      write(async () => {
-        await api.createProjectView({
-          title,
-          type: layout,
-          filter,
-          sort,
-          config: { wip: limits },
-          project_id: selected,
-        });
-        tree.setViews((await api.projectViews(selected ?? undefined)).views);
-      }, t("project.viewSaved"));
-
-    const deleteView = (view: ProjectSavedView) =>
-      write(async () => {
-        await api.deleteProjectView(view.id);
-        tree.setViews((await api.projectViews(selected ?? undefined)).views);
-      });
-
-    const approveBatch = async () => {
-      if (!selected) return;
-      const open = nodes.filter((n) => n.kind === "task" && n.status === "todo");
-      if (open.length === 0) return;
-      const titles = open.map((n) => `${n.ref} ${n.title}`).join("\n");
-      if (
-        !(await askConfirm(
-          t("project.runBatchConfirm", { count: open.length, titles }),
-        ))
-      )
-        return;
-      try {
-        const batch = await api.createProjectBatch(selected, {
-          node_ids: open.map((n) => n.id),
-          max_runs: open.length,
-        });
-        if (batch.status === "stopped") {
-          setMessage(
-            t("project.runBatchStopped", { reason: batch.stop_reason ?? "" }),
+  /** Make a task from the quick add line; its labels are found by name or made. */
+  const quickCreate = async (
+    project: Project,
+    body: ProjectNodeCreate,
+    labels: string[],
+  ) => {
+    await write(async () => {
+      const created = await api.createProjectNode(project.id, body);
+      if (labels.length > 0) {
+        const known = (await api.projectLabels()).labels;
+        const ids: string[] = [];
+        for (const name of labels) {
+          const hit = known.find(
+            (l) => l.title.toLowerCase() === name.toLowerCase(),
+          );
+          ids.push(
+            hit ? hit.id : (await api.createProjectLabel({ title: name })).id,
           );
         }
-        await loadDetail(selected);
-      } catch (err) {
-        fail(err);
+        await api.setProjectNodeLabels(created.id, { add: ids });
       }
-    };
+    }, t("project.created"));
+  };
+
+  const saveView = (title: string) =>
+    write(async () => {
+      await api.createProjectView({
+        title,
+        type: layout,
+        filter,
+        sort,
+        config: { wip: limits },
+        project_id: selected,
+      });
+      tree.setViews((await api.projectViews(selected ?? undefined)).views);
+    }, t("project.viewSaved"));
+
+  const deleteView = (view: ProjectSavedView) =>
+    write(async () => {
+      await api.deleteProjectView(view.id);
+      tree.setViews((await api.projectViews(selected ?? undefined)).views);
+    });
+
+  const approveBatch = async () => {
+    if (!selected) return;
+    const open = nodes.filter((n) => n.kind === "task" && n.status === "todo");
+    if (open.length === 0) return;
+    const titles = open.map((n) => `${n.ref} ${n.title}`).join("\n");
+    if (
+      !(await askConfirm(
+        t("project.runBatchConfirm", { count: open.length, titles }),
+      ))
+    )
+      return;
+    try {
+      const batch = await api.createProjectBatch(selected, {
+        node_ids: open.map((n) => n.id),
+        max_runs: open.length,
+      });
+      if (batch.status === "stopped") {
+        setMessage(
+          t("project.runBatchStopped", { reason: batch.stop_reason ?? "" }),
+        );
+      }
+      await loadDetail(selected);
+    } catch (err) {
+      fail(err);
+    }
+  };
 
   return (
     <>
@@ -221,9 +225,7 @@ export function ProjectView({
         <ProjectMenu
           label={t("project.menu.open")}
           items={[
-            ...(nodes.some(
-              (n) => n.kind === "task" && n.status === "todo",
-            )
+            ...(nodes.some((n) => n.kind === "task" && n.status === "todo")
               ? [
                   {
                     key: "batch",
@@ -276,8 +278,7 @@ export function ProjectView({
                   onSelect: () =>
                     setReasonFor({ id: current.id, mode: "close" }),
                 },
-            ...(current.status !== "dropped" &&
-            current.status !== "closed"
+            ...(current.status !== "dropped" && current.status !== "closed"
               ? [
                   {
                     key: "archive",
@@ -312,13 +313,14 @@ export function ProjectView({
             setReasonFor(null);
             void write(
               () =>
-                (mode === "close"
-                  ? api.closeProject
-                  : api.reopenProject
-                ).call(api, current.id, {
-                  revision: current.revision,
-                  reason,
-                }),
+                (mode === "close" ? api.closeProject : api.reopenProject).call(
+                  api,
+                  current.id,
+                  {
+                    revision: current.revision,
+                    reason,
+                  },
+                ),
               t(
                 mode === "close"
                   ? "project.closedDone"
@@ -432,9 +434,7 @@ export function ProjectView({
           <QuickAdd
             zone={zone}
             parentId={null}
-            onCreate={(body, labels) =>
-              void quickCreate(current, body, labels)
-            }
+            onCreate={(body, labels) => void quickCreate(current, body, labels)}
           />
           <NewNode
             nodes={nodes}
