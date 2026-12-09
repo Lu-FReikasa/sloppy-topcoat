@@ -5,7 +5,7 @@
 //	topcoat-node set-hub --hub URL [--data-dir DIR] [--no-restart]
 //	topcoat-node pair --hub URL --code CODE [--ca-fingerprint FP | --ca-file FILE] [--name NAME] [--data-dir DIR] [--force]
 //	topcoat-node input-helper
-//	topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
+//	topcoat-node docker-restart-proxy --allow NAMES [--names-only] [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
 //	topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
 //	topcoat-node model-runner --listen unix:///path --runtime DIR --models DIR[,DIR] [--socket-group GID] [--key-dir DIR]
 //	topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level info] [--log-file FILE]
@@ -105,7 +105,7 @@ Usage:
   topcoat-node input-helper
       (Windows) report keyboard/mouse activity of this session to the service over a local pipe;
       started at logon by the scheduled task that install creates, not for manual use
-  topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
+  topcoat-node docker-restart-proxy --allow NAMES [--names-only] [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
       (tool nodes, optional) the write proxy for confirmed container restarts: it forwards
       POST /containers/<name>/restart for the containers --allow names (comma-separated globs)
       and answers 403 to everything else; it listens on a Unix socket only
@@ -274,14 +274,21 @@ func cmdRestartProxy(ctx context.Context, args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("docker-restart-proxy", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	listen := fs.String("listen", restartproxy.SystemdListen, `"systemd" (the socket its .socket unit passes on) or unix:///path/to.sock (created 0600)`)
-	allow := fs.String("allow", "", "comma-separated glob patterns of the containers this proxy may restart (required)")
+	allow := fs.String("allow", "", "comma-separated glob patterns (with --names-only: names) of the containers this proxy may restart (required)")
 	socketGroup := fs.Int("socket-group", -1, "with unix://: make the socket 0660 for this numeric group ID (a node in another container that shares the group); default 0600 for the proxy's own user")
 	docker := fs.String("docker", "unix:///var/run/docker.sock", "Docker endpoint: unix:///path or tcp://127.0.0.1:port")
+	namesOnly := fs.Bool("names-only", false, "the restart part of a node's stack (#392): --allow names each container, no patterns, none of Topcoat's own")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if *namesOnly {
+		if err := restartproxy.CheckNames(strings.Split(*allow, ",")); err != nil {
+			fmt.Fprintln(stderr, "docker-restart-proxy:", err)
+			return 2
+		}
+	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	logger.Info("docker restart proxy", "listen", *listen, "docker", *docker, "allow", *allow)
+	logger.Info("docker restart proxy", "listen", *listen, "docker", *docker, "allow", *allow, "names_only", *namesOnly)
 	if err := restartproxy.Serve(ctx, *listen, *docker, strings.Split(*allow, ","), logger, *socketGroup); err != nil {
 		fmt.Fprintln(stderr, "docker-restart-proxy:", err)
 		return 1

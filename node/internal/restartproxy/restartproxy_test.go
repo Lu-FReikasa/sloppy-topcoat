@@ -236,3 +236,14 @@ func TestItReachesDockerOverAUnixSocket(t *testing.T) {
 		t.Fatalf("%d %v", c, fd.seen)
 	}
 }
+
+func TestTheStackPartTakesOnlyExplicitNamesOutsideTopcoat(t *testing.T) {
+	if err := CheckNames([]string{"web", "uptime-kuma"}); err != nil {
+		t.Fatalf("explicit names: %v", err)
+	}
+	for _, bad := range [][]string{{"web", "app-*"}, {"*"}, {"db[12]"}, {"topcoat-node"}, {"Topcoat-Model-Runner"}, {}} {
+		if err := CheckNames(bad); err == nil {
+			t.Errorf("%v passed", bad)
+		}
+	}
+}
