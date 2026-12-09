@@ -551,8 +551,8 @@ scrolls sideways or cuts text (320 px up, English and German, a long user name),
 below the header and the drawer and the user menu close on Escape and on a tap outside, with the focus
 back on the button that opened them. Below 760 px it also measures the touch floors of `touch.css`
 (#601): every control of the memory page, the instructions page with the persona questionnaire open
-and the Machines table is at least 40 px high (buttons and tabs 40 px wide; a checkbox through its
-label). All three looks, seven sizes from 320x640 to 1366x768. CI runs it (see above):
+and the Machines table (with three faked nodes of its own) is at least 40 px high (buttons, tabs and
+the links `touch.css` lifts 40 px wide; a checkbox through its label). All three looks, seven sizes from 320x640 to 1366x768. CI runs it (see above):
 
 ```
 cd web && npm run build && npm run shell-layout                     # all 288 checks

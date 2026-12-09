@@ -98,13 +98,16 @@ function measure() {
 }
 
 /** Runs in the page: the controls in the main area (and an open dialog) smaller than the touch floor
- *  of touch.css (40 px high; buttons, tabs and role=button 40 px wide too). */
+ *  of touch.css (40 px high; buttons, tabs, role=button and its stand-alone links 40 px wide too). */
 function smallTargets(floor) {
   const roots = [...document.querySelectorAll(".ws-main, [role='dialog']")];
-  const sel =
+  const sel0 =
     "button, select, summary, [role='tab'], [role='button'], " +
     "input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='hidden']):not([type='file'])";
-  const wide = "button, [role='tab'], [role='button']";
+  // the links touch.css lifts to 40 px because they stand on their own
+  const links = ".archive-list li > a, td.model-name > a, .mt-title > a, .link-row > a";
+  const sel = sel0 + ", " + links;
+  const wide = "button, [role='tab'], [role='button'], " + links;
   const out = [];
   const seen = new Set();
   const name = (el) =>
@@ -153,12 +156,35 @@ const tap = (page, sel) => page.click(sel, { timeout: 2000 }).then(() => true, (
 const focusOn = (page, sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
 
 // the pages whose touch targets are measured (#601): the fake hub's memory program, and the
-// instructions page and the Machines table as programs of their own
+// instructions page and the Machines table as programs of their own. `ready` is what shows once the
+// page has its data (a page that never gets there fails, so an error panel or an empty state is not
+// measured instead); `open` is clicked before measuring.
 const TARGET_PAGES = [
-  { key: "memory", module: "page.memory" },
-  { key: "instructions", module: "page.instructions", open: { en: "Start the questionnaire", de: "Fragebogen starten" } },
-  { key: "machines", module: "page.overview" },
+  { key: "memory", module: "page.memory", ready: "[role='tab']" },
+  {
+    key: "instructions",
+    module: "page.instructions",
+    open: { en: "Start the questionnaire", de: "Fragebogen starten" },
+    ready: "[role='dialog'] input[type='radio']",
+  },
+  { key: "machines", module: "page.overview", ready: ".mt-row .mt-title > a" },
 ];
+
+// The Machines table needs nodes; the shared fake hub has none, so this check serves its own: a
+// machine with two nodes (one row, a chip per node) and a tools node (the second table).
+const fakeNode = (id, name, roles) => ({
+  id, name, os: "linux", arch: "amd64", state: "available", connected: true, last_seen: "2026-10-01T10:00:00Z",
+  agent_version: "0.2.0", cpu: { model: "Fake CPU", cores: 8 }, ram_total_mb: 32768, ram_used_mb: 8192, roles,
+  gpus: roles.includes("gpu") ? [{ index: 0, name: "Fake GPU", vendor: "amd", vram_total_mb: 24576, vram_used_mb: 8192 }] : [],
+  runner: roles.includes("gpu") ? { type: "fake", available: true } : null, models: [], loaded: [],
+});
+const NODE_ROUTES = {
+  "/api/nodes": [fakeNode("n1", "node-amd", ["gpu"]), fakeNode("n2", "node-amd-voice", ["gpu"]), fakeNode("n3", "tools-a", ["tools"])],
+  "/api/machines": {
+    machines: [{ key: "tower", name: "tower", kind: "physical", host: null, configured: true, nodes: ["node-amd", "node-amd-voice"] }],
+    node_machine: { "node-amd": "tower", "node-amd-voice": "tower", "tools-a": "tools-a" },
+  },
+};
 function withTargetPages(boot) {
   const have = new Set(boot.modules.map((m) => m.id));
   const modules = [...boot.modules];
@@ -191,7 +217,7 @@ try {
       await page.route("**/api/**", (route) => {
         const path = new URL(route.request().url()).pathname;
         if (path === "/api/stream") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
-        let body = JSON_ROUTES[path];
+        let body = NODE_ROUTES[path] ?? JSON_ROUTES[path];
         if (path === "/api/me") body = { ...body, name: NAME, language: lang };
         if (path === "/api/ui/bootstrap") body = withTargetPages({ ...body, prefs: { ...body.prefs, look } });
         return route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
@@ -280,19 +306,22 @@ try {
       if (narrow)
         for (const p of TARGET_PAGES) {
           await page.goto(`${base}#/w/${p.key}`);
-          await page.waitForSelector(".ws-main", { timeout: 10000 }).catch(() => undefined);
-          await page.waitForTimeout(400);
           if (p.open) {
-            const opened = await tap(page, `button:has-text("${p.open[lang] ?? p.open.en}")`);
-            if (!opened) fail(`${where} ${p.key}`, `"${p.open[lang] ?? p.open.en}" cannot be clicked`);
-            await page.waitForTimeout(200);
+            const label = p.open[lang] ?? p.open.en;
+            const button = page.locator(".ws-main button", { hasText: label }).first();
+            const opened = await button.waitFor({ timeout: 10000 }).then(() => button.click({ timeout: 2000 })).then(() => true, () => false);
+            if (!opened) fail(`${where} ${p.key}`, `"${label}" cannot be clicked`);
           }
+          const ready = await page.waitForSelector(`.ws-main ${p.ready}, [role='dialog'] ${p.ready}`, { timeout: 10000 }).then(() => true, () => false);
+          // let the page's late requests (metrics, activity) settle before measuring
+          await page.waitForTimeout(200);
           await shot(`targets-${p.key}`);
-          const small = await page.evaluate(smallTargets, 40);
-          const controls = await page.evaluate(() => document.querySelectorAll(".ws-main button, .ws-main input, [role='dialog'] button").length);
           runs++;
-          if (controls === 0) fail(`${where} ${p.key}`, "the page shows no controls to measure");
-          for (const t of small) fail(`${where} ${p.key}`, t);
+          if (!ready) {
+            fail(`${where} ${p.key}`, `the page never shows ${p.ready}, so its controls cannot be measured`);
+            continue;
+          }
+          for (const t of await page.evaluate(smallTargets, 40)) fail(`${where} ${p.key}`, t);
         }
       await ctx.close();
     }
