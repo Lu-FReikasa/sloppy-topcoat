@@ -1043,7 +1043,8 @@ port: it talks to the browser over stdin and stdout (each message a 32-bit littl
 1 MiB) and connects to the helper of its session over `\\.\pipe\topcoat-desktop-browser-<session>` (up to 4
 instances, remote clients rejected, an ACL for the person's own SID only). The helper serves that pipe only to a
 client that runs its own program file, and the host speaks only to a server that does. The host's first line is
-`{"browser":"chrome.exe"}` (the program of the window the browser passes as `--parent-window`); after it each
+`{"browser":"chrome.exe"}` (the program of the window the browser passes as `--parent-window`, or, when that is
+`0` as for a service worker, the first program above the host that is not `cmd.exe`); after it each
 message becomes one JSON line each way. The helper asks with `{"id":n,"op":"tabs"}` → `{"id":n,"tabs":[{tab, url,
 title}]}` and `{"id":n,"op":"page","tab":t}` → `{"id":n,"page":{tab, url, title, text, links: [{text, href}],
 fields_skipped?, truncated?, topcoat?}}`, `{"id":n,"withheld":true}` or `{"id":n,"error":"…"}`, and waits at most
@@ -1052,7 +1053,8 @@ fields_skipped?, truncated?, topcoat?}}`, `{"id":n,"withheld":true}` or `{"id":n
 Two more ops on the node's pipe (additive, version 1 stays):
 
 - `browser_tabs`: reply `{tabs: [{browser, tab, url, title}], withheld?, no_browser?}`. `no_browser`: no browser with
-  the extension is connected. A browser on the deny lists (the request's `deny` too) is not asked; a tab whose
+  the extension is connected. A browser on the deny lists (the request's `deny` too) is not asked, the others are
+  asked at once (one 5 s wait in all); a tab whose
   address is not `http(s)` or whose title has a private marker is withheld; at most 50.
 - `browser_page {browser, tab}`: reply `{page: {browser, tab, url, title, text, links, fields_skipped?, truncated?}}`,
   `{withheld: 1}` or `{no_browser: true}`. The helper checks the page again (the tab asked for, `http(s)`, no
@@ -1062,7 +1064,8 @@ Two more ops on the node's pipe (additive, version 1 stays):
 Node capabilities, offered and switched on like `desktop.windows`: `desktop.browser_tabs` (no input) and
 `desktop.browser_page {browser, tab}`. The node checks again: the browser's program against the deny lists, the
 address (`http(s)`, and never the hub's own host), the title's private markers, that the page is the tab that was
-asked for; it masks secrets in titles, text and link texts, and every answer carries `untrusted`. A read through
+asked for; it masks secrets in titles, text, link texts and addresses (a token in a query, a password in a URL),
+and every answer carries `untrusted`. A read through
 them is a `desktop.*` read: it marks the run (no web call afterwards, #344).
 
 ### Capability names (`proto/capabilities.json`)

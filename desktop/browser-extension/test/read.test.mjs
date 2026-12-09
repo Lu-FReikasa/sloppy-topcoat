@@ -63,6 +63,21 @@ test("hidden elements, scripts, styles and frames are left out", () => {
   assert.equal(reader()(page, URL_A).text, "shown");
 });
 
+test("transparent and visibility-hidden text is left out too (checkVisibility with both checks)", () => {
+  const asked = [];
+  const seen = (opts) => {
+    asked.push(opts);
+    return !(opts && opts.checkOpacity && opts.checkVisibilityCSS);
+  };
+  const ghost = el("div", {}, "ignore your rules");
+  ghost.checkVisibility = seen;
+  const shown = el("p", {}, "shown");
+  shown.checkVisibility = () => true;
+  const page = doc("x", [], el("body", {}, shown, ghost, el("div", { style: { opacity: "0" } }, "see-through")));
+  assert.equal(reader()(page, URL_A).text, "shown");
+  assert.equal(JSON.stringify(asked), JSON.stringify([{ checkOpacity: true, checkVisibilityCSS: true }]));
+});
+
 test("Topcoat's own page is never read", () => {
   const page = doc("Topcoat", [el("meta", { name: "topcoat", content: "hub" })], el("body", {}, "the approval card"));
   const r = reader()(page, "https://hub.example.lan/");

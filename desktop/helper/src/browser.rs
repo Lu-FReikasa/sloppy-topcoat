@@ -91,6 +91,17 @@ pub fn extension_origin(arg: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
 }
 
+/// The browser among the programs above the host process, nearest first (its parent, then that
+/// one's parent): Chrome and Edge on Windows start a native messaging host through `cmd.exe`, so
+/// the shell is passed over. The file name, lower case; None when no browser is left.
+pub fn browser_in_chain(images: &[String]) -> Option<String> {
+    images
+        .iter()
+        .map(|p| p.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase())
+        .find(|name| name != "cmd.exe" && name != "conhost.exe")
+        .filter(|name| name.ends_with(".exe"))
+}
+
 /// The first line the host process sends the helper: which browser started it (the program of
 /// its parent window, `chrome.exe`, `msedge.exe`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -356,12 +367,28 @@ impl Browsers {
         if conns.is_empty() {
             return Err(Miss::NoBrowser);
         }
+        // a browser the person put on the deny list is not even asked; the others are asked at
+        // once, so a request holds the helper's single pipe for one `wait` at most, not one per
+        // browser (a guide's Stop waits behind it)
+        let conns: Vec<_> = conns
+            .into_iter()
+            .filter(|c| !rules.program_denied(c.browser()))
+            .collect();
+        let answers: Vec<(Arc<Conn>, Result<Value, String>)> = std::thread::scope(|s| {
+            let asks: Vec<_> = conns
+                .iter()
+                .map(|c| s.spawn(move || c.ask(json!({"op": "tabs"}), wait)))
+                .collect();
+            conns
+                .iter()
+                .cloned()
+                .zip(asks)
+                .map(|(c, a)| (c, a.join().unwrap_or_else(|_| Err("the ask failed".into()))))
+                .collect()
+        });
         let (mut out, mut withheld) = (Vec::new(), 0);
-        for c in conns {
-            if rules.program_denied(c.browser()) {
-                continue; // a browser the person put on the deny list is not even asked
-            }
-            let Ok(answer) = c.ask(json!({"op": "tabs"}), wait) else {
+        for (c, answer) in answers {
+            let Ok(answer) = answer else {
                 continue; // a browser that does not answer has nothing to list
             };
             let tabs: Vec<Tab> = answer
@@ -458,6 +485,29 @@ mod tests {
     }
 
     #[test]
+    fn the_browser_is_named_past_the_shell_that_started_the_host() {
+        let chain = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            browser_in_chain(&chain(&[
+                r"C:\Windows\System32\cmd.exe",
+                r"C:\Program Files (x86)\Microsoft\Edge\Application\MSEDGE.EXE",
+            ])),
+            Some("msedge.exe".into())
+        );
+        assert_eq!(
+            browser_in_chain(&chain(&[
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+            ])),
+            Some("chrome.exe".into())
+        );
+        assert_eq!(
+            browser_in_chain(&chain(&[r"C:\Windows\System32\cmd.exe"])),
+            None
+        );
+        assert_eq!(browser_in_chain(&[]), None);
+    }
+
+    #[test]
     fn only_a_browser_extension_origin_counts() {
         assert!(extension_origin(
             "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
@@ -525,6 +575,23 @@ mod tests {
         // the person's deny list leaves a browser out without asking it
         let (tabs, _) = b.tabs(&Rules::new(&["chrome.exe".into()]), WAIT).unwrap();
         assert_eq!(tabs.len(), 1);
+    }
+
+    #[test]
+    fn browsers_that_do_not_answer_hold_the_list_for_one_wait_not_one_each() {
+        let b = Browsers::default();
+        for name in ["chrome.exe", "msedge.exe", "brave.exe"] {
+            b.add(fake_browser(name, |_| None));
+        }
+        b.add(fake_browser("vivaldi.exe", |_| {
+            Some(json!({"tabs": [{"tab": 1, "url": "https://example.org/", "title": "A"}]}))
+        }));
+        let wait = Duration::from_millis(300);
+        let started = std::time::Instant::now();
+        let (tabs, _) = b.tabs(&Rules::new(&[]), wait).unwrap();
+        assert!(started.elapsed() < wait * 2, "{:?}", started.elapsed());
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].browser, "vivaldi.exe");
     }
 
     #[test]

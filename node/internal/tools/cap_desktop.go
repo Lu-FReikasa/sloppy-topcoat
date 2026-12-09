@@ -212,9 +212,10 @@ func desktopBrowserTabs(o Options, rules deskhelper.Rules, extra []string) capab
 			tabs, withheld := rules.FilterTabs(rep.Tabs, o.HubOrigin)
 			masked := 0
 			for i := range tabs {
-				var n int
+				var n, u int
 				tabs[i].Title, n = Mask(tabs[i].Title)
-				masked += n
+				tabs[i].URL, u = Mask(tabs[i].URL) // a token or a password in an address
+				masked += n + u
 			}
 			return map[string]any{
 				"tabs": tabs, "withheld": rep.Withheld + withheld, "no_browser": false, "masked": masked,
@@ -272,8 +273,12 @@ func desktopBrowserPage(o Options, rules deskhelper.Rules, extra []string) capab
 			masked += n
 			page.Text, n = Mask(page.Text)
 			masked += n
+			page.URL, n = Mask(page.URL)
+			masked += n
 			for i := range page.Links {
 				page.Links[i].Text, n = Mask(page.Links[i].Text)
+				masked += n
+				page.Links[i].Href, n = Mask(page.Links[i].Href)
 				masked += n
 			}
 			return map[string]any{

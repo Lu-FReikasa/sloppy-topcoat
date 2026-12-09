@@ -88,7 +88,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `desktop/README.md` | the overlay key, the WebView2 prompts, the arranger, the window fixes | the steps of the README once |
 | `desktop/helper/src/win.rs` | everything (type-checked without Windows); that a browser's extension popups are owned windows the frame check sees with their owner (#563) | a desktop read through the helper; one guide step with an extension popup open over the target |
 | `desktop/helper/src/guide_win.rs` | everything (type-checked without Windows) | one guide ("show me") from start to end |
-| `desktop/helper/src/browser_win.rs` | everything (type-checked without Windows): the browser pipe and its ACL, the client and server program checks, the overlapped reads and writes, naming the browser from `--parent-window` (#322) | allow a tab in Chrome and in Edge, then `desktop.browser_tabs` and `desktop.browser_page` from the hub |
+| `desktop/helper/src/browser_win.rs` | everything (type-checked without Windows): the browser pipe and its ACL, the client and server program checks, the overlapped reads and writes, naming the browser from `--parent-window` or the programs above the host (#322) | allow a tab in Chrome and in Edge, then `desktop.browser_tabs` and `desktop.browser_page` from the hub |
 | `desktop/browser-extension/agent.js` | the extension in a real browser (fake browser API only): the native port keeping the service worker alive, `activeTab` until the tab navigates, the host registration (#322) | same check; then navigate the tab to another site and see the allowance end |
 | `web/scripts/overlay-capture.mjs` | attaching to the client's WebView2, the shot of a see-through window | `npm run overlay-capture` |
 

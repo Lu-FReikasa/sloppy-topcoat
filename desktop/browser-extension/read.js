@@ -29,9 +29,13 @@
 
   function hidden(el) {
     if (el.hidden || attr(el, "aria-hidden") === "true" || attr(el, "inert") !== null) return true;
-    if (typeof el.checkVisibility === "function") return !el.checkVisibility();
+    // text a person cannot see (transparent or visibility: hidden) is a classic place for
+    // instructions aimed at the model: leave it out like display: none
+    if (typeof el.checkVisibility === "function") {
+      return !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    }
     var style = el.style || {};
-    return style.display === "none" || style.visibility === "hidden";
+    return style.display === "none" || style.visibility === "hidden" || String(style.opacity) === "0";
   }
 
   function children(node) {
