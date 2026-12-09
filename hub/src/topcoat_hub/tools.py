@@ -240,6 +240,10 @@ class ToolService:
         self.sessionmaker = sessionmaker
         self.sessions = sessions
         self.settings = settings
+        # the capability calls waiting for a node's answer now, for the node overview (#831):
+        # no input and no person, only what runs where (an incognito call is not listed)
+        self._running: dict[int, dict[str, Any]] = {}
+        self._running_seq = 0
         # Refuses an input that must not leave the network (web.search / web.fetch); runs for every
         # call, so no path (agent, chat check, REST) skips it, and a refusal is audited like any.
         self.input_guard = input_guard
@@ -470,6 +474,20 @@ class ToolService:
             return size, f"[not kept in the audit log: it looks like it holds a secret ({rule})]"
         return size, text[:limit]
 
+    def running(self, node_id: uuid.UUID) -> list[dict[str, Any]]:
+        """The capability calls on this node that wait for its answer now, oldest first."""
+        now = time.time()
+        return [
+            {
+                "capability": r["capability"],
+                "via": r["via"],
+                "task_id": r["task_id"],
+                "seconds": max(0, int(now - r["since"])),
+            }
+            for r in sorted(self._running.values(), key=lambda r: r["since"])
+            if r["node_id"] == node_id
+        ]
+
     # --- the call ------------------------------------------------------------------
 
     async def invoke(
@@ -663,6 +681,16 @@ class ToolService:
                     raise
                 return await self.sessions.dispatch(node_id, ACTION, args, timeout)
 
+        self._running_seq += 1
+        running_key = self._running_seq
+        if not unrecorded:
+            self._running[running_key] = {
+                "node_id": node_id,
+                "capability": capability,
+                "via": caller.via,
+                "task_id": str(task_id) if task_id else None,
+                "since": time.time(),
+            }
         try:
             if capability == "web.search" and self.search_gate is not None:
                 # one at a time, cached, asked again when blocked (search_gate.py)
@@ -678,6 +706,8 @@ class ToolService:
             ) from exc
         except ActionTimeout as exc:
             raise await refuse(504, "timeout", "the node did not answer in time") from exc
+        finally:
+            self._running.pop(running_key, None)
         took = int((time.monotonic() - started) * 1000)
 
         if not result.get("ok"):

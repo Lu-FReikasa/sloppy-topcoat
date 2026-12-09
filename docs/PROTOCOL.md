@@ -73,7 +73,7 @@ same node replaces the first one (close code 4409). Other close codes: 4400 prot
 | node → hub | `heartbeat` | every 10 s: RAM used, `cpu_util` (all logical processors together in percent since the previous heartbeat, when known; optional, an older node sends none), per-GPU VRAM used (and `shared_used_mb` for iGPUs; `gpu_util` = utilisation of the whole GPU in percent, when known; `foreign_vram_used_mb` / `foreign_gpu_util` = other programs, `foreign_shared_max_mb` = largest shared-memory use of one other program, when known), loaded models, `loading` = models being loaded right now, node state |
 | hub → node | `action` | `name` + `args` (see below) |
 | node → hub | `action_result` | `re`, `ok`, `result` or `error` |
-| node → hub | `event` | state changes: `model_loaded`, `model_unloaded`, `game_detected`, `game_ended`, `download_progress`, `state_changed`, `benchmark_started`, `benchmark_result`, `benchmark_error`, `benchmark_finished`, `runtime_installed`, `auto_reload_paused`, `model_load_failed`, `model_load_retry`, `paused`, `resumed`, `sleeping`, `reload_ready`, `error` |
+| node → hub | `event` | state changes: `model_loaded`, `model_unloaded`, `game_detected`, `game_ended`, `download_progress`, `state_changed`, `benchmark_started`, `benchmark_progress`, `benchmark_result`, `benchmark_error`, `benchmark_finished`, `runtime_installed`, `auto_reload_paused`, `model_load_failed`, `model_load_retry`, `paused`, `resumed`, `sleeping`, `reload_ready`, `error` |
 | node → hub | `queued_events` | events collected while the hub was unreachable (each keeps its own `id`/`ts`; the hub ignores ids it already stored) |
 | hub → node | `error` | `code`, `message`, optional `re`: `upgrade_required`, `invalid_message` |
 | hub → node | `proxy_request` | gateway request for a loaded model: `stream_id`, `model`, `method`, `path`, `headers`, `body` (base64) — see "Model gateway" |
@@ -112,6 +112,7 @@ using the machine, E2-05 B) · `offline` (hub-side only). Precedence when severa
 | `hub.manage` | `capability`, `input` | run the roll-out of the hub on the production host (NS-01, phase 5): only the capability `hub.update` (`image`, `digest`, optional `dry_run`), which checks that the image on the host has the digest that was built and tested and then runs `deploy/update-hub.sh` (revision check, dump, health check, automatic way back); the hub sends it only on the admin's own click |
 | `workshop.manage` | `capability`, `input`, optional `repo` | run one of the person's own steps on a local repository of the dev workshop (D76, see "Local repositories"): only a capability with `manage: true`, which no other action runs |
 | `node.benchmark` | `models` (non-empty list of model names), optional `quick` (bool) | start a `llama-bench` run in the background (E1-02, see below) |
+| `node.benchmark_cancel` | optional `benchmark_id` | stop the running `node.benchmark`; the results so far stay (#831) |
 | `node.update` | optional `version` (`MAJOR.MINOR.PATCH[-pre]`) | fetch the newest (or the named) signed build of the node's channel and stage it for the updater (E2-06, see "Signed updates"); answers `{"started": true, "channel": …}` at once |
 | `models.send` | `transfer_id` (uuid), `model`, `token`, `peer_addresses` | open the single-use transfer socket for one model and report `transfer_ready` (E2-07, see "Direct model transfer"); answers `{"started": true}` |
 | `models.receive` | `transfer_id`, `model` (target name), `size`, `sha256`, `token`, `cert_sha256`, `endpoints` | pull the model from the source node's socket (E2-07); answers `{"started": true, "model": …}` |
@@ -163,7 +164,9 @@ the hub's action timeout does not apply to the work itself.
   unloaded first.
 - `node.benchmark` → `result: {"started": true, "benchmark_id": "<uuid>"}`. Refused with
   `busy` while the node is `busy_gaming` or another benchmark runs. Events:
-  `benchmark_started {benchmark_id, models, quick}`, one `benchmark_result {benchmark_id,
+  `benchmark_started {benchmark_id, models, quick}`, one `benchmark_progress {benchmark_id, model,
+  backend, threads?, run, runs}` as each `llama-bench` run starts (`run` of `runs`, counted over all
+  models of the benchmark, 1-based; #831), one `benchmark_result {benchmark_id,
   model, backend, threads, n_gpu_layers, pp_tps, tg_tps}` per measurement (pp512 / tg128),
   `benchmark_error {benchmark_id, model, backend, threads, n_gpu_layers?, error}` for a run that
   failed (E2-05: the benchmark goes on with the other runs), and
@@ -174,6 +177,13 @@ the hub's action timeout does not apply to the work itself.
   more than 2 hours ends with `ok: false, error: "timeout: ..."`, its results so far are kept. A node that
   is restarted during a benchmark never sends `benchmark_finished`; the web treats a `benchmark_started`
   older than 2.5 hours without an end as lost and allows a new start.
+- `node.benchmark_cancel` → optional args `benchmark_id`; `result: {"cancelled": true, "benchmark_id"}`.
+  The benchmark ends like an aborted one: `benchmark_finished` with `ok: false, error: "cancelled: …"`,
+  and the results measured so far stay. Nothing running is `invalid_args`, and so is a
+  `benchmark_id` that is not the running one (a late click never stops a newer benchmark). A hub
+  adds the action to every node that has `node.benchmark` (migration `bc01`, D14); the hub sends it
+  only on an admin's click (#831). An older hub answers a `benchmark_progress` with `invalid_message`
+  and drops it, which is harmless; update the hub first all the same.
   The hub stores every `benchmark_result` in `node_benchmarks` and, when
   `recommended_threads` is present, sets `config.runner.threads` and sends the new config.
 
@@ -1676,6 +1686,8 @@ Additive changes in v1 (no version bump):
 - D126 (#44): `config.images`, inventory `images`.
 - D127 (#53): `config.tools.voice`, capabilities `voice.transcribe`, `voice.speak`.
 - #109: `models.download.target_kind` (`stt`, `tts`), `kind` in its result and in `download_progress`.
+- #831: action `node.benchmark_cancel`, default action for nodes with `node.benchmark`; event
+  `benchmark_progress` (additive).
 - #424: action `models.cancel_download`, default action for nodes with `models.download`;
   `download_progress` status `cancelled` and field `bytes_per_second` (all additive).
 - #250: messages `dialogue_open`, `dialogue_audio`, `dialogue_hang_up`, `dialogue_frame`, `dialogue_end`;

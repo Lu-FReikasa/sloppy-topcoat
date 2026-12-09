@@ -80,8 +80,10 @@ const (
 	EventBenchmarkResult    = "benchmark_result"
 	EventBenchmarkError     = "benchmark_error"
 	EventBenchmarkDone      = "benchmark_finished"
-	EventRuntimeInstalled   = "runtime_installed"
-	EventAutoReloadPaused   = "auto_reload_paused"
+	// EventBenchmarkProgress: one llama-bench run of a benchmark starts (model, pass, run of runs; #831).
+	EventBenchmarkProgress = "benchmark_progress"
+	EventRuntimeInstalled  = "runtime_installed"
+	EventAutoReloadPaused  = "auto_reload_paused"
 	// EventReloadReady: in hub mode a resident could be reloaded now; the hub decides (D129).
 	EventReloadReady = "reload_ready"
 	EventPaused      = "paused"

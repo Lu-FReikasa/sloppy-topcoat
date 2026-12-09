@@ -4,8 +4,12 @@ import type { ApiClient } from "../api/client";
 import { schedulingHref } from "../route";
 import type { ActivityView } from "../types";
 import { usePoll } from "../data/usePoll";
+import { hubEvents, type HubEvents } from "../data/hubEvents";
 
 const POLL_MS = 4000;
+/** A node event (a benchmark run starts, a download moves) reloads the view, at most this often. */
+const LIVE_MIN_MS = 1000;
+const LIVE_EVENTS = ["node_event", "node_updated"];
 
 /** Standing tasks in the order the page shows them. */
 const ROLE_KEYS = ["chat", "digest", "checker", "care"] as const;
@@ -14,11 +18,16 @@ export function duration(seconds: number): string {
   return seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
 }
 
-/** Reads GET /api/activity every few seconds: what every node does for the hub right now. The
- *  Machines page shows it inside its rows; `failed` is set while the last read failed. */
-export function useActivity(api: ApiClient | undefined): {
+/** Reads GET /api/activity every few seconds and on the node events of the hub's stream: what
+ *  every node does right now. The Machines page shows it inside its rows; `failed` is set while the
+ *  last read failed. `reload` reads it at once (after a click that changes it). */
+export function useActivity(
+  api: ApiClient | undefined,
+  events: HubEvents = hubEvents,
+): {
   view: ActivityView | null;
   failed: boolean;
+  reload: () => void;
 } {
   const [view, setView] = useState<ActivityView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -46,7 +55,27 @@ export function useActivity(api: ApiClient | undefined): {
   }, [load]);
   usePoll(load, POLL_MS, !!api);
 
-  return { view, failed };
+  // live (#831): a node event reloads, throttled (a download reports every 2 s, a busy hub more)
+  useEffect(() => {
+    if (!api) return;
+    let last = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = events.subscribe((ev) => {
+      if (!LIVE_EVENTS.includes(ev.event) || timer !== null) return;
+      const wait = Math.max(0, last + LIVE_MIN_MS - Date.now());
+      timer = setTimeout(() => {
+        timer = null;
+        last = Date.now();
+        load();
+      }, wait);
+    });
+    return () => {
+      unsubscribe();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [api, events, load]);
+
+  return { view, failed, reload: load };
 }
 
 /** The standing tasks (default model and node per task) and the background note.

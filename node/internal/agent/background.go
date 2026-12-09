@@ -460,6 +460,9 @@ func (a *Agent) actNodeBenchmark(ctx context.Context, args map[string]json.RawMe
 func (a *Agent) runBenchmark(ctx context.Context, run *benchRun, target runner.BenchTarget, spec bench.Spec) {
 	a.log.Info("benchmark started", "id", run.id, "models", spec.Models, "quick", spec.Quick,
 		"backend", target.Backend, "igpu", spec.IntegratedGPU)
+	spec.OnRun = func(r bench.RunStart) {
+		a.emit(protocol.EventBenchmarkProgress, r.Data(run.id))
+	}
 	spec.OnFailure = func(f bench.RunError) {
 		a.log.Warn("benchmark run failed; going on", "model", f.Model, "backend", f.Backend, "threads", f.Threads, "err", f.Err)
 		a.emit(protocol.EventBenchmarkError, f.Data(run.id))
@@ -489,6 +492,37 @@ func (a *Agent) runBenchmark(ctx context.Context, run *benchRun, target runner.B
 	}
 	run.cancel(nil)
 	a.emit(protocol.EventBenchmarkDone, data)
+}
+
+// errBenchmarkCancelled is the cause of a benchmark that node.benchmark_cancel stopped.
+var errBenchmarkCancelled = errors.New("cancelled: stopped on request")
+
+// actNodeBenchmarkCancel stops the running benchmark (node.benchmark, #831). It ends like an
+// aborted one: benchmark_finished with ok false and the cancel as its error; the results measured
+// so far stay. An optional benchmark_id must name the running benchmark, so a late click cannot
+// stop a newer one.
+func (a *Agent) actNodeBenchmarkCancel(_ context.Context, args map[string]json.RawMessage) (any, *protocol.Error, func()) {
+	if perr := onlyKeys(args, "benchmark_id"); perr != nil {
+		return nil, perr, nil
+	}
+	want := ""
+	if _, present := args["benchmark_id"]; present {
+		var ok bool
+		if want, ok = argString(args, "benchmark_id"); !ok || want == "" {
+			return nil, errorf(protocol.ErrInvalidArgs, "args.benchmark_id must be a non-empty string"), nil
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.bench == nil {
+		return nil, errorf(protocol.ErrInvalidArgs, "no benchmark is running"), nil
+	}
+	if want != "" && want != a.bench.id {
+		return nil, errorf(protocol.ErrInvalidArgs, "benchmark %s is not running; running: %s", want, a.bench.id), nil
+	}
+	a.log.Warn("stopping benchmark on request", "id", a.bench.id)
+	a.bench.cancel(errBenchmarkCancelled)
+	return map[string]any{"cancelled": true, "benchmark_id": a.bench.id}, nil, nil
 }
 
 // abortBenchmark cancels a running benchmark (e.g. a game started).

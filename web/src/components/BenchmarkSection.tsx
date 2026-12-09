@@ -5,6 +5,7 @@ import { describeError, toActionError } from "../errors";
 import { formatDateTime, formatDecimal } from "../format";
 import { benchmarkFromEvents, bestTgPerModel, rowKey } from "../nodeActivity";
 import type { NodeDetail } from "../types";
+import { CancelBenchmark } from "./CancelBenchmark";
 import { Dialog } from "./Dialog";
 import { HISTORY_SHOWN } from "./nodeTabs";
 
@@ -46,6 +47,13 @@ export function BenchmarkSection({ api, node }: Props) {
       {running && (
         <p className="notice" role="status">
           {t("benchmark.running", { results: activity.results })}
+          {activity.progress && <> {t("benchmark.progress", activity.progress)}</>}
+          {(node.allowed_actions ?? []).includes("node.benchmark_cancel") && (
+            <>
+              {" "}
+              <CancelBenchmark api={api} nodeId={node.id} benchmarkId={activity.benchmarkId} />
+            </>
+          )}
         </p>
       )}
       {activity.stale && <p className="muted">{t("benchmark.stale")}</p>}

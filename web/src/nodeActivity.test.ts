@@ -84,6 +84,21 @@ describe("benchmarkFromEvents", () => {
     });
   });
 
+  it("names the run the node measures now (#831), the newest progress", () => {
+    const events = [
+      ev("benchmark_progress", { benchmark_id: "b2", model: "m2", backend: "cpu", run: 3, runs: 5 }),
+      ev("benchmark_result", { model: "m1" }),
+      ev("benchmark_progress", { benchmark_id: "b2", model: "m1", backend: "vulkan", run: 1, runs: 5 }),
+      ev("benchmark_started", { benchmark_id: "b2" }),
+    ];
+    expect(benchmarkFromEvents(events).progress).toEqual({
+      model: "m2",
+      backend: "cpu",
+      run: 3,
+      runs: 5,
+    });
+  });
+
   it("is idle after benchmark_finished and reports failures", () => {
     const events = [
       ev("benchmark_finished", { benchmark_id: "b1", ok: false, error: "aborted: game detected" }),

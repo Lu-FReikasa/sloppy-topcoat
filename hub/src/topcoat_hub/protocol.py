@@ -145,6 +145,7 @@ DEFAULT_ACTIONS = [
     "models.delete",
     "models.cancel_download",
     "node.benchmark",
+    "node.benchmark_cancel",
     "models.proxy",
     "node.update",
     "models.send",

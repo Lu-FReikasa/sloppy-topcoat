@@ -91,17 +91,26 @@ describe("Overview by node kind", () => {
   });
   const gpu = makeNode({ roles: ["gpu"] });
 
-  it("shows a tool node with its tool groups and filters by kind", () => {
+  it("shows compute nodes first and the tool nodes apart, in a compact table (#831)", () => {
     render(<Overview nodes={[gpu, tool]} loaded error={null} />);
-    const row = screen.getByTestId("machine-node:t1");
+    const compute = screen.getByRole("region", { name: /^Rechen-Nodes/ });
+    const tools = screen.getByRole("region", { name: /^Werkzeug- und Überwachungs-Nodes/ });
+    expect(compute.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(compute).getByTestId("machine-node:n1")).toBeTruthy();
+    expect(within(compute).queryByTestId("tools-node:t1")).toBeNull();
+    const row = within(tools).getByTestId("tools-node:t1");
     expect(within(row).getByText("Werkzeuge")).toBeTruthy();
     expect(within(row).getByText("Werkzeuge: dns, web")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Werkzeug-Nodes/ }));
-    expect(screen.queryByTestId("machine-node:n1")).toBeNull();
-    expect(screen.getByTestId("machine-node:t1")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Rechen-Node/ }));
-    expect(screen.queryByTestId("machine-node:t1")).toBeNull();
-    expect(screen.getByTestId("machine-node:n1")).toBeTruthy();
+    // compact: no GPU or VRAM columns, the version instead
+    expect(within(tools).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Maschine",
+      "Zustand",
+      "CPU",
+      "RAM",
+      "Version",
+      "Aufrufe jetzt / zuletzt",
+    ]);
+    expect(screen.queryByRole("button", { name: /^Werkzeug-Nodes/ })).toBeNull(); // no filter
   });
 
   it("shows no readings for an offline node", () => {

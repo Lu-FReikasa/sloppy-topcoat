@@ -60,7 +60,7 @@ describe("useActivity", () => {
     await waitFor(() => expect(result.current.failed).toBe(true));
     expect(result.current.view).toBeNull();
     const none = renderHook(() => useActivity(undefined));
-    expect(none.result.current).toEqual({ view: null, failed: false });
+    expect(none.result.current).toMatchObject({ view: null, failed: false });
   });
 });
 

@@ -37,6 +37,8 @@ interface BenchmarkActivity {
   error?: string;
   /** The newest benchmark_started is older than a benchmark may take: the node lost it (restart). */
   stale?: boolean;
+  /** The run the node measures now (benchmark_progress, #831), while it runs. */
+  progress?: { model: string; backend: string; run: number; runs: number };
 }
 
 /** The node ends a benchmark after 2 h (background.go); a "running" mark older than this is stale. */
@@ -88,6 +90,7 @@ export function downloadSecondsLeft(d: DownloadInfo): number | null {
 /** Whether a benchmark is running, from the newest benchmark_started/finished event. */
 export function benchmarkFromEvents(events: NodeEvent[], now?: number): BenchmarkActivity {
   let results = 0;
+  let progress: BenchmarkActivity["progress"];
   let finished: BenchmarkActivity | null = null;
   const failures: BenchmarkFailure[] = [];
   const idOf = (e: NodeEvent) => str(e.data.benchmark_id) ?? null;
@@ -97,7 +100,18 @@ export function benchmarkFromEvents(events: NodeEvent[], now?: number): Benchmar
       if (e.kind === "benchmark_started" || e.kind === "benchmark_finished") break;
       continue;
     }
-    if (e.kind === "benchmark_result") {
+    if (e.kind === "benchmark_progress") {
+      const run = num(e.data.run);
+      const runs = num(e.data.runs);
+      if (!progress && run !== null && runs !== null) {
+        progress = {
+          model: str(e.data.model) ?? "",
+          backend: str(e.data.backend) ?? "",
+          run,
+          runs,
+        };
+      }
+    } else if (e.kind === "benchmark_result") {
       results += 1;
     } else if (e.kind === "benchmark_error") {
       failures.unshift({
@@ -113,7 +127,9 @@ export function benchmarkFromEvents(events: NodeEvent[], now?: number): Benchmar
       if (now !== undefined && now - Date.parse(e.ts) > BENCHMARK_STALE_MS) {
         return { running: false, benchmarkId: idOf(e), results, failures, stale: true };
       }
-      return { running: true, benchmarkId: idOf(e), results, failures };
+      const running: BenchmarkActivity = { running: true, benchmarkId: idOf(e), results, failures };
+      if (progress) running.progress = progress;
+      return running;
     }
   }
   return finished ?? { running: false, benchmarkId: null, results: 0, failures: [] };

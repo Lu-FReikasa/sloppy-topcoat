@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { ActivityPanel, useActivity } from "./ActivityPanel";
 import { AddNodeDialog } from "./AddNodeDialog";
-import { MachineTable, WaitingWork, rowsOf, type NodeFilter } from "./MachineTable";
+import { MachineTable, WaitingWork, rowsOf } from "./MachineTable";
 import { MachinesEditor } from "./MachinesEditor";
 import { isComputeNode } from "./ModelCatalogue";
 import type { MachinesView, NodeMetricPoint, NodeSummary } from "../types";
@@ -23,12 +23,11 @@ const METRICS_POLL_MS = 10_000;
 
 export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<NodeFilter>("all");
   const [metrics, setMetrics] = useState<Record<string, NodeMetricPoint[]>>({});
   const [adding, setAdding] = useState(false);
   const [machines, setMachines] = useState<MachinesView | null>(null);
   const [arranging, setArranging] = useState(false);
-  const { view: activity, failed } = useActivity(api);
+  const { view: activity, failed, reload } = useActivity(api);
 
   useEffect(() => {
     if (!api) return;
@@ -59,9 +58,12 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
   }, [pull]);
   usePoll(pull, METRICS_POLL_MS, !!api);
 
+  // #831: compute nodes (they serve models) first, the tools and monitoring nodes apart and compact;
+  // a host row stays in the tools table only for the tools nodes on it, its VMs name their host
   const compute = nodes.filter(isComputeNode);
   const tools = nodes.filter((n) => !isComputeNode(n));
-  const rows = rowsOf(machines, nodes, filter);
+  const computeRows = rowsOf(machines, compute, "compute");
+  const toolsRows = rowsOf(machines, tools, "tools").filter((r) => r.nodes.length > 0);
 
   return (
     <section>
@@ -107,33 +109,35 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
       {loaded && nodes.length === 0 && (
         <p className="empty">{t("overview.empty")}</p>
       )}
-      {nodes.length > 0 && (
-        <div
-          className="node-filter"
-          role="group"
-          aria-label={t("overview.filter")}
-        >
-          {(["all", "compute", "tools"] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filter === f}
-              className={filter === f ? "active" : ""}
-              onClick={() => setFilter(f)}
-            >
-              {t(`overview.filter_${f}`)}
-              {" ("}
-              {f === "all"
-                ? nodes.length
-                : f === "compute"
-                  ? compute.length
-                  : tools.length}
-              {")"}
-            </button>
-          ))}
-        </div>
+      {computeRows.length > 0 && (
+        <section className="node-group" aria-labelledby="node-group-compute">
+          <h2 id="node-group-compute">
+            {t("overview.groupCompute")} <span className="muted">({compute.length})</span>
+          </h2>
+          <MachineTable
+            rows={computeRows}
+            metrics={metrics}
+            activity={activity}
+            api={canAdd ? api : undefined}
+            onChanged={reload}
+            caption={t("overview.groupCompute")}
+          />
+        </section>
       )}
-      <MachineTable rows={rows} metrics={metrics} activity={activity} />
+      {toolsRows.length > 0 && (
+        <section className="node-group node-group-tools" aria-labelledby="node-group-tools">
+          <h2 id="node-group-tools">
+            {t("overview.groupTools")} <span className="muted">({tools.length})</span>
+          </h2>
+          <MachineTable
+            kind="tools"
+            rows={toolsRows}
+            metrics={metrics}
+            activity={activity}
+            caption={t("overview.groupTools")}
+          />
+        </section>
+      )}
       <WaitingWork activity={activity} />
       {activity && <ActivityPanel view={activity} />}
     </section>

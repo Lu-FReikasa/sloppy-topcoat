@@ -206,6 +206,11 @@ class TransferCoordinator:
         # per transfer: the state changes are applied one after the other
         self._locks: dict[uuid.UUID, asyncio.Lock] = {}
 
+    def active_models(self) -> dict[str, str]:
+        """The model (target name) of each transfer running now, by transfer id: what the node
+        overview names next to a node's transfer progress (#831). No person, no token."""
+        return {str(a.transfer_id): a.target_name for a in self._active.values()}
+
     # --- startup / shutdown -------------------------------------------------------------------
 
     async def sweep_interrupted(self) -> int:

@@ -113,12 +113,47 @@ class Queued(Answer):
     idle: int
 
 
+class NodeOwnWork(Answer):
+    """What a node runs on its own (#831): ``kind`` is ``benchmark``, ``download``,
+    ``transfer`` or ``load``; the other fields depend on it (node_work.py)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    kind: str
+    model: str | None = None
+    seconds: int | None = None
+    percent: int | None = None
+
+
+class RunningToolCall(Answer):
+    capability: str
+    via: str
+    task_id: str | None
+    seconds: int
+
+
+class LastToolCall(Answer):
+    capability: str
+    via: str
+    task_id: str | None
+    ok: bool
+    code: str | None
+    at: str | None
+    duration_ms: int | None
+
+
 class ActivityNode(Answer):
     name: str
     state: str
+    # serves models (role gpu): the overview's first group; the others are tools nodes (#831)
+    compute: bool
     work: list[Work]
     queued: Queued
     waiting: list[dict[str, Any]]
+    node_work: list[NodeOwnWork]
+    tool_calls_running: list[RunningToolCall]
+    # tools nodes only: the newest audited calls
+    tool_calls: list[LastToolCall] | None = None
 
 
 class StandingRole(Answer):

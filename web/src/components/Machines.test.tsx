@@ -6,8 +6,9 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
+import { hubEvents } from "../data/hubEvents";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import { makeNode } from "../test/fixtures";
 import type { ActivityView, MachinesView, NodeMetricPoint } from "../types";
@@ -143,16 +144,14 @@ function hubWithActivity(view: MachinesView = VIEW) {
 }
 
 describe("Overview by machine", () => {
-  it("shows the host as a row with its readings and the VM as an indented row below it", async () => {
+  it("shows the host as a row with its readings and its tools VM indented in the tools group", async () => {
     const { api } = hub();
     render(<Overview nodes={[host, tool]} loaded error={null} api={api} />);
     const row = await screen.findByTestId("machine-host");
-    const vm = screen.getByTestId("machine-guest");
+    const vm = screen.getByTestId("tools-guest");
     expect(within(row).getByRole("link", { name: /node-host/ })).toBeTruthy();
     expect(within(vm).getByText("VM auf Host")).toBeTruthy();
-    // the VM follows its host and is marked as indented
-    const rows = screen.getAllByTestId(/^machine-(host|guest)$/);
-    expect(rows.map((r) => r.getAttribute("data-testid"))).toEqual(["machine-host", "machine-guest"]);
+    expect(within(screen.getByTestId("tools-table")).queryByTestId("tools-host")).toBeNull();
     expect(vm.className).toContain("mt-vm");
     expect(row.className).not.toContain("mt-vm");
     // a node is not shown as a second thing
@@ -175,8 +174,8 @@ describe("Overview by machine", () => {
       node_machine: { ...VIEW.node_machine, "dev-guest": "guest" },
     });
     render(<Overview nodes={[host, tool, dev]} loaded error={null} api={api} />);
-    const guest = await screen.findByTestId("machine-guest");
-    expect(screen.getAllByTestId(/^machine-/).filter((r) => r.tagName === "TR")).toHaveLength(2);
+    const guest = await screen.findByTestId("tools-guest");
+    expect(screen.getAllByTestId(/^(machine|tools)-/).filter((r) => r.tagName === "TR")).toHaveLength(2);
     const chipT = within(guest).getByTestId("node-chip-t");
     const chipD = within(guest).getByTestId("node-chip-d");
     expect(within(chipT).getByText("Werkzeuge")).toBeTruthy();
@@ -194,17 +193,19 @@ describe("Overview by machine", () => {
     expect(link.getAttribute("title")).toBe("node-host");
   });
 
-  it("applies the node filter to the rows", async () => {
-    const { api } = hub();
+  it("puts a machine with a compute node and a tools node in both groups, each with its own node", async () => {
+    const both: MachinesView = {
+      machines: [{ key: "box", name: "Box", kind: "physical", host: null, configured: true, nodes: ["node-host", "tools-guest"] }],
+      node_machine: { "node-host": "box", "tools-guest": "box" },
+      assign: {},
+    };
+    const { api } = hub(both);
     render(<Overview nodes={[host, tool]} loaded error={null} api={api} />);
-    await screen.findByTestId("machine-host");
-    fireEvent.click(screen.getByRole("button", { name: /^Werkzeug-Nodes/ }));
-    // the host has no tool node left, but its VM stays, so the host row stays as its parent
-    expect(screen.getByTestId("machine-guest")).toBeTruthy();
-    expect(within(screen.getByTestId("machine-host")).queryByText("llama-8b")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Rechen-Node/ }));
-    expect(screen.queryByTestId("machine-guest")).toBeNull();
-    expect(screen.getByTestId("machine-host")).toBeTruthy();
+    const compute = await screen.findByTestId("machine-box");
+    const tools = screen.getByTestId("tools-box");
+    expect(within(compute).getByRole("link", { name: /node-host/ })).toBeTruthy();
+    expect(within(compute).queryByText(/tools-guest/)).toBeNull();
+    expect(within(tools).getByRole("link", { name: /tools-guest/ })).toBeTruthy();
   });
 
   it("shows what runs now, otherwise free and the loaded models, and the waiting work below", async () => {
@@ -225,7 +226,7 @@ describe("Overview by machine", () => {
       expect.stringContaining("qwen-9b"),
     ]);
     // the tools node is not busy: its tool groups, no work line
-    const guest = screen.getByTestId("machine-guest");
+    const guest = screen.getByTestId("tools-guest");
     expect(within(guest).queryByTestId("machine-work")).toBeNull();
     expect(within(guest).getByText("Werkzeuge: docker")).toBeTruthy();
     // the standing tasks sit in a collapsed section
@@ -358,5 +359,140 @@ describe("Overview by machine", () => {
     });
     expect(body.machines.find((m) => m.key === "host")?.kind).toBe("physical");
     expect(body.assign).toEqual({}); // the names already say where the nodes are
+  });
+});
+
+describe("what each node is doing now (#831)", () => {
+  const busyHost = makeNode({
+    id: "h",
+    name: "node-host",
+    roles: ["gpu"],
+    allowed_actions: ["models.load", "node.benchmark", "node.benchmark_cancel"],
+  });
+  const view: ActivityView = {
+    nodes: [
+      {
+        name: "node-host",
+        state: "available",
+        compute: true,
+        work: [
+          { node: "node-host", model: "gemma-12b", kind: "chat", seconds: 30, application: "research" },
+        ],
+        node_work: [
+          {
+            kind: "benchmark",
+            benchmark_id: "b1",
+            models: ["qwen-9b", "gemma-12b"],
+            model: "qwen-9b",
+            backend: "cpu",
+            threads: 6,
+            run: 3,
+            runs: 5,
+            seconds: 1260,
+          },
+          { kind: "download", model: "mistral-7b", percent: 42, seconds: 95, download_kind: "model" },
+          { kind: "load", model: "phi-4" },
+        ],
+      },
+      {
+        name: "tools-guest",
+        state: "available",
+        compute: false,
+        work: [],
+        tool_calls_running: [{ capability: "docker.ps", via: "agent", task_id: "t-1", seconds: 3 }],
+        tool_calls: [
+          {
+            capability: "logs.read",
+            via: "gui",
+            task_id: null,
+            ok: false,
+            code: "timeout",
+            at: "2026-12-08T21:00:00Z",
+            duration_ms: 30000,
+          },
+        ],
+      },
+    ],
+    roles: [],
+    background_nodes: [],
+    digest: { running: 0, waiting: 0 },
+  };
+
+  function busyHub() {
+    const mock = mockFetch({
+      "GET /api/machines": () => jsonResponse(VIEW),
+      "GET /api/nodes/metrics": () => jsonResponse({ window_seconds: 1800, nodes: {} }),
+      "GET /api/activity": () => jsonResponse(view),
+      "POST /api/nodes/h/actions": () =>
+        jsonResponse({ ok: true, result: { cancelled: true, benchmark_id: "b1" } }),
+    });
+    return { mock, api: new ApiClient({ token: "t", fetchImpl: mock.fetch }) };
+  }
+
+  it("shows the request with its application, the benchmark, the download and a load on the compute node", async () => {
+    const { api } = busyHub();
+    render(<Overview nodes={[busyHost, tool]} loaded error={null} api={api} canAdd />);
+    const row = await screen.findByTestId("machine-host");
+    await waitFor(() => expect(within(row).getAllByTestId("node-own-work")).toHaveLength(3));
+    expect(within(row).getByTestId("machine-work").textContent).toContain("gemma-12b · Recherche · 30 s");
+    const [bench, download, load] = within(row).getAllByTestId("node-own-work");
+    expect(bench!.textContent).toContain("Benchmark");
+    expect(bench!.textContent).toContain("qwen-9b · cpu, 6 Threads · Lauf 3 von 5 · 21 min");
+    expect(download!.textContent).toContain("mistral-7b · 42 % · 2 min");
+    expect(load!.textContent).toContain("phi-4");
+    // busy: the loaded models are named after the work, not "free"
+    expect(within(row).queryByText("frei")).toBeNull();
+    expect(within(row).getByTestId("machine-loaded").textContent).toBe("geladen: llama-8b");
+  });
+
+  it("stops the benchmark with its id after a yes, and asks the hub again", async () => {
+    const { api, mock } = busyHub();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<Overview nodes={[busyHost, tool]} loaded error={null} api={api} canAdd />);
+    const button = await screen.findByRole("button", { name: "Abbrechen" });
+    const reads = () => mock.calls.filter((c) => c.url === "/api/activity").length;
+    const before = reads();
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(mock.calls.find((c) => c.method === "POST")?.body).toEqual({
+        name: "node.benchmark_cancel",
+        args: { benchmark_id: "b1" },
+      }),
+    );
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    expect(confirm).toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("offers no stop where the node does not allow it or the person may not act", async () => {
+    const { api } = busyHub();
+    render(<Overview nodes={[{ ...busyHost, allowed_actions: ["models.load"] }, tool]} loaded error={null} api={api} canAdd />);
+    await screen.findAllByTestId("node-own-work");
+    expect(screen.queryByTestId("benchmark-cancel")).toBeNull();
+    cleanup();
+    render(<Overview nodes={[busyHost, tool]} loaded error={null} api={busyHub().api} />);
+    await screen.findAllByTestId("node-own-work");
+    expect(screen.queryByTestId("benchmark-cancel")).toBeNull();
+  });
+
+  it("shows a tools node's running call and its last calls with their outcome", async () => {
+    const { api } = busyHub();
+    render(<Overview nodes={[busyHost, tool]} loaded error={null} api={api} canAdd />);
+    const guest = await screen.findByTestId("tools-guest");
+    await waitFor(() => expect(within(guest).getByTestId("tool-call-running").textContent).toContain("docker.ps"));
+    expect(within(guest).getByTestId("tool-call-running").textContent).toContain("für eine Aufgabe · 3 s");
+    const last = within(guest).getByTestId("tool-call-last");
+    expect(last.textContent).toContain("logs.read · von Hand");
+    expect(last.textContent).toContain("fehlgeschlagen (timeout)");
+  });
+
+  it("reads the activity again when the hub reports a node event", async () => {
+    const { api, mock } = busyHub();
+    render(<Overview nodes={[busyHost, tool]} loaded error={null} api={api} canAdd />);
+    await screen.findAllByTestId("node-own-work");
+    const reads = () => mock.calls.filter((c) => c.url === "/api/activity").length;
+    const before = reads();
+    hubEvents.publish({ event: "node_event", data: "{}" });
+    await waitFor(() => expect(reads()).toBe(before + 1), { timeout: 3000 });
   });
 });
