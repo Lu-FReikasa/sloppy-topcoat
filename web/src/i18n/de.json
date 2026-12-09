@@ -4280,6 +4280,8 @@
     "failed": "Nicht fertig geworden: {{why}}",
     "openReport": "Bericht öffnen",
     "stop": "Abbrechen",
+    "again": "Noch einmal versuchen",
+    "remove": "Aus der Liste nehmen",
     "shelfHint": "Alle Berichte stehen unter Ablage › Recherchen.",
     "why": {
       "no_valid_action": "das Modell hat {{n}}-mal hintereinander keine brauchbare Antwort gegeben",
