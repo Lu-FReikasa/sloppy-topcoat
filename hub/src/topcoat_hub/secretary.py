@@ -104,7 +104,7 @@ def routing_schema(desk: Any = None) -> dict[str, Any]:
         from topcoat_hub import akten
 
         form["properties"].update(akten.form_fields(desk))
-        form["required"] = [*form["required"], "akte", "ablage", "akte_title"]
+        form["required"] = [*form["required"], "akte", "ablage", "akte_title", "read_akte"]
     return form
 
 
@@ -153,6 +153,8 @@ class Route:
     akte: str = ""
     ablage: str = ""
     akte_title: str = ""
+    # the person asked what is in the Akte: the hub reads it for this answer (D138 step 5)
+    read_akte: bool = False
     # the model that made the decision, as it answered (the per-model bar of D138 step 5)
     model: str = ""
 
@@ -172,7 +174,7 @@ def parse_route(raw: Any, desk: Any = None) -> Route | None:
     turn is not filed, instead of the hand-on being lost as well."""
     if not isinstance(raw, dict):
         return None
-    akte_keys = ("akte", "ablage", "akte_title")
+    akte_keys = ("akte", "ablage", "akte_title", "read_akte")
     try:
         jsonschema.validate(raw, routing_schema(desk), cls=jsonschema.Draft202012Validator)
     except jsonschema.ValidationError:
@@ -194,6 +196,7 @@ def parse_route(raw: Any, desk: Any = None) -> Route | None:
         akte=str(raw.get("akte", "")),
         ablage=str(raw.get("ablage", "")),
         akte_title=" ".join(str(raw.get("akte_title", "")).split())[:200],
+        read_akte=raw.get("read_akte") is True,
     )
 
 

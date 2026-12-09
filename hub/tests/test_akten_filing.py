@@ -58,19 +58,22 @@ async def test_the_form_names_only_open_akten_of_the_person(
     assert {t for _, t in d.ablagen} >= {"Homelab F", "Media F"}
     form = secretary.routing_schema(d)
     assert form["properties"]["akte"]["enum"] == [str(backup.id), "neu", "keine"]
-    assert {"akte", "ablage", "akte_title"} <= set(form["required"])
+    assert {"akte", "ablage", "akte_title", "read_akte"} <= set(form["required"])
     good = {
         "action": "answer", "to": "research", "topic": "", "questions": [],
         "report_when_done": False, "akte": str(backup.id), "ablage": "keine", "akte_title": "",
+        "read_akte": False,
     }  # fmt: skip
     assert secretary.parse_route(good, d) is not None
+    read = secretary.parse_route({**good, "read_akte": True}, d)
+    assert read is not None and read.read_akte
     # an Akte that is closed, in the trash or another person's is outside the form: the
     # decision stands without an Akte (a hand-on is not lost over its Akte fields)
     for wrong in (closed.id, trashed.id, uuid.uuid4()):
         hand_on = {**good, "action": "hand_on", "topic": "Check the backups"}
         route = secretary.parse_route({**hand_on, "akte": str(wrong)}, d)
         assert route is not None and route.hands_on and route.akte == ""
-    bare = {k: v for k, v in good.items() if k not in ("akte", "ablage", "akte_title")}
+    bare = {k: v for k, v in good.items() if k not in ("akte", "ablage", "akte_title", "read_akte")}
     route = secretary.parse_route(bare, d)  # a model asked without the grammar left them out
     assert route is not None and route.akte == ""
     assert secretary.parse_route({**good, "action": "fly"}, d) is None
@@ -114,8 +117,12 @@ def _routing(monkeypatch: pytest.MonkeyPatch, pick: Any) -> list[Any]:
     return seen
 
 
-def _answer(akte: str, ablage: str = "keine", title: str = "", model: str = "") -> secretary.Route:
-    return secretary.Route("answer", akte=akte, ablage=ablage, akte_title=title, model=model)
+def _answer(
+    akte: str, ablage: str = "keine", title: str = "", model: str = "", read: bool = False
+) -> secretary.Route:
+    return secretary.Route(
+        "answer", akte=akte, ablage=ablage, akte_title=title, model=model, read_akte=read
+    )
 
 
 def _filings(client: TestClient, conv: str) -> list[dict[str, Any]]:
@@ -304,3 +311,93 @@ def test_the_bar_is_per_model_by_name_or_family() -> None:
     off = SimpleNamespace(akten_file_turns=False, akten_file_models="")
     assert not akten.files_turns(off, "gemma")
     assert akten.files_turns(SimpleNamespace(akten_file_turns=True, akten_file_models=""), "x")
+
+
+# --- reading an Akte on request ------------------------------------------------------------------
+
+
+def _prompts(model: Any, last: bool = False) -> list[str]:
+    """The text of every request the model node was sent, system and user parts (the chat's
+    answers and the conversation's running summary alike); ``last``: only the last message
+    (the turn's notes and the person's question)."""
+    import base64
+    import json
+
+    out = []
+    for r in model.proxy_requests:
+        body = json.loads(base64.b64decode(r["body"]["body"]))
+        parts = body.get("messages", [])[-1:] if last else body.get("messages", [])
+        out.append("\n".join(str(m.get("content")) for m in parts))
+    return out
+
+
+async def test_the_prompt_holds_an_akte_only_in_the_turn_that_asked_to_read_it(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    _, backup, _ = await _shelf(store)
+    await store.create_node(
+        DEV_ADMIN_ID, backup.id, kind="task", title="Swap the SECRET-DISK", body="SECRET-BODY"
+    )
+    answers = iter([False, True, False])
+    _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id), read=next(answers)))
+    model = world[2]
+    conv = _chat(client)
+
+    ask_with(client, conv, "The backup failed again")
+    hits = [p for p in _prompts(model) if "SECRET-DISK" in p]
+    assert not hits, hits[0][:3000]  # filed, but not read
+
+    seen = len(model.proxy_requests)
+    status, events, _ = ask_with(client, conv, "What is open in the backup Akte?")
+    assert status == 200 and events[-1][0] == "done"
+    read = _prompts(model)[seen:]
+    assert any("SECRET-DISK" in p and "Backup F" in p for p in read)
+    assert not any("SECRET-BODY" in p for p in read)  # a task's text stays out, only its title
+    asked = events[-1][1]["message"]["id"]
+    lines = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "akte.read"]
+    assert [(e.message_id, e.actor_kind) for e in lines] == [(asked, "app")]
+
+    seen = len(model.proxy_requests)
+    ask_with(client, conv, "And the weather?")
+    # the next turn is not given the Akte again (its earlier answer stays in the conversation)
+    later = [p for p in _prompts(model, last=True)[seen:] if "SECRET-DISK" in p]
+    assert not later, later[0][-1500:]
+
+
+async def test_a_turn_that_read_an_akte_notes_nothing(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    await _shelf(store)
+    _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id), read=True))
+    calls: list[Any] = []
+    monkeypatch.setattr(
+        client.app.state.memory, "extract_in_background", lambda *a, **k: calls.append(a)
+    )
+    conv = _chat(client)
+    status, events, _ = ask_with(client, conv, "Go through the backup Akte, note this: disk 3")
+    assert status == 200
+    memory = [body for kind, body in events if kind == "memory"]
+    assert memory and memory[-1]["not_noted"] == "akte_read", memory
+    assert calls == []
+
+
+def test_the_running_summary_leaves_out_the_turns_that_read_an_akte() -> None:
+    from types import SimpleNamespace
+
+    from topcoat_hub.chat_digest import without_turns
+
+    rows = [
+        SimpleNamespace(id=i, role=r)
+        for i, r in enumerate(["user", "assistant", "user", "user", "assistant", "user"], 1)
+    ]
+    kept = without_turns(rows, {5})
+    assert [r.id for r in kept] == [1, 2, 6]  # the answer and the two messages it answered
+    assert without_turns(rows, set()) == rows

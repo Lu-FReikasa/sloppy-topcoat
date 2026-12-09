@@ -91,6 +91,21 @@ LEARNED_CONFIDENCE_CAP = 0.6  # a note nobody confirmed: below what the user sta
 SUMMARY_MAX = 600  # characters of the running summary text
 
 
+def without_turns(rows: list[Any], answers: set[int]) -> list[Any]:
+    """``rows`` (oldest first) without the answers in ``answers`` and the person's messages
+    they answer (the user rows right before each)."""
+    if not answers:
+        return rows
+    out: list[Any] = []
+    for row in rows:
+        if row.id in answers:
+            while out and out[-1].role == "user":
+                out.pop()
+            continue
+        out.append(row)
+    return out
+
+
 def transcript_of(rows: list[Any]) -> str:
     """The last part of the chat as text for a prompt."""
     lines = [f"{r.role}: {r.content.strip()[:MESSAGE_CHARS]}" for r in rows[-TRANSCRIPT_MESSAGES:]]
@@ -462,7 +477,21 @@ class ChatDigester:
                 {"u": user_id},
             )
             digest = await DigestStore(db, user_id).get(conversation_id)
-        return rows, enabled, digest
+            # the turns that read an Akte stay in this conversation: their content reaches no
+            # summary that another conversation reads (D138 step 5)
+            read = set(
+                (
+                    await db.execute(
+                        text(
+                            "SELECT message_id FROM project_events WHERE user_id = :u "
+                            "AND conversation_id = :c AND kind = 'akte.read' "
+                            "AND message_id IS NOT NULL"
+                        ),
+                        {"c": conversation_id, "u": user_id},
+                    )
+                ).scalars()
+            )
+        return without_turns(list(rows), read), enabled, digest
 
     async def _close(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
         rows, enabled, digest = await self._load(user_id, conversation_id)

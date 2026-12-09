@@ -897,7 +897,8 @@
       "pending": "das Speichern noch läuft — schau gleich im Gedächtnis nach",
       "failed": "beim Speichern ein Fehler aufgetreten ist (siehe Hub-Log)",
       "on_request": "ich nur notiere, worum du mich bittest (zum Beispiel „notiere das“)",
-      "screen_read": "dieses Gespräch deinen Bildschirm gelesen hat und nichts davon ins Gedächtnis kommt — sag es mir in einem neuen Gespräch noch einmal"
+      "screen_read": "dieses Gespräch deinen Bildschirm gelesen hat und nichts davon ins Gedächtnis kommt — sag es mir in einem neuen Gespräch noch einmal",
+      "akte_read": "du in dieser Runde nach einer Akte gefragt hast und ihr Inhalt in diesem Gespräch bleibt — sag es mir in einer Runde zu etwas anderem noch einmal"
     },
     "reviews": {
       "heading": "Nachprüfung kürzlicher Chats",

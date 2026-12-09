@@ -624,8 +624,13 @@ async def _answer(
                 screen_marked = bool(message.get("screen_read")) or await _screen_read(
                     request, user, turn
                 )
-                if screen_marked:
-                    noted = _not_noted_marked(turn, message["id"], text)
+                # a turn that read an Akte notes nothing of it: its content stays in this
+                # conversation (D138 step 5)
+                akte_read = not screen_marked and await _read_an_akte(request, user, turn)
+                if screen_marked or akte_read:
+                    noted = _not_noted_marked(
+                        turn, message["id"], text, "akte_read" if akte_read else "screen_read"
+                    )
                 else:
                     noted = await _remember(request, user, turn, message["id"], text, recalled)
                 if noted is not None:
@@ -693,11 +698,21 @@ async def _screen_read(request: Request, user: CurrentUser, turn: Turn) -> bool:
         return await screen_reads.conversation_marked(db, user.uuid, turn.conversation_id)
 
 
-def _not_noted_marked(turn: Turn, message_id: int, answer: str) -> dict[str, Any] | None:
-    """A marked conversation notes nothing (#456); the person who asked for a note, or an answer
-    that claims one, is told why."""
+async def _read_an_akte(request: Request, user: CurrentUser, turn: Turn) -> bool:
+    """Did this turn read an Akte on the person's request (D138 step 5)?"""
+    if turn.message_id is None or turn.application != "chat":
+        return False
+    async with services(request).sessionmaker() as db:
+        return await akten.read_in_turn(db, user.uuid, turn.message_id) is not None
+
+
+def _not_noted_marked(
+    turn: Turn, message_id: int, answer: str, reason: str = "screen_read"
+) -> dict[str, Any] | None:
+    """A marked conversation (#456) or a turn that read an Akte notes nothing; the person who
+    asked for a note, or an answer that claims one, is told why."""
     if explicit_request(turn.last_user_text) is not None or chat.claims_noted(answer):
-        return _not_noted(message_id, "screen_read")
+        return _not_noted(message_id, reason)
     return None
 
 
@@ -2246,6 +2261,11 @@ async def _file_turn(
                 by="routing",
                 suggest=not akten.files_turns(state.settings, decision.model, turn.requested),
             )  # fmt: skip
+            if decision.read_akte:
+                # the person asked what is in it: read for this answer, the turn is marked
+                async with state.sessionmaker() as db:
+                    await akten.record_read(db, user.uuid, akte.id, conversation, message)
+                    await db.commit()
         elif decision.akte == akten.NEW_WORD and decision.akte_title.strip():
             ablage = desk.ablage(decision.ablage)
             if ablage is None:
@@ -2289,6 +2309,14 @@ async def _akten_block(request: Request, user: CurrentUser, turn: Turn) -> str:
         return ""
     async with state.sessionmaker() as db:
         lines = akten.standing_lines(await akten.desk(db, user.uuid), turn.language)
+        # the content of an Akte only in the turn whose person asked to read it
+        read = (
+            await akten.read_in_turn(db, user.uuid, turn.message_id)
+            if turn.message_id is not None
+            else None
+        )
+        if read is not None:
+            lines = (lines + "\n\n" if lines else "") + await akten.read_block(db, user.uuid, read)
     return lines + "\n\n" if lines else ""
 
 
