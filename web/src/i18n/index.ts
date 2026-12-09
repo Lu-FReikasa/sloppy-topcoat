@@ -49,9 +49,13 @@ export async function loadLanguage(lang: Language): Promise<void> {
   if (lang === "de") i18n.addResourceBundle("de", "translation", (await import("./de.json")).default);
 }
 
+// The language asked for last: a fetch that arrives after a newer choice must not switch back.
+let wanted: Language | null = null;
+
 /** Switch the GUI language and remember it in this browser. A catalogue still to fetch switches
  *  once it is there (the page keeps the old language for that moment). */
 export function applyLanguage(lang: Language): void {
+  wanted = lang;
   try {
     window.localStorage.setItem(LANGUAGE_KEY, lang);
   } catch {
@@ -63,7 +67,7 @@ export function applyLanguage(lang: Language): void {
     return;
   }
   void loadLanguage(lang).then(
-    () => i18n.changeLanguage(lang),
+    () => (wanted === lang ? i18n.changeLanguage(lang) : undefined),
     () => undefined, // not fetched (offline, an updated hub): the page stays in its language
   );
 }
@@ -86,7 +90,7 @@ export const languageReady: Promise<void> = (async () => {
   try {
     await loadLanguage(initial);
     // a choice made meanwhile wins
-    if (i18n.language === initial) await i18n.changeLanguage(initial);
+    if ((wanted ?? initial) === initial) await i18n.changeLanguage(initial);
   } catch {
     // not fetched: English (the fallback) shows
   }

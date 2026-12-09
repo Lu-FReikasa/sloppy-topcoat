@@ -27,7 +27,8 @@ async function loadHighlight(): Promise<Plugins> {
 export function useHighlight(): Plugins {
   const [plugins, setPlugins] = useState<Plugins>(() => loaded ?? NONE);
   useEffect(() => {
-    if (loaded) return;
+    // no early return when `loaded` is set: it may have arrived between this render and the
+    // effect, and only the state update draws this Markdown again (same value: no re-render)
     let alive = true;
     void loadHighlight().then((p) => {
       if (alive && p !== NONE) setPlugins(p);

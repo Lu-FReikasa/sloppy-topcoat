@@ -37,4 +37,19 @@ describe("language selection", () => {
       if (!i18n.hasResourceBundle("de", "translation")) i18n.addResourceBundle("de", "translation", de);
     }
   });
+
+  it("keeps a newer choice when German arrives after it (#886)", async () => {
+    applyLanguage("en");
+    i18n.removeResourceBundle("de", "translation");
+    try {
+      applyLanguage("de");
+      applyLanguage("en");
+      await waitFor(() => expect(i18n.hasResourceBundle("de", "translation")).toBe(true));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(i18n.language).toBe("en");
+      expect(document.documentElement.lang).toBe("en");
+    } finally {
+      if (!i18n.hasResourceBundle("de", "translation")) i18n.addResourceBundle("de", "translation", de);
+    }
+  });
 });
