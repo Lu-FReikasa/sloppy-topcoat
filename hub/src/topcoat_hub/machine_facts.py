@@ -99,7 +99,6 @@ def node_facts(n: NodeFacts) -> list[str]:
         out.append(
             f"GPU problem reported: {_text(problem['code'])}" + (f" ({said})" if said else "")
         )
-    out.extend(_part_problems(n.parts))
     return out
 
 
@@ -137,11 +136,17 @@ def lines(nodes: Iterable[NodeFacts], mapping: machines.MachineMap) -> list[str]
             if facts:
                 source = n
                 break
-        if source is None:
+        # every node's parts count, not only the one whose hardware stands for the machine: on a
+        # host with a GPU node and a tools node the parts belong to the tools node (#845)
+        for n in group:
+            prefix = f"{n.name}: " if len(group) > 1 else ""
+            facts.extend(prefix + p for p in _part_problems(n.parts))
+        if not facts:
             continue
         names = " and ".join(n.name for n in group)
         same = " (same machine)" if len(group) > 1 else ""
-        when = f"; reported {source.reported.strftime('%Y-%m-%d')}" if source.reported else ""
+        reported = source.reported if source is not None else None
+        when = f"; reported {reported.strftime('%Y-%m-%d')}" if reported else ""
         out.append(f"- {names}{same}: {'; '.join(facts)}{when}")
         if len(out) >= MAX_MACHINES:
             break
