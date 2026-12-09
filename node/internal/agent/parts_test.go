@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -18,6 +19,15 @@ func partsConfig(sock string) string {
 	return `{"roles":["tools"],"runner":{"type":"none"},"allowed_actions":["capability.invoke"],` +
 		`"heartbeat_interval_seconds":10,"idle_ttl_seconds":0,"watcher":{"rules":[]},` +
 		`"capabilities":["docker.ps","system.info"],"parts":true,"tools":{"docker_host":"unix://` + sock + `"}}`
+}
+
+// unixOnly skips on Windows: parts are containers of a Linux host's stack, reached over unix:///path
+// sockets (the config schema allows nothing else), like the proxies they are (#845).
+func unixOnly(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("parts are unix:///path sockets of a Linux host's stack")
+	}
 }
 
 // servePart runs a part of the given kind on a fresh Unix socket until the test ends.
@@ -35,6 +45,7 @@ func servePart(t *testing.T, kind string) string {
 }
 
 func TestAPartThatDoesNotRunTurnsItsCapabilitiesOff(t *testing.T) {
+	unixOnly(t)
 	sock := filepath.Join(t.TempDir(), "gone.sock")
 	_, hc, inv := toolsSetup(t, partsConfig(sock))
 	if len(inv.Parts) != 1 || inv.Parts[0].Kind != protocol.PartDockerRead || inv.Parts[0].State != protocol.PartMissing {
@@ -55,6 +66,7 @@ func TestAPartThatDoesNotRunTurnsItsCapabilitiesOff(t *testing.T) {
 }
 
 func TestAPartThatAnswersIsReportedAndItsCapabilitiesStay(t *testing.T) {
+	unixOnly(t)
 	sock := servePart(t, protocol.PartDockerRead)
 	_, _, inv := toolsSetup(t, partsConfig(sock))
 	if len(inv.Parts) != 1 || inv.Parts[0].State != protocol.PartOK {
@@ -76,6 +88,7 @@ func TestANodeWithoutPartsReportsNone(t *testing.T) {
 }
 
 func TestAPartThatStopsSendsAFreshInventoryWithoutItsCapabilities(t *testing.T) {
+	unixOnly(t)
 	sock := filepath.Join(t.TempDir(), "p.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
