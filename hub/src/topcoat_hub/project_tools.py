@@ -61,7 +61,24 @@ APPLICATION = "project"
 # A run started from a project's page writes on its own inside the scope the person confirmed on
 # the start card (D83): that one project, no deletes (no tool deletes), until the run ends. These
 # tools act on projects as a whole, so such a run may not call them at all.
-OUTSIDE_A_PROJECT = frozenset({"project.create", "project.duplicate", "project.move"})
+OUTSIDE_A_PROJECT = frozenset(
+    {"project.create", "project.duplicate", "project.move", "project.merge"}
+)
+# What makes, moves, merges, closes or reopens an Ablage or Akte (D138): an agent, a program with
+# a key or any other caller but the person's own click only ever prepares it as a card (a change
+# set of one, X4), in every kind of run; the click runs it.
+STRUCTURE = frozenset(
+    {
+        "project.create",
+        "project.duplicate",
+        "project.move",
+        "project.close",
+        "project.reopen",
+        "project.merge",
+    }
+)
+
+
 # the arguments that name a node; its project must be the run's
 NODE_ARGS = ("node_id", "other_id", "parent_id")
 SCOPE_REFUSAL = (
@@ -99,6 +116,7 @@ _TASK_FIELDS = {
 FIELD_NAMES = (*_TASK_FIELDS, "as_of", "origin_app")
 _DEPENDS = {"type": "array", "items": _UUID, "maxItems": 100}
 _REVISION = {"type": "integer", "minimum": 1}
+_REASON = {"type": "string", "minLength": 1, "maxLength": 2000}
 
 
 def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -142,6 +160,32 @@ SPECS: dict[str, dict[str, Any]] = {
                 "status": _PROJECT_STATUS,
             },
             ["project_id", "revision"],
+        ),
+    },
+    "project.close": {
+        "description": "Propose to close a case (Akte) or area (Ablage): the person confirms it "
+        "on a card. A closed one is read-only until it is reopened. Say why in reason. Needs the "
+        "revision you read.",
+        "schema": _schema(
+            {"project_id": _UUID, "revision": _REVISION, "reason": _REASON},
+            ["project_id", "revision", "reason"],
+        ),
+    },
+    "project.reopen": {
+        "description": "Propose to reopen a closed case; the person confirms it on a card. Say why "
+        "in reason. Needs the revision you read.",
+        "schema": _schema(
+            {"project_id": _UUID, "revision": _REVISION, "reason": _REASON},
+            ["project_id", "revision", "reason"],
+        ),
+    },
+    "project.merge": {
+        "description": "Propose to merge a case into another one (into_id): the person confirms "
+        "it on a card. The merged case stays readable, is closed and points at the other. Say why "
+        "in reason. Needs the revision of project_id you read.",
+        "schema": _schema(
+            {"project_id": _UUID, "into_id": _UUID, "revision": _REVISION, "reason": _REASON},
+            ["project_id", "into_id", "revision", "reason"],
         ),
     },
     "project.node.create": {
@@ -485,6 +529,8 @@ class ProjectTools:
                 jsonschema.validate(tool_input, SPECS[capability]["schema"])
             except jsonschema.ValidationError as exc:
                 raise ToolError(422, "invalid_input", f"{capability}: {exc.message}") from exc
+        # only the person's click makes or closes an Ablage or Akte (D138): anyone else prepares
+        structure = caller.via != "gui" and capability in STRUCTURE
         if (
             caller.project_scope is not None
             and capability not in READ_ONLY
@@ -508,7 +554,7 @@ class ProjectTools:
             elif capability in READ_SPECS:
                 zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
                 output = await run_read(store, caller.user_id, capability, tool_input, zone=zone)
-            elif caller.stage_writes and capability not in READ_ONLY:
+            elif structure or (caller.stage_writes and capability not in READ_ONLY):
                 output = await self._stage(store, caller, capability, tool_input)
             elif capability in WRITE_NAMES:
                 zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
@@ -674,6 +720,11 @@ class ProjectTools:
         exists, the revision is the current one), then kept for the person's click. A task it
         creates or rewrites passes the checks of a plan first (project_changesets.plan_checked)."""
         args = await self._plan_checked_single(capability, args)
+        if capability in ("project.create", "project.duplicate"):
+            # the click would fail on the title; say so now, while the model can still change it
+            taken = await store.list_projects(caller.user_id, include_trashed=True)
+            if any(p.title == args["title"] for p in taken):
+                raise Invalid("a project with this title exists")
         preview = await _preview(store, caller.user_id, capability, args)
         row = await ChangeSetStore(self.sm, self.hub_timezone).stage_call(
             caller.user_id,
@@ -777,9 +828,12 @@ async def _preview(
     if capability in WRITE_NAMES:
         return await write_preview(store, user_id, capability, args)
     fields = {k: v for k, v in args.items() if k not in ("project_id", "node_id", "revision")}
-    if capability == "project.update":
+    if capability in ("project.update", "project.close", "project.reopen", "project.merge"):
         project = await store.get_project(user_id, uuid.UUID(args["project_id"]))
         _same_revision(project.revision, args["revision"])
+        if capability == "project.merge":
+            into = await store.get_project(user_id, uuid.UUID(args["into_id"]))
+            fields = {"into": into.title, "reason": args["reason"]}
         return {"target": project.title, "fields": fields}
     if capability in ("project.node.update", "project.node.move"):
         node = await store.get_node(user_id, uuid.UUID(args["node_id"]))
@@ -839,6 +893,22 @@ async def _dispatch(
             ],
             "next_from": start + size if start + size < len(nodes) else None,
         }
+    if capability in ("project.close", "project.reopen"):
+        close = capability == "project.close"
+        method = store.close_project if close else store.reopen_project
+        project = await method(
+            user_id, uuid.UUID(args["project_id"]), revision=args["revision"], reason=args["reason"]
+        )
+        return project_view(project)
+    if capability == "project.merge":
+        project = await store.merge_project(
+            user_id,
+            uuid.UUID(args["project_id"]),
+            uuid.UUID(args["into_id"]),
+            revision=args["revision"],
+            reason=args["reason"],
+        )
+        return project_view(project)
     if capability == "project.update":
         changes = {k: args[k] for k in ("title", "description", "status") if k in args}
         project = await store.update_project(

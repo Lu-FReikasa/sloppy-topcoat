@@ -163,6 +163,8 @@ class PrefsBody(BaseModel):
 
     hue: int | None = None
     look: str | None = None
+    # #840: {theme key: tuned values or null}; one theme changes, the others stay
+    colours: dict[str, Any] | None = None
     desktop: dict[str, Any] | None = None
 
 
@@ -178,6 +180,8 @@ async def put_prefs(
 ) -> dict[str, Any]:
     """Change the choices that are present; each value is checked against its list or range."""
     patch = body.model_dump(exclude_none=True)
+    if body.colours is not None:  # a theme set to null is a reset, so its null must stay
+        patch["colours"] = body.colours
     try:
         async with services(request).sessionmaker() as db:
             new = await PrefsStore(db, user.uuid).apply(patch)

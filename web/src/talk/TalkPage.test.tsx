@@ -622,6 +622,88 @@ describe("report cards", () => {
   });
 });
 
+describe("a check's proposal under the answer (#842)", () => {
+  const card = {
+    version: 1,
+    task_id: "t1",
+    status: "complete",
+    incomplete: false,
+    incomplete_reason: null,
+    summary: "Nichts freigegeben.",
+    findings: [],
+    assumptions: [],
+    proposal: null,
+    evidence: [],
+    notes: [],
+    proposals_for: "t1",
+  };
+  const release = {
+    id: "p1",
+    task_id: "t1",
+    origin: "agent",
+    kind: "folder_release",
+    node: "node-nvidia",
+    capability: "files.release",
+    input: { path: "C:\\TopcoatTest\\logs" },
+    reason: "Die Logs lesen",
+    effect: "",
+    who_notices: "",
+    way_back: "",
+    evidence: [],
+    preview: null,
+    hash: "h",
+    status: "pending",
+    expires_at: null,
+    decided_at: null,
+    result: null,
+    created_at: null,
+  };
+
+  function expectOneCardOutsideTheFold() {
+    const cards = screen.getAllByTestId("task-proposals");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.closest("details")).toBeNull();
+    expect(
+      screen.getByTestId("proposal-folder-release").textContent,
+    ).toContain("C:\\TopcoatTest\\logs");
+  }
+
+  it("shows the card of the answer's check unfolded, and once", async () => {
+    setup(
+      {
+        ...CONV,
+        messages: [
+          msg(1, "user", "Gib mir eine Karte für den Ordner"),
+          msg(2, "assistant", "card", { kind: "report", report: card }),
+          msg(3, "assistant", "Die Karte zur Freigabe wartet unter der Antwort.", {
+            agent_task_id: "t1",
+          }),
+        ],
+      },
+      [CONV],
+      { "GET /api/agent/tasks/t1/proposals": [release] },
+    );
+    await screen.findByTestId("task-proposals");
+    expectOneCardOutsideTheFold();
+  });
+
+  it("shows it unfolded for a report that stands on its own, too", async () => {
+    setup(
+      {
+        ...CONV,
+        messages: [
+          msg(1, "user", "Gib mir eine Karte für den Ordner"),
+          msg(2, "assistant", "card", { kind: "report", report: card }),
+        ],
+      },
+      [CONV],
+      { "GET /api/agent/tasks/t1/proposals": [release] },
+    );
+    await screen.findByTestId("task-proposals");
+    expectOneCardOutsideTheFold();
+  });
+});
+
 describe("visibleMessages", () => {
   it("keeps what was said and drops progress lines, cards and empty answers", () => {
     const messages = [

@@ -37,6 +37,20 @@ export function rank(entry: PaletteEntry, query: string): number {
     .reduce((sum, word) => sum + (label.includes(word) ? 0 : words.includes(word) ? 1 : 2), 0);
 }
 
+/** Among entries of equal rank, how early the query's words stand in their further words (lower
+ *  is better). The further words list the main names first, so in German, where "memo" is in no
+ *  label, "Memory on or off" (words "gedächtnis memory ...") comes before "Frame and tools of the
+ *  applications", which names memory last (#82). */
+export function closeness(entry: PaletteEntry, query: string): number {
+  const label = entry.label.toLowerCase();
+  const words = (entry.words ?? "").toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .reduce((sum, word) => sum + (label.includes(word) ? 0 : Math.max(0, words.indexOf(word))), 0);
+}
+
 const MAX_SHOWN = 12;
 
 /** The command palette (Ctrl+K, docs/DESKTOP.md): programs, views, settings and actions by name. */
@@ -45,20 +59,31 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  // where focus was when the palette opened (the search button, or a window for Ctrl+K): it goes
+  // back there when the palette closes, unless a pick has moved it somewhere else (#82)
+  const opener = useRef<Element | null>(typeof document === "undefined" ? null : document.activeElement);
   const found = useMemo(
     () =>
       entries
         .filter((e) => (query.trim() || !e.quiet) && matches(e, query))
         // best fit first; entries that fit equally well keep their order (sort is stable)
-        .map((e) => ({ e, r: rank(e, query) }))
-        .sort((a, b) => a.r - b.r)
+        .map((e) => ({ e, r: rank(e, query), c: closeness(e, query) }))
+        .sort((a, b) => a.r - b.r || a.c - b.c)
         .map(({ e }) => e)
         .slice(0, MAX_SHOWN),
     [entries, query],
   );
   const current = Math.min(index, Math.max(0, found.length - 1));
 
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    input.current?.focus();
+    const back = opener.current;
+    return () => {
+      const now = document.activeElement;
+      const lost = !now || now === document.body || !now.isConnected;
+      if (lost && back instanceof HTMLElement && back !== document.body && back.isConnected) back.focus();
+    };
+  }, []);
 
   function run(entry: PaletteEntry | undefined) {
     if (!entry) return;

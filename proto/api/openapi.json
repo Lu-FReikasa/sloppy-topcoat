@@ -4748,6 +4748,17 @@
       "title": "At",
       "type": "string"
      },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
      "group_id": {
       "anyOf": [
        {
@@ -4773,6 +4784,17 @@
       },
       "title": "Label",
       "type": "object"
+     },
+     "message_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message Id"
      },
      "node_id": {
       "anyOf": [
@@ -7877,6 +7899,190 @@
      "duration_ms"
     ],
     "title": "LastToolCall",
+    "type": "object"
+   },
+   "LinkBody": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "builds_on",
+       "refers_to"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "to_id": {
+      "format": "uuid",
+      "title": "To Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to_id",
+     "kind"
+    ],
+    "title": "LinkBody",
+    "type": "object"
+   },
+   "LinkList": {
+    "additionalProperties": false,
+    "properties": {
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/LinkOut"
+      },
+      "title": "Links",
+      "type": "array"
+     }
+    },
+    "required": [
+     "links"
+    ],
+    "title": "LinkList",
+    "type": "object"
+   },
+   "LinkOut": {
+    "additionalProperties": false,
+    "description": "A link between two projects (D138): ``direction`` ``out`` = this project builds on / refers\nto ``other``, ``in`` = ``other`` builds on / refers to this one.",
+    "properties": {
+     "direction": {
+      "title": "Direction",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "other": {
+      "$ref": "#/components/schemas/LinkedProject"
+     },
+     "valid_from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valid From"
+     },
+     "valid_to": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valid To"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "direction",
+     "other",
+     "valid_from",
+     "valid_to"
+    ],
+    "title": "LinkOut",
+    "type": "object"
+   },
+   "LinkedConversation": {
+    "additionalProperties": false,
+    "description": "A conversation that caused lines in the project's Verlauf (D138 step 2).",
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "last_at": {
+      "title": "Last At",
+      "type": "string"
+     },
+     "lines": {
+      "title": "Lines",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "application",
+     "lines",
+     "last_at"
+    ],
+    "title": "LinkedConversation",
+    "type": "object"
+   },
+   "LinkedConversations": {
+    "additionalProperties": false,
+    "properties": {
+     "conversations": {
+      "items": {
+       "$ref": "#/components/schemas/LinkedConversation"
+      },
+      "title": "Conversations",
+      "type": "array"
+     }
+    },
+    "required": [
+     "conversations"
+    ],
+    "title": "LinkedConversations",
+    "type": "object"
+   },
+   "LinkedProject": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "parent_id"
+    ],
+    "title": "LinkedProject",
     "type": "object"
    },
    "ListedConversation": {
@@ -14801,6 +15007,23 @@
     "additionalProperties": false,
     "description": "A person's choices (``ui/prefs.effective``).",
     "properties": {
+     "colours": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "string"
+         }
+        ]
+       },
+       "type": "object"
+      },
+      "title": "Colours",
+      "type": "object"
+     },
      "desktop": {
       "additionalProperties": true,
       "title": "Desktop",
@@ -14818,6 +15041,7 @@
     "required": [
      "hue",
      "look",
+     "colours",
      "desktop"
     ],
     "title": "Prefs",
@@ -14826,6 +15050,18 @@
    "PrefsBody": {
     "additionalProperties": false,
     "properties": {
+     "colours": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Colours"
+     },
      "desktop": {
       "anyOf": [
        {
@@ -15370,6 +15606,11 @@
      "title": {
       "title": "Title",
       "type": "string"
+     },
+     "too_deep": {
+      "default": false,
+      "title": "Too Deep",
+      "type": "boolean"
      },
      "trashed_at": {
       "anyOf": [
@@ -16408,6 +16649,28 @@
      "read"
     ],
     "title": "ReadAll",
+    "type": "object"
+   },
+   "ReasonBody": {
+    "additionalProperties": false,
+    "description": "Closing and reopening say why (D138); the reason goes into the Verlauf.",
+    "properties": {
+     "reason": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "reason"
+    ],
+    "title": "ReasonBody",
     "type": "object"
    },
    "RecentChat": {
@@ -17574,6 +17837,20 @@
      "jobs"
     ],
     "title": "ResearchJobs",
+    "type": "object"
+   },
+   "ResearchRemoved": {
+    "additionalProperties": false,
+    "properties": {
+     "removed": {
+      "title": "Removed",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "removed"
+    ],
+    "title": "ResearchRemoved",
     "type": "object"
    },
    "ResearchRun": {
@@ -33855,6 +34132,64 @@
     "summary": "Talk To Employee Directly"
    }
   },
+  "/api/orders/{order_id}/retry": {
+   "post": {
+    "description": "The button \"try again\" on a failed work card (D138, answer 9): the order's task starts\nanew and the order follows it. The person's own click; the task is the same reading task the\nsecretary handed on, nothing is widened.",
+    "operationId": "retry_order_api_orders__order_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Order Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(en|de)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkCard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Retry Order"
+   }
+  },
   "/api/pairing-codes": {
    "post": {
     "operationId": "new_pairing_code_api_pairing_codes_post",
@@ -35368,6 +35703,46 @@
      }
     },
     "summary": "Update Label"
+   }
+  },
+  "/api/project/links/{link_id}/end": {
+   "post": {
+    "operationId": "end_link_api_project_links__link_id__end_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "link_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Link Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RelationEnded"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "End Link"
    }
   },
   "/api/project/mandates/{mandate_id}/revoke": {
@@ -37472,6 +37847,98 @@
     "summary": "Read Chains"
    }
   },
+  "/api/project/projects/{project_id}/close": {
+   "post": {
+    "description": "The person closes an Akte: read-only until it is reopened. The person's own click (D138):\nan API key, which an agent or a program could hold, gets 403.",
+    "operationId": "close_project_api_project_projects__project_id__close_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReasonBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Close Project"
+   }
+  },
+  "/api/project/projects/{project_id}/conversations": {
+   "get": {
+    "description": "The person's conversations that asked for changes in this project (its Verlauf names\nthem), the most recent first.",
+    "operationId": "read_linked_conversations_api_project_projects__project_id__conversations_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LinkedConversations"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Linked Conversations"
+   }
+  },
   "/api/project/projects/{project_id}/digest": {
    "get": {
     "description": "What the project agent has in its context about a project.",
@@ -37579,6 +38046,106 @@
      }
     },
     "summary": "Export Project"
+   }
+  },
+  "/api/project/projects/{project_id}/links": {
+   "get": {
+    "description": "The links of a project to other Akten (both directions); with ``ended`` the history too.",
+    "operationId": "read_links_api_project_projects__project_id__links_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Ended",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LinkList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Links"
+   },
+   "post": {
+    "description": "The person links this project to another of theirs (a click on the page, never an agent).",
+    "operationId": "add_link_api_project_projects__project_id__links_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LinkList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Link"
    }
   },
   "/api/project/projects/{project_id}/mandates": {
@@ -37816,6 +38383,56 @@
      }
     },
     "summary": "Purge Project"
+   }
+  },
+  "/api/project/projects/{project_id}/reopen": {
+   "post": {
+    "operationId": "reopen_project_api_project_projects__project_id__reopen_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReasonBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Reopen Project"
    }
   },
   "/api/project/projects/{project_id}/restore": {
@@ -39489,6 +40106,47 @@
      }
     },
     "summary": "Start"
+   }
+  },
+  "/api/research/runs/{run_id}": {
+   "delete": {
+    "description": "Take an ended research off the page's list (#622: a failed run is removed by hand instead of\nwaiting until the hub drops it). Its report, if it filed one, stays in the shelf.",
+    "operationId": "remove_api_research_runs__run_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResearchRemoved"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove"
    }
   },
   "/api/research/runs/{run_id}/stop": {

@@ -38,7 +38,7 @@ def test_the_done_line_links_the_report_and_keeps_the_title_free_of_brackets() -
     line = research_chat.done_line("[ls] options", "abc", "de")
     assert line == (
         "Recherche fertig. Der Bericht [„(ls) options“](#/library/report%3Aabc) "
-        "liegt in der Ablage."
+        "liegt in der Bibliothek."
     )
 
 

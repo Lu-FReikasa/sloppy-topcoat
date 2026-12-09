@@ -80,14 +80,17 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 
 | File | Unverified | Live check |
 |---|---|---|
-| `desktop/src-tauri/src/overlay.rs` | one window per screen with different DPI, the screen of the mouse, the rebuild after sleep | two screens with different scaling; sleep and wake |
+| `desktop/src-tauri/src/overlay.rs` | one window per screen with different DPI, the screen of the mouse, the rebuild after sleep, staying up for a screenshot tool and taking the focus back (#843) | two screens with different scaling; sleep and wake; overlay up, Win+Shift+S, capture, overlay still there, then Alt+Tab hides it |
 | `desktop/src-tauri/src/wm_win.rs` | everything (type-checked without Windows) | move, tile and focus program windows |
 | `desktop/src-tauri/src/arrange_win.rs` | everything (type-checked without Windows) | the arranger with several windows |
 | `desktop/src-tauri/src/devtools.rs` | WebView2 reading its extra browser arguments | open the dev tools in a debug build |
 | `desktop/src-tauri/src/lib.rs` | the sign-in redirect inside WebView2 | sign in through the identity provider |
 | `desktop/README.md` | the overlay key, the WebView2 prompts, the arranger, the window fixes | the steps of the README once |
 | `desktop/helper/src/win.rs` | everything (type-checked without Windows); that a browser's extension popups are owned windows the frame check sees with their owner (#563) | a desktop read through the helper; one guide step with an extension popup open over the target |
+| `desktop/helper/src/capture_win.rs` | everything (type-checked without Windows): `Windows.Graphics.Capture` of one window, the staging copy, the JPEG encoder (#323) | `desktop.capture` of a game or a custom-drawn window with a vision model loaded; a minimised window gives the "no picture" error |
 | `desktop/helper/src/guide_win.rs` | everything (type-checked without Windows) | one guide ("show me") from start to end |
+| `desktop/helper/src/browser_win.rs` | everything (type-checked without Windows): the browser pipe and its ACL, the client and server program checks, the overlapped reads and writes, naming the browser from `--parent-window` or the programs above the host (#322) | allow a tab in Chrome and in Edge, then `desktop.browser_tabs` and `desktop.browser_page` from the hub |
+| `desktop/browser-extension/agent.js` | the extension in a real browser (fake browser API only): the native port keeping the service worker alive, `activeTab` until the tab navigates, the host registration (#322) | same check; then navigate the tab to another site and see the allowance end |
 | `web/scripts/overlay-capture.mjs` | attaching to the client's WebView2, the shot of a see-through window | `npm run overlay-capture` |
 
 ## 5. Tool node with home lab services
