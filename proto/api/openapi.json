@@ -2782,6 +2782,163 @@
     "title": "CheckIssuesBody",
     "type": "object"
    },
+   "CheckOut": {
+    "additionalProperties": false,
+    "properties": {
+     "conversation_id": {
+      "title": "Conversation Id",
+      "type": "string"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "message_id": {
+      "title": "Message Id",
+      "type": "integer"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/CheckPart"
+      },
+      "title": "Parts",
+      "type": "array"
+     },
+     "planned": {
+      "title": "Planned",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "verdict": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verdict"
+     }
+    },
+    "required": [
+     "id",
+     "conversation_id",
+     "message_id",
+     "status",
+     "planned",
+     "parts",
+     "verdict",
+     "created_at"
+    ],
+    "title": "CheckOut",
+    "type": "object"
+   },
+   "CheckPart": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "review": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CheckReview"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Summary"
+     },
+     "withheld": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Withheld",
+      "type": "array"
+     }
+    },
+    "required": [
+     "kind",
+     "question",
+     "state",
+     "reason",
+     "summary",
+     "withheld",
+     "review"
+    ],
+    "title": "CheckPart",
+    "type": "object"
+   },
+   "CheckReview": {
+    "additionalProperties": false,
+    "description": "The second look's result as a part shows it; findings are stored JSON.",
+    "properties": {
+     "findings": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Findings",
+      "type": "array"
+     },
+     "verdict": {
+      "title": "Verdict",
+      "type": "string"
+     }
+    },
+    "required": [
+     "verdict",
+     "findings"
+    ],
+    "title": "CheckReview",
+    "type": "object"
+   },
    "Child": {
     "additionalProperties": false,
     "description": "One check of a coordinator task, as the coordinator's page shows it.",
@@ -28160,6 +28317,68 @@
     "summary": "Conversation Background"
    }
   },
+  "/api/conversations/{conversation_id}/checks": {
+   "get": {
+    "description": "The checks of a conversation's answers, by message id: one card under each.",
+    "operationId": "conversation_checks_api_conversations__conversation_id__checks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(en|de)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/CheckOut"
+         },
+         "title": "Response Conversation Checks Api Conversations  Conversation Id  Checks Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Conversation Checks"
+   }
+  },
   "/api/conversations/{conversation_id}/continue": {
    "post": {
     "description": "Continue the last answer if it was cut off (status ``truncated``); the new text is\nappended to that message.",
@@ -32989,6 +33208,117 @@
      }
     },
     "summary": "Undo Correction"
+   }
+  },
+  "/api/messages/{message_id}/check": {
+   "get": {
+    "operationId": "get_check_api_messages__message_id__check_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "message_id",
+      "required": true,
+      "schema": {
+       "title": "Message Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(en|de)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CheckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Check"
+   },
+   "post": {
+    "description": "Check this answer: a model plans the check, each part goes to the application that can\ncheck it (only reading, D140 Q3). Runs in the background; 409 while this answer's check\nstill runs.",
+    "operationId": "start_check_api_messages__message_id__check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "message_id",
+      "required": true,
+      "schema": {
+       "title": "Message Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(en|de)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CheckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Check"
    }
   },
   "/api/messages/{message_id}/review": {

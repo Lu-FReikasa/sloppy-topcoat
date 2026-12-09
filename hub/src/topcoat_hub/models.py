@@ -1695,6 +1695,44 @@ class Order(Base):
     direct_conversation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
     )
+    # the check (D140) this order is a part of; its card stands under the checked answer, so
+    # the order gets no work card of its own
+    check_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("check_runs.id", ondelete="SET NULL"), index=True
+    )
+
+
+class CheckRun(Base):
+    """A check of one assistant answer (D140): the plan's parts, each a second look or an order
+    handed to Research, Development or Administration, and later the verdict an agent worded
+    over their results. One per answer (a new press replaces an ended check). Personal (D20):
+    only ever read or written through :mod:`topcoat_hub.check_run`, which scopes by
+    ``user_id``."""
+
+    __tablename__ = "check_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    )
+    message_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("messages.id", ondelete="CASCADE"), unique=True
+    )
+    # planning | running (the parts' own states say when it is done) | failed
+    status: Mapped[str] = mapped_column(String(12), default="planning")
+    # the model's plan held the form (False: the fallback second look)
+    planned: Mapped[bool] = mapped_column(Boolean, default=False)
+    # [{kind, question, state, reason, order_id}]; an order part's state is its order's
+    parts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    # the verdict worded by the agent over the parts' results (D140 point 5); NULL = none
+    verdict: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Project(Base):

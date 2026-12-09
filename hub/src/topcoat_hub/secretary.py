@@ -288,9 +288,17 @@ class OrderStore:
         return list(rows)
 
     async def listed(
-        self, conversation_id: uuid.UUID | None = None, open_only: bool = False, limit: int = 20
+        self,
+        conversation_id: uuid.UUID | None = None,
+        open_only: bool = False,
+        limit: int = 20,
+        checks: bool = True,
     ) -> list[Order]:
+        """The person's orders, newest first; ``checks=False`` leaves out the parts of checks
+        (D140): their card is the check's, under the checked answer."""
         stmt = select(Order).where(Order.user_id == self.user_id)
+        if not checks:
+            stmt = stmt.where(Order.check_id.is_(None))
         if conversation_id is not None:
             stmt = stmt.where(Order.conversation_id == conversation_id)
         if open_only:
@@ -591,7 +599,7 @@ async def cards(
     lang = "de" if language == "de" else "en"
     async with sessionmaker() as db:
         store = OrderStore(db, user_id)
-        orders = await store.listed(conversation_id, limit=CARDS)
+        orders = await store.listed(conversation_id, limit=CARDS, checks=False)
         forms: dict[uuid.UUID, result_forms.ForSecretary] = {}
         if any(o.status == "done" for o in orders):
             hosts, users, domains = await _private_names(db)
