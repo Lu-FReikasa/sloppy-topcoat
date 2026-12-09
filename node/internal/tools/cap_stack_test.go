@@ -143,6 +143,21 @@ func TestComposeRestartStopsAtTheFirstFailureAndSaysWhatWasDone(t *testing.T) {
 	}
 }
 
+// a container renamed or removed after the listing is not restarted under its old name: the
+// daemon would answer that reference with another container (or one whose ID starts with it)
+func TestComposeRestartStopsAtAContainerThatNoLongerHasItsName(t *testing.T) {
+	d, p := shopDocker(t), newRestartRecorder(t)
+	d.inspect["shop-cache-1"] = d.inspect["shop-app-1"]
+	o := Options{Docker: d.client(), DockerWrite: p.writer(t), RestartContainers: []string{"shop-*"}}
+	_, err := invoke(t, o, "compose.restart", `{"project":"shop"}`)
+	if err == nil || !strings.Contains(err.Error(), "then restarting shop-cache-1 failed: no container is named shop-cache-1") {
+		t.Fatalf("%v", err)
+	}
+	if got := strings.Join(p.names, ","); got != "shop-db-1" {
+		t.Fatalf("restarted %s", got)
+	}
+}
+
 func TestComposeRestartRefusesWhatIsNotAProjectOrIsNotRunningOrIsBadInput(t *testing.T) {
 	d, p := shopDocker(t), newRestartRecorder(t)
 	o := Options{Docker: d.client(), DockerWrite: p.writer(t), RestartContainers: []string{"*"}}

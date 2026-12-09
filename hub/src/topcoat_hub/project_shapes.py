@@ -1,4 +1,5 @@
 """How a Projekte row looks to the web page and to the project agent (PPH-01b, rework 2026-10-27).
+The row shapes; saved views (the ``project_views`` table) are ``project_saved_views`` (#615).
 
 One place for the shape, so the REST routes and the agent's tools answer with the same fields,
 and both carry ``revision`` for the optimistic lock. A node's ``ref`` is the way to name it in
@@ -27,6 +28,8 @@ def project_view(p: Project) -> dict[str, Any]:
         "scope": p.scope or {},
         "parent_id": str(p.parent_id) if p.parent_id else None,
         "favorite": bool(p.favorite),
+        "report_orders": p.report_orders is not False,
+        "confidential": p.confidential is True,
         "color": p.color,
         "identifier": p.identifier,
         "trashed_at": _iso(p.trashed_at),

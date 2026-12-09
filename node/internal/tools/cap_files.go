@@ -47,6 +47,11 @@ const (
 	filesSampleBytes = 8 << 10
 )
 
+// errFilesLink: the path is or goes through a link (a symlink, or on Windows a junction) that leads
+// out of the released folder, or that the node does not follow. Said as it is (live D137: "not a
+// regular file" and "does not exist" for a junction became "the path leads nowhere" in the answer).
+var errFilesLink = inputErr("that path is or goes through a link (a junction or symlink) that Topcoat does not follow: links that lead out of a released folder, and junctions, are never followed, so nothing behind it is read. The released folder itself can still be read; this is not a missing release")
+
 var errFilesNotAvailable = inputErr("that path is not available: it is not inside a folder released for reading on this node (config.tools.read_roots), or it does not exist")
 
 // filesWin is true where the Windows path rules apply: on a Windows node, or in a test.
@@ -120,6 +125,9 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 		// whether anything exists.
 		for _, r := range roots {
 			if _, ok := segmentsBelow(filepath.Clean(in), r.real, win); ok {
+				if o.linkOut(roots, r.real, filepath.Clean(in)) {
+					return resolvedFile{}, errFilesLink
+				}
 				return resolvedFile{}, inputErr("that path does not exist or cannot be read: %s", fsReason(err))
 			}
 		}
@@ -130,6 +138,14 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 	}
 	root, below, ok := o.rootOf(real, roots)
 	if !ok {
+		// written inside a released folder, resolved outside it: a link led out
+		for _, r := range roots {
+			_, inReal := segmentsBelow(filepath.Clean(in), r.real, win)
+			_, inConfigured := segmentsBelow(filepath.Clean(in), r.configured, win)
+			if inReal || inConfigured {
+				return resolvedFile{}, errFilesLink
+			}
+		}
 		return resolvedFile{}, o.notAvailable(in)
 	}
 	if win && resolvedShortName(below) {
@@ -177,6 +193,8 @@ func (o Options) openChecked(r resolvedFile, dirOK bool) (*os.File, os.FileInfo,
 	case pre.IsDir() && dirOK, pre.Mode().IsRegular() && !dirOK:
 	case pre.IsDir():
 		return nil, nil, inputErr("that path is a folder; use files.list")
+	case pre.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0:
+		return nil, nil, errFilesLink // a junction (EvalSymlinks does not follow those on Windows)
 	default:
 		return nil, nil, inputErr("that path is not a regular file")
 	}
@@ -194,7 +212,10 @@ func (o Options) openChecked(r resolvedFile, dirOK bool) (*os.File, os.FileInfo,
 		if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrNotExist) {
 			return nil, nil, inputErr("that path does not exist or cannot be read: %s", fsReason(err))
 		}
-		return nil, nil, errFilesNotAvailable // a link out of the folder, or a swapped path
+		if o.linkOut([]releasedRoot{r.root}, r.root.real, r.real) {
+			return nil, nil, errFilesLink // os.Root refused to follow a link out of the folder
+		}
+		return nil, nil, errFilesNotAvailable // a swapped path
 	}
 	st, err := f.Stat()
 	if err != nil {
@@ -228,6 +249,39 @@ func (o Options) openChecked(r resolvedFile, dirOK bool) (*os.File, os.FileInfo,
 	return nil, nil, inputErr("that path is not a regular file")
 }
 
+// linkOut reports whether p, or a folder between root and p, is a link the node does not follow: a
+// junction or mount point, or a symlink that does not resolve into a released folder. A symlink that
+// stays inside a released folder is followed like any folder, so a missing file behind it is just
+// missing. The root itself and what lies above it do not count: a lasting read root may sit below
+// a link on purpose. It walks down from the root and never looks behind a link it does not follow.
+func (o Options) linkOut(roots []releasedRoot, root, p string) bool {
+	below, ok := segmentsBelow(p, root, o.filesWin())
+	if !ok {
+		return false
+	}
+	cur := root
+	for _, s := range below {
+		cur = filepath.Join(cur, s)
+		st, err := os.Lstat(cur)
+		if err != nil {
+			return false // a part that does not exist is no link
+		}
+		switch {
+		case st.Mode()&fs.ModeSymlink != 0:
+			real, err := filepath.EvalSymlinks(cur)
+			if err != nil {
+				return true // a dangling link
+			}
+			if _, _, in := o.rootOf(real, roots); !in {
+				return true
+			}
+		case st.Mode()&fs.ModeIrregular != 0:
+			return true // a junction or mount point
+		}
+	}
+	return false
+}
+
 func sameSegments(a, b string, win bool) bool {
 	as, bs := splitPath(a, win), splitPath(b, win)
 	if len(as) != len(bs) {
@@ -249,19 +303,24 @@ func filesListCap(o Options) capability.Capability {
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"path":{"type":"string","maxLength":1024,"description":"absolute path of a folder inside a released folder; omit to list the released folders. A relative path or a \\\\host\\share path is read as the one released folder it fits"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":500,"description":"entries per call (default 200)"},` +
-			`"after":{"type":"string","maxLength":260,"description":"list only names after this one (the previous call's next_after)"}}}`,
+			`"after":{"type":"string","maxLength":260,"description":"list only names after this one (the previous call's next_after)"}` +
+			releaseCheckProp(o) + `}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			o, err := o.forCall(ctx)
 			if err != nil {
 				return nil, err
 			}
 			var in struct {
-				Path  string `json:"path"`
-				Limit int    `json:"limit"`
-				After string `json:"after"`
+				Path         string `json:"path"`
+				Limit        int    `json:"limit"`
+				After        string `json:"after"`
+				CheckRelease bool   `json:"check_release"`
 			}
 			if err := decodeInput(raw, &in); err != nil {
 				return nil, err
+			}
+			if in.CheckRelease {
+				return o.releaseCheck(in.Path)
 			}
 			limit := in.Limit
 			if limit == 0 {

@@ -5,7 +5,8 @@ import { installEscape } from "../desktop/client";
 import de from "../i18n/de.json";
 import { parseRoute } from "../route";
 import { mockFetch } from "../test/mockFetch";
-import { artistsOf, flowLabel, groupSheets, kindClass, SheetsPage } from "./SheetsPage";
+import { artistsOf, groupSheets, SheetsPage } from "./SheetsPage";
+import { flowLabel, kindClass } from "./SheetBody";
 import type { Setlist, SheetDetail, SheetResearchJob, SheetSummary } from "./types";
 
 const SUMMARY: SheetSummary = {

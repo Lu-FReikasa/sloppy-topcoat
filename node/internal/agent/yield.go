@@ -198,7 +198,7 @@ func (a *Agent) notifyStreams(state string, reasons []string) int {
 // isIdle reports whether the node has nothing to do: nothing is loaded or loading, no benchmark
 // runs, no resident waits for a reload and the machine is not paused.
 func (a *Agent) isIdle(cfg *protocol.NodeConfig) bool {
-	if a.isPaused() || a.selfActivity() || hasAutoResidents(cfg) {
+	if a.isPaused() || a.selfActivity() || hasAutoResidents(cfg) || a.press.InEpisode() {
 		return false
 	}
 	_, _, r := a.config()

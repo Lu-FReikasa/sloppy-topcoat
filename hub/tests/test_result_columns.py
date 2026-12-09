@@ -4,8 +4,8 @@ shows the hub's label."""
 
 from topcoat_hub import result_columns as rc
 from topcoat_hub.project_check import row_lines
+from topcoat_hub.project_results import result_document
 from topcoat_hub.project_revise import unknown_refs
-from topcoat_hub.project_runs import result_document
 
 
 def test_a_column_is_known_by_its_role_in_either_language() -> None:

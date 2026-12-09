@@ -67,6 +67,10 @@ type Options struct {
 	// NoSystemd marks a host without systemd (Unraid, a container): journal.logs and service.* are
 	// not offered, and inventory, health.check and logs.search say so instead of failing.
 	NoSystemd bool
+	// NoDocker marks a host without Docker (no docker_host configured and no Docker socket at the
+	// default place): docker.* and compose.projects/compose.logs are not offered there (D132 rule 3),
+	// instead of answering every call with "cannot reach the Docker API".
+	NoDocker bool
 	// LogSources are the sources logs.digest reads (D133); empty = the containers (with Docker)
 	// and the journal (with systemd), as logs.search reads them.
 	LogSources []LogSource
@@ -188,8 +192,6 @@ func NewRegistry(o Options) *capability.Registry {
 	}
 	for _, cp := range []capability.Capability{
 		systemInfo(o), systemMemory(o), diskUsage(o),
-		dockerPS(o), dockerInspect(o), dockerLogs(o), dockerStats(o),
-		composeProjectsCap(o), composeLogs(o),
 		// collecting capabilities: one call instead of six
 		healthCheck(o), logsSearch(o),
 		// what runs here, for the hub's inventory
@@ -197,6 +199,16 @@ func NewRegistry(o Options) *capability.Registry {
 	} {
 		if err := r.Register(cp); err != nil {
 			panic(err) // a duplicate name is a programming error caught by the tests
+		}
+	}
+	// a host without Docker offers no Docker reads: they could only fail (D132 rule 3). A Docker
+	// host that is configured but wrong still offers them, so each call names the reason.
+	if !o.NoDocker {
+		for _, cp := range []capability.Capability{
+			dockerPS(o), dockerInspect(o), dockerLogs(o), dockerStats(o),
+			composeProjectsCap(o), composeLogs(o),
+		} {
+			mustRegister(r, cp)
 		}
 	}
 	if !o.NoSystemd {

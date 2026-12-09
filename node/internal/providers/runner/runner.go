@@ -78,6 +78,9 @@ type ModelBackend struct {
 	NoHost bool
 	// NCPUMoe is llama-server --n-cpu-moe (MoE experts of the first N layers stay in RAM); nil = off.
 	NCPUMoe *int
+	// KVCacheType is passed as --cache-type-k and --cache-type-v (f16, q8_0, q4_0); "" = llama.cpp's
+	// default (the loads are checked in llamaserver.go's ledger row).
+	KVCacheType string
 }
 
 // DownloadRequest describes a model download from Hugging Face.

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"testing"
@@ -83,7 +84,10 @@ func TestTransfer(t *testing.T) {
 	if _, err := os.Stat(dest + ".part"); !os.IsNotExist(err) {
 		t.Fatal(".part left behind")
 	}
-	if st, _ := os.Stat(dest); runtimePerm(st) != 0o600 {
+	if st, _ := os.Stat(dest); runtimePerm(st) != 0o640 {
+		if runtime.GOOS != "windows" {
+			t.Fatalf("mode %v: the model-runner part (#845) reads it through the node's group", st.Mode())
+		}
 		t.Logf("mode %v", st.Mode())
 	}
 	select {

@@ -1,7 +1,8 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, Suspense, type ErrorInfo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LayoutWindow, UiModuleInfo } from "../types";
 import { moduleMeta } from "./meta";
+import { PageLoadError, reloadGui } from "./lazyPage";
 import { renderModule, type ModuleCtx, type WindowCtx } from "./render";
 
 interface BoundaryProps {
@@ -23,13 +24,20 @@ class Boundary extends Component<BoundaryProps, { error: Error | null }> {
     console.error(`window ${this.props.label} failed:`, error, info.componentStack);
   }
 
+  /** A page whose chunk could not be fetched after a hub update stays missing: reload the GUI
+   *  (the desktop state is on the hub). Other failures draw the page again. */
+  retry() {
+    if (this.state.error instanceof PageLoadError) reloadGui();
+    else this.setState({ error: null });
+  }
+
   render() {
     if (!this.state.error) return this.props.children;
     return (
       <div className="ws-failed" role="alert">
         <p className="bad">{this.props.failedLabel}</p>
         <p className="muted small">{this.state.error.message}</p>
-        <button type="button" onClick={() => this.setState({ error: null })}>
+        <button type="button" onClick={() => this.retry()}>
           {this.props.retryLabel}
         </button>
       </div>
@@ -65,7 +73,11 @@ export function ModuleView({ win, ctx, winCtx, info }: Props) {
   }
   return (
     <Boundary label={win.id} retryLabel={t("layout.retry")} failedLabel={t("layout.failed", { module: title })}>
-      <div className="ws-page">{renderModule(win.module, ctx, win.props ?? {}, winCtx)}</div>
+      <div className="ws-page">
+        <Suspense fallback={<p className="muted ws-loading">{t("app.loading")}</p>}>
+          {renderModule(win.module, ctx, win.props ?? {}, winCtx)}
+        </Suspense>
+      </div>
     </Boundary>
   );
 }

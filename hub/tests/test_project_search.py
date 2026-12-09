@@ -13,9 +13,9 @@ from topcoat_hub import clock
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.project_digest import project_digest
 from topcoat_hub.project_filter import FilterError
+from topcoat_hub.project_saved_views import BUILTIN
 from topcoat_hub.project_store import Invalid, NotFound, ProjectStore
 from topcoat_hub.project_tools import ProjectTools
-from topcoat_hub.project_view_defs import BUILTIN
 from topcoat_hub.tools import Caller, ToolError
 
 NOW = datetime(2026, 10, 29, 12, 0, tzinfo=UTC)  # a Thursday

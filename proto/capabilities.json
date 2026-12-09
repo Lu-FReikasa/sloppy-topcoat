@@ -70,7 +70,7 @@
     {"name": "build.hub_image", "group": "build", "roles": ["build"], "note": "run by build.manage on an admin click (D80)"},
     {"name": "build.node_container_image", "group": "build", "roles": ["build"], "note": "run by build.manage on an admin click (D80)"},
     {"name": "build.smoke_test", "group": "build", "roles": ["build"], "note": "run by build.manage on an admin click (D80)"},
-    {"name": "files.list", "group": "files", "roles": [], "note": "offered only where a person released folders (tools.read_roots), or on a node that takes one-off folder releases (D137, tools.temp_read_roots)"},
+    {"name": "files.list", "group": "files", "roles": [], "note": "offered only where a person released folders (tools.read_roots), or on a node that takes one-off folder releases (D137, tools.temp_read_roots); there `check_release` asks whether a folder could be released, reading nothing"},
     {"name": "files.read", "group": "files", "roles": [], "note": "offered only where a person released folders (tools.read_roots), or on a node that takes one-off folder releases (D137, tools.temp_read_roots)"},
     {"name": "files.search", "group": "files", "roles": [], "note": "offered only where a person released folders (tools.read_roots), or on a node that takes one-off folder releases (D137, tools.temp_read_roots)"},
     {"name": "media.probe", "group": "files", "roles": [], "note": "offered only where a person released folders (tools.read_roots) and ffprobe is installed (Linux, the tools image)"},

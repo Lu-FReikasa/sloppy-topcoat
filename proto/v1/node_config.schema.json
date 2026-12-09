@@ -65,6 +65,11 @@
           "maximum": 1024,
           "description": "default CPU thread count (set from the benchmark's thread sweep)"
         },
+        "part": {
+          "type": "string",
+          "pattern": "^unix:///[A-Za-z0-9._/-]{1,200}$",
+          "description": "llamaserver: the socket of the model-runner part (D132 amendment, #845). llama-server then runs in that container (no network, no host data), started and reached through the socket; the runtime and models folders of the node's data folder must be the same volumes in both containers. Benchmarks are not offered then. Absent = local processes"
+        },
         "default_context_length": {
           "type": "integer",
           "minimum": 256,
@@ -167,6 +172,15 @@
                 "minimum": 0,
                 "maximum": 1000,
                 "description": "llama-server --n-cpu-moe: the expert weights of the first N layers of a Mixture-of-Experts model stay in the system RAM, the rest runs on the GPU (for a discrete GPU with less VRAM than the model needs); without gpu_layers all other layers go to the GPU without a fit; absent = off; unverified on real hardware"
+              },
+              "kv_cache_type": {
+                "type": "string",
+                "enum": [
+                  "f16",
+                  "q8_0",
+                  "q4_0"
+                ],
+                "description": "llama-server --cache-type-k and --cache-type-v: the type of the KV cache (keys and values); q8_0 takes about half the memory of f16, q4_0 about a quarter; absent = llama.cpp's default (f16); unverified on real hardware"
               }
             }
           }
@@ -801,6 +815,10 @@
           "description": "extra read-only directories with image models (besides <data dir>/image-models)"
         }
       }
+    },
+    "parts": {
+      "type": "boolean",
+      "description": "this node runs as one service with parts (D132 amendment, #845): the sockets of tools.docker_host (read proxy) and tools.docker_write_host (restart proxy) belong to containers of its stack. The node asks each part for its kind and version once per heartbeat, reports them as inventory.parts and does not offer a capability whose part does not answer. Absent or false = no parts (PCs, other hosts)"
     },
     "transfer": {
       "type": "object",

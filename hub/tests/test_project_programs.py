@@ -912,7 +912,7 @@ def test_a_theme_task_is_a_theme_program_and_its_result_is_checked_by_the_hub() 
     import json as _json
 
     from topcoat_hub.project_programs import default_program
-    from topcoat_hub.project_runs import theme_result
+    from topcoat_hub.project_results import theme_result
 
     assert default_program("dev", "Entwicklung: Windows XP Theme", "") == "theme_design"
     assert default_program("dev", "Fehler beheben", "") is None

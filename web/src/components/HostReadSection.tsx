@@ -11,6 +11,7 @@ import {
   withReadRoots,
   withWindowsChecks,
 } from "../hostRead";
+import { requestOpen } from "../layout/intent";
 import type { NodeDetail } from "../types";
 import { MediaDatabasesSection } from "./MediaDatabasesSection";
 
@@ -85,6 +86,15 @@ export function HostReadSection({ api, node, onSaved }: Props) {
     <section className="host-read">
       <h2>{t("hostRead.heading")}</h2>
       <p className="muted small">{t("hostRead.intro")}</p>
+      <p className="small">
+        <button
+          type="button"
+          className="link"
+          onClick={() => requestOpen({ module: "page.file-access", props: {} })}
+        >
+          {t("fileAccess.openAll")}
+        </button>
+      </p>
       {roots.length === 0 ? (
         <p className="muted">{t("hostRead.none")}</p>
       ) : (
