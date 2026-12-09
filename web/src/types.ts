@@ -357,6 +357,33 @@ export interface Conversation {
 }
 
 /** A task the secretary handed on, as its card in the conversation shows it (D112, #37). */
+/** One part of a check of an answer (D140): a second look, or an order to Research,
+ *  Development or Administration. */
+export interface CheckPart {
+  kind: "second_look" | "research" | "dev" | "admin";
+  question: string;
+  state: "running" | "done" | "failed";
+  reason: string | null;
+  /** An order's result through the private-data filter (D65). */
+  summary: string | null;
+  withheld: string[];
+  /** The second look's verdict and findings. */
+  review: { verdict: string; findings: Array<Record<string, unknown>> } | null;
+}
+
+/** The check of one answer (D140): its parts and the verdict the chat's model worded. */
+export interface CheckCard {
+  id: string;
+  conversation_id: string;
+  message_id: number;
+  status: "planning" | "running" | "done" | "failed";
+  planned: boolean;
+  parts: CheckPart[];
+  verdict: string | null;
+  verdict_state: "wording" | "worded" | "none" | null;
+  created_at: string | null;
+}
+
 export interface WorkCard {
   id: string;
   employee: string;

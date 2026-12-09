@@ -84,6 +84,48 @@ afterEach(() => {
   takeCompose("chat");
 });
 
+const RUNNING_CHECK = {
+  id: "k1",
+  conversation_id: "c1",
+  message_id: 2,
+  status: "planning",
+  planned: false,
+  parts: [],
+  verdict: null,
+  verdict_state: null,
+  created_at: null,
+};
+const DONE_CHECK = {
+  ...RUNNING_CHECK,
+  status: "done",
+  planned: true,
+  verdict: "Die Version ist nicht belegt; die Recherche fand 3.3.",
+  verdict_state: "worded",
+  parts: [
+    {
+      kind: "second_look",
+      question: "Hält die Antwort den Werkzeugergebnissen stand?",
+      state: "done",
+      reason: null,
+      summary: null,
+      withheld: [],
+      review: {
+        verdict: "hint",
+        findings: [{ claim: "3.2 ist aktuell", reason: "kein Beleg", evidence: null }],
+      },
+    },
+    {
+      kind: "research",
+      question: "Ist 3.2 die aktuelle Version?",
+      state: "done",
+      reason: null,
+      summary: "Version 3.3 ist aktuell.",
+      withheld: [],
+      review: null,
+    },
+  ],
+};
+
 describe("TalkPage", () => {
   it("offers the preview and the store click under a theme in an answer", async () => {
     const theme = {
@@ -1133,10 +1175,18 @@ describe("pointing at code (E8-01)", () => {
   });
 
   it("puts one 'Check' in the answer's footer as a small button, not as a bar of its own (#77, D140)", async () => {
+    let pressed = false;
     const mock = setup(
       { ...CONV, messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")] },
       [CONV],
-      { "POST /api/messages/2/review": { started: true } },
+      {
+        "POST /api/messages/2/check?language=de": () => {
+          pressed = true;
+          return jsonResponse(RUNNING_CHECK, 202);
+        },
+        "GET /api/conversations/c1/checks?language=de": () =>
+          jsonResponse(pressed ? [RUNNING_CHECK] : []),
+      },
     );
     const ask = await screen.findByRole("button", { name: "Prüfen" });
     // one per answer, in the line with the answer's time and number, none under the question
@@ -1145,9 +1195,64 @@ describe("pointing at code (E8-01)", () => {
     expect(footer?.textContent).toContain("#2");
     fireEvent.click(ask);
     await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/messages/2/review")).toBe(true),
+      expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/messages/2/check?language=de")).toBe(true),
     );
-    expect((ask as HTMLButtonElement).disabled).toBe(true);
+    // the planned check runs: its card stands under the answer, the button waits for it
+    const card = await screen.findByTestId("check-card");
+    expect(card.textContent).toContain("Prüfung wird geplant");
+    expect(screen.getByRole("button", { name: "Wird geprüft …" })).toHaveProperty("disabled", true);
+  });
+
+  it("shows a checked answer's verdict and its parts folded, instead of the old note (D140)", async () => {
+    setup(
+      { ...CONV, messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")] },
+      [CONV],
+      {
+        "GET /api/conversations/c1/checks?language=de": [DONE_CHECK],
+        "GET /api/conversations/c1/reviews": [
+          {
+            id: "r1",
+            conversation_id: "c1",
+            message_id: 2,
+            verdict: "hint",
+            findings: [{ claim: "3.2 ist aktuell", reason: "kein Beleg", evidence: null }],
+            reviewer_model: "m",
+            reviewer_node: null,
+            same_model: false,
+            author_model: "a",
+            author_node: null,
+            seen: false,
+            created_at: null,
+          },
+        ],
+      },
+    );
+    const verdict = await screen.findByTestId("check-verdict");
+    expect(verdict.textContent).toBe("Die Version ist nicht belegt; die Recherche fand 3.3.");
+    const parts = screen.getAllByTestId("check-part");
+    expect(parts.map((p) => p.querySelector(".check-part-who")?.textContent)).toEqual([
+      "Zweiter Blick",
+      "Recherche",
+    ]);
+    expect(parts[0]!.textContent).toContain("3.2 ist aktuell");
+    expect(parts[1]!.textContent).toContain("Version 3.3 ist aktuell.");
+    expect(screen.getByTestId("check-card-state").textContent).toBe("Geprüft");
+    expect(screen.getByRole("button", { name: "Prüfen" })).toHaveProperty("disabled", false);
+  });
+
+  it("shows no verdict line when the model could not word one (D140)", async () => {
+    setup(
+      { ...CONV, messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")] },
+      [CONV],
+      {
+        "GET /api/conversations/c1/checks?language=de": [
+          { ...DONE_CHECK, verdict: null, verdict_state: "none" },
+        ],
+      },
+    );
+    await screen.findByTestId("check-card");
+    expect(screen.queryByTestId("check-verdict")).toBeNull();
+    expect(screen.getAllByTestId("check-part")).toHaveLength(2);
   });
 });
 

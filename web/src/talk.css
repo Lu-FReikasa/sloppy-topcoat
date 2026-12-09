@@ -653,6 +653,71 @@
   color: var(--muted);
 }
 
+/* The check of an answer (D140): the verdict the chat's model worded, then each part folded.
+   The card's stripe is the accent; each part carries its application's colour as a dot. */
+.check-card {
+  border-left-color: var(--accent, hsl(210 60% 50%));
+}
+
+.check-card-verdict {
+  margin: 0.35rem 0 0;
+}
+
+.check-parts {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.45rem 0 0;
+  padding: 0.4rem 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.check-part > details > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.6rem;
+  padding: 0.15rem 0;
+  cursor: pointer;
+}
+
+.check-part-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.check-part-who::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: hsl(var(--pg-hue, 140) 60% 50%);
+}
+
+.check-part-question {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+
+.check-part-body {
+  padding: 0 0 0.35rem 1rem;
+}
+
+.check-part-review {
+  margin: 0.2rem 0 0;
+}
+
+.check-part-findings {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.check-part-why {
+  color: var(--muted);
+}
+
 /* "try again" beside "talk directly" (#849): apart, and wrapping on a phone */
 .work-card-actions {
   display: flex;
