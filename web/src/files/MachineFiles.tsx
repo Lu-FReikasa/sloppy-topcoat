@@ -327,7 +327,7 @@ export function MachineFiles({
         <button
           type="button"
           className="link"
-          onClick={() => requestOpen({ module: "page.file_access", props: {} })}
+          onClick={() => requestOpen({ module: "page.file-access", props: {} })}
         >
           {t("fileAccess.title")}
         </button>

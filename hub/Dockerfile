@@ -5,8 +5,10 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
-# spatial.test.ts reads the cases it shares with the desktop client (../../../proto/ui from src/desktop).
+# spatial.test.ts reads the cases it shares with the desktop client (../../../proto/ui from src/desktop);
+# the Files › Access page shows the release deny list from proto/files (D139).
 COPY proto/ui/ /proto/ui/
+COPY proto/files/ /proto/files/
 RUN npm run build
 
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016

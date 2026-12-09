@@ -5020,9 +5020,9 @@
     "noLasting": "No machine has folders or Windows checks switched on.",
     "noFolders": "No folders saved.",
     "windowsOn": "Windows checks are on (fixed read-only scripts of the node).",
-    "nodeDeny": "This machine also never reads:",
-    "never": "Never readable, whatever a card says",
-    "neverIntro": "No release and no saved folder opens these. Each node checks them again on every read.",
+    "nodeDeny": "Releases on this machine also never read:",
+    "never": "Never released, whatever a card says",
+    "neverIntro": "No folder release opens these: each node checks them again on every read under a release. Saved folders are not covered by this list; there the node refuses only its own secret names (keys, .env files, .ssh, browser profiles and the like), on every read.",
     "neverPlaces": "Whole drives, the Windows folder, user profiles (they come later with the desktop helper) and whole system folders are never released.",
     "neverSecrets": "Password stores, browser data, keys, mail and wallets: the folder and file names below, plus the node's own secret names (keys, .env files, .ssh and the like).",
     "neverLinux": "On a Linux machine: the system folders listed below.",
@@ -5030,7 +5030,8 @@
     "denyFolders": "Folder names",
     "denyFiles": "File names",
     "denyLinux": "Linux folders",
-    "openAll": "All releases and access in Files"
+    "openAll": "All releases and access in Files",
+    "openConversation": "Open the conversation"
   },
   "machineFiles": {
     "title": "Machines",

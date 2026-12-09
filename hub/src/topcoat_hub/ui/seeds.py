@@ -213,7 +213,7 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
         "Files",
         "[]",
         45,
-        ["page.files", "page.machine-files", "page.file_access"],
+        ["page.files", "page.machine-files", "page.file-access"],
         _NO_TOOLS,
         "admin",
     ),

@@ -447,7 +447,7 @@ export function renderModule(
       return <DevWorkshop api={api} nodes={nodes} />;
     case "page.files":
       return <FilesPage api={api} nodes={nodes} />;
-    case "page.file_access":
+    case "page.file-access":
       return <AccessPage api={api} nodes={nodes} />;
     case "page.machine-files":
       return <MachineFiles api={api} nodes={nodes} />;
