@@ -58,7 +58,7 @@ function PartRow({ part }: { part: NodePart }) {
             {t(`nodeParts.needs.${part.kind}`, { defaultValue: "" })}
           </span>
         )}
-        {part.detail && <span className="small"> ({part.detail})</span>}
+        {part.detail && <span className="muted small"> ({part.detail})</span>}
       </dd>
     </>
   );

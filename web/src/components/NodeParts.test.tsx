@@ -26,9 +26,9 @@ describe("the parts of a node (#845)", () => {
 
   it("lists each part with its state and no warning when all answer", () => {
     render(<PartsSection parts={[OK]} />);
-    expect(screen.getByTestId("node-part-docker-read-proxy").textContent).toContain(
-      "0.2.40",
-    );
+    expect(
+      screen.getByTestId("node-part-docker-read-proxy").textContent,
+    ).toContain("0.2.40");
     expect(screen.queryByTestId("node-parts-warning")).toBeNull();
   });
 
