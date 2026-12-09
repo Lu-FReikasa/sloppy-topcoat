@@ -4,6 +4,9 @@
 //! which windows are open and which element has the focus; it changes nothing and opens no port.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod capture;
+#[cfg(windows)]
+mod capture_win;
 mod guide;
 #[cfg(windows)]
 mod guide_win;

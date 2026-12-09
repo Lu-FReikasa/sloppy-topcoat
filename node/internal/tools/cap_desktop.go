@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"topcoat/node/internal/deskhelper"
 	"topcoat/node/internal/providers/capability"
@@ -165,9 +166,72 @@ func desktopCaps(o Options) []capability.Capability {
 				}, nil
 			},
 		},
+		desktopCapture(o, rules, extra),
 		desktopGuide(o, rules, extra),
 		desktopGuideStatus(o, rules),
 		desktopGuideControl(o),
+	}
+}
+
+// desktopCapture takes the picture of one window (#323, D131): the last resort for a program that
+// shows nothing to UI Automation (games, custom-drawn apps). Same rules as desktop.tree: the window
+// must be one desktop.windows lists now, and the node decides again on the window the helper took.
+// The picture goes to the hub only; the hub hands it to a vision model on the person's own nodes
+// and gives the agent that model's description, never the pixels.
+func desktopCapture(o Options, rules deskhelper.Rules, extra []string) capability.Capability {
+	return fn{
+		name: "desktop.capture",
+		desc: "Look at one window that desktop.windows listed (by its handle) when desktop.tree shows nothing useful " +
+			"(games, custom-drawn programs): its picture goes to a local vision model, which answers question (or " +
+			"describes the window). Never the whole screen. Windows shows a yellow border around the window while it " +
+			"is taken. The window must be one desktop.windows lists now, under the same rules. Read-only. " +
+			desktopUntrusted,
+		schema: `{"type":"object","additionalProperties":false,"required":["handle"],"properties":{` +
+			`"handle":{"type":"string","pattern":"^0x[0-9a-f]{1,16}$","description":"the window's handle as desktop.windows gave it"},` +
+			`"question":{"type":"string","maxLength":500,"description":"what to look for in the window; empty: describe it"}}}`,
+		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var in struct {
+				Handle   string `json:"handle"`
+				Question string `json:"question"`
+			}
+			if err := decodeInput(raw, &in); err != nil {
+				return nil, err
+			}
+			if !windowHandle.MatchString(in.Handle) {
+				return nil, inputErr("handle: a window handle as desktop.windows gives it, such as 0x1a2b")
+			}
+			if utf8.RuneCountInString(in.Question) > 500 {
+				return nil, inputErr("question: at most 500 characters")
+			}
+			rep, err := o.Desktop.Ask(ctx, deskhelper.Request{Op: deskhelper.OpCapture, Deny: extra, Handle: in.Handle})
+			switch {
+			case errors.Is(err, deskhelper.ErrNoHelper):
+				return nil, errors.New("no desktop helper runs: nobody is logged on at this PC, or the helper is not installed")
+			case err != nil && strings.Contains(err.Error(), "unknown request"):
+				return nil, errors.New("the desktop helper on this PC is older than the node and cannot look at a window: update it")
+			case err != nil:
+				return nil, err
+			}
+			withheld := func(unverified bool) (any, error) {
+				return map[string]any{"withheld": true, "browsers_unverified": unverified, "untrusted": desktopUntrusted}, nil
+			}
+			if rep.Withheld > 0 || rep.Window == nil || rep.Window.Handle != in.Handle {
+				return withheld(rep.BrowsersUnverified > 0)
+			}
+			if _, n, unverified := rules.FilterWindows([]deskhelper.Window{*rep.Window}); n > 0 {
+				return withheld(unverified > 0)
+			}
+			if err := deskhelper.CheckImage(rep.Image); err != nil {
+				return nil, err
+			}
+			window := rep.Window.Public()
+			var n int
+			window.Title, n = Mask(window.Title)
+			return map[string]any{
+				"window": window, "image": rep.Image, "question": in.Question, "withheld": false,
+				"browsers_unverified": false, "masked": n, "untrusted": desktopUntrusted,
+			}, nil
+		},
 	}
 }
 

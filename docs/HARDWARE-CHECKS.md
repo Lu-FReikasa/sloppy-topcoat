@@ -87,6 +87,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `desktop/src-tauri/src/lib.rs` | the sign-in redirect inside WebView2 | sign in through the identity provider |
 | `desktop/README.md` | the overlay key, the WebView2 prompts, the arranger, the window fixes | the steps of the README once |
 | `desktop/helper/src/win.rs` | everything (type-checked without Windows); that a browser's extension popups are owned windows the frame check sees with their owner (#563) | a desktop read through the helper; one guide step with an extension popup open over the target |
+| `desktop/helper/src/capture_win.rs` | everything (type-checked without Windows): `Windows.Graphics.Capture` of one window, the staging copy, the JPEG encoder (#323) | `desktop.capture` of a game or a custom-drawn window with a vision model loaded; a minimised window gives the "no picture" error |
 | `desktop/helper/src/guide_win.rs` | everything (type-checked without Windows) | one guide ("show me") from start to end |
 | `web/scripts/overlay-capture.mjs` | attaching to the client's WebView2, the shot of a see-through window | `npm run overlay-capture` |
 

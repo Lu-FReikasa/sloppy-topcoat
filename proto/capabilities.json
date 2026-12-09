@@ -98,6 +98,7 @@
     {"name": "desktop.focus", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131)"},
     {"name": "desktop.windows", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131)"},
     {"name": "desktop.tree", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131)"},
+    {"name": "desktop.capture", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131, #323); the hub hands the picture to a vision model on a node and drops it"},
     {"name": "desktop.guide", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131, #318); state-changing: only through capability.execute after the person's click on the Show me card"},
     {"name": "desktop.guide_status", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131, #318)"},
     {"name": "desktop.guide_control", "group": "desktop", "roles": [], "note": "offered only on Windows nodes; asks the desktop helper in the person's session (D131, #318)"},

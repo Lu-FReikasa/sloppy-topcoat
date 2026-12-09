@@ -858,6 +858,11 @@ impl Desktop for Uia {
     fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String> {
         unsafe { read_hkcu(path) }
     }
+
+    fn capture(&self, handle: &str, max_side: u32) -> Result<crate::capture::Image, String> {
+        let hwnd = parse_handle(handle).ok_or("not a window handle")?;
+        crate::capture_win::capture(hwnd, max_side)
+    }
 }
 
 /// One key below HKCU (this helper runs as the person, so HKCU is their own hive), 64-bit view.
