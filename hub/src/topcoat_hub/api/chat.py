@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import (
+    akten,
     app_scope,
     chat,
     chat_images,
@@ -31,6 +32,7 @@ from topcoat_hub import (
 )
 from topcoat_hub.api.answers import EventStream
 from topcoat_hub.api.chat_answers import (
+    AktenBoard,
     ChatModel,
     ChatSettings,
     ConversationDetail,
@@ -47,6 +49,8 @@ from topcoat_hub.api.chat_answers import (
     Stopped,
     Thread,
     ToolsOverview,
+    TurnFilingOut,
+    TurnFilings,
     WorkCard,
 )
 from topcoat_hub.api.research import may_research
@@ -82,6 +86,7 @@ from topcoat_hub.models import (
     User,
 )
 from topcoat_hub.personas import PersonaError, PersonaStore
+from topcoat_hub.project_base import ProjectError
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.segments import SegmentStore, parse_breaks, split
@@ -406,6 +411,56 @@ async def conversation_orders(
             raise _http(404, "not_found", "unknown conversation")
     lang = await _card_language(request, user, language)
     return await secretary.cards(services(request).sessionmaker, user.uuid, conversation_id, lang)
+
+
+@router.get("/conversations/{conversation_id}/akten", response_model=TurnFilings)
+async def conversation_akten(
+    conversation_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    """Which Akte each turn of the conversation belongs to (D138 step 5): the chips."""
+    async with services(request).sessionmaker() as db:
+        if await ChatStore(db, user.uuid).get_conversation(conversation_id) is None:
+            raise _http(404, "not_found", "unknown conversation")
+    filings = akten.TurnFilings(services(request).sessionmaker)
+    return {"filings": await filings.of_conversation(user.uuid, conversation_id)}
+
+
+class FileBody(BaseModel):
+    """The person files a turn: into an open Akte, or into none (``null``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: uuid.UUID | None
+
+
+@router.put(
+    "/conversations/{conversation_id}/akten/{message_id}",
+    response_model=TurnFilingOut,
+)
+async def file_turn(
+    conversation_id: uuid.UUID,
+    message_id: int,
+    body: FileBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """The person's click on a chip: file the turn here, confirm a suggestion, file it elsewhere
+    or into none. A line in the Akte's Verlauf names the conversation and the message."""
+    filings = akten.TurnFilings(services(request).sessionmaker)
+    try:
+        return await filings.file(
+            user.uuid, conversation_id, message_id, body.project_id, by="person"
+        )
+    except ProjectError:
+        raise _http(404, "not_found", "unknown message or Akte") from None
+
+
+@router.get("/akten/board", response_model=AktenBoard)
+async def akten_board(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
+    """The Akten beside the conversation with Clipper (D138): new, in progress, waiting for you,
+    done."""
+    async with services(request).sessionmaker() as db:
+        return await akten.board(db, user.uuid)
 
 
 @router.post("/orders/{order_id}/direct", response_model=DirectTalk)

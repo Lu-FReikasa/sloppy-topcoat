@@ -24,6 +24,7 @@ from sqlalchemy import select, update
 
 from topcoat_hub import (
     agent_contract,
+    akten,
     answer_gate,
     answer_guard,
     app_scope,
@@ -2211,12 +2212,83 @@ async def _secretary_route(
         f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
         for role, text in turn.history[:-1][-SECRETARY_TURNS:]
     ]
+    async with state.sessionmaker() as db:
+        desk = await akten.desk(db, user.uuid)
     decision = await secretary.route(
-        state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier)
+        state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier), desk=desk
     )
+    if decision is not None and turn.message_id is not None:
+        await _file_turn(request, user, turn, decision, desk)
     if decision is None or not (decision.hands_on or decision.asks_status):
         return None  # the secretary answers it itself, as before
     return decision
+
+
+async def _file_turn(
+    request: Request,
+    user: CurrentUser,
+    turn: Turn,
+    decision: secretary.Route,
+    desk: akten.Desk,
+) -> None:
+    """D138 step 5: which Akte this turn belongs to, as the routing said. An open Akte is filed
+    into (or only suggested, under the measured bar); "neu" becomes a create card the person
+    clicks (D83: nothing is created without it); "keine" files it into none. A filing that cannot
+    be written does not stop the answer."""
+    state = services(request)
+    filings = akten.TurnFilings(state.sessionmaker)
+    conversation, message = turn.conversation_id, turn.message_id or 0
+    try:
+        akte = desk.akte(decision.akte)
+        if akte is not None:
+            await filings.file(
+                user.uuid, conversation, message, akte.id,
+                by="routing", suggest=not state.settings.akten_file_turns,
+            )  # fmt: skip
+        elif decision.akte == akten.NEW_WORD and decision.akte_title.strip():
+            ablage = desk.ablage(decision.ablage)
+            if ablage is None:
+                return
+            card, name = await _create_card(request, user, ablage, decision.akte_title.strip())
+            await filings.propose(user.uuid, conversation, message, ablage, name, card)
+        elif decision.akte == akten.NONE_WORD:
+            await filings.file(user.uuid, conversation, message, None, by="routing")
+    except (ProjectError, ValueError) as exc:
+        log.info("akten: the turn was not filed (%s)", exc)
+
+
+async def _create_card(
+    request: Request, user: CurrentUser, ablage: uuid.UUID, title: str
+) -> tuple[uuid.UUID, str]:
+    """The create card of a new Akte under ``ablage``: a change set of one ``project.create``,
+    run by the person's click like every prepared call (X4). Returns the card and the title it
+    shows (a taken title gets a number)."""
+    from topcoat_hub.project_changesets import ChangeSetStore
+    from topcoat_hub.project_write_tools import preview
+
+    state = services(request)
+    store = ProjectStore(state.sessionmaker, PERSON, state.settings.hub_timezone)
+    taken = {p.title for p in await store.list_projects(user.uuid, include_trashed=True)}
+    name, n = title[: akten.TITLE_CHARS], 2
+    while name in taken:  # the click would fail on a taken title
+        name, n = f"{title[: akten.TITLE_CHARS - 5]} ({n})", n + 1
+    args = {"title": name, "parent_id": str(ablage)}
+    shown = await preview(store, user.uuid, "project.create", args)
+    row = await ChangeSetStore(state.sessionmaker, state.settings.hub_timezone).stage_call(
+        user.uuid, None, None, "project.create", args, shown
+    )
+    return row.id, name
+
+
+async def _akten_block(request: Request, user: CurrentUser, turn: Turn) -> str:
+    """Clipper's standing context of the Akten (D138 step 5): one line per open Akte, never its
+    content. Only in the assistant's own conversation, while the secretary routes."""
+    state = services(request)
+    if turn.application != "chat" or not state.settings.secretary_routing:
+        return ""
+    async with state.sessionmaker() as db:
+        lines = akten.standing_lines(await akten.desk(db, user.uuid), turn.language)
+    return lines + "\n\n" if lines else ""
 
 
 SECRETARY_SAY = {
@@ -2270,10 +2342,16 @@ async def _secretary_events(
         try:
             if refused:  # the worker's row keeps the pinned node free: no run that fails later
                 raise ValueError(refused)
+            filed = (
+                await akten.TurnFilings(state.sessionmaker).project_of(user.uuid, turn.message_id)
+                if turn.message_id is not None
+                else None
+            )
             handed = await secretary.hand_on(
                 service, user.uuid, user.is_admin, turn.conversation_id, decision,
                 chat_message_id=turn.message_id,
                 model=turn.pinned,  # the worker's run keeps the pin (not a stand-in of the answer)
+                project_id=filed,  # D138 step 5: the order goes into the Akte the turn is filed in
             )  # fmt: skip
         except (ValueError, ProjectError) as exc:
             text = say["failed"].format(reason=str(exc)[:200], who=who)

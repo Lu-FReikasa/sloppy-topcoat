@@ -313,7 +313,9 @@ def test_in_chat_a_reading_task_is_handed_on_without_a_click(
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
     asked: list[str] = []
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         asked.append(text)
         if "how far" in text:
             return secretary.Route("status")
@@ -339,7 +341,9 @@ def test_in_chat_the_secretary_answering_itself_keeps_the_answer(
 ) -> None:
     client.app.state.settings.secretary_routing = True
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         return secretary.Route("answer")
 
     monkeypatch.setattr(secretary, "route", route)
@@ -408,7 +412,9 @@ def test_a_work_card_stands_under_the_message_that_handed_it_on(
     fake = QueueFake(client.app.state.sessionmaker)
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         return secretary.Route("hand_on", "admin", "Look at the disk usage", (), False)
 
     monkeypatch.setattr(secretary, "route", route)
@@ -532,7 +538,9 @@ def test_in_chat_a_refused_hand_on_says_so_instead_of_handed(
     fake = QueueFake(client.app.state.sessionmaker, refuse="too many tasks")
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         return secretary.Route("hand_on", "research", "Compare two backup tools", (), True)
 
     monkeypatch.setattr(secretary, "route", route)

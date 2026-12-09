@@ -1,0 +1,487 @@
+"""Akten in the conversation with Clipper (D138 step 5): the open Akten one routing call may name,
+the standing lines Clipper sees, and which Akte each turn was filed into.
+
+* **The desk** (:func:`desk`): the person's open Akten (projects directly under an Ablage, active
+  or paused, not in the trash), at most :data:`MAX_OPEN`, the most recently active first, and the
+  Ablagen a new Akte may go into. The routing form's ``akte`` enum holds only these ids, so a
+  grammar cannot name another one, and :meth:`TurnFilings.file` checks them again.
+* **Standing lines** (:func:`standing_lines`): one line per open Akte (title, Ablage, state,
+  whether it waits for the person). Never its content: Clipper reads an Akte only when asked.
+* **Filings** (:class:`TurnFilings`): one row per answer of the conversation. The routing files
+  a turn, or only suggests the Akte while the measured hit rate is under the bar (setting
+  ``akten_file_turns``); the person files, re-files or confirms with one click. "New Akte" is a
+  create card (a change set of one, X4): nothing is created without the person's click (D83).
+  Every filing into an Akte is a line in its Verlauf naming the conversation and the message.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
+
+from topcoat_hub.clock import hub_now
+from topcoat_hub.models import (
+    Message,
+    Project,
+    ProjectChangeSet,
+    ProjectEvent,
+    TurnFiling,
+)
+from topcoat_hub.project_base import NotFound, owned
+from topcoat_hub.project_events import Actor, EventLog
+
+MAX_OPEN = 12  # open Akten one routing call may name (plan step 1, measured in step 0)
+OPEN_STATES = ("active", "paused")
+TITLE_CHARS = 80
+LINE_CHARS = 160
+FILED, SUGGESTED, PROPOSED, NONE = "filed", "suggested", "proposed", "none"
+# the routing form's words for "a new Akte" and "no Akte" (as measured in step 0, #838)
+NEW_WORD, NONE_WORD = "neu", "keine"
+
+
+@dataclass(frozen=True)
+class OpenAkte:
+    id: uuid.UUID
+    title: str
+    ablage_id: uuid.UUID
+    ablage: str
+    status: str
+    waits: bool  # a card of this Akte waits for the person's click
+
+
+@dataclass(frozen=True)
+class Desk:
+    akten: tuple[OpenAkte, ...]
+    ablagen: tuple[tuple[uuid.UUID, str], ...]
+
+    def akte(self, key: str) -> OpenAkte | None:
+        return next((a for a in self.akten if str(a.id) == key), None)
+
+    def ablage(self, title: str) -> uuid.UUID | None:
+        return next((i for i, t in self.ablagen if t == title), None)
+
+
+async def desk(db: AsyncSession, user_id: uuid.UUID) -> Desk:
+    """The person's open Akten (most recently active first, at most MAX_OPEN) and Ablagen."""
+    parent = aliased(Project)
+    last = (
+        select(ProjectEvent.project_id, func.max(ProjectEvent.at).label("at"))
+        .where(ProjectEvent.user_id == user_id)
+        .group_by(ProjectEvent.project_id)
+        .subquery()
+    )
+    rows = (
+        await db.execute(
+            select(Project, parent.title, last.c.at)
+            .join(parent, parent.id == Project.parent_id)
+            .outerjoin(last, last.c.project_id == Project.id)
+            .where(
+                owned(Project, user_id),
+                parent.parent_id.is_(None),
+                parent.trashed_at.is_(None),
+                Project.trashed_at.is_(None),
+                Project.status.in_(OPEN_STATES),
+            )
+            .order_by(last.c.at.desc().nulls_last(), Project.title)
+            .limit(MAX_OPEN)
+        )
+    ).all()
+    ids = [p.id for p, _, _ in rows]
+    waiting = set(
+        (
+            await db.scalars(
+                select(ProjectChangeSet.project_id).where(
+                    ProjectChangeSet.user_id == user_id,
+                    ProjectChangeSet.status == "pending",
+                    ProjectChangeSet.project_id.in_(ids),
+                )
+            )
+        ).all()
+    )
+    ablagen = (
+        await db.execute(
+            select(Project.id, Project.title)
+            .where(
+                owned(Project, user_id),
+                Project.parent_id.is_(None),
+                Project.trashed_at.is_(None),
+                Project.status.in_(OPEN_STATES),
+            )
+            .order_by(Project.title)
+        )
+    ).all()
+    return Desk(
+        akten=tuple(
+            OpenAkte(p.id, p.title, p.parent_id, ablage, p.status, p.id in waiting)
+            for p, ablage, _ in rows
+        ),
+        ablagen=tuple((i, t) for i, t in ablagen),
+    )
+
+
+# --- the routing form ---------------------------------------------------------------------------
+
+AKTE_PROMPT = """\
+Every message also belongs to at most one Akte. An Akte is one running case of the person (a \
+problem, a task, a plan) and lies in an Ablage (a subject area). "akte": the id of the open Akte \
+the message continues: a follow-up, an answer to your question, "this one"/"that", a status \
+question about it, or a return to it after other topics. "neu" when the message starts a new case \
+that is worth an Akte: a task for an employee, or something the person wants to follow up over \
+time, and none of the open Akten covers it. "keine" for small talk, thanks, a greeting, a quick \
+question you answer at once, or a general "how far is everything?". Two Akten can sound alike: \
+pick by what the message is about, not by single words; when no open Akte fits, it is "neu" or \
+"keine", never the nearest one. "ablage": with "neu" the Ablage the new Akte belongs in, else \
+"keine". "akte_title": with "neu" a short title for the new Akte, in the person's language, else \
+"".\
+"""
+
+
+def form_fields(d: Desk) -> dict[str, Any]:
+    """The three Akte fields of the routing form; ``akte`` names only the open Akten."""
+    return {
+        "akte": {"enum": [str(a.id) for a in d.akten] + [NEW_WORD, NONE_WORD]},
+        "ablage": {"enum": [t for _, t in d.ablagen] + [NONE_WORD]},
+        "akte_title": {"type": "string", "maxLength": TITLE_CHARS},
+    }
+
+
+def form_prompt(d: Desk) -> str:
+    """The Akte rules and the open Akten, one line each (title and Ablage, never content)."""
+    out = [AKTE_PROMPT, "", "Ablagen: " + (", ".join(t for _, t in d.ablagen) or "none")]
+    out.append("Open Akten:" if d.akten else "Open Akten: none")
+    out += [f"- {a.id} (Ablage {a.ablage}): {a.title}" for a in d.akten]
+    return "\n".join(out)
+
+
+STATE_WORDS = {
+    "en": {"active": "open", "paused": "paused", "waits": "waits for you"},
+    "de": {"active": "offen", "paused": "pausiert", "waits": "wartet auf dich"},
+}
+
+
+def standing_lines(d: Desk, language: str = "en") -> str:
+    """What Clipper knows of the Akten without reading one: one line per open Akte."""
+    if not d.akten:
+        return ""
+    words = STATE_WORDS.get(language[:2], STATE_WORDS["en"])
+    lines = [
+        "The person's open Akten (cases), one line each. You know only these lines; to say what "
+        "is in an Akte, the person opens it or asks you to read it:"
+    ]
+    for a in d.akten:
+        state = words.get(a.status, a.status) + (f", {words['waits']}" if a.waits else "")
+        lines.append(f"- {a.title} (Ablage {a.ablage}; {state})"[:LINE_CHARS])
+    return "\n".join(lines)
+
+
+# --- filings ------------------------------------------------------------------------------------
+
+
+def _view(row: TurnFiling, project: Project | None, ablage: str | None) -> dict[str, Any]:
+    return {
+        "message_id": row.message_id,
+        "state": row.state,
+        "by": row.by,
+        "project_id": str(row.project_id) if row.project_id else None,
+        "title": project.title if project is not None else row.title,
+        "ablage": ablage,
+        "change_set_id": str(row.change_set_id) if row.change_set_id else None,
+    }
+
+
+class TurnFilings:
+    """The filings of the person's turns; every method is scoped by ``user_id``."""
+
+    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+        self.sm = sessionmaker
+
+    async def _turn(
+        self, db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID, message_id: int
+    ) -> Message:
+        message = await db.scalar(
+            select(Message).where(
+                Message.id == message_id,
+                Message.user_id == user_id,
+                Message.conversation_id == conversation_id,
+                Message.role == "assistant",
+            )
+        )
+        if message is None:
+            raise NotFound("message")
+        return message
+
+    async def _open_akte(self, db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID):
+        """An Akte a turn may be filed into: the person's, directly under an Ablage, open."""
+        project = await db.scalar(
+            select(Project).where(Project.id == project_id, owned(Project, user_id))
+        )
+        if project is None:
+            raise NotFound("project")
+        parent = await db.get(Project, project.parent_id) if project.parent_id is not None else None
+        if (
+            parent is None
+            or parent.parent_id is not None
+            or project.trashed_at is not None
+            or project.status not in OPEN_STATES
+        ):
+            raise NotFound("project")  # not an open Akte: answered like a missing one
+        return project
+
+    async def _put(
+        self,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: int,
+        **fields: Any,
+    ) -> TurnFiling:
+        row = await db.scalar(
+            select(TurnFiling)
+            .where(TurnFiling.user_id == user_id, TurnFiling.message_id == message_id)
+            .with_for_update()
+        )
+        now = hub_now()
+        if row is None:
+            row = TurnFiling(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                conversation_id=conversation_id,
+                message_id=message_id,
+                created_at=now,
+                title="",
+            )
+            db.add(row)
+        for key in ("project_id", "ablage_id", "change_set_id"):
+            setattr(row, key, None)
+        row.title = ""
+        for key, value in fields.items():
+            setattr(row, key, value)
+        row.updated_at = now
+        await db.flush()
+        return row
+
+    async def _line(
+        self,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        project: Project,
+        conversation_id: uuid.UUID,
+        message_id: int,
+        by: str,
+    ) -> None:
+        actor = Actor(
+            "person" if by == "person" else "app",
+            app=None if by == "person" else "assistant",
+            conversation_id=conversation_id,
+            message_id=message_id,
+        )
+        await EventLog.record(
+            db,
+            user_id,
+            project,
+            "turn.filed",
+            payload={"conversation_id": str(conversation_id), "message_id": message_id},
+            actor=actor,
+        )
+
+    async def file(
+        self,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: int,
+        project_id: uuid.UUID | None,
+        *,
+        by: str = "person",
+        suggest: bool = False,
+    ) -> dict[str, Any]:
+        """File the turn into the open Akte ``project_id`` (``None``: into no Akte). With
+        ``suggest`` the Akte is only suggested (the routing under the bar): no Verlauf line until
+        the person confirms."""
+        async with self.sm() as db:
+            await self._turn(db, user_id, conversation_id, message_id)
+            project = None
+            if project_id is None:
+                row = await self._put(db, user_id, conversation_id, message_id, state=NONE, by=by)
+            else:
+                project = await self._open_akte(db, user_id, project_id)
+                state = SUGGESTED if suggest else FILED
+                row = await self._put(
+                    db, user_id, conversation_id, message_id,
+                    state=state, project_id=project.id, by=by,
+                )  # fmt: skip
+                if state == FILED:
+                    await self._line(db, user_id, project, conversation_id, message_id, by)
+            ablage = await self._ablage_title(db, project)
+            await db.commit()
+            return _view(row, project, ablage)
+
+    async def propose(
+        self,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: int,
+        ablage_id: uuid.UUID,
+        title: str,
+        change_set_id: uuid.UUID,
+    ) -> dict[str, Any]:
+        """The turn waits on the create card of a new Akte."""
+        async with self.sm() as db:
+            await self._turn(db, user_id, conversation_id, message_id)
+            row = await self._put(
+                db, user_id, conversation_id, message_id,
+                state=PROPOSED, ablage_id=ablage_id, title=title[:200],
+                change_set_id=change_set_id, by="routing",
+            )  # fmt: skip
+            ablage = await db.scalar(
+                select(Project.title).where(Project.id == ablage_id, owned(Project, user_id))
+            )
+            await db.commit()
+            return _view(row, None, ablage)
+
+    async def _ablage_title(self, db: AsyncSession, project: Project | None) -> str | None:
+        if project is None or project.parent_id is None:
+            return None
+        return await db.scalar(select(Project.title).where(Project.id == project.parent_id))
+
+    async def of_conversation(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> list[dict[str, Any]]:
+        """The filings of one conversation, oldest first. A proposal whose card was clicked
+        becomes a filing into the new Akte here (the card's result names it)."""
+        async with self.sm() as db:
+            rows = (
+                await db.scalars(
+                    select(TurnFiling)
+                    .where(
+                        TurnFiling.user_id == user_id,
+                        TurnFiling.conversation_id == conversation_id,
+                    )
+                    .order_by(TurnFiling.message_id)
+                )
+            ).all()
+            out = []
+            changed = False
+            for row in rows:
+                if row.state == PROPOSED and row.change_set_id is not None:
+                    changed |= await self._settle(db, user_id, row)
+                project = (
+                    await db.scalar(
+                        select(Project).where(Project.id == row.project_id, owned(Project, user_id))
+                    )
+                    if row.project_id is not None
+                    else None
+                )
+                ablage = await self._ablage_title(db, project)
+                if ablage is None and row.ablage_id is not None:
+                    ablage = await db.scalar(
+                        select(Project.title).where(
+                            Project.id == row.ablage_id, owned(Project, user_id)
+                        )
+                    )
+                out.append(_view(row, project, ablage))
+            if changed:
+                await db.commit()
+            return out
+
+    async def _settle(self, db: AsyncSession, user_id: uuid.UUID, row: TurnFiling) -> bool:
+        """A proposal whose create card was decided: applied files the turn into the new Akte
+        (a line in its Verlauf), refused leaves it in no Akte."""
+        card = await db.scalar(
+            select(ProjectChangeSet).where(
+                ProjectChangeSet.id == row.change_set_id, ProjectChangeSet.user_id == user_id
+            )
+        )
+        if card is None or card.status in ("pending", "running"):
+            return False
+        new_id = (card.result or {}).get("id") if card.status == "applied" else None
+        project = None
+        if new_id:
+            try:
+                project = await self._open_akte(db, user_id, uuid.UUID(str(new_id)))
+            except (NotFound, ValueError):
+                project = None
+        row.updated_at = hub_now()
+        if project is None:
+            row.state = NONE
+            return True
+        row.state, row.project_id, row.by = FILED, project.id, "person"
+        await self._line(db, user_id, project, row.conversation_id, row.message_id, "person")
+        return True
+
+    async def project_of(self, user_id: uuid.UUID, message_id: int) -> uuid.UUID | None:
+        """The Akte a turn was filed into (not a suggestion), for the order of the turn."""
+        async with self.sm() as db:
+            return await db.scalar(
+                select(TurnFiling.project_id).where(
+                    TurnFiling.user_id == user_id,
+                    TurnFiling.message_id == message_id,
+                    TurnFiling.state == FILED,
+                )
+            )
+
+
+# --- the board ----------------------------------------------------------------------------------
+
+DONE_SHOWN = 5
+
+
+async def board(db: AsyncSession, user_id: uuid.UUID) -> dict[str, list[dict[str, Any]]]:
+    """The Akten beside the conversation (D138 step 4 mock, Lu's yes): new (a create card waits),
+    in progress (open Akten), waiting for the person (a card of the Akte waits for a click) and
+    done (the most recently closed)."""
+    d = await desk(db, user_id)
+
+    def card(a: OpenAkte) -> dict[str, Any]:
+        return {"id": str(a.id), "title": a.title, "ablage": a.ablage, "change_set_id": None}
+
+    proposals = (
+        await db.execute(
+            select(TurnFiling, Project.title)
+            .join(ProjectChangeSet, ProjectChangeSet.id == TurnFiling.change_set_id)
+            .outerjoin(Project, Project.id == TurnFiling.ablage_id)
+            .where(
+                TurnFiling.user_id == user_id,
+                TurnFiling.state == PROPOSED,
+                ProjectChangeSet.status == "pending",
+            )
+            .order_by(TurnFiling.created_at.desc())
+            .limit(MAX_OPEN)
+        )
+    ).all()
+    parent = aliased(Project)
+    closed = (
+        await db.execute(
+            select(Project, parent.title)
+            .join(parent, parent.id == Project.parent_id)
+            .where(
+                owned(Project, user_id),
+                parent.parent_id.is_(None),
+                Project.trashed_at.is_(None),
+                Project.status == "closed",
+            )
+            .order_by(Project.updated_at.desc())
+            .limit(DONE_SHOWN)
+        )
+    ).all()
+    return {
+        "new": [
+            {
+                "id": None,
+                "title": row.title,
+                "ablage": ablage,
+                "change_set_id": str(row.change_set_id),
+            }
+            for row, ablage in proposals
+        ],
+        "working": [card(a) for a in d.akten if not a.waits],
+        "waiting": [card(a) for a in d.akten if a.waits],
+        "done": [
+            {"id": str(p.id), "title": p.title, "ablage": ablage, "change_set_id": None}
+            for p, ablage in closed
+        ],
+    }

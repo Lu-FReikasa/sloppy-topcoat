@@ -1,0 +1,280 @@
+"""Turns filed into Akten (D138 step 5): the routing form names only the person's open Akten,
+Clipper's standing lines hold no Akte content, the routing files or only suggests, "new Akte" is a
+create card the person clicks, the person's click files and re-files with a line in the Verlauf,
+and an order of a filed turn goes into its Akte.
+
+The routing call is played by a fake (``secretary.route``), the agent queue by test_project_queue's
+QueueFake; the rest is the real hub on the test database."""
+
+import uuid
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import AUTH, TEST_DB_URL
+from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
+from tests.test_project_queue import QueueFake
+from tests.users import make_user
+from topcoat_hub import akten, secretary
+from topcoat_hub.models import DEV_ADMIN_ID, ProjectNode
+from topcoat_hub.project_store import ProjectStore
+
+
+@pytest.fixture
+def store(client: TestClient) -> ProjectStore:
+    return ProjectStore(client.app.state.sessionmaker)
+
+
+async def _desk(client: TestClient, user_id: uuid.UUID = DEV_ADMIN_ID) -> akten.Desk:
+    async with client.app.state.sessionmaker() as db:
+        return await akten.desk(db, user_id)
+
+
+async def _shelf(store: ProjectStore) -> tuple[Any, Any, Any]:
+    ablage = await store.create_project(DEV_ADMIN_ID, title="Homelab F")
+    backup = await store.create_project(DEV_ADMIN_ID, title="Backup F", parent_id=ablage.id)
+    media = await store.create_project(DEV_ADMIN_ID, title="Media F")
+    return ablage, backup, media
+
+
+# --- the desk and the form ----------------------------------------------------------------------
+
+
+async def test_the_form_names_only_open_akten_of_the_person(
+    client: TestClient, store: ProjectStore
+) -> None:
+    ablage, backup, _ = await _shelf(store)
+    closed = await store.create_project(DEV_ADMIN_ID, title="Old router", parent_id=ablage.id)
+    await store.close_project(DEV_ADMIN_ID, closed.id, revision=closed.revision, reason="done")
+    trashed = await store.create_project(DEV_ADMIN_ID, title="Gone", parent_id=ablage.id)
+    await store.trash_project(DEV_ADMIN_ID, trashed.id)
+    other, _ = make_user(TEST_DB_URL, "Other")
+    theirs = await store.create_project(other, title="Theirs")
+    await store.create_project(other, title="Their Akte", parent_id=theirs.id)
+
+    d = await _desk(client)
+    assert [a.title for a in d.akten] == ["Backup F"]
+    assert {t for _, t in d.ablagen} >= {"Homelab F", "Media F"}
+    form = secretary.routing_schema(d)
+    assert form["properties"]["akte"]["enum"] == [str(backup.id), "neu", "keine"]
+    assert {"akte", "ablage", "akte_title"} <= set(form["required"])
+    good = {
+        "action": "answer", "to": "research", "topic": "", "questions": [],
+        "report_when_done": False, "akte": str(backup.id), "ablage": "keine", "akte_title": "",
+    }  # fmt: skip
+    assert secretary.parse_route(good, d) is not None
+    # an Akte that is closed, in the trash or another person's is outside the form
+    for wrong in (closed.id, trashed.id, uuid.uuid4()):
+        assert secretary.parse_route({**good, "akte": str(wrong)}, d) is None
+    # without a desk the form is the one of D112, unchanged
+    assert "akte" not in secretary.routing_schema()["properties"]
+
+
+async def test_the_standing_lines_hold_no_content_of_an_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    _, backup, _ = await _shelf(store)
+    await store.create_node(
+        DEV_ADMIN_ID, backup.id, kind="task", title="Rotate the SECRET-TASK", body="SECRET-BODY"
+    )
+    d = await _desk(client)
+    lines = akten.standing_lines(d, "en")
+    assert "Backup F (Ablage Homelab F; open)" in lines
+    assert "SECRET" not in lines and "SECRET" not in akten.form_prompt(d)
+    assert "offen" in akten.standing_lines(d, "de")
+
+
+# --- in the chat ---------------------------------------------------------------------------------
+
+
+def _chat(client: TestClient) -> str:
+    r = client.post("/api/conversations", headers=AUTH, json={"application": "chat"})
+    return r.json()["id"]
+
+
+def _routing(monkeypatch: pytest.MonkeyPatch, pick: Any) -> list[Any]:
+    """The routing call answers ``pick(desk)``: a Route with the Akte fields."""
+    seen: list[Any] = []
+
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
+        seen.append(desk)
+        return pick(desk)
+
+    monkeypatch.setattr(secretary, "route", route)
+    return seen
+
+
+def _answer(akte: str, ablage: str = "keine", title: str = "") -> secretary.Route:
+    return secretary.Route("answer", akte=akte, ablage=ablage, akte_title=title)
+
+
+def _filings(client: TestClient, conv: str) -> list[dict[str, Any]]:
+    r = client.get(f"/api/conversations/{conv}/akten", headers=AUTH)
+    assert r.status_code == 200, r.text
+    return r.json()["filings"]
+
+
+async def test_under_the_bar_the_routing_only_suggests_and_the_click_files(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = False
+    _, backup, _ = await _shelf(store)
+    seen = _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id)))
+    conv = _chat(client)
+    status, events, _ = ask_with(client, conv, "The backup failed again")
+    assert status == 200 and events[-1][0] == "done"
+    assert [a.title for a in seen[0].akten] == ["Backup F"]
+    [filing] = _filings(client, conv)
+    assert filing["state"] == "suggested" and filing["project_id"] == str(backup.id)
+    assert filing["title"] == "Backup F" and filing["ablage"] == "Homelab F"
+    kinds = [e.kind for e in await store.timeline(DEV_ADMIN_ID, backup.id)]
+    assert "turn.filed" not in kinds  # a suggestion writes nothing into the Akte
+
+    # the person's click confirms it: filed, a line naming the conversation and the message
+    message = filing["message_id"]
+    r = client.put(
+        f"/api/conversations/{conv}/akten/{message}",
+        headers=AUTH,
+        json={"project_id": str(backup.id)},
+    )
+    assert r.status_code == 200 and r.json()["state"] == "filed" and r.json()["by"] == "person"
+    [line] = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "turn.filed"]
+    assert str(line.conversation_id) == conv and line.message_id == message
+    assert line.actor_kind == "person"
+    # and into none again
+    r = client.put(
+        f"/api/conversations/{conv}/akten/{message}", headers=AUTH, json={"project_id": None}
+    )
+    assert r.json()["state"] == "none" and r.json()["project_id"] is None
+
+
+async def test_above_the_bar_the_turn_is_filed_and_its_order_goes_into_the_akte(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = True
+    _, backup, _ = await _shelf(store)
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    _routing(
+        monkeypatch,
+        lambda d: secretary.Route(
+            "hand_on",
+            "research",
+            "Why does the backup fail",
+            (),
+            False,
+            akte=str(d.akten[0].id),
+            ablage="keine",
+            akte_title="",
+        ),
+    )
+    conv = _chat(client)
+    status, events, _ = ask_with(client, conv, "Have research find out why the backup fails")
+    assert status == 200 and "Research" in events[-1][1]["message"]["content"]
+    [filing] = _filings(client, conv)
+    assert filing["state"] == "filed" and filing["by"] == "routing"
+    lines = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "turn.filed"]
+    assert len(lines) == 1 and lines[0].actor_kind == "app"
+    # the order's request lies in the Akte, not in the Secretary project
+    requests: list[ProjectNode] = [
+        m
+        for m in await store.messages_of(DEV_ADMIN_ID, backup.id)
+        if m.message_type == "assistant.request"
+    ]
+    assert len(requests) == 1 and fake.calls[0]["application"] == "research"
+    titles = {p.title for p in await store.list_projects(DEV_ADMIN_ID)}
+    assert "Secretary" not in titles
+
+
+async def test_a_new_akte_is_only_a_card_until_the_person_clicks(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    ablage, backup, _ = await _shelf(store)
+    _routing(monkeypatch, lambda d: _answer("neu", "Homelab F", "Backup F"))  # a taken title
+    conv = _chat(client)
+    ask_with(client, conv, "Jellyfin keeps buffering")
+    [filing] = _filings(client, conv)
+    assert filing["state"] == "proposed" and filing["ablage"] == "Homelab F"
+    assert filing["title"] == "Backup F (2)" and filing["change_set_id"]
+    # nothing was created; the board shows the waiting card as new
+    akten_now = [p for p in await store.list_projects(DEV_ADMIN_ID) if p.parent_id == ablage.id]
+    assert [p.title for p in akten_now] == ["Backup F"]
+    board = client.get("/api/akten/board", headers=AUTH).json()
+    assert [(c["title"], c["change_set_id"]) for c in board["new"]] == [
+        ("Backup F (2)", filing["change_set_id"])
+    ]
+    assert [c["title"] for c in board["working"]] == ["Backup F"]
+
+    applied = client.post(
+        f"/api/project/changesets/{filing['change_set_id']}/apply", headers=AUTH, json={}
+    )
+    assert applied.status_code == 200 and applied.json()["status"] == "applied", applied.text
+    [filing] = _filings(client, conv)
+    new = await store.get_project(DEV_ADMIN_ID, uuid.UUID(filing["project_id"]))
+    assert filing["state"] == "filed" and new.parent_id == ablage.id
+    assert new.title == "Backup F (2)" and new.id != backup.id
+    assert "turn.filed" in [e.kind for e in await store.timeline(DEV_ADMIN_ID, new.id)]
+    assert client.get("/api/akten/board", headers=AUTH).json()["new"] == []
+
+
+async def test_no_akte_and_a_refused_card_file_the_turn_into_none(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    await _shelf(store)
+    answers = iter([_answer("keine"), _answer("neu", "Media F", "Jellyfin")])
+    _routing(monkeypatch, lambda d: next(answers))
+    conv = _chat(client)
+    ask_with(client, conv, "thanks!")
+    ask_with(client, conv, "Jellyfin keeps buffering")
+    first, second = _filings(client, conv)
+    assert first["state"] == "none" and second["state"] == "proposed"
+    refused = client.post(
+        f"/api/project/changesets/{second['change_set_id']}/refuse", headers=AUTH, json={}
+    )
+    assert refused.status_code == 200, refused.text
+    assert _filings(client, conv)[1]["state"] == "none"
+
+
+async def test_the_click_files_only_into_an_open_akte_of_the_person(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    ablage, backup, media = await _shelf(store)
+    _routing(monkeypatch, lambda d: _answer("keine"))
+    conv = _chat(client)
+    ask_with(client, conv, "hello")
+    [filing] = _filings(client, conv)
+    url = f"/api/conversations/{conv}/akten/{filing['message_id']}"
+    other, other_auth = make_user(TEST_DB_URL, "Other")
+    theirs = await store.create_project(other, title="Theirs")
+    their_akte = await store.create_project(other, title="Their Akte", parent_id=theirs.id)
+    await store.close_project(DEV_ADMIN_ID, backup.id, revision=backup.revision, reason="done")
+    for target in (their_akte.id, backup.id, ablage.id, media.id, uuid.uuid4()):
+        r = client.put(url, headers=AUTH, json={"project_id": str(target)})
+        assert r.status_code == 404, target  # not an open Akte of the person
+    # another person can neither read nor file this conversation's turns
+    assert client.get(f"/api/conversations/{conv}/akten", headers=other_auth).status_code == 404
+    r = client.put(url, headers=other_auth, json={"project_id": None})
+    assert r.status_code == 404

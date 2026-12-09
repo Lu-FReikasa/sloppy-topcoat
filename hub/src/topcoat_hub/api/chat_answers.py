@@ -249,3 +249,35 @@ class Paused(Answer):
 
 class Stopped(Answer):
     stopped: bool
+
+
+class TurnFilingOut(Answer):
+    """Which Akte one turn of the conversation with Clipper belongs to (D138 step 5)."""
+
+    message_id: int
+    state: str  # filed | suggested | proposed | none
+    by: str  # routing | person
+    project_id: str | None
+    title: str | None
+    ablage: str | None
+    change_set_id: str | None
+
+
+class TurnFilings(Answer):
+    filings: list[TurnFilingOut]
+
+
+class BoardCard(Answer):
+    id: str | None  # None: a new Akte whose create card waits
+    title: str
+    ablage: str | None
+    change_set_id: str | None
+
+
+class AktenBoard(Answer):
+    """The Akten beside the conversation (D138): new, in progress, waiting for you, done."""
+
+    new: list[BoardCard]
+    working: list[BoardCard]
+    waiting: list[BoardCard]
+    done: list[BoardCard]

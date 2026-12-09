@@ -90,6 +90,8 @@ KINDS: dict[str, dict[str, str]] = {
     "project.closed": {"en": "Case closed", "de": "Akte abgeschlossen"},
     "project.reopened": {"en": "Case reopened", "de": "Akte wieder geöffnet"},
     "project.merged": {"en": "Case merged", "de": "Akte zusammengeführt"},
+    # D138 step 5: a turn of the conversation with Clipper was filed into this Akte
+    "turn.filed": {"en": "Conversation filed here", "de": "Gespräch hier abgelegt"},
     "node.created": {"en": "Created", "de": "Angelegt"},
     "node.updated": {"en": "Changed", "de": "Geändert"},
     "node.moved": {"en": "Moved", "de": "Verschoben"},

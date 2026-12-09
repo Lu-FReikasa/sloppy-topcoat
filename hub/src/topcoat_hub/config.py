@@ -113,6 +113,11 @@ class Settings(BaseSettings):
     # Chat answer, so each turn waits for it; plain acknowledgements (thanks, ok) skip it. Set
     # TOPCOAT_SECRETARY_ROUTING=false to answer every Chat message directly.
     secretary_routing: bool = True
+    # D138 step 5: the routing files each turn into an open Akte only when its measured hit rate
+    # is at or above the bar of step 0 (75 %, scripts/dev/akten_routing.py); until then it only
+    # suggests the Akte and the person confirms with one click. TOPCOAT_AKTEN_FILE_TURNS=true
+    # once a model passed the bar.
+    akten_file_turns: bool = False
     # The second look: a model other than the author reads answers of the last ``review_hours``.
     review_enabled: bool = True
     # a plain acknowledgement (thanks, ok) is answered with an emoji, not a text block
