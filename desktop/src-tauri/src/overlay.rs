@@ -19,7 +19,10 @@
 //! ask the client to hide), and so is the overlay itself: when another program takes the focus
 //! (Alt+Tab into a game), the overlay goes away and gives Esc back. A screenshot tool is the
 //! exception (#843): while it is in front the overlay stays, so it can be captured, and Esc is
-//! the tool's (it cancels a capture); when the tool leaves, the overlay takes the focus back.
+//! the tool's (it cancels a capture); when the tool leaves, the overlay takes the focus back. So
+//! is a program on a screen where no overlay window is shown (the overlay on the main screen, a
+//! program on the second one): the overlay stays, the program keeps the focus and Esc, and the
+//! overlay goes when a program on a covered screen takes the focus.
 //!
 //! The pin of a program window (web: `floating.ts`) sends the page to the program's solo address
 //! with `pin=x,y,w,h`; the client keeps the page where it is and opens the program's native window
@@ -33,7 +36,7 @@
 //! the mouse (`cursor_position` in physical pixels of the virtual screen), the rebuild after the
 //! displays slept, sending a program to the next screen, staying up for a screenshot tool and
 //! taking the focus back after it (Windows may refuse the focus: then the overlay goes as after
-//! Alt+Tab); not covered is a game in exclusive full screen (the overlay cannot stand above it).
+//! Alt+Tab), staying up while a program on a screen without overlay has the focus; not covered is a game in exclusive full screen (the overlay cannot stand above it).
 
 use std::{
     collections::HashMap,
@@ -636,7 +639,9 @@ fn watch(app: &AppHandle, w: &WebviewWindow) {
                     return;
                 }
                 if screenshot_in_front() {
-                    hold(&app);
+                    hold(&app, true);
+                } else if front_on_uncovered_screen(&app) {
+                    hold(&app, false);
                 } else {
                     hide(&app);
                 }
@@ -683,6 +688,37 @@ fn screenshot_in_front() -> bool {
     }
 }
 
+/// Whether the window in front lies on a screen where no overlay window is shown (the overlay on
+/// the main screen, a program on the second one): then the overlay stays up.
+fn front_on_uncovered_screen(app: &AppHandle) -> bool {
+    #[cfg(windows)]
+    {
+        let Some(centre) = crate::wm_win::foreground_centre() else {
+            return false;
+        };
+        let Ok(all) = spots(app) else {
+            return false;
+        };
+        let screens: Vec<nav::Screen> = all.iter().map(|s| s.geometry).collect();
+        let covered: Vec<nav::Screen> = {
+            let state = app.state::<Overlay>();
+            let Ok(built) = state.built.lock() else {
+                return false;
+            };
+            shown(app)
+                .iter()
+                .filter_map(|w| built.get(w.label()).copied())
+                .collect()
+        };
+        nav::on_uncovered_screen(centre, &screens, &covered)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        false
+    }
+}
+
 fn register_esc(app: &AppHandle) {
     if !app.global_shortcut().is_registered(esc()) {
         if let Err(e) = app.global_shortcut().register(esc()) {
@@ -691,12 +727,19 @@ fn register_esc(app: &AppHandle) {
     }
 }
 
-/// A screenshot tool took the focus (#843): the overlay stays up so it can be captured, and Esc
-/// goes back to the tool while it is in front. When the tool leaves, the overlay window used last
-/// takes the focus back (so Esc and the rule above work again); should Windows refuse it, the
-/// overlay goes as after Alt+Tab. The key, a click into the overlay, or a hide ends the wait.
+/// Another program took the focus, but the overlay stays up and Esc goes to that program while it
+/// is in front. Two cases keep it up:
+/// - a screenshot tool (#843), so the overlay can be captured. When the tool leaves, the overlay
+///   window used last takes the focus back (so Esc and the rule above work again); should Windows
+///   refuse it, the overlay goes as after Alt+Tab.
+/// - a program on a screen where no overlay window is shown (Lu, 2026-12-09: the overlay on the
+///   main screen, Claude on the second one). It keeps the focus; the overlay goes when a program
+///   on a covered screen takes the focus.
+///
+/// `screenshot` says which case started the wait; it follows the program in front from then on.
+/// The key, a click into the overlay, or a hide ends the wait.
 /// UNVERIFIED on real hardware.
-fn hold(app: &AppHandle) {
+fn hold(app: &AppHandle, screenshot: bool) {
     let state = app.state::<Overlay>();
     if state.holding.swap(true, Ordering::SeqCst) {
         return; // one wait at a time
@@ -705,6 +748,8 @@ fn hold(app: &AppHandle) {
     let showing = state.shown.load(Ordering::SeqCst);
     let app = app.clone();
     thread::spawn(move || {
+        // whether the overlay takes the focus back when the program in front leaves
+        let mut take_back = screenshot;
         loop {
             thread::sleep(HOLD_POLL);
             let state = app.state::<Overlay>();
@@ -716,7 +761,16 @@ fn hold(app: &AppHandle) {
                 break;
             }
             if screenshot_in_front() {
+                take_back = true;
                 continue;
+            }
+            if front_on_uncovered_screen(&app) {
+                take_back = false; // a program on the other screen: it keeps the focus
+                continue;
+            }
+            if !take_back {
+                hide(&app); // a program on a covered screen took the focus: as after Alt+Tab
+                break;
             }
             if let Some(w) = front(&app) {
                 let _ = w.set_focus();
@@ -726,8 +780,9 @@ fn hold(app: &AppHandle) {
             if state.shown.load(Ordering::SeqCst) != showing || !unfocused(&app) {
                 break; // shown anew by the key meanwhile, or the focus came back
             }
-            if screenshot_in_front() {
-                // the next capture started at once: its Focused(false) found this wait running
+            if screenshot_in_front() || front_on_uncovered_screen(&app) {
+                // the next capture started at once (its Focused(false) found this wait running),
+                // or Windows gave the focus to a program on the other screen
                 let _ = app.global_shortcut().unregister(esc());
                 continue;
             }

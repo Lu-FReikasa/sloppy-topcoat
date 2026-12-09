@@ -41,6 +41,9 @@ another DPI (a screen went away while the displays slept: it is hidden then), an
 The same key, Esc, or a click into another program (Alt+Tab) hides it; Esc is a global key only while the overlay is up.
 A screenshot tool is the exception (Snipping Tool, Win+Shift+S, ShareX, Greenshot, Lightshot, Flameshot): the overlay
 stays up while it is in front, Esc belongs to the tool meanwhile, and the overlay takes the focus back when it leaves.
+So does a click into a program on a screen where no overlay window is shown (the overlay on the main screen, a program
+on the second one): that program keeps the focus and Esc, and the overlay goes when a program on a covered screen takes
+the focus (client 0.2.2).
 `"mode": "windows"` brings back the selector and a native window per program; the tray has both.
 
 Until 0.1 the overlay was one window over the rectangle around all screens (`?screens=…`, still understood by the page):
