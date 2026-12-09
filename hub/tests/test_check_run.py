@@ -336,3 +336,31 @@ def test_the_routes_are_scoped_to_the_caller(client: TestClient) -> None:
     assert client.get(f"/api/conversations/{conv}/checks", headers=AUTH).json() == []
     assert client.get(f"/api/conversations/{conv}/checks", headers=headers).status_code == 404
     del other
+
+
+async def test_the_routes_answer_a_check_in_their_typed_form(
+    client: TestClient, monkeypatch: Any
+) -> None:
+    """Every route once with a real check, so its answer model is validated at runtime."""
+    state = _state(client, Gateway(json.dumps(PLAN)))
+    conv, mid = await _answer(client)
+    await _check(state, mid)
+    card = client.get(f"/api/messages/{mid}/check", headers=AUTH)
+    assert card.status_code == 200, card.text
+    body = card.json()
+    assert [p["kind"] for p in body["parts"]] == ["second_look", "research", "admin"]
+    assert body["parts"][0]["review"]["verdict"] == "hint"
+    listed = client.get(f"/api/conversations/{conv}/checks", headers=AUTH)
+    assert listed.status_code == 200 and [c["id"] for c in listed.json()] == [body["id"]]
+    # the parts still run: a new press is refused
+    again = client.post(f"/api/messages/{mid}/check", headers=AUTH)
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "check_running"
+
+    async def no_run(self: Any, user_id: uuid.UUID, is_admin: bool, run_id: uuid.UUID) -> None:
+        return None
+
+    monkeypatch.setattr(check_run.Checker, "run", no_run)
+    _, fresh = await _answer(client)
+    started = client.post(f"/api/messages/{fresh}/check?language=de", headers=AUTH)
+    assert started.status_code == 202, started.text
+    assert started.json()["status"] == "planning" and started.json()["parts"] == []
