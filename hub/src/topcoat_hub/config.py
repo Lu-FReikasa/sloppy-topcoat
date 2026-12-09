@@ -120,6 +120,7 @@ class Settings(BaseSettings):
     # family_of). Measured live 2026-12-09: gemma 91 % (passed), gpt-oss 55 % (suggests).
     # TOPCOAT_AKTEN_FILE_TURNS=true files with every model.
     akten_file_models: str = "gemma"
+    # D138 step 5: true files every routed turn into its Akte, whatever model routed it.
     akten_file_turns: bool = False
     # The second look: a model other than the author reads answers of the last ``review_hours``.
     review_enabled: bool = True

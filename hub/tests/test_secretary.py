@@ -115,6 +115,23 @@ async def test_the_decision_names_the_model_that_answered() -> None:
     assert decision is not None and decision.model == "gemma-3-12b"
 
 
+async def test_the_bar_goes_by_the_model_that_answered_not_the_one_asked_for() -> None:
+    import json
+
+    from topcoat_hub import akten
+    from topcoat_hub.config import Settings
+
+    class Other(FakeGateway):
+        async def call(
+            self, requested: str, path: str, payload: dict[str, Any], **_: Any
+        ) -> dict[str, Any]:
+            return {**await super().call(requested, path, payload), "model": "gpt-oss-20b"}
+
+    decision = await secretary.route(Other(json.dumps(GOOD)), "gemma-3-12b", "Compare A and B")
+    assert decision is not None and decision.model == "gpt-oss-20b"
+    assert not akten.files_turns(Settings(), decision.model)  # default bar: gemma only
+
+
 async def test_a_server_without_the_form_is_asked_again_without_it() -> None:
     import json
 
