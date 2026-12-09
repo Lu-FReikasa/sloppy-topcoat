@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ApiClient } from "../api/client";
-import { Markdown, copyToClipboard } from "../chat/Markdown";
-import { APPLICATIONS, AppTag } from "../inbox/AppTag";
-import type { Handover } from "../types";
+import type { ApiClient } from "../../api/client";
+import { Markdown, copyToClipboard } from "../../chat/Markdown";
+import { APPLICATIONS, AppTag } from "../../inbox/AppTag";
+import type { Handover } from "../../types";
 import { HANDOVER_GROUPS, type HandoverGroup, groupHandovers } from "./groups";
 
 /** Groups that have ended start folded (issue #177). */
