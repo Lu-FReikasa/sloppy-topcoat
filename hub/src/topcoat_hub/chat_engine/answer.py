@@ -1544,7 +1544,8 @@ async def _research_watch(
         # conversation keeps the mark from here on (D131)
         marked = getattr(getattr(run.engine, "ports", None), "screen_read", False) is True
         if result.status == "ok" and result.filed:
-            title = question.strip()[:120]
+            # the done line names the report as it was filed (its topic title, #828)
+            title = await _filed_title(app, user, result.filed[-1]) or question.strip()[:120]
             await _write_research_message(
                 app,
                 user,
@@ -1582,7 +1583,7 @@ async def _research_watch(
     # the summary is its own turn: a failure there leaves the report's message as it is
     try:
         body = str(run.result.vars.get("draft") or "")
-        await _research_summary(app, user, conversation_id, question.strip()[:120], body, language)
+        await _research_summary(app, user, conversation_id, title, body, language)
     except Exception:
         log.exception("research summary of run %s failed", run_id)
 
@@ -2434,6 +2435,20 @@ class _SilentLog:
 
     def finish(self, *_args: Any, **_kwargs: Any) -> str:
         return ""
+
+
+async def _filed_title(app: Any, user: CurrentUser, report_id: str) -> str | None:
+    """The title a report of the person was filed under, or ``None`` (an id that is none of theirs,
+    or a report gone meanwhile)."""
+    try:
+        rid = uuid.UUID(str(report_id))
+        async with services_of(app).sessionmaker() as db:
+            return (await ReportStore(db, user.uuid).get(rid)).title
+    except ValueError:  # not an id, or not a report of theirs (ReportError is one)
+        return None
+    except Exception:  # the report is filed: a failed read must not make its done line a failure
+        log.exception("reading the title of report %s failed", report_id)
+        return None
 
 
 async def _filed_pointer(
