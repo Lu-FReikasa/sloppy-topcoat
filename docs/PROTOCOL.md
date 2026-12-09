@@ -1203,7 +1203,9 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   runs at most 4 calls at once, each with a time limit, and logs every call (capability, input,
   duration, size — never the output).
 - **The capabilities** (all read-only, none takes a command; the input is decoded strictly and
-  unknown fields are refused):
+  unknown fields are refused). `docker.*`, `compose.projects` and `compose.logs` are not offered on a host without
+  Docker (no `docker_host` configured and no socket at `/var/run/docker.sock`, D132 rule 3); with a configured
+  `docker_host` whose socket is missing they stay offered and a call says that the socket is missing:
 
 | name | input | returns |
 |---|---|---|
