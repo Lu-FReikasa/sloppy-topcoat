@@ -2274,6 +2274,11 @@ async def _file_turn(
             await filings.propose(user.uuid, conversation, message, ablage, name, card)
         elif decision.akte == akten.NONE_WORD:
             await filings.file(user.uuid, conversation, message, None, by="routing")
+            if decision.read_akte:
+                # "how do my Akten stand?": the Kurzlage of each for this answer, the turn marked
+                async with state.sessionmaker() as db:
+                    await akten.record_kurzlage(db, user.uuid, desk, conversation, message)
+                    await db.commit()
     except (ProjectError, ValueError) as exc:
         log.info("akten: the turn was not filed (%s)", exc)
 
@@ -2315,8 +2320,13 @@ async def _akten_block(request: Request, user: CurrentUser, turn: Turn) -> str:
             if turn.message_id is not None
             else None
         )
-        if read is not None:
-            lines = (lines + "\n\n" if lines else "") + await akten.read_block(db, user.uuid, read)
+        if read is not None and turn.message_id is not None:
+            block = (
+                await akten.kurzlage_block(db, user.uuid)
+                if await akten.kurzlage_in_turn(db, user.uuid, turn.message_id)
+                else await akten.read_block(db, user.uuid, read)
+            )
+            lines = (lines + "\n\n" if lines else "") + block
     return lines + "\n\n" if lines else ""
 
 

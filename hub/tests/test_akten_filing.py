@@ -505,3 +505,62 @@ async def test_a_confidential_akte_reaches_clipper_as_a_pointer(
     prompts = _prompts(model, last=True)
     assert any("It is confidential" in p for p in prompts)
     assert not any("SECRET-DISK" in p for p in _prompts(model))
+
+
+# --- the Kurzlage (D138 step 5) -----------------------------------------------------------------
+
+
+async def _order(client: TestClient, akte: Any, topic: str, status: str) -> None:
+    from topcoat_hub.models import Order
+
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            Order(
+                user_id=DEV_ADMIN_ID, target="research", topic=topic, status=status,
+                project_id=akte.id,
+            )
+        )  # fmt: skip
+        await db.commit()
+
+
+async def test_how_the_akten_stand_gives_each_akte_its_kurzlage_for_that_turn_only(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    ablage, backup, _ = await _shelf(store)
+    secret = await store.create_project(DEV_ADMIN_ID, title="Tax F", parent_id=ablage.id)
+    await store.set_confidential(DEV_ADMIN_ID, secret.id, revision=secret.revision, on=True)
+    await _order(client, backup, "Compare KURZ-TOOLS", "running")
+    await _order(client, secret, "HIDDEN-TOPIC", "waiting")
+    answers = iter([True, False])
+    _routing(monkeypatch, lambda d: _answer("keine", read=next(answers)))
+    model = world[2]
+    conv = _chat(client)
+
+    status, events, _ = ask_with(client, conv, "Wie ist die Lage?")
+    assert status == 200 and events[-1][0] == "done"
+    told = [p for p in _prompts(model) if "KURZ-TOOLS" in p]
+    assert told and "working on it" in told[0] and "Tax F" in told[0]
+    assert not any("HIDDEN-TOPIC" in p for p in _prompts(model))  # confidential: named only
+    asked = events[-1][1]["message"]["id"]
+    lines = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "akte.read"]
+    assert [(e.message_id, e.payload.get("kurzlage")) for e in lines] == [(asked, True)]
+    assert not [e for e in await store.timeline(DEV_ADMIN_ID, secret.id) if e.kind == "akte.read"]
+
+    seen = len(model.proxy_requests)
+    ask_with(client, conv, "Thanks")
+    later = [p for p in _prompts(model, last=True)[seen:] if "KURZ-TOOLS" in p]
+    assert not later, later[0][-1500:]
+
+
+async def test_reading_one_akte_starts_with_its_kurzlage(
+    client: TestClient, store: ProjectStore
+) -> None:
+    _, backup, _ = await _shelf(store)
+    await _order(client, backup, "Compare KURZ-TOOLS", "failed")
+    async with client.app.state.sessionmaker() as db:
+        block = await akten.read_block(db, DEV_ADMIN_ID, backup.id)
+    assert "Kurzlage" in block and "Compare KURZ-TOOLS — failed" in block
