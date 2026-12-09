@@ -110,10 +110,13 @@ Usage:
       POST /containers/<name>/restart for the containers --allow names (comma-separated globs)
       and answers 403 to everything else; it listens on a Unix socket only
   topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
-  topcoat-node model-runner --listen unix:///path --runtime DIR --models DIR[,DIR] [--socket-group GID] [--key-dir DIR]
       (tool nodes) the read proxy for the docker.* capabilities: it forwards GET of the container
       list, a container's inspect (without its environment) and its logs, and answers 403 to
       everything else; it listens on a Unix socket only
+  topcoat-node model-runner --listen unix:///path --runtime DIR --models DIR[,DIR] [--socket-group GID] [--key-dir DIR]
+      (model nodes on a stack host, #845) the model-runner part: starts llama-server from the
+      runtime volume with allow-listed options and relays the gateway's inference paths to it;
+      it listens on a Unix socket only
   topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level LEVEL] [--log-file FILE]
       the privileged updater service that install registers: applies updates that the node staged,
       after verifying them against the keys built into this program; not for manual use
