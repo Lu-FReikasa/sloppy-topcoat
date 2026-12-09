@@ -133,6 +133,7 @@ const CORE = {
   ],
   preview: "# Core — applies to every answer, before anything else\n\n## System rules (fixed)\n" + long("Stick to evidence.", 40),
   admin: true,
+  recent: [], // the chats of the last days the second model looked at (CoreRecentChat), none here
 };
 const persona = (id, key, name, scope, extra = {}) => ({
   id, key, name, version: 2, scope, status: "active", components: { role: { de: "Du bist ruhig." }, humor: 1 },

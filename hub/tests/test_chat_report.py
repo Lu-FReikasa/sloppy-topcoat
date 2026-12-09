@@ -286,6 +286,35 @@ def test_a_finding_request_is_confirmation_card_and_an_answer(client: TestClient
     assert chat_requests(model)[-1]["max_tokens"] == chat.CLOSING_MAX_TOKENS
 
 
+def test_a_card_the_check_left_is_under_the_answer_and_the_answer_is_told(
+    client: TestClient, world, monkeypatch
+) -> None:
+    # #842 (live 2026-12-08): the check stored a folder release, the closing answer said it could
+    # not give a card; the card carries proposals_for and the answer's prompt names what waits
+    _, _, model = world
+    script_check(client)
+    model.stream_text_fn = lambda body: "Die Karte wartet unter der Antwort."
+    release = {
+        "status": "pending",
+        "kind": "folder_release",
+        "capability": "files.release",
+        "node": "node-amd",
+        "input": {"path": "C:\\TopcoatTest\\logs"},
+    }
+
+    async def for_task(user_id: Any, task_id: Any) -> list[dict[str, Any]]:
+        return [release]
+
+    monkeypatch.setattr(client.app.state.proposals, "for_task", for_task)
+    conv = new_conv(client)
+    status, events, _ = ask_with(client, conv, "Was ist mit web los?", "on")
+    assert status == 200
+    card = next(d for e, d in events if e == "report")["message"]
+    assert card["report"]["proposals_for"] == card["agent_task_id"]
+    sent = sent_messages(model)[-1]["content"]
+    assert "1 card under this answer" in sent and '"node-amd"' in sent
+
+
 def test_a_plain_question_stays_one_bubble(client: TestClient, world) -> None:
     conv = new_conv(client)
     status, events, _ = ask_with(client, conv, "Erkläre mir kurz, was ein Container ist", "off")

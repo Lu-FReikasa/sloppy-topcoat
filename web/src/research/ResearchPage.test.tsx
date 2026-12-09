@@ -44,4 +44,28 @@ describe("ResearchPage", () => {
     ).toBeTruthy();
     expect(screen.getByText("Nicht fertig geworden: node gone")).toBeTruthy();
   });
+
+  it("offers a failed run again with its question in the form, and takes an ended run off the list (#622)", async () => {
+    let runs: ResearchRun[] = [
+      { id: "r1", question: "Warum ist der Himmel blau?", status: "failed", progress: null, report_id: null, error: "node gone" },
+      { id: "r2", question: "Läuft", status: "running", progress: null, report_id: null, error: null },
+    ];
+    const mock = mockFetch({
+      "GET /api/research/runs": () => new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
+      "DELETE /api/research/runs/r1": () => {
+        runs = runs.filter((r) => r.id !== "r1");
+        return new Response(JSON.stringify({ removed: true }), { headers: { "Content-Type": "application/json" } });
+      },
+    });
+    render(<ResearchPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Noch einmal versuchen" }));
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(box.value).toBe("Warum ist der Himmel blau?");
+    expect(document.activeElement).toBe(box);
+    // only the ended run can be removed; the running one is stopped instead
+    expect(screen.getAllByRole("button", { name: "Aus der Liste nehmen" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Aus der Liste nehmen" }));
+    await waitFor(() => expect(screen.getAllByTestId("research-run")).toHaveLength(1));
+    expect(mock.calls.some((c) => c.method === "DELETE" && c.url.endsWith("/api/research/runs/r1"))).toBe(true);
+  });
 });

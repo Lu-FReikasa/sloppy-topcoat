@@ -8,7 +8,7 @@ import { HandoffCard } from "./HandoffCard";
 const message = {
   id: 5,
   role: "assistant",
-  content: "Das gebe ich als Aufgabe ab. Das Ergebnis liegt danach in der Ablage.",
+  content: "Das gebe ich als Aufgabe ab. Das Ergebnis liegt danach in der Bibliothek.",
   kind: "handoff",
   status: "complete",
   agent_task_id: "t1",

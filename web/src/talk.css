@@ -675,7 +675,12 @@
   color: var(--muted);
 }
 
+/* "try again" beside "talk directly" (#849): apart, and wrapping on a phone */
 .work-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.4rem;
   margin: 0.45rem 0 0;
 }
 

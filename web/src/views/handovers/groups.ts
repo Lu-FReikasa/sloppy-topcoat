@@ -1,4 +1,4 @@
-import type { Handover, HandoverStatus } from "../types";
+import type { Handover, HandoverStatus } from "../../types";
 
 /** The groups of the hand-over list (issue #177), in the order the page shows them. */
 export const HANDOVER_GROUPS = [

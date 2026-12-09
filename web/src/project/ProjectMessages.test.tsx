@@ -1,3 +1,4 @@
+import { takeIntent } from "../layout/intent";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
@@ -299,6 +300,40 @@ describe("Conversations", () => {
     open([], []);
     expect(await screen.findByText("No conversations yet.")).toBeTruthy();
     expect(screen.getByText("No mandates given.")).toBeTruthy();
+  });
+});
+
+describe("Conversations about the project (D138 step 2)", () => {
+  it("lists the conversations its history names and opens one in its program", async () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    api.projectLinkedConversations.mockResolvedValue({
+      conversations: [
+        {
+          id: "c7",
+          title: "Backups",
+          application: "chat",
+          lines: 3,
+          last_at: "2026-12-09T01:00:00Z",
+        },
+      ],
+    });
+    render(
+      <Conversations
+        api={api as unknown as ApiClient}
+        projectId="p1"
+        tick={0}
+        onError={vi.fn()}
+        onChanged={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Backups" }));
+    expect(screen.getByText("Lines in the history: 3")).toBeTruthy();
+    expect(api.projectLinkedConversations).toHaveBeenCalledWith("p1");
+    expect(takeIntent()).toEqual({
+      module: "page.chat",
+      props: { id: "c7" },
+      program: "chat",
+    });
   });
 });
 

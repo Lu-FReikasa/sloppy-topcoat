@@ -116,6 +116,14 @@ def test_prefs_are_checked_and_replaced(client: TestClient) -> None:
     assert client.put("/api/ui/prefs", headers=AUTH, json={"shell": "desk"}).status_code == 422
     assert client.put("/api/ui/prefs", headers=AUTH, json={"theme": {"hue": 1}}).status_code == 422
     assert client.put("/api/ui/prefs", headers=AUTH, json={"desktop": []}).status_code == 422
+    # #840: a theme's tuned colours, kept per person and theme; null resets that theme
+    tuned = {"terminal": {"hue": 200, "--text": "#eeeeee"}}
+    r2 = client.put("/api/ui/prefs", headers=AUTH, json={"colours": tuned})
+    assert r2.status_code == 200 and r2.json()["colours"] == tuned
+    bad = {"terminal": {"--text": "url(x)"}}
+    assert client.put("/api/ui/prefs", headers=AUTH, json={"colours": bad}).status_code == 422
+    r = client.put("/api/ui/prefs", headers=AUTH, json={"colours": {"terminal": None}})
+    assert r.status_code == 200 and r.json()["colours"] == {}
     # a refused change changed nothing
     assert client.get("/api/ui/prefs", headers=AUTH).json() == r.json()
     assert client.get("/api/ui/prefs/defaults", headers=AUTH).json()["prefs"]["hue"] == 140
