@@ -10,9 +10,10 @@ any note.
 What is indexed: reports of the kinds ``document``, ``decision`` and ``fact`` that are current (a
 report that was superseded is not) and not in the trash, and the description of each project that
 is not in the trash. What is not: task churn, notes and questions, superseded versions. Those stay
-behind the history tools of the project agent. Nor are the documents a doc program
-(``project_programs.DOC_PROGRAMS``) files below its task: they are drafts of wiki pages, and the
-wiki (``wiki_store.py``) is where they are read once released.
+behind the history tools of the project agent. Nothing of a confidential Akte is indexed (D138: it
+reaches Clipper only as a pointer); switching it on takes its files out at the next round. Nor
+are the documents a doc program (``project_programs.DOC_PROGRAMS``) files below its task: they are
+drafts of wiki pages, and the wiki (``wiki_store.py``) is where they are read once released.
 
 The sync compares content hashes, so a file that did not change is not read again, and it removes
 the files of reports that were superseded, trashed or purged. It runs as a step of the background
@@ -79,7 +80,9 @@ def wanted_files(
 ) -> dict[str, str]:
     """Every file one person's projects should have in the source. Pure. ``doc_tasks``: the tasks
     that run a doc program; the reports below them stay out."""
-    live = {p.id: p for p in projects if p.trashed_at is None}
+    # a confidential Akte stays out entirely: its content reaches Clipper only as a pointer (D138),
+    # and the knowledge base is searched by Clipper and every employee
+    live = {p.id: p for p in projects if p.trashed_at is None and not p.confidential}
     files = dict(project_file(p) for p in live.values())
     for node in nodes:
         project = live.get(node.project_id)

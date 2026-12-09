@@ -7,6 +7,7 @@ The routing call is played by a fake (``secretary.route``), the agent queue by t
 QueueFake; the rest is the real hub on the test database."""
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -18,6 +19,7 @@ from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
 from tests.test_project_queue import QueueFake
 from tests.users import make_user
 from topcoat_hub import akten, secretary
+from topcoat_hub.digest_store import DigestStore
 from topcoat_hub.models import DEV_ADMIN_ID, ProjectNode
 from topcoat_hub.project_store import ProjectStore
 
@@ -199,6 +201,8 @@ async def test_above_the_bar_the_turn_is_filed_and_its_order_goes_into_the_akte(
     conv = _chat(client)
     status, events, _ = ask_with(client, conv, "Have research find out why the backup fails")
     assert status == 200 and "Research" in events[-1][1]["message"]["content"]
+    # an Akte reports its finished orders by default: the reply promises the report
+    assert "tell you here when it is done" in events[-1][1]["message"]["content"]
     [filing] = _filings(client, conv)
     assert filing["state"] == "filed" and filing["by"] == "routing"
     lines = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "turn.filed"]
@@ -433,6 +437,60 @@ async def test_turns_filed_into_an_akte_stay_out_of_the_running_summary(
         await db.commit()
     rows, _, _ = await client.app.state.digester._load(DEV_ADMIN_ID, uuid.UUID(conv))
     assert len(rows) == 4
+
+
+async def test_a_turn_filed_after_the_summary_leaves_the_stored_digest(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # under the bar the turn is only suggested, so the running summary takes it in; the person's
+    # click files it later, and the statements resting on it must leave "Discussed last" too
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = False
+    _, backup, _ = await _shelf(store)
+    answers = iter([lambda d: _answer(str(d.akten[0].id)), lambda d: _answer("keine")])
+    _routing(monkeypatch, lambda d: next(answers)(d))
+    conv = _chat(client)
+    ask_with(client, conv, "The backup failed again, disk FILED-4")
+    ask_with(client, conv, "Thanks, and how is the weather?")
+    suggested, plain = _filings(client, conv)
+    assert suggested["state"] == "suggested"
+    digester = client.app.state.digester
+    rows, _, _ = await digester._load(DEV_ADMIN_ID, uuid.UUID(conv))
+    assert len(rows) == 4
+    question = rows[0].id  # the person's message of the suggested turn
+
+    def ref(mid: int, text: str) -> dict[str, Any]:
+        return {"text": text, "message_id": mid, "quote": "x", "verified": True}
+
+    refs = [
+        ref(question, "disk FILED-4: backup failed"),
+        ref(plain["message_id"], "weather: asked"),
+    ]
+    async with client.app.state.sessionmaker() as db:
+        await DigestStore(db, DEV_ADMIN_ID).put(
+            uuid.UUID(conv), rows[-1].id, "s", (None, None), datetime.now(UTC), refs=refs
+        )
+        await db.commit()
+    queued: list[uuid.UUID] = []
+    monkeypatch.setattr(digester, "after_answer", lambda u, c: queued.append(c))
+
+    r = client.put(
+        f"/api/conversations/{conv}/akten/{suggested['message_id']}",
+        headers=AUTH,
+        json={"project_id": str(backup.id)},
+    )
+    assert r.status_code == 200 and r.json()["state"] == "filed"
+    assert queued == [uuid.UUID(conv)]  # the click queues the chat's digest
+    rows, _, digest = await digester._load(DEV_ADMIN_ID, uuid.UUID(conv))
+    assert [r.id for r in rows][-1] == plain["message_id"] and len(rows) == 2
+    assert [x["text"] for x in digest.summary_refs] == ["weather: asked"]
+    assert "FILED-4" not in digest.summary
+    async with client.app.state.sessionmaker() as db:
+        stored = await DigestStore(db, DEV_ADMIN_ID).get(uuid.UUID(conv))
+    assert stored is not None and [x["text"] for x in stored.summary_refs] == ["weather: asked"]
 
 
 async def test_an_order_joins_the_akte_the_person_files_its_turn_into(

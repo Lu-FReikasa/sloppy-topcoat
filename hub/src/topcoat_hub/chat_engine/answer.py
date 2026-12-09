@@ -2399,7 +2399,11 @@ async def _secretary_events(
                 text = say["failed"].format(reason=handed.reason[:200], who=who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
-                text += say["report"] if decision.report_when_done else say["ask"]
+                # an order of an Akte reports by default (D138 step 5): promise what happens
+                reports = decision.report_when_done or await secretary.reports_by_default(
+                    state.sessionmaker, user.uuid, handed.order
+                )
+                text += say["report"] if reports else say["ask"]
                 if handed.reason:
                     text += say["held"].format(reason=handed.reason)
     async with state.sessionmaker() as db:

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, case, delete, func, or_, select
+from sqlalchemy import String, and_, case, cast, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.agent_store import AgentStore
@@ -424,7 +424,9 @@ async def _akte_orders(db: AsyncSession, user_id: uuid.UUID) -> dict[str, list[C
                 ),
             ),
         )
-        .order_by(Order.updated_at.desc())
+        # the waiting ones first: one must not drop out behind many newer results, or its item
+        # would be settled while it still waits (and come back with the next look)
+        .order_by((Order.status == "waiting").desc(), Order.updated_at.desc())
         .limit(60)
     )
     for order, akte in rows.all():
@@ -436,13 +438,44 @@ async def _akte_orders(db: AsyncSession, user_id: uuid.UUID) -> dict[str, list[C
                 kind,
                 "order",
                 str(order.id),
-                akte.title if akte.confidential else (order.topic or akte.title),
+                _order_title(order, akte),
                 "",
                 urgent=kind == "order_waiting",
                 ref=_akte_ref(akte),
             )
         )
     return out
+
+
+def _order_title(order: Order, akte: Project) -> str:
+    return akte.title if akte.confidential else (order.topic or akte.title)
+
+
+async def _refresh_order_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Keep the open items of an Akte's orders in step with their Akte: an Akte made confidential
+    after its item was made (also a read one that still waits, or one the report switch or the 14
+    days no longer renew) shows only the Akte's title from then on, and a renamed Akte its new
+    title. True when an item changed."""
+    rows = await db.execute(
+        select(InboxItem, Order, Project)
+        .join(Order, cast(Order.id, String) == InboxItem.source_ref)
+        .join(Project, Project.id == Order.project_id)
+        .where(
+            InboxItem.user_id == user_id,
+            Order.user_id == user_id,
+            Project.user_id == user_id,
+            InboxItem.kind.in_(ORDER_KINDS),
+            InboxItem.source_type == "order",
+            or_(InboxItem.read_at.is_(None), InboxItem.resolved_at.is_(None)),
+        )
+    )
+    changed = False
+    for item, order, akte in rows.all():
+        title, ref = _order_title(order, akte)[:200], _akte_ref(akte)
+        if (item.title, item.summary, item.ref) != (title, "", ref):
+            item.title, item.summary, item.ref = title, "", ref
+            changed = True
+    return changed
 
 
 async def sync(
@@ -461,5 +494,6 @@ async def sync(
             live = {c.source_ref for c in found.get(kind, []) if c.source_ref}
             changed = bool(await store.settle(kind, live)) or changed
         changed = bool(await store.retire(RETIRED_KINDS)) or changed
+        changed = await _refresh_order_items(db, user_id) or changed
         await db.commit()
     return changed
