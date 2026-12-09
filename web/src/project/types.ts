@@ -71,6 +71,8 @@ export interface Project {
   trashed_at?: string | null;
   // D138: sits deeper than Ablage/Akte (made before the rule); shown flagged, never moved
   too_deep?: boolean;
+  // D138 step 5: an Akte reports its finished orders into the chat (the person's switch)
+  report_orders?: boolean;
   revision: number;
   created_at: string | null;
   updated_at: string | null;

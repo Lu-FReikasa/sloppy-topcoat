@@ -3258,7 +3258,9 @@
     "reopenDo": "Reopen",
     "closedDone": "Closed.",
     "reopenedDone": "Reopened.",
-    "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it."
+    "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it.",
+    "reportOrders": "Report finished orders of this Akte in the chat",
+    "reportOrdersSaved": "The report setting is saved."
   },
   "incognito": {
     "title": "Incognito",

@@ -620,3 +620,57 @@ async def test_an_unmarked_order_reports_unmarked(client: TestClient) -> None:
     handed, fake, conv = await _hand_on(client, report=True)
     await _answer(client, handed, fake)
     assert [m.screen_read for m in await _messages(client, conv)] == [False]
+
+
+# --- D138 step 5: an order of an Akte reports by default ------------------------------------------
+
+
+async def _akte(client: TestClient) -> Any:
+    store = ProjectStore(client.app.state.sessionmaker)
+    shelf = await store.create_project(DEV_ADMIN_ID, title="Homelab R")
+    return await store.create_project(DEV_ADMIN_ID, title="Backup R", parent_id=shelf.id)
+
+
+async def _hand_on_into(
+    client: TestClient, akte_id: uuid.UUID
+) -> tuple[secretary.HandedOn, QueueFake, uuid.UUID]:
+    fake = QueueFake(client.app.state.sessionmaker)
+    conv = await _conversation(client)
+    decision = secretary.Route("hand_on", "research", "Compare two backup tools", (), False)
+    handed = await secretary.hand_on(
+        _service(client, fake), DEV_ADMIN_ID, True, conv, decision, project_id=akte_id
+    )
+    return handed, fake, conv
+
+
+async def test_an_order_of_an_akte_reports_without_being_asked(client: TestClient) -> None:
+    akte = await _akte(client)
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    assert handed.order.project_id == akte.id and handed.message.project_id == akte.id
+    await _answer(client, handed, fake)
+    said = [m.content for m in await _messages(client, conv)]
+    assert len(said) == 1 and said[0].startswith("**Backup R** · ")
+    assert FINDINGS_SUMMARY in said[0]
+
+
+async def test_the_person_switches_the_reports_of_an_akte_off(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/report_orders",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": False},
+    )
+    assert r.status_code == 200 and r.json()["report_orders"] is False, r.text
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    order = await _order(client, handed)
+    assert order.status == "done" and order.reported_at is None
+    assert await _messages(client, conv) == []
+    # the switch is a line of the Akte's Verlauf; an order of no Akte keeps the old rule
+    store = ProjectStore(client.app.state.sessionmaker)
+    lines = await store.timeline(DEV_ADMIN_ID, akte.id)
+    assert any(e.kind == "project.updated" and e.payload == {"report_orders": False} for e in lines)
+    plain, fake2, conv2 = await _hand_on(client, report=False)
+    assert plain.order.project_id is None
+    await _answer(client, plain, fake2)
+    assert await _messages(client, conv2) == []

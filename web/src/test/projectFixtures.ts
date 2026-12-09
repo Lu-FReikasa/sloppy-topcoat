@@ -100,6 +100,7 @@ export function fakeApi(detail: ProjectDetail) {
     closeProject: vi.fn(async () => detail.project),
     reopenProject: vi.fn(async () => detail.project),
     setProjectScope: vi.fn(async () => detail.project),
+    setProjectReportOrders: vi.fn(async () => detail.project),
     createProjectNode: vi.fn(
       async (_project: string, _body: ProjectNodeCreate) =>
         node({ id: "n-new", title: "Second", number: "2" }),

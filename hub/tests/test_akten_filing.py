@@ -433,3 +433,52 @@ async def test_turns_filed_into_an_akte_stay_out_of_the_running_summary(
         await db.commit()
     rows, _, _ = await client.app.state.digester._load(DEV_ADMIN_ID, uuid.UUID(conv))
     assert len(rows) == 4
+
+
+async def test_an_order_joins_the_akte_the_person_files_its_turn_into(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from topcoat_hub.models import Order
+
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_models = ""  # under the bar: only suggested
+    _, backup, _ = await _shelf(store)
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    _routing(
+        monkeypatch,
+        lambda d: secretary.Route(
+            "hand_on", "research", "Why does the backup fail", (), False, akte=str(d.akten[0].id)
+        ),
+    )
+    conv = _chat(client)
+    ask_with(client, conv, "Have research find out why the backup fails")
+    [filing] = _filings(client, conv)
+    assert filing["state"] == "suggested"
+    async with client.app.state.sessionmaker() as db:
+        [order] = (await db.scalars(sa.select(Order).where(Order.conversation_id == conv))).all()
+        assert order.project_id is None  # a suggestion is no filing: the order waits in Secretary
+
+    r = client.put(
+        f"/api/conversations/{conv}/akten/{filing['message_id']}",
+        headers=AUTH,
+        json={"project_id": str(backup.id)},
+    )
+    assert r.status_code == 200 and r.json()["state"] == "filed"
+    async with client.app.state.sessionmaker() as db:
+        order = await db.get(Order, order.id)
+        assert order is not None and order.project_id == backup.id
+    lines = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "order.attached"]
+    assert len(lines) == 1 and lines[0].payload["topic"] == "Why does the backup fail"
+    assert lines[0].message_id == filing["message_id"]
+    # filed again elsewhere, it stays in the Akte it joined
+    r = client.put(
+        f"/api/conversations/{conv}/akten/{filing['message_id']}",
+        headers=AUTH,
+        json={"project_id": None},
+    )
+    async with client.app.state.sessionmaker() as db:
+        assert (await db.get(Order, order.id)).project_id == backup.id  # type: ignore[union-attr]

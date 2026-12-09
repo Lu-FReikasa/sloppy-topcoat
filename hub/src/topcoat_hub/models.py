@@ -1691,6 +1691,11 @@ class Order(Base):
     chat_message_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("messages.id", ondelete="SET NULL")
     )
+    # the Akte the order belongs to (D138 step 5): the Akte its turn was filed in, or the new one
+    # whose create card the person accepted; None for an order of no Akte (it stays in Secretary)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
     # the employee's own conversation that "talk to … directly" opened (issue #37)
     direct_conversation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
@@ -1738,6 +1743,9 @@ class Project(Base):
     favorite: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     color: Mapped[str | None] = mapped_column(String(20))
     identifier: Mapped[str | None] = mapped_column(String(10))
+    # an Akte reports its finished orders into the conversation that handed them on (D138 step 5,
+    # "report by default"); the person's switch, never an agent's
+    report_orders: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     # in the trash: hidden, reversible (a project is deleted for good only by hand)
     trashed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revision: Mapped[int] = mapped_column(Integer, default=1)

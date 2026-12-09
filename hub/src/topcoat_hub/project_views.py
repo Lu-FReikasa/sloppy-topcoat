@@ -27,6 +27,7 @@ def project_view(p: Project) -> dict[str, Any]:
         "scope": p.scope or {},
         "parent_id": str(p.parent_id) if p.parent_id else None,
         "favorite": bool(p.favorite),
+        "report_orders": p.report_orders is not False,
         "color": p.color,
         "identifier": p.identifier,
         "trashed_at": _iso(p.trashed_at),

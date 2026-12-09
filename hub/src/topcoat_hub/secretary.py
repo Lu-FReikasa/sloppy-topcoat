@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import agent_contract, result_forms
 from topcoat_hub.config import get_settings
-from topcoat_hub.models import Node, Order, ProjectNode, User
+from topcoat_hub.models import Node, Order, Project, ProjectNode, User
 
 log = logging.getLogger(__name__)
 
@@ -276,6 +276,7 @@ class OrderStore:
         status: str,
         report_when_done: bool,
         chat_message_id: int | None = None,
+        project_id: uuid.UUID | None = None,
     ) -> Order:
         order = Order(
             user_id=self.user_id,
@@ -286,6 +287,7 @@ class OrderStore:
             status=status,
             report_when_done=report_when_done,
             chat_message_id=chat_message_id,
+            project_id=project_id,
         )
         self.db.add(order)
         await self.db.flush()
@@ -400,6 +402,7 @@ async def hand_on(
         payload["report_when_done"] = True
     messages.validate(type_, APPLICATION, decision.to, payload)  # MessageError is a ValueError
     # D138 step 5: into the Akte the turn was filed into, else the Secretary project as before
+    akte = project_id
     project_id = project_id or await secretary_project(service, user_id)
     # the lines of the hand-on name the conversation and the message it came from (D138 step 2)
     store = service._as(
@@ -433,6 +436,7 @@ async def hand_on(
             status=STATUS_OF.get(node.msg_state or "sent", "sent"),
             report_when_done=decision.report_when_done,
             chat_message_id=chat_message_id,
+            project_id=akte,
         )
         await db.commit()
         await db.refresh(order)
@@ -494,8 +498,9 @@ async def answered(
             return None
         order.status = STATUS_OF.get(state, order.status)
         report = ""
+        akte = await _reporting_akte(db, user_id, order)
         if (
-            order.report_when_done
+            (order.report_when_done or akte is not None)
             and order.reported_at is None
             and order.status in ("done", "failed")
             and order.conversation_id is not None
@@ -503,6 +508,8 @@ async def answered(
             user = await db.get(User, user_id)
             language = (user.language if user else None) or "en"
             report = await _report_text(db, order, result, language)
+            if akte is not None:  # one line names the Akte it belongs to
+                report = f"**{akte.title}** · {report}"
             order.reported_at = datetime.now(UTC)
         await db.commit()
         await db.refresh(order)
@@ -519,6 +526,19 @@ async def answered(
             except LookupError:  # the conversation is gone: nothing to tell it
                 pass
     return order
+
+
+async def _reporting_akte(db: AsyncSession, user_id: uuid.UUID, order: Order) -> Project | None:
+    """The Akte of ``order`` when it reports by default (D138 step 5: an Akte reports its
+    finished orders unless the person switched that off), else ``None``."""
+    if order.project_id is None:
+        return None
+    akte = await db.scalar(
+        select(Project).where(Project.id == order.project_id, Project.user_id == user_id)
+    )
+    if akte is None or akte.trashed_at is not None or akte.report_orders is False:
+        return None
+    return akte
 
 
 async def _report_text(

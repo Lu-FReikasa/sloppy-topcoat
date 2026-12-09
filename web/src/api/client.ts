@@ -1560,6 +1560,18 @@ export class ApiClient {
     return this.request("PUT", `/api/project/projects/${encodeURIComponent(projectId)}/scope`, body);
   }
 
+  /** D138 step 5: whether this Akte reports its finished orders into the chat. */
+  setProjectReportOrders(
+    projectId: string,
+    body: { revision: number; on: boolean },
+  ): Promise<Project> {
+    return this.request(
+      "PUT",
+      `/api/project/projects/${encodeURIComponent(projectId)}/report_orders`,
+      body,
+    );
+  }
+
   async startProjectRun(
     projectId: string,
     body: { prompt: string; model?: string | null; scope: { project_id: string } },

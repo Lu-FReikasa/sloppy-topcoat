@@ -93,6 +93,7 @@ KINDS: dict[str, dict[str, str]] = {
     # D138 step 5: a turn of the conversation with Clipper was filed into this Akte
     "turn.filed": {"en": "Conversation filed here", "de": "Gespräch hier abgelegt"},
     "akte.read": {"en": "Read in a conversation", "de": "In einem Gespräch gelesen"},
+    "order.attached": {"en": "Order joined this Akte", "de": "Auftrag in diese Akte übernommen"},
     "node.created": {"en": "Created", "de": "Angelegt"},
     "node.updated": {"en": "Changed", "de": "Geändert"},
     "node.moved": {"en": "Moved", "de": "Verschoben"},

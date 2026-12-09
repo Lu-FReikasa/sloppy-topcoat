@@ -15705,6 +15705,11 @@
       ],
       "title": "Parent Id"
      },
+     "report_orders": {
+      "default": true,
+      "title": "Report Orders",
+      "type": "boolean"
+     },
      "revision": {
       "title": "Revision",
       "type": "integer"
@@ -17625,6 +17630,25 @@
      "application"
     ],
     "title": "ReportNote",
+    "type": "object"
+   },
+   "ReportOrdersBody": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "on"
+    ],
+    "title": "ReportOrdersBody",
     "type": "object"
    },
    "ReportOut": {
@@ -38758,6 +38782,57 @@
      }
     },
     "summary": "Reopen Project"
+   }
+  },
+  "/api/project/projects/{project_id}/report_orders": {
+   "put": {
+    "description": "D138 step 5: whether this Akte reports its finished orders into the conversation that\nhanded them on (on by default). The person's switch; no agent tool sets it.",
+    "operationId": "set_report_orders_api_project_projects__project_id__report_orders_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReportOrdersBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Report Orders"
    }
   },
   "/api/project/projects/{project_id}/restore": {

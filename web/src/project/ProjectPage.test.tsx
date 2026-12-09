@@ -131,6 +131,30 @@ describe("ProjectPage", () => {
     );
   });
 
+  it("switches the reports of an Akte off beside its grants (D138 step 5)", async () => {
+    const api = fakeApi({ project: project({ parent_id: "a1" }), nodes: [] });
+    await openProject(api);
+    chooseProjectAction("Grants for the agent");
+    const box = screen.getByRole("checkbox", {
+      name: "Report finished orders of this Akte in the chat",
+    }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(api.setProjectReportOrders).toHaveBeenCalledWith("p1", {
+        revision: 1,
+        on: false,
+      }),
+    );
+  });
+
+  it("has no report switch on a project that is no Akte", async () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    await openProject(api);
+    chooseProjectAction("Grants for the agent");
+    expect(screen.queryByRole("checkbox", { name: /Report finished orders/ })).toBeNull();
+  });
+
   it("shows the grant to split large tasks and saves it as project.decompose", async () => {
     const api = fakeApi({ project: project({ scope: {} }), nodes: [] });
     await openProject(api);

@@ -102,6 +102,7 @@ MUTATORS = (
     "create_project",
     "update_project",
     "set_scope",
+    "set_report_orders",
     "create_node",
     "update_node",
     "move_node",
@@ -512,6 +513,28 @@ class ProjectStore(
                 "project.scope_changed",
                 payload={"before": before, "after": stored},
             )
+            await db.commit()
+            return project
+
+    async def set_report_orders(
+        self, user_id: uuid.UUID, project_id: uuid.UUID, *, revision: int, on: bool
+    ) -> Project:
+        """The person's switch whether this Akte reports its finished orders into the
+        conversation that handed them on (D138 step 5). From the person's own page only: no
+        tool reaches this method."""
+        async with self._sessionmaker() as db:
+            project = await get_project(db, user_id, project_id, lock=True)
+            check_revision(project.revision, revision)
+            if project.report_orders != on:
+                project.report_orders = on
+                bump(project)
+                await self._record(
+                    db,
+                    user_id,
+                    project,
+                    "project.updated",
+                    payload={"report_orders": on},
+                )
             await db.commit()
             return project
 

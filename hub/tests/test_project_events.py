@@ -79,6 +79,11 @@ async def test_every_change_writes_a_line(store: ProjectStore) -> None:
             DEV_ADMIN_ID, p.id, revision=p.revision, scope={"research": {"request_report": "free"}}
         ),
     )
+    p = await store.get_project(DEV_ADMIN_ID, project.id)
+    await step(
+        "set_report_orders",
+        store.set_report_orders(DEV_ADMIN_ID, p.id, revision=p.revision, on=False),
+    )
     topic = await store.create_node(DEV_ADMIN_ID, p.id, kind="topic", title="T")
     task = await store.create_node(DEV_ADMIN_ID, p.id, kind="task", title="Do", parent_id=topic.id)
     await step(

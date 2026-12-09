@@ -27,6 +27,7 @@ from sqlalchemy.orm import aliased
 from topcoat_hub.clock import hub_now
 from topcoat_hub.models import (
     Message,
+    Order,
     Project,
     ProjectChangeSet,
     ProjectEvent,
@@ -428,6 +429,7 @@ class TurnFilings:
                 )  # fmt: skip
                 if state == FILED:
                     await self._line(db, user_id, project, conversation_id, message_id, by)
+                    await self._attach_orders(db, user_id, project, conversation_id, message_id)
             ablage = await self._ablage_title(db, project)
             await db.commit()
             return _view(row, project, ablage)
@@ -527,7 +529,42 @@ class TurnFilings:
             return True
         row.state, row.project_id, row.by = FILED, project.id, "person"
         await self._line(db, user_id, project, row.conversation_id, row.message_id, "person")
+        await self._attach_orders(db, user_id, project, row.conversation_id, row.message_id)
         return True
+
+    async def _attach_orders(
+        self,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        project: Project,
+        conversation_id: uuid.UUID,
+        message_id: int,
+    ) -> None:
+        """The orders this turn handed on while it was in no Akte (only suggested, or waiting on
+        the create card) now belong to ``project``: they report there, with a line in its
+        Verlauf. An order already in an Akte stays where it is (D138 step 5, question 5)."""
+        orders = (
+            await db.scalars(
+                select(Order)
+                .where(
+                    Order.user_id == user_id,
+                    Order.conversation_id == conversation_id,
+                    Order.chat_message_id == message_id,
+                    Order.project_id.is_(None),
+                )
+                .with_for_update()
+            )
+        ).all()
+        for order in orders:
+            order.project_id = project.id
+            await EventLog.record(
+                db,
+                user_id,
+                project,
+                "order.attached",
+                payload={"order_id": str(order.id), "topic": order.topic, "to": order.target},
+                actor=Actor("person", conversation_id=conversation_id, message_id=message_id),
+            )
 
     async def project_of(self, user_id: uuid.UUID, message_id: int) -> uuid.UUID | None:
         """The Akte a turn was filed into (not a suggestion), for the order of the turn."""
