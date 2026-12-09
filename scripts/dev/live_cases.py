@@ -17,7 +17,9 @@ the first request. ``--runs N`` runs every case N times (judge a case by at leas
 batch sizes with ``cache_prompt``); ``--seed N`` sets the hub's ``measure_seed`` for the run and puts it back after.
 
 Nothing stays changed: chats are titled ``TEST yard …``; a theme is only checked (``/api/ui/themes/check``), never stored;
-F7 works in the TEST project only and every pending change of that project made by this run is refused at the end.
+F7 works in the TEST project only and every pending change of that project made by this run is refused at the end;
+without ``--project`` it uses the project titled ``TEST Messlatte``, taken out of the trash or created for the run and put
+(back) in the trash afterwards.
 Results: ``results/ROUND_<lane>.json`` and one table on stdout. ``--trace`` also writes ``results/ROUND_trace.json`` (#582):
 per turn every agent task behind the answer with its steps (time, kind, tokens, size, tool call, short hub notes) and its
 model requests (node, model, waits and timings, prompt/cached tokens), compact, to attach to a note as it is (it warns
@@ -205,16 +207,43 @@ def j_f6(t, m, s):
 def j_f7(t, m, s):
     pid = s.get("project")
     if not pid:
-        return ["no TEST project given (--project)"]
+        return ["no TEST project (see --project)"]
+    # proposals are change sets since X4 (the table project_changes is gone); a single change is a set of one
     rows = psql(
         "select count(*) from project_change_sets where status='pending' and project_id='%s' and created_at >= '%s'"
         % (pid, s["since"])
-    ) + psql(
-        "select count(*) from project_changes where status='pending' and created_at >= '%s'"
-        % s["since"]
     )
     made = sum(int(r[0]) for r in rows)
     return [] if made else ["no change prepared"]
+
+
+# the project F7 works in, by title (the case's question names it)
+F7_PROJECT = "TEST Messlatte"
+
+
+def f7_project(given: str | None) -> tuple[str, str]:
+    """The id of the TEST project F7 works in and what was done to find it: ``given`` (``--project``), ``found``,
+    ``restored`` (it lay in the trash: taken out, put back at the end) or ``created`` (put in the trash at the end,
+    so the next run restores it)."""
+    if given:
+        return given, "given"
+    listed = json.loads(api("GET", "/api/project/projects"))["projects"]
+    found = next((p for p in listed if p["title"] == F7_PROJECT), None)
+    if found is not None:
+        return found["id"], "found"
+    trash = json.loads(api("GET", "/api/project/trash"))["projects"]
+    found = next((p for p in trash if p["title"] == F7_PROJECT), None)
+    if found is not None:
+        api("POST", f"/api/project/projects/{found['id']}/restore", {})
+        return found["id"], "restored"
+    made = json.loads(
+        api(
+            "POST",
+            "/api/project/projects",
+            {"title": F7_PROJECT, "description": "Yardstick project of live_cases.py (case F7); safe to empty."},
+        )
+    )
+    return made["id"], "created"
 
 
 def j_f8(t, m, s):
@@ -1380,7 +1409,9 @@ def main() -> int:
     ap.add_argument("round")
     ap.add_argument("lanes")
     ap.add_argument("--only", default="")
-    ap.add_argument("--project", default=None)
+    ap.add_argument(
+        "--project", default=None, help=f"TEST project id for F7 (default: the project titled {F7_PROJECT!r})"
+    )
     ap.add_argument(
         "--trace",
         action="store_true",
@@ -1413,6 +1444,18 @@ def main() -> int:
         if seed_before is not None:
             put_back_seed(seed_before)
         raise
+    project, how = args.project, "given"
+    if any(c[0] == "F7" for c in cases):
+        # once for all lanes (they run at the same time): a trashed or missing project is set up here
+        try:
+            project, how = f7_project(args.project)
+        except BaseException:
+            if table_before is not None:
+                api("PUT", "/api/scheduling/applications", {"rows": table_before})
+            if seed_before is not None:
+                put_back_seed(seed_before)
+            raise
+        print(f"F7 project: {project} ({how})", flush=True)
     # background work (chat summaries, the second look) would load its own models on a lane's node
     # in the middle of a measurement (2026-12-04: a 30B model pushed the measured one off the card)
     api("POST", "/api/scheduling/pause", {"minutes": 180})
@@ -1421,7 +1464,7 @@ def main() -> int:
     threads = [
         threading.Thread(
             target=run_lane,
-            args=(lane, cases, args.project, args.round, results, traces, args.seed, args.runs),
+            args=(lane, cases, project, args.round, results, traces, args.seed, args.runs),
         )
         for lane in args.lanes.split(",")
     ]
@@ -1446,6 +1489,9 @@ def main() -> int:
         api("POST", "/api/scheduling/pause", {"minutes": 0})
         if seed_before is not None:
             put_back_seed(seed_before)
+        if project and how in ("restored", "created"):
+            with contextlib.suppress(Exception):  # back into the trash: nothing stays changed
+                api("POST", f"/api/project/projects/{project}/trash", {})
         if traces is not None:
             print(f"trace: {write_trace(args.round, traces)}", flush=True)
     text = table(results)

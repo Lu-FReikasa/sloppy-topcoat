@@ -745,7 +745,11 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider,
 			logger.Warn("connector capabilities are off", "err", err) // the message holds no secret
 		}
 		d, err := tools.NewDocker(host)
-		if err != nil {
+		if tools.DockerMissing(host, os.Stat) {
+			// no Docker on this host (D132 rule 3): the Docker reads are not offered at all
+			o.NoDocker = true
+			logger.Info("no Docker on this host: docker.* and compose.* are not offered", "socket", tools.DefaultDockerHost)
+		} else if err != nil {
 			logger.Warn("docker capabilities are off", "err", err)
 		} else {
 			o.Docker = d
