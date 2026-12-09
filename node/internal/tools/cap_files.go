@@ -47,6 +47,11 @@ const (
 	filesSampleBytes = 8 << 10
 )
 
+// errFilesLink: the path is or goes through a link (a symlink, or on Windows a junction) that leads
+// out of the released folder, or that the node does not follow. Said as it is (live D137: "not a
+// regular file" and "does not exist" for a junction became "the path leads nowhere" in the answer).
+var errFilesLink = inputErr("that path is or goes through a link (a junction or symlink) that Topcoat does not follow: links that lead out of a released folder, and junctions, are never followed, so nothing behind it is read. The released folder itself can still be read; this is not a missing release")
+
 var errFilesNotAvailable = inputErr("that path is not available: it is not inside a folder released for reading on this node (config.tools.read_roots), or it does not exist")
 
 // filesWin is true where the Windows path rules apply: on a Windows node, or in a test.
@@ -120,6 +125,9 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 		// whether anything exists.
 		for _, r := range roots {
 			if _, ok := segmentsBelow(filepath.Clean(in), r.real, win); ok {
+				if linkBelow(r.real, filepath.Clean(in)) {
+					return resolvedFile{}, errFilesLink
+				}
 				return resolvedFile{}, inputErr("that path does not exist or cannot be read: %s", fsReason(err))
 			}
 		}
@@ -130,6 +138,14 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 	}
 	root, below, ok := o.rootOf(real, roots)
 	if !ok {
+		// written inside a released folder, resolved outside it: a link led out
+		for _, r := range roots {
+			_, inReal := segmentsBelow(filepath.Clean(in), r.real, win)
+			_, inConfigured := segmentsBelow(filepath.Clean(in), r.configured, win)
+			if inReal || inConfigured {
+				return resolvedFile{}, errFilesLink
+			}
+		}
 		return resolvedFile{}, o.notAvailable(in)
 	}
 	if win && resolvedShortName(below) {
@@ -177,6 +193,8 @@ func (o Options) openChecked(r resolvedFile, dirOK bool) (*os.File, os.FileInfo,
 	case pre.IsDir() && dirOK, pre.Mode().IsRegular() && !dirOK:
 	case pre.IsDir():
 		return nil, nil, inputErr("that path is a folder; use files.list")
+	case pre.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0:
+		return nil, nil, errFilesLink // a junction (EvalSymlinks does not follow those on Windows)
 	default:
 		return nil, nil, inputErr("that path is not a regular file")
 	}
@@ -194,7 +212,10 @@ func (o Options) openChecked(r resolvedFile, dirOK bool) (*os.File, os.FileInfo,
 		if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrNotExist) {
 			return nil, nil, inputErr("that path does not exist or cannot be read: %s", fsReason(err))
 		}
-		return nil, nil, errFilesNotAvailable // a link out of the folder, or a swapped path
+		if linkBelow(r.root.real, r.real) {
+			return nil, nil, errFilesLink // os.Root refused to follow a link out of the folder
+		}
+		return nil, nil, errFilesNotAvailable // a swapped path
 	}
 	st, err := f.Stat()
 	if err != nil {
@@ -226,6 +247,25 @@ func (o Options) openChecked(r resolvedFile, dirOK bool) (*os.File, os.FileInfo,
 		return nil, nil, inputErr("that path is a folder; use files.list")
 	}
 	return nil, nil, inputErr("that path is not a regular file")
+}
+
+// linkBelow reports whether p, or a folder between root and p, is a link (a symlink, a junction or
+// a mount point). The root itself and what lies above it do not count: a lasting read root may sit
+// below a link on purpose.
+func linkBelow(root, p string) bool {
+	for {
+		if p == root || len(p) <= len(root) {
+			return false
+		}
+		if isLink(p) {
+			return true
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return false
+		}
+		p = parent
+	}
 }
 
 func sameSegments(a, b string, win bool) bool {
