@@ -74,7 +74,7 @@ export function ModuleView({ win, ctx, winCtx, info }: Props) {
   return (
     <Boundary label={win.id} retryLabel={t("layout.retry")} failedLabel={t("layout.failed", { module: title })}>
       <div className="ws-page">
-        <Suspense fallback={<p className="muted">{t("app.loading")}</p>}>
+        <Suspense fallback={<p className="muted ws-loading">{t("app.loading")}</p>}>
           {renderModule(win.module, ctx, win.props ?? {}, winCtx)}
         </Suspense>
       </div>

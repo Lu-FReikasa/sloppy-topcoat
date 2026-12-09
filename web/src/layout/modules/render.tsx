@@ -28,6 +28,14 @@ import type { PropValue, UiBootstrap } from "../types";
 import { requestOpen } from "../intent";
 import { Tabbed, type TabSpec } from "./Tabbed";
 import { lazyPage } from "./lazyPage";
+// The stylesheets of the lazy pages stay in the main sheet, in the order they had before #509:
+// a chunk's CSS is added after touch.css and the theme sheets and would win over them.
+import "../../project/project.css";
+import "../../wiki/wiki.css";
+import "../../sheets/print.css";
+import "../../sheets/sheets.css";
+import "../../releases/releases.css";
+import "../../voice/voice.css";
 
 // Every page but the start ones (home, inbox, chat) is its own chunk (#509).
 const TasksPage = lazyPage(async () => (await import("../../agent/TasksPage")).TasksPage);

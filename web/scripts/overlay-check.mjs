@@ -176,6 +176,10 @@ try {
             .waitForSelector(".dt-taskbar", { timeout: 10000 })
             .catch(() => undefined);
           await page.waitForTimeout(400); // the theme's arrival
+          // a program page loads its chunk on first use (#509): audit the page, not its fallback
+          await page
+            .waitForFunction(() => !document.querySelector(".ws-loading"), null, { timeout: 10000 })
+            .catch(() => problems.push(`${where}: a program page is still loading after 10 s`));
           if (scene.palette) {
             await page.keyboard.press("Control+k");
             await page
