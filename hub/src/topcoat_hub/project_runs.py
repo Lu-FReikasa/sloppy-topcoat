@@ -31,6 +31,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
+    applications,
     build_info,
     clock,
     issue_report,
@@ -77,9 +78,9 @@ from topcoat_hub.ui import themes
 
 log = logging.getLogger(__name__)
 
-APPLICATIONS = ("research", "dev", "project", "admin")
+APPLICATIONS = applications.task_targets()
 # the applications only an administrator's task may use: the administration has the machines
-ADMIN_ONLY = ("admin",)
+ADMIN_ONLY = applications.admin_only()
 RETRY_MARK = "[retry]"  # opens the request of a run that asks again for a missing table
 # why a run ended on a node that did not run it: the task goes back into the queue
 REQUEUE_REASONS = ("model_unavailable", "node_offline", "node_busy", "timeout", "hub_restart")
