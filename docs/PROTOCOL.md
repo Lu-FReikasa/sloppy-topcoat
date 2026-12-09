@@ -625,7 +625,10 @@ The signal that started a yield is reported as `signal: "low_free" | "demotion" 
 then least recently used — re-checking after each, until free VRAM ≥ `unload_below_free_mb +
 margin_mb` and no unmet demand remains. Event `model_unloaded {model, reason: "vram_pressure" |
 "ram_pressure", signal?, free_mb}`, state `yielded`. While unmet demand persists the node stays
-`yielded` even with nothing left to unload.
+`yielded` even with nothing left to unload. The node keeps sampling while such an episode runs, also
+when nothing is loaded any more, and the episode ends on the first sample without pressure (free
+VRAM ≥ the target, no unmet demand): then the state is `available` again unless a yielded resident
+waits for its reload.
 
 **Reload:** the highest-priority resident with `auto_reload` that is on disk but not loaded is
 loaded again when, continuously for `reload_after_seconds`: free VRAM ≥ its last measured VRAM
