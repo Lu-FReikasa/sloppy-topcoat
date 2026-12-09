@@ -198,6 +198,13 @@ describe("the style sheet of a theme", () => {
     expect(safeCss({ ...CUSTOM, css })).not.toMatch(/url\(/i);
   });
 
+  it("is dropped when moving the keyframes out would leave a block open across the root", () => {
+    // balanced as the browser reads it, but the cut at the "}" inside the string is not
+    const css = '@keyframes k { from { content: "}" } } .dt-task { color: red; }';
+    expect(cssProblems(css)).toEqual([]);
+    expect(safeCss({ ...CUSTOM, css })).toBe("");
+  });
+
   it("lets :root mean the root of the theme (the variables a model writes there apply)", () => {
     const out = safeCss({ ...CUSTOM, css: ":root { --bg: #000; } .dt-task { color: red; }" });
     expect(out).toContain("& { --bg: #000; }");

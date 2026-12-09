@@ -52,6 +52,20 @@
     { "css": ".a { background: url(asset:0123456789abcdef0123456789abcdef') ; }", "ok": false },
     { "css": ".a { background: url(\"asset:0123456789abcdef0123456789abcdef); }", "ok": false },
     { "css": "/*a*asset:0123456789abcdef0123456789abcdef url(https://evil.example/x) */", "ok": true },
-    { "css": "/*a*/api/ui/assets/0123456789abcdef0123456789abcdef{} .c{content:\"*/\"} /*\"{} .b{background:url(https://evil.example/x)} */", "ok": true }
+    { "css": "/*a*/api/ui/assets/0123456789abcdef0123456789abcdef{} .c{content:\"*/\"} /*\"{} .b{background:url(https://evil.example/x)} */", "ok": true },
+    { "css": ".a { color: red; } }", "ok": false },
+    { "css": ".a { color: red; }\n}\n.b { color: red; }", "ok": false },
+    { "css": ".a { color: red;", "ok": false },
+    { "css": "@media (max-width: 600px) { .a { color: red; }", "ok": false },
+    { "css": "} .a { color: red; } {", "ok": false },
+    { "css": ".a { color: red; } /* not closed", "ok": false },
+    { "css": ".a { content: \"}\"; }", "ok": true },
+    { "css": ".a { content: '{'; }", "ok": true },
+    { "css": "/* } */ .a { color: red; }", "ok": true },
+    { "css": ".a\\{ { color: red; }", "ok": true },
+    { "css": ".a { content: \"\\7D\"; }", "ok": true },
+    { "css": ".a { background: url(data:image/png,x}); }", "ok": true },
+    { "css": ".a { background: url(data:image/png,x{); }", "ok": true },
+    { "css": ".a { content: \"}\n\"; }", "ok": false }
   ]
 }

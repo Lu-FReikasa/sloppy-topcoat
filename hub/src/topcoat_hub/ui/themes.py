@@ -104,21 +104,29 @@ def _name_char(ch: str) -> bool:
     return (ch.isascii() and ch.isalnum()) or ch in "_-" or ord(ch) >= 0x80
 
 
-def _css_read(css: str) -> tuple[str, bool]:
-    """The style sheet as the browser reads it, and whether an unquoted ``url(`` holds a quote, a
-    ``(`` or a ``/*``. Comments go, escapes are decoded, in one pass that knows strings (a ``/*``
-    inside a string starts no comment, an escaped ``\\/*`` none either), so neither an escape nor
-    a comment can hide a name from the checks; an escaped quote reads as U+FFFD.
+def _css_read(css: str) -> tuple[str, bool, bool]:
+    """The style sheet as the browser reads it, whether an unquoted ``url(`` holds a quote, a
+    ``(`` or a ``/*``, and whether the braces do not pair up. Comments go, escapes are decoded,
+    in one pass that knows strings (a ``/*`` inside a string starts no comment, an escaped
+    ``\\/*`` none either), so neither an escape nor a comment can hide a name from the checks;
+    an escaped quote reads as U+FFFD.
 
     The browser reads an unquoted ``url(…)`` as one token up to ``)``: inside it ``/*`` starts no
     comment and a quote no string (a quote or ``(`` makes it a bad url that runs to ``)``). Read
     any other way, a comment or string seen there would hide what follows from the checks, so
-    such a sheet is refused instead of guessed at."""
+    such a sheet is refused instead of guessed at.
+
+    Unbalanced: a ``}`` that closes nothing, a ``{`` that is never closed, or a comment that is
+    never closed, counted as the browser tokenizes (not inside strings, comments, unquoted
+    ``url(…)`` or escapes). The web build nests a theme's rules in its root (``safeCss``); only a
+    sheet whose blocks close where they open stays inside it. The same as the web's ``cssRead``."""
     out: list[str] = []
     i, n = 0, len(css)
     quote = ""
     url = ""  # "" outside, "pending" after url( and white space, "open" inside an unquoted url
     bad_url = False
+    depth = 0
+    unbalanced = False
     while i < n:
         c = css[i]
         if c == "\\":
@@ -163,6 +171,8 @@ def _css_read(css: str) -> tuple[str, bool]:
             continue
         if css.startswith("/*", i):
             end = css.find("*/", i + 2)
+            if end < 0:
+                unbalanced = True
             i = n if end < 0 else end + 2
             out.append(" ")
             continue
@@ -172,18 +182,27 @@ def _css_read(css: str) -> tuple[str, bool]:
             and (len(out) < 4 or not _name_char(out[-4]))
         ):
             url = "pending"
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth < 0:
+                unbalanced = True
         out.append(c)
         i += 1
-    return "".join(out), bad_url
+    return "".join(out), bad_url, unbalanced or depth != 0
 
 
 def css_problems(css: str) -> list[str]:
     """Why a style sheet may not be used: it loads nothing, runs nothing and cannot hide from the
-    check (it looks at the sheet as the browser reads it: comments out, escapes decoded)."""
+    check (it looks at the sheet as the browser reads it: comments out, escapes decoded), and its
+    braces and comments close."""
     out: list[str] = []
     if len(css) > MAX_CSS:
         out.append(f"css: at most {MAX_CSS} characters")
-    flat, bad_url = _css_read(css)
+    flat, bad_url, unbalanced = _css_read(css)
+    if unbalanced:
+        out.append("css: every { needs its } and every comment its end")
     if re.search(r"@import", flat, re.I):
         out.append("css: @import is not allowed")
     if re.search(r"@charset|@namespace", flat, re.I):

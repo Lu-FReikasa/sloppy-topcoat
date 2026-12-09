@@ -514,18 +514,26 @@ function nameChar(ch: string): boolean {
   return /^[A-Za-z0-9_-]$/.test(ch) || (ch.codePointAt(0) ?? 0) >= 0x80;
 }
 
-/** `cssPlain` and whether an unquoted `url(` holds a quote, a `(` or a `/*`. The browser reads an
+/** `cssPlain`, whether an unquoted `url(` holds a quote, a `(` or a `/*`, and whether the braces
+ *  pair up. The browser reads an
  *  unquoted `url(…)` as one token up to `)`: inside it `/*` starts no comment and a quote no string
  *  (a quote or `(` makes it a bad url that runs to `)`). Read any other way, a comment or string
  *  seen there would hide what follows from the checks, so such a sheet is refused instead of
- *  guessed at. The same as the hub's `_css_read` (ui/themes.py). */
-function cssRead(css: string): { flat: string; badUrl: boolean } {
+ *  guessed at.
+ *
+ *  `unbalanced`: a `}` that closes nothing, a `{` that is never closed, or a comment that is never
+ *  closed, counted as the browser tokenizes (not inside strings, comments, unquoted `url(…)` or
+ *  escapes). A theme's rules are nested in its root (`safeCss`); only a sheet whose blocks close
+ *  where they open stays inside it. The same as the hub's `_css_read` (ui/themes.py). */
+function cssRead(css: string): { flat: string; badUrl: boolean; unbalanced: boolean } {
   const out: string[] = [];
   let i = 0;
   let quote = "";
   // "" outside, "pending" after url( and white space, "open" inside an unquoted url
   let url: "" | "pending" | "open" = "";
   let badUrl = false;
+  let depth = 0;
+  let unbalanced = false;
   const n = css.length;
   while (i < n) {
     const c = css[i] ?? "";
@@ -573,6 +581,7 @@ function cssRead(css: string): { flat: string; badUrl: boolean } {
     }
     if (css.startsWith("/*", i)) {
       const end = css.indexOf("*/", i + 2);
+      if (end < 0) unbalanced = true;
       i = end < 0 ? n : end + 2;
       out.push(" ");
       continue;
@@ -580,10 +589,15 @@ function cssRead(css: string): { flat: string; badUrl: boolean } {
     if (c === "(" && out.slice(-3).join("").toLowerCase() === "url") {
       if (out.length < 4 || !nameChar(out[out.length - 4] ?? "")) url = "pending";
     }
+    if (c === "{") depth += 1;
+    else if (c === "}") {
+      depth -= 1;
+      if (depth < 0) unbalanced = true;
+    }
     out.push(c);
     i += 1;
   }
-  return { flat: out.join(""), badUrl };
+  return { flat: out.join(""), badUrl, unbalanced: unbalanced || depth !== 0 };
 }
 
 /** The style sheet as the browser reads it: comments out, escapes decoded, in one pass that knows
@@ -608,11 +622,12 @@ const ASSET_URL = /^\s*(['"]?)(?:asset:|\/api\/ui\/assets\/)[0-9a-f]{32}\1\s*\)/
  *  cannot load anything, run anything or hide from the check (it looks at the sheet as the browser
  *  reads it, `cssPlain`): no `@import`, no `url(` to anywhere but an inline `data:` image, no
  *  `image-set(`/`image(`/`cross-fade(`/`src(`/`element(`, no `expression(`, `javascript:`,
- *  `behavior`, `-moz-binding`. */
+ *  `behavior`, `-moz-binding`; and its braces and comments must close (`cssRead`). */
 export function cssProblems(css: string): string[] {
   const out: string[] = [];
   if (css.length > MAX_CSS) out.push(`css: at most ${MAX_CSS} characters`);
-  const { flat, badUrl } = cssRead(css);
+  const { flat, badUrl, unbalanced } = cssRead(css);
+  if (unbalanced) out.push("css: every { needs its } and every comment its end");
   if (/@import/i.test(flat)) out.push("css: @import is not allowed");
   if (/@charset|@namespace/i.test(flat)) out.push("css: @charset and @namespace are not allowed");
   for (const m of flat.matchAll(/(?<![0-9A-Za-z_\u0080-\u{10FFFF}-])url\(/giu)) {
@@ -704,6 +719,9 @@ export function rootSelectors(css: string, key: string): string {
 export function safeCss(theme: ThemeManifest): string {
   if (!theme.css || cssProblems(theme.css).length > 0) return "";
   const { keyframes, rest } = splitKeyframes(theme.css);
+  // each part on its own must close what it opens: the cut between them must not leave a block
+  // of the keyframes open across the root's nesting, or a `}` of the rest closing it
+  if (cssRead(keyframes).unbalanced || cssRead(rest).unbalanced) return "";
   const out = `${keyframes}.dt-theme-${theme.key}:is(.dt-root, #dt-theme) {\n${rootSelectors(rest, theme.key)}\n}`;
   // what goes on the page is checked again: moving the keyframes out must not make a name
   return cssProblems(out).some((p) => !p.startsWith("css: at most")) ? "" : out;
