@@ -450,7 +450,9 @@ func Fetch(ctx context.Context, endpoints []string, certSHA256, token, dest stri
 		_ = os.Remove(part)
 		return fmt.Errorf("%w (got %s, expected %s); partial file removed", ErrHashMismatch, got, sha)
 	}
-	if err := os.Chmod(part, 0o600); err != nil {
+	// group-readable, nothing more: the model-runner part (#845) reads the models volume through
+	// the node's group
+	if err := os.Chmod(part, 0o640); err != nil {
 		return err
 	}
 	if err := os.Rename(part, dest); err != nil {

@@ -353,3 +353,19 @@ func TestMemoryComesFromTheCgroupWithoutPageCache(t *testing.T) {
 		t.Fatalf("without a limit: %d %d", lim, used)
 	}
 }
+
+func TestMemoryComesFromACgroupV1Too(t *testing.T) {
+	dir := t.TempDir()
+	v1 := filepath.Join(dir, "memory")
+	_ = os.MkdirAll(v1, 0o700)
+	_ = os.WriteFile(filepath.Join(v1, "memory.limit_in_bytes"), []byte("1073741824\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(v1, "memory.usage_in_bytes"), []byte("629145600\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(v1, "memory.stat"), []byte("cache 1\ntotal_inactive_file 104857600\n"), 0o600)
+	if lim, used := memoryFrom(dir, "/nonexistent"); lim != 1024 || used != 500 {
+		t.Fatalf("got %d %d", lim, used)
+	}
+	_ = os.WriteFile(filepath.Join(v1, "memory.limit_in_bytes"), []byte("9223372036854771712\n"), 0o600)
+	if lim, _ := memoryFrom(dir, "/nonexistent"); lim != 0 {
+		t.Fatalf("no limit in v1 is no limit: %d", lim)
+	}
+}

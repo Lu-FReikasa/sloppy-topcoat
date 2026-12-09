@@ -83,7 +83,7 @@ func TestTransfer(t *testing.T) {
 	if _, err := os.Stat(dest + ".part"); !os.IsNotExist(err) {
 		t.Fatal(".part left behind")
 	}
-	if st, _ := os.Stat(dest); runtimePerm(st) != 0o600 {
+	if st, _ := os.Stat(dest); runtimePerm(st) != 0o640 {
 		t.Logf("mode %v", st.Mode())
 	}
 	select {

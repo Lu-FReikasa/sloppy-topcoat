@@ -1,5 +1,9 @@
 # Tool node in containers (hosts without systemd, e.g. Unraid)
 
+> **On Unraid use `deploy/unraid/`** (#845): one node with its parts (read proxy, model runner) as one stack,
+> instead of a tools node and a CPU model node side by side. Its README moves this setup over and keeps the
+> node's identity. The steps below stay for the earlier layout and for other hosts without systemd.
+
 Two containers from one image. Placeholders: hub `https://hub.example.lan:8443`, Docker's group
 `281` (look it up: `stat -c %g /var/run/docker.sock`). The node's data (its identity key and config)
 lives in the named volume `topcoat-tools-data`, the read proxy's socket in the named volume
