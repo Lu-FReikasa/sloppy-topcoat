@@ -478,20 +478,24 @@ class ChatDigester:
             )
             digest = await DigestStore(db, user_id).get(conversation_id)
             # the turns that read an Akte stay in this conversation: their content reaches no
-            # summary that another conversation reads (D138 step 5)
-            read = set(
+            # summary that another conversation reads; the turns filed into an Akte are kept by
+            # the Akte, so "Discussed last" leaves them out as well (D138 step 5, amends D100)
+            kept_out = set(
                 (
                     await db.execute(
                         text(
                             "SELECT message_id FROM project_events WHERE user_id = :u "
                             "AND conversation_id = :c AND kind = 'akte.read' "
-                            "AND message_id IS NOT NULL"
+                            "AND message_id IS NOT NULL "
+                            "UNION SELECT message_id FROM turn_filings WHERE user_id = :u "
+                            "AND conversation_id = :c AND state = 'filed' "
+                            "AND project_id IS NOT NULL"
                         ),
                         {"c": conversation_id, "u": user_id},
                     )
                 ).scalars()
             )
-        return without_turns(list(rows), read), enabled, digest
+        return without_turns(list(rows), kept_out), enabled, digest
 
     async def _close(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
         rows, enabled, digest = await self._load(user_id, conversation_id)

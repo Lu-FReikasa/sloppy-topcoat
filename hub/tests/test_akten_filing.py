@@ -10,6 +10,7 @@ import uuid
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
@@ -401,3 +402,34 @@ def test_the_running_summary_leaves_out_the_turns_that_read_an_akte() -> None:
     kept = without_turns(rows, {5})
     assert [r.id for r in kept] == [1, 2, 6]  # the answer and the two messages it answered
     assert without_turns(rows, set()) == rows
+
+
+async def test_turns_filed_into_an_akte_stay_out_of_the_running_summary(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = True
+    await _shelf(store)
+    answers = iter([lambda d: _answer(str(d.akten[0].id)), lambda d: _answer("keine")])
+    _routing(monkeypatch, lambda d: next(answers)(d))
+    conv = _chat(client)
+    ask_with(client, conv, "The backup failed again, disk FILED-3")
+    ask_with(client, conv, "Thanks, and how is the weather?")
+    filed, plain = _filings(client, conv)
+    assert filed["state"] == "filed" and plain["state"] == "none"
+    rows, _, _ = await client.app.state.digester._load(DEV_ADMIN_ID, uuid.UUID(conv))
+    assert [r.role for r in rows] == ["user", "assistant"]
+    assert "FILED-3" not in " ".join(r.content for r in rows)
+    assert rows[-1].id == plain["message_id"]
+    # a suggested Akte the person did not confirm is no filing: that turn stays in the summary
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(
+            sa.text("UPDATE turn_filings SET state = 'suggested' WHERE message_id = :m"),
+            {"m": filed["message_id"]},
+        )
+        await db.commit()
+    rows, _, _ = await client.app.state.digester._load(DEV_ADMIN_ID, uuid.UUID(conv))
+    assert len(rows) == 4
