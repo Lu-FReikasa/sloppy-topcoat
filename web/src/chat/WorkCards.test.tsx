@@ -98,6 +98,24 @@ describe("WorkCardView", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/nicht öffnen/);
     expect(takeIntent()).toBeNull();
   });
+
+  it("offers to try a failed task again and shows the card the hub answers", async () => {
+    const mock = mockFetch({
+      "POST /api/orders/o1/retry?language=de": jsonResponse(card({ status: "queued" })),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<WorkCardView card={card({ status: "failed" })} api={api} />);
+    fireEvent.click(screen.getByRole("button", { name: "Noch einmal versuchen" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("work-card-state").textContent).toBe("Wartet in der Warteschlange"),
+    );
+    expect(screen.queryByRole("button", { name: "Noch einmal versuchen" })).toBeNull();
+  });
+
+  it("offers no retry for a task that did not fail", () => {
+    render(<WorkCardView card={card({ status: "done" })} />);
+    expect(screen.queryByRole("button", { name: "Noch einmal versuchen" })).toBeNull();
+  });
 });
 
 describe("useWorkCards", () => {

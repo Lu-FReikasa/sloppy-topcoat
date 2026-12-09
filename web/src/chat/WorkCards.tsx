@@ -86,11 +86,27 @@ export function placeCards(
 /** One task the secretary handed on: who does it, what, how far it is, what came of it, and the
  *  way to the employee's own conversation about it. The button is the person's own click; it
  *  opens (or makes) a conversation and changes nothing else. */
-export function WorkCardView({ card, api }: { card: WorkCard; api?: ApiClient }) {
+export function WorkCardView({ card: given, api }: { card: WorkCard; api?: ApiClient }) {
   const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [retryFailed, setRetryFailed] = useState(false);
+  // the card as "try again" answered it, until the next look brings a newer one
+  const [retried, setRetried] = useState<WorkCard | null>(null);
+  const card = retried && given.status === "failed" ? retried : given;
   const language = i18n.language?.startsWith("de") ? "de" : "en";
+  const retry = async () => {
+    if (!api) return;
+    setBusy(true);
+    setRetryFailed(false);
+    try {
+      setRetried(await api.retryOrder(card.id, language));
+    } catch {
+      setRetryFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
   const open = async () => {
     if (!api) return;
     setBusy(true);
@@ -131,6 +147,11 @@ export function WorkCardView({ card, api }: { card: WorkCard; api?: ApiClient })
         <p className="work-card-note small">{t("workCard.reportWhenDone")}</p>
       )}
       <p className="work-card-actions">
+        {card.status === "failed" && (
+          <button type="button" disabled={busy || !api} onClick={() => void retry()}>
+            {t("workCard.retry")}
+          </button>
+        )}
         <button type="button" disabled={busy || !api} onClick={() => void open()}>
           {t("workCard.talkDirectly", { employee: card.employee_title })}
         </button>
@@ -138,6 +159,11 @@ export function WorkCardView({ card, api }: { card: WorkCard; api?: ApiClient })
       {failed && (
         <p className="work-card-note small" role="alert">
           {t("workCard.openFailed")}
+        </p>
+      )}
+      {retryFailed && (
+        <p className="work-card-note small" role="alert">
+          {t("workCard.retryFailed")}
         </p>
       )}
     </article>

@@ -503,6 +503,15 @@ export class ApiClient {
     );
   }
 
+  /** "Try again" on a failed work card (D138): the order's task starts anew; the card as it is now. */
+  retryOrder(orderId: string, language?: string): Promise<WorkCard> {
+    const q = language === "de" || language === "en" ? `?language=${language}` : "";
+    return this.request<WorkCard>(
+      "POST",
+      `/api/orders/${encodeURIComponent(orderId)}/retry${q}`,
+    );
+  }
+
   deleteConversation(id: string): Promise<void> {
     return this.request<void>(
       "DELETE",

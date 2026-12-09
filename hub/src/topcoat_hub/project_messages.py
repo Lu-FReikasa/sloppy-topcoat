@@ -47,12 +47,15 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "awaiting_click": ("sent", "rejected", "stopped", "accepted"),
     # back to awaiting_click: the mandate that allowed it ended before it was queued
     "sent": ("queued", "running", "waiting", "delivered", "failed", "stopped", "awaiting_click"),
-    "queued": ("running", "waiting", "delivered", "failed", "stopped"),
-    "running": ("waiting", "delivered", "failed", "stopped"),
+    # back to queued: its task is started once more (the model's context was full, D138)
+    "queued": ("queued", "running", "waiting", "delivered", "failed", "stopped"),
+    "running": ("queued", "waiting", "delivered", "failed", "stopped"),
     # asked something back: it ends when the person or a new round answers
     "waiting": ("accepted", "rejected", "failed", "stopped"),
     "delivered": ("reviewing", "accepted", "rejected", "failed", "stopped"),
     "reviewing": ("accepted", "revised", "rejected", "failed", "stopped"),
+    # the person's "try again" on a failed order of the secretary (D138): its task starts anew
+    "failed": ("queued",),
 }
 
 

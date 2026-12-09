@@ -33855,6 +33855,64 @@
     "summary": "Talk To Employee Directly"
    }
   },
+  "/api/orders/{order_id}/retry": {
+   "post": {
+    "description": "The button \"try again\" on a failed work card (D138, answer 9): the order's task starts\nanew and the order follows it. The person's own click; the task is the same reading task the\nsecretary handed on, nothing is widened.",
+    "operationId": "retry_order_api_orders__order_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Order Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(en|de)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkCard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Retry Order"
+   }
+  },
   "/api/pairing-codes": {
    "post": {
     "operationId": "new_pairing_code_api_pairing_codes_post",
