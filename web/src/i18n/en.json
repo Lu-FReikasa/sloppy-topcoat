@@ -5088,7 +5088,8 @@
       "working": "In progress",
       "waiting": "Waiting for you",
       "done": "Done"
-    },
+    }
+  },
   "fileAccess": {
     "title": "Access",
     "intro": "What the assistant may read on your machines, in one place. This page only shows and ends releases; it never makes or widens one.",

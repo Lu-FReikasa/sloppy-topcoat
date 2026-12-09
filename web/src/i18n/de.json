@@ -5062,7 +5062,6 @@
       "done": "Erledigt"
     }
   },
-<<<<<<< HEAD
   "akten": {
     "filedIn": "Abgelegt in {{place}}",
     "refile": "Anders ablegen",
@@ -5090,7 +5089,7 @@
       "waiting": "Wartet auf dich",
       "done": "Erledigt"
     }
-=======
+  },
   "fileAccess": {
     "title": "Zugriff",
     "intro": "Was der Assistent auf deinen Rechnern lesen darf, an einer Stelle. Diese Seite zeigt Freigaben nur an und beendet sie; sie erteilt oder erweitert nie eine.",
@@ -5113,6 +5112,5 @@
     "denyLinux": "Linux-Ordner",
     "openAll": "Alle Freigaben und Zugriffe in Dateien",
     "openConversation": "Gespräch öffnen"
->>>>>>> origin/feat/892-releases-view
   }
 }
