@@ -200,6 +200,46 @@
   background: var(--bg);
 }
 
+/* Start's "Chat" with "⋯" beside it: a chat with another application (NewChatMenu). The list opens
+   below the entry in the rail's own flow; in the row of a narrow window it continues the row */
+.start-nav-chat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  min-width: 0;
+}
+.start-nav-chat > button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.start-nav-chat .new-chat-menu {
+  display: contents;
+}
+.dt-nav .new-chat-menu-button {
+  flex: none;
+  border-left: 0;
+  padding: 0.3rem 0.55rem;
+  text-align: center;
+}
+.dt-nav .new-chat-menu-button[aria-expanded="true"] {
+  color: var(--text);
+}
+.new-chat-menu-list {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: 0.2rem;
+}
+.dt-nav .new-chat-menu-list button {
+  padding-left: 1.2rem;
+}
+.new-chat-menu-failed {
+  flex: 1 0 100%;
+  margin: 0.2rem 0.6rem;
+  white-space: normal;
+}
+
 .dt-view {
   grid-column: 2;
   grid-row: 1 / -1;
@@ -587,6 +627,15 @@
   .dt-nav button[aria-current="page"] {
     border-bottom-color: hsl(var(--pg-hue) 70% 60%);
   }
+  .start-nav-chat,
+  .new-chat-menu-list {
+    flex: none;
+    flex-wrap: nowrap;
+    flex-direction: row;
+  }
+  .dt-nav .new-chat-menu-list button {
+    padding-left: 0.55rem;
+  }
 }
 
 .dt-task .dt-icon {
@@ -606,6 +655,18 @@
   }
   .dt-task {
     width: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .start-nav-chat,
+  .new-chat-menu-list {
+    flex: none;
+    flex-wrap: nowrap;
+    flex-direction: row;
+  }
+  .dt-nav .new-chat-menu-list button {
+    padding-left: 0.55rem;
   }
 }
 
