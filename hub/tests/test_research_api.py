@@ -35,6 +35,55 @@ def test_a_research_starts_from_the_application_and_is_listed(client: TestClient
     assert ended["report_id"] is None
 
 
+def test_an_ended_research_can_be_removed_from_the_list(client: TestClient) -> None:
+    """#622: a failed run is taken off the list by hand; an unknown one is a 404."""
+    r = client.post("/api/research/runs", headers=AUTH, json={"question": "Was kann der Hub?"})
+    started = r.json()
+    assert wait_ended(client)["status"] == "failed"
+    gone = client.delete(f"/api/research/runs/{started['id']}", headers=AUTH)
+    assert gone.status_code == 200, gone.text
+    assert gone.json() == {"removed": True}
+    assert client.get("/api/research/runs", headers=AUTH).json()["runs"] == []
+    again = client.delete(f"/api/research/runs/{started['id']}", headers=AUTH)
+    assert again.status_code == 404
+
+
+async def test_a_running_research_is_not_removed_and_others_runs_are_not_seen() -> None:
+    """``forget`` takes only an ENDED run of the same person (and function) off the list: a
+    running one stays (409 in the API), another person's is as if it did not exist. A run taken
+    off the list is still found by id until its time is up: a chat that started the research
+    reads its result from there (``_research_watch``), else it would say "gone" instead of
+    naming the report."""
+    import asyncio
+    import uuid
+    from types import SimpleNamespace
+
+    from topcoat_hub.blocks.service import BlockService, LiveBlockRun
+
+    service = BlockService.__new__(BlockService)
+    service._runs = {}
+    me, other = uuid.uuid4(), uuid.uuid4()
+    hold = asyncio.Event()
+    running = LiveBlockRun(
+        uuid.uuid4(), me, {}, SimpleNamespace(), task=asyncio.ensure_future(hold.wait())
+    )  # type: ignore[arg-type]
+    done_task = asyncio.ensure_future(asyncio.sleep(0))
+    await done_task
+    ended = LiveBlockRun(
+        uuid.uuid4(), me, {}, SimpleNamespace(), task=done_task, function="research_report"
+    )  # type: ignore[arg-type]
+    service._runs = {running.run_id: running, ended.run_id: ended}
+    assert service.forget(me, running.run_id) is False
+    assert service.forget(other, ended.run_id) is None
+    assert service.forget(me, ended.run_id, "some_other_program") is None
+    assert service.forget(me, ended.run_id, "research_report") is True
+    assert [r.run_id for r in service.runs_of(me)] == [running.run_id]
+    assert service.get(me, ended.run_id) is ended  # a watching chat still finds it
+    assert service.forget(me, ended.run_id) is None  # already off the list
+    hold.set()
+    await running.task  # type: ignore[misc]
+
+
 def test_a_question_is_needed_and_nothing_else_is_taken(client: TestClient) -> None:
     assert (
         client.post("/api/research/runs", headers=AUTH, json={"question": "x"}).status_code == 422

@@ -1,0 +1,9 @@
+{
+  "name": { "message": "Topcoat: diesen Tab lesen" },
+  "description": {
+    "message": "Lässt Topcoat die Tabs lesen, die du mit einem Klick freigibst, über den Topcoat-Desktophelfer auf diesem PC. Nie private Fenster, nie Formularfelder."
+  },
+  "titleOff": { "message": "Topcoat darf diesen Tab nicht lesen. Klicken, um ihn freizugeben." },
+  "titleOn": { "message": "Topcoat darf diesen Tab lesen. Klicken, um es zu beenden." },
+  "titleRefused": { "message": "Diese Art Seite kann Topcoat nicht lesen." }
+}

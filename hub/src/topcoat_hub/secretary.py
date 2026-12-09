@@ -355,7 +355,10 @@ async def hand_on(
         payload["report_when_done"] = True
     messages.validate(type_, APPLICATION, decision.to, payload)  # MessageError is a ValueError
     project_id = await secretary_project(service, user_id)
-    store = service._as(Actor("app", app=APPLICATION))
+    # the lines of the hand-on name the conversation and the message it came from (D138 step 2)
+    store = service._as(
+        Actor("app", app=APPLICATION, conversation_id=conversation_id, message_id=chat_message_id)
+    )
     chain = await store.start_chain(user_id, project_id, title=decision.topic)
     node = await store.add_message(
         user_id, project_id, type=type_, sender=APPLICATION, receiver=decision.to,
@@ -699,3 +702,27 @@ async def talk_directly(
         order.direct_conversation_id = conv.id
         await db.commit()
         return conv.id, order.target
+
+
+async def retry_order(service: Any, user_id: uuid.UUID, admin: bool, order_id: uuid.UUID) -> str:
+    """The person's "try again" on a failed order (D138, answer 9): its request's task starts
+    anew, the order goes back to ``queued`` and follows the new task; one the person asked to be
+    told about is told again when it ends. Returns "" when it started, else why not; raises
+    ``LookupError`` for an order that is not the person's. ``service`` is a
+    :class:`topcoat_hub.message_service.MessageService`."""
+    async with service.store._sessionmaker() as db:
+        order = await OrderStore(db, user_id).get(order_id)
+        if order is None:
+            raise LookupError(order_id)
+        if order.status != "failed" or order.message_id is None:
+            return "only a failed order can be tried again"
+        message_id = order.message_id
+    reason: str = await service.retry_failed(user_id, admin, message_id)
+    if reason:
+        return reason
+    async with service.store._sessionmaker() as db:
+        order = await OrderStore(db, user_id).get(order_id, lock=True)
+        if order is not None:
+            order.reported_at = None  # the new result is told like the first one
+            await db.commit()
+    return ""

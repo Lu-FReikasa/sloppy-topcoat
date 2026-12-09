@@ -1419,8 +1419,9 @@ class ChangeSetStore:
         async with self.sm() as db:
             if kind and row.project_id is not None:
                 project = await get_project(db, user_id, row.project_id, lock=True)
+                actor = Actor("person", agent_task_id=row.task_id, change_set_id=row.id)
                 await EventLog.record(
-                    db, user_id, project, kind, actor=Actor("person", change_set_id=row.id),
+                    db, user_id, project, kind, actor=actor,
                     payload={"change_set": str(row.id), **result},
                 )  # fmt: skip
             await db.execute(

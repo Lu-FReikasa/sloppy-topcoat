@@ -87,6 +87,27 @@ describe("ProjectPage", () => {
       expect(api.createProject).toHaveBeenCalledWith({
         title: "Home-Lab",
         description: "Operations",
+        parent_id: null,
+      }),
+    );
+  });
+
+  it("creates an Akte inside the Ablage picked in the form", async () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    render(<ProjectPage api={api as unknown as ApiClient} />);
+    await screen.findByRole("button", { name: /Topcoat/ });
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "NAS" },
+    });
+    fireEvent.change(screen.getByLabelText("In area"), {
+      target: { value: project().id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(api.createProject).toHaveBeenCalledWith({
+        title: "NAS",
+        description: "",
+        parent_id: project().id,
       }),
     );
   });
@@ -234,13 +255,54 @@ describe("ProjectPage", () => {
     );
   });
 
+  it("closes an Akte only with a reason, and offers to reopen a closed one", async () => {
+    const api = fakeApi({ project: project(), nodes: TREE });
+    await openProject(api);
+    chooseProjectAction("Close…");
+    const close = screen.getByRole("button", {
+      name: "Close",
+    }) as HTMLButtonElement;
+    expect(close.disabled).toBe(true); // no reason, no closing
+    fireEvent.change(screen.getByLabelText("Why?"), {
+      target: { value: "  the job is done " },
+    });
+    fireEvent.click(close);
+    await waitFor(() =>
+      expect(api.closeProject).toHaveBeenCalledWith(project().id, {
+        revision: project().revision,
+        reason: "the job is done",
+      }),
+    );
+    expect(await screen.findByText("Closed.")).toBeTruthy();
+  });
+
+  it("says a closed Akte is read-only and reopens it with a reason", async () => {
+    const api = fakeApi({
+      project: project({ status: "closed" }),
+      nodes: TREE,
+    });
+    await openProject(api);
+    expect(screen.getByText(/it can be read, not changed/)).toBeTruthy();
+    chooseProjectAction("Reopen…");
+    fireEvent.change(screen.getByLabelText("Why?"), {
+      target: { value: "it broke again" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    await waitFor(() =>
+      expect(api.reopenProject).toHaveBeenCalledWith(project().id, {
+        revision: project().revision,
+        reason: "it broke again",
+      }),
+    );
+  });
+
   it("shows the conflict message when the revision is stale", async () => {
     const api = fakeApi({ project: project(), nodes: TREE });
     api.updateProject.mockRejectedValueOnce(
       new ApiError(409, "conflict", "stale"),
     );
     await openProject(api);
-    chooseProjectAction("Archive project");
+    chooseProjectAction("Archive");
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("alert").textContent ?? "").toContain(
       "changed meanwhile",

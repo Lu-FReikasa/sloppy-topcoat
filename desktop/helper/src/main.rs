@@ -4,6 +4,12 @@
 //! which windows are open and which element has the focus; it changes nothing and opens no port.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod browser;
+#[cfg(windows)]
+mod browser_win;
+mod capture;
+#[cfg(windows)]
+mod capture_win;
 mod guide;
 #[cfg(windows)]
 mod guide_win;
@@ -49,6 +55,23 @@ fn main() {
                 eprintln!("topcoat-desktop-helper runs on Windows only");
                 std::process::exit(1);
             }
+        }
+    }
+    // started by a browser as its native messaging host (#322): the first argument is the
+    // calling extension's origin; it only relays to the helper of this session
+    if args.first().is_some_and(|a| browser::extension_origin(a)) {
+        #[cfg(windows)]
+        {
+            if let Err(e) = browser_win::host(&args) {
+                eprintln!("topcoat-desktop-helper (browser host): {e}");
+                std::process::exit(1);
+            }
+            return;
+        }
+        #[cfg(not(windows))]
+        {
+            eprintln!("topcoat-desktop-helper runs on Windows only");
+            std::process::exit(1);
         }
     }
     let sid = match service_sid(&args) {
