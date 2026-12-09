@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -97,6 +98,7 @@ type fixture struct {
 
 func setup(t *testing.T) *fixture {
 	t.Helper()
+	skipOffLinux(t)
 	dir := t.TempDir()
 	f := &fixture{runtime: filepath.Join(dir, "runtime"), models: filepath.Join(dir, "models")}
 	for _, d := range []string{filepath.Join(f.runtime, "b1-cpu"), f.models, filepath.Join(dir, "keys")} {
@@ -407,5 +409,14 @@ func TestConcurrentStartsStayWithinMaxProcesses(t *testing.T) {
 	}
 	if refused != 1 {
 		t.Fatalf("refused %d", refused)
+	}
+}
+
+// skipOffLinux: the part runs only in a Linux container and runner.part is a unix:///path socket;
+// a Windows node never drives one (its temp paths are no such URL, and bind fails on long ones).
+func skipOffLinux(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the model-runner part runs in a Linux container only")
 	}
 }
