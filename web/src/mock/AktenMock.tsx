@@ -56,11 +56,11 @@ const SAMPLES: Record<"en" | "de", Sample> = {
           akte: "Backup",
           text: "The backup failed because the target disk is 98 % full.",
         },
-        text: "That sounds like transcoding. Shall I open a case for it?",
+        text: "That sounds like transcoding. Shall I open an Akte for it?",
         propose: {
           ablage: "Media",
           akte: "Jellyfin buffering",
-          reason: "a new problem, no open case fits",
+          reason: "a new problem, no open Akte fits",
         },
       },
       {
@@ -220,72 +220,74 @@ export function AktenMock() {
   const sample = SAMPLES[i18n.language.startsWith("de") ? "de" : "en"];
   return (
     <div className="am">
-      <section className="am-talk" aria-label={t("aktenMock.conversation")}>
-        <p className="am-banner">{t("aktenMock.banner")}</p>
-        <ol className="am-turns">
-          {sample.turns.map((turn, i) => (
-            <li key={i} className={`am-turn am-${turn.who}`}>
-              {turn.report && (
-                <p className="am-report">
-                  <strong>{turn.report.akte}:</strong> {turn.report.text}{" "}
-                  <button type="button" className="am-link">
-                    {t("aktenMock.openAkte")}
-                  </button>
-                </p>
-              )}
-              <p className="am-text">{turn.text}</p>
-              {turn.propose && (
-                <div
-                  className="am-card"
-                  role="group"
-                  aria-label={t("aktenMock.newAkte")}
-                >
-                  <strong>{t("aktenMock.newAkte")}</strong>
-                  <dl>
-                    <dt>{t("aktenMock.title")}</dt>
-                    <dd>{turn.propose.akte}</dd>
-                    <dt>{t("aktenMock.ablage")}</dt>
-                    <dd>{turn.propose.ablage}</dd>
-                    <dt>{t("aktenMock.reason")}</dt>
-                    <dd>{turn.propose.reason}</dd>
-                  </dl>
-                  <div className="am-actions">
-                    <button type="button">{t("aktenMock.create")}</button>
-                    <button type="button">{t("aktenMock.notNow")}</button>
+      <div className="am-grid">
+        <section className="am-talk" aria-label={t("aktenMock.conversation")}>
+          <p className="am-banner">{t("aktenMock.banner")}</p>
+          <ol className="am-turns">
+            {sample.turns.map((turn, i) => (
+              <li key={i} className={`am-turn am-${turn.who}`}>
+                {turn.report && (
+                  <p className="am-report">
+                    <strong>{turn.report.akte}:</strong> {turn.report.text}{" "}
+                    <button type="button" className="am-link">
+                      {t("aktenMock.openAkte")}
+                    </button>
+                  </p>
+                )}
+                <p className="am-text">{turn.text}</p>
+                {turn.propose && (
+                  <div
+                    className="am-card"
+                    role="group"
+                    aria-label={t("aktenMock.newAkte")}
+                  >
+                    <strong>{t("aktenMock.newAkte")}</strong>
+                    <dl>
+                      <dt>{t("aktenMock.title")}</dt>
+                      <dd>{turn.propose.akte}</dd>
+                      <dt>{t("aktenMock.ablage")}</dt>
+                      <dd>{turn.propose.ablage}</dd>
+                      <dt>{t("aktenMock.reason")}</dt>
+                      <dd>{turn.propose.reason}</dd>
+                    </dl>
+                    <div className="am-actions">
+                      <button type="button">{t("aktenMock.create")}</button>
+                      <button type="button">{t("aktenMock.notNow")}</button>
+                    </div>
                   </div>
-                </div>
-              )}
-              {turn.chip && <ChipView chip={turn.chip} />}
-            </li>
-          ))}
-        </ol>
-        <div className="am-input">
-          <input
-            aria-label={t("aktenMock.write")}
-            placeholder={t("aktenMock.write")}
-          />
-          <button type="button">{t("aktenMock.send")}</button>
-        </div>
-      </section>
-      <section className="am-board" aria-label={t("aktenMock.board")}>
-        {COLUMNS.map((col) => (
-          <div key={col} className={`am-col am-col-${col}`}>
-            <h3>
-              {t(`aktenMock.col.${col}`)}{" "}
-              <span className="am-count">{sample.board[col].length}</span>
-            </h3>
-            <ul>
-              {sample.board[col].map((card) => (
-                <li key={card.akte} className="am-akte">
-                  <strong>{card.akte}</strong>
-                  <span className="am-ablage">{card.ablage}</span>
-                  <span className="am-line">{card.line}</span>
-                </li>
-              ))}
-            </ul>
+                )}
+                {turn.chip && <ChipView chip={turn.chip} />}
+              </li>
+            ))}
+          </ol>
+          <div className="am-input">
+            <input
+              aria-label={t("aktenMock.write")}
+              placeholder={t("aktenMock.write")}
+            />
+            <button type="button">{t("aktenMock.send")}</button>
           </div>
-        ))}
-      </section>
+        </section>
+        <section className="am-board" aria-label={t("aktenMock.board")}>
+          {COLUMNS.map((col) => (
+            <div key={col} className={`am-col am-col-${col}`}>
+              <h3>
+                {t(`aktenMock.col.${col}`)}{" "}
+                <span className="am-count">{sample.board[col].length}</span>
+              </h3>
+              <ul>
+                {sample.board[col].map((card) => (
+                  <li key={card.akte} className="am-akte">
+                    <strong>{card.akte}</strong>
+                    <span className="am-ablage">{card.ablage}</span>
+                    <span className="am-line">{card.line}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      </div>
     </div>
   );
 }
