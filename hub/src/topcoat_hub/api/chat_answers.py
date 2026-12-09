@@ -111,6 +111,8 @@ class WorkCard(Answer):
     summary: str | None
     withheld: list[str]
     direct_conversation_id: str | None
+    # the task whose folder release card stands on the work card (D137), or none
+    release_for: str | None = None
 
 
 class DirectTalk(Answer):

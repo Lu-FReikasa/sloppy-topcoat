@@ -378,6 +378,8 @@ export interface WorkCard {
   summary: string | null;
   withheld: string[];
   direct_conversation_id: string | null;
+  /** The task whose folder release card stands on this work card (D137), or none. */
+  release_for?: string | null;
 }
 
 export interface ChatMessage {

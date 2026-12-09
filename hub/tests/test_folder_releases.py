@@ -726,3 +726,62 @@ def test_a_card_written_as_text_never_reaches_the_person(text: str, kept: str) -
     from topcoat_hub.chat_engine.common import strip_card_placeholder
 
     assert strip_card_placeholder(text) == kept
+
+
+def test_a_read_refused_as_not_released_ends_with_the_card_not_without(
+    client: TestClient, windows
+) -> None:
+    """Live D137: a run read a folder no release covers, the node said so, and the run finished
+    with "not released" and no card; the person had to ask twice more."""
+    from tests.test_agent import start, tool, use, wait_for
+
+    _, node = windows
+    node.capability_answers["files.read"] = {
+        "error": {
+            "code": "invalid_args",
+            "message": "that path is not available: it is not inside a folder released for "
+            "reading on this node (config.tools.read_roots), or it does not exist. To read a "
+            "folder once, propose files.release with its path: the person releases it with "
+            "one click",
+        }
+    }
+    import json
+
+    plain = json.dumps(
+        {"action": "finish", "summary": "The folder is not released.", "findings": [], "next": ""}
+    )
+    model = use(
+        client,
+        tool("node-amd", "files.read", path=FOLDER + "\\crash.log"),
+        plain,
+        _finish_with_release(FOLDER),
+    )
+    t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
+    assert len(model.calls) == 3
+    told = str(model.calls[2][-1]["content"])
+    assert "no folder release covers it" in told and FOLDER.replace("\\", "\\\\") in told
+    assert "brought back a result" not in told  # the more exact note, not the generic one
+    assert [p["input"] for p in t["proposals"]] == [{"path": FOLDER}]
+
+
+def test_a_refused_release_root_is_no_reason_to_propose_the_card_again(
+    client: TestClient, windows
+) -> None:
+    from tests.test_agent import start, tool, use, wait_for
+
+    _, node = windows
+    node.capability_answers["files.list"] = {
+        "error": {
+            "code": "invalid_args",
+            "message": "this folder cannot be released: its path leads through a link",
+        }
+    }
+    import json
+
+    plain = json.dumps(
+        {"action": "finish", "summary": "The node refuses that folder.", "findings": [], "next": ""}
+    )
+    model = use(client, tool("node-amd", "files.list", path=FOLDER), plain, plain)
+    wait_for(client, start(client, "list the Foo logs").json()["id"], "done")
+    told = " ".join(str(m.get("content")) for c in model.calls for m in c)
+    assert "no folder release covers it" not in told

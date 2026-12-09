@@ -24028,6 +24028,17 @@
       "title": "Id",
       "type": "string"
      },
+     "release_for": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Release For"
+     },
      "report_when_done": {
       "title": "Report When Done",
       "type": "boolean"

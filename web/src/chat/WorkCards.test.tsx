@@ -310,3 +310,62 @@ describe("useWorkCards", () => {
     expect(mock.calls).toHaveLength(0);
   });
 });
+
+describe("WorkCardView with a folder release (D137)", () => {
+  const TASK = "6b7d5f12-0000-4000-8000-0000000000aa";
+  const proposal = (over: Record<string, unknown>) => ({
+    id: "p1",
+    task_id: TASK,
+    origin: "agent",
+    node: "node-amd",
+    capability: "files.release",
+    kind: "folder_release",
+    input: { path: "D:\\Games\\Foo\\logs" },
+    reason: "the crash log names the module",
+    effect: "Topcoat may read the folder D:\\Games\\Foo\\logs on node-amd",
+    who_notices: "nobody",
+    way_back: "it ends by itself",
+    evidence: [],
+    preview: "",
+    hash: "a".repeat(64),
+    status: "pending",
+    expires_at: "2026-11-05T16:00:00Z",
+    decided_at: null,
+    result: null,
+    created_at: "2026-11-04T15:30:00Z",
+    ...over,
+  });
+
+  it("shows the employee's release card on the work card, and only that card", async () => {
+    const mock = mockFetch({
+      [`GET /api/agent/tasks/${TASK}/proposals`]: [
+        proposal({}),
+        proposal({
+          id: "p2",
+          capability: "docker.restart",
+          kind: "node_action",
+          input: { container: "web" },
+        }),
+      ],
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <WorkCardView
+        api={api}
+        card={card({ status: "done", release_for: TASK })}
+      />,
+    );
+    const cards = await screen.findAllByTestId("proposal");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.textContent).toContain("D:\\Games\\Foo\\logs");
+    expect(mock.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  it("asks for no proposals when the task proposed no release", async () => {
+    const mock = mockFetch({});
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<WorkCardView api={api} card={card({ status: "done" })} />);
+    await waitFor(() => expect(screen.getByTestId("work-card")).toBeTruthy());
+    expect(mock.calls.some((c) => c.url.includes("/proposals"))).toBe(false);
+  });
+});

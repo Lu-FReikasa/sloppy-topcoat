@@ -2229,6 +2229,10 @@ async def _secretary_route(
         or not turn.last_user_text.strip()
     ):
         return None
+    if chat_tools.asks_for_release(turn.last_user_text):
+        # "gib mir die Freigabekarte": the check of this chat proposes the card (#820); a task
+        # handed on answered "I cannot create release cards" (live D137)
+        return None
     if await _waiting_releases(request, user, turn):
         # a folder released by a click waits for this conversation's next check, which is told
         # so and reads it (D137); a task handed on would not see the release
