@@ -164,6 +164,9 @@ def released_inventory() -> dict[str, Any]:
     for c in inv["capabilities"]:
         if c["name"] in fr.READS:
             c["release"] = True
+        if c["name"] == "files.list":
+            # a node that takes releases answers check_release (D137)
+            c["input_schema"]["properties"]["check_release"] = {"type": "boolean"}
     return inv
 
 
@@ -645,3 +648,131 @@ def test_no_release_check_where_the_chat_may_not_propose_one(
     use(client, _finish_with_release(FOLDER))
     events, _ = _ask_in_chat(client, "bitte gib mir die Freigabekarte")
     assert not any(e == "tools_start" for e, _ in events), [e for e, _ in events]
+
+
+# --- the node is asked before the card (live D137: a card for a junction the node refused) -----
+
+
+def test_no_card_for_a_folder_the_node_would_refuse(client: TestClient, windows) -> None:
+    from tests.test_agent import start, use, wait_for
+    from topcoat_hub import chat_tools
+
+    _, node = windows
+    node.capability_answers["files.list"] = {
+        "path": FOLDER,
+        "releasable": False,
+        "reason": "this folder cannot be released: its path leads through a link (a junction, "
+        "symlink or mounted volume) at D:\\Games\\Foo",
+    }
+    model = use(client, _finish_with_release(FOLDER), _finish_with_release(FOLDER))
+    tid = start(client, "look at the crash logs of Foo").json()["id"]
+    t = wait_for(client, tid, "done")
+    assert t["proposals"] == []
+    told = str(model.calls[1][-1]["content"])
+    assert "would refuse this folder" in told and "through a link" in told
+    checks = [c for c in node.capability_calls if c["capability"] == "files.list"]
+    assert checks and checks[-1]["input"] == {"path": FOLDER, "check_release": True}
+    assert all("release" not in c for c in checks)  # a check never reads under a release
+    task = client.portal.call(_get, client, AgentTask, uuid.UUID(tid))
+    line = chat_tools.dropped_line(chat_tools.CheckResult(task, []))
+    assert "through a link" in line and "no card was shown" in line
+
+
+def test_a_folder_the_node_takes_gets_its_card(client: TestClient, windows) -> None:
+    from tests.test_agent import start, use, wait_for
+
+    _, node = windows
+    node.capability_answers["files.list"] = {"path": FOLDER, "releasable": True}
+    use(client, _finish_with_release(FOLDER))
+    t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
+    assert [p["input"] for p in t["proposals"]] == [{"path": FOLDER}]
+    assert "through a link" in t["proposals"][0]["effect"]  # the node checks again at the read
+
+
+def test_a_node_that_cannot_be_asked_still_gets_the_card(client: TestClient, windows) -> None:
+    from tests.test_agent import start, use, wait_for
+
+    _, node = windows
+    node.capability_answers["files.list"] = {
+        "error": {"code": "invalid_args", "message": "invalid input: unknown field"}
+    }
+    use(client, _finish_with_release(FOLDER))
+    t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
+    assert [p["input"] for p in t["proposals"]] == [{"path": FOLDER}]
+
+
+def test_only_the_hub_may_ask_check_release(client: TestClient, windows) -> None:
+    """A model (or an API call) could otherwise probe for links and drive types anywhere on the
+    node without a release: check_release is the hub's own question before a card."""
+    node_id, node = windows
+    nid = uuid.UUID(node_id)
+    before = len(node.capability_calls)
+    for via in ("agent", "gui"):
+        with pytest.raises(ToolError) as err:
+            call(
+                client,
+                client.app.state.tools.invoke,
+                Caller(DEV_ADMIN_ID, True, via),
+                nid,
+                "files.list",
+                {"path": "C:\\Somewhere", "check_release": True},
+            )
+        assert err.value.code == "invalid_input" and "files.release" in err.value.message
+    # and the hub's own question carries the field and nothing else
+    with pytest.raises(ToolError):
+        call(
+            client,
+            client.app.state.tools.invoke,
+            Caller(DEV_ADMIN_ID, True, "agent"),
+            nid,
+            "files.list",
+            {"path": "C:\\Somewhere"},
+            release_check=True,
+        )
+    assert len(node.capability_calls) == before
+
+
+def test_an_older_node_is_not_asked_and_leaves_no_failed_row(client: TestClient, windows) -> None:
+    from sqlalchemy import func, select
+
+    node_id, node = windows
+    for c in node.inventory["capabilities"]:
+        if c["name"] == "files.list":
+            c["input_schema"]["properties"].pop("check_release", None)
+    client.portal.call(_set_inventory, client, uuid.UUID(node_id), node.inventory)
+    before = len(node.capability_calls)
+    with pytest.raises(ToolError) as err:
+        call(
+            client,
+            client.app.state.tools.invoke,
+            Caller(DEV_ADMIN_ID, True, "agent"),
+            uuid.UUID(node_id),
+            "files.list",
+            {"path": FOLDER, "check_release": True},
+            quiet=True,
+            release_check=True,
+        )
+    assert err.value.code == "unknown_capability"
+    assert len(node.capability_calls) == before
+
+    async def rows() -> int:
+        async with client.app.state.sessionmaker() as db:
+            return int(
+                await db.scalar(
+                    select(func.count())
+                    .select_from(ToolCall)
+                    .where(ToolCall.capability == "files.list")
+                )
+                or 0
+            )
+
+    assert client.portal.call(rows) == 0
+
+
+async def _set_inventory(client: TestClient, node_id: uuid.UUID, inventory: dict[str, Any]) -> None:
+    from topcoat_hub.models import NodeInventory
+
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(NodeInventory, node_id)
+        row.inventory = {**inventory}
+        await db.commit()
