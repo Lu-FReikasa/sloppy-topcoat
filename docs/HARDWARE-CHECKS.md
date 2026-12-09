@@ -108,8 +108,9 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `deploy/workshop/browser/helper.mjs` | the Playwright side of the browser helper | same run |
 | `deploy/unraid/topcoat-snapshot.sh` | the cleaned snapshot on a real Unraid host | the first snapshot run |
 | `deploy/node-tools/README.md` | the node tools container on its first run | the steps of the README once |
-| `deploy/unraid/README.md` | the stack of one node with its parts, its ids and volumes, the move from the two-node layout (#845) | the install, the move and the four live checks of the README |
+| `deploy/unraid/README.md` | the stack of one node with its parts, its ids and volumes, the move from the two-node layout (#845) | the install, the move and the live checks of the README |
 | `deploy/unraid/docker-compose.yml` | the stack file under the Compose Manager plug-in | same as the README |
+| `deploy/unraid/docker-compose.restart.yml` | the restart part (#392) as an override under the Compose Manager plug-in, the node's group `2103` | the README's "The restart part" and live check 5 |
 | `node/internal/modelrunner/server.go` | llama-server in the model-runner part's container (#845): start through the socket, the relay, suspend and stop | load and unload the embedding model on the Unraid stack; one embedding through the gateway |
 | `node/internal/modelrunner/memory.go` | the cgroup v2 memory figures of the part's container | `docker stats` of the part next to the node's memory guard during a load |
 | `hub/src/topcoat_hub/message_check.py` | how the workshop reports a Development result | one Development run to its result |

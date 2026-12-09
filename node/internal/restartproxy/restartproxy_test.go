@@ -285,6 +285,17 @@ func TestItReachesDockerOverAUnixSocket(t *testing.T) {
 	}
 }
 
+func TestTheStackPartTakesOnlyExplicitNamesOutsideTopcoat(t *testing.T) {
+	if err := CheckNames([]string{"web", "uptime-kuma"}); err != nil {
+		t.Fatalf("explicit names: %v", err)
+	}
+	for _, bad := range [][]string{{"web", "app-*"}, {"*"}, {"db[12]"}, {"topcoat-node"}, {"Topcoat-Model-Runner"}, {}, {`topcoat\-node`}, {`t\opcoat-docker-restart`}, {"sonarr x"}, {"sonärr"}} {
+		if err := CheckNames(bad); err == nil {
+			t.Errorf("%v passed", bad)
+		}
+	}
+}
+
 // a restart reaches the container with exactly the requested name, by its full ID; a name that no
 // container has is 404 and nothing is restarted, even where the daemon would match an ID to it
 func TestARestartReachesOnlyTheContainerOfThatName(t *testing.T) {

@@ -545,6 +545,10 @@ them is refused with `not_allowed` naming the part. A part of another version (`
 before #845 that refuses the status path) still answers: its capabilities stay offered and the GUI asks to update
 the stack (D132 amendment, rule 4). Collecting capabilities (`inventory.snapshot`, `health.check`,
 `logs.digest`) stay offered and say per section what they could not read. Off or absent: no parts, as before.
+With `parts` on, `tools.restart_containers` names each container (#392): a name with `*`, `?`, `[`, `]` or `\`, anything
+outside a Docker name's characters, or one that starts with `topcoat-` (the stack's own containers), makes the node refuse the whole config and the hub
+refuse to store it (`400 invalid_config`). The restart part itself runs with `--names-only` and checks its
+`--allow` list the same way at start. Nodes without parts keep the glob lists.
 
 **Config `runner.part`** (#845, D132 amendment). `unix:///…`: the socket of the **model-runner part**. The
 llamaserver runner then starts llama-server in that container (`topcoat-node model-runner`: no network, no host
@@ -1814,6 +1818,8 @@ Additive changes in v1 (no version bump):
 - D127 speed plan: message `dialogue_warm`, error code `gpu_missing`, inventory `hardware.gpu_problem` and `voice`,
   `config.tools.voice.dialogue.warm_ttl_seconds`. A hub without it refuses an inventory that carries `voice` or
   `gpu_problem` (`additionalProperties: false`): update the hub first.
+- #392: with config `parts` on, `tools.restart_containers` takes names only (no patterns, no `topcoat-*`);
+  only configs with `parts`, which are new with #845, are affected.
 - #845: inventory `parts`, config `parts` and `runner.part`. A hub without it refuses an inventory that carries `parts`
   (`additionalProperties: false`): update the hub first. No version bump.
 - #488: `model_load_failed` with `code: insufficient_memory` carries `need_mb`, `free_mb`, `reserve_mb`
