@@ -64,6 +64,8 @@ windows, recording while the overlay is hidden. If WebView2 refuses without aski
 
 - The client opens **no port** and keeps **no token**: the sign-in is in the web view's cookie store, as in a browser.
 - Only the local selector window may call the client's commands (`capabilities/default.json`); the hub's pages get no IPC.
+- A failed command answers with a stable code (`src-tauri/src/errors.rs`); the selector shows its English or German
+  text for it from `ui/selector.js`, and a test checks both languages have a text for every code (#517).
 - The hub address must be `https://` (D11). The web view trusts what Windows trusts: the hub's own CA must be in the
   Windows certificate store (as for Edge/Chrome).
 

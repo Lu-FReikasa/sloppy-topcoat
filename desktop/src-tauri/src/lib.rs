@@ -17,6 +17,7 @@ mod arrange;
 #[cfg(windows)]
 mod arrange_win;
 mod devtools;
+mod errors;
 mod lang;
 mod nav;
 mod overlay;
@@ -31,6 +32,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use errors::{ClientError, SelectorError};
 use nav::{is_program_key, Route};
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -214,14 +216,14 @@ fn is_all_key(app: &AppHandle, shortcut: &Shortcut) -> bool {
     key.parse::<Shortcut>().ok().as_ref() == Some(shortcut)
 }
 
-fn hub_url(app: &AppHandle) -> Result<Url, String> {
+fn hub_url(app: &AppHandle) -> Result<Url, ClientError> {
     let hub = load_config(app)
         .map(|c| c.hub)
-        .ok_or("no hub address set")?;
-    let parsed = Url::parse(&hub).map_err(|e| e.to_string())?;
+        .ok_or(ClientError::HubMissing)?;
+    let parsed = Url::parse(&hub).map_err(|e| ClientError::HubInvalid(e.to_string()))?;
     if parsed.scheme() != "https" && std::env::var("TOPCOAT_ALLOW_HTTP").is_err() {
         // all hub traffic is encrypted (D11); plain HTTP only with an explicit opt-in
-        return Err("the hub address must start with https://".into());
+        return Err(ClientError::HubNotHttps);
     }
     Ok(parsed)
 }
@@ -232,14 +234,14 @@ fn get_hub(app: AppHandle) -> String {
 }
 
 #[tauri::command]
-fn set_hub(app: AppHandle, hub: String) -> Result<(), String> {
-    let parsed = Url::parse(hub.trim()).map_err(|e| e.to_string())?;
+fn set_hub(app: AppHandle, hub: String) -> Result<(), SelectorError> {
+    let parsed = Url::parse(hub.trim()).map_err(|e| ClientError::HubInvalid(e.to_string()))?;
     if parsed.scheme() != "https" {
-        return Err("the hub address must start with https://".into());
+        return Err(ClientError::HubNotHttps.into());
     }
     let mut config = load_config(&app).unwrap_or_else(|| Config::new(String::new()));
     config.hub = parsed.to_string();
-    save_config(&app, &config)
+    save_config(&app, &config).map_err(|e| ClientError::NotSaved(e).into())
 }
 
 /// Open the window of one program (or bring it forward) and put the selector away.
@@ -247,7 +249,7 @@ fn set_hub(app: AppHandle, hub: String) -> Result<(), String> {
 /// `async` on purpose: a synchronous command runs on the main thread, and building a web view
 /// there waits for that same thread on Windows (the new window stayed white, the selector hung).
 #[tauri::command]
-async fn open_program(app: AppHandle, key: String) -> Result<(), String> {
+async fn open_program(app: AppHandle, key: String) -> Result<(), SelectorError> {
     show_program(&app, &key, None, None, true)?;
     hide_selector(app);
     Ok(())
@@ -276,9 +278,9 @@ fn show_program(
     to: Option<Url>,
     place: Option<Place>,
     focus: bool,
-) -> Result<(), String> {
+) -> Result<(), ClientError> {
     if !is_program_key(key) {
-        return Err("not a program".into());
+        return Err(ClientError::NotAProgram);
     }
     let label = format!("p-{key}");
     if let Some(w) = app.get_webview_window(&label) {
@@ -319,7 +321,7 @@ fn show_program(
             let _ = w.set_title(&title);
         })
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ClientError::WindowFailed(e.to_string()))?;
     if let Some(p) = place {
         // after the build: the window-state plugin puts a known window back where it was
         let _ = w.set_position(p.pos);
