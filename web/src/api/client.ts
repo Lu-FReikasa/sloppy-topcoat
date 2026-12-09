@@ -2412,7 +2412,6 @@ export class ApiClient {
     return this.request<PoolsView>("PUT", "/api/scheduling/house", body);
   }
 
-  /** A model reads this answer now (the person asked); the light is yellow until it is done. */
   /** "Prüfen" (D140): the hub plans the check of this answer and hands its parts on. */
   startCheck(messageId: number, language?: string): Promise<CheckCard> {
     const q = language === "de" || language === "en" ? `?language=${language}` : "";
@@ -2428,6 +2427,7 @@ export class ApiClient {
     );
   }
 
+  /** A model reads this answer now (the person asked); the light is yellow until it is done. */
   reviewMessage(messageId: number): Promise<{ started: boolean }> {
     return this.request("POST", `/api/messages/${messageId}/review`);
   }

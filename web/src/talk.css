@@ -681,6 +681,32 @@
   cursor: pointer;
 }
 
+/* display:flex drops the summary's own marker: draw it, so a folded part reads as one */
+.check-part > details > summary {
+  list-style: none;
+}
+
+.check-part > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.check-part > details > summary::before {
+  content: "▸";
+  width: 0.8rem;
+  color: var(--muted);
+  transition: transform 0.12s ease-out;
+}
+
+.check-part > details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-part > details > summary::before {
+    transition: none;
+  }
+}
+
 .check-part-who {
   display: inline-flex;
   align-items: center;
@@ -698,11 +724,12 @@
 
 .check-part-question {
   flex-basis: 100%;
+  padding-left: 1.4rem;
   color: var(--muted);
 }
 
 .check-part-body {
-  padding: 0 0 0.35rem 1rem;
+  padding: 0 0 0.35rem 1.4rem;
 }
 
 .check-part-review {

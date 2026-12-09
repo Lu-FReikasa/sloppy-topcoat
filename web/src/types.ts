@@ -356,7 +356,6 @@ export interface Conversation {
   message_count?: number;
 }
 
-/** A task the secretary handed on, as its card in the conversation shows it (D112, #37). */
 /** One part of a check of an answer (D140): a second look, or an order to Research,
  *  Development or Administration. */
 export interface CheckPart {
@@ -384,6 +383,7 @@ export interface CheckCard {
   created_at: string | null;
 }
 
+/** A task the secretary handed on, as its card in the conversation shows it (D112, #37). */
 export interface WorkCard {
   id: string;
   employee: string;
