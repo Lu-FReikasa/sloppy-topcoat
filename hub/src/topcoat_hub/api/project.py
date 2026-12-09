@@ -21,6 +21,7 @@ from topcoat_hub.api.agent_answers import Task
 from topcoat_hub.api.project_answers import (
     LabelList,
     LabelOut,
+    LinkedConversations,
     LinkList,
     NodeAt,
     NodeCompleted,
@@ -1211,6 +1212,19 @@ async def _link_views(
         }
         for link, other in await store.links_of(user_id, project_id, include_ended=ended)
     ]
+
+
+@router.get("/projects/{project_id}/conversations", response_model=LinkedConversations)
+async def read_linked_conversations(
+    project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    """The person's conversations that asked for changes in this project (its Verlauf names
+    them), the most recent first."""
+    try:
+        found = await _store(request).linked_conversations(user.uuid, project_id)
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    return {"conversations": found}
 
 
 @router.get("/projects/{project_id}/links", response_model=LinkList)

@@ -27,7 +27,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from topcoat_hub.models import Project, ProjectEvent, ProjectNode
+from topcoat_hub.models import (
+    AgentTask,
+    Conversation,
+    Message,
+    Project,
+    ProjectEvent,
+    ProjectNode,
+)
 
 log = logging.getLogger(__name__)
 
@@ -41,13 +48,18 @@ MAX_PAGE = 200
 @dataclass(frozen=True)
 class Actor:
     """Who made a change. ``agent_task_id`` is the agent task of an agent's change, ``chain_id`` the
-    chain of messages it belongs to (PPH-05), ``change_set_id`` the change set that was applied."""
+    chain of messages it belongs to (PPH-05), ``change_set_id`` the change set that was applied,
+    ``conversation_id`` and ``message_id`` the conversation and chat message it came from."""
 
     kind: str = "system"
     app: str | None = None
     agent_task_id: uuid.UUID | None = None
     chain_id: uuid.UUID | None = None
     change_set_id: uuid.UUID | None = None
+    # D138 step 2: the conversation and chat message that asked for the change, when known; else
+    # the line takes them from the agent task (see EventLog.record)
+    conversation_id: uuid.UUID | None = None
+    message_id: int | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in ACTOR_KINDS:
@@ -135,9 +147,14 @@ def _iso(value: datetime) -> str:
     return value.astimezone(UTC).isoformat()
 
 
+HASH_VERSION = 2  # what new lines are written with; 1 = before D138 step 2
+
+
 def core_of(e: ProjectEvent) -> dict[str, Any]:
-    """The part of an event the chain covers."""
-    return {
+    """The part of an event the chain covers. A line of version 2 (D138 step 2) also covers the
+    conversation and the message it names and its own version; a line of version 1 is checked as
+    it was written, so the older lines of a chain verify unchanged."""
+    core = {
         "user_id": str(e.user_id),
         "application": e.application,
         "seq": e.seq,
@@ -156,6 +173,11 @@ def core_of(e: ProjectEvent) -> dict[str, Any]:
         "kind": e.kind,
         "payload_hash": e.payload_hash,
     }
+    if (e.hash_version or 1) >= 2:
+        core["v"] = e.hash_version
+        core["conversation_id"] = None if e.conversation_id is None else str(e.conversation_id)
+        core["message_id"] = e.message_id
+    return core
 
 
 def event_hash(core: dict[str, Any], prev_hash: str) -> str:
@@ -209,6 +231,52 @@ def _forget(session: Session) -> None:
     session.info.pop(_CHANGED, None)
 
 
+async def _origin(
+    db: AsyncSession, user_id: uuid.UUID, actor: Actor
+) -> tuple[uuid.UUID | None, int | None]:
+    """The conversation and chat message a line names: the ones the actor carries, kept only when
+    they are the person's own (a message must sit in that conversation); else, for an agent task,
+    the chat message that task belongs to (a chat turn's run, the card of a change set), or at
+    least the task's conversation. ``(None, None)`` when none is known."""
+    if actor.conversation_id is not None or actor.message_id is not None:
+        conversation_id = actor.conversation_id
+        if actor.message_id is not None:
+            row = (
+                await db.execute(
+                    select(Message.conversation_id).where(
+                        Message.id == actor.message_id, Message.user_id == user_id
+                    )
+                )
+            ).first()
+            if row is not None and conversation_id in (None, row.conversation_id):
+                return row.conversation_id, actor.message_id
+        if conversation_id is not None and await db.scalar(
+            select(Conversation.id).where(
+                Conversation.id == conversation_id, Conversation.user_id == user_id
+            )
+        ):
+            return conversation_id, None
+        return None, None
+    if actor.agent_task_id is None:
+        return None, None
+    found = (
+        await db.execute(
+            select(Message.conversation_id, Message.id)
+            .where(Message.agent_task_id == actor.agent_task_id, Message.user_id == user_id)
+            .order_by(Message.id)
+            .limit(1)
+        )
+    ).first()
+    if found is not None:
+        return found.conversation_id, found.id
+    conversation_id = await db.scalar(
+        select(AgentTask.conversation_id).where(
+            AgentTask.id == actor.agent_task_id, AgentTask.user_id == user_id
+        )
+    )
+    return conversation_id, None
+
+
 class EventLog:
     """The only writer of ``project_events``. Called by the store inside the transaction of the
     change; the project row is locked first, so two writers cannot fork the chain."""
@@ -240,6 +308,7 @@ class EventLog:
             )
         ).first()
         seq, prev = (1, GENESIS) if last is None else (last.seq + 1, last.hash)
+        conversation_id, message_id = await _origin(db, user_id, actor)
         event = ProjectEvent(
             id=uuid.uuid4(),
             user_id=user_id,
@@ -260,6 +329,9 @@ class EventLog:
             kind=kind,
             payload=payload,
             reason=reason,
+            conversation_id=conversation_id,
+            message_id=message_id,
+            hash_version=HASH_VERSION,
             payload_hash=payload_hash(payload, reason),
             prev_hash=prev,
         )
@@ -333,6 +405,8 @@ def view(e: ProjectEvent) -> dict[str, Any]:
             "change_set_id": None if e.change_set_id is None else str(e.change_set_id),
         },
         "group_id": None if e.group_id is None else str(e.group_id),
+        "conversation_id": None if e.conversation_id is None else str(e.conversation_id),
+        "message_id": e.message_id,
         "payload": e.payload,
         "reason": e.reason,
     }

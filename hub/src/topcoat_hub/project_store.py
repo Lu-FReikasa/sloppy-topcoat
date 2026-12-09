@@ -172,6 +172,7 @@ READS = (
     "latest_events",
     "deep_project_ids",
     "links_of",
+    "linked_conversations",
 )
 
 

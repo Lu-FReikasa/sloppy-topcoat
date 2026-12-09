@@ -2017,6 +2017,7 @@ class ProjectEvent(Base):
     __table_args__ = (
         UniqueConstraint("project_id", "seq", name="uq_project_events_seq"),
         Index("ix_project_events_node", "project_id", "node_id"),
+        Index("ix_project_events_conversation", "user_id", "conversation_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -2042,6 +2043,11 @@ class ProjectEvent(Base):
     kind: Mapped[str] = mapped_column(String(40))
     payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # D138 step 2: the conversation and the chat message that caused the line (plain ids, no
+    # foreign key: the line outlives both); covered by the hash from hash_version 2 on
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+    hash_version: Mapped[int] = mapped_column(SmallInteger, default=2, server_default="1")
     payload_hash: Mapped[str] = mapped_column(String(64))
     prev_hash: Mapped[str] = mapped_column(String(64))
     hash: Mapped[str] = mapped_column(String(64))

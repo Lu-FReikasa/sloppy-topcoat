@@ -211,6 +211,20 @@ class LinkList(Answer):
     links: list[LinkOut]
 
 
+class LinkedConversation(Answer):
+    """A conversation that caused lines in the project's Verlauf (D138 step 2)."""
+
+    id: str
+    title: str
+    application: str | None
+    lines: int
+    last_at: str
+
+
+class LinkedConversations(Answer):
+    conversations: list[LinkedConversation]
+
+
 class RelationList(Answer):
     relations: list[RelationOut]
 

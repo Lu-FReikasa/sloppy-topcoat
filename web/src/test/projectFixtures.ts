@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import type {
   Project,
   ProjectChain,
+  ProjectLinkedConversation,
   ProjectMandate,
   ProjectChangeSet,
   ProjectDetail,
@@ -114,6 +115,9 @@ export function fakeApi(detail: ProjectDetail) {
       queue_note: "",
     })),
     projectChains: vi.fn(async () => ({ chains: [] as ProjectChain[] })),
+    projectLinkedConversations: vi.fn(async () => ({
+      conversations: [] as ProjectLinkedConversation[],
+    })),
     stopProjectChain: vi.fn(async () => ({
       chain: CHAIN,
       stopped: [] as string[],

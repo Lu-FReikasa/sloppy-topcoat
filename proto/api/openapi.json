@@ -4748,6 +4748,17 @@
       "title": "At",
       "type": "string"
      },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
      "group_id": {
       "anyOf": [
        {
@@ -4773,6 +4784,17 @@
       },
       "title": "Label",
       "type": "object"
+     },
+     "message_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message Id"
      },
      "node_id": {
       "anyOf": [
@@ -7971,6 +7993,65 @@
      "valid_to"
     ],
     "title": "LinkOut",
+    "type": "object"
+   },
+   "LinkedConversation": {
+    "additionalProperties": false,
+    "description": "A conversation that caused lines in the project's Verlauf (D138 step 2).",
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "last_at": {
+      "title": "Last At",
+      "type": "string"
+     },
+     "lines": {
+      "title": "Lines",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "application",
+     "lines",
+     "last_at"
+    ],
+    "title": "LinkedConversation",
+    "type": "object"
+   },
+   "LinkedConversations": {
+    "additionalProperties": false,
+    "properties": {
+     "conversations": {
+      "items": {
+       "$ref": "#/components/schemas/LinkedConversation"
+      },
+      "title": "Conversations",
+      "type": "array"
+     }
+    },
+    "required": [
+     "conversations"
+    ],
+    "title": "LinkedConversations",
     "type": "object"
    },
    "LinkedProject": {
@@ -37640,6 +37721,47 @@
      }
     },
     "summary": "Read Chains"
+   }
+  },
+  "/api/project/projects/{project_id}/conversations": {
+   "get": {
+    "description": "The person's conversations that asked for changes in this project (its Verlauf names\nthem), the most recent first.",
+    "operationId": "read_linked_conversations_api_project_projects__project_id__conversations_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LinkedConversations"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Linked Conversations"
    }
   },
   "/api/project/projects/{project_id}/digest": {

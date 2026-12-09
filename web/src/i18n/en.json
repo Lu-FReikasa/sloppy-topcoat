@@ -3241,7 +3241,10 @@
     "ablage": "Area",
     "akte": "Case",
     "tooDeep": "too deep",
-    "tooDeepHelp": "This sits inside a case. A case sits only directly in an area: move it into an area, or link it to the case."
+    "tooDeepHelp": "This sits inside a case. A case sits only directly in an area: move it into an area, or link it to the case.",
+    "linkedConversations": "Conversations about it",
+    "noLinkedConversations": "No conversation has changed anything here yet.",
+    "linkedLines": "Lines in the history: {{count}}"
   },
   "incognito": {
     "title": "Incognito",

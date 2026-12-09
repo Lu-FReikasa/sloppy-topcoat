@@ -76,6 +76,15 @@ export interface Project {
   updated_at: string | null;
 }
 
+/** A conversation that caused lines in a project's Verlauf (D138 step 2). */
+export interface ProjectLinkedConversation {
+  id: string;
+  title: string;
+  application: string | null;
+  lines: number;
+  last_at: string;
+}
+
 /** One approval of several task nodes, run one after another (project_runs.py). */
 export interface ProjectBatch {
   id: string;

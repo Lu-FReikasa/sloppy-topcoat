@@ -54,6 +54,7 @@ import type {
   ProjectCreate,
   OrderRelease,
   ProjectChain,
+  ProjectLinkedConversation,
   ProjectMandate,
   ProjectPatch,
   ProjectScope,
@@ -1478,6 +1479,16 @@ export class ApiClient {
 
   async decideProjectRequest(id: string, confirm: boolean): Promise<ProjectNode> {
     return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/decide`, { confirm }, await this.card("request", id));
+  }
+
+  /** The person's conversations that caused lines in the project's Verlauf (D138 step 2). */
+  projectLinkedConversations(
+    projectId: string,
+  ): Promise<{ conversations: ProjectLinkedConversation[] }> {
+    return this.request(
+      "GET",
+      `/api/project/projects/${encodeURIComponent(projectId)}/conversations`,
+    );
   }
 
   projectChains(projectId: string): Promise<{ chains: ProjectChain[] }> {

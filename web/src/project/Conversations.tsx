@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
-import type { ProjectChain, ProjectMandate } from "./types";
+import { requestOpen } from "../layout/intent";
+import type {
+  ProjectChain,
+  ProjectLinkedConversation,
+  ProjectMandate,
+} from "./types";
 
 /** The conversations between the applications about this project, with the one thing the person
  *  does to them (stop), and the mandates they gave, with the one thing they do to those (revoke).
@@ -22,8 +27,14 @@ export function Conversations({
   const { t } = useTranslation();
   const [chains, setChains] = useState<ProjectChain[] | null>(null);
   const [mandates, setMandates] = useState<ProjectMandate[] | null>(null);
+  const [linked, setLinked] = useState<ProjectLinkedConversation[] | null>(
+    null,
+  );
 
   const load = useCallback(() => {
+    void api
+      .projectLinkedConversations(projectId)
+      .then((r) => setLinked(r.conversations), onError);
     void api.projectChains(projectId).then((r) => setChains(r.chains), onError);
     void api
       .projectMandates(projectId)
@@ -42,6 +53,31 @@ export function Conversations({
 
   return (
     <div className="project-conversations">
+      <h3>{t("project.linkedConversations")}</h3>
+      {linked && linked.length === 0 && (
+        <p className="project-muted">{t("project.noLinkedConversations")}</p>
+      )}
+      <ul className="project-list">
+        {(linked ?? []).map((c) => (
+          <li key={c.id} data-conversation={c.id}>
+            <button
+              type="button"
+              onClick={() =>
+                requestOpen({
+                  module: "page.chat",
+                  props: { id: c.id },
+                  program: c.application ?? "chat",
+                })
+              }
+            >
+              {c.title || c.id.slice(0, 8)}
+            </button>{" "}
+            <span className="project-muted">
+              {t("project.linkedLines", { count: c.lines })}
+            </span>
+          </li>
+        ))}
+      </ul>
       <h3>{t("project.chains")}</h3>
       {chains && chains.length === 0 && (
         <p className="project-muted">{t("project.noChains")}</p>

@@ -3241,7 +3241,10 @@
     "ablage": "Ablage",
     "akte": "Akte",
     "tooDeep": "zu tief",
-    "tooDeepHelp": "Liegt in einer Akte. Eine Akte liegt nur direkt in einer Ablage: verschiebe sie in eine Ablage oder verknüpfe sie mit der Akte."
+    "tooDeepHelp": "Liegt in einer Akte. Eine Akte liegt nur direkt in einer Ablage: verschiebe sie in eine Ablage oder verknüpfe sie mit der Akte.",
+    "linkedConversations": "Gespräche dazu",
+    "noLinkedConversations": "Noch kein Gespräch hat hier etwas geändert.",
+    "linkedLines": "Einträge im Verlauf: {{count}}"
   },
   "incognito": {
     "title": "Inkognito",

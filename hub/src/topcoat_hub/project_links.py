@@ -14,12 +14,13 @@ default Ablage does not come back, and a name the person already uses is skipped
 """
 
 import uuid
+from typing import Any
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.clock import hub_now
-from topcoat_hub.models import Project, ProjectLink, User
+from topcoat_hub.models import Conversation, Project, ProjectEvent, ProjectLink, User
 from topcoat_hub.project_base import (
     APPLICATION,
     Invalid,
@@ -33,6 +34,7 @@ from topcoat_hub.project_events import SYSTEM, EventLog
 
 LINK_KINDS = ("builds_on", "refers_to")
 MAX_OPEN_LINKS = 200
+MAX_LINKED_CONVERSATIONS = 100
 
 # the default Ablagen in the person's language (D138, Lu's answer 2); unknown languages get English
 DEFAULT_ABLAGEN: dict[str, tuple[str, ...]] = {
@@ -225,3 +227,52 @@ class LinkMixin(StoreBase):
         }
         for project in (source, target):
             await self._record(db, user_id, project, kind, payload=payload, group_id=group)
+
+    # --- linked conversations (D138 step 2) ------------------------------------------------------
+
+    async def linked_conversations(
+        self, user_id: uuid.UUID, project_id: uuid.UUID
+    ) -> list[dict[str, Any]]:
+        """The person's conversations that caused lines in this project's Verlauf, the most recent
+        first: id, title, how many lines and the time of the last. A conversation deleted since is
+        left out (its lines keep the id)."""
+        async with self._sessionmaker() as db:
+            await get_project(db, user_id, project_id)
+            rows = (
+                await db.execute(
+                    select(
+                        ProjectEvent.conversation_id,
+                        func.count().label("lines"),
+                        func.max(ProjectEvent.at).label("last_at"),
+                    )
+                    .where(
+                        ProjectEvent.user_id == user_id,
+                        ProjectEvent.application == APPLICATION,
+                        ProjectEvent.project_id == project_id,
+                        ProjectEvent.conversation_id.is_not(None),
+                    )
+                    .group_by(ProjectEvent.conversation_id)
+                    .order_by(func.max(ProjectEvent.at).desc())
+                    .limit(MAX_LINKED_CONVERSATIONS)
+                )
+            ).all()
+            titles = {
+                c.id: (c.title, c.application)
+                for c in await db.scalars(
+                    select(Conversation).where(
+                        Conversation.user_id == user_id,
+                        Conversation.id.in_([r.conversation_id for r in rows]),
+                    )
+                )
+            }
+            return [
+                {
+                    "id": str(r.conversation_id),
+                    "title": titles[r.conversation_id][0],
+                    "application": titles[r.conversation_id][1],
+                    "lines": int(r.lines),
+                    "last_at": r.last_at.isoformat(),
+                }
+                for r in rows
+                if r.conversation_id in titles
+            ]
