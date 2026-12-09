@@ -250,11 +250,11 @@ function errorFromBody(
   return new ApiError(status, code, message, retryAfter, extra);
 }
 
-/** A research the hub runs for the person (api/research.py). */
 /** A research run's status as the hub sends it: the block engine's words, "ok" = finished well (#860). */
 export const RESEARCH_STATUSES = ["running", "ok", "failed", "stopped"] as const;
 export type ResearchStatus = (typeof RESEARCH_STATUSES)[number];
 
+/** A research the hub runs for the person (api/research.py). */
 export interface ResearchRun {
   id: string;
   question: string;
