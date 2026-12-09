@@ -14,6 +14,7 @@ import type { Workspace } from "../layout/types";
 import { MemoryPage } from "../memory/MemoryPage";
 import { inClient, setShellChoice, useWantsNav } from "../webshell/shell";
 import { useLook } from "./lookContext";
+import { ThemeColours } from "./ThemeColours";
 import { SECTIONS, SETTINGS, isSection, searchSettings, type SectionKey } from "./registry";
 import { useTabList } from "../components/useTabList";
 
@@ -188,7 +189,7 @@ export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
   );
 }
 
-/** Language, look, hue and the chat list: what used to be in the name menu and on top of "Me". */
+/** Language, look and its colours (#840), and the chat list: what used to be in the name menu and on top of "Me". */
 function General({ api }: { api: ApiClient }) {
   const { t } = useTranslation();
   const look = useLook();
@@ -212,16 +213,7 @@ function General({ api }: { api: ApiClient }) {
               testId="look-gallery"
             />
           </div>
-          <label data-setting="hue">
-            <span>{t("desktop.hue")}</span>
-            <input
-              type="range"
-              min={0}
-              max={359}
-              value={look.hue}
-              onChange={(e) => look.onHue(Number(e.target.value))}
-            />
-          </label>
+          <ThemeColours look={look} />
         </section>
       )}
       {!inClient() && <ShellSwitch />}

@@ -8,7 +8,7 @@ describe("tagLabel", () => {
     const before = i18n.language;
     await i18n.changeLanguage("de");
     const t = i18n.t.bind(i18n) as Translate;
-    expect(tagLabel({ name: "project", root: true }, t)).toBe("Projekte");
+    expect(tagLabel({ name: "project", root: true }, t)).toBe("Akten");
     expect(tagLabel({ name: "health", root: false }, t)).toBe("Gesundheit");
     expect(tagLabel({ name: "finance", root: false }, t)).toBe("Finanzen");
     expect(tagLabel({ name: "garden", root: false }, t)).toBe("garden");

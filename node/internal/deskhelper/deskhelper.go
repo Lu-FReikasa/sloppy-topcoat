@@ -13,6 +13,7 @@ package deskhelper
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +34,9 @@ const (
 	OpTree = "tree"
 	// OpRegistry reads one key of the person's own hive, HKCU (#317): the service cannot.
 	OpRegistry = "registry"
+	// OpCapture takes the picture of one window that OpWindows lists (#323): the last resort for
+	// programs that show nothing to UI Automation. Windows draws its capture border meanwhile.
+	OpCapture = "capture"
 )
 
 const (
@@ -77,6 +81,9 @@ type Request struct {
 	Guide string `json:"guide,omitempty"`
 	After uint64 `json:"after,omitempty"`
 	Do    string `json:"do,omitempty"`
+	// Browser and Tab name the tab an OpBrowserPage request reads, as OpBrowserTabs named it (#322).
+	Browser string `json:"browser,omitempty"`
+	Tab     uint64 `json:"tab,omitempty"`
 }
 
 // RegValue is one registry value as the helper sends it: Type is string, number, strings, binary
@@ -183,6 +190,13 @@ type Reply struct {
 	Events  []GuideEvent  `json:"events,omitempty"`
 	Ended   bool          `json:"ended,omitempty"`
 	Gone    bool          `json:"gone,omitempty"`
+	// Browser extension (#322): the tabs the person allowed, the page of one of them, and NoBrowser
+	// when no browser with the Topcoat extension is connected to the helper.
+	Tabs      []Tab `json:"tabs,omitempty"`
+	Page      *Page `json:"page,omitempty"`
+	NoBrowser bool  `json:"no_browser,omitempty"`
+	// OpCapture: the window's picture (with Window, the window it shows).
+	Image *Image `json:"image,omitempty"`
 }
 
 // Ask sends one request and reads one reply.
@@ -489,4 +503,46 @@ func (r Rules) FilterTree(in []TreeNode) ([]TreeNode, bool, bool) {
 		out = append(out, n)
 	}
 	return out, false, len(out) < len(in)
+}
+
+// Image is a window's picture as the helper sends it (#323): a JPEG in base64.
+type Image struct {
+	ContentType string `json:"content_type"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	Data        string `json:"data"`
+}
+
+const (
+	// MaxImageSide is the longest side the helper sends (its first try; smaller ones follow).
+	MaxImageSide = 1280
+	// MaxImageBytes is the most bytes of one JPEG, the helper's cap too.
+	MaxImageBytes = 300 << 10
+)
+
+// CheckImage says whether a picture is what the helper may send: a JPEG of at most MaxImageBytes
+// and MaxImageSide pixels on its longer side, in standard base64.
+func CheckImage(img *Image) error {
+	if img == nil {
+		return errors.New("the desktop helper sent no picture")
+	}
+	if img.ContentType != "image/jpeg" {
+		return fmt.Errorf("the desktop helper sent a picture of type %q, not image/jpeg", img.ContentType)
+	}
+	if img.Width < 1 || img.Height < 1 || img.Width > MaxImageSide || img.Height > MaxImageSide {
+		return fmt.Errorf("the desktop helper sent a picture of %dx%d pixels", img.Width, img.Height)
+	}
+	if base64.StdEncoding.DecodedLen(len(img.Data)) > MaxImageBytes+2 {
+		return errors.New("the desktop helper sent a picture that is too large")
+	}
+	raw, err := base64.StdEncoding.DecodeString(img.Data)
+	switch {
+	case err != nil:
+		return errors.New("the desktop helper's picture is not base64")
+	case len(raw) > MaxImageBytes:
+		return errors.New("the desktop helper sent a picture that is too large")
+	case len(raw) < 3 || raw[0] != 0xFF || raw[1] != 0xD8 || raw[2] != 0xFF:
+		return errors.New("the desktop helper's picture is not a JPEG")
+	}
+	return nil
 }

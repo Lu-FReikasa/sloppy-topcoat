@@ -78,7 +78,11 @@ export class FakeVoiceLink implements VoiceLink {
     this.lives.at(-1)?.handlers.onDiag?.(event);
   }
 
-  listen(): Recording {
+  /** what each recording was started with (language, incognito) */
+  listened: { rate: number; language?: string; incognito?: boolean }[] = [];
+
+  listen(opts: { rate: number; language?: string; incognito?: boolean }): Recording {
+    this.listened.push(opts);
     const id = `u${this.received.length}`;
     const at = this.received.push(0) - 1;
     return {

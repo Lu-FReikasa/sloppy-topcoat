@@ -125,6 +125,7 @@ CHORE_LABELS = frozenset(
         "handover",
         "quality",  # the verdict on an answer (400 tokens, one JSON object)
         "precheck",  # the second model's look at an agent's draft (400 tokens, one JSON object)
+        "screen_look",  # a vision model's look at one window (desktop.capture, #323)
         "theme_workshop",  # a patch to a theme the person shapes live (api/theme_workshop.py)
     }
 )
@@ -263,6 +264,12 @@ def is_context_full(text: str) -> bool:
     """True if a model's error text means that its context window is full."""
     low = text.lower()
     return any(m in low for m in _CONTEXT_FULL_MARKERS)
+
+
+def is_context_full_error(text: str) -> bool:
+    """True if a task's error text is the context-full refusal: the hub's own message for it
+    (:data:`CONTEXT_FULL_MESSAGE`, what a run that failed on it keeps) or the server's raw words."""
+    return CONTEXT_FULL_MESSAGE in text or is_context_full(text)
 
 
 CUT = "cut"  # GatewayError.reason: the answer broke off on the node's side (see call_streamed)
