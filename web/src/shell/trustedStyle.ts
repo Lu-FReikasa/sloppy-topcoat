@@ -1,0 +1,285 @@
+/**
+ * The stylesheet of a {@link TrustedSurface} (#856, D113): the only CSS that reaches an approval
+ * card. A string rather than a .css file, so the same text is what the build ships and what the
+ * tests read.
+ *
+ * - `:host` resets every property the host could be given or inherit. Declarations marked
+ *   `!important` inside a shadow tree win over the page's own `!important` ones on the host, so no
+ *   theme rule can hide, move, fade or recolour the host itself. The host's own `::before` and
+ *   `::after` are styled from outside, so they are switched off here; the host is a grid, which
+ *   has no `::first-line` or `::first-letter` a theme could shrink or hide.
+ * - No custom property at all, the card's own included: a page-wide `@property` can register a
+ *   name with another syntax and turn every `var()` of it into nothing. The colours are written
+ *   out, light or dark after the system setting.
+ * - Only generic font families: a page-wide `@font-face` can take any family name ("Segoe UI",
+ *   "Consolas") and draw other letters, but not `system-ui`, `sans-serif` or `monospace`.
+ */
+
+interface Palette {
+  bg: string;
+  text: string;
+  muted: string;
+  border: string;
+  accent: string;
+  onAccent: string;
+  bad: string;
+  ok: string;
+  warn: string;
+  code: string;
+  scheme: "light" | "dark";
+}
+
+const LIGHT: Palette = {
+  bg: "#ffffff",
+  text: "#1b1f24",
+  muted: "#4a5260",
+  border: "#8a94a3",
+  accent: "#1d5fd1",
+  onAccent: "#ffffff",
+  bad: "#b42318",
+  ok: "#1f7a45",
+  warn: "#8a5a00",
+  code: "#eef1f5",
+  scheme: "light",
+};
+
+const DARK: Palette = {
+  bg: "#1e2127",
+  text: "#e6e8eb",
+  muted: "#a3aab5",
+  border: "#6b7380",
+  accent: "#6c9af2",
+  onAccent: "#0b1220",
+  bad: "#ff8080",
+  ok: "#4cc386",
+  warn: "#e0a040",
+  code: "#2a2e35",
+  scheme: "dark",
+};
+
+/** Every rule that carries a colour, for one palette. */
+function colours(c: Palette): string {
+  return `
+.trusted {
+  color-scheme: ${c.scheme};
+  background: ${c.bg};
+  color: ${c.text};
+  border: 2px solid ${c.accent};
+}
+.trusted code,
+.trusted pre {
+  background: ${c.code};
+}
+.trusted .muted,
+.trusted .event-data {
+  color: ${c.muted};
+}
+.trusted .notice {
+  color: ${c.accent};
+}
+.trusted .error {
+  color: ${c.bad};
+}
+.trusted .warn-text {
+  color: ${c.warn};
+}
+.trusted .badge-guide-done {
+  color: ${c.ok};
+}
+.trusted .badge-guide-timeout,
+.trusted .badge-guide-lost,
+.trusted .badge-guide-skipped,
+.trusted .badge-guide-stopped {
+  color: ${c.warn};
+}
+.trusted .guide-step[aria-current="step"] {
+  border-left: 3px solid ${c.accent};
+}
+.trusted button {
+  border: 1px solid ${c.border};
+  background: ${c.bg};
+  color: ${c.text};
+}
+.trusted button.primary {
+  background: ${c.accent};
+  border-color: ${c.accent};
+  color: ${c.onAccent};
+}
+.trusted button:focus-visible,
+.trusted summary:focus-visible {
+  outline: 2px solid ${c.accent};
+}`;
+}
+
+export const TRUSTED_CSS = `
+:host {
+  all: initial !important;
+  display: grid !important;
+  position: relative !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+  clip-path: none !important;
+  mask: none !important;
+  pointer-events: auto !important;
+  z-index: auto !important;
+  content-visibility: visible !important;
+  margin: 0.4rem 0 !important;
+}
+:host::before,
+:host::after {
+  content: none !important;
+  display: none !important;
+}
+.trusted {
+  display: block;
+  visibility: visible;
+  box-sizing: border-box;
+  min-width: 0;
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.45;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  text-decoration: none;
+  text-shadow: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  direction: ltr;
+  container-type: inline-size;
+}
+.trusted *,
+.trusted *::before,
+.trusted *::after {
+  box-sizing: border-box;
+}
+.trusted h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.trusted p {
+  margin: 0.4rem 0;
+}
+.trusted code,
+.trusted pre {
+  font-family: monospace, monospace;
+  font-size: 0.85em;
+  border-radius: 4px;
+}
+.trusted code {
+  padding: 0 0.25rem;
+}
+.trusted pre {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.6rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.trusted pre.diff {
+  max-height: 24rem;
+  white-space: pre;
+}
+.trusted .detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.trusted .badge {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.trusted .small,
+.trusted .event-data {
+  font-size: 0.85rem;
+}
+.trusted .event-data {
+  display: block;
+  word-break: break-all;
+}
+.trusted details summary {
+  cursor: pointer;
+}
+.trusted dl.proposal-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 0.8rem;
+  margin: 0.5rem 0;
+}
+.trusted dl.proposal-facts dt {
+  font-weight: 600;
+}
+.trusted dl.proposal-facts dd {
+  margin: 0;
+}
+/* a narrow card (phones, a small window): each fact under its label, not squeezed beside it */
+@container (max-width: 30rem) {
+  .trusted dl.proposal-facts {
+    grid-template-columns: 1fr;
+    row-gap: 0;
+  }
+  .trusted dl.proposal-facts dd {
+    margin: 0 0 0.35rem 0.8rem;
+  }
+}
+.trusted .guide-steps {
+  margin: 0.5rem 0;
+  padding-left: 1.4rem;
+}
+.trusted .guide-step {
+  margin: 0.4rem 0;
+}
+.trusted .guide-step[aria-current="step"] {
+  padding-left: 0.5rem;
+}
+.trusted .guide-say {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.trusted .guide-facts {
+  margin: 0.15rem 0 0;
+  padding-left: 1rem;
+}
+.trusted .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.trusted button {
+  font: inherit;
+  min-height: 40px;
+  padding: 0.35rem 0.8rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.trusted button.primary {
+  font-weight: 600;
+}
+.trusted button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.trusted button:focus-visible,
+.trusted summary:focus-visible {
+  outline-offset: 2px;
+}
+${colours(LIGHT)}
+@media (prefers-color-scheme: dark) {${colours(DARK)}
+}
+`;
