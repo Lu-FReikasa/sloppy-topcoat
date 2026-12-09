@@ -152,3 +152,25 @@ async def test_a_trashed_project_leaves_the_index_and_nobody_else_sees_it(
     assert await index.sync_all() == 1
     assert await files_of(client, DEV_ADMIN_ID) == {}
     assert len(await files_of(client, other)) == 1
+
+
+async def test_a_confidential_akte_leaves_the_index(client: TestClient) -> None:
+    """D138: a confidential Akte reaches Clipper only as a pointer, so neither its description nor
+    its reports are searchable in the knowledge base; switching it off brings them back."""
+    sessionmaker = client.app.state.sessionmaker
+    store = ProjectStore(sessionmaker)
+    index = ProjectReportIndex(sessionmaker, client.app.state.knowledge)
+
+    akte = await store.create_project(DEV_ADMIN_ID, title="Health", description="SECRET-PLAN")
+    await store.create_node(
+        DEV_ADMIN_ID, akte.id, kind="report", title="Findings", report_kind="fact",
+        body="SECRET-FACT",
+    )  # fmt: skip
+    assert await index.sync_user(DEV_ADMIN_ID) == 2
+    akte = await store.get_project(DEV_ADMIN_ID, akte.id)
+    await store.set_confidential(DEV_ADMIN_ID, akte.id, revision=akte.revision, on=True)
+    assert await index.sync_user(DEV_ADMIN_ID) == 2  # both files are taken out
+    assert await files_of(client, DEV_ADMIN_ID) == {}
+    akte = await store.get_project(DEV_ADMIN_ID, akte.id)
+    await store.set_confidential(DEV_ADMIN_ID, akte.id, revision=akte.revision, on=False)
+    assert await index.sync_user(DEV_ADMIN_ID) == 2
