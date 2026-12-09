@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Handover, HandoverStatus } from "../types";
+import type { Handover, HandoverStatus } from "../../types";
 import { groupHandovers } from "./groups";
 
 const h = (id: string, status: string) =>

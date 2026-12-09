@@ -222,9 +222,9 @@ describe("Desktop", () => {
     const h = show(desk(["settings"]));
     const settings = await screen.findByRole("region", { name: "Settings" });
     const nav = within(settings).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button", { name: "Ablage" }));
+    fireEvent.click(within(nav).getByRole("button", { name: "Bibliothek" }));
     await waitFor(() => expect(h.prefs().desktop.views.settings?.module).toBe("page.library"));
-    expect(within(nav).getByRole("button", { name: "Ablage" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("button", { name: "Bibliothek" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("maximises one program: it only grows, the others stay beneath it", async () => {
@@ -244,13 +244,29 @@ describe("Desktop", () => {
     expect(await screen.findByText(/Keine Anwendung ist offen/)).toBeTruthy();
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const box = await screen.findByRole("combobox", { name: "Anwendung, Ansicht, Einstellung …" });
-    fireEvent.change(box, { target: { value: "ablage sett" } });
+    fireEvent.change(box, { target: { value: "bibliothek sett" } });
     const options = screen.getAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["Ablage Settings"]);
+    expect(options.map((o) => o.textContent)).toEqual(["Bibliothek Settings"]);
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(h.prefs().desktop.views.settings?.module).toBe("page.library"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByRole("region", { name: "Settings" })).toBeTruthy();
+  });
+
+  it("gives focus back to the button that opened the palette when it closes with Escape (#82)", async () => {
+    const h = show(desk(["settings"]));
+    await screen.findByRole("region", { name: "Settings" });
+    // the taskbar's button that opens the palette (there is no Start program here)
+    const search = screen.getByRole("button", { name: "Anwendungen" });
+    search.focus();
+    fireEvent.click(search);
+    const box = await screen.findByRole("combobox", { name: "Anwendung, Ansicht, Einstellung …" });
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(search);
+    // the Escape closed only the palette, the window in front stays open
+    expect(h.prefs().desktop.minimised).toEqual([]);
   });
 
   it("Alt+number brings a program forward, Escape minimises the one in front", async () => {
@@ -783,3 +799,18 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     expect(within(views).getAllByRole("button").map((x) => x.textContent)).toHaveLength(2);
   });
 });
+
+describe("tuned colours (#840)", () => {
+  it("draws the colours tuned for the theme shown, and its hue", async () => {
+    const b = desk(["settings"]);
+    show({
+      ...b,
+      prefs: { ...b.prefs, hue: 140, look: "terminal", colours: { terminal: { hue: 20, "--text": "#eeeeee" }, leitstand: { hue: 300 } } },
+    });
+    const tune = await screen.findByTestId("theme-tune");
+    expect(tune.textContent).toBe(".dt-root.dt-theme-terminal:is(.dt-root, #dt-tune) { --text: #eeeeee; }");
+    const root = document.querySelector<HTMLElement>(".dt-root");
+    expect(root?.style.getPropertyValue("--ws-hue")).toBe("20");
+  });
+});
+

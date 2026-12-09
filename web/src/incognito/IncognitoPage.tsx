@@ -16,6 +16,8 @@ import { reducedMotion } from "../motion";
 import { Burning } from "./Burning";
 import { MIN_LINES, useGrowingTextarea } from "../talk/growTextarea";
 import { useTabList } from "../components/useTabList";
+import { PushToTalkButton, VoiceProblemLine } from "../voice/PushToTalkButton";
+import { usePushToTalk } from "../voice/usePushToTalk";
 
 interface Props {
   api: ApiClient;
@@ -26,7 +28,7 @@ interface Props {
  *  tab, may use the web (switchable per tab) and stay until they are burnt or the hub restarts. */
 export function IncognitoPage({ api }: Props) {
   const tabList = useTabList();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tabs, setTabs] = useState<IncognitoTab[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [messages, setMessages] = useState<IncognitoMessage[]>([]);
@@ -39,6 +41,7 @@ export function IncognitoPage({ api }: Props) {
   // question went out are older than what the page shows, so they must not replace it (#346)
   const sent = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
+  const room = useRef<HTMLElement>(null);
   useGrowingTextarea(box, draft);
   // D125: images of the next question; the hub keeps them in the tab, in memory only
   const pictures = useImageDraft();
@@ -95,13 +98,37 @@ export function IncognitoPage({ api }: Props) {
     }
   }
 
+  // push to talk (#600): what was said goes out as an incognito message, like typed text; the hub
+  // takes the recording with `incognito: true` (no audit row) and the answer is read out
+  const latest = useRef<(text: string) => void>(() => undefined);
+  const voice = usePushToTalk(
+    api,
+    { incognito: true, language: (i18n.language || "auto").slice(0, 2) },
+    (text) => latest.current(text),
+  );
+  // the tab the key went down in: what was said belongs there, not in a tab chosen meanwhile
+  const saidIn = useRef<string | null>(null);
+  const talkKey = {
+    ...voice,
+    press: () => {
+      saidIn.current = current;
+      voice.press();
+    },
+  };
+  /** what was said, kept in the box after what is typed there */
+  const keep = (text: string) => setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text));
+
   async function send(e: FormEvent) {
     e.preventDefault();
-    const content = draft.trim();
-    const images = pictures.images;
+    await ask(draft.trim(), pictures.images, false);
+  }
+
+  async function ask(content: string, images: typeof pictures.images, spoken: boolean) {
     if ((!content && images.length === 0) || !current || busy) return;
-    setDraft("");
-    pictures.clear();
+    if (!spoken) {
+      setDraft("");
+      pictures.clear();
+    }
     setBusy(true);
     setError(null);
     sent.current += 1;
@@ -113,16 +140,34 @@ export function IncognitoPage({ api }: Props) {
     try {
       const r = await api.sendIncognito(current, content, images.map((i) => i.data));
       setMessages((m) => [...m, r.message]);
+      if (spoken) voice.answer(r.message.content, true);
       reload();
     } catch {
+      if (spoken) voice.cancel();
       setError(t("incognito.answerFailed"));
       setMessages((m) => m.slice(0, -1));
-      setDraft(content);
-      pictures.setImages(images);
+      if (spoken) keep(content);
+      else {
+        setDraft(content);
+        pictures.setImages(images);
+      }
     } finally {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    latest.current = (text: string) => {
+      // an answer is still being written, or another tab is open now (the one it was said in may
+      // be burnt): what was said waits in the box instead of being lost or sent to the wrong tab
+      if (busy || !current || current !== saidIn.current) {
+        keep(text);
+        voice.cancel();
+        return;
+      }
+      void ask(text, [], true);
+    };
+  });
 
   async function burn(id: string) {
     const finish = async () => {
@@ -151,7 +196,7 @@ export function IncognitoPage({ api }: Props) {
   }
 
   return (
-    <section className="incognito" aria-labelledby="incognito-heading">
+    <section ref={room} className="incognito" aria-labelledby="incognito-heading">
       {/* the page's heading for screen readers' heading navigation; the design shows none (#621) */}
       <h1 id="incognito-heading" className="sr-only">
         {t("incognito.title")}
@@ -254,6 +299,7 @@ export function IncognitoPage({ api }: Props) {
               <div ref={bottom} />
             </div>
           )}
+          <VoiceProblemLine voice={voice} />
           <ImageDraftStrip
             images={pictures.images}
             problem={pictures.problem}
@@ -297,6 +343,7 @@ export function IncognitoPage({ api }: Props) {
                 }
               }}
             />
+            <PushToTalkButton voice={talkKey} scope={room} disabled={busy} />
             <button
               type="submit"
               className="primary"

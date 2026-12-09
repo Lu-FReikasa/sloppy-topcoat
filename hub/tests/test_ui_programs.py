@@ -60,6 +60,7 @@ def test_prefs_have_one_shape_whatever_was_stored() -> None:
     assert prefs.effective(old) == {
         "hue": 300,
         "look": "terminal",
+        "colours": {},
         "desktop": prefs.DEFAULT_DESKTOP,
     }
     messy = {
@@ -94,6 +95,7 @@ def test_a_change_must_be_valid() -> None:
     assert after == {
         "hue": 10,
         "look": "terminal",
+        "colours": {},
         "desktop": {
             "open": ["settings"],
             "minimised": [],
@@ -115,3 +117,39 @@ def test_the_look_is_the_key_of_a_theme() -> None:
     for bad in ("Cyber Punk", "", "x" * 41, "-dash", 7):
         with pytest.raises(prefs.PrefsError):
             prefs.apply_patch(None, {"look": bad})
+
+
+def test_tuned_colours_are_kept_per_theme_and_only_as_colours() -> None:
+    # #840: per theme the hue and the colour tokens as #rrggbb; nothing else gets through
+    stored = {
+        "colours": {
+            "terminal": {"hue": 20, "--text": "#AABBCC", "--bg": "url(x)", "--evil": "#000000"},
+            "Bad Key": {"hue": 1},
+            "leitstand": {"--accent": "red"},
+        }
+    }
+    assert prefs.effective(stored)["colours"] == {"terminal": {"hue": 20, "--text": "#aabbcc"}}
+    after = prefs.apply_patch(
+        stored, {"colours": {"leitstand": {"--accent": "#00ff88", "hue": 200}}}
+    )
+    assert after["colours"] == {
+        "terminal": {"hue": 20, "--text": "#aabbcc"},
+        "leitstand": {"--accent": "#00ff88", "hue": 200},
+    }
+    # null resets one theme to its own colours; the other stays
+    assert prefs.apply_patch(after, {"colours": {"terminal": None}})["colours"] == {
+        "leitstand": {"--accent": "#00ff88", "hue": 200}
+    }
+    for bad in (
+        {"terminal": {"--text": "rgb(0,0,0)"}},
+        {"terminal": {"--text": "#000000;}body{x:url(y)"}},
+        {"terminal": {"--text": "#000000\n"}},
+        {"terminal\n": {"hue": 1}},
+        {"terminal": {"--paper": "#ffffff"}},
+        {"terminal": {"hue": 400}},
+        {"Bad Key": {"hue": 1}},
+        {"terminal": "#000000"},
+        [],
+    ):
+        with pytest.raises(prefs.PrefsError):
+            prefs.apply_patch(None, {"colours": bad})

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"topcoat/node/internal/deskhelper"
 	"topcoat/node/internal/providers/capability"
@@ -168,6 +169,196 @@ func desktopCaps(o Options) []capability.Capability {
 		desktopGuide(o, rules, extra),
 		desktopGuideStatus(o, rules),
 		desktopGuideControl(o),
+		desktopBrowserTabs(o, rules, extra),
+		desktopBrowserPage(o, rules, extra),
+		desktopCapture(o, rules, extra),
+	}
+}
+
+// askBrowser asks the helper for a browser read (#322) and turns its errors into what the agent and
+// the person can act on.
+func askBrowser(ctx context.Context, o Options, req deskhelper.Request) (deskhelper.Reply, error) {
+	rep, err := o.Desktop.Ask(ctx, req)
+	switch {
+	case errors.Is(err, deskhelper.ErrNoHelper):
+		return rep, errors.New("no desktop helper runs: nobody is logged on at this PC, or the helper is not installed")
+	case err != nil && strings.Contains(err.Error(), "unknown request"):
+		return rep, errors.New("the desktop helper on this PC is older than the node and cannot read browser tabs: update it")
+	}
+	return rep, err
+}
+
+const noBrowserSay = "No browser with the Topcoat extension is connected on this PC: the person installs it in Chrome " +
+	"or Edge and clicks its button on the tab Topcoat may read."
+
+// desktopBrowserTabs lists the tabs the person allowed in the Topcoat browser extension (#322).
+func desktopBrowserTabs(o Options, rules deskhelper.Rules, extra []string) capability.Capability {
+	return fn{
+		name: "desktop.browser_tabs",
+		desc: "The browser tabs the person allowed Topcoat to read, with a click on the Topcoat extension's button " +
+			"in Chrome or Edge (browser, tab id, address, title). Only those tabs, never a private window, never " +
+			"Topcoat's own pages. no_browser: no browser with the extension is connected; tell the person how to " +
+			"allow a tab. Read-only. " + desktopUntrusted,
+		schema: noInput,
+		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			if err := decodeInput(raw, &struct{}{}); err != nil {
+				return nil, err
+			}
+			rep, err := askBrowser(ctx, o, deskhelper.Request{Op: deskhelper.OpBrowserTabs, Deny: extra})
+			if err != nil {
+				return nil, err
+			}
+			if rep.NoBrowser {
+				return map[string]any{"tabs": []deskhelper.Tab{}, "no_browser": true, "say": noBrowserSay}, nil
+			}
+			tabs, withheld := rules.FilterTabs(rep.Tabs, o.HubOrigin)
+			masked := 0
+			for i := range tabs {
+				var n, u int
+				tabs[i].Title, n = Mask(tabs[i].Title)
+				tabs[i].URL, u = Mask(tabs[i].URL) // a token or a password in an address
+				masked += n + u
+			}
+			return map[string]any{
+				"tabs": tabs, "withheld": rep.Withheld + withheld, "no_browser": false, "masked": masked,
+				"untrusted": desktopUntrusted,
+			}, nil
+		},
+	}
+}
+
+// desktopBrowserPage reads the page of one allowed tab (#322): its visible text and links, no field
+// values.
+func desktopBrowserPage(o Options, rules deskhelper.Rules, extra []string) capability.Capability {
+	return fn{
+		name: "desktop.browser_page",
+		desc: "The page of one tab desktop.browser_tabs listed (by browser and tab id): its visible text in reading " +
+			"order (headings marked with #) and its links, at most 60000 characters. Never the value of a form " +
+			"field (fields_skipped counts them), so never a password. withheld: the tab is no longer allowed or " +
+			"no longer a page that may be read. Read-only. " + desktopUntrusted,
+		schema: `{"type":"object","additionalProperties":false,"required":["browser","tab"],"properties":{` +
+			`"browser":{"type":"string","pattern":"^[A-Za-z0-9._-]{1,60}\\.exe$","description":"the browser's program as desktop.browser_tabs gave it"},` +
+			`"tab":{"type":"integer","minimum":0,"maximum":4294967295,"description":"the tab id as desktop.browser_tabs gave it"}}}`,
+		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var in struct {
+				Browser string `json:"browser"`
+				Tab     uint64 `json:"tab"`
+			}
+			if err := decodeInput(raw, &in); err != nil {
+				return nil, err
+			}
+			if !browserName.MatchString(in.Browser) {
+				return nil, inputErr("browser: a browser's program as desktop.browser_tabs gives it, such as chrome.exe")
+			}
+			rep, err := askBrowser(ctx, o, deskhelper.Request{
+				Op: deskhelper.OpBrowserPage, Deny: extra, Browser: strings.ToLower(in.Browser), Tab: in.Tab,
+			})
+			if err != nil {
+				return nil, err
+			}
+			withheld := map[string]any{"page": nil, "withheld": true, "untrusted": desktopUntrusted}
+			switch {
+			case rep.NoBrowser:
+				return map[string]any{"page": nil, "no_browser": true, "say": noBrowserSay}, nil
+			case rep.Withheld > 0 || rep.Page == nil:
+				return withheld, nil
+			case !strings.EqualFold(rep.Page.Browser, in.Browser) || rep.Page.Tab != in.Tab:
+				return withheld, nil // not the tab that was asked for
+			}
+			page, ok := rules.FilterPage(*rep.Page, o.HubOrigin)
+			if !ok {
+				return withheld, nil
+			}
+			masked := 0
+			var n int
+			page.Title, n = Mask(page.Title)
+			masked += n
+			page.Text, n = Mask(page.Text)
+			masked += n
+			page.URL, n = Mask(page.URL)
+			masked += n
+			for i := range page.Links {
+				page.Links[i].Text, n = Mask(page.Links[i].Text)
+				masked += n
+				page.Links[i].Href, n = Mask(page.Links[i].Href)
+				masked += n
+			}
+			return map[string]any{
+				"page": page, "withheld": false, "masked": masked, "untrusted": desktopUntrusted,
+			}, nil
+		},
+	}
+}
+
+// browserName is a browser's program as the helper names it.
+var browserName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,60}\.exe$`)
+
+// captureMaxOutput is the most bytes a desktop.capture output can take: the largest picture in
+// base64 plus the window, the question and the other fields.
+const captureMaxOutput = deskhelper.MaxImageBytes*4/3 + 64<<10
+
+// desktopCapture takes the picture of one window (#323, D131): the last resort for a program that
+// shows nothing to UI Automation (games, custom-drawn apps). Same rules as desktop.tree: the window
+// must be one desktop.windows lists now, and the node decides again on the window the helper took.
+// The picture goes to the hub only; the hub hands it to a vision model on the person's own nodes
+// and gives the agent that model's description, never the pixels.
+func desktopCapture(o Options, rules deskhelper.Rules, extra []string) capability.Capability {
+	return fn{
+		name: "desktop.capture",
+		desc: "Look at one window that desktop.windows listed (by its handle) when desktop.tree shows nothing useful " +
+			"(games, custom-drawn programs): its picture goes to a local vision model, which answers question (or " +
+			"describes the window). Never the whole screen. Windows shows a yellow border around the window while it " +
+			"is taken. The window must be one desktop.windows lists now, under the same rules. Read-only. " +
+			desktopUntrusted,
+		schema: `{"type":"object","additionalProperties":false,"required":["handle"],"properties":{` +
+			`"handle":{"type":"string","pattern":"^0x[0-9a-f]{1,16}$","description":"the window's handle as desktop.windows gave it"},` +
+			`"question":{"type":"string","maxLength":500,"description":"what to look for in the window; empty: describe it"}}}`,
+		// the picture cannot be cut: a JPEG of MaxImageBytes is a third larger in base64, which
+		// passes the node's default output limit (HardMaxOutputBytes)
+		maxOutput: captureMaxOutput,
+		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var in struct {
+				Handle   string `json:"handle"`
+				Question string `json:"question"`
+			}
+			if err := decodeInput(raw, &in); err != nil {
+				return nil, err
+			}
+			if !windowHandle.MatchString(in.Handle) {
+				return nil, inputErr("handle: a window handle as desktop.windows gives it, such as 0x1a2b")
+			}
+			if utf8.RuneCountInString(in.Question) > 500 {
+				return nil, inputErr("question: at most 500 characters")
+			}
+			rep, err := o.Desktop.Ask(ctx, deskhelper.Request{Op: deskhelper.OpCapture, Deny: extra, Handle: in.Handle})
+			switch {
+			case errors.Is(err, deskhelper.ErrNoHelper):
+				return nil, errors.New("no desktop helper runs: nobody is logged on at this PC, or the helper is not installed")
+			case err != nil && strings.Contains(err.Error(), "unknown request"):
+				return nil, errors.New("the desktop helper on this PC is older than the node and cannot look at a window: update it")
+			case err != nil:
+				return nil, err
+			}
+			withheld := func(unverified bool) (any, error) {
+				return map[string]any{"withheld": true, "browsers_unverified": unverified, "untrusted": desktopUntrusted}, nil
+			}
+			if rep.Withheld > 0 || rep.Window == nil || rep.Window.Handle != in.Handle {
+				return withheld(rep.BrowsersUnverified > 0)
+			}
+			if _, n, unverified := rules.FilterWindows([]deskhelper.Window{*rep.Window}); n > 0 {
+				return withheld(unverified > 0)
+			}
+			if err := deskhelper.CheckImage(rep.Image); err != nil {
+				return nil, err
+			}
+			window := rep.Window.Public()
+			var n int
+			window.Title, n = Mask(window.Title)
+			return map[string]any{
+				"window": window, "image": rep.Image, "question": in.Question, "withheld": false,
+				"browsers_unverified": false, "masked": n, "untrusted": desktopUntrusted,
+			}, nil
+		},
 	}
 }
 

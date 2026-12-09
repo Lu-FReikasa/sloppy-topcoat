@@ -1,0 +1,7 @@
+{
+  "name": "com.topcoat.desktop",
+  "description": "Topcoat desktop helper: reads the tabs the person allowed in the Topcoat extension (D131, #322)",
+  "path": "C:\\Program Files\\Topcoat\\topcoat-desktop-helper.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://EXTENSION_ID_FROM_THE_STORE/"]
+}

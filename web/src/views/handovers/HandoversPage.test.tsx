@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ApiClient } from "../api/client";
-import { jsonResponse, mockFetch } from "../test/mockFetch";
-import type { Handover } from "../types";
+import { ApiClient } from "../../api/client";
+import { jsonResponse, mockFetch } from "../../test/mockFetch";
+import type { Handover } from "../../types";
 import { HandoversPage } from "./HandoversPage";
 
 function handover(over: Partial<Handover> = {}): Handover {
@@ -137,7 +137,7 @@ describe("HandoversPage", () => {
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<HandoversPage api={api} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Akte öffnen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dossier öffnen" }));
     const file = await screen.findByTestId("handover-file");
     expect(file.querySelector("h1")?.textContent).toBe(
       "Akte: Warum startet der Web-Container neu?",
@@ -149,7 +149,7 @@ describe("HandoversPage", () => {
     expect(
       screen.getByRole("button", { name: "Herunterladen (.md)" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Akte schließen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dossier schließen" }));
     expect(screen.queryByTestId("handover-file")).toBeNull();
   });
 
@@ -230,7 +230,7 @@ it("sends a dossier with a secret only after the explicit approval of that click
       expect(full.open).toBe(false);
       expect(full.textContent).toContain("Sieh in die Logs.");
     }
-    expect(screen.getAllByRole("button", { name: "Akte öffnen" })).toHaveLength(5);
+    expect(screen.getAllByRole("button", { name: "Dossier öffnen" })).toHaveLength(5);
   });
 
   it("shows no group heading for an empty group", async () => {

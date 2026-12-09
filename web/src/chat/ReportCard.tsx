@@ -149,12 +149,15 @@ export function ReportCardView({
   api,
   folded = false,
   withChanges = true,
+  withProposals = true,
 }: {
   card: Card;
   api?: ApiClient;
   folded?: boolean;
   /** false when the caller shows the prepared changes itself (the talk page does) */
   withChanges?: boolean;
+  /** false when the caller shows the check's proposals itself, outside a fold (the talk page does) */
+  withProposals?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(!folded);
@@ -406,7 +409,7 @@ export function ReportCardView({
       )}
       {api && card.iterate && <IterateOffer api={api} offer={card.iterate} />}
       {api && card.issue && <IssueCard api={api} issue={card.issue} />}
-      {api && card.proposals_for && (
+      {api && withProposals && card.proposals_for && (
         <TaskProposals api={api} taskId={card.proposals_for} />
       )}
     </section>

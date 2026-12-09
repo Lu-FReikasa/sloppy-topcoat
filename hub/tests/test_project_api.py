@@ -40,7 +40,8 @@ def test_create_read_and_list_a_project(client: TestClient) -> None:
     assert project["scope"] == {}
 
     listed = client.get("/api/project/projects", headers=AUTH).json()["projects"]
-    assert [p["id"] for p in listed] == [project["id"]]
+    # besides the default Ablagen the list seeds once (D138)
+    assert [p["id"] for p in listed if p["title"] == "Topcoat"] == [project["id"]]
 
     detail = client.get(f"/api/project/projects/{project['id']}", headers=AUTH).json()
     assert detail["project"]["description"] == "Development of Topcoat"
@@ -151,7 +152,9 @@ def test_a_project_of_another_person_looks_missing(client: TestClient) -> None:
         headers=who,
     )
     assert edit.status_code == 404
-    assert client.get("/api/project/projects", headers=who).json()["projects"] == []
+    # the stranger sees only their own default Ablagen (D138), never the project
+    theirs = client.get("/api/project/projects", headers=who).json()["projects"]
+    assert project["id"] not in {p["id"] for p in theirs}
 
 
 def test_the_routes_need_a_login(client: TestClient) -> None:

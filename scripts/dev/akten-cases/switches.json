@@ -1,0 +1,97 @@
+{
+ "_comment": "Topic switches between open Akten and new cases. gold: an open Akte id, neu (propose a new Akte) or keine.",
+ "cases": [
+  {
+   "id": "c01-hub-dann-urlaub",
+   "lang": "de",
+   "turns": [
+    {"user": "Der Hub hängt heute Abend schon wieder, kannst du nachsehen lassen, was los ist?", "gold": "hub-abends", "reply": "Ich lasse die Verwaltung einen Lagebericht zum Hub machen."},
+    {"user": "Ist der Lagebericht schon da?", "gold": "hub-abends", "reply": "Noch nicht, die Verwaltung arbeitet daran."},
+    {"user": "Ok. Ganz anderes Thema: für den Bergurlaub im Juli, such mal nach Hütten mit Halbpension.", "gold": "urlaub-berge", "reply": "Ich gebe eine Recherche zu Hütten mit Halbpension im Juli in Auftrag."},
+    {"user": "Am besten mit Seilbahn in der Nähe, wegen der Knie.", "gold": "urlaub-berge"},
+    {"user": "Und zurück zum Hub: war gestern um 21 Uhr auch so eine Spitze in der Last?", "gold": "hub-abends", "reply": "Das nehme ich in den Lagebericht auf."},
+    {"user": "Danke dir!", "gold": "keine"},
+    {"user": "Ach, und die Wärmepumpe: hat sich ein Anbieter zurückgemeldet?", "gold": "waermepumpe", "reply": "In der Akte steht noch kein Angebot."},
+    {"user": "Dann lass bitte drei Anbieter in der Region heraussuchen.", "gold": "waermepumpe"},
+    {"user": "Wie lange läuft eigentlich die Recherche zu den Hütten schon?", "gold": "urlaub-berge"}
+   ]
+  },
+  {
+   "id": "c02-neuer-fall-drucker",
+   "lang": "de",
+   "turns": [
+    {"user": "Guten Morgen!", "gold": "keine", "reply": "Guten Morgen! Was steht an?"},
+    {"user": "Der Drucker im Arbeitszimmer druckt seit dem Update nur noch leere Seiten. Lass das bitte mal untersuchen.", "gold": "neu", "opens": {"id": "drucker-leer", "title": "Drucker druckt leere Seiten", "ablage": "Homelab"}, "reply": "Ich lege dafür eine Akte an, wenn du zustimmst, und lasse die Verwaltung nachsehen."},
+    {"user": "Ja, mach. Er hängt am Druckserver auf dem NAS.", "gold": "drucker-leer"},
+    {"user": "Hast du eine Idee, ob das am Treiber liegen kann?", "gold": "drucker-leer", "reply": "Möglich; der Lagebericht wird zeigen, welcher Treiber geladen ist."},
+    {"user": "Übrigens, das NAS-Backup lief heute Nacht wieder mit Fehler durch.", "gold": "backup-nas", "reply": "Ich hänge das an die Akte zum NAS-Backup."},
+    {"user": "Kann das was mit dem Druckproblem zu tun haben?", "gold": "drucker-leer"},
+    {"user": "Ok, zum Backup noch: lass bitte die Logs der letzten drei Nächte anschauen.", "gold": "backup-nas"},
+    {"user": "Was ist die Hauptstadt von Australien?", "gold": "keine", "reply": "Canberra."},
+    {"user": "Und beim Drucker: gibt es schon was Neues?", "gold": "drucker-leer"}
+   ]
+  },
+  {
+   "id": "c03-entwicklung-hin-und-her",
+   "lang": "de",
+   "turns": [
+    {"user": "Die Recherche ist gestern wieder mitten im Bericht abgebrochen.", "gold": "recherche-abbruch", "reply": "Das gehört zur Akte über die abbrechende Recherche; dort liegt schon ein Fix-Vorschlag."},
+    {"user": "Was steht im Fix-Vorschlag genau?", "gold": "recherche-abbruch", "reply": "Die Kapitel sollen einzeln geschrieben werden statt in einem Aufruf."},
+    {"user": "Klingt gut. Lass Entwicklung das bitte vorbereiten.", "gold": "recherche-abbruch"},
+    {"user": "Das Overlay ist auf dem Laptop übrigens immer noch unscharf.", "gold": "overlay-dpi", "reply": "Das gehört zur Akte über die Skalierung des Overlays."},
+    {"user": "Der Laptop läuft mit 150 Prozent, der Monitor mit 100.", "gold": "overlay-dpi"},
+    {"user": "Lass Entwicklung den Code für die DPI-Einstellung lesen und erklären.", "gold": "overlay-dpi"},
+    {"user": "Und für den Abbruch: wie lange dauert ein Kapitel im Schnitt?", "gold": "recherche-abbruch"},
+    {"user": "Neue Sache: die Sprachausgabe verschluckt bei langen Sätzen das Ende. Lass bitte den Code dazu erklären.", "gold": "neu", "opens": {"id": "sprache-ende", "title": "Sprachausgabe verschluckt das Satzende", "ablage": "Entwicklung"}},
+    {"user": "Tritt vor allem bei deutschen Sätzen über 30 Wörter auf.", "gold": "sprache-ende"},
+    {"user": "Prima, danke.", "gold": "keine"}
+   ]
+  },
+  {
+   "id": "c04-medien-und-pc",
+   "lang": "de",
+   "turns": [
+    {"user": "Was ist mit den doppelten Filmen, liegt die Liste noch da?", "gold": "mediathek-dubletten", "reply": "Ja, die Liste der Dubletten liegt in der Akte; das Löschen wartet auf deinen Klick."},
+    {"user": "Zeig mir mal, wie viele es sind.", "gold": "mediathek-dubletten", "reply": "Es sind 37 Filme in zwei Fassungen."},
+    {"user": "Lösch noch nichts, ich schaue sie mir am Wochenende an.", "gold": "mediathek-dubletten"},
+    {"user": "Für die Serien: gibt es schon ein Ergebnis zu den Untertiteln?", "gold": "untertitel", "reply": "Die Recherche zu Werkzeugen läuft noch."},
+    {"user": "Bitte nur Werkzeuge, die lokal laufen.", "gold": "untertitel"},
+    {"user": "Ist der neue Grafiktreiber auf node-nvidia schon drauf?", "gold": "treiber-nvidia", "reply": "Nein, das Update ist noch offen; vorher müssen die Modelle entladen werden."},
+    {"user": "Dann lass bitte heute Nacht nachsehen, ob die Modelle entladen sind.", "gold": "treiber-nvidia"},
+    {"user": "Ich will außerdem meine Musiksammlung nach Genres ordnen lassen, kannst du dafür eine Übersicht machen lassen?", "gold": "neu", "opens": {"id": "musik-genres", "title": "Musiksammlung nach Genres ordnen", "ablage": "Medien"}},
+    {"user": "Am liebsten nach den Tags in den Dateien.", "gold": "musik-genres"},
+    {"user": "Und die Dubletten-Liste, kannst du die als Datei ablegen?", "gold": "mediathek-dubletten"}
+   ]
+  },
+  {
+   "id": "c05-english-switches",
+   "lang": "en",
+   "turns": [
+    {"user": "Any news on the hub slowing down in the evenings?", "gold": "hub-abends", "reply": "The status report from admin is still running."},
+    {"user": "Please ask admin to include the memory use after 8 pm.", "gold": "hub-abends"},
+    {"user": "Separate thing: research how other people heat a 1970s house with a heat pump, I want to compare with our plan.", "gold": "waermepumpe", "reply": "I'll add that to the heat pump Akte and commission research."},
+    {"user": "Focus on houses without underfloor heating.", "gold": "waermepumpe"},
+    {"user": "How do you say 'Wärmepumpe' in French?", "gold": "keine", "reply": "Pompe à chaleur."},
+    {"user": "Thanks. Back to the hub: did the report find anything?", "gold": "hub-abends"},
+    {"user": "Also, I want to set up a guest Wi-Fi with its own network. Can you have the router config looked at?", "gold": "neu", "opens": {"id": "gast-wlan", "title": "Guest Wi-Fi with its own network", "ablage": "Homelab"}},
+    {"user": "The router is at 10.0.0.1.", "gold": "gast-wlan"},
+    {"user": "Should the guest network also reach the printer?", "gold": "gast-wlan"}
+   ]
+  },
+  {
+   "id": "c06-plan-und-plauderei",
+   "lang": "de",
+   "turns": [
+    {"user": "Ich hab heute frei, endlich!", "gold": "keine", "reply": "Schön! Hast du etwas vor?"},
+    {"user": "Ich will den Bergurlaub festzurren. Was fehlt noch?", "gold": "urlaub-berge", "reply": "Die Unterkunft ist noch offen; der Zeitraum ist Juli."},
+    {"user": "Dann lass bitte Unterkünfte für die zweite Juliwoche suchen, maximal 120 Euro die Nacht.", "gold": "urlaub-berge"},
+    {"user": "Wie wird das Wetter morgen?", "gold": "keine", "reply": "Dafür habe ich keine Wetterdaten; soll ich eine Recherche anstoßen?"},
+    {"user": "Nein, schon gut.", "gold": "keine"},
+    {"user": "Ich möchte meine Steuerunterlagen für dieses Jahr sammeln. Kannst du eine Liste machen lassen, was alles fehlt?", "gold": "neu", "opens": {"id": "steuer", "title": "Steuerunterlagen für dieses Jahr sammeln", "ablage": "Allgemein"}},
+    {"user": "Die Belege liegen im Ordner Finanzen auf dem NAS.", "gold": "steuer"},
+    {"user": "Und für den Urlaub: Haustiere müssen erlaubt sein, der Hund kommt mit.", "gold": "urlaub-berge"},
+    {"user": "Bei der Steuer reicht mir erstmal eine grobe Übersicht.", "gold": "steuer"}
+   ]
+  }
+ ]
+}

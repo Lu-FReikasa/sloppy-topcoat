@@ -1,0 +1,9 @@
+{
+  "name": "topcoat-browser-extension",
+  "private": true,
+  "type": "module",
+  "description": "Topcoat's browser extension (#322): tests only, no dependencies; Chrome ignores this file",
+  "scripts": {
+    "test": "node --test test/read.test.mjs test/agent.test.mjs"
+  }
+}

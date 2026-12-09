@@ -1,0 +1,80 @@
+{
+ "_comment": "Returns to an earlier Akte after several turns on other topics, and references like 'that one'.",
+ "cases": [
+  {
+   "id": "c07-rueckkehr-nach-sechs",
+   "lang": "de",
+   "turns": [
+    {"user": "Lass bitte nachsehen, warum das NAS-Backup zweimal fehlgeschlagen ist.", "gold": "backup-nas", "reply": "Ich lasse die Verwaltung die Backup-Logs ansehen."},
+    {"user": "Die ROCm-Version auf node-amd, welche brauchen wir für den aktuellen llama-server?", "gold": "treiber-amd", "reply": "Das lasse ich nachsehen; in der Akte steht, dass die Version nicht passt."},
+    {"user": "Gibt es dafür eine Anleitung zum Downgrade?", "gold": "treiber-amd"},
+    {"user": "Hm, und wie sieht es mit den Untertiteln aus?", "gold": "untertitel", "reply": "Die Recherche zu den Werkzeugen läuft noch."},
+    {"user": "Gut, kein Stress.", "gold": "keine"},
+    {"user": "Die drei Routing-Modelle aus dem Bericht: welches war das kleinste?", "gold": "modelle-routing", "reply": "Laut Bericht ein Modell mit 4 Milliarden Parametern."},
+    {"user": "Lass bitte prüfen, ob es auf node-nvidia neben dem Chat-Modell noch Platz hat.", "gold": "modelle-routing"},
+    {"user": "So, und was ist jetzt beim Backup rausgekommen?", "gold": "backup-nas"},
+    {"user": "Wenn es am vollen Ziel lag, lass bitte prüfen, wie viel Platz noch frei ist.", "gold": "backup-nas"}
+   ]
+  },
+  {
+   "id": "c08-das-da",
+   "lang": "de",
+   "turns": [
+    {"user": "Das Overlay ist bei 150 Prozent Skalierung immer noch verschwommen.", "gold": "overlay-dpi", "reply": "Die Akte vermutet die DPI-Awareness des Fensters als Ursache."},
+    {"user": "Kannst du das genauer erklären lassen?", "gold": "overlay-dpi", "reply": "Ich lasse Entwicklung den Code dazu lesen und erklären."},
+    {"user": "Danke. Was macht eigentlich die Wärmepumpe?", "gold": "waermepumpe", "reply": "Die Förderbedingungen sind gesammelt, Angebote fehlen noch."},
+    {"user": "Lass bitte die Förderung für Bestandsbauten zusammenfassen.", "gold": "waermepumpe"},
+    {"user": "Und das mit dem Fenster, war das jetzt die Ursache?", "gold": "overlay-dpi"},
+    {"user": "Ok. Wie heißt nochmal der Film mit dem Roboter im Weltall, den wir letzte Woche gesehen haben?", "gold": "keine", "reply": "Das weiß ich leider nicht."},
+    {"user": "Egal. Der zweite Punkt von vorhin, die Förderung: gilt die auch für Mietshäuser?", "gold": "waermepumpe"},
+    {"user": "Und noch zum Overlay: tritt das auch auf dem zweiten Monitor auf?", "gold": "overlay-dpi"}
+   ]
+  },
+  {
+   "id": "c09-lange-pause",
+   "lang": "de",
+   "turns": [
+    {"user": "Die Recherche zu den Hütten, gibt es was?", "gold": "urlaub-berge", "reply": "In der Akte steht noch keine Unterkunft."},
+    {"user": "Dann bitte mit Fokus auf Südtirol.", "gold": "urlaub-berge"},
+    {"user": "Zu was anderem: der Lüfter vom Spiele-PC ist seit gestern extrem laut, lass bitte nachsehen, ob die Temperaturen auffällig sind.", "gold": "neu", "opens": {"id": "luefter-pc", "title": "Lüfter des Spiele-PCs laut", "ablage": "PC"}, "reply": "Dafür schlage ich eine neue Akte vor und lasse die Temperaturen nachsehen."},
+    {"user": "Ja, leg an.", "gold": "luefter-pc"},
+    {"user": "Unter Last wird es besonders schlimm.", "gold": "luefter-pc"},
+    {"user": "Wie viele Filme sind eigentlich doppelt?", "gold": "mediathek-dubletten", "reply": "37 Filme laut Liste."},
+    {"user": "Ok, danke.", "gold": "keine"},
+    {"user": "Ich habe übrigens neue Wanderschuhe gekauft.", "gold": "keine", "reply": "Schön, dann bist du für die Berge gerüstet."},
+    {"user": "Genau, und deshalb: lass bitte auch Wanderwege in der Nähe der Hütten heraussuchen.", "gold": "urlaub-berge"},
+    {"user": "Was sagen die Temperaturen vom Spiele-PC?", "gold": "luefter-pc"},
+    {"user": "Wenn er über 85 Grad geht, lass bitte prüfen, ob der Kühler richtig sitzt.", "gold": "luefter-pc"}
+   ]
+  },
+  {
+   "id": "c10-english-returns",
+   "lang": "en",
+   "turns": [
+    {"user": "What did the routing model comparison find?", "gold": "modelle-routing", "reply": "The report names three candidates; the smallest has 4B parameters."},
+    {"user": "Please have the research add how fast each one answers on a mid-range GPU.", "gold": "modelle-routing"},
+    {"user": "The research job broke off halfway again this morning.", "gold": "recherche-abbruch", "reply": "That belongs to the Akte about long reports breaking off."},
+    {"user": "Was it the same chapter as last time?", "gold": "recherche-abbruch"},
+    {"user": "Lol, my cat just walked over the keyboard.", "gold": "keine"},
+    {"user": "Anyway, the subtitles: only tools that run offline, please.", "gold": "untertitel"},
+    {"user": "Back to the model comparison: does the smallest one support grammar-forced JSON?", "gold": "modelle-routing"},
+    {"user": "And the breaking research: did the fix proposal say how long it would take?", "gold": "recherche-abbruch"}
+   ]
+  },
+  {
+   "id": "c11-status-fragen",
+   "lang": "de",
+   "turns": [
+    {"user": "Wie weit ist eigentlich alles, was du in Auftrag gegeben hast?", "gold": "keine", "reply": "Drei Aufträge laufen, zwei sind fertig."},
+    {"user": "Welche sind fertig?", "gold": "keine", "reply": "Der Bericht zu den Routing-Modellen und die Dubletten-Liste."},
+    {"user": "Und wie weit ist der Lagebericht zum Hub?", "gold": "hub-abends"},
+    {"user": "Sag Bescheid, wenn er da ist.", "gold": "hub-abends"},
+    {"user": "Wie weit ist das mit dem ROCm auf node-amd?", "gold": "treiber-amd"},
+    {"user": "Lass bitte auch nachsehen, welche Version gerade installiert ist.", "gold": "treiber-amd"},
+    {"user": "Gibt es was Neues zum Backup des Spiele-PCs?", "gold": "backup-pc", "reply": "Noch nicht; das Ziel ist ein wöchentliches Abbild auf das NAS."},
+    {"user": "Lass prüfen, wie viel Platz das Abbild bräuchte.", "gold": "backup-pc"},
+    {"user": "Und zum Hub: schon was da?", "gold": "hub-abends"}
+   ]
+  }
+ ]
+}
