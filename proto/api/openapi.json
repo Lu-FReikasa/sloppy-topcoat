@@ -14801,6 +14801,23 @@
     "additionalProperties": false,
     "description": "A person's choices (``ui/prefs.effective``).",
     "properties": {
+     "colours": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "string"
+         }
+        ]
+       },
+       "type": "object"
+      },
+      "title": "Colours",
+      "type": "object"
+     },
      "desktop": {
       "additionalProperties": true,
       "title": "Desktop",
@@ -14818,6 +14835,7 @@
     "required": [
      "hue",
      "look",
+     "colours",
      "desktop"
     ],
     "title": "Prefs",
@@ -14826,6 +14844,18 @@
    "PrefsBody": {
     "additionalProperties": false,
     "properties": {
+     "colours": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Colours"
+     },
      "desktop": {
       "anyOf": [
        {

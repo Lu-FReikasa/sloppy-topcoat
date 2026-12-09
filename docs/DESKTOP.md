@@ -85,7 +85,8 @@ There is no separate schema file: the hub clamps what comes in to this shape (`s
 ## 4. Look
 
 Three looks, chosen in the person's menu (`look` in `ui_prefs`, clamped by the hub); the hue applies
-to both.
+to all three. Since #840 the hue and the colours are tuned per theme in *Settings › General ›
+Appearance* (`colours` in `ui_prefs`, see THEMES.md "Tuning a theme's colours").
 
 - **Terminal** (the default): dark, one accent from the hue, each program with its own fixed
   colour for its title and its tag in the inbox.

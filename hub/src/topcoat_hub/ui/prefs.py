@@ -1,5 +1,6 @@
-"""A person's interface choices (docs/DESKTOP.md): the look and its hue, and the desktop, which
-programs are open, minimised, focused or maximised and which view each shows.
+"""A person's interface choices (docs/DESKTOP.md): the look and its hue, the colours the person
+tuned per theme (#840, docs/THEMES.md), and the desktop, which programs are open, minimised, focused
+or maximised and which view each shows.
 
 Everything that comes in is clamped to a fixed shape, so the preferences are data and never code:
 a stored or sent value that is not valid becomes the default of that field, never an error that
@@ -30,9 +31,24 @@ DEFAULT_DESKTOP: dict[str, Any] = {
     "maximised": None,
     "views": {},
 }
+# #840: per theme, the values a person tuned: the hue, or a colour token of the theme as `#rrggbb`.
+# A fixed list of names and a fixed value shape, so what the web build writes into a style sheet
+# from them is never more than a colour (no url(), nothing script-like).
+TUNABLE_COLOURS = (
+    "--bg",
+    "--surface",
+    "--text",
+    "--muted",
+    "--border",
+    "--accent",
+    "--accent-text",
+)
+HEX = re.compile(r"^#[0-9a-f]{6}$")
+MAX_TUNED_THEMES = 40
 DEFAULT_PREFS: dict[str, Any] = {
     "hue": DEFAULT_HUE,
     "look": DEFAULT_LOOK,
+    "colours": {},
     "desktop": DEFAULT_DESKTOP,
 }
 
@@ -71,6 +87,34 @@ def _props(value: Any) -> dict[str, Any]:
     return out
 
 
+def _tuned(raw: Any) -> dict[str, Any]:
+    """One theme's tuned values, each kept only when its name and shape are valid."""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, Any] = {}
+    hue = raw.get("hue")
+    if isinstance(hue, int | float) and not isinstance(hue, bool) and 0 <= hue <= 359:
+        out["hue"] = round(hue)
+    for name in TUNABLE_COLOURS:
+        value = raw.get(name)
+        if isinstance(value, str) and HEX.match(value.lower()):
+            out[name] = value.lower()
+    return out
+
+
+def sanitize_colours(raw: Any) -> dict[str, Any]:
+    """The tuned values of every theme, by theme key; a theme with nothing valid left is dropped."""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for key, values in raw.items():
+        if len(out) >= MAX_TUNED_THEMES:
+            break
+        if isinstance(key, str) and LOOK.match(key) and (tuned := _tuned(values)):
+            out[key] = tuned
+    return out
+
+
 def sanitize_desktop(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return {**DEFAULT_DESKTOP, "open": list(DEFAULT_DESKTOP["open"]), "views": {}}
@@ -106,6 +150,7 @@ def effective(stored: Any) -> dict[str, Any]:
         "look": look
         if isinstance(look := stored.get("look"), str) and LOOK.match(look)
         else DEFAULT_LOOK,
+        "colours": sanitize_colours(stored.get("colours")),
         "desktop": sanitize_desktop(stored.get("desktop")),
     }
 
@@ -123,6 +168,31 @@ def apply_patch(stored: Any, patch: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(patch["look"], str) or not LOOK.match(patch["look"]):
             raise PrefsError("look is the key of a theme: lower case letters, digits and '-'")
         current["look"] = patch["look"]
+    if "colours" in patch:
+        # one theme at a time: {theme: values} replaces that theme's values, {theme: null} resets
+        # it to the theme's own colours; other themes stay as they are
+        if not isinstance(patch["colours"], dict):
+            raise PrefsError("colours must be an object of theme keys")
+        colours = dict(current["colours"])
+        for key, values in patch["colours"].items():
+            if not isinstance(key, str) or not LOOK.match(key):
+                raise PrefsError("colours: a key is the key of a theme")
+            if values is None:
+                colours.pop(key, None)
+                continue
+            tuned = _tuned(values)
+            if not isinstance(values, dict) or set(tuned) != set(values):
+                raise PrefsError(
+                    "colours: a theme's values are 'hue' (0 to 359) and colour tokens "
+                    f"({', '.join(TUNABLE_COLOURS)}) as #rrggbb"
+                )
+            if tuned:
+                colours[key] = tuned
+            else:
+                colours.pop(key, None)
+        if len(colours) > MAX_TUNED_THEMES:
+            raise PrefsError(f"colours: at most {MAX_TUNED_THEMES} themes")
+        current["colours"] = colours
     if "desktop" in patch:
         if not isinstance(patch["desktop"], dict):
             raise PrefsError("desktop must be an object")
