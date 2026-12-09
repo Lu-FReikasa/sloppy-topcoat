@@ -147,6 +147,23 @@ def strip_fake_card(text: str) -> str:
     return _FAKE_CARD.sub("", text).rstrip() or text
 
 
+# a card the model "drew" as text: a line that is only a bracketed card name ("[Karte zur Freigabe
+# des Ordners …]", "[Release card: …]"); the hub alone shows cards, with their button (live D137)
+_CARD_PLACEHOLDER = re.compile(
+    r"^[^\w\n\[(]{0,8}[\[(][ \t]*(?:[^\w\s\]\[()]+[ \t]*)?"
+    r"(?:freigabe-?karte|bestätigungs-?karte|karte|release[ \t]+card|approval[ \t]+card"
+    r"|confirmation[ \t]+card|card)\b[^\]\[()\n]*[\])][ \t*_.]*$\n?",
+    re.I | re.M,
+)
+
+
+def strip_card_placeholder(text: str) -> str:
+    """The answer without lines that stand in for a card ("[Karte zur Freigabe …]"): the hub
+    shows a real card under the answer or none, never one written as text."""
+    out = _CARD_PLACEHOLDER.sub("", text)
+    return re.sub(r"\n{3,}", "\n\n", out).strip() or text
+
+
 def history_pairs(
     messages: list[Message], keep_last: bool = False, extra: dict[int, str] | None = None
 ) -> list[tuple[str, str]]:

@@ -387,6 +387,25 @@ class FolderReleases:
                 return Bound(r.id, task_id)
         return None
 
+    async def waiting(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> list[dict[str, Any]]:
+        """The live releases of a conversation that no task has read under yet: the person
+        clicked the card and the next question may read (live D137: the turn after the click
+        answered from the history, or proposed the card again, because nothing told it)."""
+        async with self.sessionmaker() as db:
+            rows = await db.scalars(
+                select(FolderRelease)
+                .where(
+                    FolderRelease.user_id == user_id,
+                    FolderRelease.conversation_id == conversation_id,
+                    FolderRelease.task_id.is_(None),
+                    FolderRelease.ended_at.is_(None),
+                    FolderRelease.expires_at > utcnow(),
+                )
+                .order_by(FolderRelease.created_at)
+                .limit(MAX_LIVE_PER_NODE)
+            )
+            return [view(r) for r in rows]
+
     async def used(self, user_id: uuid.UUID, release_id: uuid.UUID) -> None:
         async with self.sessionmaker() as db:
             await db.execute(

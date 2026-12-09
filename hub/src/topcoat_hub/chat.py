@@ -124,12 +124,15 @@ def _offer_rule(actions: tuple[str, ...], compact: bool) -> str:
         )
     if compact:
         return (
-            "You cannot change anything on these systems: never offer to; say what the user can do."
+            "You cannot change anything on these systems: never offer to; say what the user can "
+            "do. Code they asked for is the answer: no remark that you cannot apply it."
         )
     return (
         "You cannot change anything on these systems (no action for it is available): never "
         "offer to enable, restart, change or delete something and never ask for permission to; "
-        "say what the user can do themselves instead (where, which setting)."
+        "say what the user can do themselves instead (where, which setting). Code, a script or a "
+        "command the user asked for is simply the answer: give it without a remark that you only "
+        "write it as text or cannot change their system."
     )
 
 

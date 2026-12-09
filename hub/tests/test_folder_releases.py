@@ -645,3 +645,84 @@ def test_no_release_check_where_the_chat_may_not_propose_one(
     use(client, _finish_with_release(FOLDER))
     events, _ = _ask_in_chat(client, "bitte gib mir die Freigabekarte")
     assert not any(e == "tools_start" for e, _ in events), [e for e, _ in events]
+
+
+# --- the turn after the click (live D137: the next question answered from the history) ---------
+
+
+def _plain_finish(summary: str = "The folder holds crash.log.") -> str:
+    import json
+
+    return json.dumps({"action": "finish", "summary": summary, "findings": [], "next": ""})
+
+
+def test_waiting_lists_the_unread_releases_of_the_conversation_only(
+    client: TestClient, windows
+) -> None:
+    node_id, _ = windows
+    svc: fr.FolderReleases = client.app.state.folder_releases
+    conv, other = conversation(client), conversation(client)
+    asker = a_task(client, conv, status="done")
+    nid = uuid.UUID(node_id)
+    call(client, svc.create, DEV_ADMIN_ID, nid, FOLDER, "crash", None, asker)
+    waiting = call(client, svc.waiting, DEV_ADMIN_ID, conv)
+    assert [(w["path"], w["node"]) for w in waiting] == [(FOLDER, "node-amd")]
+    assert call(client, svc.waiting, DEV_ADMIN_ID, other) == []
+    assert call(client, svc.waiting, uuid.uuid4(), conv) == []
+    # once a check of the conversation read under it, it no longer waits
+    reader = a_task(client, conv)
+    assert call(client, svc.bind_for_call, DEV_ADMIN_ID, nid, reader, FOLDER) is not None
+    assert call(client, svc.waiting, DEV_ADMIN_ID, conv) == []
+
+
+def test_the_turn_after_the_click_reads_again_and_is_told_why(
+    client: TestClient, windows, connect
+) -> None:
+    from tests.fakenode import online_node
+    from tests.test_agent import use
+    from tests.test_chat import new_conv, sse_events, use_model
+
+    node_id, _ = windows
+    online_node(client, connect, "node-a", loaded=["small"])
+    use_model(client)
+    # the secretary would otherwise take a plain question of the Chat and hand it on
+    client.app.state.settings.secretary_routing = True
+    conv = uuid.UUID(new_conv(client))
+    asker = a_task(client, conv, status="done")
+    svc: fr.FolderReleases = client.app.state.folder_releases
+    call(client, svc.create, DEV_ADMIN_ID, uuid.UUID(node_id), FOLDER, "crash", None, asker)
+
+    model = use(client, _plain_finish())
+    r = client.post(
+        f"/api/conversations/{conv}/messages",
+        headers=AUTH,
+        json={"content": "und was ist da jetzt drin?", "tools": "auto"},
+    )
+    events = sse_events(r.text)
+    assert any(e == "tools_start" for e, _ in events), [e for e, _ in events]
+    asked = str(model.calls[0][-1]["content"])
+    assert "Access changed just now" in asked and json_quoted(FOLDER) in asked
+    assert "never answer from the history" in asked and "do not propose files.release" in asked
+
+
+def json_quoted(s: str) -> str:
+    import json
+
+    return json.dumps(s)
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("Klick sie an.\n\n[Karte zur Freigabe des Ordners D:\\X auf node-amd]\n", "Klick sie an."),
+        ("Intro\n**[Release card: D:\\Games\\logs]**\nend", "Intro\nend"),
+        ("Hier:\n📋 [Freigabekarte für D:\\x]\nfertig", "Hier:\nfertig"),
+        ("- [ ] Karte prüfen", "- [ ] Karte prüfen"),
+        ("Siehe [card](https://example.org)", "Siehe [card](https://example.org)"),
+        ("1. [Karte] lesen", "1. [Karte] lesen"),
+    ],
+)
+def test_a_card_written_as_text_never_reaches_the_person(text: str, kept: str) -> None:
+    from topcoat_hub.chat_engine.common import strip_card_placeholder
+
+    assert strip_card_placeholder(text) == kept
